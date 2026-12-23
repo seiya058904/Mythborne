@@ -1,0 +1,1024 @@
+import {
+  BACKDROP_FS,
+  CARD_FS,
+  CARD_VS,
+  FULLSCREEN_VS,
+  FX_BATCH_FS,
+  FX_BATCH_VS,
+  PACK_FS,
+  POST_PROCESS_FS,
+  SPRITE_FS,
+  SPRITE_VS,
+} from './shaders';
+import type { SceneId, SettingsData } from '../types';
+
+export interface AtlasFrame {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  u0: number;
+  v0: number;
+  u1: number;
+  v1: number;
+}
+
+export interface CardRenderItem {
+  id: string;
+  artId: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rarity: number;
+  tiltX: number;
+  tiltY: number;
+  flip: number;
+  roll: number;
+  lift: number;
+  hover: number;
+  seed: number;
+  hitFlash: number;
+  activeGlow: number;
+  telegraph: number;
+  dim: number;
+  dissolve: number;
+  frameColor: [number, number, number];
+  elemColor: [number, number, number];
+  disableLighting?: boolean;
+  alpha?: number;
+  dangerGlow?: number;
+}
+
+export interface PackRenderItem {
+  tierKey: 'pack_bronze' | 'pack_epic' | 'pack_primordial';
+  tierNum: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  tiltX: number;
+  tiltY: number;
+  roll: number;
+  lift: number;
+  rip: number;
+  dissolve: number;
+  glowCol: [number, number, number];
+}
+
+export interface FxClipInstance {
+  clipId: string;
+  frameIndex: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rot: number;
+  tint: [number, number, number, number];
+  additive: boolean;
+}
+
+export interface ShockwaveItem {
+  x: number; // screen px
+  y: number;
+  t: number; // 0..1
+  strength: number;
+}
+
+export interface PerfSnapshot {
+  fps: number;
+  avgMs: number;
+  p95Ms: number;
+  p99Ms: number;
+  longFrames33: number;
+  longFrames50: number;
+  qualityTier: 'high' | 'medium' | 'low';
+  renderer: string;
+  canvasW: number;
+  canvasH: number;
+  dpr: number;
+  jsHeapMB: number | null;
+}
+
+const MAX_FX_INSTANCES = 2048;
+
+interface BackdropUniforms {
+  u_res: WebGLUniformLocation | null;
+  u_time: WebGLUniformLocation | null;
+  u_glowPos: WebGLUniformLocation | null;
+  u_c0: WebGLUniformLocation | null;
+  u_c1: WebGLUniformLocation | null;
+  u_c2: WebGLUniformLocation | null;
+  u_glowCol: WebGLUniformLocation | null;
+  u_glowAmt: WebGLUniformLocation | null;
+  u_parallax: WebGLUniformLocation | null;
+  u_detail: WebGLUniformLocation | null;
+}
+
+interface SpriteUniforms {
+  u_tex: WebGLUniformLocation | null;
+  u_res: WebGLUniformLocation | null;
+  u_pos: WebGLUniformLocation | null;
+  u_size: WebGLUniformLocation | null;
+  u_rot: WebGLUniformLocation | null;
+  u_uvRect: WebGLUniformLocation | null;
+  u_tint: WebGLUniformLocation | null;
+  u_flash: WebGLUniformLocation | null;
+}
+
+interface CardUniforms {
+  u_atlasTex: WebGLUniformLocation | null;
+  u_maskTex: WebGLUniformLocation | null;
+  u_backTex: WebGLUniformLocation | null;
+  u_backMaskTex: WebGLUniformLocation | null;
+  u_res: WebGLUniformLocation | null;
+  u_time: WebGLUniformLocation | null;
+  u_reducedMotion: WebGLUniformLocation | null;
+  u_pos: WebGLUniformLocation | null;
+  u_size: WebGLUniformLocation | null;
+  u_tilt: WebGLUniformLocation | null;
+  u_flip: WebGLUniformLocation | null;
+  u_roll: WebGLUniformLocation | null;
+  u_lift: WebGLUniformLocation | null;
+  u_uvRect: WebGLUniformLocation | null;
+  u_rarity: WebGLUniformLocation | null;
+  u_hover: WebGLUniformLocation | null;
+  u_seed: WebGLUniformLocation | null;
+  u_hitFlash: WebGLUniformLocation | null;
+  u_activeGlow: WebGLUniformLocation | null;
+  u_telegraph: WebGLUniformLocation | null;
+  u_dim: WebGLUniformLocation | null;
+  u_dissolve: WebGLUniformLocation | null;
+  u_frameColor: WebGLUniformLocation | null;
+  u_elemColor: WebGLUniformLocation | null;
+  u_noLight: WebGLUniformLocation | null;
+  u_alpha: WebGLUniformLocation | null;
+  u_danger: WebGLUniformLocation | null;
+}
+
+interface PackUniforms {
+  u_res: WebGLUniformLocation | null;
+  u_time: WebGLUniformLocation | null;
+  u_packTex: WebGLUniformLocation | null;
+  u_packMaskTex: WebGLUniformLocation | null;
+  u_pos: WebGLUniformLocation | null;
+  u_size: WebGLUniformLocation | null;
+  u_tilt: WebGLUniformLocation | null;
+  u_flip: WebGLUniformLocation | null;
+  u_roll: WebGLUniformLocation | null;
+  u_lift: WebGLUniformLocation | null;
+  u_tier: WebGLUniformLocation | null;
+  u_rip: WebGLUniformLocation | null;
+  u_dissolve: WebGLUniformLocation | null;
+  u_glowCol: WebGLUniformLocation | null;
+}
+
+interface FxBatchUniforms {
+  u_res: WebGLUniformLocation | null;
+  u_time: WebGLUniformLocation | null;
+}
+
+interface PostUniforms {
+  u_sceneTex: WebGLUniformLocation | null;
+  u_res: WebGLUniformLocation | null;
+  u_waves: WebGLUniformLocation | null;
+  u_radialOrigin: WebGLUniformLocation | null;
+  u_radialStrength: WebGLUniformLocation | null;
+  u_screenFlash: WebGLUniformLocation | null;
+  u_flashCol: WebGLUniformLocation | null;
+  u_reducedMotion: WebGLUniformLocation | null;
+  u_noPost: WebGLUniformLocation | null;
+}
+
+export class GlEngine {
+  public canvas: HTMLCanvasElement;
+  public gl: WebGL2RenderingContext;
+  public width = 1280;
+  public height = 720;
+  public dpr = 1;
+
+  // Programs & Cached Uniform Locations (zero per-frame gl.getUniformLocation calls!)
+  private progBackdrop!: WebGLProgram;
+  private progSprite!: WebGLProgram;
+  private progCard!: WebGLProgram;
+  private progPack!: WebGLProgram;
+  private progFxBatch!: WebGLProgram;
+  private progPost!: WebGLProgram;
+  private uBackdrop!: BackdropUniforms;
+  private uSprite!: SpriteUniforms;
+  private uCard!: CardUniforms;
+  private uPack!: PackUniforms;
+  private uFxBatch!: FxBatchUniforms;
+  private uPost!: PostUniforms;
+  private waveVecs = new Float32Array(16);
+
+  // Geometry
+  private quadVao!: WebGLVertexArrayObject;
+  private quadVbo!: WebGLBuffer;
+  private fxVao!: WebGLVertexArrayObject;
+  private fxInstPosBuf!: WebGLBuffer;
+  private fxInstColBuf!: WebGLBuffer;
+  private fxInstParBuf!: WebGLBuffer;
+  private fxPosData = new Float32Array(MAX_FX_INSTANCES * 4);
+  private fxColData = new Float32Array(MAX_FX_INSTANCES * 4);
+  private fxParData = new Float32Array(MAX_FX_INSTANCES * 4);
+  private fxCountMix = 0;
+  private fxPosAdd = new Float32Array(MAX_FX_INSTANCES * 4);
+  private fxColAdd = new Float32Array(MAX_FX_INSTANCES * 4);
+  private fxParAdd = new Float32Array(MAX_FX_INSTANCES * 4);
+  private fxCountAdd = 0;
+
+  // Offscreen FBO for OpenDuelyst-ported Screen-Space Shockwave Refraction + Radial Blur!
+  private sceneFbo: WebGLFramebuffer | null = null;
+  private sceneTex: WebGLTexture | null = null;
+  private fboW = 0;
+  private fboH = 0;
+  private fboFilterLinear = true;
+
+  // Textures & Atlases
+  private textures = new Map<string, WebGLTexture>();
+  public cardFrames: Record<string, AtlasFrame> = {};
+  public fxClips: Record<string, AtlasFrame[]> = {};
+  private ready = false;
+  private gpuRenderer = 'Unknown WebGL2';
+
+  // PerfGuard & Telemetry
+  private frameTimes: number[] = [];
+  private allFrameTimes: number[] = [];
+  private longFrames33 = 0;
+  private longFrames50 = 0;
+  public qualityTier: 'high' | 'medium' | 'low' = 'high';
+  private settings: SettingsData;
+
+  constructor(canvas: HTMLCanvasElement, settings: SettingsData) {
+    this.canvas = canvas;
+    this.settings = { ...settings };
+    const gl = canvas.getContext('webgl2', {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      powerPreference: 'high-performance',
+      preserveDrawingBuffer: false,
+    });
+    if (!gl) {
+      throw new Error('WebGL2 unavailable in this browser.');
+    }
+    this.gl = gl;
+
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    if (dbg) {
+      this.gpuRenderer = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || 'WebGL2');
+    } else {
+      this.gpuRenderer = String(gl.getParameter(gl.RENDERER) || 'WebGL2');
+    }
+
+    // Initial adaptive quality detection (MythRip PerfGuard principle)
+    const lowerGpu = this.gpuRenderer.toLowerCase();
+    if (
+      settings.quality === 'auto' &&
+      (lowerGpu.includes('swiftshader') || lowerGpu.includes('llvmpipe') || lowerGpu.includes('software'))
+    ) {
+      this.qualityTier = 'medium';
+    } else if (settings.quality !== 'auto') {
+      this.qualityTier = settings.quality;
+    }
+
+    this.initPrograms();
+    this.initGeometry();
+    this.resize();
+  }
+
+  public applySettings(settings: SettingsData): void {
+    this.settings = { ...settings };
+    if (settings.quality !== 'auto') {
+      this.qualityTier = settings.quality;
+    }
+    this.resize();
+  }
+
+  private compileShader(type: number, src: string): WebGLShader {
+    const gl = this.gl;
+    const sh = gl.createShader(type)!;
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      const log = gl.getShaderInfoLog(sh);
+      gl.deleteShader(sh);
+      throw new Error(`GLSL compile failed: ${log}`);
+    }
+    return sh;
+  }
+
+  private linkProgram(vsSrc: string, fsSrc: string): WebGLProgram {
+    const gl = this.gl;
+    const vs = this.compileShader(gl.VERTEX_SHADER, vsSrc);
+    const fs = this.compileShader(gl.FRAGMENT_SHADER, fsSrc);
+    const prog = gl.createProgram()!;
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      throw new Error(`GLSL link failed: ${gl.getProgramInfoLog(prog)}`);
+    }
+    return prog;
+  }
+
+  private initPrograms(): void {
+    const gl = this.gl;
+    this.progBackdrop = this.linkProgram(FULLSCREEN_VS, BACKDROP_FS);
+    this.progSprite = this.linkProgram(SPRITE_VS, SPRITE_FS);
+    this.progCard = this.linkProgram(CARD_VS, CARD_FS);
+    this.progPack = this.linkProgram(CARD_VS, PACK_FS);
+    this.progFxBatch = this.linkProgram(FX_BATCH_VS, FX_BATCH_FS);
+    this.progPost = this.linkProgram(FULLSCREEN_VS, POST_PROCESS_FS);
+
+    this.uBackdrop = {
+      u_res: gl.getUniformLocation(this.progBackdrop, 'u_res'),
+      u_time: gl.getUniformLocation(this.progBackdrop, 'u_time'),
+      u_glowPos: gl.getUniformLocation(this.progBackdrop, 'u_glowPos'),
+      u_c0: gl.getUniformLocation(this.progBackdrop, 'u_c0'),
+      u_c1: gl.getUniformLocation(this.progBackdrop, 'u_c1'),
+      u_c2: gl.getUniformLocation(this.progBackdrop, 'u_c2'),
+      u_glowCol: gl.getUniformLocation(this.progBackdrop, 'u_glowCol'),
+      u_glowAmt: gl.getUniformLocation(this.progBackdrop, 'u_glowAmt'),
+      u_parallax: gl.getUniformLocation(this.progBackdrop, 'u_parallax'),
+      u_detail: gl.getUniformLocation(this.progBackdrop, 'u_detail'),
+    };
+
+    this.uSprite = {
+      u_tex: gl.getUniformLocation(this.progSprite, 'u_tex'),
+      u_res: gl.getUniformLocation(this.progSprite, 'u_res'),
+      u_pos: gl.getUniformLocation(this.progSprite, 'u_pos'),
+      u_size: gl.getUniformLocation(this.progSprite, 'u_size'),
+      u_rot: gl.getUniformLocation(this.progSprite, 'u_rot'),
+      u_uvRect: gl.getUniformLocation(this.progSprite, 'u_uvRect'),
+      u_tint: gl.getUniformLocation(this.progSprite, 'u_tint'),
+      u_flash: gl.getUniformLocation(this.progSprite, 'u_flash'),
+    };
+
+    this.uCard = {
+      u_atlasTex: gl.getUniformLocation(this.progCard, 'u_atlasTex'),
+      u_maskTex: gl.getUniformLocation(this.progCard, 'u_maskTex'),
+      u_backTex: gl.getUniformLocation(this.progCard, 'u_backTex'),
+      u_backMaskTex: gl.getUniformLocation(this.progCard, 'u_backMaskTex'),
+      u_res: gl.getUniformLocation(this.progCard, 'u_res'),
+      u_time: gl.getUniformLocation(this.progCard, 'u_time'),
+      u_reducedMotion: gl.getUniformLocation(this.progCard, 'u_reducedMotion'),
+      u_pos: gl.getUniformLocation(this.progCard, 'u_pos'),
+      u_size: gl.getUniformLocation(this.progCard, 'u_size'),
+      u_tilt: gl.getUniformLocation(this.progCard, 'u_tilt'),
+      u_flip: gl.getUniformLocation(this.progCard, 'u_flip'),
+      u_roll: gl.getUniformLocation(this.progCard, 'u_roll'),
+      u_lift: gl.getUniformLocation(this.progCard, 'u_lift'),
+      u_uvRect: gl.getUniformLocation(this.progCard, 'u_uvRect'),
+      u_rarity: gl.getUniformLocation(this.progCard, 'u_rarity'),
+      u_hover: gl.getUniformLocation(this.progCard, 'u_hover'),
+      u_seed: gl.getUniformLocation(this.progCard, 'u_seed'),
+      u_hitFlash: gl.getUniformLocation(this.progCard, 'u_hitFlash'),
+      u_activeGlow: gl.getUniformLocation(this.progCard, 'u_activeGlow'),
+      u_telegraph: gl.getUniformLocation(this.progCard, 'u_telegraph'),
+      u_dim: gl.getUniformLocation(this.progCard, 'u_dim'),
+      u_dissolve: gl.getUniformLocation(this.progCard, 'u_dissolve'),
+      u_frameColor: gl.getUniformLocation(this.progCard, 'u_frameColor'),
+      u_elemColor: gl.getUniformLocation(this.progCard, 'u_elemColor'),
+      u_noLight: gl.getUniformLocation(this.progCard, 'u_noLight'),
+      u_alpha: gl.getUniformLocation(this.progCard, 'u_alpha'),
+      u_danger: gl.getUniformLocation(this.progCard, 'u_danger'),
+    };
+
+    this.uPack = {
+      u_res: gl.getUniformLocation(this.progPack, 'u_res'),
+      u_time: gl.getUniformLocation(this.progPack, 'u_time'),
+      u_packTex: gl.getUniformLocation(this.progPack, 'u_packTex'),
+      u_packMaskTex: gl.getUniformLocation(this.progPack, 'u_packMaskTex'),
+      u_pos: gl.getUniformLocation(this.progPack, 'u_pos'),
+      u_size: gl.getUniformLocation(this.progPack, 'u_size'),
+      u_tilt: gl.getUniformLocation(this.progPack, 'u_tilt'),
+      u_flip: gl.getUniformLocation(this.progPack, 'u_flip'),
+      u_roll: gl.getUniformLocation(this.progPack, 'u_roll'),
+      u_lift: gl.getUniformLocation(this.progPack, 'u_lift'),
+      u_tier: gl.getUniformLocation(this.progPack, 'u_tier'),
+      u_rip: gl.getUniformLocation(this.progPack, 'u_rip'),
+      u_dissolve: gl.getUniformLocation(this.progPack, 'u_dissolve'),
+      u_glowCol: gl.getUniformLocation(this.progPack, 'u_glowCol'),
+    };
+
+    this.uFxBatch = {
+      u_res: gl.getUniformLocation(this.progFxBatch, 'u_res'),
+      u_time: gl.getUniformLocation(this.progFxBatch, 'u_time'),
+    };
+
+    this.uPost = {
+      u_sceneTex: gl.getUniformLocation(this.progPost, 'u_sceneTex'),
+      u_res: gl.getUniformLocation(this.progPost, 'u_res'),
+      u_waves: gl.getUniformLocation(this.progPost, 'u_waves') ?? gl.getUniformLocation(this.progPost, 'u_waves[0]'),
+      u_radialOrigin: gl.getUniformLocation(this.progPost, 'u_radialOrigin'),
+      u_radialStrength: gl.getUniformLocation(this.progPost, 'u_radialStrength'),
+      u_screenFlash: gl.getUniformLocation(this.progPost, 'u_screenFlash'),
+      u_flashCol: gl.getUniformLocation(this.progPost, 'u_flashCol'),
+      u_reducedMotion: gl.getUniformLocation(this.progPost, 'u_reducedMotion'),
+      u_noPost: gl.getUniformLocation(this.progPost, 'u_noPost'),
+    };
+  }
+
+  private initGeometry(): void {
+    const gl = this.gl;
+    const quad = new Float32Array([-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, -0.5, 0.5, 0.5, -0.5, 0.5]);
+
+    this.quadVao = gl.createVertexArray()!;
+    gl.bindVertexArray(this.quadVao);
+    this.quadVbo = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.quadVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+    // Instanced VFX Batch VAO
+    this.fxVao = gl.createVertexArray()!;
+    gl.bindVertexArray(this.fxVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.quadVbo);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+    this.fxInstPosBuf = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.fxInstPosBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, this.fxPosData.byteLength, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(1, 1);
+
+    this.fxInstColBuf = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.fxInstColBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, this.fxColData.byteLength, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(2, 1);
+
+    this.fxInstParBuf = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.fxInstParBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, this.fxParData.byteLength, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(3, 1);
+
+    gl.bindVertexArray(null);
+  }
+
+  public resize(): void {
+    const rawDpr = window.devicePixelRatio || 1;
+    if (this.qualityTier === 'high') {
+      this.dpr = Math.min(rawDpr, 2.0);
+    } else if (this.qualityTier === 'medium') {
+      // Avoid ugly fractional DPR ratios (e.g. 1.35) that cause pixel-art shimmer:
+      // preserve exact native DPR up to 1.5, otherwise drop cleanly to integer-aligned 1.0
+      this.dpr = rawDpr <= 1.5 ? rawDpr : 1.0;
+    } else {
+      this.dpr = 1.0;
+    }
+    const rect = this.canvas.getBoundingClientRect();
+    this.width = Math.max(320, Math.round(rect.width || window.innerWidth));
+    this.height = Math.max(240, Math.round(rect.height || window.innerHeight));
+    const bw = Math.round(this.width * this.dpr);
+    const bh = Math.round(this.height * this.dpr);
+    if (this.canvas.width !== bw || this.canvas.height !== bh) {
+      this.canvas.width = bw;
+      this.canvas.height = bh;
+    }
+    this.ensureFbo(bw, bh);
+  }
+
+  private ensureFbo(w: number, h: number): void {
+    if (this.fboW === w && this.fboH === h && this.sceneFbo && this.sceneTex) return;
+    const gl = this.gl;
+    if (this.sceneTex) gl.deleteTexture(this.sceneTex);
+    if (this.sceneFbo) gl.deleteFramebuffer(this.sceneFbo);
+
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.fboFilterLinear = false;
+
+    const fbo = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    this.sceneTex = tex;
+    this.sceneFbo = fbo;
+    this.fboW = w;
+    this.fboH = h;
+  }
+
+  private async loadTexture(key: string, url: string): Promise<void> {
+    const img = new Image();
+    img.decoding = 'async';
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error(`Failed to load texture ${url}`));
+      img.src = url;
+    });
+    const gl = this.gl;
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    // Crisp nearest-neighbor pixel art!
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.textures.set(key, tex);
+  }
+
+  public async loadAllAssets(): Promise<void> {
+    const [cardsMeta, fxMeta] = await Promise.all([
+      fetch('./assets/cards_atlas.json').then((r) => r.json()),
+      fetch('./assets/fx_atlas.json').then((r) => r.json()),
+    ]);
+    this.cardFrames = cardsMeta.frames;
+    this.fxClips = fxMeta.clips;
+
+    const scenes: SceneId[] = ['east_sea', 'flame_mountain', 'heaven_gate', 'sword_array', 'primordial_chaos'];
+    const texJobs: Promise<void>[] = [
+      this.loadTexture('cards_atlas', './assets/cards_atlas.png'),
+      this.loadTexture('cards_mask_atlas', './assets/cards_mask_atlas.png'),
+      this.loadTexture('fx_atlas', './assets/fx_atlas.png'),
+      this.loadTexture('card_back', './assets/card_back.png'),
+      this.loadTexture('card_back_mask', './assets/card_back_mask.png'),
+      this.loadTexture('pack_bronze', './assets/pack_bronze.png'),
+      this.loadTexture('pack_bronze_mask', './assets/pack_bronze_mask.png'),
+      this.loadTexture('pack_epic', './assets/pack_epic.png'),
+      this.loadTexture('pack_epic_mask', './assets/pack_epic_mask.png'),
+      this.loadTexture('pack_primordial', './assets/pack_primordial.png'),
+      this.loadTexture('pack_primordial_mask', './assets/pack_primordial_mask.png'),
+    ];
+    for (const s of scenes) {
+      texJobs.push(this.loadTexture(`scene_${s}_far`, `./assets/scenes/${s}_far.png`));
+      texJobs.push(this.loadTexture(`scene_${s}_mid`, `./assets/scenes/${s}_mid.png`));
+      // Optional 3rd foreground parallax depth layer (loaded gracefully if present)
+      texJobs.push(this.loadTexture(`scene_${s}_fg`, `./assets/scenes/${s}_fg.png`).catch(() => {}));
+    }
+    await Promise.all(texJobs);
+    this.ready = true;
+    this.warmUpShaders();
+  }
+
+  /**
+   * MythRip FxBatch-inspired shader pipeline warm-up at boot so the FIRST Ultimate cast
+   * experiences ZERO shader compilation stall / long-frame hitch!
+   */
+  public warmUpShaders(): void {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneFbo);
+    gl.viewport(0, 0, this.fboW, this.fboH);
+    this.drawBackdrop(0, [0.5, 0.5], [0.04, 0.06, 0.11], [0.09, 0.14, 0.24], [0.17, 0.27, 0.4], [1.0, 0.78, 0.45], 0.5, [0, 0]);
+    this.beginFxBatch();
+    this.pushFxQuad(-999, -999, 12, 12, [1, 1, 1, 0.01], 0, 0, 0, -1, false);
+    this.pushFxQuad(-999, -999, 12, 12, [1, 1, 1, 0.01], 0, 0, 0, 0, true);
+    this.pushFxQuad(-999, -999, 12, 12, [1, 1, 1, 0.01], 0, 2, 0, 4, false);
+    this.pushFxQuad(-999, -999, 12, 12, [1, 1, 1, 0.01], 0, 3, 0, 12, true);
+    this.pushFxQuad(-999, -999, 12, 12, [1, 1, 1, 0.01], 0, 3, 0, 34, false);
+    this.pushFxQuad(-999, -999, 12, 12, [1, 1, 1, 0.01], 0, 4, 0, 0.2, true);
+    this.flushFxBatch(0, false);
+    this.flushFxBatch(0, true);
+    this.drawPostProcess([{ x: 100, y: 100, t: 0.3, strength: 0.01 }], [0.5, 0.5], 0.01, 0.0, [1, 1, 1]);
+    this.drawPostProcess([], [0.5, 0.5], 0.0, 0.0, [1, 1, 1]);
+    gl.finish();
+  }
+
+  public isReady(): boolean {
+    return this.ready;
+  }
+
+  // ================= FRAME LIFECYCLE =================
+
+  public beginScenePass(): void {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneFbo);
+    gl.viewport(0, 0, this.fboW, this.fboH);
+    gl.clearColor(0.03, 0.05, 0.09, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+
+  public drawBackdrop(
+    time: number,
+    glowPos: [number, number],
+    c0: [number, number, number],
+    c1: [number, number, number],
+    c2: [number, number, number],
+    glowCol: [number, number, number],
+    glowAmt: number,
+    parallax: [number, number],
+  ): void {
+    const gl = this.gl;
+    const u = this.uBackdrop;
+    gl.disable(gl.BLEND);
+    gl.useProgram(this.progBackdrop);
+    gl.uniform2f(u.u_res, this.width, this.height);
+    gl.uniform1f(u.u_time, time);
+    gl.uniform2f(u.u_glowPos, glowPos[0], glowPos[1]);
+    gl.uniform3fv(u.u_c0, c0);
+    gl.uniform3fv(u.u_c1, c1);
+    gl.uniform3fv(u.u_c2, c2);
+    gl.uniform3fv(u.u_glowCol, glowCol);
+    gl.uniform1f(u.u_glowAmt, glowAmt);
+    gl.uniform2f(u.u_parallax, parallax[0], parallax[1]);
+    gl.uniform1f(u.u_detail, this.qualityTier === 'low' ? 0.0 : 1.0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  public drawParallaxBattlefield(scene: SceneId, time: number, camShakeX: number, camShakeY: number, pointerX: number, pointerY: number): void {
+    const farTex = this.textures.get(`scene_${scene}_far`);
+    const midTex = this.textures.get(`scene_${scene}_mid`);
+    if (!farTex || !midTex) return;
+
+    // Cover-scale 16:9 pixel scene slightly overscanned (+7%) for smooth 3-layer Octopath parallax + shake!
+    const scale = Math.max(this.width / 480, this.height / 270) * 1.07;
+    const drawW = 480 * scale;
+    const drawH = 270 * scale;
+    const cx = this.width * 0.5 + camShakeX;
+    const cy = this.height * 0.5 + camShakeY;
+    const drift = Math.sin(time * 0.35) * 4.5;
+
+    this.drawSpriteTex(farTex, cx + pointerX * 7 + drift, cy + pointerY * 4, drawW, drawH, 0, [0, 0, 1, 1], [1, 1, 1, 1], 0, false);
+    this.drawSpriteTex(midTex, cx + pointerX * 16, cy + pointerY * 9, drawW, drawH, 0, [0, 0, 1, 1], [1, 1, 1, 1], 0, false);
+  }
+
+  public drawParallaxForeground(scene: SceneId, time: number, camShakeX: number, camShakeY: number, pointerX: number, pointerY: number): void {
+    const fgTex = this.textures.get(`scene_${scene}_fg`);
+    if (!fgTex) return;
+    const scale = Math.max(this.width / 480, this.height / 270) * 1.09;
+    const drawW = 480 * scale;
+    const drawH = 270 * scale;
+    const cx = this.width * 0.5 + camShakeX * 1.25;
+    const cy = this.height * 0.5 + camShakeY * 1.25;
+    const sway = Math.sin(time * 0.65) * 3.0;
+    this.drawSpriteTex(fgTex, cx + pointerX * 28 + sway, cy + pointerY * 15, drawW, drawH, 0, [0, 0, 1, 1], [1, 1, 1, 1], 0, false);
+  }
+
+  public drawSpriteTex(
+    tex: WebGLTexture,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    rot: number,
+    uvRect: [number, number, number, number],
+    tint: [number, number, number, number],
+    flash: number,
+    additive: boolean,
+  ): void {
+    const gl = this.gl;
+    const u = this.uSprite;
+    gl.enable(gl.BLEND);
+    if (additive) gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+    gl.useProgram(this.progSprite);
+    gl.bindVertexArray(this.quadVao);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.uniform1i(u.u_tex, 0);
+    gl.uniform2f(u.u_res, this.width, this.height);
+    gl.uniform2f(u.u_pos, x, y);
+    gl.uniform2f(u.u_size, w, h);
+    gl.uniform1f(u.u_rot, rot);
+    gl.uniform4fv(u.u_uvRect, uvRect);
+    gl.uniform4fv(u.u_tint, tint);
+    gl.uniform1f(u.u_flash, flash);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  public drawFxClips(clips: FxClipInstance[]): void {
+    const fxTex = this.textures.get('fx_atlas');
+    if (!fxTex || clips.length === 0) return;
+    for (const c of clips) {
+      const frames = this.fxClips[c.clipId];
+      if (!frames || frames.length === 0) continue;
+      const fr = frames[Math.max(0, Math.min(frames.length - 1, c.frameIndex))];
+      this.drawSpriteTex(fxTex, c.x, c.y, c.w, c.h, c.rot, [fr.u0, fr.v0, fr.u1, fr.v1], c.tint, 0, c.additive);
+    }
+  }
+
+  public drawCards(cards: CardRenderItem[], time: number): void {
+    if (!this.ready || cards.length === 0) return;
+    const gl = this.gl;
+    const atlas = this.textures.get('cards_atlas');
+    const mask = this.textures.get('cards_mask_atlas');
+    const back = this.textures.get('card_back');
+    const backMask = this.textures.get('card_back_mask');
+    if (!atlas || !mask || !back || !backMask) return;
+
+    // Grounded dynamic 3D drop shadows under every live opaque card
+    // Tracks lift, hover, tiltX/tiltY, and naturally shrinks width via cos(flip + tiltX) when spinning!
+    this.beginFxBatch();
+    for (const card of cards) {
+      const cardAlpha = card.alpha ?? 1.0;
+      if (card.dissolve >= 0.92 || cardAlpha < 0.8) continue;
+      const sizeRef = Math.max(0.65, Math.min(card.w, card.h) / 140);
+      const liftClamped = Math.max(0, Math.min(2.0, card.lift));
+      const elev = (4.5 + liftClamped * 10.5 + card.hover * 4.5) * sizeRef;
+      const sx = card.x + card.tiltX * 14 * sizeRef + elev * 0.28;
+      const sy = card.y + elev + card.tiltY * 10 * sizeRef;
+      const flipWidthScale = Math.max(0.08, Math.abs(Math.cos(card.flip + card.tiltX)));
+      const tiltHeightScale = Math.max(0.55, Math.abs(Math.cos(card.tiltY)));
+      const sScale = Math.max(0.80, 0.98 - liftClamped * 0.055);
+      const sw = card.w * sScale * flipWidthScale;
+      const sh = card.h * sScale * tiltHeightScale;
+      const visFade = (1.0 - card.dissolve) * cardAlpha;
+      const penumbraA = Math.max(0.04, (0.18 - liftClamped * 0.03) * visFade);
+      const umbraA = Math.max(0.08, (0.34 - liftClamped * 0.06) * visFade);
+      // Soft outer penumbra + crisp grounded core umbra (rounded card silhouette via paramW = -1)
+      this.pushFxQuad(sx, sy + 1.5 * sizeRef, sw * 1.05, sh * 1.04, [0.01, 0.015, 0.04, penumbraA], card.roll, 0, 0, -1, false);
+      this.pushFxQuad(sx, sy, sw * 0.97, sh * 0.97, [0.01, 0.015, 0.04, umbraA], card.roll, 0, 0, -1, false);
+    }
+    this.flushFxBatch(time, false);
+
+    const u = this.uCard;
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(this.progCard);
+    gl.bindVertexArray(this.quadVao);
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, atlas);
+    gl.uniform1i(u.u_atlasTex, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, mask);
+    gl.uniform1i(u.u_maskTex, 1);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, back);
+    gl.uniform1i(u.u_backTex, 2);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, backMask);
+    gl.uniform1i(u.u_backMaskTex, 3);
+
+    gl.uniform2f(u.u_res, this.width, this.height);
+    gl.uniform1f(u.u_time, time);
+    gl.uniform1f(u.u_reducedMotion, this.settings.reducedMotion ? 1.0 : 0.0);
+
+    for (const card of cards) {
+      const fr = this.cardFrames[card.artId] || this.cardFrames.sun_wukong;
+      if (!fr) continue;
+      gl.uniform2f(u.u_pos, card.x, card.y);
+      gl.uniform2f(u.u_size, card.w, card.h);
+      gl.uniform2f(u.u_tilt, card.tiltX, card.tiltY);
+      gl.uniform1f(u.u_flip, card.flip);
+      gl.uniform1f(u.u_roll, card.roll);
+      gl.uniform1f(u.u_lift, card.lift);
+      gl.uniform4f(u.u_uvRect, fr.u0, fr.v0, fr.u1, fr.v1);
+      gl.uniform1f(u.u_rarity, card.rarity);
+      gl.uniform1f(u.u_hover, card.hover);
+      gl.uniform1f(u.u_seed, card.seed);
+      gl.uniform1f(u.u_hitFlash, card.hitFlash);
+      gl.uniform1f(u.u_activeGlow, card.activeGlow);
+      gl.uniform1f(u.u_telegraph, card.telegraph);
+      gl.uniform1f(u.u_dim, card.dim);
+      gl.uniform1f(u.u_dissolve, card.dissolve);
+      gl.uniform3fv(u.u_frameColor, card.frameColor);
+      gl.uniform3fv(u.u_elemColor, card.elemColor);
+      gl.uniform1f(u.u_noLight, card.disableLighting ? 1.0 : 0.0);
+      gl.uniform1f(u.u_alpha, card.alpha ?? 1.0);
+      gl.uniform1f(u.u_danger, card.dangerGlow ?? 0.0);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+  }
+
+  public drawPacks(packs: PackRenderItem[], time: number): void {
+    if (!this.ready || packs.length === 0) return;
+    const gl = this.gl;
+    const u = this.uPack;
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(this.progPack);
+    gl.bindVertexArray(this.quadVao);
+    gl.uniform2f(u.u_res, this.width, this.height);
+    gl.uniform1f(u.u_time, time);
+
+    for (const p of packs) {
+      const tex = this.textures.get(p.tierKey);
+      const msk = this.textures.get(`${p.tierKey}_mask`);
+      if (!tex || !msk) continue;
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.uniform1i(u.u_packTex, 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, msk);
+      gl.uniform1i(u.u_packMaskTex, 1);
+
+      gl.uniform2f(u.u_pos, p.x, p.y);
+      gl.uniform2f(u.u_size, p.w, p.h);
+      gl.uniform2f(u.u_tilt, p.tiltX, p.tiltY);
+      gl.uniform1f(u.u_flip, 0.0);
+      gl.uniform1f(u.u_roll, p.roll);
+      gl.uniform1f(u.u_lift, p.lift);
+      gl.uniform1f(u.u_tier, p.tierNum);
+      gl.uniform1f(u.u_rip, p.rip);
+      gl.uniform1f(u.u_dissolve, p.dissolve);
+      gl.uniform3fv(u.u_glowCol, p.glowCol);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+  }
+
+  // ================= INSTANCED VFX BATCH =================
+
+  public beginFxBatch(): void {
+    this.fxCountMix = 0;
+    this.fxCountAdd = 0;
+  }
+
+  public pushFxQuad(
+    cx: number,
+    cy: number,
+    w: number,
+    h: number,
+    col: [number, number, number, number],
+    rot: number,
+    mode: number,
+    seed: number,
+    paramW: number,
+    additive: boolean,
+  ): void {
+    if (additive) {
+      if (this.fxCountAdd >= MAX_FX_INSTANCES) return;
+      const o = this.fxCountAdd * 4;
+      this.fxPosAdd[o] = cx;
+      this.fxPosAdd[o + 1] = cy;
+      this.fxPosAdd[o + 2] = w;
+      this.fxPosAdd[o + 3] = h;
+      this.fxColAdd[o] = col[0];
+      this.fxColAdd[o + 1] = col[1];
+      this.fxColAdd[o + 2] = col[2];
+      this.fxColAdd[o + 3] = col[3];
+      this.fxParAdd[o] = rot;
+      this.fxParAdd[o + 1] = mode;
+      this.fxParAdd[o + 2] = seed;
+      this.fxParAdd[o + 3] = paramW;
+      this.fxCountAdd += 1;
+    } else {
+      if (this.fxCountMix >= MAX_FX_INSTANCES) return;
+      const o = this.fxCountMix * 4;
+      this.fxPosData[o] = cx;
+      this.fxPosData[o + 1] = cy;
+      this.fxPosData[o + 2] = w;
+      this.fxPosData[o + 3] = h;
+      this.fxColData[o] = col[0];
+      this.fxColData[o + 1] = col[1];
+      this.fxColData[o + 2] = col[2];
+      this.fxColData[o + 3] = col[3];
+      this.fxParData[o] = rot;
+      this.fxParData[o + 1] = mode;
+      this.fxParData[o + 2] = seed;
+      this.fxParData[o + 3] = paramW;
+      this.fxCountMix += 1;
+    }
+  }
+
+  public flushFxBatch(time: number, additive: boolean): void {
+    const count = additive ? this.fxCountAdd : this.fxCountMix;
+    if (count === 0) return;
+    const gl = this.gl;
+    const u = this.uFxBatch;
+    gl.enable(gl.BLEND);
+    if (additive) gl.blendFunc(gl.ONE, gl.ONE);
+    else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+    gl.useProgram(this.progFxBatch);
+    gl.bindVertexArray(this.fxVao);
+    gl.uniform2f(u.u_res, this.width, this.height);
+    gl.uniform1f(u.u_time, time);
+
+    const posArr = additive ? this.fxPosAdd : this.fxPosData;
+    const colArr = additive ? this.fxColAdd : this.fxColData;
+    const parArr = additive ? this.fxParAdd : this.fxParData;
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.fxInstPosBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, posArr.subarray(0, count * 4));
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.fxInstColBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, colArr.subarray(0, count * 4));
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.fxInstParBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, parArr.subarray(0, count * 4));
+
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
+    gl.bindVertexArray(null);
+  }
+
+  // ================= POST-PROCESS PASS (SHOCKWAVE REFRACTION + RADIAL BLUR) =================
+
+  public drawPostProcess(
+    waves: ShockwaveItem[],
+    radialOrigin: [number, number],
+    radialStrength: number,
+    screenFlash: number,
+    flashCol: [number, number, number],
+  ): void {
+    const gl = this.gl;
+    const u = this.uPost;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.disable(gl.BLEND);
+    gl.useProgram(this.progPost);
+
+    this.waveVecs.fill(0);
+    let activeWaves = 0;
+    for (let i = 0; i < Math.min(4, waves.length); i++) {
+      const w = waves[i];
+      if (w.strength > 0.001 && w.t > 0 && w.t < 1) {
+        activeWaves += 1;
+      }
+      this.waveVecs[i * 4] = w.x / Math.max(1, this.width);
+      this.waveVecs[i * 4 + 1] = 1.0 - w.y / Math.max(1, this.height);
+      this.waveVecs[i * 4 + 2] = w.t;
+      this.waveVecs[i * 4 + 3] = w.strength;
+    }
+
+    const noPostActive = activeWaves === 0 && radialStrength <= 0.005 && screenFlash <= 0.005;
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.sceneTex);
+    const wantLinear = !noPostActive;
+    if (wantLinear !== this.fboFilterLinear) {
+      const mode = wantLinear ? gl.LINEAR : gl.NEAREST;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mode);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, mode);
+      this.fboFilterLinear = wantLinear;
+    }
+
+    gl.uniform1i(u.u_sceneTex, 0);
+    gl.uniform2f(u.u_res, this.width, this.height);
+    gl.uniform4fv(u.u_waves, this.waveVecs);
+    gl.uniform2f(
+      u.u_radialOrigin,
+      radialOrigin[0] / Math.max(1, this.width),
+      1.0 - radialOrigin[1] / Math.max(1, this.height),
+    );
+    gl.uniform1f(u.u_radialStrength, radialStrength);
+    gl.uniform1f(u.u_screenFlash, screenFlash);
+    gl.uniform3fv(u.u_flashCol, flashCol);
+    gl.uniform1f(u.u_reducedMotion, this.settings.reducedMotion ? 1.0 : 0.0);
+    gl.uniform1f(u.u_noPost, noPostActive ? 1.0 : 0.0);
+
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  // ================= PERFGUARD TELEMETRY =================
+
+  public recordFrameMs(dtMs: number): void {
+    if (dtMs <= 0 || dtMs > 250) return;
+    this.frameTimes.push(dtMs);
+    this.allFrameTimes.push(dtMs);
+    if (this.allFrameTimes.length > 600) this.allFrameTimes.shift();
+    if (dtMs > 33.4) this.longFrames33 += 1;
+    if (dtMs > 50.0) this.longFrames50 += 1;
+
+    if (this.frameTimes.length >= 90) {
+      if (this.settings.quality === 'auto') {
+        const sorted = [...this.frameTimes].sort((a, b) => a - b);
+        const p95 = sorted[Math.floor(sorted.length * 0.95)];
+        if (p95 > 26 && this.qualityTier === 'high') {
+          this.qualityTier = 'medium';
+          this.resize();
+        } else if (p95 > 34 && this.qualityTier === 'medium') {
+          this.qualityTier = 'low';
+          this.resize();
+        }
+      }
+      this.frameTimes.length = 0;
+    }
+  }
+
+  public resetPerfCounters(): void {
+    this.allFrameTimes.length = 0;
+    this.longFrames33 = 0;
+    this.longFrames50 = 0;
+  }
+
+  public getPerfSnapshot(): PerfSnapshot {
+    const arr = this.allFrameTimes.length ? [...this.allFrameTimes].sort((a, b) => a - b) : [16.6];
+    const avg = arr.reduce((a, b) => a + b, 0) / arr.length;
+    const p95 = arr[Math.min(arr.length - 1, Math.floor(arr.length * 0.95))];
+    const p99 = arr[Math.min(arr.length - 1, Math.floor(arr.length * 0.99))];
+    const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
+    return {
+      fps: Number((1000 / Math.max(1, avg)).toFixed(1)),
+      avgMs: Number(avg.toFixed(2)),
+      p95Ms: Number(p95.toFixed(2)),
+      p99Ms: Number(p99.toFixed(2)),
+      longFrames33: this.longFrames33,
+      longFrames50: this.longFrames50,
+      qualityTier: this.qualityTier,
+      renderer: this.gpuRenderer,
+      canvasW: this.canvas.width,
+      canvasH: this.canvas.height,
+      dpr: Number(this.dpr.toFixed(2)),
+      jsHeapMB: mem ? Number((mem.usedJSHeapSize / (1024 * 1024)).toFixed(1)) : null,
+    };
+  }
+}
