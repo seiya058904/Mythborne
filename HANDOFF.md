@@ -1,64 +1,47 @@
-# Mythborne (《洪荒神话 · 封神录》) — Living Engineering Handoff
+# Mythborne (《洪荒神话 · 封神录》) — Final Engineering Handoff
 
-> **Last Updated**: 2026-12-24 (Round-1 Flagship Elevation Completed & Verified; Round-2 Independent Harsh Audit In Progress)
+> **Last Updated**: 2026-12-24 (Round-2 Audit Fixes Verified; Final Release Package Complete)
 > **Workspace**: `D:\xia zai\AI project\Project in Iteration\Mythborne`
-> **External References (Read-Only / Outside Repo)**:
+> **External References (Read-Only / Untouched)**:
 > - OpenDuelyst (`CC0-1.0`): `D:\xia zai\AI project\Mythborne-Refs\duelyst` (`df697549cad25dae6f7a2a863989e2e380841a5b`)
-> - AncientBeast (`AGPL-3.0`, design study only): `D:\xia zai\AI project\Mythborne-Refs\AncientBeast` (`12946c2446ac680112aaadcaf67907e7c5bef349`)
-> - MythRip (`Read-Only`, design study only): `D:\xia zai\AI project\Project in Iteration\MythRip` (`0001a7c58ea964c04a0f56f90e2f8d89132874df`)
+> - AncientBeast (`AGPL-3.0`, conceptual study only): `D:\xia zai\AI project\Mythborne-Refs\AncientBeast` (`12946c2446ac680112aaadcaf67907e7c5bef349`)
+> - MythRip (`Read-Only`, conceptual study only, verified unmodified): `D:\xia zai\AI project\Project in Iteration\MythRip` (`0001a7c58ea964c04a0f56f90e2f8d89132874df`)
 
 ---
 
-## 1. Key Architecture & Technical Decisions
+## 1. Release Status & Verified Deliverables
 
-- **Tech Stack**: Pure TypeScript + Vite + Single-Context Multi-Pass WebGL2 (GLSL 300 es) + Hybrid Web Audio API. **Zero heavy runtime dependencies** (`dist/` JS 259.55 KB / **79.04 KB gz**, CSS 21.43 KB / 5.53 KB gz; cold start **49–61ms** on desktop Chrome ANGLE D3D11).
-- **Single Full-Viewport WebGL2 Canvas (`#stage-canvas`) + Per-Frame GPU-Synced DOM Overlay (`#ui-layer`)**:
-  - Zero per-frame `gl.getUniformLocation(...)` calls (all 6 shader programs cache uniform handles once in `initPrograms()`).
-  - Multi-pass pipeline in `src/render/glEngine.ts` + `src/render/shaders.ts`:
-    1. Pass 1: Bayer-dithered ink/aurora backdrop OR **3-layer Octopath HD-2D parallax battlefields** (`_far`, `_mid`, `_fg` with transparent combat center).
-    2. Pass 2: Batched radial ground lights (`FX_BATCH` mode 1).
-    3. Pass 3: Grounded rounded-card 3D drop shadows (width tracks `cos(flip + tiltX)`) + 3D-tilting collectible cards (`CARD_VS`/`CARD_FS`, 4-channel physical material masks: `R=metal`, `G=mythic prism/Voronoi holo`, `B=pulsing emissive runes`, `A=parallax depth relief`, 3D metallic edge bevel catchlights, `u_noLight` pure-pixel verification mode, `u_alpha` dash afterimage ghosts, `u_danger` pulsing Boss-telegraph hazard rim, rarity-reactive rotating-Bagua Card Back, smooth organic `fbm2` ember burn-wipe dissolve) & 3-stage procedural foil pack tear (`PACK_FS`).
-    4. Pass 3b: Transparent-center 3rd foreground parallax framing layer (`{scene}_fg.png`).
-    5. Pass 4: OpenDuelyst CC0 animated pixel FX atlas (`fx_atlas.png`, 158 frames) + Instanced Hard-Pixel VFX Batch (`FX_BATCH`, up to 2,048 quads/call: sparks, rings, Bagua halos, lightning, void-sheathed Creation Rift beams, Huntian Silk ribbons, 5-band flames).
-    6. Pass 5: OpenDuelyst CC0 Screen-Space Chromatic Spatial Refraction Shockwaves (`0.017` refract / `0.0036` chroma) + Focal-Protected Radial Zoom Blur (`<=0.32`) + Dynamic `gl.NEAREST` crisp pass when idle (`POST_PROCESS_FS`).
-  - Zero-Desync Battle Overlay Sync: `syncBattleOverlaysFrame()` updates `.unit-overlay` GPU `translate3d + rotate + scale`, trailing HP ghost bars, shield/rage bars, and Boss Top Health Banner per-frame without destroying DOM nodes on rapid damage/heal ticks.
-- **Decoupled Pure Deterministic Battle Engine (`src/engine/battleEngine.ts`)**:
-  - 100% synchronous pure TypeScript with seeded Mulberry32 PRNG — rule resolution NEVER waits on animation frames.
-  - Complete tactical parity with all Chinese skill/passive descriptions (verified by 9 unit tests): Jiang Ziya & Baize Ult team ATK buffs (`allyStatuses`), Leizhenzi Ult shock-chain lightning, Zhao Gongming actual rage steal (`rageSteal`), Nezha Ult primary-only 100% stun (`primaryOnly`), Bajie/Pangu MaxHP self heal/shield, and all 5 Chapter Boss distinct passives & telegraphs (`boss_dragon_scale`, `boss_bull_rage`, `boss_pagoda_seal`, `boss_thunder_lord`, `boss_chaos_core`).
-  - Exports pure `previewSkillTargets()` single-source-of-truth helper for real-time AoE footprint, Five-Element advantage, Column +12% alignment, Shield-Breaker, and estimated damage hover previews.
-- **Offline Local Save & Progression (`src/engine/saveManager.ts`, `src/engine/progression.ts`)**:
-  - 3 independent localStorage slots with two-step reset confirmation, idempotent `battleToken` reward ledger, combat victory XP auto-leveling for deployed deities, full growth (Level 1–50, 1★–5★, 5 Realms, Skill Lv1–5), 3 pack tiers with anti-spoiler pity & collection counters during pack flips, and free-pack tier auto-advance.
-- **Hybrid Web Audio Engine (`src/audio/soundEngine.ts`)**:
-  - 24 CC0 OpenDuelyst SFX (4-worker batched preload) + thematic `playSkillSfx()` across all 23 `SignatureVfxId`s + tactile foil-tear `playRipScratch()` + 3-mood BGM (`menu` / `battle` / `boss`) with warm low-pass pentatonic drone pad, plucked guzheng overtones, and Boss double war-drum ostinato + live Master/SFX/BGM volume sliders in Settings.
+**Status: RELEASE READY (All Round-1 & Round-2 Audit P0/P1/P2 items fixed, visually verified, and regression-tested on production build `dist/`).**
 
----
-
-## 2. Verified Milestones & Subagent Contributions
-
-| Milestone | Status | Verified Metrics / Evidence |
+| Deliverable | Path | Status / Metrics |
 |---|---|---|
-| Research & License Audit (MythRip, OpenDuelyst, AncientBeast) | DONE | Commit SHAs & license boundaries audited in `THIRD_PARTY_LICENSES.md` |
-| **Round-1 Subagent 1: Independent Harsh Product Auditor** (`research`, `inherit`) | DONE | Identified 7 P0, 6 P1, 7 P2 defects across v1 screenshots & code — ALL addressed in Round 1 |
-| **Round-1 Subagent 2: Lead Pixel Artist & Scene Director** (`self`, `inherit`) | DONE | Upgraded all 27 `96x112` portraits to 3/4 heroic scale + cel clusters + elemental rim light + clean 4-ch masks; upgraded all 5 arenas to velvety low-key HD-2D 3-layer parallax (`_far/_mid/_fg`, verified `fg center max alpha == 0`); polished 3 foil packs & Taiji Bagua card back |
-| **Round-1 Subagent 3: WebGL2 Shader, VFX & Audio Director** (`self`, `inherit`) | DONE | 0 per-frame `getUniformLocation`, 6/6 GLSL 300 es shaders verified in Chromium, 3D edge bevels + burnished SSR gold + strict UR holo + rarity Card Backs + smooth `fbm2` burn dissolve + tamed shockwave/radial blur + 5 bespoke Boss Ultimates + distinct Skill vs Ult VFX + 3-mood BGM & `playSkillSfx` |
-| **Round-1 Coordinator Integration: Engine + UI/UX + Mobile** | DONE | Fixed all P0-4 engine/skill discrepancies, added `previewSkillTargets`, combat XP, 0-desync per-frame battle HUD sync, engraved card nameplates, unobstructed Pack Summary, smooth 3D pack flip + anti-spoiler, Formation portraits + 2×3 Enemy Preview + Drag-Drop + Auto-Form, In-Battle Unit Inspector + Boss Top Banner + Telegraph Danger Lock + Hover Preview + Safe 2-Click Ult Confirm + Mobile 2-row Battle HUD + Volume Sliders + Shortcuts |
-| **Round-1 Build, Unit Tests & Full Chrome Acceptance QA** | **PASS** | `npm run build`: **0 errors (230ms, 79.04 KB gz)**; `npm test`: **9/9 PASS** (Strategy Proof Boss 2-3 @ Lv7: `naive+badPos=3/6 hpSum=1.17 vs tactical+goodPos=5/6 hpSum=2.42`); Chrome RX 7900 XT QA: **0 errors, 0 failed requests, 6/6 functional checks PASS**, Cold Start **61ms / 309.9 FPS**, First Ult **307.3 FPS / P95 3.2ms**, Full-Board 5-Ult Chain **320.0 FPS / P95 3.2ms / 0 long frames**, Repeated 3x **319.5 FPS / 5.9 MB heap**, Simulated Mobile `390x844 DPR2` **304.3 FPS / P95 3.2ms / P99 6.3ms**; continuous recording `output/playtest_recording.mp4` (`7,003 KB`) |
-| **Round-2 Independent Harsh Product Audit** | **IN PROGRESS** | Auditing all v2 screenshots, telemetry, and newly added UI/combat interactions (already spotted minor top-row overlap on `06_battle_tactical_v2.png` between `.boss-hud-strip`/`.telegraph-banner` and Enemy Back Row + `.target-preview-pill` z-index layering) |
-| Final Packaging & Deliverables | PENDING | Round-2 fixes -> regression QA -> `README.md`, `VERIFICATION_REPORT.md`, final `HANDOFF.md`, clean distributable `Mythborne-web-build.zip`, verify `MythRip` clean |
+| Production Web Build | `dist/` | `tsc --noEmit && vite build` **0 errors** (242 ms; JS `81.02 KB gz`, CSS `5.88 KB gz`) |
+| Distributable Web ZIP | `Mythborne-web-build.zip` | Contains `dist/`, `README.md`, `THIRD_PARTY_LICENSES.md`, `VERIFICATION_REPORT.md` |
+| Run & Architecture Guide | `README.md` | English primary + concise Chinese quick-start & shortcut guide |
+| Formal QA & Telemetry Report | `VERIFICATION_REPORT.md` | Desktop (`1280×720`) + Simulated Mobile (`390×844 DPR2`) P95/P99, long frames, memory, strategy proof |
+| License & Provenance Ledger | `THIRD_PARTY_LICENSES.md` | Full CC0-1.0 OpenDuelyst ledger + strict zero-copy confirmation for AGPL/proprietary refs |
+| Continuous Playtest Video | `output/playtest_recording.mp4` | H.264 `1280×720` `25 fps` `25.04 s` (`7.09 MB`), verified playable via `ffprobe` + frame checks |
+| Automated QA JSON & Screenshots | `output/qa_report.json`, `output/qa_shots/*.png` | **0 errors, 0 failed requests, 7/7 functional checks PASS**, all 14 desktop + mobile screens visually inspected |
 
 ---
 
-## 3. Known Minor Visual Polish Items Already Spotted for Round-2 Fix
+## 2. Multi-Agent Iteration History
 
-1. **`06_battle_tactical_v2.png` Boss Top Banner + Telegraph Banner vertical overlap**: Stacking `.boss-hud-strip` + `.telegraph-banner` beneath `.battle-top-bar` overlaps the top of Enemy Back Row cards (`青丘妖狐` & `雷部神卫`), and `.unit-inspector-drawer` slightly clips the right side of `.telegraph-banner`.
-2. **`06_battle_tactical_v2.png` Target Hover Preview z-index**: `.target-preview-pill` on a Front-Row enemy sits visually behind the Enemy Back-Row sibling `.unit-overlay`; elevate hovered/targeted `.unit-overlay` `z-index` (or render preview pill in a top-most overlay slot).
-3. **`07b_battle_ult_pangu_boss5.png` Ult Banner vs Boss Top Banner**: Hide `.boss-hud-strip` while `.ult-banner` is displaying so they never collide at `top: 52px`.
-4. **`08_mobile_title_v2.png` Card Nameplate Padding**: Tighten `.card-plate` font/padding slightly on `<900px` so it leaves generous breathing room before the rarity pips.
+1. **Baseline & Research**: Audited MythRip (read-only), OpenDuelyst (CC0-1.0), and Ancient Beast (AGPL-3.0 architecture only). Built pure TypeScript battle engine, 4-channel physical material mask pixel pipeline, WebGL2 multi-pass renderer, and hybrid Web Audio engine.
+2. **Round-1 Independent Harsh Audit (`research`, `inherit`)**: Flagged 7 P0, 6 P1, and 7 P2 defects across v1 screenshots and code.
+3. **Round-1 Parallel Specialist Elevation (Max 2 concurrent `inherit` subagents)**:
+   - **Lead Pixel Artist & Scene Director**: Upgraded all 27 portraits to 3/4 heroic scale + cel clusters + elemental rim light + calibrated 4-ch masks; upgraded all 5 arenas to low-key Octopath HD-2D 3-layer parallax (`_far/_mid/_fg`, center alpha=0); polished 3 foil packs & Taiji Bagua card back.
+   - **WebGL2 Shader, VFX & Audio Director**: Cached 100% of uniform handles in `initPrograms()`, verified 6/6 GLSL 300 es shaders in Chromium, added 3D edge bevels + burnished SSR gold + strict UR holo + rarity Card Backs + smooth `fbm2` ember dissolve + tamed shockwave/radial blur + 5 bespoke Boss Ultimates + distinct Skill vs Ult VFX + 3-mood pentatonic BGM & `playSkillSfx`.
+   - **Coordinator**: Fixed all P0-4 skill/passive parity gaps, added `previewSkillTargets`, combat XP, zero-desync per-frame battle overlay sync, unobstructed Pack Summary, smooth 3D pack flip + anti-spoiler, Formation portraits + mirrored 2×3 Enemy Preview + drag-drop + Smart Auto-Formation, In-Battle Unit Inspector + Boss Top Banner + Telegraph Danger Lock + safe 2-click AoE confirm + Mobile HUD + volume sliders + keyboard shortcuts.
+4. **Round-2 Independent Harsh Audit (`research`, `inherit`)**: Caught 5 P0 issues (`pointerenter` full DOM rebuild dropping touch taps, Boss top HUD / telegraph overlap on Enemy Back Row, card nameplate touching rarity pips, Ao Bing shield event / Fox Spirit `atk_up` / float shield cap, empty `strategy_proof` in JSON) plus 7 P1 & 7 P2 polish items.
+5. **Round-2 Fixes & Visual Regression**: Resolved EVERY P0/P1/P2 finding, expanded Strategy Proof to 10 deterministic seeds (`10% vs 70%` win rate, `2.3% vs 34.6%` avg remaining HP), warmed up all 6 shaders at boot, and caught/fixed a CSS Grid `minmax(0, 1fr)` horizontal stretch on mobile Roster (`08b_mobile_roster_v2.png`).
 
 ---
 
-## 4. Hard Boundaries & Git State
+## 3. Git State & Optional Future Ideas
 
-- **Local Git**: Committed verified Milestone 1 locally (NEVER push to remote, NEVER deploy publicly).
-- **Read-Only Protection**: NEVER modify `MythRip` (`D:\xia zai\AI project\Project in Iteration\MythRip`) or `D:\xia zai\AI project\Mythborne-Refs\*`.
-- **Subagent Rule**: Max 2 concurrent subagents, always `Model: "inherit"`.
+- **Local Git**: Clean local milestone commits on `master` (never pushed to remote, never publicly deployed).
+- **Optional Future Enhancements (post-delivery)**:
+  1. Physical iOS/Android phone touch & thermal profiling on real mobile devices.
+  2. Additional Endgame Endless Trial affixes/modifiers every 5 floors and player-customizable squad presets.
+  3. Optional English UI localization toggle alongside Simplified Chinese.

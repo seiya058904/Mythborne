@@ -144,6 +144,8 @@ export function getEffectiveAtk(unit: BattleUnit): number {
   return Math.max(20, Math.round(unit.atk * Math.max(0.45, mult)));
 }
 
+let statusIdCounter = 0;
+
 function addStatus(
   unit: BattleUnit,
   kind: StatusKind,
@@ -159,16 +161,17 @@ function addStatus(
   }
   if (kind === 'shield') {
     const existing = unit.statuses.find((s) => s.kind === 'shield');
+    const cap = Math.round(unit.maxHp * 1.2);
     if (existing) {
-      existing.value = Math.min(unit.maxHp * 1.2, existing.value + Math.round(value));
+      existing.value = Math.min(cap, Math.round(existing.value + value));
       existing.turns = Math.max(existing.turns, turns);
     } else {
       unit.statuses.push({
-        id: `st_${kind}_${Date.now()}_${unit.statuses.length}`,
+        id: `st_${kind}_${++statusIdCounter}`,
         kind,
         turns,
         stacks: 1,
-        value: Math.round(value),
+        value: Math.min(cap, Math.round(value)),
         sourceId,
       });
     }
@@ -966,7 +969,7 @@ function executeSkillInternal(
     if (skill.rageGrant && skill.rageGrant > 0) {
       addRage(ally, skill.rageGrant, events);
     }
-    if (skill.statuses && (skill.target === 'all_allies' || skill.target === 'ally_single')) {
+    if (skill.statuses && (skill.target === 'all_allies' || skill.target === 'ally_single' || skill.target === 'lowest_ally')) {
       for (const st of skill.statuses) {
         if (!st.onSelf && BUFF_KINDS.has(st.kind)) {
           addStatus(ally, st.kind, st.turns, st.value, caster.uid, st.stacks ?? 1, events);
@@ -1094,7 +1097,7 @@ function endUnitTurn(state: BattleState, unit: BattleUnit, events: BattleEvent[]
   unit.tookDamageLastRound = false;
 }
 
-function chooseAiAction(state: BattleState, unit: BattleUnit): { skill: SkillSpec; target: BattleUnit } {
+function chooseAiAction(state: BattleState, unit: BattleUnit, events: BattleEvent[]): { skill: SkillSpec; target: BattleUnit } {
   const def = DEITIES[unit.deityId];
 
   // If Boss has an active telegraph that survived to its turn -> UNLEASH IT!
@@ -1132,6 +1135,7 @@ function chooseAiAction(state: BattleState, unit: BattleUnit): { skill: SkillSpe
       // Ao Bing immediately raises his breakable Dragon Water Shield on telegraph!
       const sh = Math.round(unit.maxHp * 0.14);
       addStatus(unit, 'shield', 2, sh, unit.uid);
+      events.push({ type: 'shield', sourceUid: unit.uid, targetUid: unit.uid, amount: sh });
       unit.telegraph = {
         skillName: '覆海惊涛',
         desc: '蓄力东海龙盾与全屏惊涛！击碎水盾可打断！',
@@ -1260,7 +1264,7 @@ export function advanceUntilPlayerInput(state: BattleState, events: BattleEvent[
 
     // Enemy AI acts immediately and emits events
     const prevTele = actor.telegraph;
-    const { skill, target } = chooseAiAction(state, actor);
+    const { skill, target } = chooseAiAction(state, actor, events);
     if (!prevTele && actor.telegraph) {
       events.push({ type: 'telegraph_set', uid: actor.uid, telegraph: actor.telegraph });
     }
@@ -1410,11 +1414,12 @@ export interface TargetPreviewInfo {
   shieldBreaker: boolean;
   estMinDmg: number;
   estMaxDmg: number;
+  randomHits: number;
   estHeal: number;
   estShield: number;
 }
 
-/** Pure non-mutating tactical preview for target hover (single-source-of-truth with damage engine!). */
+/** Pure non-mutating tactical preview for target hover (full synergy & passive parity with applyDamageStep!). */
 export function previewSkillTargets(
   state: BattleState,
   caster: BattleUnit,
@@ -1442,6 +1447,7 @@ export function previewSkillTargets(
       shieldBreaker: false,
       estMinDmg: 0,
       estMaxDmg: 0,
+      randomHits: 0,
       estHeal,
       estShield,
     };
@@ -1461,7 +1467,32 @@ export function previewSkillTargets(
     if (tgtDef.role === 'tank') posMult = 0.82;
     else if (tgtDef.role === 'support' || tgtDef.role === 'mage' || tgtDef.role === 'assassin') posMult = 1.18;
   }
-  const baseDmg = effAtk * skill.power * skillScale * defFactor * elem.mult * colMult * backRowMult * posMult;
+
+  // Full synergy & passive multiplier parity!
+  let synMult = 1.0;
+  if (getSynergyTier(state, caster.team, 'primordial') >= 2 && getShieldTotal(caster) > 0) synMult += 0.25;
+  const jieTier = getSynergyTier(state, caster.team, 'jie');
+  if (jieTier >= 1) {
+    const debuffCount = primaryTarget.statuses.filter((s) => DEBUFF_KINDS.has(s.kind)).length;
+    synMult += debuffCount * 0.09 + (jieTier >= 2 && debuffCount > 0 ? 0.15 : 0);
+  }
+  if (skill.kind === 'ultimate' && getSynergyTier(state, caster.team, 'west') >= 2) synMult += 0.3;
+  if (skill.kind === 'ultimate') {
+    const hasYunxiao = state.units.some(
+      (u) => u.alive && u.team === primaryTarget.team && DEITIES[u.deityId].passive.key === 'yunxiao_array',
+    );
+    if (hasYunxiao) synMult *= 0.82;
+  }
+  if (atkDef.passive.key === 'tongtian_marks') {
+    synMult += (getStatus(primaryTarget, 'sword_mark')?.stacks ?? 0) * 0.12;
+  }
+  if (atkDef.passive.key === 'leizhenzi_wings' && getStatus(primaryTarget, 'shock')) synMult += 0.25;
+  if (atkDef.passive.key === 'zhao_pearls' && skill.kind === 'ultimate') synMult += caster.passiveStacks * 0.1;
+  if (skill.executeThreshold && primaryTarget.hp / primaryTarget.maxHp <= skill.executeThreshold) synMult += 0.4;
+
+  const randomHits = skill.target === 'random_enemies' ? (skill.hits ?? 1) : 0;
+  const perHitScale = randomHits > 0 ? 1 / randomHits : 1;
+  const baseDmg = effAtk * skill.power * perHitScale * skillScale * defFactor * elem.mult * colMult * backRowMult * posMult * synMult;
   const shieldBreaker =
     getShieldTotal(primaryTarget) > 0 &&
     (Boolean(skill.ignoreShield) || (skill.shieldBreakerMult ?? 1) > 1.05 || atkDef.element === 'thunder');
@@ -1473,6 +1504,7 @@ export function previewSkillTargets(
     shieldBreaker,
     estMinDmg: Math.max(12, Math.round(baseDmg * 0.96)),
     estMaxDmg: Math.max(12, Math.round(baseDmg * 1.04)),
+    randomHits,
     estHeal: 0,
     estShield: 0,
   };

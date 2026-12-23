@@ -163,7 +163,7 @@ export const DEITIES: Record<string, DeityDef> = {
     skill: {
       id: 'nuwa_skill',
       name: '灵石护佑',
-      desc: '为全队回复115%攻生命并净化2个减益，提升防御稳固阵线。',
+      desc: '为全队回复115%攻生命并净化2个减益，赋予+18%增攻稳固阵线。',
       kind: 'skill',
       target: 'all_allies',
       cooldown: 3,
@@ -380,7 +380,7 @@ export const DEITIES: Record<string, DeityDef> = {
       vfx: 'wukong_cudgel',
       statuses: [
         { kind: 'def_down', turns: 2, value: 0.28 },
-        { kind: 'stun', turns: 1, value: 1, chance: 0.85 },
+        { kind: 'stun', turns: 1, value: 1, chance: 0.85, primaryOnly: true },
       ],
     },
   },
@@ -755,7 +755,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'yunxiao_ult',
       name: '混元金斗·消魂',
-      desc: '祭出混元金斗卷起时空漩涡！对全敌造成165%伤害、清空主目标65怒气、施加封法并打断Boss蓄力！',
+      desc: '祭出混元金斗卷起时空漩涡！对全敌造成165%伤害、削减全敌65怒气、施加封法并打断Boss蓄力！',
       kind: 'ultimate',
       target: 'all_enemies',
       cooldown: 0,
@@ -993,7 +993,7 @@ export const DEITIES: Record<string, DeityDef> = {
     skill: {
       id: 'shiji_skill',
       name: '顽石护体',
-      desc: '自身获得120%攻玄石护盾与反伤状态2回合。',
+      desc: '自身嘲讽2回合，获得120%攻玄石护盾与反伤状态2回合。',
       kind: 'skill',
       target: 'self',
       cooldown: 3,
@@ -1059,7 +1059,7 @@ export const DEITIES: Record<string, DeityDef> = {
     skill: {
       id: 'baize_skill',
       name: '祥瑞回春',
-      desc: '为血量最低的友军大额回复155%攻生命并施加护盾(60%攻)。',
+      desc: '为血量最低的友军大额回复155%攻生命、施加护盾(60%攻)并净化1个减益。',
       kind: 'skill',
       target: 'lowest_ally',
       cooldown: 2,
@@ -1414,7 +1414,7 @@ export const DEITIES: Record<string, DeityDef> = {
     basic: {
       id: 'yak_b',
       name: '分水叉击',
-      desc: '刺击前排(100%攻)。',
+      desc: '刺击前排(100%攻)并轻微减速1回合。',
       kind: 'basic',
       target: 'front_enemy',
       cooldown: 0,
@@ -1422,6 +1422,7 @@ export const DEITIES: Record<string, DeityDef> = {
       rageCost: 0,
       power: 1.0,
       vfx: 'basic_slash',
+      statuses: [{ kind: 'spd_down', turns: 1, value: 0.12 }],
     },
     skill: {
       id: 'yak_s',

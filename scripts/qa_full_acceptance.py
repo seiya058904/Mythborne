@@ -175,6 +175,7 @@ def run_acceptance() -> None:
             time.sleep(0.55)
 
             # Reset perf counters right before FIRST Ultimate cast (Nezha Huntian Silk!)
+            # Decouple screenshot from perf sampling window so Playwright screenshot encode never inflates longFrames50!
             page.evaluate("""() => {
               const app = window.__MYTHBORNE__;
               app.battleAuto = false;
@@ -187,12 +188,29 @@ def run_acceptance() -> None:
             page.click('[data-act="battle-skill"][data-val="ultimate"]')
             time.sleep(0.08)
             page.locator('.unit-overlay.valid-target').first.click()
-            time.sleep(0.22)
-            page.screenshot(path=str(SHOTS / "07_battle_ult_nezha_polished.png"))
             time.sleep(0.95)
             first_ult_perf = page.evaluate("() => window.__MYTHBORNE__.getPerfSnapshot()")
             report["telemetry"]["first_ultimate"] = first_ult_perf
             print("[5] First Ultimate Perf:", first_ult_perf)
+            # Capture crisp Nezha Ultimate climax screenshot separately!
+            page.evaluate("""() => {
+              const app = window.__MYTHBORNE__;
+              app.flushBattleEventsInstant();
+              const nz = app.battleState.units.find(u => u.team === 'player' && u.deityId === 'nezha');
+              if (nz && app.battleState.phase !== 'finished') {
+                nz.rage = 100;
+                app.battleState.activeUid = nz.uid;
+                app.battleState.phase = 'awaiting_input';
+                app.renderUi();
+              }
+            }""")
+            if page.locator('[data-act="battle-skill"][data-val="ultimate"]').is_enabled():
+                page.click('[data-act="battle-skill"][data-val="ultimate"]')
+                time.sleep(0.06)
+                page.locator('.unit-overlay.valid-target').first.click()
+                time.sleep(0.2)
+                page.screenshot(path=str(SHOTS / "07_battle_ult_nezha_polished.png"))
+                time.sleep(0.4)
 
             # Turn on 2x speed + Auto to smoothly finish Battle 1-1 on video, then test Skip + Victory!
             page.click('[data-act="cycle-speed"]')
@@ -369,6 +387,12 @@ def run_acceptance() -> None:
             report["telemetry"]["repeated_battles_3x"] = rep_perf
             print("[10] Repeated Battles 3x Perf:", rep_perf)
 
+            # Run Live Production-Bundle 10-Seed Strategy Proof!
+            strat = page.evaluate("() => window.__MYTHBORNE__.runStrategyProof()")
+            report["strategy_proof"] = strat
+            report["checks"]["strategy_proof_verified"] = bool(strat and strat.get("verifiedAdvantage"))
+            print("[10b] Live Bundle Strategy Proof:", strat)
+
             video_path = page.video.path() if page.video else None
             ctx.close()
 
@@ -388,6 +412,9 @@ def run_acceptance() -> None:
             mpage.wait_for_function("() => window.__MYTHBORNE__ && window.__MYTHBORNE__.gl && window.__MYTHBORNE__.gl.isReady()", timeout=15000)
             time.sleep(0.45)
             mpage.screenshot(path=str(SHOTS / "08_mobile_title_v2.png"))
+            mpage.click('[data-act="nav"][data-val="roster"]')
+            time.sleep(0.4)
+            mpage.screenshot(path=str(SHOTS / "08b_mobile_roster_v2.png"))
             mpage.click('[data-act="nav"][data-val="campaign"]')
             time.sleep(0.25)
             mpage.locator('.mobile-quick-fight').click()

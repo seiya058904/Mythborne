@@ -82,7 +82,7 @@ describe('Mythborne Battle Engine & Save Integrity', () => {
     // Stage 2-3 Boss Bull Demon King (locks column & has healer fox in back row!)
     const bossStage = CAMPAIGN_STAGES.find((s) => s.id === '2-3')!;
     const squadIds = ['zhu_bajie', 'nezha', 'yang_jian', 'yunxiao', 'baize'];
-    const roster = makeSquad(squadIds, 7, 1, 0);
+    const roster = makeSquad(squadIds, 6, 1, 0);
 
     // BAD placement: squishy supports/assassins exposed in Front Row (0,1,2), Tank in Back Row (4) + naive auto-spam
     const badFormation: Array<string | null> = ['baize', 'yang_jian', 'yunxiao', 'nezha', 'zhu_bajie', null];
@@ -93,7 +93,7 @@ describe('Mythborne Battle Engine & Save Integrity', () => {
     let goodWins = 0;
     let badHpSum = 0;
     let goodHpSum = 0;
-    const seeds = [101, 202, 303, 404, 505, 606];
+    const seeds = [101, 202, 303, 404, 505, 606, 707, 808, 909, 1010];
     for (const s of seeds) {
       const rBad = runFullAutoBattle(bossStage, badFormation, roster, 'naive', s);
       const rGood = runFullAutoBattle(bossStage, goodFormation5, roster, 'tactical', s);
@@ -103,11 +103,11 @@ describe('Mythborne Battle Engine & Save Integrity', () => {
       goodHpSum += rGood.remainingHpPct;
     }
 
-    console.log(`[Strategy Proof 2-3 @ Lv7] naive+badPos=${badWins}/6 (hpSum=${badHpSum.toFixed(2)}) vs tactical+goodPos=${goodWins}/6 (hpSum=${goodHpSum.toFixed(2)})`);
-    // Tactical formation + target focus + telegraph counterplay must decisively outperform!
-    expect(goodWins).toBeGreaterThan(badWins);
-    expect(goodWins).toBeGreaterThanOrEqual(5);
-    expect(goodHpSum).toBeGreaterThan(badHpSum + 1.0);
+    console.log(`[Strategy Proof 2-3 @ Lv6 (10 seeds)] naive+badPos=${badWins}/10 (hpSum=${badHpSum.toFixed(2)}) vs tactical+goodPos=${goodWins}/10 (hpSum=${goodHpSum.toFixed(2)})`);
+    // Tactical formation + target focus + telegraph counterplay must decisively dominate!
+    expect(goodWins).toBeGreaterThanOrEqual(badWins + 5);
+    expect(goodWins).toBeGreaterThanOrEqual(7);
+    expect(goodHpSum).toBeGreaterThan(badHpSum + 2.0);
   });
 
   it('allows normal non-UR squads with proper progression and tactics to clear Final Boss 5-3', () => {
@@ -232,12 +232,31 @@ describe('Mythborne Battle Engine & Save Integrity', () => {
     expect(sawLiTelegraph).toBe(true);
   });
 
-  it('grants combat XP to deployed deities upon battle victory', () => {
+  it('grants combat XP to deployed deities upon battle victory and keeps shields integer', () => {
     const save = createFreshSave(0);
-    const stage = CAMPAIGN_STAGES[2]; // 1-3 grants 180 elixir -> 117 combat XP
+    const stage = CAMPAIGN_STAGES[2]; // 1-3 grants 180 elixir -> 153 combat XP
     const lvBefore = save.roster.nezha.level;
     const res = claimBattleVictory(save, stage, 'xp_test_token_1');
     expect(res.leveledUpIds && res.leveledUpIds.length > 0).toBe(true);
     expect(save.roster.nezha.level).toBeGreaterThan(lvBefore);
+
+    // Verify Ao Bing emits a shield event on telegraph and shields stay strictly integer!
+    const { state } = createBattleState(stage, ['nezha', 'zhu_bajie', null, 'yang_jian', null, 'baize'], save.roster, 88);
+    const aobing = state.units.find((u) => u.deityId === 'boss_aobing')!;
+    let sawAobingShieldEvent = false;
+    let guard = 0;
+    while (state.phase !== 'finished' && guard++ < 25) {
+      const act = pickAutoPlayerAction(state, 'naive');
+      const evs = submitPlayerAction(state, act.skillKind, act.targetUid);
+      if (evs.some((e) => e.type === 'shield' && e.targetUid === aobing.uid)) {
+        sawAobingShieldEvent = true;
+      }
+      for (const u of state.units) {
+        for (const s of u.statuses) {
+          if (s.kind === 'shield') expect(Number.isInteger(s.value)).toBe(true);
+        }
+      }
+    }
+    expect(sawAobingShieldEvent).toBe(true);
   });
 });

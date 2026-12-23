@@ -89,7 +89,9 @@ interface PackSession {
   snapshotPityEpic: number;
   snapshotPityLegend: number;
   snapshotRosterCount: number;
+  snapshotTotalPulls: number;
   revealedNewCount: number;
+  revealedCardCount: number;
 }
 
 function hexToRgb01(hex: string): [number, number, number] {
@@ -166,7 +168,9 @@ export class MythborneApp {
     snapshotPityEpic: 0,
     snapshotPityLegend: 0,
     snapshotRosterCount: 0,
+    snapshotTotalPulls: 0,
     revealedNewCount: 0,
+    revealedCardCount: 0,
   };
 
   // Roster / 3D Inspect state
@@ -434,6 +438,7 @@ export class MythborneApp {
     const prePityEpic = this.save.pityEpic;
     const prePityLegend = this.save.pityLegend;
     const preRosterCount = Object.keys(this.save.roster).length;
+    const preTotalPulls = this.save.totalPulls;
     const res = openBoosterPack(this.save, this.packSession.tierId);
     if (!res.ok || !res.pulls) {
       this.sound.play('ui_error', 0.8);
@@ -444,7 +449,9 @@ export class MythborneApp {
     this.packSession.snapshotPityEpic = prePityEpic;
     this.packSession.snapshotPityLegend = prePityLegend;
     this.packSession.snapshotRosterCount = preRosterCount;
+    this.packSession.snapshotTotalPulls = preTotalPulls;
     this.packSession.revealedNewCount = 0;
+    this.packSession.revealedCardCount = 0;
     this.packSession.pulls = res.pulls;
     this.packSession.phase = 'ripping';
     this.packSession.ripProgress = Math.max(0.25, this.packSession.ripProgress);
@@ -457,9 +464,21 @@ export class MythborneApp {
     this.renderUi();
   }
 
+  private autoSelectFreePackTier(): void {
+    if ((this.save.freePacks[this.packSession.tierId] || 0) <= 0) {
+      for (const tid of ['primordial', 'epic', 'bronze'] as const) {
+        if ((this.save.freePacks[tid] || 0) > 0) {
+          this.packSession.tierId = tid;
+          break;
+        }
+      }
+    }
+  }
+
   private beginCardReveal(index: number): void {
     if (index >= this.packSession.pulls.length) {
       this.packSession.phase = 'summary';
+      this.autoSelectFreePackTier();
       this.renderUi();
       return;
     }
@@ -481,6 +500,7 @@ export class MythborneApp {
   private triggerFlipClimax(pull: PullOutcome): void {
     if (this.packSession.flipCrossedMid) return;
     this.packSession.flipCrossedMid = true;
+    this.packSession.revealedCardCount += 1;
     if (pull.isNew) this.packSession.revealedNewCount += 1;
     this.packSession.cardScale = 1.09;
 
@@ -533,6 +553,7 @@ export class MythborneApp {
   public skipPackReveals(): void {
     if (this.packSession.phase === 'ripping' || this.packSession.phase === 'revealing') {
       this.packSession.phase = 'summary';
+      this.autoSelectFreePackTier();
       this.sound.play('reveal_3', 0.75);
       this.renderUi();
     }
@@ -596,15 +617,23 @@ export class MythborneApp {
     this.renderUi();
   }
 
+  private getBattleSafeMargins(): { topSafe: number; botSafe: number } {
+    const narrow = this.gl.width < 900;
+    const hasBoss = Boolean(this.battleState?.units.some((u) => u.alive && u.team === 'enemy' && u.isBoss));
+    const hasTelegraph = Boolean(this.battleState?.units.some((u) => u.alive && u.team === 'enemy' && Boolean(u.telegraph)));
+    const topSafe = (narrow ? 88 : 56) + (hasBoss ? 34 : 0);
+    const botSafe = (narrow ? 128 : 96) + (hasTelegraph ? 26 : 0);
+    return { topSafe, botSafe };
+  }
+
   private getBattleCardSize(): { w: number; h: number } {
     const narrow = this.gl.width < 900;
-    const topSafe = narrow ? 88 : 58;
-    const botSafe = narrow ? 128 : 96;
-    const playH = Math.max(280, this.gl.height - topSafe - botSafe);
-    // Guarantee all 4 rows (Enemy Back/Front + Duel Horizon + Player Front/Back) NEVER overlap!
-    const maxHByRows = Math.floor(playH * 0.212);
+    const { topSafe, botSafe } = this.getBattleSafeMargins();
+    const playH = Math.max(260, this.gl.height - topSafe - botSafe);
+    // Guarantee all 4 rows + Boss Top Strip + Telegraph Bottom Strip NEVER overlap!
+    const maxHByRows = Math.floor(playH * 0.204);
     const maxWByCols = Math.floor((this.gl.width - (narrow ? 28 : 120)) / (narrow ? 3.5 : 4.5));
-    const h = Math.max(76, Math.min(134, maxHByRows, Math.round(maxWByCols * 1.26)));
+    const h = Math.max(74, Math.min(130, maxHByRows, Math.round(maxWByCols * 1.26)));
     const w = Math.round(h / 1.26);
     return { w, h };
   }
@@ -618,14 +647,13 @@ export class MythborneApp {
     const spacingX = narrow ? Math.min(w * 0.31, 126) : Math.min(w * 0.21, 218);
     const cx = w * 0.5 + (col - 1) * spacingX;
 
-    const topSafe = narrow ? 88 : 58;
-    const botSafe = narrow ? 128 : 96;
-    const playH = Math.max(280, h - topSafe - botSafe);
+    const { topSafe, botSafe } = this.getBattleSafeMargins();
+    const playH = Math.max(260, h - topSafe - botSafe);
 
-    // 4 well-separated horizontal bands with a dramatic open clash lane across the center Bagua line!
+    // 4 well-separated horizontal bands with clear space above Enemy Back Row & around Center Bagua Duel Line!
     let yNorm: number;
     if (team === 'enemy') {
-      yNorm = row === 0 ? 0.12 : 0.355;
+      yNorm = row === 0 ? 0.135 : 0.375;
     } else {
       yNorm = row === 0 ? 0.645 : 0.88;
     }
@@ -793,10 +821,7 @@ export class MythborneApp {
             cVis.lift = 1.25;
           }
 
-          // Context-matched elemental Audio cue for BOTH Skills and Ultimates!
-          if (isUlt) {
-            this.sound.playWarDrum(0.58);
-          }
+          // Context-matched elemental Audio cue (SoundEngine handles WarDrum vs serene Guzheng for heal Ults!)
           if (ev.skillKind === 'basic') {
             this.sound.play('atk_swing', 0.68);
           } else {
@@ -1090,7 +1115,7 @@ export class MythborneApp {
       this.gl.drawBackdrop(this.time, [0.5, 0.42], [0.04, 0.05, 0.11], [0.09, 0.12, 0.24], [0.18, 0.2, 0.38], col, 1.15, [this.normPtrX * 0.6, this.normPtrY * 0.6]);
     } else {
       const glowPos: [number, number] =
-        this.screen === 'title' ? (w < 900 ? [0.5, 0.75] : [0.72, 0.48]) : [0.52, 0.48];
+        this.screen === 'title' ? (w < 900 ? [0.5, 0.69] : [0.72, 0.48]) : [0.52, 0.48];
       this.gl.drawBackdrop(this.time, glowPos, [0.04, 0.06, 0.12], [0.09, 0.14, 0.26], [0.18, 0.26, 0.42], [1.0, 0.78, 0.42], 0.95, [this.normPtrX * 0.7, this.normPtrY * 0.7]);
     }
 
@@ -1109,7 +1134,7 @@ export class MythborneApp {
       const ly =
         this.screen === 'title'
           ? w < 900
-            ? h * 0.75
+            ? h * 0.69
             : h * 0.48
           : this.screen === 'roster'
             ? this.getInspectCardCenter().y
@@ -1128,8 +1153,8 @@ export class MythborneApp {
       const heroId = this.titleHeroIds[this.titleHeroIdx];
       const def = DEITIES[heroId];
       const cx = w < 900 ? w * 0.5 : w * 0.72;
-      const cy = w < 900 ? h * 0.75 : h * 0.48;
-      const cw = w < 900 ? 156 : Math.min(268, h * 0.36);
+      const cy = w < 900 ? h * 0.69 : h * 0.48;
+      const cw = w < 900 ? 152 : Math.min(268, h * 0.36);
       const ch = Math.round(cw * 1.26);
       const dx = (this.pointerX - cx) / Math.max(120, cw);
       const dy = (this.pointerY - cy) / Math.max(140, ch);
@@ -1160,7 +1185,7 @@ export class MythborneApp {
       });
       showcasePlates.push({
         x: cx,
-        y: cardY + ch * 0.48,
+        y: cardY + ch * 0.5 + 6,
         name: def.name,
         sub: `${RARITY_INFO[def.rarity].name} · ${ELEMENT_INFO[def.element].name}`,
         color: RARITY_INFO[def.rarity].color,
@@ -1233,7 +1258,7 @@ export class MythborneApp {
           if (ps.flipCrossedMid && ps.cardFlip < 0.7) {
             showcasePlates.push({
               x: cx,
-              y: cardY + ch * 0.48,
+              y: cardY + ch * 0.5 + 6,
               name: def.name,
               sub: `${RARITY_INFO[def.rarity].name} · ${def.title}`,
               color: RARITY_INFO[def.rarity].color,
@@ -1276,19 +1301,21 @@ export class MythborneApp {
             frameColor: hexToRgb01(RARITY_INFO[def.rarity].color),
             elemColor: hexToRgb01(ELEMENT_INFO[def.element].color),
           });
-          showcasePlates.push({
-            x,
-            y: cardY + ch * 0.49,
-            name: def.name,
-            sub: p.isNew ? '新' : RARITY_INFO[def.rarity].name,
-            color: RARITY_INFO[def.rarity].color,
-          });
+          if (w >= 900) {
+            showcasePlates.push({
+              x,
+              y: cardY + ch * 0.5 + 6,
+              name: def.name,
+              sub: p.isNew ? '新' : RARITY_INFO[def.rarity].name,
+              color: RARITY_INFO[def.rarity].color,
+            });
+          }
         });
       }
     } else if (this.screen === 'roster') {
       const def = DEITIES[this.selectedDeityId] || DEITIES.nezha;
       const center = this.getInspectCardCenter();
-      const cw = w < 900 ? 124 : 244;
+      const cw = w < 900 ? 108 : 244;
       const ch = Math.round(cw * 1.26);
       const dx = Math.max(-1, Math.min(1, (this.pointerX - center.x) / (cw * 0.7)));
       const dy = Math.max(-1, Math.min(1, (this.pointerY - center.y) / (ch * 0.7)));
@@ -1298,7 +1325,7 @@ export class MythborneApp {
       this.inspectTiltX += (targetTX - this.inspectTiltX) * 0.16;
       this.inspectTiltY += (targetTY - this.inspectTiltY) * 0.16;
       const owned = Boolean(this.save.roster[def.id]);
-      const cardItem: CardRenderItem & { disableLighting?: boolean } = {
+      const cardItem: CardRenderItem = {
         id: def.id,
         artId: def.artId,
         x: center.x,
@@ -1326,7 +1353,7 @@ export class MythborneApp {
       if (this.inspectFlipAngle < Math.PI * 0.45) {
         showcasePlates.push({
           x: center.x,
-          y: center.y + ch * 0.48,
+          y: center.y + ch * 0.5 + 5,
           name: def.name,
           sub: `${RARITY_INFO[def.rarity].name} · ${ELEMENT_INFO[def.element].name}`,
           color: RARITY_INFO[def.rarity].color,
@@ -1527,14 +1554,14 @@ export class MythborneApp {
     if (stageCol) {
       const r = stageCol.getBoundingClientRect();
       if (r.width > 40 && r.height > 40) {
-        return { x: r.left + r.width * 0.5, y: r.top + r.height * (this.gl.width < 900 ? 0.5 : 0.49) };
+        return { x: r.left + r.width * 0.5, y: r.top + r.height * (this.gl.width < 900 ? 0.39 : 0.48) };
       }
     }
     if (this.gl.width < 900) {
-      return { x: this.gl.width * 0.5, y: 365 };
+      return { x: this.gl.width * 0.5, y: 295 };
     }
     const rightStart = this.gl.width - 378 - 344;
-    return { x: rightStart + 165, y: this.gl.height * 0.49 };
+    return { x: rightStart + 165, y: this.gl.height * 0.48 };
   }
 
   // ==================== DECLARATIVE DOM HUD RENDERER ====================
@@ -1629,6 +1656,7 @@ export class MythborneApp {
     const hideSpoilers = ps.phase === 'ripping' || ps.phase === 'revealing';
     const shownPityEpic = hideSpoilers ? ps.snapshotPityEpic : this.save.pityEpic;
     const shownPityLegend = hideSpoilers ? ps.snapshotPityLegend : this.save.pityLegend;
+    const shownTotalPulls = hideSpoilers ? ps.snapshotTotalPulls + ps.revealedCardCount : this.save.totalPulls;
 
     let centerHtml = '';
     if (ps.phase === 'idle') {
@@ -1702,7 +1730,7 @@ export class MythborneApp {
           <div class="panel pity-box">
             <span>仙品保底：<b style="color:var(--violet)">${shownPityEpic}/5</b></span>
             <span>神品/洪荒保底：<b style="color:var(--gold-bright)">${shownPityLegend}/15</b></span>
-            <span>累计召神：<b>${this.save.totalPulls}</b> 次</span>
+            <span>累计召神：<b>${shownTotalPulls}</b> 次</span>
           </div>
           <div class="interactive" style="display:flex;gap:8px">
             <button class="btn btn-sm ${this.settings.fastReveal ? 'btn-active' : ''}" data-act="toggle-fast-reveal">极速揭晓：${this.settings.fastReveal ? '开' : '关'}</button>
@@ -1724,17 +1752,17 @@ export class MythborneApp {
     const list = PLAYABLE_DEITY_IDS.filter((id) => this.rosterFilter === 'all' || DEITIES[id].faction === this.rosterFilter)
       .sort((a, b) => Number(Boolean(this.save.roster[b])) - Number(Boolean(this.save.roster[a])) || DEITIES[b].rarity - DEITIES[a].rarity);
 
+    const narrowThumb = this.gl.width < 900;
     const gridHtml = list
       .map((id) => {
         const d = DEITIES[id];
         const o = this.save.roster[id];
-        const fr = this.gl.cardFrames[d.artId];
         const deployed = this.save.formation.includes(id);
-        const bgPos = fr ? `-${fr.x}px -${fr.y}px` : '0 0';
+        const thumbStyle = this.makeThumbBgStyle(d.artId, narrowThumb ? 54 : 96, narrowThumb ? 63 : 112);
         return `
           <div class="deity-tile ${this.selectedDeityId === id ? 'selected' : ''} ${o ? '' : 'unowned'}" data-act="select-deity" data-val="${id}">
             ${deployed ? `<span class="deployed-tag">上阵</span>` : ''}
-            <div class="deity-thumb" style="background-image:url('./assets/cards_atlas.png');background-position:${bgPos};border-color:${RARITY_INFO[d.rarity].color}"></div>
+            <div class="deity-thumb" style="${thumbStyle};border-color:${RARITY_INFO[d.rarity].color}"></div>
             <div style="font-size:12px;font-weight:800;color:${RARITY_INFO[d.rarity].color}">${d.name}</div>
             <div style="font-size:10px;color:var(--text-dim)">${o ? `Lv.${o.level} · ${o.stars}★` : '未收录'}</div>
           </div>`;
@@ -1748,17 +1776,25 @@ export class MythborneApp {
       const stCost = getStarUpCost(owned.stars);
       const brCost = getBreakthroughCost(owned.realm);
       const skCost = getSkillUpCost(owned.skillLv);
+      const canLv = owned.level < cap && this.save.elixir >= lvCost.elixir && this.save.gold >= lvCost.gold;
+      const canStar = owned.stars < 5 && owned.shards >= stCost.shards && this.save.gold >= stCost.gold;
+      const canRealm =
+        owned.realm < 4 &&
+        owned.level >= brCost.reqLevel &&
+        this.save.spiritStone >= brCost.spiritStone &&
+        this.save.gold >= brCost.gold;
+      const canSkill = owned.skillLv < 5 && this.save.scroll >= skCost.scroll && this.save.gold >= skCost.gold;
       growthHtml = `
         <div style="font-size:12px;color:var(--text-dim);display:flex;justify-content:space-between">
           <span>神魂碎片：<b style="color:var(--gold-bright)">${owned.shards}</b></span>
           <span>灵石：<b>${this.save.spiritStone}</b> · 残卷：<b>${this.save.scroll}</b></span>
         </div>
         <div class="growth-actions">
-          <button class="btn btn-gold btn-sm" data-act="grow-lv" ${owned.level >= cap ? 'disabled' : ''}>升级 +1 (丹${lvCost.elixir}/金${lvCost.gold})</button>
-          <button class="btn btn-sm" data-act="grow-lv5" ${owned.level >= cap ? 'disabled' : ''}>连升 +5 级</button>
-          <button class="btn btn-jade btn-sm" data-act="grow-star" ${owned.stars >= 5 ? 'disabled' : ''}>${owned.stars >= 5 ? '已满 5★' : `升星 → ${owned.stars + 1}★ (碎${stCost.shards})`}</button>
-          <button class="btn btn-crimson btn-sm" data-act="grow-realm" ${owned.realm >= 4 ? 'disabled' : ''}>${owned.realm >= 4 ? '大罗圆满' : `境界突破 (Lv.${brCost.reqLevel}/石${brCost.spiritStone})`}</button>
-          <button class="btn btn-sm" style="grid-column:span 2" data-act="grow-skill" ${owned.skillLv >= 5 ? 'disabled' : ''}>${owned.skillLv >= 5 ? '技能已满 Lv.5' : `研习技能 → Lv.${owned.skillLv + 1} (残卷${skCost.scroll}/金${skCost.gold})`}</button>
+          <button class="btn btn-gold btn-sm ${canLv ? '' : 'btn-unaffordable'}" data-act="grow-lv" ${owned.level >= cap ? 'disabled' : ''}>升级 +1 (丹${lvCost.elixir}/金${lvCost.gold})</button>
+          <button class="btn btn-sm ${canLv ? '' : 'btn-unaffordable'}" data-act="grow-lv5" ${owned.level >= cap ? 'disabled' : ''}>连升 +5 级</button>
+          <button class="btn btn-jade btn-sm ${canStar ? '' : 'btn-unaffordable'}" data-act="grow-star" ${owned.stars >= 5 ? 'disabled' : ''}>${owned.stars >= 5 ? '已满 5★' : `升星→${owned.stars + 1}★ (碎${stCost.shards}/金${stCost.gold})`}</button>
+          <button class="btn btn-crimson btn-sm ${canRealm ? '' : 'btn-unaffordable'}" data-act="grow-realm" ${owned.realm >= 4 ? 'disabled' : ''}>${owned.realm >= 4 ? '大罗圆满' : `突破 (Lv.${brCost.reqLevel}/石${brCost.spiritStone}/金${brCost.gold})`}</button>
+          <button class="btn btn-sm ${canSkill ? '' : 'btn-unaffordable'}" style="grid-column:span 2" data-act="grow-skill" ${owned.skillLv >= 5 ? 'disabled' : ''}>${owned.skillLv >= 5 ? '技能已满 Lv.5' : `研习技能 → Lv.${owned.skillLv + 1} (残卷${skCost.scroll}/金${skCost.gold})`}</button>
         </div>`;
     }
 
@@ -1818,11 +1854,9 @@ export class MythborneApp {
   private makeThumbBgStyle(artId: string, targetW: number, targetH: number): string {
     const fr = this.gl.cardFrames[artId];
     if (!fr) return '';
-    const atlasW = Math.round(fr.w / Math.max(0.001, fr.u1 - fr.u0));
-    const atlasH = Math.round(fr.h / Math.max(0.001, fr.v1 - fr.v0));
     const sx = targetW / fr.w;
     const sy = targetH / fr.h;
-    return `background-image:url('./assets/cards_atlas.png');background-size:${Math.round(atlasW * sx)}px ${Math.round(atlasH * sy)}px;background-position:-${Math.round(fr.x * sx)}px -${Math.round(fr.y * sy)}px`;
+    return `background-image:url('./assets/cards_atlas.png');background-size:${Math.round(this.gl.cardAtlasW * sx)}px ${Math.round(this.gl.cardAtlasH * sy)}px;background-position:-${Math.round(fr.x * sx)}px -${Math.round(fr.y * sy)}px`;
   }
 
   private renderCampaignScreen(): string {
@@ -1910,7 +1944,7 @@ export class MythborneApp {
                      </div>
                    </div>
                    <button class="btn btn-sm" style="position:absolute;top:2px;right:2px;padding:0px 5px;font-size:10px" data-act="remove-slot" data-val="${slotIdx}">×</button>`
-                : `<div style="font-size:11px;color:#6d80a3">${selected ? '点击下方神将上阵' : '拖入或点击编排'}</div>`
+                : `<div style="font-size:11px;color:#6d80a3">${selected ? '点击下方神将上阵' : deployedIds.length >= 5 ? '空位（可换位）' : '拖入或点击编排'}</div>`
             }
           </div>`;
       })
@@ -1965,7 +1999,7 @@ export class MythborneApp {
 
         <div class="panel panel-gold formation-panel">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-            <div style="font-size:15px;font-weight:900;color:var(--gold-bright)">2×3 阵型编排（最多 5 位）</div>
+            <div style="font-size:15px;font-weight:900;color:var(--gold-bright)">2×3 阵型编排（已上阵 ${deployedIds.length}/5）</div>
             <div style="display:flex;align-items:center;gap:8px">
               <button class="btn btn-sm" data-act="auto-form" title="按职业自动将坦克置前排、输出辅助置后排">智能布阵</button>
               <span style="font-size:13px;font-weight:800;color:var(--jade)">战力 ${getFormationPower(this.save)}</span>
@@ -2005,22 +2039,6 @@ export class MythborneApp {
     const validTargets = isInputReady && activeUnit && activeSkill ? getValidTargets(st, activeUnit, activeSkill) : [];
     const validTargetIds = new Set(validTargets.map((v) => v.uid));
 
-    // Compute live Target Preview footprint & tactical modifiers (hovering a valid target OR arming an AoE/Ult!)
-    let previewInfo: ReturnType<typeof previewSkillTargets> | null = null;
-    let previewPrimaryUid: string | null = null;
-    if (isInputReady && activeUnit && activeSkill) {
-      const hoverUnit =
-        this.hoveredBattleUid && validTargetIds.has(this.hoveredBattleUid)
-          ? st.units.find((u) => u.uid === this.hoveredBattleUid && u.alive)
-          : null;
-      const primary = hoverUnit ?? (this.battleConfirmArmed && validTargets.length > 0 ? validTargets[0] : null);
-      if (primary) {
-        previewInfo = previewSkillTargets(st, activeUnit, activeSkill, primary);
-        previewPrimaryUid = primary.uid;
-      }
-    }
-    const previewAffectedIds = new Set(previewInfo?.affectedUids ?? []);
-
     const telegraphingBoss = st.units.find((u) => u.alive && u.team === 'enemy' && Boolean(u.telegraph));
     const dangerSlots = new Set<number>(telegraphingBoss?.telegraph?.targetSlots ?? []);
     const liveBoss = st.units.find((u) => u.alive && u.team === 'enemy' && u.isBoss);
@@ -2030,7 +2048,7 @@ export class MythborneApp {
       .filter((u) => u.alive)
       .map((u) => {
         const vis = this.battleVisuals.get(u.uid);
-        const isActive = st.activeUid === u.uid && this.eventQueue.length === 0;
+        const isActive = st.activeUid === u.uid && this.eventQueue.length === 0 && !this.battleResult;
         const pos = vis
           ? { x: vis.x + vis.offsetX + this.fx.shakeX, y: vis.y + vis.offsetY + this.fx.shakeY + (isActive ? -6 : 0) }
           : this.getBattleSlotPos(u.team, u.slot);
@@ -2043,40 +2061,23 @@ export class MythborneApp {
         const ghostPct = vis ? vis.ghostHpPct : hpPct;
         const shPct = Math.min(100, (getShieldTotal(u) / u.maxHp) * 100);
         const valid = validTargetIds.has(u.uid);
-        const targeted = previewAffectedIds.has(u.uid);
         const isDanger = u.team === 'player' && dangerSlots.has(u.slot);
+        const shortName = u.isBoss ? def.name.split('·')[0] : def.name;
         const statusPills = u.statuses
           .filter((s) => s.kind !== 'shield')
           .slice(0, 3)
           .map((s) => `<span class="st-pill">${STATUS_SHORT[s.kind] || s.kind}${s.stacks > 1 ? s.stacks : ''}</span>`)
           .join('');
 
-        let previewPillHtml = '';
-        if (previewInfo && previewPrimaryUid === u.uid) {
-          const tags: string[] = [];
-          if (previewInfo.elementMod === 'advantage') tags.push(`<span style="color:#70f5b8">克制+25%</span>`);
-          else if (previewInfo.elementMod === 'resist') tags.push(`<span style="color:#a8b4cc">被克-15%</span>`);
-          if (previewInfo.sameCol) tags.push(`<span style="color:#ffd86b">同列+12%</span>`);
-          if (previewInfo.shieldBreaker) tags.push(`<span style="color:#7de3ff">破盾!</span>`);
-          if (previewInfo.estHeal > 0) tags.push(`<span style="color:#70f5b8">回血~${previewInfo.estHeal}</span>`);
-          else if (previewInfo.estShield > 0) tags.push(`<span style="color:#8cd8ff">护盾~${previewInfo.estShield}</span>`);
-          else if (previewInfo.estMaxDmg > 0) {
-            tags.push(`<span style="color:#fff4c8">约 ${previewInfo.estMinDmg}~${previewInfo.estMaxDmg}</span>`);
-          }
-          if (tags.length > 0) {
-            previewPillHtml = `<div class="target-preview-pill">${tags.join('<span>·</span>')}</div>`;
-          }
-        }
-
         const transformStr = `translate3d(${pos.x.toFixed(1)}px, ${pos.y.toFixed(1)}px, 0) translate(-50%, -50%) rotate(${roll.toFixed(4)}rad) scale(${liftScale.toFixed(3)})`;
         return `
-          <div class="unit-overlay ${valid ? 'valid-target' : ''} ${targeted ? 'targeted' : ''} ${isDanger ? 'telegraph-danger' : ''}"
+          <div class="unit-overlay ${valid ? 'valid-target' : ''} ${isDanger ? 'telegraph-danger' : ''}"
                data-uid="${u.uid}"
                style="transform:${transformStr};width:${w}px;height:${h}px"
                data-act="click-unit"
                data-val="${u.uid}">
             ${isDanger ? `<div class="telegraph-lock-tag">⚠ 蓄力锁定</div>` : ''}
-            ${previewPillHtml}
+            ${isActive && u.team === 'player' ? `<div class="active-turn-tag">▶ 行动中</div>` : ''}
             ${statusPills ? `<div class="status-pills">${statusPills}</div>` : ''}
             <button class="unit-inspect-dot" data-act="inspect-unit" data-val="${u.uid}" title="查看详细属性、被动与状态">i</button>
             <div class="unit-top-chips">
@@ -2085,7 +2086,7 @@ export class MythborneApp {
             </div>
             <div class="unit-bars">
               <div class="unit-name-row">
-                <span style="color:${RARITY_INFO[def.rarity].color}">${u.isBoss ? '👑' : ''}${def.name}</span>
+                <span style="color:${RARITY_INFO[def.rarity].color}">${u.isBoss ? '👑' : ''}${shortName}</span>
                 <span class="unit-hp-txt" style="font-family:var(--font-num)">${u.hp}</span>
               </div>
               <div class="bar-track">
@@ -2099,17 +2100,27 @@ export class MythborneApp {
       })
       .join('');
 
-    // Dedicated Boss Top Health Banner (prevents long Boss titles from clipping on card width!)
+    // Dedicated Boss Top Health Banner (hidden cleanly during 0.78s Ult banner so zero collision!)
     let bossBannerHtml = '';
-    if (liveBoss) {
+    if (liveBoss && !this.activeUltBanner) {
       const bDef = DEITIES[liveBoss.deityId];
       const bHpPct = Math.max(0, Math.min(100, (liveBoss.hp / liveBoss.maxHp) * 100));
       const bSh = getShieldTotal(liveBoss);
       const bShPct = Math.min(100, (bSh / liveBoss.maxHp) * 100);
+      let passiveTag = '';
+      if (bDef.passive.key === 'boss_bull_rage' && liveBoss.passiveStacks > 0) {
+        passiveTag = ` <span style="color:#ffae70">[${bDef.passive.name}×${liveBoss.passiveStacks}]</span>`;
+      } else if (bDef.passive.key === 'boss_dragon_scale') {
+        passiveTag = ` <span style="color:#8cd8ff">[龙鳞 ${(liveBoss.passiveStacks % 2) + 1}/2]</span>`;
+      } else if (bDef.passive.key === 'boss_pagoda_seal') {
+        passiveTag = ` <span style="color:#ffd86b">[塔镇 ${Math.min(3, liveBoss.passiveStacks)}/3]</span>`;
+      } else if (bDef.passive.key === 'boss_thunder_lord') {
+        passiveTag = ` <span style="color:#c49bff">[雷域 ${Math.min(2, liveBoss.passiveStacks)}/2]</span>`;
+      }
       bossBannerHtml = `
         <div class="boss-hud-strip" data-act="inspect-unit" data-val="${liveBoss.uid}" title="点击查看 Boss 技能与机制">
           <div class="boss-hud-head">
-            <span style="color:var(--gold-bright)">👑 ${bDef.name} · <small style="color:#e5d2b8">${bDef.title}</small>${liveBoss.passiveStacks > 0 ? ` <span style="color:#ffae70">[${bDef.passive.name}×${liveBoss.passiveStacks}]</span>` : ''}</span>
+            <span style="color:var(--gold-bright)">👑 ${bDef.name} · <small style="color:#e5d2b8">${bDef.title}</small>${passiveTag}</span>
             <span class="boss-hud-hp-txt" style="font-family:var(--font-num);color:#ffeec4">${liveBoss.hp}/${liveBoss.maxHp}${bSh > 0 ? ` (+盾${bSh})` : ''} · 怒${liveBoss.rage}%</span>
           </div>
           <div class="boss-hud-bar">
@@ -2185,7 +2196,9 @@ export class MythborneApp {
         </div>`;
     }
 
-    let commandHtml = `<div style="font-size:13px;color:var(--gold-bright)">⚡ 战斗演算演出中……（按空格或点击「快进」可立即跳过）</div>`;
+    let commandHtml = this.battleResult
+      ? `<div style="font-size:13px;color:var(--gold-bright)">⚔ 战局已定 · 请查看结算面板</div>`
+      : `<div style="font-size:13px;color:var(--gold-bright)">⚡ 战斗演算演出中……（按空格或点击「快进」可立即跳过）</div>`;
     if (isInputReady && activeUnit && activeSkill) {
       const def = DEITIES[activeUnit.deityId];
       const canSk = canCastSkill(activeUnit, 'skill');
@@ -2283,14 +2296,10 @@ export class MythborneApp {
             </div>
           </div>
           ${bossBannerHtml}
-          ${
-            telegraphingBoss?.telegraph
-              ? `<div class="telegraph-banner">⚠ ${DEITIES[telegraphingBoss.deityId].name} 预兆【${telegraphingBoss.telegraph.skillName}】：${telegraphingBoss.telegraph.desc}（应对：${telegraphingBoss.telegraph.counterHint}）</div>`
-              : ''
-          }
         </div>
 
         ${overlaysHtml}
+        <div id="battle-preview-pill" class="battle-preview-pill"></div>
         ${inspectorHtml}
         ${infoPopHtml}
 
@@ -2303,11 +2312,90 @@ export class MythborneApp {
             : ''
         }
 
-        <div class="battle-command-dock">
-          ${commandHtml}
+        <div style="display:flex;flex-direction:column">
+          ${
+            telegraphingBoss?.telegraph && !this.battleResult
+              ? `<div class="telegraph-banner">⚠ ${DEITIES[telegraphingBoss.deityId].name} 预兆【${telegraphingBoss.telegraph.skillName}】：${telegraphingBoss.telegraph.desc}（应对：${telegraphingBoss.telegraph.counterHint}）</div>`
+              : ''
+          }
+          <div class="battle-command-dock">
+            ${commandHtml}
+          </div>
         </div>
         ${resultModal}
       </section>`;
+  }
+
+  /**
+   * Zero-teardown in-place DOM update for battle target hover & AoE footprint preview!
+   * NEVER rebuilds innerHTML so touch taps are never dropped and CSS animations never reset!
+   */
+  private syncBattleHoverPreview(): void {
+    const st = this.battleState;
+    const pill = this.uiLayer.querySelector<HTMLElement>('#battle-preview-pill');
+    const overlays = this.uiLayer.querySelectorAll<HTMLElement>('.unit-overlay[data-uid]');
+    if (!st || !pill) return;
+
+    const activeUnit = st.activeUid ? st.units.find((u) => u.uid === st.activeUid && u.alive) : null;
+    const isInputReady = Boolean(activeUnit && this.eventQueue.length === 0 && !this.battleResult);
+    const activeSkill = activeUnit ? getSkillForUnit(activeUnit, this.battleSelectedSkill) : null;
+    const validTargets = isInputReady && activeUnit && activeSkill ? getValidTargets(st, activeUnit, activeSkill) : [];
+    const validIds = new Set(validTargets.map((v) => v.uid));
+
+    let primary: (typeof validTargets)[0] | null = null;
+    if (isInputReady && activeUnit && activeSkill) {
+      if (this.hoveredBattleUid && validIds.has(this.hoveredBattleUid)) {
+        primary = st.units.find((u) => u.uid === this.hoveredBattleUid && u.alive) ?? null;
+      } else if (this.battleConfirmArmed && validTargets.length > 0) {
+        primary = validTargets[0];
+      }
+    }
+
+    if (!primary || !activeUnit || !activeSkill) {
+      overlays.forEach((o) => o.classList.remove('targeted'));
+      pill.style.display = 'none';
+      return;
+    }
+
+    const info = previewSkillTargets(st, activeUnit, activeSkill, primary);
+    const affectedSet = new Set(info.affectedUids);
+    overlays.forEach((o) => {
+      o.classList.toggle('targeted', affectedSet.has(o.dataset.uid || ''));
+    });
+
+    const tags: string[] = [];
+    if (info.elementMod === 'advantage') tags.push(`<span style="color:#70f5b8">克制+25%</span>`);
+    else if (info.elementMod === 'resist') tags.push(`<span style="color:#a8b4cc">被克-15%</span>`);
+    if (info.sameCol) tags.push(`<span style="color:#ffd86b">同列+12%</span>`);
+    if (info.shieldBreaker) tags.push(`<span style="color:#7de3ff">破盾!</span>`);
+    if (info.estHeal > 0) tags.push(`<span style="color:#70f5b8">回血~${info.estHeal}</span>`);
+    else if (info.estShield > 0) tags.push(`<span style="color:#8cd8ff">护盾~${info.estShield}</span>`);
+    else if (info.estMaxDmg > 0) {
+      tags.push(
+        info.randomHits > 1
+          ? `<span style="color:#fff4c8">每段 ${info.estMinDmg}~${info.estMaxDmg} ×${info.randomHits}</span>`
+          : `<span style="color:#fff4c8">约 ${info.estMinDmg}~${info.estMaxDmg}</span>`,
+      );
+    }
+
+    if (tags.length === 0) {
+      pill.style.display = 'none';
+      return;
+    }
+
+    const vis = this.battleVisuals.get(primary.uid);
+    const sz = this.getBattleCardSize();
+    const ch = primary.isBoss ? Math.round(sz.h * 1.06) : sz.h;
+    const px = vis ? vis.x + vis.offsetX + this.fx.shakeX : this.gl.width * 0.5;
+    const py = vis ? vis.y + vis.offsetY + this.fx.shakeY : this.gl.height * 0.35;
+    // Place pill BELOW Enemy Back-Row cards (slot < 3) so it never collides with Boss Top Bar,
+    // and cleanly ABOVE Front-Row / Player cards at z-index 36 (above ALL cards!)
+    const showBelow = primary.team === 'enemy' && primary.slot < 3;
+    pill.innerHTML = tags.join('<span>·</span>');
+    pill.classList.toggle('below', showBelow);
+    pill.style.left = `${Math.round(Math.max(100, Math.min(this.gl.width - 100, px)))}px`;
+    pill.style.top = `${Math.round(showBelow ? py + ch * 0.5 + 4 : py - ch * 0.5 - 10)}px`;
+    pill.style.display = 'flex';
   }
 
   private renderSettingsModal(): string {
@@ -2425,21 +2513,37 @@ export class MythborneApp {
       });
     });
 
-    // Battle unit hover preview + right-click inspect
+    // Click outside modal-card to dismiss Settings / Slots modals cleanly
+    if (this.modal !== 'none') {
+      const backdrop = this.uiLayer.querySelector<HTMLElement>('.modal-backdrop');
+      backdrop?.addEventListener('click', (e) => {
+        if (e.target === backdrop) {
+          this.modal = 'none';
+          this.confirmResetSlot = null;
+          this.renderUi();
+        }
+      });
+    }
+
+    // Battle unit hover preview (ZERO DOM teardown! Touch-safe!) + right-click inspect
     if (this.screen === 'battle') {
       this.uiLayer.querySelectorAll<HTMLElement>('.unit-overlay[data-uid]').forEach((el) => {
         const uid = el.dataset.uid!;
-        el.addEventListener('pointerenter', () => {
+        el.addEventListener('pointerenter', (e) => {
+          if (e.pointerType === 'touch') return;
           if (this.hoveredBattleUid !== uid && this.eventQueue.length === 0 && !this.battleResult) {
             this.hoveredBattleUid = uid;
-            this.sound.play('ui_hover', 0.25);
-            this.renderUi();
+            if (el.classList.contains('valid-target')) {
+              this.sound.play('ui_hover', 0.22);
+            }
+            this.syncBattleHoverPreview();
           }
         });
-        el.addEventListener('pointerleave', () => {
+        el.addEventListener('pointerleave', (e) => {
+          if (e.pointerType === 'touch') return;
           if (this.hoveredBattleUid === uid) {
             this.hoveredBattleUid = null;
-            this.renderUi();
+            this.syncBattleHoverPreview();
           }
         });
         el.addEventListener('contextmenu', (e) => {
@@ -2449,6 +2553,7 @@ export class MythborneApp {
           this.renderUi();
         });
       });
+      this.syncBattleHoverPreview();
     }
 
     // Campaign 2x3 Formation Drag-and-Drop (in addition to click-swap!)
@@ -2818,6 +2923,9 @@ export class MythborneApp {
             this.save = loadOrCreateSlot(idx);
             this.modal = 'none';
             this.confirmResetSlot = null;
+            this.selectedChapter = 1;
+            this.selectedStageId = '1-1';
+            this.selectedFormSlot = null;
             this.showToast(`已切换至存档槽位 ${idx + 1}`);
             this.renderUi();
             break;
@@ -2834,7 +2942,12 @@ export class MythborneApp {
             deleteSlot(idx);
             const fresh = createFreshSave(idx);
             saveSlot(fresh);
-            if (this.save.slotIndex === idx) this.save = fresh;
+            if (this.save.slotIndex === idx) {
+              this.save = fresh;
+              this.selectedChapter = 1;
+              this.selectedStageId = '1-1';
+              this.selectedFormSlot = null;
+            }
             this.showToast(`存档槽位 ${idx + 1} 已重置为干净新档`);
             this.renderUi();
             break;
@@ -2846,5 +2959,69 @@ export class MythborneApp {
 
   public getPerfSnapshot(): PerfSnapshot & { coldStartMs: number } {
     return { ...this.gl.getPerfSnapshot(), coldStartMs: this.coldStartMs };
+  }
+
+  /**
+   * Executes a deterministic 10-seed live production-bundle Strategy Proof on Boss 2-3:
+   * identical squad, level, stars, and seeds — ONLY formation, targeting & Boss telegraph interruption change!
+   */
+  public runStrategyProof(): {
+    stageId: string;
+    squadLevel: number;
+    seedsCount: number;
+    naiveBadPos: { wins: number; winRate: number; avgRemainHpPct: number };
+    tacticalGoodPos: { wins: number; winRate: number; avgRemainHpPct: number };
+    verifiedAdvantage: boolean;
+  } {
+    const bossStage = CAMPAIGN_STAGES.find((s) => s.id === '2-3')!;
+    const squadIds = ['zhu_bajie', 'nezha', 'yang_jian', 'yunxiao', 'baize'];
+    const roster: Record<string, { id: string; level: number; xp: number; stars: number; shards: number; realm: number; skillLv: number }> = {};
+    for (const id of squadIds) {
+      roster[id] = { id, level: 6, xp: 0, stars: 1, shards: 0, realm: 0, skillLv: 1 };
+    }
+    const badForm: Array<string | null> = ['baize', 'yang_jian', 'yunxiao', 'nezha', 'zhu_bajie', null];
+    const goodForm: Array<string | null> = ['nezha', 'zhu_bajie', null, 'yang_jian', 'yunxiao', 'baize'];
+    const seeds = [101, 202, 303, 404, 505, 606, 707, 808, 909, 1010];
+
+    const simOne = (form: Array<string | null>, mode: 'naive' | 'tactical', seed: number) => {
+      const { state } = createBattleState(bossStage, form, roster, seed);
+      let guard = 0;
+      while (state.phase !== 'finished' && guard++ < 160) {
+        const act = pickAutoPlayerAction(state, mode);
+        submitPlayerAction(state, act.skillKind, act.targetUid);
+      }
+      const remain =
+        state.units.filter((u) => u.team === 'player' && u.alive).reduce((acc, u) => acc + u.hp / u.maxHp, 0) / 5;
+      return { won: state.winner === 'player', remain };
+    };
+
+    let badWins = 0;
+    let goodWins = 0;
+    let badHp = 0;
+    let goodHp = 0;
+    for (const s of seeds) {
+      const rb = simOne(badForm, 'naive', s);
+      const rg = simOne(goodForm, 'tactical', s);
+      if (rb.won) badWins++;
+      if (rg.won) goodWins++;
+      badHp += rb.remain;
+      goodHp += rg.remain;
+    }
+    return {
+      stageId: bossStage.id,
+      squadLevel: 6,
+      seedsCount: seeds.length,
+      naiveBadPos: {
+        wins: badWins,
+        winRate: Number((badWins / seeds.length).toFixed(2)),
+        avgRemainHpPct: Number(((badHp / seeds.length) * 100).toFixed(1)),
+      },
+      tacticalGoodPos: {
+        wins: goodWins,
+        winRate: Number((goodWins / seeds.length).toFixed(2)),
+        avgRemainHpPct: Number(((goodHp / seeds.length) * 100).toFixed(1)),
+      },
+      verifiedAdvantage: goodWins >= badWins + 5 && goodWins >= 7,
+    };
   }
 }

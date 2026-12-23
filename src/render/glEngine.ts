@@ -238,6 +238,8 @@ export class GlEngine {
   // Textures & Atlases
   private textures = new Map<string, WebGLTexture>();
   public cardFrames: Record<string, AtlasFrame> = {};
+  public cardAtlasW = 590;
+  public cardAtlasH = 572;
   public fxClips: Record<string, AtlasFrame[]> = {};
   private ready = false;
   private gpuRenderer = 'Unknown WebGL2';
@@ -543,6 +545,8 @@ export class GlEngine {
       fetch('./assets/fx_atlas.json').then((r) => r.json()),
     ]);
     this.cardFrames = cardsMeta.frames;
+    if (cardsMeta.width) this.cardAtlasW = cardsMeta.width;
+    if (cardsMeta.height) this.cardAtlasH = cardsMeta.height;
     this.fxClips = fxMeta.clips;
 
     const scenes: SceneId[] = ['east_sea', 'flame_mountain', 'heaven_gate', 'sword_array', 'primordial_chaos'];
@@ -579,6 +583,85 @@ export class GlEngine {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneFbo);
     gl.viewport(0, 0, this.fboW, this.fboH);
     this.drawBackdrop(0, [0.5, 0.5], [0.04, 0.06, 0.11], [0.09, 0.14, 0.24], [0.17, 0.27, 0.4], [1.0, 0.78, 0.45], 0.5, [0, 0]);
+    const firstArt = Object.keys(this.cardFrames)[0];
+    if (firstArt) {
+      this.drawCards(
+        [
+          {
+            id: '_warm_f',
+            artId: firstArt,
+            x: -500,
+            y: -500,
+            w: 64,
+            h: 80,
+            rarity: 4,
+            tiltX: 0.2,
+            tiltY: 0.1,
+            flip: 0,
+            roll: 0,
+            lift: 0.2,
+            hover: 1,
+            seed: 1,
+            hitFlash: 0,
+            activeGlow: 0.5,
+            telegraph: 0,
+            dim: 0,
+            dissolve: 0,
+            dangerGlow: 0.5,
+            frameColor: [1, 0.8, 0.3],
+            elemColor: [1, 0.5, 0.2],
+          },
+          {
+            id: '_warm_b',
+            artId: firstArt,
+            x: -500,
+            y: -500,
+            w: 64,
+            h: 80,
+            rarity: 3,
+            tiltX: 0,
+            tiltY: 0,
+            flip: Math.PI,
+            roll: 0,
+            lift: 0,
+            hover: 0,
+            seed: 2,
+            hitFlash: 0,
+            activeGlow: 0,
+            telegraph: 0,
+            dim: 0,
+            dissolve: 0.2,
+            frameColor: [1, 0.8, 0.3],
+            elemColor: [1, 0.5, 0.2],
+          },
+        ],
+        0.1,
+      );
+    }
+    this.drawPacks(
+      [
+        {
+          tierKey: 'pack_primordial',
+          tierNum: 2,
+          x: -500,
+          y: -500,
+          w: 64,
+          h: 92,
+          tiltX: 0.1,
+          tiltY: 0.1,
+          roll: 0,
+          lift: 0,
+          rip: 0.3,
+          dissolve: 0.1,
+          glowCol: [1, 0.5, 0.3],
+        },
+      ],
+      0.1,
+    );
+    const firstClip = Object.keys(this.fxClips)[0];
+    if (firstClip) {
+      this.drawFxClips([{ clipId: firstClip, frameIndex: 0, x: -500, y: -500, w: 48, h: 48, rot: 0, tint: [1, 1, 1, 0.01], additive: true }]);
+    }
     this.beginFxBatch();
     this.pushFxQuad(-999, -999, 12, 12, [1, 1, 1, 0.01], 0, 0, 0, -1, false);
     this.pushFxQuad(-999, -999, 12, 12, [1, 1, 1, 0.01], 0, 0, 0, 0, true);
