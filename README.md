@@ -1,65 +1,131 @@
-# Mythborne (`《洪荒神话 · 封神录》`) — V2 Flagship Edition
+<p align="center">
+  <a href="https://seiya058904.github.io/Mythborne/">
+    <img src="docs/media/cover.png" width="100%" alt="Mythborne title screen featuring Xuan-Mo lacquer UI and a 3D parallax pixel-art Nezha portrait" />
+  </a>
+</p>
 
-A flagship pixel-art tactical deck-play & automatic turn-based arena RPG inspired by Chinese traditional mythology (*Honghuang*, *Journey to the West*, *Investiture of the Gods*). Built in pure **TypeScript + Single-Context Multi-Pass WebGL2 (GLSL 300 es) + Layered Web Audio** with **zero runtime framework dependencies**.
+<h1 align="center">Mythborne</h1>
+
+<p align="center"><sub>《洪荒神话 · 封神录》 — V2 Flagship Edition</sub></p>
+
+<p align="center">
+  <strong>32 deities. 24 four-tier treasures. 44 pixel battle props. Zero runtime frameworks.</strong>
+</p>
+
+<p align="center">
+  A pixel-art tactical deck-play &amp; automatic turn-based arena RPG inspired by Chinese mythology<br />
+  (<em>Honghuang</em>, <em>Journey to the West</em>, <em>Investiture of the Gods</em>), built with pure<br />
+  TypeScript, single-context multi-pass WebGL2 (GLSL 300 es), and layered Web Audio.
+</p>
+
+<p align="center">
+  <a href="https://seiya058904.github.io/Mythborne/"><strong>▶ Play in Your Browser</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#visual-showcase">🖼️ Showcase</a>
+  &nbsp;·&nbsp;
+  <a href="#core-features">⚔️ Features</a>
+  &nbsp;·&nbsp;
+  <a href="#controls">⌨️ Controls</a>
+  &nbsp;·&nbsp;
+  <a href="#run-locally">⚙️ Run Locally</a>
+</p>
+
+<p align="center">
+  <sub>32 DEITIES &nbsp;·&nbsp; 5 BOSSES &nbsp;·&nbsp; 24 TREASURES &nbsp;·&nbsp; 18 SECRET SCROLLS &nbsp;·&nbsp; 44 PROPS &nbsp;·&nbsp; 5 HD-2D ARENAS</sub>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Play-Browser-d9a441?style=flat-square&labelColor=18151d" alt="Play in the browser" />
+  <img src="https://img.shields.io/badge/WebGL-2%20(GLSL%20300%20es)-5fd6b2?style=flat-square&labelColor=18151d" alt="WebGL2 GLSL 300 es" />
+  <img src="https://img.shields.io/badge/TypeScript-5.8-7cc4ff?style=flat-square&labelColor=18151d" alt="TypeScript 5.8" />
+  <img src="https://img.shields.io/badge/Vite-6-c9b6ff?style=flat-square&labelColor=18151d" alt="Vite 6" />
+  <img src="https://img.shields.io/badge/Dependencies-0%20runtime-e88a6a?style=flat-square&labelColor=18151d" alt="Zero runtime dependencies" />
+</p>
 
 ---
 
-## Core V2 Flagship Pillars
+> **Read the enemy intent. Drag your cards along curved Bezier arcs. Watch the formation erupt.**
+>
+> Assemble a 12-card tactical battle deck (5 Deities, 3 Spiritual Treasures, and 4 Secret Scrolls) across three Daoist Paths (**Martial 武道 / Immortal 仙法 / Mystic 玄道**). Spend Spirit to play Deity Exclusives, Treasures, Arrays, and Reactive Guardians from a responsive fan hand, then trigger **Execute Arena (`开阵演武`)** to watch decoupled, choreography-driven turn-based combat unfold with hitstop frames, camera focus, calligraphy banners, and procedural Chinese pentatonic sound.
 
-- **Collector-Grade Pixel Art V4 (32 Playable Deities + 5 Bosses + 6 V4 Enemies + 24 Relics + 44 Battle Props)**:
-  - All 43 characters across 3 Daoist Paths (**Martial 武道 / Immortal 仙法 / Mystic 玄道**) feature refined `96×112` 3/4 heroic pixel portraits with calibrated **4-channel physical Material Masks** (`R=metal`, `G=jade/holo`, `B=emissive`, `A=3-tier parallax depth`) and **Pure Pixel inspection mode (`关光效验像素`)**.
-  - **4-Tier Spiritual Treasure Art Architecture**: Postnatal (`后天灵宝` matte bronze-jade, zero outer glow), Innate (`先天灵宝` violet-cloud aura), Supreme (`先天至宝` carved vermilion-gold with ~3.5s platinum sweep), and Chaos (`混沌至宝` abyssal obsidian + 1px sharp prism rim + corner star flares), plus the independent **Merit (`功德`)** seal badge (`#FCEBA6`). Native `96×112` museum card framing with interior-only 3D depth parallax.
-  - **44 Bespoke Battle Pixel Props & 5 Xuan-Mo HD-2D Arenas**: Real pixel Wind-Fire Wheels, Fire-Tipped Spear, Huntian Silk, Golden Third Eye, Tri-Pointed Glaive, Xiaotian Hound, Five-Colored Stones, Four Immortal-Slaying Swords, Jingu Bang, Pangu Axe, Chaos Lotus, Sun Bow & Arrow, Immortal-Slaying Flying Knife, White Gourd, Samadhi Fire Lotus, Banana Fan, Taiji Scroll, Fuxi Guqin, Willow & Dew Vase, Cosmos Sleeve, Xingtian Shield & Axe, Sea-Calming Pearl, Golden Dipper, Nine-Dragon Fire Hood, Wind-Thunder Wings, Seven-Tier Pagoda, Golden Bell, Talisman Seal, Guardian Seal, and 3 ground Formation Array sigils on `#12131A`–`#1B1822` 3-layer parallax battlefields.
-- **Decoupled Battle Choreography & Slay-the-Spire-2–Caliber Continuous Card Flight**:
-  - **Continuous Card Feel**: Staggered spring deal-in from the Draw Pile, real-time 3D hover tilt & pointer-tracking glare sheen, elastic neighbor parting, pitch-stepped pentatonic hover chimes, live **curved SVG cubic Bezier targeting arcs** linking lifted cards directly to auto-selected targets/anchors, and **continuous Card-to-Light Flight** (`cardFlight.ts`) streaming directional GPU pixel sparks & fading phantoms seamlessly into arrival impact bursts.
-  - **Loop**: Public Enemy Intents (`lock_unit / lock_slot / lock_col / lock_row / all_allies` + fallback rules) → Player Spirit (`4/round`), Draw & Upward-Drag Fan Hand Play (zero manual enemy aiming; auto-highlights targets, array anchor, reposition pairs & action overrides) → Execute Arena (`开阵演武`) → Automatic Team Arena → Enemy Execution → Round-End Resolution.
-  - **Default `1×` Showcase Speed** (with `2×` & `Turbo` toggles, 100% speed-invariant deterministic resolution & causal HUD presentation sync): snappy `0.65s` regular moves vs. `1.8–2.5s` 4-beat cinematic Ultimates, Deity Exclusives, Treasure Manifestations, Array Breaks & Guardian Flips with charge-up ground lighting, camera focus, calligraphy banners, hitstop frames, and BGM ducking.
-  - **5 Combat Card Categories**: Deity Exclusive Cards (override regular/ult action while preserving rage; sealed on death, unsealed on revive), Treasure Active Cards (passives remain active all battle after exhaust), Universal Arts, Formation Arrays (bound to anchor deity — move-safe, triggers backlash on anchor death/break), and Reactive Guardians (1 armed per side; explicit Boss immunity fallback).
-  - **3-Path Treasure Resonance (`3-0-0` / `2-1-0` / `1-1-1`) & 18 Secret Scrolls**: Build a tight 12-card battle deck (`5 Deities + 3 Treasures + 4 Scrolls`) with up to 5 one-click Squad Presets and full legacy V1→V2 save migration.
-- **Refined Audio Pipeline**:
-  - Local 8-bit BGM integration (non-battle *Littleroot Town 8-bit*, battle/Boss *Yungong Xunyin 8-bit*, isolated cleanly from public builds via `MYTHBORNE_PUBLIC_BUILD=1` with original pentatonic fallback), `DynamicsCompressorNode` mastering bus, 6-voice priority SFX pool, and automatic BGM ducking during cinematic highlights.
+<a id="visual-showcase"></a>
+## 🖼️ Visual Showcase
 
----
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/media/battle-card-arc.png" alt="Curved Bezier targeting arc and fan hand during tactical card play" />
+      <p align="center"><sub><strong>Tactical Fan Hand &amp; Bezier Arcs</strong> — live targeting preview, Spirit cost, and reactive Guardians</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/media/battle-spectacle.png" alt="Nezha exclusive skill choreography with calligraphy banner and ground array sigil" />
+      <p align="center"><sub><strong>1× Choreographed Arena</strong> — calligraphy banners, formation sigils, hitstop, and pixel VFX</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/media/treasures-chaos.png" alt="Chaos Bell four-tier spiritual treasure museum framing" />
+      <p align="center"><sub><strong>24 Four-Tier Treasures</strong> — Postnatal, Innate, Supreme, and Chaos tiers with Merit seals</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/media/roster-32.png" alt="32 playable deities roster with 3D parallax portraits" />
+      <p align="center"><sub><strong>32 Playable Deities</strong> — 96×112 pixel portraits with 4-channel physical material masks</sub></p>
+    </td>
+  </tr>
+</table>
 
-## Quick Start / 运行说明
+<p align="center">
+  <img src="docs/media/mobile-battle.png" width="32%" alt="Mobile responsive portrait layout during battle" />
+</p>
+<p align="center"><sub>Responsive mobile viewport layout (<code>390×844 DPR 2</code>, zero horizontal overflow; tested in browser emulation)</sub></p>
 
-### Option 1: Run the Pre-Built Production Bundle (`dist/` or `Mythborne-web-build.zip`)
+<a id="core-features"></a>
+## ⚔️ Core Features
 
-```bash
-# Python 3 static server
-python -m http.server 4173 --directory dist
+- **Collector-Grade Pixel Art V4** — 43 characters (32 playable deities + 5 Bosses + 6 enemies), 24 four-tier Spiritual Treasures, 44 battle weapon/avatar/array pixel props, and 5 Xuan-Mo HD-2D 3-layer parallax battlefields with calibrated 4-channel Material Masks (`R=metal`, `G=jade/holo`, `B=emissive`, `A=3-tier parallax depth`) and **Pure Pixel inspection mode (`关光效验像素`)**.
+- **Four-Tier Treasure System & 3-Path Resonance** — Postnatal (`后天灵宝`), Innate (`先天灵宝`), Supreme (`先天至宝`), and Chaos (`混沌至宝`), plus Merit (`功德`) seals and distinct `3-0-0` / `2-1-0` / `1-1-1` resonance builds.
+- **Continuous Card Feel & Decoupled Choreography** — Staggered spring deal-in, 3D hover tilt, elastic neighbor parting, live SVG cubic Bezier targeting arcs, continuous card-to-light flight trails (`cardFlight.ts`), and speed-invariant deterministic resolution (`1×` / `2×` / `Turbo`).
+- **5 Combat Card Categories** — Deity Exclusives (preserve rage, sealed on death), Treasure Actives (passives persist after exhaust), Universal Arts, anchor-bound Formation Arrays (with break backlash), and Reactive Guardians (with transparent Boss immunity fallbacks).
+- **Offline Save & Migration** — 3 local save slots, up to 5 squad presets, and automatic legacy V1 → V2 schema migration.
+- **Public-Safe Audio Pipeline** — `DynamicsCompressorNode` mastering bus, 6-voice priority SFX pool, BGM ducking, and `MYTHBORNE_PUBLIC_BUILD=1` build-time isolation so public deployments run 100% original procedural Chinese pentatonic BGM with zero HTTP 404s.
 
-# Or Vite preview
-npm run preview
-```
+<a id="controls"></a>
+## ⌨️ Controls
 
-Open **<http://127.0.0.1:4173>** in a WebGL2-capable browser (Chrome, Edge, Firefox, Safari).
+| Action | Control |
+| :--- | :--- |
+| Play a card | Drag upward (or click) from the curved fan hand |
+| Execute Arena (`开阵演武`) / Fast-forward | `Space` or bottom-right button |
+| Close modal / Unit Inspector | `Esc` |
+| Toggle Performance HUD (`FPS / Avg / P95 / P99 / >33ms`) | `F3` |
+| Toggle `1×` / `2×` / `Turbo` or Reduced Motion | Top bar / Settings |
 
-### Option 2: Build, Test & Regenerate Pixel Art from Source
+<a id="run-locally"></a>
+## ⚙️ Run Locally
 
 ```bash
 npm install
 npm run dev          # Live dev server (http://localhost:5173)
 npm test             # Deterministic engine, edge-case, migration & strategy proof suite
-npm run build        # Local production build (tsc --noEmit && vite build)
-npm run art          # Regenerate all 43 V4 characters, 24 treasures, 44 props, 5 arenas & CC0 FX
+npm run build        # Type-check + production build (tsc --noEmit && vite build)
+npm run preview      # Preview production bundle (http://localhost:4173)
+npm run art          # Regenerate all 43 characters, 24 treasures, 44 props, 5 arenas & CC0 FX
 ```
 
-To generate a public-safe build excluding personal local BGM files (automatically falling back to original pentatonic procedural BGM):
+To build the public-safe distribution bundle (identical to GitHub Pages, stripping any local personal-use BGM files and activating the original procedural pentatonic soundtrack):
+
+```bash
+# macOS / Linux
+MYTHBORNE_PUBLIC_BUILD=1 npm run build
+```
 
 ```powershell
+# Windows PowerShell
 $env:MYTHBORNE_PUBLIC_BUILD="1"; npm run build
 ```
 
-### Keyboard Shortcuts (Desktop)
-
-- `Space`: Trigger **Execute Arena (`开阵演武`)**, fast-forward current choreography, or advance pack reveal
-- `Esc`: Close modals / Unit Inspector
-- `F3`: Toggle live Performance HUD (`FPS / Avg / P95 / P99 / >33ms`)
-
----
-
-## Project Architecture
+<details>
+<summary><strong>🏗️ Project Architecture</strong></summary>
 
 ```text
 Mythborne/
@@ -85,11 +151,37 @@ Mythborne/
 │   │   └── soundEngine.ts            # Mastering compressor, priority SFX pool, BGM crossfade & ducking
 │   └── ui/
 │       ├── cardFlight.ts             # Curved SVG Bezier targeting arcs & continuous card-to-light flight
-│       ├── handFan.ts                # Slay-the-Spire-2 curved fan hand, 3D hover tilt & deal springs
-│       ├── app.ts                    # 6 unified screens, causal HUD presentation sync & zero-desync overlays
+│       ├── handFan.ts                # Curved fan hand, 3D hover tilt & deal springs
+│       ├── app.ts                    # 6 unified screens, causal HUD presentation sync & overlays
 │       └── styles.css                # Xuan-Mo lacquer responsive desktop & mobile stylesheet
 ├── scripts/                          # Pixel Art V4 builders & Playwright QA/video harnesses
+├── docs/media/                       # Captured V2 showcase screenshots
 ├── THIRD_PARTY_LICENSES.md           # Full provenance & local audio isolation ledger
 ├── VERIFICATION_REPORT.md            # Formal V2 QA, baseline comparison & strategy proof report
-└── HANDOFF.md                        # Living engineering & multi-agent handoff log
+└── HANDOFF.md                        # Engineering handoff log
 ```
+
+</details>
+
+## 🧪 Verification
+
+- **Unit & Strategy Suite (`npm test`)**: 11/11 deterministic tests covering registry/atlas integrity, seeded replay parity, speed-invariant resolution, front-row protection, Exclusive slot override, Array anchor persistence & backlash, Guardian Boss fallbacks, reusable-card anti-infinite loops, V1 → V2 save migration, idempotent victory rewards, low-rarity (`N/R/SR`) final Boss `5-3` clear, and the 3-Path Resonance matrix.
+- **Browser Acceptance**: Verified on Chromium (`1280×720` desktop and simulated `390×844 DPR 2` mobile) with `0` console errors, `0` uncaught page errors, and `0` failed network requests. Full baseline numbers are recorded in [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md).
+- **CI / GitHub Pages**: `.github/workflows/pages.yml` runs `npm ci --ignore-scripts`, `npm test`, and `MYTHBORNE_PUBLIC_BUILD=1 npm run build` on every push to `main` before deploying `dist/` to GitHub Pages.
+
+## ⚠️ Known Limitations
+
+- Performance benchmarks were captured on a single desktop GPU (`AMD Radeon RX 7900 XT`, ANGLE D3D11). Mobile metrics come from Playwright viewport emulation rather than a physical handset; runtime `PerfGuard` automatically adjusts quality tiers when frames run long.
+- Simplified Chinese is the only in-game UI language.
+- Public builds intentionally omit local personal-use BGM files and use the built-in original procedural Chinese pentatonic soundtrack instead (see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)).
+
+## 🎨 Credits and License
+
+Original code, pixel art, shaders, procedural audio, writing, and branding are © seiya058904, all rights reserved; see [LICENSE](LICENSE). Third-party components keep their own licenses: selected shader math concepts, repacked pixel-art VFX atlas, and SFX base samples from [OpenDuelyst](https://github.com/open-duelyst/duelyst) (**CC0-1.0 Universal**). Full attribution and audio isolation details are documented in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
+---
+
+<p align="center">
+  <strong>Read the intent. Play your array. Let the heavens tremble.</strong><br />
+  <sub>《洪荒神话 · 封神录》</sub>
+</p>
