@@ -184,7 +184,7 @@ export const AWAKENING_GIFTS: Record<string, { name: string; desc: string }> = {
   },
   yang_jian: {
     name: '天眼截命',
-    desc: '绝技和专属技优先锁定已亮出绝技且蓄满怒气的敌人，后排优先。命中后削减45点怒气并封法1轮。首领的封法转为降攻破甲。',
+    desc: '绝技和专属技优先锁定已亮出绝技且仍能释放的敌人，后排优先。命中此类目标时削减45点怒气并封法1轮。首领的封法转为降攻破甲。',
   },
   jiang_ziya: {
     name: '封神点将',

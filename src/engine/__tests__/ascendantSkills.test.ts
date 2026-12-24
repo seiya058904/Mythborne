@@ -1,0 +1,539 @@
+import { describe, expect, it } from 'vitest';
+import { deityAspect } from '../../data/apotheosis';
+import { AWAKENING_GIFTS, CHAMPIONS } from '../../data/ascendantSkills';
+import { CAMPAIGN_STAGES } from '../../data/campaign';
+import { DEITIES, PLAYABLE_DEITY_IDS, getSkillDescription } from '../../data/deities';
+import type { BattleEvent, BattleState, BattleUnit, StatusKind } from '../../types';
+import { createBattleState, executeArenaRound, getEffectiveAtk, getShieldTotal, getStatus, planAutoTurn, playCard, previewCardPlay } from '../battleEngine';
+import { createFreshSave } from '../saveManager';
+
+type EventOf<T extends BattleEvent['type']> = Extract<BattleEvent, { type: T }>;
+function eventsOf<T extends BattleEvent['type']>(events: BattleEvent[], type: T) {
+  return events.filter((event): event is EventOf<T> => event.type === type);
+}
+
+function stage(ids: (string | null)[], slots = [3], options: {
+  basic?: boolean; relics?: string[]; scrolls?: string[]; enemy?: string;
+} = {}) {
+  const save = createFreshSave(0);
+  save.formation = [null, null, null, null, null, null];
+  for (const [slot, id] of ids.entries()) if (id) {
+    save.formation[slot] = id;
+    save.roster[id] = { id, level: 30, skillLv: 4, realm: 3, stars: 4, awakened: !options.basic };
+  }
+  save.equippedTreasures = [null, null, null];
+  for (const [slot,id] of (options.relics ?? []).entries()) save.equippedTreasures[slot] = id;
+  for (const id of save.equippedTreasures) if (id) save.treasures[id] = { id, level: 1, refine: 1 };
+  save.deckScrolls = options.scrolls ?? [];
+  // High-health practice enemies keep the full cast observable. No internal
+  // combat helpers are mocked: cards, intents and deaths use the game queue.
+  const enemies = slots.map(slot => ({
+    deityId: options.enemy ?? 'enemy_yaksha', level: 1, slot, hpMult: 180, atkMult: .5,
+  }));
+  const {state, events: entry} = createBattleState({...CAMPAIGN_STAGES[0], enemies}, save, 74255);
+  const allies = state.units.filter(u => u.team === 'player');
+  const foes = state.units.filter(u => u.team === 'enemy');
+  for (const u of state.units) u.crit = 0;
+  allies[0].spd = 900;
+  const hero = allies[0];
+  return {state, entry, hero, allies, foes};
+}
+
+function add(unit: BattleUnit, kind: StatusKind, value = 1, turns = 2) {
+  unit.statuses.push({id: kind, kind, turns, stacks: 1, value, sourceId: 'fixture'});
+}
+
+function draw(state: BattleState, id: string) {
+  const cards = [...state.hand, ...state.drawPile];
+  const card = cards.find(c => c.sourceId === id)!;
+  expect(card, id).toBeDefined();
+  state.hand = [card];
+  state.drawPile = cards.filter(c => c !== card);
+  return card;
+}
+
+function arm(state: BattleState, id: string) {
+  const card = draw(state, id);
+  const preview = previewCardPlay(state, card.uid);
+  const result = playCard(state, card.uid);
+  expect(result.ok, result.reason).toBe(true);
+  return {preview, events: result.events};
+}
+
+function action(state: BattleState, hero: BattleUnit, kind: 'basic' | 'ultimate' | 'exclusive' = 'ultimate') {
+  if (kind === 'ultimate') hero.rage = 100;
+  if (kind === 'exclusive') arm(state, hero.deityId);
+  const events = executeArenaRound(state);
+  const start = events.findIndex(e => e.type === 'cast' && e.casterUid === hero.uid);
+  expect(start, hero.deityId).toBeGreaterThanOrEqual(0);
+  const cast = events[start] as EventOf<'cast'>;
+  expect(cast.skillKind).toBe(kind);
+  const end = events.findIndex((e,i) => i > start && (e.type === 'cast' || e.type === 'action_cancelled' || e.type === 'round_start'));
+  const slice = events.slice(start, end < 0 ? undefined : end);
+  const damage = eventsOf(slice, 'damage');
+  return {events, cast, slice, damage, direct: damage.filter(e => !(e.isReaction || e.isCounter || e.isDot)),
+    bonus: damage.filter(e => e.isReaction), status: eventsOf(slice, 'status'), rage: eventsOf(slice, 'rage')};
+}
+
+describe('Two forms, one public combat queue', () => {
+  it('defines exactly the playable gifts and independent champion identities', () => {
+    expect(PLAYABLE_DEITY_IDS).toHaveLength(26);
+    expect(Object.keys(AWAKENING_GIFTS).sort()).toEqual([...PLAYABLE_DEITY_IDS].sort());
+    expect(new Set(Object.values(AWAKENING_GIFTS).map(g => g.name)).size).toBe(26);
+    expect(Object.keys(CHAMPIONS).sort()).toEqual(['ao_bing', 'niu_mowang', 'tang_sanzang', 'wen_zhong']);
+    for (const d of Object.values(CHAMPIONS)) for (const skill of [d.basic, d.ultimate, d.exclusive.skill]) {
+      expect(DEITIES[d.id]).toBe(d);
+      expect(getSkillDescription(skill, 4)).not.toContain('{');
+      expect(skill.propId).toBeTruthy();
+    }
+  });
+
+  it.each(PLAYABLE_DEITY_IDS)('%s reads ownership for the player, never the opposing template', id => {
+    for (const basic of [true, false]) {
+      const {state, hero, foes} = stage([id], [3], {basic, enemy: id});
+      const card = draw(state, id);
+      expect(hero.awakened).toBe(!basic);
+      expect(card.awakened).toBe(!basic);
+      expect(!!foes[0].awakened).toBe(false);
+      expect(card.artId).toBe(deityAspect(id, !basic).artId);
+      expect(card.desc.includes(AWAKENING_GIFTS[id].name)).toBe(!basic);
+      const pristine = structuredClone(state);
+      const current = action(state, hero, 'exclusive');
+      const repeat = action(pristine, pristine.units[0], 'exclusive');
+      expect(current.events).toEqual(repeat.events);
+      if (basic) expect(current.cast.awakening).toBeUndefined();
+      expect(eventsOf(current.events, 'cast').find(c => c.casterUid === foes[0].uid)?.awakening).toBeUndefined();
+    }
+  });
+
+  it('plans from public information without spending passives, cards or randomness', () => {
+    const {state} = stage(['jiang_ziya','sun_wukong','yang_jian','laojun','wen_zhong'], [3,4,1], {
+      scrolls: ['art_divine_focus','array_bagua'], relics: ['fantian_yin'],
+    });
+    const before = structuredClone(state);
+    const first = planAutoTurn(state);
+    expect(state).toEqual(before);
+    const reversed = structuredClone(before);
+    reversed.drawPile.reverse();
+    expect(planAutoTurn(reversed)).toEqual(first);
+  });
+});
+
+describe('The three signature transformations', () => {
+  it('carries unused staff blows across deaths and shields only after the third real impact', () => {
+    const {state, hero, foes} = stage(['sun_wukong'], [3,4,5]);
+    foes[0].hp = foes[1].hp = 1;
+    const atk = getEffectiveAtk(state, hero);
+    const {cast, direct, slice} = action(state, hero);
+    expect(cast.awakening).toBe('余势追山');
+    expect(cast.targetUids).toEqual(foes.map(f => f.uid));
+    expect(direct.map(d => d.targetUid)).toEqual(cast.targetUids);
+    const shield = eventsOf(slice,'shield').find(e => e.targetUid === hero.uid)!;
+    expect(slice.indexOf(shield)).toBeGreaterThan(slice.indexOf(direct[2]));
+    expect(shield.amount).toBe(Math.round(atk * .9));
+    const solo = stage(['sun_wukong']);
+    solo.foes[0].hp = 1;
+    expect(action(solo.state, solo.hero).direct).toHaveLength(1);
+    expect(getShieldTotal(solo.hero)).toBe(0);
+    const base = stage(['sun_wukong'], [3,4], {basic:true});
+    base.foes[0].hp = 1;
+    expect(action(base.state, base.hero).direct).toHaveLength(1);
+  });
+
+  it('needs an earlier burn, cleanses once and chooses the lowest ratio even on a two-target strike', () => {
+    const virgin = stage(['nezha']);
+    expect(action(virgin.state, virgin.hero).cast.awakening).toBeUndefined();
+    const {state, hero, allies:[,friend], foes} = stage(['nezha','zhao_gongming'], [3,0]);
+    for (const f of foes) add(f,'burn');
+    for (const a of [hero,friend]) add(a,'def_down',.1);
+    friend.hp = Math.round(friend.maxHp * .3);
+    const {status, cast, slice} = action(state, hero);
+    expect(cast.awakening).toBe('莲火渡厄');
+    expect(status.filter(s => s.label === '净化×1')).toHaveLength(2);
+    const shields = eventsOf(slice,'shield');
+    expect(shields).toHaveLength(1);
+    expect(shields[0].targetUid).toBe(friend.uid);
+    expect(shields[0].amount).toBe(Math.round(friend.maxHp*.25));
+    expect(getStatus(friend, 'def_down')).toBeUndefined();
+  });
+
+  it('uses a public, still viable ultimate intent in both preview and execution', () => {
+    const {state, foes} = stage(['yang_jian'], [3,0,1,2]);
+    for (const f of foes) { f.intent!.actionKind = 'ultimate'; f.rage = 100; }
+    foes[0].atk *= 2;
+    add(foes[1], 'seal');
+    foes[2].rage = 99;
+    const {preview} = arm(state,'yang_jian');
+    expect(preview.targetUids).toEqual([foes[3].uid]);
+    const events = executeArenaRound(state);
+    const cast = eventsOf(events,'cast')[0];
+    expect(cast.targetUids).toEqual(preview.targetUids);
+    expect(cast.awakening).toBe('天眼截命');
+    expect(eventsOf(events,'rage').some(e => e.targetUid === foes[3].uid && e.delta === -45)).toBe(true);
+    expect(eventsOf(events,'status').some(e => e.targetUid === foes[3].uid && e.kind === 'seal' && e.applied)).toBe(true);
+    expect(eventsOf(events,'cast').find(c => c.casterUid === foes[3].uid)?.skillKind).toBe('basic');
+  });
+});
+
+describe('Protection, cleansing and return to the field', () => {
+  it.each([
+    ['nuwa','exclusive',false,2,.45], ['nuwa','ultimate',false,1,.30],
+    ['nuwa','exclusive',true,1,.45], ['guanyin','exclusive',false,1,.50],
+  ] as const)('%s %s, base form %s revives %s before the group heal', (id, kind, basic, count, ratio) => {
+    const {state, hero, allies} = stage([id,'yang_jian','zhao_gongming'], [3], {basic});
+    const fallen = allies.slice(1);
+    for (const u of fallen) {
+      u.alive = false;
+      u.hp = 0;
+      add(u,'stun');
+      draw(state,u.deityId).sealed = true;
+    }
+    const {cast, slice, events} = action(state, hero, kind);
+    const revivals = eventsOf(slice,'heal').filter(e => e.revive);
+    expect(revivals).toHaveLength(count);
+    expect(eventsOf(slice,'card_sealed').filter(e => !e.sealed)).toHaveLength(count);
+    for (const [i,u] of fallen.entries()) {
+      expect(u.alive).toBe(i < count);
+      expect(cast.targetUids.includes(u.uid)).toBe(i < count);
+      if (i >= count) continue;
+      expect(revivals[i].amount).toBe(Math.round(u.maxHp * ratio));
+      const heals = eventsOf(slice,'heal').filter(e => e.targetUid === u.uid);
+      expect(heals).toHaveLength(2);
+      expect(heals[0].revive).toBe(true);
+      expect(heals[1].revive).toBeUndefined();
+      expect(eventsOf(events,'cast').some(c => c.casterUid === u.uid)).toBe(false);
+    }
+    expect(hero.statsHealed).toBeGreaterThanOrEqual(eventsOf(slice,'heal').reduce((s,e)=>s+e.amount,0));
+  });
+
+  it('restores 35% of the remaining deficit only once for a multi-debuff cleanse', () => {
+    const {state, hero, allies:[,friend]} = stage(['guanyin','zhao_gongming']);
+    friend.hp = 1;
+    add(friend,'def_down',.15);
+    add(friend,'spd_down',.15);
+    const {status, slice, cast} = action(state, hero);
+    expect(cast.awakening).toBe('净瓶回春');
+    expect(status.filter(e=>e.label==='净化×2')).toHaveLength(1);
+    const heals = eventsOf(slice,'heal').filter(e=>e.targetUid === friend.uid);
+    expect(heals).toHaveLength(2);
+    expect(heals[1].amount).toBe(Math.round((friend.maxHp - 1 - heals[0].amount) * .35));
+  });
+
+  it('copies the merged shield to another ally and records both sources at round start', () => {
+    const {hero, allies:[,friend], entry} = stage(['sha_wujing','niu_mowang']);
+    const shields = eventsOf(entry, 'shield').filter(e=>e.sourceUid === hero.uid);
+    expect(shields.map(e=>e.targetUid)).toEqual([hero.uid,friend.uid]);
+    expect(shields[1].amount).toBe(shields[0].shieldAfter);
+    expect(hero.statsShielded).toBe(shields[0].amount*2);
+    expect(getShieldTotal(friend)).toBe(getShieldTotal(hero));
+  });
+
+  it('waits for a nonlethal HP loss before Xingtian purges, fills rage and gains one undying charge', () => {
+    const {state, hero, foes} = stage(['xingtian']);
+    hero.hp = Math.round(hero.maxHp * .42);
+    foes[0].atk = 150;
+    add(hero,'atk_down',.1);
+    const first = action(state, hero, 'basic').events;
+    const trigger = first.findIndex(e => e.type === 'status' && e.label === '断首犹战');
+    expect(trigger).toBeGreaterThan(first.findIndex(e=>e.type==='damage' && e.targetUid===hero.uid));
+    expect(hero.rage).toBe(100);
+    expect(getStatus(hero,'atk_down')).toBeUndefined();
+    expect(getStatus(hero,'undying')).toBeDefined();
+    foes[0].atk = 100000;
+    hero.rage = 0;
+    const second = executeArenaRound(state);
+    expect(eventsOf(second,'death_intercept')[0].healAmount).toBe(Math.round(hero.maxHp*.24));
+    expect(getStatus(hero,'undying')).toBeUndefined();
+    expect(hero.passiveUsed).toBe(true);
+  });
+
+  it('gives Bajie one counter before eating two curses, including the right heal and rage', () => {
+    const {state, hero} = stage(['zhu_bajie']);
+    hero.hp = Math.round(hero.maxHp * .35);
+    add(hero,'def_down',.2);
+    add(hero,'atk_down',.2);
+    const {events} = action(state, hero, 'basic');
+    const strike = events.findIndex(e => e.type === 'damage' && e.isCounter && e.sourceUid === hero.uid);
+    const cleanse = events.findIndex(e => e.type === 'status' && e.label === '净化×2');
+    expect(strike).toBeGreaterThan(0);
+    expect(cleanse).toBeGreaterThan(strike);
+    expect(eventsOf(events.slice(cleanse),'heal')[0].amount).toBe(Math.round(hero.maxHp * .24));
+    expect(eventsOf(events.slice(cleanse),'rage').some(e=>e.delta===30)).toBe(true);
+  });
+
+  it('protects the other column member, then returns two of three broken shields', () => {
+    const {state, hero, allies, foes, entry} = stage(['ao_bing','zhao_gongming','shen_gongbao','yuanshi'], [3,4,5]);
+    expect(eventsOf(entry,'shield').find(e => e.sourceUid===hero.uid)?.targetUid).toBe(allies[3].uid);
+    for (const u of allies.slice(0,3)) add(u,'shield',1);
+    for (const f of foes) f.atk = 500;
+    const {events} = action(state, hero, 'basic');
+    const ripostes = eventsOf(events,'damage').filter(d=>d.sourceUid===hero.uid && d.isReaction);
+    expect(ripostes).toHaveLength(2);
+    expect(eventsOf(events,'damage').filter(d=>d.shieldAbsorbed===1)).toHaveLength(3);
+    for (const hit of ripostes) {
+      const index = events.indexOf(hit);
+      expect(events.slice(0,index).some(e=>e.type==='damage' && e.sourceUid===hit.targetUid && e.shieldAbsorbed===1)).toBe(true);
+      expect(events.slice(index+1).some(e=>e.type==='status' && e.targetUid===hit.targetUid && e.kind==='wet')).toBe(true);
+    }
+  });
+
+  it('spends Tang’s rescue after Wukong and undying, then allows the next lethal hit', () => {
+    const {state, hero, allies:[,monk], foes} = stage(['sun_wukong',null,null,'tang_sanzang'], [3,4,5,0]);
+    add(hero,'undying');
+    add(hero,'def_down',.2);
+    for (const f of foes) f.atk = 100000;
+    const {events} = action(state, hero, 'basic');
+    const rescues = eventsOf(events,'death_intercept');
+    expect(rescues.map(e=>e.label)).toEqual(['七十二变·毫毛替身','补天不屈','慈航渡生']);
+    expect(rescues[2].healAmount).toBe(Math.round(hero.maxHp*.35));
+    expect(monk.statsHealed).toBeGreaterThanOrEqual(rescues[2].healAmount);
+    expect(monk.passiveUsed).toBe(true);
+    expect(hero.alive).toBe(false);
+  });
+
+  it('reserves the one control purge for an obstructed action, even without awakening', () => {
+    const {state, allies:[first,second,monk]} = stage(['zhao_gongming','yang_jian','tang_sanzang'], [3], {basic:true});
+    first.spd = 500;
+    second.spd = 400;
+    add(first, 'seal');
+    add(second,'seal');
+    add(second,'stun');
+    add(monk,'stun');
+    arm(state,second.deityId);
+    const events = executeArenaRound(state);
+    expect(eventsOf(events,'status').filter(e=>e.label.includes('解控')).map(e=>e.targetUid)).toEqual([second.uid]);
+    expect(eventsOf(events,'cast').find(c=>c.casterUid===second.uid)?.skillKind).toBe('exclusive');
+    expect(eventsOf(events,'action_cancelled').map(e=>e.uid)).toEqual([monk.uid]);
+  });
+});
+
+describe('Card timing, formations and resources', () => {
+  it('only the first paid art or relic earns Lao Jun’s refund, including with the three-path opening refund', () => {
+    for (const id of ['art_aegis_bell','fantian_yin']) {
+      const {state} = stage(['laojun'], [3], {
+        scrolls:['art_spirit_breath','art_aegis_bell','art_divine_focus'],
+        relics:['fantian_yin','dinghai_pearls','merit_golden_lotus'],
+      });
+      expect(state.resonance.triSynergyBonus?.firstCardSpiritRefund).toBe(true);
+      const free = arm(state, 'art_spirit_breath');
+      expect(free.preview.summaryText).not.toContain('九转还丹');
+      const before = state.spirit;
+      const paid = arm(state, id);
+      const event = eventsOf(paid.events, 'card_played')[0];
+      expect(paid.preview.summaryText).toContain('九转还丹');
+      expect(state.spirit).toBe(before - event.card.cost + 2);
+      expect(event.spiritLeft).toBe(state.spirit);
+      const again = arm(state, 'art_divine_focus');
+      expect(again.preview.summaryText).not.toContain('九转还丹');
+      expect(state.spirit).toBe(event.spiritLeft - 1);
+    }
+  });
+
+  it('arms a full-rage undying owner once, in agreement with Jiang Ziya’s preview', () => {
+    const {state, hero, allies:[,second]} = stage(['yang_jian','zhu_bajie','jiang_ziya']);
+    state.spirit = 5;
+    const first = arm(state, hero.deityId);
+    expect(first.preview.overrideInfo?.keepsRage).toBe(100);
+    expect(eventsOf(first.events,'exclusive_armed')[0].keepsRage).toBe(100);
+    expect(getStatus(hero, 'undying')?.turns).toBe(2);
+    expect(hero.rage).toBe(100);
+    const other = arm(state, second.deityId);
+    expect(other.preview.overrideInfo?.keepsRage).not.toBe(100);
+    expect(getStatus(second, 'undying')).toBeUndefined();
+    const events = executeArenaRound(state);
+    expect(eventsOf(events,'cast')[0].skillKind).toBe('exclusive');
+    expect(hero.rage).toBe(100);
+  });
+
+  it('creates the full Bagua array without a scroll and strengthens its anchor without replacing it', () => {
+    const {state, hero} = stage(['fuxi']);
+    const first = action(state, hero);
+    const opening = eventsOf(first.slice,'array_deployed')[0].array;
+    expect(opening).toMatchObject({scrollId:'array_bagua', turnsLeft:2, anchorUid:hero.uid});
+    expect(getStatus(hero,'taunt')).toBeDefined();
+    expect(getStatus(hero,'thorns')).toBeDefined();
+    expect(state.totalArraysDeployed).toBe(1);
+    expect(state.totalCardsPlayed).toBe(0);
+    expect(state.cardShielding ?? 0).toBe(0);
+    expect(hero.statsShielded).toBe(Math.round(hero.maxHp*.14));
+    hero.rage = 0;
+    const next = action(state, hero, 'exclusive');
+    expect(eventsOf(next.slice,'array_deployed')).toHaveLength(0);
+    expect(next.rage.some(e=>e.delta===35 && e.targetUid===hero.uid)).toBe(true);
+    expect(eventsOf(next.slice,'shield').some(e=>e.amount===Math.round(hero.maxHp*.2))).toBe(true);
+    expect(state.playerArray?.turnsLeft).toBe(1);
+  });
+
+  it('counts Zhao’s four pearls as one stack and awards bonus spirit at 2, 4 and 6 only', () => {
+    for (const before of [0,1,2,3,4,5,6]) {
+      const {state,hero} = stage(['zhao_gongming']);
+      state.zhaoWealthStacks = before;
+      const {direct,rage,cast} = action(state,hero);
+      expect(direct).toHaveLength(4);
+      expect(state.zhaoWealthStacks).toBe(Math.min(before+1,6));
+      const earned = before % 2 === 1;
+      expect(!!cast.awakening).toBe(earned);
+      expect(rage.some(e=>e.delta===15)).toBe(earned);
+      expect(state.spirit).toBe(state.maxSpirit + Number(earned));
+    }
+  });
+
+  it('distributes half the rage actually removed to the fullest eligible ally', () => {
+    const {state, hero, allies:[,full,ready,other], foes:[foe]} = stage(['yunxiao','ao_bing','zhu_bajie','pangu']);
+    full.rage = 100;
+    ready.rage = 80;
+    other.rage = 50;
+    foe.rage = 1;
+    const {rage} = action(state,hero);
+    const removed = rage.find(e=>e.targetUid===foe.uid && e.delta<0)!.delta;
+    expect(-removed).toBeLessThan(32);
+    expect(rage.find(e=>e.targetUid===ready.uid)?.delta).toBe(Math.floor(-removed/2));
+    expect(rage.some(e=>e.delta > 0 && (e.targetUid===full.uid || e.targetUid===other.uid))).toBe(false);
+  });
+
+  it('caps Yuan Shi’s dispel dividend per cast and otherwise marks only the primary', () => {
+    for (const n of [0,1,4]) {
+      const {state, hero, foes} = stage(['yuanshi'], [3,4]);
+      for (let i=0;i<n;i++) add(foes[i%2], i<2?'atk_up':'spd_up',.15);
+      const {status, rage, cast} = action(state,hero);
+      expect(cast.awakening).toBe('万炁归宗');
+      const exposed = status.filter(e=>e.kind==='weak_spot');
+      expect(exposed).toHaveLength(n ? 0 : 1);
+      if (n) expect(rage.find(e=>e.targetUid===hero.uid)?.delta).toBe(Math.min(3,n)*8);
+      else {
+        expect(exposed[0].targetUid).toBe(cast.targetUids[0]);
+        expect(exposed[0].statusesAfter?.find(s=>s.kind==='weak_spot')?.value).toBe(.4);
+      }
+    }
+  });
+});
+
+describe('Additional hits, projected elements and public marks', () => {
+  it('uses Pangu’s opening shield value once per living enemy and keeps that shield', () => {
+    const {state, hero, foes} = stage(['pangu'], [3,4,5]);
+    const opening = getShieldTotal(hero);
+    expect(opening).toBeGreaterThan(0);
+    foes[0].hp = 1;
+    const {bonus, slice, direct} = action(state,hero);
+    expect(direct).toHaveLength(3);
+    expect(bonus.map(e=>[e.targetUid,e.amount])).toEqual(foes.slice(1).map(f=>[f.uid,Math.round(opening*.45)]));
+    expect(bonus.every(e=>e.isTrue)).toBe(true);
+    const shield = eventsOf(slice,'shield')[0];
+    expect(shield.shieldAfter!-shield.amount).toBe(opening);
+  });
+
+  it.each(['ultimate','exclusive'] as const)('bypasses the third-arrow shield and caps Hou Yi’s %s finishing damage', kind => {
+    const {state,hero,foes} = stage(['hou_yi'], [3,0]);
+    const atk = getEffectiveAtk(state,hero);
+    for (const f of foes) {
+      add(f,'shield',50000);
+      f.hp = Math.round(f.maxHp*.5);
+    }
+    const {direct, bonus} = action(state, hero, kind);
+    const n = kind === 'ultimate' ? 2 : 1;
+    expect(bonus).toHaveLength(n);
+    expect(bonus.every(e=>e.isTrue && e.shieldAbsorbed===0 && e.amount===Math.round(atk*1.2))).toBe(true);
+    if (kind === 'ultimate') expect(direct.map(e=>e.shieldAbsorbed>0)).toEqual([true,true,false,true,true,false]);
+    else expect(direct[0].shieldAbsorbed).toBe(0);
+  });
+
+  it('guarantees only the first direct hit on each weak spot and does not spend it on a card', () => {
+    const {state,hero,foes} = stage(['nezha','baize'], [3,4,5], {relics:['fantian_yin']});
+    for (const f of foes) add(f,'weak_spot',.2);
+    state.spirit = 6;
+    arm(state,'fantian_yin');
+    const {direct,status} = action(state,hero,'exclusive');
+    expect(direct.map(d=>d.crit)).toEqual([true,false,true,false,true,false]);
+    expect(status.filter(e=>e.label==='万妖尽录')).toHaveLength(3);
+  });
+
+  it('chains only from existing conductors, then hits and shocks the other targets', () => {
+    const {state,hero,foes} = stage(['leizhenzi'], [3,4,5]);
+    add(foes[0],'shock',.22);
+    const {bonus, status, cast} = action(state, hero);
+    expect(cast.awakening).toBe('风雷成网');
+    expect(bonus.map(d=>d.targetUid)).toEqual(foes.slice(1).map(f=>f.uid));
+    for (const f of foes.slice(1)) expect(status.some(e=>e.kind==='shock' && e.targetUid===f.uid)).toBe(true);
+    const cap = stage(['leizhenzi'], [3,4,5]);
+    for (const f of cap.foes) add(f,'shock',.2);
+    expect(action(cap.state, cap.hero).bonus).toHaveLength(4);
+  });
+
+  it('passes the actual sword mark burst through the column, never to a neighbouring lane', () => {
+    const {state,hero,foes} = stage(['tongtian'], [3,0,4]);
+    add(foes[0],'sword_mark');
+    const {bonus} = action(state,hero);
+    expect(bonus.filter(d=>d.targetUid===foes[2].uid)).toHaveLength(1);
+    const [heavy, light] = foes.slice(0,2).map(f=>bonus.filter(d=>d.targetUid===f.uid).map(d=>d.amount));
+    expect(heavy).toEqual(light);
+    expect(heavy[0]).toBeGreaterThan(heavy[1]);
+    expect(bonus.every(d=>d.isTrue)).toBe(true);
+  });
+
+  it('shares Shen Gongbao’s three named curses, preserving durations and excluding other statuses', () => {
+    const {state,hero,foes:[primary,other]} = stage(['shen_gongbao'], [3,4]);
+    add(primary,'seal',1,3);
+    add(primary,'shock',.4,4);
+    const {cast,status} = action(state,hero);
+    expect(cast.awakening).toBe('北海牵魂');
+    const shared = status.filter(e=>e.targetUid===other.uid && e.applied);
+    expect(shared.map(e=>e.kind).sort()).toEqual(['atk_down','def_down','seal']);
+    expect(shared.at(-1)?.statusesAfter?.find(s=>s.kind==='seal')?.turns).toBe(3);
+    expect(getStatus(other,'shock')).toBeUndefined();
+  });
+
+  it('grants one allied water-thunder charge, then separately seals only previously shocked foes', () => {
+    const {state,hero,allies:[,ally],foes} = stage(['wen_zhong','baize'], [3,4,5]);
+    for (const f of foes) add(f,'wet');
+    add(foes[1],'shock',.25);
+    const {status,rage,slice,cast} = action(state,hero);
+    expect(cast.awakening).toBe('雷狱问罪');
+    expect(eventsOf(slice,'element_reaction').filter(e=>e.kind==='electro_charge')).toHaveLength(3);
+    expect(status.filter(e=>e.label==='雷部点将')).toHaveLength(1);
+    expect(status.filter(e=>e.kind==='seal').map(e=>e.targetUid)).toEqual([foes[1].uid]);
+    expect(rage.filter(e=>e.targetUid===hero.uid).map(e=>e.delta)).toEqual([12,12]);
+    expect(rage.filter(e=>e.targetUid===ally.uid).map(e=>e.delta)).toEqual([12]);
+  });
+
+  it('gives Hong Haier an immediate burn without aging layers or duplicating end-of-round rage', () => {
+    const {state,hero,foes:[foe]} = stage(['hong_haier']);
+    const {events,slice,cast} = action(state,hero);
+    expect(cast.awakening).toBe('薪火不灭');
+    const ticks = eventsOf(events,'damage').filter(d=>d.isDot);
+    expect(ticks).toHaveLength(2);
+    expect(ticks[0].amount).toBe(ticks[1].amount);
+    expect(slice).toContain(ticks[0]);
+    expect(slice).not.toContain(ticks[1]);
+    expect(getStatus(foe,'burn')?.turns).toBe(1);
+    expect(eventsOf(slice,'rage').some(e=>e.targetUid===hero.uid && e.delta===6)).toBe(false);
+    expect(eventsOf(events.slice(events.indexOf(ticks[1])),'rage').filter(e=>e.targetUid===hero.uid && e.delta===6)).toHaveLength(1);
+    expect(hero.statsDealt).toBe(eventsOf(events,'damage').filter(d=>d.targetUid===foe.uid).reduce((s,e)=>s+e.effective!,0));
+  });
+
+  it('grants only the strongest stripped wind of each kind and never copies regen or untouched buffs', () => {
+    const {state, hero, foes, allies} = stage(['tieshan','zhao_gongming'], [3,4]);
+    add(foes[0],'crit_up',.4);
+    add(foes[0],'atk_up',.16);
+    add(foes[0],'regen',.1);
+    add(foes[1],'atk_up',.3);
+    add(foes[1],'spd_up',.2);
+    const {status,cast} = action(state,hero);
+    expect(cast.awakening).toBe('太阴借风');
+    for (const u of allies) {
+      const transfers = status.filter(e=>e.targetUid===u.uid && e.applied);
+      expect(transfers.map(e=>e.kind).sort()).toEqual(['atk_up','spd_up']);
+      expect(transfers.at(-1)?.statusesAfter?.find(s=>s.kind==='atk_up')?.value).toBe(.3);
+    }
+  });
+
+  it('breaks a shield once for Niu, then reaches the same-column back line or rebounds on the front', () => {
+    const {state, hero, foes} = stage(['niu_mowang'], [3,4,0]);
+    for (const f of foes.slice(0,2)) add(f,'shield',1);
+    const {bonus,rage,direct} = action(state,hero);
+    expect(direct.map(e=>e.targetUid)).toEqual([foes[0].uid,foes[1].uid]);
+    expect(bonus.map(e=>e.targetUid)).toEqual([foes[0].uid,foes[2].uid,foes[1].uid]);
+    expect(bonus.map(e=>e.bonusLabel)).toEqual(['破盾','余震','余震']);
+    expect(bonus.every(d=>d.isTrue)).toBe(true);
+    expect(rage.filter(e=>e.targetUid===hero.uid && e.delta===20)).toHaveLength(1);
+  });
+});
