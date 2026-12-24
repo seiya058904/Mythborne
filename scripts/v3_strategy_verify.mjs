@@ -1,0 +1,44 @@
+/** One process at a time, with isolated options for each experiment.
+ * node scripts/v3_strategy_verify.mjs                  # read-only tree, writes output/v3/tactics
+ * node scripts/v3_strategy_verify.mjs --write-tables   # also refresh docs/v3-strategy/
+ */
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const out = resolve(root, 'output/v3/tactics');
+mkdirSync(out, { recursive: true });
+const flags = new Set(process.argv.slice(2));
+for (const argument of flags) {
+  if (!['--write-tables', '--skip-matrix'].includes(argument)) throw new Error('Unknown option ' + argument);
+}
+const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('V3_')));
+function run(name, script, options = {}) {
+  const start = performance.now();
+  console.log('[start]', name);
+  const result = spawnSync(process.execPath, ['node_modules/vite-node/vite-node.mjs', 'scripts/v3_strategy' + script],
+    { cwd: root, env: { ...base, ...options }, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024, windowsHide: true });
+  const detail = (result.stdout ?? '') + (result.stderr ?? '');
+  writeFileSync(resolve(out, name + '.log'), detail);
+  if (result.error || result.status !== 0) {
+    console.error(detail);
+    throw result.error ?? new Error(name + ' failed with code ' + result.status);
+  }
+  console.log('[done]', name, ((performance.now() - start) / 1000).toFixed(1), 's');
+}
+
+run('policies', '.ts');
+run('first-ultimates', '_ult.ts');
+run('role-swaps', '_balance.ts');
+run('economy', '_economy.ts');
+run('economy-rematch', '_economy.ts', { V3_REMATCH: '1' });
+run('economy-long', '_economy.ts', { V3_FLOOR: '20' });
+for (const validation of ['0', '1']) {
+  const cohort = validation === '1' ? 'validation' : 'calibration';
+  run('snapshots-' + cohort, '_economy.ts', { V3_FIXTURES: '1', V3_VALIDATION: validation });
+  run('pressure-' + cohort, '_tuning.ts', { V3_VALIDATION: validation });
+}
+if (!flags.has('--skip-matrix')) run('matrix-verification', '_matrix.ts');
+run('tables', '_report.mjs', { V3_WRITE_TABLES: flags.has('--write-tables') ? '1' : '0' });

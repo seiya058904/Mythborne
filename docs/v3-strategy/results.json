@@ -1,0 +1,560 @@
+{
+  "baseline": "1dac05db60080d56e0f853a471c115ae479285b1",
+  "matrixSources": {
+    "scripts/v3_strategy_matrix.ts": "0c76cee820454a81c285a620cf07a2c6a1b58401",
+    "scripts/v3_strategy_tools.ts": "693f57528e15d4e747185f09d509bf256090743e",
+    "src/engine/battleEngine.ts": "35fdc969858bccaff5bfb114b54ad6bd74abdaa6",
+    "src/engine/progression.ts": "8d35839ee54c9cbdd8143ff1a0847da16ba99cd4",
+    "src/engine/autoPlanner.ts": "7a4fcddf305ee28aca694af4a26d90ade487d40a",
+    "src/engine/saveManager.ts": "2660f8caef4995fce98058f275a00742a6b49f7c",
+    "src/data/campaign.ts": "74816d2ee3217665b89004cae6b0d79d23cdb8fd",
+    "src/data/deities.ts": "c5ec2dae85ee0f636abbbe7592f86e42a0fa105e",
+    "src/data/scaledText.ts": "b91dd8a6e0bb1a2e757fa53628c2d6a641f73cb1",
+    "src/data/scrolls.ts": "56aed5ddc789a517be2f0a0dee28efbda028c9fa",
+    "src/data/treasures.ts": "c325339c1658539ad8df02c086df2d8e79581edb"
+  },
+  "policy": {
+    "all": {
+      "n": 1920,
+      "legacy": {
+        "wins": 1039,
+        "winPct": 54.11,
+        "hp": 31.86,
+        "rounds": 11.16,
+        "spent": 11.07,
+        "cards": 15.94,
+        "cardsPerWin": 29.46,
+        "mana": 24.19,
+        "holds": 0,
+        "triggers": 1.06,
+        "reactions": 27.13,
+        "cancelled": 0.02,
+        "laterPlays": 0
+      },
+      "current": {
+        "wins": 1183,
+        "winPct": 61.61,
+        "hp": 39.5,
+        "rounds": 11.1,
+        "spent": 10.51,
+        "cards": 14.55,
+        "cardsPerWin": 23.62,
+        "mana": 22.39,
+        "holds": 3.95,
+        "triggers": 0.99,
+        "reactions": 27.29,
+        "cancelled": 0,
+        "laterPlays": 1.9,
+        "proposalsOfTwoOrMore": 7.99,
+        "followed": 7.54
+      },
+      "plus": 254,
+      "minus": 110,
+      "sharedWins": {
+        "n": 929,
+        "legacy": {
+          "cards": 19.94,
+          "spent": 10.09,
+          "hp": 62.52,
+          "mana": 28.49
+        },
+        "current": {
+          "cards": 17.4,
+          "spent": 9.16,
+          "hp": 71.49,
+          "mana": 25
+        }
+      },
+      "deltaPoints": 7.5,
+      "paired95": [
+        5.71,
+        9.29
+      ]
+    },
+    "controls": [
+      {
+        "version": "oneStep",
+        "n": 1920,
+        "reference": {
+          "wins": 1197,
+          "winPct": 62.34,
+          "hp": 39.19,
+          "rounds": 11.16,
+          "spent": 10.35,
+          "cards": 14.25,
+          "cardsPerWin": 22.86,
+          "mana": 22.17,
+          "holds": 5.2,
+          "triggers": 0.99,
+          "reactions": 27.28,
+          "cancelled": 0,
+          "laterPlays": 1.94
+        },
+        "plus": 45,
+        "minus": 59,
+        "deltaPoints": -0.73,
+        "paired95": [
+          -1.82,
+          0.36
+        ]
+      },
+      {
+        "version": "forced",
+        "n": 1920,
+        "reference": {
+          "wins": 1054,
+          "winPct": 54.9,
+          "hp": 33.93,
+          "rounds": 11.03,
+          "spent": 11.06,
+          "cards": 15.77,
+          "cardsPerWin": 28.73,
+          "mana": 24.01,
+          "holds": 0,
+          "triggers": 1.06,
+          "reactions": 26.94,
+          "cancelled": 0.01,
+          "laterPlays": 0
+        },
+        "plus": 199,
+        "minus": 70,
+        "deltaPoints": 6.72,
+        "paired95": [
+          5.09,
+          8.35
+        ]
+      }
+    ]
+  },
+  "matrix": {
+    "n": 971520,
+    "rounds": 4857600,
+    "casts": 971520,
+    "relics": 2914560,
+    "extremes": {
+      "teamDamageMax": {
+        "value": 328838,
+        "id": "hong_haier",
+        "triple": [
+          "feng_huo_banner",
+          "zhuxian_sword_map",
+          "jade_disc_fate"
+        ],
+        "array": "array_zhuxian",
+        "seed": 7001
+      },
+      "teamDamageMin": {
+        "value": 31536,
+        "id": "nuwa",
+        "triple": [
+          "yu_jing_bottle",
+          "ren_shen_branch",
+          "merit_golden_lotus"
+        ],
+        "array": "array_bagua",
+        "seed": 3203
+      },
+      "teamHealingMax": {
+        "value": 8997,
+        "id": "tongtian",
+        "triple": [
+          "dinghai_pearls",
+          "luo_shu_hetu",
+          "zhuxian_sword_map"
+        ],
+        "array": "array_wuxing",
+        "seed": 7001
+      },
+      "teamHealingMin": {
+        "value": 0,
+        "id": "pangu",
+        "triple": [
+          "fantian_yin",
+          "jin_jiao_scissors",
+          "feng_huo_banner"
+        ],
+        "array": "array_liangyi",
+        "seed": 907
+      },
+      "teamShieldMax": {
+        "value": 31070,
+        "id": "taiyi",
+        "triple": [
+          "yu_jing_bottle",
+          "ren_shen_branch",
+          "jade_disc_fate"
+        ],
+        "array": "array_zhuxian",
+        "seed": 7001
+      },
+      "teamShieldMin": {
+        "value": 3828,
+        "id": "luya",
+        "triple": [
+          "feng_huo_banner",
+          "xuanyuan_sword",
+          "chaos_bell"
+        ],
+        "array": "array_bagua",
+        "seed": 907
+      },
+      "candidateDamageMax": {
+        "value": 174138,
+        "id": "hong_haier",
+        "triple": [
+          "feng_huo_banner",
+          "zhuxian_sword_map",
+          "jade_disc_fate"
+        ],
+        "array": "array_zhuxian",
+        "seed": 7001
+      },
+      "candidateDamageMin": {
+        "value": 0,
+        "id": "nuwa",
+        "triple": [
+          "fantian_yin",
+          "jin_jiao_scissors",
+          "feng_huo_banner"
+        ],
+        "array": "array_zhuxian",
+        "seed": 907
+      },
+      "candidateHealingMax": {
+        "value": 5837,
+        "id": "baize",
+        "triple": [
+          "zi_jin_gourd",
+          "chaos_green_lotus",
+          "jade_disc_fate"
+        ],
+        "array": "array_zhuxian",
+        "seed": 7001
+      },
+      "candidateHealingMin": {
+        "value": 0,
+        "id": "pangu",
+        "triple": [
+          "fantian_yin",
+          "jin_jiao_scissors",
+          "feng_huo_banner"
+        ],
+        "array": "array_zhuxian",
+        "seed": 907
+      },
+      "candidateShieldMax": {
+        "value": 22638,
+        "id": "guanyin",
+        "triple": [
+          "zi_jin_gourd",
+          "luo_shu_hetu",
+          "jade_disc_fate"
+        ],
+        "array": "array_zhuxian",
+        "seed": 7001
+      },
+      "candidateShieldMin": {
+        "value": 0,
+        "id": "sun_wukong",
+        "triple": [
+          "fantian_yin",
+          "jin_jiao_scissors",
+          "feng_huo_banner"
+        ],
+        "array": "array_zhuxian",
+        "seed": 907
+      },
+      "cardDamageMax": {
+        "value": 72045,
+        "id": "yuanshi",
+        "triple": [
+          "feng_huo_banner",
+          "zhuxian_sword_map",
+          "chaos_green_lotus"
+        ],
+        "array": "array_zhuxian",
+        "seed": 3203
+      },
+      "cardDamageMin": {
+        "value": 0,
+        "id": "pangu",
+        "triple": [
+          "yu_jing_bottle",
+          "luo_shu_hetu",
+          "ren_shen_branch"
+        ],
+        "array": "array_zhuxian",
+        "seed": 907
+      },
+      "cardHealingMax": {
+        "value": 7168,
+        "id": "tongtian",
+        "triple": [
+          "zi_jin_gourd",
+          "xuanyuan_sword",
+          "ren_shen_branch"
+        ],
+        "array": "array_zhuxian",
+        "seed": 907
+      },
+      "cardHealingMin": {
+        "value": 0,
+        "id": "pangu",
+        "triple": [
+          "fantian_yin",
+          "jin_jiao_scissors",
+          "feng_huo_banner"
+        ],
+        "array": "array_zhuxian",
+        "seed": 907
+      },
+      "cardShieldMax": {
+        "value": 28395,
+        "id": "yuanshi",
+        "triple": [
+          "yu_jing_bottle",
+          "ren_shen_branch",
+          "jade_disc_fate"
+        ],
+        "array": "array_zhuxian",
+        "seed": 3203
+      },
+      "cardShieldMin": {
+        "value": 708,
+        "id": "longji",
+        "triple": [
+          "jin_jiao_scissors",
+          "feng_huo_banner",
+          "zi_jin_gourd"
+        ],
+        "array": "array_zhuxian",
+        "seed": 907
+      },
+      "reactionsMax": {
+        "value": 27,
+        "id": "baize",
+        "triple": [
+          "zi_jin_gourd",
+          "chaos_bell",
+          "chaos_green_lotus"
+        ],
+        "array": "array_wuxing",
+        "seed": 7001
+      },
+      "reactionsMin": {
+        "value": 1,
+        "id": "tieshan",
+        "triple": [
+          "xuanyuan_sword",
+          "jin_gang_zhuo",
+          "chaos_bell"
+        ],
+        "array": "array_bagua",
+        "seed": 907
+      },
+      "controlEventsMax": {
+        "value": 12,
+        "id": "shiji",
+        "triple": [
+          "zi_jin_gourd",
+          "huang_jin_rope",
+          "annihilation_mill"
+        ],
+        "array": "array_wuxing",
+        "seed": 907
+      },
+      "controlEventsMin": {
+        "value": 0,
+        "id": "tongtian",
+        "triple": [
+          "fantian_yin",
+          "feng_huo_banner",
+          "hongmeng_ruler"
+        ],
+        "array": "array_zhuxian",
+        "seed": 907
+      },
+      "enemyUltimateCastsMax": {
+        "value": 8,
+        "id": "tongtian",
+        "triple": [
+          "xuanyuan_sword",
+          "jin_gang_zhuo",
+          "chaos_bell"
+        ],
+        "array": "array_liangyi",
+        "seed": 907
+      },
+      "enemyUltimateCastsMin": {
+        "value": 0,
+        "id": "pangu",
+        "triple": [
+          "fantian_yin",
+          "jin_jiao_scissors",
+          "zi_jin_gourd"
+        ],
+        "array": "array_jiuqu",
+        "seed": 7001
+      },
+      "roundEventsMax": {
+        "value": 226,
+        "id": "tongtian",
+        "triple": [
+          "xuanyuan_sword",
+          "chaos_bell",
+          "chaos_green_lotus"
+        ],
+        "array": "array_wuxing",
+        "seed": 7001
+      },
+      "roundEventsMin": {
+        "value": 82,
+        "id": "nuwa",
+        "triple": [
+          "zi_jin_gourd",
+          "ba_jiao_fan",
+          "chaos_bell"
+        ],
+        "array": "array_wuxing",
+        "seed": 907
+      },
+      "countersMax": {
+        "value": 4,
+        "id": "pangu",
+        "triple": [
+          "fantian_yin",
+          "jin_jiao_scissors",
+          "jin_gang_zhuo"
+        ],
+        "array": "array_zhuxian",
+        "seed": 907
+      },
+      "countersMin": {
+        "value": 0,
+        "id": "pangu",
+        "triple": [
+          "fantian_yin",
+          "jin_jiao_scissors",
+          "feng_huo_banner"
+        ],
+        "array": "array_zhuxian",
+        "seed": 907
+      },
+      "reactionProcsMax": {
+        "value": 6,
+        "id": "pangu",
+        "triple": [
+          "fantian_yin",
+          "jin_jiao_scissors",
+          "feng_huo_banner"
+        ],
+        "array": "array_zhuxian",
+        "seed": 907
+      },
+      "reactionProcsMin": {
+        "value": 1,
+        "id": "tieshan",
+        "triple": [
+          "fantian_yin",
+          "feng_huo_banner",
+          "huang_jin_rope"
+        ],
+        "array": "array_liangyi",
+        "seed": 3203
+      },
+      "treasureProcsMax": {
+        "value": 6,
+        "id": "pangu",
+        "triple": [
+          "fantian_yin",
+          "jin_jiao_scissors",
+          "xuanyuan_sword"
+        ],
+        "array": "array_zhuxian",
+        "seed": 907
+      },
+      "treasureProcsMin": {
+        "value": 0,
+        "id": "pangu",
+        "triple": [
+          "fantian_yin",
+          "jin_jiao_scissors",
+          "feng_huo_banner"
+        ],
+        "array": "array_bagua",
+        "seed": 907
+      },
+      "refundsMax": {
+        "value": 1,
+        "id": "pangu",
+        "triple": [
+          "fantian_yin",
+          "jin_jiao_scissors",
+          "chaos_bell"
+        ],
+        "array": "array_zhuxian",
+        "seed": 907
+      },
+      "refundsMin": {
+        "value": 0,
+        "id": "pangu",
+        "triple": [
+          "fantian_yin",
+          "jin_jiao_scissors",
+          "feng_huo_banner"
+        ],
+        "array": "array_zhuxian",
+        "seed": 907
+      }
+    }
+  },
+  "campaign": [
+    {
+      "validation": false,
+      "n": 6624,
+      "selectedSets": {
+        "3-2": 0,
+        "3-3": 12,
+        "4-2": 6,
+        "5-2": 0
+      }
+    },
+    {
+      "validation": true,
+      "n": 985,
+      "selectedSets": {
+        "3-2": 0,
+        "3-3": 12,
+        "4-2": 6,
+        "5-2": 0
+      }
+    }
+  ],
+  "costs": {
+    "level": {
+      "elixir": 49419,
+      "gold": 18480
+    },
+    "star": {
+      "shards": 275,
+      "gold": 2200
+    },
+    "realm": {
+      "spiritStone": 41,
+      "gold": 3000
+    },
+    "skill": {
+      "scroll": 30,
+      "gold": 2400
+    },
+    "forge": {
+      "essence": 2622,
+      "gold": 7790
+    },
+    "refine": {
+      "shards": 210,
+      "essence": 450,
+      "gold": 2600
+    }
+  }
+}
