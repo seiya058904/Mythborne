@@ -71,3 +71,39 @@ describe('power counter sound', () => {
     expect(qing).not.toHaveBeenCalled();
   });
 });
+
+describe('combat articulation', () => {
+  it('keeps both short staff hits distinct and reserves the full drum and tail for contact three', () => {
+    const { sound,qing } = session();
+    const thump=vi.fn(), drum=vi.fn(), tail=vi.fn();
+    Object.assign(sound,{playSolidImpactThumpInto:thump,playWarDrumInto:drum,playFamilyTailInto:tail});
+    sound.playBattleCue('impact','wukong_cudgel','ultimate',0,false);
+    vi.advanceTimersByTime(384);
+    sound.playBattleCue('impact','wukong_cudgel','ultimate',1,false);
+    expect(qing).toHaveBeenCalledTimes(2);
+    expect(thump.mock.calls[0][2]).not.toBe(thump.mock.calls[1][2]);
+    expect(drum).not.toHaveBeenCalled();
+    expect(tail).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(460);
+    sound.playBattleCue('impact','wukong_cudgel','ultimate',2,true);
+    expect(drum).toHaveBeenCalledOnce();
+    expect(tail).toHaveBeenCalledOnce();
+    expect(thump.mock.calls[2][0]).toBeGreaterThan(thump.mock.calls[0][0]);
+  });
+
+  it('binds the critical body and metallic transient to one voice and gates the softer hit', () => {
+    const {sound,slots}=session();
+    const sample=vi.fn(),thump=vi.fn();
+    const ring={duration:.39},body={duration:.57};
+    Object.assign(sound,{playSampleInto:sample,playSolidImpactThumpInto:thump,
+      buffers:new Map([['hit_heavy',ring],['atk_impact',body]])});
+    sound.play('hit_heavy',.8);
+    expect(slots).toHaveLength(1);
+    expect(sample.mock.calls.map(c=>c[0])).toEqual([ring,body]);
+    expect(sample.mock.calls.every(c=>c[1]===slots[0].bus)).toBe(true);
+    expect(thump).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(600);
+    sound.play('atk_impact',.65);
+    expect(sample.mock.calls[2][6]).toBeLessThan(.25);
+  });
+});

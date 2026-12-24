@@ -49,6 +49,17 @@ const HOVER_PENTATONIC_HZ = [587.33, 659.25, 739.99, 880.0, 987.77, 1174.66, 131
 const MAX_SFX_VOICES = 6;
 const BGM_CROSSFADE_SEC = 0.65;
 
+// Audible cut points for the shipped samples, in seconds. Keep the full
+// recordings available to long-form skills, which use their own envelopes.
+const SAMPLE_WINDOWS: Partial<Record<SfxKey, { start: number; length: number }>> = {
+  atk_impact: { start: 0, length: .236 },
+  hit_heavy: { start: .009, length: .308 },
+  skill_shield: { start: .091, length: .47 },
+  ui_select: { start: 0, length: .315 },
+  ui_tab: { start: 0, length: .308 },
+  pack_explode: { start: .791, length: .68 },
+};
+
 type SfxPriority = 0 | 1 | 2 | 3;
 
 interface ActiveVoiceSlot {
@@ -671,8 +682,9 @@ export class SoundEngine {
       case 'ui_error':
       case 'your_turn':
         return { priority: 1, cooldownMs: 65, gainScale: 0.72 };
-      case 'atk_swing':
       case 'atk_impact':
+        return { priority: 1, cooldownMs: 85, gainScale: 0.47 };
+      case 'atk_swing':
         return { priority: 1, cooldownMs: 85, gainScale: 0.68 };
       case 'hit_heavy':
       case 'skill_shield':
@@ -685,13 +697,14 @@ export class SoundEngine {
       case 'skill_cosmic':
       case 'skill_void':
       case 'pack_hum':
-      case 'pack_explode':
       case 'reveal_0':
       case 'reveal_1':
       case 'reveal_2':
       case 'reveal_3':
       case 'reveal_4':
         return { priority: 3, cooldownMs: 80, gainScale: 0.85 };
+      case 'pack_explode':
+        return { priority: 3, cooldownMs: 80, gainScale: 0.54 };
     }
   }
 
@@ -720,13 +733,26 @@ export class SoundEngine {
     }
 
     const buf = this.buffers.get(key);
-    const maxSampleDur = buf && buf.duration > 2.2 ? 1.55 : 0;
-    const estDur = buf ? Math.min(1.65, buf.duration / Math.max(0.65, finalPitch)) : 0.35;
+    const segment = SAMPLE_WINDOWS[key];
+    const maxSampleDur = segment?.length ?? (buf && buf.duration > 2.2 ? 1.55 : 0);
+    const estDur = buf ? Math.min(maxSampleDur || 1.65, buf.duration / Math.max(0.65, finalPitch)) : 0.35;
     const slot = this.claimVoice(`sfx:${key}`, policy.cooldownMs, priority, estDur);
     if (!slot || !this.ctx) return;
 
     if (buf) {
-      this.playSampleInto(buf, slot.bus, finalVol, finalPitch, 0, key === 'atk_impact' ? 5800 : 0, maxSampleDur);
+      this.playSampleInto(buf, slot.bus, finalVol, finalPitch, 0, key === 'atk_impact' ? 5800 : 0, maxSampleDur,segment?.start);
+      if (key==='hit_heavy') {
+        // The metal ring alone has much less body than a normal hit.
+        // Keep all three components on one voice for dense multi-target casts.
+        const body=this.buffers.get('atk_impact');
+        if (body) this.playSampleInto(body,slot.bus,finalVol*.61,finalPitch*.932,0,4300,.278);
+        this.playSolidImpactThumpInto(finalVol*.24,0,96,slot.bus);
+      } else if (key==='skill_shield') {
+        this.playJadeQingInto(PENTATONIC_HZ[4],.258,finalVol*.22,0,slot.bus);
+      } else if (key==='pack_explode') {
+        this.playSolidImpactThumpInto(finalVol*.34,0,120,slot.bus);
+        this.playBianzhongBell(PENTATONIC_HZ[3],.43,finalVol*.16,.053,slot.bus);
+      }
     } else {
       const note = PENTATONIC_HZ[Math.floor(Math.random() * 6)] * finalPitch;
       this.playPluckedGuzheng(note, 0.28, finalVol * 0.38, slot.bus, 1.0, 0);
@@ -741,6 +767,7 @@ export class SoundEngine {
     startOffsetSec: number,
     lowpassHz = 0,
     maxDurSec = 0,
+    sourceOffsetSec = 0,
   ): void {
     if (!this.ctx) return;
     const t = this.ctx.currentTime + Math.max(0, startOffsetSec);
@@ -772,7 +799,7 @@ export class SoundEngine {
       src.connect(gain);
     }
     gain.connect(dest);
-    src.start(t);
+    src.start(t, sourceOffsetSec < buf.duration ? sourceOffsetSec : 0);
     if (maxDurSec > 0.04) {
       src.stop(t + maxDurSec + 0.015);
     }
@@ -1031,25 +1058,33 @@ export class SoundEngine {
     }
 
     // Shared directional air-flight whoosh generator
-    const playWhoosh = (fStart: number, fEnd: number, q: number, dur: number, vol: number) => {
+    const playWhoosh = (fStart: number, fEnd: number, q: number, dur: number, vol: number, offset=0) => {
       if (!this.ctx) return;
+      const onset=t+offset;
       const src = this.ctx.createBufferSource();
       src.buffer = this.getNoiseBuffer();
       const bp = this.ctx.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(fStart, t);
-      bp.frequency.exponentialRampToValueAtTime(fEnd, t + dur * 0.85);
-      bp.Q.setValueAtTime(q, t);
+      bp.frequency.setValueAtTime(fStart, onset);
+      bp.frequency.exponentialRampToValueAtTime(fEnd, onset + dur * 0.85);
+      bp.Q.setValueAtTime(q, onset);
       const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.0006, t);
-      g.gain.linearRampToValueAtTime(vol, t + dur * 0.28);
-      g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+      g.gain.setValueAtTime(0.0006, onset);
+      g.gain.linearRampToValueAtTime(vol, onset + dur * 0.28);
+      g.gain.exponentialRampToValueAtTime(0.0005, onset + dur);
       src.connect(bp);
       bp.connect(g);
       g.connect(outNode);
-      src.start(t);
-      src.stop(t + dur + 0.02);
+      src.start(onset);
+      src.stop(onset + dur + 0.02);
     };
+
+    if (!this.settings.reducedMotion) {
+      // A short down-sweep follows the moving point through the far side
+      // of the arc. Leave room for the actual impact.
+      const speed=this.settings.battleSpeed;
+      playWhoosh(3740,820,1.18,.137/speed,.082,.19/speed);
+    }
 
     if (isTreasure) {
       // 灵宝破印：沉凝破封风旋 + 依品阶分层的金玉钟鸣
@@ -1694,8 +1729,8 @@ export class SoundEngine {
     const profile = this.resolveVfxProfile(vfx);
     const dense = this.settings.battleSpeed === 3;
     if (cue === 'charge' && basic && dense) return;
-    const cudgel = !basic && vfx === 'wukong_cudgel' && cue === 'impact';
-    const early = cudgel && !last;
+    const cudgel = !basic && vfx === 'wukong_cudgel';
+    const early = cudgel && cue === 'impact' && !last;
     const voice = this.claimVoice(`pose:${cue}:${profile.family}`, dense ? 100 : 54,
       basic ? 1 : cue === 'impact' ? 3 : 2, basic ? 0.29 : early ? 0.32 : cue === 'impact' ? 1.06 : 0.48);
     if (!voice) return;
@@ -1711,8 +1746,21 @@ export class SoundEngine {
         this.playBianzhongBell(PENTATONIC_HZ[third], 0.46, 0.094, 0, bus);
       }
     } else if (cue === 'swing') {
-      const air = this.buffers.get(heavy || profile.family === 'blade' ? 'atk_swing' : 'ui_swoosh');
-      if (air) this.playSampleInto(air, bus, basic ? 0.20 : 0.34, heavy ? 0.78 : soft ? 1.23 : 1, 0, 4600, basic ? 0.15 : 0.31);
+      const blade = heavy || profile.family === 'blade';
+      const air = this.buffers.get(blade ? 'atk_swing' : 'ui_swoosh');
+      const speed=this.settings.battleSpeed;
+      if (cudgel) {
+        // The return stroke is shorter than the opening sweep or final
+        // downswing. Only the moving air is timed here, never the hit.
+        const reverse=index>0 && !last;
+        const lead=(!index ? .135 : reverse ? .012 : .081)/speed;
+        const width=(reverse ? .22 : .29)/speed;
+        if(air) this.playSampleInto(air,bus,last?.37:.29,reverse?1.27:last?.72:.87,lead,4400,width,speed>1?.075:0);
+        this.staffWind(bus,lead,width,reverse,last);
+      } else if (air) {
+        this.playSampleInto(air,bus,blade?(basic?.20:.34):(basic?.39:.52),
+          heavy?.86:soft?1.23:1,0,4600,(basic?.228:.31)/speed,blade?(speed>1?.073:.018):.094);
+      }
       if (soft) this.playJadeQingInto(note, 0.23, 0.09, 0, bus);
     } else {
       const hit = this.buffers.get(profile.sample);
@@ -1732,6 +1780,27 @@ export class SoundEngine {
         if (!dense) this.playFamilyTailInto(profile, tier, 0.054, bus);
       }
     }
+  }
+
+  private staffWind(bus:GainNode,lead:number,width:number,reverse:boolean,finisher:boolean) {
+    const ctx=this.ctx;
+    if (!ctx) return;
+    const start=ctx.currentTime+lead;
+    const wind=ctx.createBufferSource();
+    wind.buffer=this.getNoiseBuffer();
+    wind.loop=true;
+    const band=ctx.createBiquadFilter();
+    band.type='bandpass';
+    band.Q.value=.86;
+    band.frequency.setValueAtTime(reverse?260:1980,start);
+    band.frequency.exponentialRampToValueAtTime(reverse?2820:finisher?156:320,start+width);
+    const amplitude=ctx.createGain();
+    amplitude.gain.setValueAtTime(.0006,start);
+    amplitude.gain.linearRampToValueAtTime(finisher?.22:.148,start+width*.67);
+    amplitude.gain.exponentialRampToValueAtTime(.0006,start+width);
+    wind.connect(band).connect(amplitude).connect(bus);
+    wind.start(start);
+    wind.stop(start+width+.009);
   }
 
   public playGrowth(major: boolean): void {
