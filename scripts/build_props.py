@@ -23,6 +23,7 @@ import build_celestialeye as erlang
 import build_bestiary as beasts
 import build_blacktide as blacktide
 import build_dragonpair as dragons
+import build_rahu as rahu
 import build_earthmother as earth
 import build_primordial as origin
 import build_sectmaster as sect
@@ -1060,6 +1061,7 @@ ALL_PROPS = [
     ("prop_dragon_rope", armory.dragon_rope),
     ("prop_pangu_axe", armory.pangu_axe),
     ("prop_chaos_lotus", draw_prop_chaos_lotus),
+    ("prop_godslayer", rahu.spear),
     ("prop_thunder_whip", draw_prop_thunder_whip),
     ("prop_array_bagua", seals.array_bagua),
     ("prop_array_sword", seals.array_sword),

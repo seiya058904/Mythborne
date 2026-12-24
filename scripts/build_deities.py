@@ -47,6 +47,7 @@ import build_moonfan as moonfan
 import build_sandalwood as sandalwood
 import build_southerngate as gate
 import build_faultlords as faultlords
+import build_rahu as rahu
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -3511,6 +3512,7 @@ ALL_CHARACTERS = [
 
 
 ILLUMINATED = {
+    "boss_luohou": rahu.boss_luohou,
     "enemy_fire_demon": faultlords.enemy_fire_demon,
     "enemy_chaos_fiend": faultlords.enemy_chaos_fiend,
     "boss_lijing": gate.boss_lijing,
@@ -3576,12 +3578,11 @@ ILLUMINATED = {
 }
 
 # The playable forms are different entries from their campaign adversaries.
-NEW_HEROES = {
-    "ao_bing": draw_boss_aobing,
-    "wen_zhong": draw_boss_wenzhong,
-    "niu_mowang": draw_boss_niumowang,
-    "tang_sanzang": draw_guanyin,
-}
+CAMPAIGN = (
+    "boss_aobing", "boss_niumowang", "boss_lijing", "boss_wenzhong", "boss_luohou",
+    "enemy_yaksha", "enemy_fire_demon", "enemy_sky_guard", "enemy_fox_spirit",
+    "enemy_thunder_warden", "enemy_chaos_fiend",
+)
 ASCENSIONS = (
     "pangu", "nuwa", "fuxi", "xingtian", "hou_yi", "baize", "ao_bing",
     "laojun", "yuanshi", "nezha", "yang_jian", "jiang_ziya", "guanyin", "leizhenzi",
@@ -3594,11 +3595,8 @@ def build_all() -> None:
     OUT_ASSETS.mkdir(parents=True, exist_ok=True)
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
 
-    models = dict(ALL_CHARACTERS) | NEW_HEROES
-    adversaries = [cid for cid in models if cid.startswith(("boss_", "enemy_"))]
-    roster = {key: models[key] for key in ASCENSIONS}
-    roster.update({key + "_awakened": models[key] for key in ASCENSIONS})
-    roster.update({key: models[key] for key in adversaries})
+    roster = (*ASCENSIONS, *(key + "_awakened" for key in ASCENSIONS), *CAMPAIGN)
+    assert len(roster) == len(ILLUMINATED) and set(roster) == set(ILLUMINATED)
     cols = 8
     rows = math.ceil(len(roster) / cols)
     # Eight columns fit 63 full-resolution frames on a 2048 square texture.
@@ -3614,17 +3612,16 @@ def build_all() -> None:
     meta_frames: dict[str, dict] = {}
 
     assert max(atlas_w, atlas_h) <= 2048
-    for idx, (cid, fn) in enumerate(roster.items()):
+    seen = set()
+    for idx, cid in enumerate(roster):
         col_i = idx % cols
         row_i = idx // cols
         x = pad + col_i * cell_w
         y = pad + row_i * cell_h
-        key = cid if cid in ILLUMINATED else cid.removesuffix("_awakened")
-        if key in ILLUMINATED:
-            im_col, im_mask = ILLUMINATED[key]()
-        else:
-            im_col, im_mask = [im.resize((width, height), Image.Resampling.NEAREST)
-                               for im in fn().to_images()]
+        im_col, im_mask = ILLUMINATED[cid]()
+        pixels = im_col.tobytes()
+        assert pixels not in seen, f"duplicate portrait {cid}"
+        seen.add(pixels)
         assert im_col.size == im_mask.size == (width, height), cid
         color_atlas.paste(im_col, (x, y))
         mask_atlas.paste(im_mask, (x, y))
@@ -3669,7 +3666,7 @@ def build_all() -> None:
         sheet.save(PREVIEW_DIR / name)
 
     proof([(key,key+"_awakened") for key in ASCENSIONS], 4, "deities_ascensions.png")
-    proof([(key,) for key in adversaries], 4, "deities_campaign.png")
+    proof([(key,) for key in CAMPAIGN], 4, "deities_campaign.png")
 
     print(f"[OK] Regenerated {len(roster)} portrait slots + material masks ({atlas_w}x{atlas_h})")
 
