@@ -59,6 +59,8 @@ export interface CardRenderItem {
   element?: ElementType;
   /** Ascended deity foil. Colour and bloom are independent of the base rarity. */
   finish?: 'standard' | 'iridescent' | 'primordial';
+  /** Draw the authored 6:7 figure over a separate backdrop, without a card or shadow. */
+  figureOnly?: boolean;
   disableLighting?: boolean;
   alpha?: number;
   dangerGlow?: number;
@@ -215,6 +217,7 @@ interface CardUniforms {
   u_stageLight: WebGLUniformLocation | null;
   u_engraving: WebGLUniformLocation | null;
   u_finish: WebGLUniformLocation | null;
+  u_figureOnly: WebGLUniformLocation | null;
   u_alpha: WebGLUniformLocation | null;
   u_danger: WebGLUniformLocation | null;
 }
@@ -512,6 +515,7 @@ export class GlEngine {
       u_stageLight: gl.getUniformLocation(this.progCard, 'u_stageLight'),
       u_engraving: gl.getUniformLocation(this.progCard, 'u_engraving'),
       u_finish: gl.getUniformLocation(this.progCard, 'u_finish'),
+      u_figureOnly: gl.getUniformLocation(this.progCard, 'u_figureOnly'),
       u_alpha: gl.getUniformLocation(this.progCard, 'u_alpha'),
       u_danger: gl.getUniformLocation(this.progCard, 'u_danger'),
     };
@@ -666,7 +670,7 @@ export class GlEngine {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
     // The deity shader decides the reconstruction footprint. Magnified
     // colour uses texelFetch. All relief masks remain nearest at any size.
-    const filter = key === 'cards_atlas' || key === 'aureoles' ? gl.LINEAR : gl.NEAREST;
+    const filter = key === 'cards_atlas' || key === 'aureoles' || key === 'ascension' ? gl.LINEAR : gl.NEAREST;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -703,6 +707,7 @@ export class GlEngine {
       this.loadTexture('scene_life', './assets/scenes/life.png'),
       this.loadTexture('cards_atlas', './assets/cards_atlas.png'),
       this.loadTexture('aureoles', './assets/ui/aureoles.png'),
+      this.loadTexture('ascension', './assets/ui/ascension.png'),
       this.loadTexture('cards_mask_atlas', './assets/cards_mask_atlas.png'),
       this.loadTexture('fx_atlas', './assets/fx_atlas.png'),
       this.loadTexture('card_back', './assets/card_back.png'),
@@ -1064,6 +1069,12 @@ export class GlEngine {
       [right ? .501 : 0, lower ? .488 : 0, right ? 1 : .498, lower ? 1 : .484],[1,1,1,opacity],0,light,worldSpace);
   }
 
+  public drawPanel(key:'ascension',x:number,y:number,w:number,h:number,opacity:number):void {
+    const tex=this.textures.get(key);
+    if (!this.ready || !tex || opacity<=0 || w<=0 || h<=0) return;
+    this.drawSpriteTex(tex,x,y,w,h,0,[0,0,1,1],[1,1,1,Math.min(1,opacity)],0,false);
+  }
+
   public drawSpriteTex(
     tex: WebGLTexture,
     x: number,
@@ -1230,7 +1241,7 @@ export class GlEngine {
     this.beginFxBatch(false);
     for (const card of cards) {
       const cardAlpha = card.alpha ?? 1.0;
-      if (card.dissolve >= 0.92 || cardAlpha < 0.8) continue;
+      if (card.figureOnly || card.dissolve >= 0.92 || cardAlpha < 0.8) continue;
       if (scene) {
         this.castBattleShadow(card, scene, lightX);
         continue;
@@ -1343,6 +1354,7 @@ export class GlEngine {
       gl.uniform1f(u.u_danger, card.dangerGlow ?? 0.0);
       gl.uniform1f(u.u_engraving, card.engraving ?? 0);
       gl.uniform1i(u.u_finish, card.finish === 'iridescent' ? 1 : card.finish === 'primordial' ? 2 : 0);
+      gl.uniform1i(u.u_figureOnly, card.figureOnly && !wantTreasure ? 1 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
   }

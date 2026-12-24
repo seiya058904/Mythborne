@@ -323,6 +323,61 @@ MOUNTS = """() => {
 
 # Hold the art and underlying rarity constant. Test just the two etched
 # coatings, with an independent sample on Wukong's matte face.
+FIGURES = """() => {
+    const app=window.__MYTHBORNE__,e=app.gl,gl=e.gl,fw=e.canvas.width,fh=e.canvas.height;
+    const read=(w,h)=>{
+      const bytes=new Uint8Array(w*h*4);
+      gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
+      return bytes;
+    };
+    const atlas=key=>{
+      const fbo=gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,e.textures.get(key),0);
+      const bytes=read(e.cardAtlasW,e.cardAtlasH);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      gl.deleteFramebuffer(fbo);
+      return bytes;
+    };
+    const ink=atlas('cards_atlas'),mask=atlas('cards_mask_atlas');
+    const ids=Object.keys(e.cardFrames),cw=200,ch=232;
+    const cols=Math.floor(fw/cw),rows=Math.floor(fh/ch);
+    if(!cols||!rows)throw new Error('Insufficient FBO size');
+    e.beginScenePass();
+    const blank=read(fw,fh);
+    const panel=()=>{e.beginScenePass();e.drawPanel('ascension',fw/2,fh/2,fw,fh,1)};
+    panel();
+    const scenic=read(fw,fh);
+    const diff=(a,b,i)=>a[i]!==b[i]||a[i+1]!==b[i+1]||a[i+2]!==b[i+2];
+    let panelInk=0,kept=0,clear=0,bad=0;
+    for(let i=0;i<scenic.length;i+=4)if(diff(scenic,blank,i))panelInk++;
+    for(let start=0;start<ids.length;start+=cols*rows){
+      const cards=ids.slice(start,start+cols*rows).map((id,i)=>({
+        ...app.makeShowcaseCardItem('deity',id.replace(/_awakened$/,''),(i%cols+.5)*cw,
+            (Math.floor(i/cols)+.5)*ch,192,224,0,0,0,true),
+        artId:id,figureOnly:true,lift:0,hover:0,finish:'iridescent',
+      }));
+      panel();
+      e.drawCards(cards,1.73);
+      const pix=read(fw,fh);
+      for(const c of cards){
+        const fr=e.cardFrames[c.artId];
+        for(let y=0;y<fr.h;y++)for(let x=0;x<fr.w;x++){
+          const a=((fr.y+y)*e.cardAtlasW+fr.x+x)*4;
+          const b=((fh-1-(c.y-112+y))*fw+c.x-96+x)*4;
+          if(mask[a+3]<90){
+            clear++;
+            if(diff(pix,scenic,b))bad++;
+          }else if(x>=10&&x<182&&y<192){
+            kept++;
+            if(pix[b]!==ink[a]||pix[b+1]!==ink[a+1]||pix[b+2]!==ink[a+2])bad++;
+          }
+        }
+      }
+    }
+    return {panelInk,kept,clear,bad,count:ids.length,error:gl.getError()};
+}"""
+
 FINISH = """() => {
   const a=window.__MYTHBORNE__,e=a.gl,gl=e.gl, settings=e.settings;
   const capture=(finish,t,plain=false,still=false)=>{
@@ -493,6 +548,7 @@ def main() -> None:
         results["courts"] = page.evaluate(COURTS)
         results["packs"] = page.evaluate(PACKS)
         results["pixels"] = page.evaluate(PIXELS)
+        results["figures"] = page.evaluate(FIGURES)
         results["mounts"] = page.evaluate(MOUNTS)
         results["finish"] = page.evaluate(FINISH)
         results["relief"] = page.evaluate(RELIEF)
@@ -537,6 +593,9 @@ def main() -> None:
     assert results["relief"]["error"] == 0
     mounts = results["mounts"]
     assert mounts["error"] == 0 and mounts["distinct"] == 6 and min(mounts["counts"]) >= 10, mounts
+    figures = results["figures"]
+    assert figures["error"] == figures["bad"] == 0, figures
+    assert min(figures["kept"],figures["clear"],figures["panelInk"]) > 100000, figures
     finish = results["finish"]
     assert finish["error"] == finish["skin"] == finish["pure"] == finish["repeat"] == 0, finish
     assert finish["ink"] > 1000 and finish["inlay"] > 100 and finish["advance"] > 1000, finish

@@ -314,6 +314,7 @@ uniform vec3 u_elemColor;
 uniform float u_noLight;
 uniform vec4 u_stageLight;
 uniform float u_engraving;
+uniform bool u_figureOnly;
 uniform float u_alpha;
 uniform float u_danger;
 
@@ -418,6 +419,42 @@ void main() {
   vec2 px = floor(v_localUv * cardGrid);
   vec2 uv = (px + 0.5) / cardGrid;
   vec2 footprint = fwidth(v_localUv * cardGrid);
+
+  // The portrait material atlas is also a hand-authored silhouette. Read
+  // native texels here, so a narrow strand of hair or a bowstring can never
+  // inherit light from the painted paper. The wheel is drawn independently.
+  if (u_figureOnly) {
+    ivec2 atlas = textureSize(u_maskTex,0);
+    ivec2 origin = ivec2(round(u_uvRect.xy*vec2(atlas)));
+    ivec2 size = ivec2(round((u_uvRect.zw-u_uvRect.xy)*vec2(atlas)));
+    ivec2 cell = ivec2(floor(v_localUv*vec2(size)));
+    if (any(lessThan(cell,ivec2(0))) || any(greaterThanEqual(cell,size))) discard;
+    ivec2 sampleAt = origin + cell;
+    vec4 material = texelFetch(u_maskTex,sampleAt,0);
+    if (material.a < .35) discard;
+    vec2 point = (vec2(cell)+.5)/vec2(size);
+    vec3 ink = texelFetch(u_atlasTex,sampleAt,0).rgb;
+    if (!unlit) {
+      vec2 tilt = clamp(u_tilt/.36,vec2(-1.),vec2(1.));
+      float clock = u_reducedMotion>.5 ? 0. : u_time;
+      if (u_finish!=0) {
+        ink = apotheosisFilm(ink,floor(point*vec2(96.,112.)),point,tilt,clock,
+                            false,material.r,material.g,0,false,false);
+      }
+      float rim = min(texelFetch(u_maskTex,sampleAt+ivec2(0,-1),0).a,
+                      texelFetch(u_maskTex,sampleAt+ivec2(cell.x<size.x/2 ? -1 : 1,0),0).a);
+      float glint = .5+.5*cos(6.28318*dot(point,vec2(.7,-.63))+clock*1.9);
+      if (rim<.35) ink += (1.-ink)*vec3(1.,.67,.22)*(.39+.32*glint);
+      ink += (1.-ink)*material.b*(.11+.12*glint);
+      ink += (1.-ink)*material.r*vec3(.28,.19,.08)*pow(glint,7.);
+    }
+    // Dissolve the cut hem into foreground clouds. Side strips taper only
+    // where the original illustration continued beyond the edge of the card.
+    float hem = 1.-smoothstep(.865,1.,point.y);
+    float ends = smoothstep(0.,.048,min(point.x,1.-point.x));
+    fragColor = vec4(ink,cardAlpha*hem*ends);
+    return;
+  }
 
   vec2 corner = min(px, cardGrid - 1.0 - px);
   if (min(corner.x, corner.y) < 0.0) {
