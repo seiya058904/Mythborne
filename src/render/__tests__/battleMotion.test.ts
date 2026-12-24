@@ -22,6 +22,7 @@ import { sashPose, trinityPose } from '../battleNezha';
 import { sunBowPose } from '../battleHouyi';
 import { dewPose, dewStream } from '../battleDew';
 import { panguPose } from '../battleTitans';
+import { swordPose } from '../battleSwords';
 import { RelicCast } from '../battleRelic';
 import type { GlEngine, PropDrawItem } from '../glEngine';
 
@@ -334,6 +335,35 @@ describe('Causal battle choreography', () => {
             expect(axe.center.y + 42*dy - 5*dx).toBeCloseTo(target.y,5);
           }
         }
+      }
+    }
+  });
+
+  it('recalls each of the four swords from the previous victim while a different tip advances', () => {
+    for (const [width,height] of [[320,568],[1280,720]]) for (const kind of ['ultimate','exclusive'] as const) {
+      const board = battleLayout(width,height,false);
+      const home = board.coordinates('player',1);
+      const n = kind === 'exclusive' ? 4 : 2;
+      const hits = Array.from({ length:6*n },(_,i) => hit('slot'+Math.floor(i/n)));
+      const track = new SkillTrack(cast('tongtian',kind),hits,false,[],4,5,true);
+      for (let i=0;i<hits.length;i++) {
+        const target = board.coordinates('enemy',Math.floor(i/n));
+        track.time = track.launchAt;
+        const first = track.sample(home,target,width,height,false,board);
+        if (i) {
+          const old = swordPose(first,home,(i-1)%4);
+          expect(old.returning).toBe(true);
+          expect(old.tip.x).toBeCloseTo(track.previousPoint!.x,5);
+          expect(old.tip.y).toBeCloseTo(track.previousPoint!.y,5);
+        }
+        track.time = track.contactAt;
+        const contact = track.sample(home,target,width,height,false,board);
+        const blade = swordPose(contact,home,i%4);
+        expect(blade.active).toBe(true);
+        expect(blade.center.x+Math.cos(blade.angle)*blade.length*45/96).toBeCloseTo(target.x,5);
+        expect(blade.center.y+Math.sin(blade.angle)*blade.length*45/96).toBeCloseTo(target.y,5);
+        track.land(target,contact.actor);
+        if (i<hits.length-1) track.nextStroke();
       }
     }
   });

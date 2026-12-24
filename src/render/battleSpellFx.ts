@@ -1,5 +1,6 @@
 import { lerpPoint, mix, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
 import { drawSunBow } from './battleHouyi';
+import { drawSwords } from './battleSwords';
 import { drawDew } from './battleDew';
 import { drawErlang } from './battleErlang';
 import { drawBook, drawUndertow, tigerMount } from './battleFamiliars';
@@ -9,7 +10,7 @@ import { add, bearing, extend, GEMS, GOLD, INK, IVORY, RED, span, TAU, WHITE, ty
 
 /** In a side-on battle strong spell props unfold in the open air between
  * armies. The same emitter begins beside its owner in a compact column. */
-function shoulder(f: MotionFrame, lift = 19): Point {
+export function shoulder(f: MotionFrame, lift = 19): Point {
   const { actor, width, scale, hand } = f;
   const start = add(actor, hand * Math.min(87 * scale, width * 0.152), -lift * scale);
   if (!f.arena || !f.action.strong) return start;
@@ -55,43 +56,7 @@ function orbit(center: Point, angle: number, radius: number, aspect = 1): Point 
   return add(center, Math.cos(angle) * radius, Math.sin(angle) * radius * aspect);
 }
 
-const SWORDS = ['prop_sword_zhuxian', 'prop_sword_luxian', 'prop_sword_xianxian', 'prop_sword_juexian'];
 const STONES = ['prop_stone_red', 'prop_stone_gold', 'prop_stone_jade', 'prop_stone_azure', 'prop_stone_violet'];
-
-function blades(b: Brush): void {
-  const f = b.frame;
-  const { action: a, windup, fade, launch, scale, target, reduced } = f;
-  const { color, prop } = a.technique;
-  const alpha = windup * fade;
-  const center = shoulder(f);
-  const size = scale * (a.strong ? f.arena?.split ? 131 : 116 : 78);
-  const radius = a.strong ? size * 0.84 : size * 0.52;
-  const count = a.strong ? 4 : 1;
-  if (a.strong) {
-    b.sprite('prop_array_sword', center, size * 1.81, a.time * (reduced ? 0.1 : 0.61), alpha * 0.78, true);
-    b.quad(center, size * 2.4, size * 2.4, color, alpha * 0.31, 0, 1, 6);
-  }
-  for (let i = 0; i < count; i++) {
-    const angle = i * TAU / count + a.time * (reduced ? 0.1 : 1);
-    const start = orbit(center, angle, count === 1 ? 0 : radius, 0.72);
-    const active = i === a.index % count;
-    const returning = count > 1 && a.index > 0 && i === (a.index - 1) % count;
-    const dest = returning ? a.previousPoint ?? target : target;
-    const k = active ? launch ** 1.5 : returning ? 1 - smooth(launch) : 0;
-    const curvature = (i % 2 ? -1 : 1) * scale * 23;
-    const point = active ? stream(b, start, dest, k, curvature, color, alpha)
-      : returning ? path(start, dest, k, curvature) : start;
-    if (returning) b.beam(point, path(start, dest, Math.min(1, k + 0.18), curvature), color, alpha * 0.5, 11);
-    const aim = returning ? lerpPoint(dest, target, smooth(launch * 2 - 1)) :
-      active ? lerpPoint(f.sweepTarget, dest, smooth(launch * 3)) : f.sweepTarget;
-    const direction = bearing(path(start, aim, Math.max(k - 0.12, 0), curvature), aim);
-    const length = size * (count === 1 ? 1.03 : 0.72 + 0.31 * smooth(k * 2.5));
-    const head = extend(point, direction, -length * 45 / 96 * k);
-    const blade = a.strong ? SWORDS[i] : prop;
-    b.sprite(blade, head, length, direction, alpha * (active ? 1 : 0.78 + 0.22 * k));
-    if (active) b.star(point, size * 0.27, IVORY, alpha);
-  }
-}
 
 /** Forked charge descends in broken segments through the lane beside a
  * card, then bends in at the last joint. No branch precedes the live tip. */
@@ -576,6 +541,7 @@ export function drawSpell(b: Brush): void {
   if (a.technique.motif === 'dew') return drawDew(b);
   if (a.strong && a.technique.motif === 'insight') return drawBook(b,shoulder(f,48));
   if (delivery === 'eye' || delivery === 'hound') return drawErlang(b);
+  if (delivery === 'blade') return drawSwords(b, shoulder(f));
   if (a.cast.deityId === 'tang_sanzang') return drawSutra(b, shoulder(f, 28));
   if (a.cast.deityId === 'wen_zhong') return drawThunderCourt(b, shoulder(f, 35));
   if (a.technique.motif === 'scales') return drawScales(b, shoulder(f, 24));
@@ -602,7 +568,6 @@ export function drawSpell(b: Brush): void {
   switch (delivery) {
     case 'music': a.strong ? drawRiverMap(b, shoulder(f)) : elements(b); break;
     case 'arrow': drawSunBow(b); break;
-    case 'blade': blades(b); break;
     case 'orb': sphere(b); break;
     case 'bolt': storm(b); break;
     case 'tower': fallingSeal(b); break;

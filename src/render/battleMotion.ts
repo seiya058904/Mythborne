@@ -74,7 +74,7 @@ export function techniqueFor(cast: Cast): Technique {
     case 'niu_mowang': return mode(ex ? 'thrust' : 'sweep', 'iron_staff', AMBER, ex ? 'stampede' : 'avalanche');
     case 'zhu_bajie': return mode('sweep', 'bajie_rake', AMBER, 'river');
 
-    case 'tongtian': return mode('blade', 'sword_zhuxian', VIOLET, ex ? 'blades' : 'swords');
+    case 'tongtian': return mode('blade', strong ? 'sword_zhuxian' : 'sword_qingping', VIOLET, ex ? 'blades' : 'swords');
     case 'yuanshi': return mode('bolt', strong ? 'pangu_banner' : 'jade_ruyi', ICE, ex ? 'edict' : strong ? 'heaven' : 'ruyi');
     case 'wen_zhong': return mode('bolt', 'thunder_whip', ICE, ex ? 'twin_drakes' : strong ? 'thunder_court' : 'whiplash');
     case 'hong_haier': return ex ? mode('fire', 'fire_chariot', SCARLET, 'convoy') :

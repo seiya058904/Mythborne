@@ -37,6 +37,10 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
   const pupil = avatar && erlang && prop('prop_third_eye');
   const hound = avatar && erlang && b.tag === 'exclusive' && prop('prop_xiaotian_hound');
   const ring = avatar && trinity && prop('prop_universe_ring');
+  const blades = avatar && d.id === 'tongtian' ? ['zhuxian','luxian','xianxian','juexian'].map((name,i) => {
+    const frame = prop('prop_sword_' + name);
+    return frame ? `<i class="cut-blade" style="--station:${i};--edge:${i<2?-1:1};${sprite(frame)}"></i>` : '';
+  }).join('') : '';
   const hero = avatar ? sprite(avatar) : sprite(gl.cardFrames[aspect.artId] ?? gl.cardFrames[d.artId], 'cards');
   const crest = d.id === 'sun_wukong' || d.id === 'nezha' ? 'lotus' : PATH_CREST[d.path];
   const title = b.title.replace(/[【】]/g, '').trim();
@@ -52,6 +56,7 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
       <div class="cut-stroke"></div>
       <div class="cut-wheel">${astrolabe}</div>
       <div class="cut-hero">
+        ${blades}
         <div style="${hero}"></div>
         ${ring ? `<i class="cut-ring" style="${sprite(ring)}"></i>` : ''}
         ${grip ? `<i class="cut-staff" style="${sprite(arm)}"></i><i class="cut-grip" style="${sprite(grip)}"></i>` : ''}
@@ -63,7 +68,7 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
         <div class="cut-title">${chars}<i>${b.tag === 'ultimate' ? '绝技' : '专属'}</i></div>
         <div class="cut-rule">${cloud}${ascended && b.awakening ? `<b>${escapeHtml(b.awakening)}</b>` : ''}</div>
       </div>
-      ${weapon && !grip ? `<div class="cut-relic ${sweep ? 'long-arm' : upright ? 'upright' : ''}"><div style="${sprite(weapon)}"></div></div>` : ''}
+      ${weapon && !grip && !blades ? `<div class="cut-relic ${sweep ? 'long-arm' : upright ? 'upright' : ''}"><div style="${sprite(weapon)}"></div></div>` : ''}
       <div class="cut-flare"></div>
       <div class="cut-motes">${Array.from({ length: 19 }, (_, i) => `<b style="left:${(17 * i) % 100}%;top:${i % 2 ? 12 + (17 * i) % 22 : 69 + (13 * i) % 23}%;--i:${i%5}"></b>`).join('')}</div>
     </div>
