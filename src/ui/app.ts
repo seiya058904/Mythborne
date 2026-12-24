@@ -244,9 +244,12 @@ export class MythborneApp {
       this.gl.resize();
       this.measureShowcase();
       if (this.screen === 'battle' && this.battleState) {
+        const previous=this.board;
         this.measureBattle();
         this.layoutBattleVisuals();
+        this.presentation.reflow(previous,this.board,this.gl,this.settings,this.choreo,this.battleVisuals,this.fx);
         this.syncBattleHud();
+        this.syncBattleOverlayPositions();
       }
     });
 
@@ -1210,8 +1213,10 @@ export class MythborneApp {
           const ratio = k==='deity' ? 108/136 : 96/112;
           const h = Math.min(box.height, box.width / ratio);
           const bloom = this.settings.reducedMotion || this.book.pixel ? 0 : Math.sin(this.time * 1.85)*h*.012;
-          gl.drawCards([this.makeShowcaseCardItem(k,this.book.id,box.left+box.width/2,box.top+box.height/2+bloom,
-            h*ratio,h,this.inspectTiltX,this.inspectTiltY,this.inspectFlipAngle,this.book.pixel)],this.time);
+          const card=this.makeShowcaseCardItem(k,this.book.id,box.left+box.width/2,box.top+box.height/2+bloom,
+            h*ratio,h,this.inspectTiltX,this.inspectTiltY,this.inspectFlipAngle,this.book.pixel);
+          if(!this.settings.reducedMotion) this.book.growthEffect.illuminate(card);
+          gl.drawCards([card],this.time);
         }
       } else if (this.screen === 'packs') {
         const ps = this.packSession;

@@ -1,5 +1,6 @@
 .workbench.collection {
   --pad:clamp(13px,1.2vw,25px);
+  overflow:clip;
   grid-template-columns: minmax(310px,31fr) minmax(208px,31fr) minmax(345px,36fr);
 }
 .collection::before {
@@ -160,25 +161,8 @@
 .gain-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10em),1fr)); gap:4px; font-size:var(--small); }
 .gain-list del { text-decoration:none; color:var(--pale); }
 .gain-list strong { color:var(--jade); }
-.growth-receipt { position:absolute; inset:0; z-index:5; display:grid; grid-template-columns:minmax(0,1fr); place-items:center; pointer-events:none;
-  animation:engrave 1.72s both; color:var(--gold); }
-.reward-banner { background:linear-gradient(90deg,transparent,#051b18f5 7% 93%,transparent); border-block:1px solid var(--edge);
-  position:relative; z-index:2; padding:16px 8%; width:110%; text-align:center; align-self:end; margin-bottom:12%; }
-.reward-banner .rubric { justify-content:center; }
-.reward-banner .gain-list { margin-top:8px; color:var(--paper); }
-.growth-receipt.ascended { animation-duration:2.3s; }
-.growth-receipt.ascended .reward-banner { box-shadow:0 0 40px #ffbc4d81; }
-.growth-receipt .astrolabe { opacity:0; }
-.growth-receipt.ascended .astrolabe { animation:revolve 1.8s both; filter:drop-shadow(0 0 6px #ff981a); }
-.growth-receipt>i { position:absolute; left:49%; top:48%; width:6px; aspect-ratio:1; background:#ffe196;
-  animation:crest 1.16s var(--wait) cubic-bezier(.12,.8,.21,1) both; box-shadow:0 0 8px #ffbe39;
-}
-@keyframes engrave { from { opacity:0; transform:scale(.89); } 15%,80% { opacity:1; transform:scale(1); } to {opacity:0; transform:translateY(-12px);} }
-@keyframes crest {
-  from { transform:rotate(var(--angle)) translateY(-6vh) scale(.6,3); }
-  to { opacity:0; transform:rotate(var(--angle)) translateY(calc(-1 * min(50vh,30vw))) scale(.6); }
-}
-@keyframes revolve { from { opacity:.92; transform:scale(.7) rotate(-34deg); } to { opacity:0; transform:scale(1.18) rotate(36deg); } }
+.estimate .cap-next { display:inline-flex; margin:8px 0; }
+.estimate .cap-next .sigil { width:1.2em; }
 @media(max-width:1150px) {
   .workbench.collection { gap:10px; padding:11px; --pad:12px; }
   .shelf-head .rubric { font-size:22px; }
@@ -219,9 +203,6 @@
   .dossier .entry-title .item-title h2 { font-size:30px; }
   .dossier .rank-line { padding-inline:2px; }
   .reading { padding-left:3px; }
-  .growth-receipt .reward-banner { padding:6px 6vw; width:91vw; margin-bottom:6%; }
-  .growth-receipt .rubric { font-size:22px; }
-  .growth-receipt .gain-list { font-size:12px; }
   .growing .entry-title .tokens { display:none; }
   .growing .entry-title { padding-block:2px 6px; }
   .training .lesson { font-size:14px; }
@@ -239,7 +220,10 @@
   .workbench.collection.view-detail { grid-template-columns: minmax(145px,4fr) minmax(300px,7fr); grid-template-rows:100%; }
   .collection .display-stage { grid-template-rows:minmax(0,58vh) auto; }
   .collection .stage-caption>span { display:none; }
-  .collection .stage-caption { margin-top:4px; }
+  .collection .stage-caption { margin-top:4px; position:static; }
+  .collection .stage-caption .pair { flex-direction:row; gap:4px; }
+  .collection .stage-caption button.plain { min-height:38px; width:auto; padding-inline:5px; font-size:14px; }
+  .collection .exhibit { width:100%; max-width:none; aspect-ratio:auto; }
   .dossier .book-back { display:flex; align-items:center; justify-content:space-between; }
   .dossier .book-back .quiet { min-height:32px; padding-block:2px; }
   .dossier .book-tabs button { min-height:33px; padding-block:1px; }

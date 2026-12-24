@@ -1,11 +1,12 @@
 import { computeResonance } from '../data/treasures';
-import { growthOptions, ingredients, planGrowth, type Gain, type GrowthAction } from '../engine/growth';
+import { forecastGrowth, growthOptions, growthSelection, ingredients, planGrowth, type GrowthOption, type GrowthAction } from '../engine/growth';
 import { propose, slotNames, slotsOf, type Collection } from '../engine/loadout';
 import { saveSlot } from '../engine/saveManager';
 import type { GlEngine } from '../render/glEngine';
 import type { SaveSlotData } from '../types';
 import { allIds, cardName, entry, kindLabel, lineupSummary, portrait, sheet, wornLabel, type Capability, type Entry } from './catalogue';
-import { alertDot, corners, fmt, headline, icon, pedestal, percent, seal, token } from './insignia';
+import { GrowthEffect, gainList } from './growthEffect';
+import { alertDot, corners, fmt, headline, icon, pedestal, seal, token } from './insignia';
 import { astrolabe, cloud, escapeHtml as esc } from './ornament';
 import './collection.css';
 
@@ -27,19 +28,13 @@ const removal = { deity:'下阵', treasure:'卸下', scroll:'移出' };
 const actions = { add:'选用', replace:'替换', swap:'互换', move:'移位', remove:'卸下' };
 const asOptions = (labels: string[], current: string) => labels.map((v,i) =>
   `<option value="${i ? esc(v) : ''}" ${v === current ? 'selected' : ''}>${esc(v)}</option>`).join('');
-function gainList(gains: Gain[]) {
-  return `<div class="gain-list">${gains.map(g => {
-    const f = g.percent ? percent : fmt;
-    return `<span>${g.label} <del>${f(g.before)}</del> → <strong>${f(g.after)}</strong></span>`;
-  }).join('')}</div>`;
-}
-
 function ability(a: Capability) {
   return `<section class="capability"><h4><em>${a.title}</em>${a.name}<small>${a.extra || ''}</small></h4>
     <p>${a.desc}</p>${a.detail ? `<strong>${a.detail}</strong>` : ''}</section>`;
 }
 
 export class CollectionView {
+  public readonly growthEffect = new GrowthEffect();
   public kind: Collection = 'deity';
   public id = 'nezha';
   public picker: Picker | null = null;
@@ -180,11 +175,9 @@ export class CollectionView {
       ${row(summary(a),summary(b))}${stats}${skills}</div>`;
   }
 
-  private growth(s: SaveSlotData) {
-    const opts = growthOptions(s,this.kind,this.id);
-    const active = opts.find(o=>o.key===this.action) || opts.find(o=>!o.reason) || opts[0];
-    if (!active) return '';
-    const preview = planGrowth(s,this.kind,this.id,active.key);
+  private growth(s: SaveSlotData,opts:GrowthOption[],active:GrowthOption) {
+    const preview = forecastGrowth(s,this.kind,this.id,active.key);
+    const showRealm = active.reason==='先突破境界';
     return `<div class="training">
       <div class="lessons">${opts.map(o=>`<button class="lesson" data-lesson="${o.key}" aria-pressed="${active===o}">
         <b>${o.title}</b>${o.reason?'':alertDot('可执行')}</button>`).join('')}</div>
@@ -192,7 +185,9 @@ export class CollectionView {
         <h4>${active.title} ${active.next}<small>${active.costs.length?'持有 / 消耗':''}</small></h4>
         ${active.costs.length ? `
           ${active.costs.map(c => `<p>${token(c.currency)}${ingredients[c.currency]} <b class="${c.held<c.total?'negative':''}">${fmt(c.held)} / ${fmt(c.total)}</b></p>`).join('')}`:''}
-        ${preview?`<h4>${active.title}收益</h4>${gainList(preview.gains)}`:`<p class="notice">${active.reason}</p>`}
+        ${active.reason?`<p class="notice">${active.reason}${showRealm?'，当前无法继续获得战斗经验。':''}</p>`:''}
+        ${showRealm?'<button class="plain cap-next" data-lesson="realm">查看突破条件 ›</button>':''}
+        ${preview.length?`<h4>预计收益</h4>${gainList(preview)}`:''}
       </div>
       <p class="caption">${this.kind==='deity'?'战役可得丹药、灵石与残卷。重复寻得同名神将可得碎片。':'战役可得精粹。重复获得相同灵宝可得碎片。'}</p>
     </div>`;
@@ -236,9 +231,10 @@ export class CollectionView {
     const tab = (key: Page, name: string, more = '') => `<button data-book-tab="${key}" aria-pressed="${key===this.page}">${name}${more}</button>`;
     const growth = this.page === 'grow' && o.owned && !p && k!=='scroll';
     const available = growthOptions(s,k,o.id);
-    const active = available.find(o=>o.key===this.action) || available.find(o=>!o.reason) || available[0];
+    const active = growthSelection(available,this.action);
     const comparison = this.page==='compare' && canCompare;
     const assign = o.slot>=0 ? '调整位置' : k==='deity' ? '上阵' : k==='scroll'?'加入牌库':'装备';
+    const unavailable=active?.reason==='先突破境界'?'需先突破':active?.reason.includes('缺')?'材料不足':active?.reason.startsWith('需升至')?active.reason:active?.reason.startsWith('已')?active.reason:'暂不可用';
     const bill = growth && !active.reason ? `<span class="bill">${active.costs.map(c=>`<span>${token(c.currency)}${fmt(c.total)}</span>`).join('')}</span>` : '';
     return `<main class="workbench collection interactive ${this.compactDetail?'view-detail':''} ${p?'picking':''} ${growth?'growing':''}">
       ${this.list(items,gl)}
@@ -257,11 +253,11 @@ export class CollectionView {
         <div class="reading" data-scroll="read-${k}-${o.id}-${this.page}-${p?.slot}${p?.remove?'x':''}" tabindex="0">
           ${edit?.info || ''}
           ${comparison?this.comparison(s,current!,o.id,gl):
-            this.identity(o)+(growth ? this.growth(s) : this.details(o,s))}
+            this.identity(o)+(growth ? this.growth(s,available,active) : this.details(o,s))}
         </div>
         <footer class="ledger-buttons">
           ${edit ? edit.footer : growth ?
-            `<button class="plain" data-book="equip">${assign}</button><button class="imperial" data-purchase="${active.key}" ${active.reason?'disabled':''}>${active.reason?'暂不可用':`确认${active.title}`}${bill}</button>` :
+            `<button class="plain" data-book="equip">${assign}</button><button class="imperial" data-purchase="${active.key}" ${active.reason?'disabled':''}>${active.reason?unavailable:`确认${active.title}`}${bill}</button>` :
             k==='scroll' ? `<button class="plain" data-nav="campaign">返回出征</button><button class="imperial" data-book="${o.owned?'equip':'seek'}">${o.owned?assign:'前往解锁'}</button>` :
             o.owned ? `<button class="plain" data-book="equip">${assign}</button><button class="imperial" data-book-tab="grow">成长修行</button>` :
             `<button class="imperial" data-book="seek">${k==='deity'?'前往寻仙':'前往启匣'}</button>`}
@@ -278,29 +274,6 @@ export class CollectionView {
     else return false;
     host.renderUi();
     return true;
-  }
-
-  private celebrate(gains: Gain[], message: string, major: boolean, host: Host) {
-    host.sound.playGrowth(major);
-    const receipt = document.createElement('div');
-    receipt.className = `growth-receipt ${major?'ascended':''}`;
-    receipt.setAttribute('role','status');
-    receipt.innerHTML = `${astrolabe}<div class="reward-banner">${headline(message)}${gainList(gains)}</div>
-      ${Array.from({length:major?34:16},(_,i)=>`<i style="--angle:${i*137.51}deg;--reach:${33+i%8*6}%;--wait:${i%7*.025}s"></i>`).join('')}`;
-    document.querySelector('.exhibit')?.appendChild(receipt);
-    const count = document.querySelector<HTMLElement>('[data-power]');
-    const power = gains.find(g=>g.label==='战力');
-    if (count && power && !document.body.classList.contains('calm')) {
-      const at = performance.now();
-      const tick = (now: number) => {
-        if (!count.isConnected) return;
-        const remaining = Math.max(0,1-(now-at)/540);
-        count.textContent = fmt(Math.round(power.after - (power.after-power.before) * remaining ** 3));
-        if (remaining>0) requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-    }
-    setTimeout(()=>receipt.remove(), major?2300:1700);
   }
 
   public bind(root: HTMLElement, host: Host) {
@@ -349,7 +322,10 @@ export class CollectionView {
         saveSlot(s);
         this.action=planned.option.key;
         host.renderUi();
-        this.celebrate(planned.gains,`${planned.option.title} · ${planned.option.next.split('→').pop()!.trim()}`,planned.option.major,host);
+        const rank=k==='deity'?s.roster[this.id].stars:s.treasures[this.id].refine;
+        host.sound.playGrowth(planned.option.major);
+        this.growthEffect.play(planned.option,rank,planned.gains);
+        root.querySelector('.cap-next')?.scrollIntoView({block:'nearest'});
         return;
       } else if (b.slotTo && p) {
         p.slot=Number(b.slotTo);
