@@ -120,6 +120,7 @@ export interface SkillSpec {
   rageGain: number;
   rageCost: number;              // 100 for ultimate, 0 for basic/exclusive
   power: number;                 // Base ATK multiplier
+  secondaryPower?: number;       // Split attacks with a distinct primary victim
   hits?: number;                 // Multi-hit count (default 1)
   vfx: SignatureVfxId;
   propId?: string;               // Real pixel weapon/avatar sprite shown in choreography!
@@ -231,6 +232,7 @@ export interface TreasureActiveEffect {
   reusable?: boolean;
   target: TargetPattern;
   power?: number;                // Scales off team avg ATK or highest ATK
+  element?: ElementType;
   hits?: number;
   pierceFront?: boolean;
   ignoreShield?: boolean;
@@ -615,7 +617,13 @@ export interface CardPlayPreview {
   summaryText: string;
 }
 
-export interface BattleSummaryReport {
+interface CardContribution {
+  cardDamage?: number;
+  cardHealing?: number;
+  cardShielding?: number;
+}
+
+export interface BattleSummaryReport extends CardContribution {
   winner: 'player' | 'enemy';
   rounds: number;
   cardsPlayed: number;
@@ -731,7 +739,7 @@ export type BattleEvent =
   | { type: 'card_sealed'; cardUid: string; deityUid: string; sealed: boolean }
   | { type: 'battle_end'; winner: 'player' | 'enemy'; rounds: number; report: BattleSummaryReport };
 
-export interface BattleState {
+export interface BattleState extends CardContribution {
   stageId: string;
   scene: SceneId;
   seed: number;

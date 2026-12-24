@@ -1693,6 +1693,61 @@ export class SoundEngine {
     this.playFamilyTailInto(profile, tier, impactAt + 0.05, slot.bus);
   }
 
+  // Fired by the pose clock. Scheduling impact from charge drifts on hitstop,
+  // a mid-cast speed change or a skipped portrait.
+  public playBattleCue(
+    cue: 'charge' | 'swing' | 'impact', vfx: SignatureVfxId, tier: Exclude<SkillSfxTier, 'treasure'>,
+  ): void {
+    const basic = tier === 'basic';
+    const profile = this.resolveVfxProfile(vfx);
+    const dense = this.settings.battleSpeed === 3;
+    if (cue === 'charge' && basic && dense) return;
+    const voice = this.claimVoice(`pose:${cue}:${profile.family}`, dense ? 100 : 54,
+      basic ? 1 : cue === 'impact' ? 3 : 2, basic ? 0.29 : cue === 'impact' ? 1.06 : 0.48);
+    if (!voice) return;
+    const { bus } = voice;
+    const [root, third] = profile.tailNotes;
+    const note = PENTATONIC_HZ[root];
+    const soft = profile.family === 'jade' || profile.family === 'water';
+    const heavy = profile.family === 'bronze' || profile.family === 'void';
+    if (cue === 'charge') {
+      if (basic) this.playPluckedGuzheng(note * 0.5, 0.13, 0.054, bus, 0.84, 0);
+      else {
+        this.playChargeSwellInto(note * (heavy ? 0.5 : 0.75), dense ? 0.11 : 0.32, dense ? 0.065 : 0.115, bus);
+        this.playBianzhongBell(PENTATONIC_HZ[third], 0.46, 0.094, 0, bus);
+      }
+    } else if (cue === 'swing') {
+      const air = this.buffers.get(heavy || profile.family === 'blade' ? 'atk_swing' : 'ui_swoosh');
+      if (air) this.playSampleInto(air, bus, basic ? 0.20 : 0.34, heavy ? 0.78 : soft ? 1.23 : 1, 0, 4600, basic ? 0.15 : 0.31);
+      if (soft) this.playJadeQingInto(note, 0.23, 0.09, 0, bus);
+    } else {
+      const hit = this.buffers.get(profile.sample);
+      if (hit && profile.sample !== 'atk_swing' && profile.sample !== 'ui_swoosh') {
+        this.playSampleInto(hit, bus, basic ? 0.23 : dense ? 0.32 : 0.44, heavy ? 0.88 : 1.01, 0, 5300, basic ? 0.23 : 0.86);
+      }
+      if (!soft) this.playSolidImpactThumpInto(basic ? 0.105 : heavy ? 0.32 : 0.23, 0, heavy ? 90 : 120, bus);
+      if (!basic) {
+        if (profile.useDrumOnSpotlight && !dense) this.playWarDrumInto(heavy ? 0.30 : 0.20, 0, bus);
+        if (!dense) this.playFamilyTailInto(profile, tier, 0.054, bus);
+      }
+    }
+  }
+
+  public playGrowth(major: boolean): void {
+    const voice = this.claimVoice('growth', 85, major ? 3 : 2, major ? 1.25 : 0.5);
+    if (!voice) return;
+    const { bus } = voice;
+    this.playPluckedGuzheng(PENTATONIC_HZ[4], 0.38, 0.16, bus, 1.1, 0);
+    this.playJadeQingInto(PENTATONIC_HZ[6], 0.37, 0.12, 0.075, bus);
+    if (major) {
+      this.duckBgm(0.94, 0.53);
+      this.playWarDrumInto(0.28, 0.15, bus);
+      this.playBianzhongBell(PENTATONIC_HZ[3], 0.92, 0.18, 0.17, bus);
+      this.playJadeQingInto(PENTATONIC_HZ[8], 0.72, 0.13, 0.26, bus);
+      this.playMeritHaloInto(0.32, bus);
+    }
+  }
+
   /** Semantic alias for `playSkillSfx` exposing the refined 4-stage narrative cue directly. */
   public playSkillCue(
     vfx: SignatureVfxId,

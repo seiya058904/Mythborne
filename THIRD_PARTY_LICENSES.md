@@ -37,3 +37,7 @@ For local personal builds & demonstration playback only, two user-supplied local
 ## 4. Development Tooling (Build-Time Only; Zero Runtime Dependencies)
 
 - **Vite** (MIT License), **TypeScript** (Apache-2.0 License), **Vitest** (MIT License).
+
+## 5. Chinese display lettering
+
+The local Ma Shan Zheng WOFF2 subset is copyright 2018 The Ma Shan Zheng Project Authors. It was served by [Google Fonts](https://fonts.google.com/specimen/Ma+Shan+Zheng) for the game's Chinese headings and ability names. Its [SIL Open Font License 1.1](public/assets/type/OFL.txt) ships alongside it. The game makes no requests to a font service.

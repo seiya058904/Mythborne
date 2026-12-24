@@ -7,7 +7,7 @@
     "dev": "vite --port 5173",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 4173",
-    "test": "vitest run src",
+    "test": "vitest run --exclude \"output/**\"",
     "art": "python scripts/build_deities.py && python scripts/build_treasures.py && python scripts/build_props.py && python scripts/build_scenes_and_packs.py && python scripts/extract_duelyst_cc0.py"
   },
   "devDependencies": {
