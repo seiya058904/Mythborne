@@ -10,6 +10,7 @@ from PIL import Image
 
 import build_battlefields as battlefields
 import build_forge as forge
+import build_heaven as heaven
 import build_landscapes as landscapes
 import build_tidecourt as tidecourt
 import build_wrappers
@@ -86,7 +87,7 @@ def build_all() -> None:
     overview = Image.new("RGBA", (sw*2+30, sh*3+40), (10,11,16,255))
     builders = (
         (tidecourt.east_sea, tidecourt.preview), (forge.flame_mountain, forge.preview),
-        (battlefields.heaven_gate, None), (battlefields.sword_array, None),
+        (heaven.heaven_gate, heaven.preview), (battlefields.sword_array, None),
         (battlefields.primordial_chaos, None), (landscapes.sanctum, None),
     )
     for i, (build, preview) in enumerate(builders):

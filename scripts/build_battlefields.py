@@ -8,11 +8,11 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from build_landscapes import (
-    W, H, X, Y, COARSE, FINE, STREAKS, Palette, blank, bridge, cascade, cloud,
+    W, H, X, Y, COARSE, FINE, STREAKS, Palette, blank, cloud,
     colors, crag, glow, haze, mask, materials, mix, mountain_sea, noise, paint,
-    pavilion, sky_rays, stair, stepped,
+    pavilion, stepped,
 )
-from pixel_lib import XIANTIAN, hex_rgb, lerp_rgb
+from pixel_lib import hex_rgb, lerp_rgb
 
 Layers = tuple[Image.Image, Image.Image, Image.Image, Image.Image]
 
@@ -21,34 +21,6 @@ def polyline(start: tuple[int,int], end: tuple[int,int], steps: int) -> list[tup
     x0,y0 = start
     x1,y1 = end
     return [(round(x0+(x1-x0)*i/steps),round(y0+(y1-y0)*i/steps)) for i in range(steps+1)]
-
-
-def stage_grid(seed: int, palette: Palette, *, y0: int = 151, rear: int = 205,
-               taper: float = .89) -> Image.Image:
-    """A shallow board with weathered lapis courses and foreshortened joints."""
-    z = np.maximum(0,Y-y0)
-    u = (X-W/2) / (1+z/181)
-    v = z/(1+z/181)
-    rows = np.floor(v / 11)
-    slabs = u/35 + (rows%2)*.5
-    sy, sx = v%11, slabs%1
-    key = (rows*71 + np.floor(slabs)*53 + seed) % 157
-    patina = np.sin(u*.13 + np.sin(v*.15)*4 + COARSE*1.8)
-    luma = .51 + .065*patina + .105*COARSE + .052*FINE + (key/157-.5)*.063
-    luma += .088*np.maximum(0,1-np.abs(X-384)/283) - z/1300
-    luma -= .19*(sy < .58) + .13*(sx < .026)
-    luma += .12*((sy > .58)&(sy < 1.15)) + .082*((sx > .026)&(sx < .05))
-    luma += .022*(STREAKS-.5)
-    rgb = paint(luma,palette,28)
-    edge = rear + np.minimum(z,65)*1.8 + np.maximum(0,z-65)*taper
-    border = edge - np.abs(X-384)
-    footprint = (Y >= y0) & (border >= 0)
-    rgb = mix(rgb,palette[0],stepped((23-border)/23)*.62)
-    rgba = np.dstack((rgb,footprint.astype(np.uint8)*255))
-    rgba[~footprint,:] = 0
-    return Image.fromarray(rgba)
-
-
 
 
 FURNACE = colors("130e19 2e1824 6c2326 291826 603039 a2432a f98d39 ffc662")
@@ -277,12 +249,8 @@ def magma(delta: Image.Image, flow: Image.Image, path: list[tuple[int,int]], w: 
 
 
 IVORY = colors("233246 465778 829ba8 c6d2b6 ffda83")
-CLOUD = colors("7085a5 a2b8c3 c9dcd9 e8e8d0 fff5c1")
-SKY_CLIFF = colors("354668 47678a 638198 8ba0af b8c5c9 fff3cb")
-GOLDEN_COURT = colors("2d2843 873741 a94b35 b55924 e79b35 ebaf49 fbd567 fffad2")
 GILT_METAL = colors("392139 7b3838 b56732 e8a348 ffe087 fffed1")
 LACQUER = colors("2c1e34 671e35 982b36 c94135 ef6642")
-TERRACE = colors("12182c 1f2844 2d3b55 43586c 637886 92afa8")
 WHITE_JADE = colors("293751 50647e 93a7b2 c9d3ca fff4c0")
 
 
@@ -417,57 +385,6 @@ def huabiao(dst: Image.Image, x: int, foot: int, height: int, radius: int, side:
         d.line(shape(-8,11,8,11),gold)
 
 
-def heaven_arch(dst: Image.Image, lamps: Image.Image) -> None:
-    d = ImageDraw.Draw(dst)
-    ink, red, brass, ochre, gold, ivory = GILT_METAL
-    # Twin outer aisles and a broad, open central bay.
-    for side in (-1,1):
-        x = 384+side*68
-        huabiao(dst,384+side*89,135,62,4,side)
-        huabiao(dst,384+side*57,131,65,4,side)
-        d.rectangle((x-22,67,x+22,77),LACQUER[2],outline=ink)
-        d.rectangle((x-17,71,x+17,75),ink,outline=ochre)
-        for j in range(-15,16,3):
-            d.point((x+j,73),ivory)
-            d.point((x+j+1,74),ochre)
-        ridge_cap(dst,x,66,37)
-        huabiao(dst,384+side*38,126,71,7,side)
-        d.line((x-18,79,x+18,79),gold)
-        # Gilded cloud brackets and suspended chimes.
-        for u in (x+side*28,x-side*3):
-            d.line((u,65,u,88),brass)
-            d.polygon([(u,78),(u-3,83),(u-3,87),(u+3,87),(u+3,83)],ochre,outline=red)
-            d.line((u-2,85,u+2,85),gold)
-            d.line((u,88,u,92),red)
-        d.line((384+side*29,59,384+side*29,68,384+side*19,68,384+side*13,62),ink,width=3)
-        d.line((384+side*29,59,384+side*29,68,384+side*19,68,384+side*13,62),gold)
-    d.rectangle((332,45,436,60),red,outline=ink)
-    for tx in range(333,437,6):
-        d.polygon([(tx-3,49),(tx+3,49),(tx,55)],ochre,outline=ink)
-        d.line((tx,50,tx,53),gold)
-        d.rectangle((tx-2,55,tx+2,59),LACQUER[3],outline=ink)
-        d.line((tx-2,56,tx+2,56),ochre)
-        d.line((tx-1,58,tx+1,58),gold)
-    d.line((333,60,435,60),ivory,width=2)
-    d.line((336,62,432,62),brass)
-    ridge_cap(dst,384,48,70)
-    d.rectangle((370,50,398,61),brass,outline=ink)
-    d.rectangle((371,51,397,60),hex_rgb("16374a"),outline=gold)
-    # Three bespoke 7-pixel seal characters on the plaque, right-to-left.
-    glyphs = (("1110111","1010101","1110111","1010101","1110111","1000001","1000011"),
-              ("1111111","0001000","0001000","1111111","0010100","0100010","1000001"),
-              ("0001000","1111111","0001000","1111111","1010101","1111101","1001011"))
-    for index,glyph in enumerate(glyphs):
-        for py,row in enumerate(glyph):
-            for px,bit in enumerate(row):
-                if bit=="1":
-                    d.point((373+index*8+px,52+py),ivory)
-    stair(dst,384,123,37,78,41,IVORY)
-    # Direct light through the open doors.
-    glow(dst,384,92,50,57,hex_rgb("ffecaa"),.43)
-    ImageDraw.Draw(lamps).line((358,46,410,46),93)
-
-
 def silk_standard(dst: Image.Image, x: int, y: int, side: int, w: int, h: int,
                   palette: Palette = LACQUER, *, torn: bool = False) -> None:
     d = ImageDraw.Draw(dst)
@@ -547,170 +464,6 @@ def peach_limb(layer: Image.Image, x: int, y: int, side: int, height: int, tilt:
                 if k>=3:
                     d.point((ax,ay),petal[-1])
     branch(x,y,height,tilt,3)
-
-
-def railing(dst: Image.Image, a: tuple[int,int], b: tuple[int,int], n: int, h: int) -> None:
-    d = ImageDraw.Draw(dst)
-    ink, shade, wall, lit, edge = WHITE_JADE
-    # A low pierced stone balustrade with gold lotus finals.
-    for t,w,col in ((0,5,ink),(-1,3,shade),(-3,1,lit),(2-h,3,ink),(1-h,2,wall),(-h,1,edge)):
-        d.line((a[0],a[1]+t,b[0],b[1]+t),col,width=w)
-    for i,(x,y) in enumerate(polyline(a,b,n)):
-        r = 2 if i%3 else 3
-        d.rectangle((x-r,y-h-3,x+r,y+2),shade,outline=ink)
-        d.line((x-r+1,y-h,x-r+1,y),lit)
-        d.line((x+r-1,y-h,x+r-1,y),wall)
-        d.line((x-r,y-h-2,x+r,y-h-2),wall,width=2)
-        d.line((x-r-1,y-h-3,x+r+1,y-h-3),edge)
-        if i%3==0:
-            d.polygon([(x-r,y-h-5),(x,y-h-10),(x+r,y-h-5),(x,y-h-3)],GILT_METAL[2])
-            d.line((x-r+1,y-h-6,x,y-h-9,x+1,y-h-7),GILT_METAL[4])
-            d.point((x,y-h-8),GILT_METAL[-1])
-
-
-def heaven_floor() -> Image.Image:
-    stage = stage_grid(124,TERRACE,y0=158,rear=204)
-    inlay = blank()
-    d = ImageDraw.Draw(inlay)
-    brass,gold,ivory = colors("926644 ce9a5f f3d99e")
-    cx,cy = 384,224
-    def polar(r: float, a: float) -> tuple[int,int]:
-        return round(cx+r*math.cos(a)),round(cy+r*.362*math.sin(a))
-
-    for r,col in ((22,brass),(57,gold),(61,ivory),(119,gold),(138,brass),(144,ivory)):
-        pts = [polar(r,i*math.tau/8+math.pi/8) for i in range(9)]
-        d.line(pts,(*col,106))
-    # Xiantian trigrams. Each trigram reads from the inside outward.
-    for i,code in enumerate(XIANTIAN):
-        a = i*math.pi/4-math.pi/2
-        d.line([polar(19,a),polar(53,a-.24),polar(44,a),polar(53,a+.24),
-                polar(19,a)],(*gold,116))
-        d.line([polar(60,a+.39),polar(120,a+.39)],(*brass,117))
-        for j in range(3):
-            r = 72+11*j
-            def bar(u: float,v: float) -> tuple[int,int]:
-                return round(cx+v*math.cos(a)-u*math.sin(a)),round(cy+.362*(v*math.sin(a)+u*math.cos(a)))
-            strokes = ((-21,21),) if code&(1<<j) else ((-21,-5),(5,21))
-            for left,right in strokes:
-                d.polygon([bar(left,r),bar(right,r),bar(right,r+5),bar(left,r+5)],(*gold,114))
-                d.line([bar(left,r),bar(right,r)],(*ivory,91))
-        d.polygon([polar(111,a),polar(118,a-.12),polar(131,a),polar(118,a+.12)],(*brass,160))
-        d.line([polar(112,a),polar(119,a-.09),polar(129,a)],(*ivory,114))
-    for side in (-1,1):
-        def path(points: list[tuple[int,int]]) -> list[tuple[int,int]]:
-            return [(cx+x*side,y) for x,y in points]
-        for offset in (0,6,10,45,48):
-            p = path([(164+offset,161),(277+offset,253),(370+offset,431)])
-            d.line(p,(*brass,117),width=2)
-            d.line([(x,y-1) for x,y in p],(*ivory,93))
-        for z in range(12):
-            u,v = 187+8*z, 163+round(z*6.4)
-            d.line(path([(u,v),(u+9,v),(u+17,v+6),(u+7,v+6),(u+2,v+2),(u+8,v+2)]),(*gold,106))
-        # Ruled scrolls at the edge of the central seal.
-        d.line(path([(126,204),(153,202),(166,211),(156,217),(141,216),
-                     (144,210),(156,212),(151,214)]),(*gold,138))
-        d.line(path([(160,215),(184,217),(195,223),(190,228),(175,229),
-                     (170,224),(181,222),(185,225)]),(*gold,136))
-        d.line(path([(141,223),(162,222),(172,231),(198,232),(216,241)]),(*gold,117))
-        d.line(path([(137,229),(180,239),(188,248),(181,251),(164,248),
-                     (161,243),(171,244)]),(*ivory,91))
-        # Gold cloud scrolls on a pair of ruyi-shaped corner stones.
-        for x,y,s in ((269,288,1),(315,360,2),(151,181,.5)):
-            def relief(*uv: int) -> list[tuple[int,int]]:
-                return path([(x+round(u*s),y+round(v*s)) for u,v in zip(uv[::2],uv[1::2])])
-            d.line(relief(29,13,16,3,7,-8,-18,-11,-30,-7,-28,0,-20,3,-10,3,
-                          -7,-2,-10,-5,-16,-5,-19,-3,-16,0),(*gold,99),width=2)
-            d.line(relief(21,15,7,14,-2,8,3,3,12,4,12,9,7,8),(*ivory,71))
-            d.line(relief(-26,-8,-39,-14,-55,-11,-65,-5,-55,-2,-49,-6,-51,-8),(*ivory,90))
-            d.line(relief(-37,-10,-29,-12,-17,-10,0,-9,13,-6,20,2,24,3),(*gold,68))
-    # Long trapezoidal shadows anchor the pillars to the causeway.
-    for side in (-1,1):
-        def shadow_path(*uv: int) -> list[tuple[int,int]]:
-            return [(384+side*u,v) for u,v in zip(uv[::2],uv[1::2])]
-        d.polygon(shadow_path(187,164,221,164,369,259,316,257), (13,20,40,85))
-        d.polygon(shadow_path(300,225,329,225,430,317,402,327), (13,20,40,73))
-    inlay.putalpha(Image.fromarray(np.minimum(np.asarray(inlay)[:,:,3],np.asarray(stage)[:,:,3])))
-    stage.alpha_composite(inlay)
-    d = ImageDraw.Draw(stage)
-    for j,col in enumerate((IVORY[1],IVORY[2],IVORY[4],IVORY[3],IVORY[1],IVORY[0])):
-        d.line((177,157+j,591,157+j),col)
-    for side in (-1,1):
-        def pos(u: int, v: int) -> tuple[int,int]:
-            return 384+u*side,v
-        railing(stage,pos(75,158),pos(205,158),9,8)
-        railing(stage,pos(205,158),pos(319,225),6,11)
-        railing(stage,pos(319,225),pos(405,326),4,15)
-        huabiao(stage,*pos(212,169),106,9,side,open_top=True)
-        huabiao(stage,*pos(314,228),156,12,side,open_top=True)
-        for col,w in ((GILT_METAL[0],3),(GILT_METAL[2],2),(GILT_METAL[4],1)):
-            d.line([pos(208,72),pos(245,72)],col,width=w)
-            d.line([pos(312,85),pos(273,85)],col,width=w)
-        silk_standard(stage,*pos(231,74),side,8,57)
-        silk_standard(stage,*pos(289,87),-side,10,74)
-    return stage
-
-
-def heaven_gate() -> Layers:
-    """南天金阙. Ivory cloud terraces rise to a seven-tier watchtower."""
-    sky = colors("172c57 226096 439bb7 87cacc e6e7cb fff2bf")
-    glow_path = np.exp(-((X-375)/123)**2-((Y-71)/113)**2)
-    val = .18 + .47*stepped(Y/127)+.37*glow_path + .06*COARSE + .023*STREAKS
-    far = Image.fromarray(paint(val,sky)).convert("RGBA")
-    flow,lamps = mask(),mask()
-    rng = Random(234)
-    # High cirrus and a lower ledge of mist hide the bases of the peaks.
-    for i in range(12):
-        x = rng.randrange(768)
-        cloud(far,x,rng.randrange(12,83),rng.randrange(34,128),rng.randrange(3,12),
-              colors("619fb4 77aec0 97c4c1 b8d1c6 e1ead0"),i*89,flat=True)
-    mountain_sea(far,SKY_CLIFF,19,384,151,101)
-    haze(far,48,139,hex_rgb("e8e6b0"),.84)
-    for i in range(10):
-        cloud(far,i*87,126+rng.randint(-16,15),rng.randint(79,136),rng.randint(17,39),CLOUD,i)
-    # The pagoda seen through the main gate is deliberately smaller.
-    for x,y,w,n in ((75,90,33,2),(135,106,19,2),(269,86,25,3),
-                    (499,99,27,2),(618,90,33,2),(707,112,25,2)):
-        crag(far,x,y,w*3,97,SKY_CLIFF,x+78,light=1 if x<384 else -1,flat=.48,floating=True)
-        pavilion(far,x,y,w,n,GOLDEN_COURT,x)
-        offset = w if x<384 else -w
-        cascade(far,flow,x+offset,y+5,5,81,WHITE_JADE,x+3)
-    haze(far,32,121,hex_rgb("dcdcae"),.62)
-    for i in range(12):
-        cloud(far,i*71,157+rng.randint(-9,21),rng.randint(76,122),rng.randint(16,38),
-              CLOUD,i*47+15)
-    bridge(far,90,341,132,8,IVORY)
-    bridge(far,429,669,132,8,IVORY)
-    for x,y,side in ((294,137,1),(384,133,1),(474,137,-1)):
-        crag(far,x,y,163,135,SKY_CLIFF,x,light=side,flat=.72)
-    for i in range(7):
-        w = 15-i
-        y = 121-i*9-i//3
-        pavilion(far,384,y,w,1,GOLDEN_COURT,28+3*i,lamps)
-    stair(far,384,121,12,22,16,WHITE_JADE)
-    for side in (-1,1):
-        x = 384+99*side
-        huabiao(far,x,137,72,4,side,open_top=True)
-        railing(far,(x-48,136),(x+48,136),9,6)
-        stair(far,x,139,13,25,27,IVORY)
-    heaven_arch(far,lamps)
-    haze(far,107,201,hex_rgb("b1c5bc"),.46)
-    for x,y,w,h in ((43,159,111,47),(169,188,96,52),(712,154,137,41),(617,191,74,23),
-                    (26,221,89,34),(736,249,106,46)):
-        cloud(far,x,y,w,h,CLOUD,x*7)
-    haze(far,158,308,hex_rgb("13233c"),.95)
-    beam = sky_rays(stepped((133-Y)/96),353,-45,21,.47)
-    beam += sky_rays(stepped((148-Y)/97),521,-7,29,.54)
-    beam += sky_rays(stepped((165-Y)/112),211,-6,14,.52)*.64
-    rgb = mix(np.asarray(far)[:,:,:3],hex_rgb("fff3be"),stepped(beam)*.32)
-    far = Image.fromarray(rgb).convert("RGBA")
-    stage = heaven_floor()
-    fg = blank()
-    for side,x in ((1,0),(-1,W-1)):
-        peach_limb(fg,x,417,side,98,.35,43+x)
-        peach_limb(fg,x,382,side,64,.98,71+x)
-        peach_limb(fg,x,221,side,44,1.05,129+x)
-    haze(fg,241,416,hex_rgb("231531"),.43)
-    return far,stage,fg,materials(flow,lamps,beam)
 
 
 NIGHT_CLIFF = colors("070a18 10162c 171f3a 2c335a 495584 877ca1")

@@ -18,7 +18,6 @@ from build_landscapes import colors, glow, mix, paint, pavilion, stepped
 
 
 SOOT = colors("0e101f 231528 492034 81333a b6432f da6b34 f49741 ffcd61 fff1a0")
-CINDER = colors("160f20 32152a 6f2032 ac3628 ff5b1c ffa21f fff5a5")
 FAR = colors("5d2035 752336 993430 d74025 fd6925 ffbb4b")
 SPUR = colors("160d1b 291529 451e2a 773033 b03b29 ea5825 fd9f39")
 ASH = colors("27122a 511731 852739 d04327 f47829 ffa746")

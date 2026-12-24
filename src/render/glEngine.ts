@@ -1143,12 +1143,13 @@ export class GlEngine {
     if (!card.disableLighting) {
       this.pushFxQuad(x, y + card.h * 0.02, w * 1.23, card.h * 0.08,
         [r, g, b, Math.max(0, 0.18 - lift * 0.11) * fade], 0, 0, 0, -2, false);
-      if (scene === 'east_sea' && card.atlasSource !== 'treasure') {
+      if ((scene === 'east_sea' || scene === 'heaven_gate') && card.atlasSource !== 'treasure') {
         const fr = this.cardFrames[card.artId];
         if (!fr || Math.cos(yaw) < .1) return;
         const side = card.battleTeam === 'enemy' ? 1 : card.battleTeam === 'player' ? -1 : 0;
-        const power = .67 * fade * Math.max(0, 1 - lift * .65) * (1 - card.dim * .81);
-        const reflectionH = card.h * .54;
+        const strength = scene === 'heaven_gate' ? .41 : .67;
+        const power = strength * fade * Math.max(0, 1 - lift * .65) * (1 - card.dim * .81);
+        const reflectionH = card.h * (scene === 'heaven_gate' ? .46 : .54);
         const tint: [number,number,number,number] = side > 0 ? [1,.29,.27,power]
           : side < 0 ? [.13,.91,1,power] : [r,g,b,power];
         this.pushFxQuad(x, y + reflectionH * .5, w*1.05, reflectionH, tint,

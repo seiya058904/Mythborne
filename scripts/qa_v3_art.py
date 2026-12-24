@@ -133,6 +133,8 @@ COURTS = """() => {
   const regions={
     flame_mountain:{eyes:[595,110,44,19],volcano:[894,52,70,38],
       ash:[252,142,181,36],lake:[52,242,56,38],seams:[566,232,144,63]},
+    heaven_gate:{portal:[598,109,87,45],cloud:[337,140,73,31],
+      silk:[272,118,32,60],gilt:[591,364,88,48],jade:[691,409,120,63]},
   };
   const render=(id,t)=>{
     e.beginScenePass();

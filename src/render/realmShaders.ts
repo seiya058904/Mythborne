@@ -192,4 +192,83 @@ vec3 cinders(vec3 col,vec2 uv) {
   return col+vec3(.76,.42,.101)*spark*rnd.y*reach;
 }
 
+
+// Southern Gate. The lintel, stairs and balustrade are in the court plane.
+// The distant stair continues through the opening beyond a drifting veil.
+vec3 heavenlySky(vec2 uv) {
+  ivec2 point=courtPoint(uv);
+  point.y=min(point.y,392);
+  vec2 p=vec2(point);
+  vec3 col=texelFetch(u_farTex,point,0).rgb;
+  vec2 haze=p-vec2(0.,93.);
+  if (u_dynamic) {
+    float t=u_time;
+    vec2 ink=texelFetch(u_inkTex,point,0).rg;
+    if (ink.r>0.) {
+      float lane=fract(p.x*.618);
+      float flow=fract(p.y*.061-t*(1.39+lane*.7)+lane*7.);
+      col+=vec3(.54,.63,.71)*ink.r*max(0.,1.-abs(flow-.5)*4.);
+    }
+    if (ink.g>0.) {
+      float gild=.5+.5*sin(p.x*.036+p.y*.028-t*1.19);
+      col+=vec3(.23,.12,.046)*ink.g*gild;
+    }
+    haze.x=mod(haze.x-floor(t*7.),1152.);
+    haze.y+=4.*sin(t*.57+p.x*.013);
+  }
+  if (haze.y>=0. && haze.y<125.) {
+    vec4 fog=texelFetch(u_inkTex,ivec2(haze)+ivec2(0,536),0);
+    col=mix(col,fog.rgb,fog.a);
+  }
+  return col;
+}
+
+vec4 heavenlyStage(vec2 uv) {
+  ivec2 pixel=courtPoint(uv);
+  vec2 p=vec2(pixel);
+  float t=u_time;
+  if (u_dynamic && p.y>=78. && p.y<176.) {
+    float off=abs(p.x-576.);
+    bool close=abs(off-317.)<15.;
+    if (close || abs(off-159.)<10.) {
+      float fall=(p.y-(close ? 78. : 90.))/(close ? 90. : 62.);
+      float along=smoothstep(0.,.94,fall)*(1.-smoothstep(.97,1.14,fall));
+      float profile=1.-smoothstep(close ? 9. : 6.,close ? 15. : 10.,abs(off-(close ? 317. : 159.)));
+      float fold=2.74*sin(fall*4.3-t*2.2+sign(p.x-576.))+.77*sin(fall*7.34-t*3.45);
+      pixel.x+=int(round((fold+.5)*along*profile));
+    }
+  }
+  vec4 stage=texelFetch(u_midTex,pixel,0);
+  if (!u_dynamic || stage.a==0. || p.y>=536.) return stage;
+  vec2 m=texelFetch(u_inkTex,pixel,0).ba;
+  if (m.x>0.) {
+    float glare=.53+.22*cos(p.x*.04-t*1.76)+.23*sin(t*2.63+p.y*.13);
+    stage.rgb+=vec3(.264,.153,.047)*m.x*glare;
+  }
+  if (p.y>=188.) {
+    float caustic=.5+.5*sin(t*1.27+p.y*.077+cos(p.x*.21+t*1.19));
+    float pearl=smoothstep(.67,.96,m.y);
+    float ray=.38+.34*cos(p.x*.048+p.y*.021+t*.83)+.21*sin((p.x+p.y*.62)*.035-t*.52);
+    float path=1.-smoothstep(18.,158.,abs(p.x-576.+(p.y-189.)*.43));
+    stage.rgb+=vec3(.157,.142,.074)*path*pearl*(caustic*.39+ray)*(1.-smoothstep(196.,487.,p.y));
+    if (abs(p.x-576.)<181. && abs(p.y-340.)<72.) {
+      float gold=smoothstep(.066,.211,stage.r-stage.b);
+      float sweep=.5+.5*cos(t*1.62-abs(p.x-576.)*.076-abs(p.y-340.)*.023);
+      stage.rgb+=vec3(.103,.082,.029)*sweep*gold;
+    }
+  }
+  return stage;
+}
+
+vec3 godbeam(vec3 col,vec2 uv) {
+  if (!u_dynamic) return col;
+  vec2 p=vec2(courtPoint(uv));
+  if (p.y>349.) return col;
+  float slant=p.x+p.y*.51;
+  float soft=cos(slant*.028+u_time*.42)+.46*sin(slant*.069-u_time*.27);
+  float streak=sin(slant*.137+u_time*.53);
+  float ray=smoothstep(.32,1.84,soft+streak*.5);
+  return mix(col,vec3(1.,.953,.742),ray*.213*(1.-smoothstep(102.,347.,p.y)));
+}
+
 `;

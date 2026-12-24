@@ -102,20 +102,13 @@ void main() {
     fragColor=vec4(battleSky(base,screen,sky,ground,rim.a)*u_exposure,1.);
     return;
   }
-  if (u_dynamic && u_realm == 3 && ground.y < .41) {
-    // Two pairs of standards on the jade terraces. Keep the brass finials
-    // and rods still, letting the flutter grow towards the silk tassels.
-    vec2 p = floor(ground * vec2(768.,432.));
-    float x = abs(p.x - 384.);
-    bool close = x > 275. && x < 304.;
-    if (close || (x > 219. && x < 244.)) {
-      float z = (p.y - (close ? 88. : 75.)) / (close ? 82. : 66.);
-      if (z > 0. && z < 1.07) {
-        float fold = sin(z * 4.1 - u_time * 2.1 + (close ? 1.72 : 0.));
-        float shift = .4 + .6 * fold + .22*sin(z * 7. - u_time * 3.2);
-        ground.x += floor(z * 2.56 * shift + .5) / 768.;
-      }
-    }
+  if (u_realm == 3) {
+    vec4 stage=heavenlyStage(ground);
+    vec3 cloud=vec3(0.);
+    if (stage.a<1.) cloud=heavenlySky(sky);
+    vec3 base=godbeam(mix(cloud,stage.rgb,stage.a),ground);
+    fragColor=vec4(battleSky(base,screen,sky,ground,stage.a)*u_exposure,1.);
+    return;
   }
   vec4 stage = texture(u_midTex, ground);
   vec3 col = vec3(0.);
@@ -189,6 +182,13 @@ void main() {
     float wind=sin(u_weather.y*2.86-height*.086);
     uv.x+=round(height*.14*wind)/1152.;
     flame=wind*.073;
+  } else if (u_weather.x==3. && uv.x>.91 && uv.y<.24) {
+    vec2 p=floor(uv*vec2(1152.,648.));
+    float strand=max(0.,p.y-35.);
+    float drift=sin(u_weather.y*1.73+1.)+.24*cos(u_weather.y*2.3-strand*.024);
+    float bell=1.-smoothstep(21.,35.,abs(p.x-1084.));
+    uv.x+=round(strand*.062*bell*drift)/1152.;
+    flame=bell*.102*drift;
   }
   vec4 c = texture(u_tex, uv);
   if (c.a < 0.01) discard;
