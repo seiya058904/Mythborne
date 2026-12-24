@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>封神录 · 像素校样</title>
+<style>
+/*LOCAL_TYPE*/
+:root{
+  --ink:#071819;--jade:#103332;--gold:#ffe0a1;--edge:#b58d50;--mint:#98efd4;--paper:#eff1dc;
+  --brush:Shan,ShanPlus,STKaiti,KaiTi,"Songti SC",serif;
+  font:clamp(15px,1vw,18px)/1.55 "Microsoft YaHei","PingFang SC",sans-serif;
+  color:var(--paper);background:var(--ink)
+}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 27% 12%,#10413e77,transparent 63%);min-height:100svh}
+a,button{font:inherit;color:inherit;text-decoration:none;cursor:pointer;touch-action:manipulation}
+button{background:none;border:0;padding:0;min-height:42px}
+button:hover,a:hover{color:var(--gold)}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--mint);outline-offset:2px;z-index:2}
+[hidden]{display:none!important}
+h1,h2,figure,p{margin:0}
+h1,h2,nav button{font:400 clamp(24px,2vw,34px)/1.25 var(--brush);color:var(--gold)}
+header,main,footer{width:min(96%,1770px);margin:auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:.8rem;padding:.6rem 0;border-bottom:1px solid #b58d5080}
+h1{display:flex;align-items:center;gap:.42em;white-space:nowrap}
+h1 span{border:1px solid #e2b86f;background:#89291b;padding:.22em .31em;font-size:.64em;color:#ffedc9;transform:rotate(-3deg)}
+nav{display:flex;gap:clamp(9px,1.4vw,30px)}
+nav button{color:#d5decd;position:relative;min-width:4em;font-size:clamp(21px,1.7vw,31px);min-height:44px}
+nav [aria-pressed=true]{color:var(--gold);text-shadow:0 1px 6px #9d5506}
+nav [aria-pressed=true]:after{content:"";position:absolute;bottom:0;height:2px;inset-inline:7%;background:linear-gradient(90deg,transparent,#ffc97b,transparent)}
+nav [aria-pressed=true]:before{content:"";position:absolute;bottom:-2px;width:6px;height:6px;background:var(--gold);left:calc(50% - 3px);transform:rotate(45deg)}
+header a{display:flex;align-items:center;gap:.52em;min-height:44px;color:var(--mint)}
+header a:before,.turn:before{content:"";display:inline-block;width:.61em;height:.61em;border:solid currentColor;border-width:0 0 2px 2px;transform:rotate(45deg)}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(278px,25vw,410px);gap:clamp(16px,2vw,43px);align-items:start;padding:1rem 0}
+figure{display:flex;justify-content:center;align-items:center;min-width:0;min-height:calc(100svh - 9rem)}
+#mat{--limit:max(390px,100svh - 11rem);width:min(100%,calc(var(--limit) * var(--spread)),var(--size));display:grid;grid-template-columns:minmax(0,1fr);gap:11px}
+#names{display:flex;justify-content:center;text-align:center;align-items:center;line-height:1.3}
+#names>*{width:33.333%;display:grid;place-items:center;gap:.13em;font:400 clamp(21px,1.82vw,35px)/1.2 var(--brush);color:var(--gold);text-wrap:balance}
+#names span:only-child{width:100%}
+#names button{cursor:zoom-in}
+#names button:hover,#names button[aria-pressed=true]{color:var(--mint);background:linear-gradient(90deg,transparent,#308c6e52,transparent)}
+#names button[aria-pressed=true]{cursor:zoom-out}
+#names small{display:block;color:var(--mint);font:500 clamp(14px,.96vw,18px)/1.3 "Microsoft YaHei","PingFang SC",sans-serif}
+#mount{width:min(100%,var(--page));justify-self:center;aspect-ratio:var(--aspect);position:relative;outline:1px solid var(--edge);box-shadow:0 0 0 4px #071819,0 0 0 5px #80663a99,0 18px 22px #0005;background:#030f13}
+#mount img{display:block;position:absolute;inset:0;width:100%;height:100%;user-select:none;object-fit:cover;object-position:var(--pos) center}
+#plain{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+#divider{position:absolute;inset:0;pointer-events:none}
+#divider:before{content:"";position:absolute;inset-block:0;width:2px;left:var(--cut);transform:translateX(-1px);background:#ffefbd;box-shadow:0 0 8px #190c0188}
+#divider:after{content:"◂ ▸";color:#142323;font:bold 18px/1 Georgia,serif;position:absolute;top:50%;left:clamp(22px,var(--cut),100% - 22px);transform:translate(-50%,-50%);display:grid;place-items:center;background:var(--gold);border:2px solid #3a2607;box-shadow:0 0 0 1px #c99b54;width:38px;height:38px;border-radius:50%;white-space:nowrap}
+#swipe{appearance:none;position:absolute;inset:0;margin:0;width:100%;height:100%;background:transparent;cursor:ew-resize;touch-action:pan-y}
+#swipe::-webkit-slider-thumb{appearance:none;width:1px;height:1px;background:transparent;border:0}
+#swipe::-moz-range-thumb{width:1px;height:1px;background:transparent;border:0}
+#swipe:focus-visible{outline-offset:6px}
+aside{display:flex;flex-direction:column;gap:.7rem;min-width:0}
+h2{display:flex;align-items:center;gap:.63em;font-size:clamp(26px,2vw,38px)}
+h2:after{content:"";height:1px;background:linear-gradient(90deg,#cda56599,transparent);flex:1}
+#note,#hint,footer{color:#bdcfc5}
+.modes,.pager{display:flex;align-items:center;justify-content:center}
+.modes{background:#081e1f;box-shadow:inset 0 0 0 1px #b58d5077}
+.modes button{flex:1;padding:.24em .5em;color:#e4ecdf}
+.modes [aria-pressed=true]{background:linear-gradient(180deg,#ffe5ad,#d6ab65);color:#281b0f;font-weight:700}
+.pager{justify-content:space-between;border-block:1px solid #b58d5061}
+.turn{display:flex;align-items:center;gap:.4em;width:5.3em;justify-content:center;color:var(--mint)}
+#next{flex-direction:row-reverse}
+#next:before{transform:rotate(-135deg)}
+output{font:500 1.12em Georgia,serif;color:#eeddb7}
+#hint{font-size:.92em;min-height:1.55em}
+#hint a,#all{color:var(--mint);text-decoration:underline;text-underline-offset:3px}
+#all{text-align:left}
+#index{max-height:max(216px,calc(100svh - 24rem));overflow:auto;scrollbar-width:thin;scrollbar-color:#ad905d #071819;padding:3px}
+#index button{width:100%;display:grid;grid-template-columns:2em 1fr;gap:.4em;align-items:center;text-align:left;min-height:46px;padding:.47em .5em .47em .35em;border-bottom:1px solid #ced9ab1a;line-height:1.5}
+#index button span{font:500 .95em Georgia,serif;color:#d6bc8d;text-align:center}
+#index button[aria-current=true]{box-shadow:inset 3px 0 var(--mint);background:linear-gradient(90deg,#236055aa,transparent);color:var(--mint)}
+footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.4em;border-top:1px solid #b58d5054;padding:.75em 0;font-size:.9rem}
+footer a{color:var(--mint)}
+@media(min-width:961px){aside{position:sticky;top:12px}}
+@media(max-width:960px){
+  header,main,footer{width:94%}header{flex-wrap:wrap;padding:.26rem 0 .38rem;gap:0}
+  nav{order:3;width:100%;gap:0}nav button{min-width:0;flex:1}
+  main{display:flex;flex-direction:column;gap:1rem;padding:.6rem 0}
+  figure,aside{width:100%;min-height:0}
+  #mat{--limit:max(244px,100svh - 13rem)}
+  aside{display:grid;grid-template-columns:1fr 1fr;gap:.55rem}
+  aside>*{grid-column:1/-1}
+  .pager{grid-row:1} .modes{grid-row:2}
+  h2{margin-top:.3em}#names>*{font-size:clamp(17px,4vw,24px)}#names small{font-size:clamp(12px,3vw,15px)}
+  #index{max-height:33svh}
+}
+@media(max-width:410px){
+  nav button{font-size:19px}#names button{font-size:16px}#names button:has(small){font-size:19px}
+  #names span:only-child{font-size:21px;width:100%}
+}
+@media(max-height:540px) and (min-width:510px){
+  header{flex-wrap:nowrap}header a{order:4;font-size:14px}nav{width:auto;flex:1;gap:.4em}
+  nav button{font-size:18px}h1{font-size:21px}
+  main{display:grid;grid-template-columns:minmax(0,1fr) max(185px,27vw);gap:13px}
+  #mat{--limit:max(175px,100svh - 8.5rem)}
+  aside{display:flex;position:sticky;top:8px;gap:.35rem;max-height:calc(100svh - 5.1rem);overflow:auto;font-size:14px}
+  h2{display:none}
+  #names>*{font-size:16px}#names small{font-size:12px}
+  #index{max-height:none;overflow:visible}
+  .modes,.pager{flex-shrink:0}#note{order:1}
+}
+</style>
+<header>
+  <h1>封神录 <span>校样</span></h1>
+  <nav aria-label="画册">
+    <button data-kind="figures">证道</button>
+    <button data-kind="deity">神将</button>
+    <button data-kind="treasure">灵宝</button>
+    <button data-kind="scene">六境</button>
+  </nav>
+  <a href="/*RETURN*/">放映室</a>
+</header>
+<main>
+  <figure>
+    <div id="mat">
+      <div id="names" aria-live="polite"></div>
+      <div id="mount">
+        <img id="light" alt="" draggable="false">
+        <img id="plain" alt="" draggable="false" hidden>
+        <div id="divider" hidden></div>
+        <input type="range" value="50" id="swipe" aria-label="左侧原色的可见比例" hidden>
+      </div>
+    </div>
+  </figure>
+  <aside>
+    <h2 id="title"></h2>
+    <p id="note"></p>
+    <div class="modes" role="group" aria-label="显示方式">
+      <button id="lit" data-show="lit">材质</button>
+      <button id="raw" data-show="plain">原色</button>
+      <button id="split" data-show="split">对照</button>
+    </div>
+    <p id="hint"></p>
+    <button id="all" hidden>返回整页</button>
+    <div class="pager">
+      <button id="previous" class="turn">上一页</button>
+      <output id="pages"></output>
+      <button id="next" class="turn">下一页</button>
+    </div>
+    <div id="index" role="group" aria-label="跳至指定页"></div>
+  </aside>
+</main>
+<footer>
+  <p>将正式版的卡面、法身与风景单独定格。完整演武请看<a href="/*RETURN*/">放映室</a>。</p>
+  <p><a href="proofs.json">样张记录</a>　<a href="gpu-contracts.json">原色核对</a></p>
+</footer>
+<script>
+'use strict';
+const data=/*PROOFS*/;
+const info={
+  figures:['证道前后','上排是初相，下排是证道后的法身。先看手势，再看眼神和兵器。点名字看单幅。'],
+  deity:['神将与敌手','收藏卡原宽 350 像素。中排缩至 77 与 188，底排战斗卡宽 80、110 与 130。点名字看单幅。'],
+  treasure:['灵宝原画','上方是原宽 350 像素的卡面。中间看缩图与倾斜，底排看三种尺寸下的器形与描金。点名字看单幅。'],
+  scene:['山河六境','在横屏和竖屏之间切换，观察远景、近枝和阵台边缘如何取景。'],
+};
+const byId=id=>document.getElementById(id);
+const mount=byId('mount'), mat=byId('mat'), names=byId('names'), index=byId('index');
+const shows=[...document.querySelectorAll('[data-show]')], tabs=[...document.querySelectorAll('[data-kind]')];
+const light=byId('light'), plain=byId('plain'), slider=byId('swipe'), hint=byId('hint');
+const pageNo={figures:0,deity:0,treasure:0,scene:0};
+let kind='figures', coating='lit', format='lit', solo=-1;
+const pad=n=>String(n).padStart(2,'0');
+const mode=()=>kind==='scene'?format:coating;
+function cut(){
+  mount.style.setProperty('--cut',slider.value+'%');
+  slider.setAttribute('aria-valuetext','原色 '+slider.value+'%');
+}
+function picture(){
+  const row=data[kind][pageNo[kind]], choice=mode(), dual=choice==='split', narrow=choice==='plain';
+  const [w,h]=narrow?row.b:row.a;
+  const width=solo<0?w:420, subject=solo<0?row.names:[row.names[solo]];
+  mat.style.setProperty('--spread',w/h);
+  mat.style.setProperty('--size',w+'px');
+  mount.style.setProperty('--page',width+'px');
+  mount.style.setProperty('--aspect',width/h);
+  mount.style.setProperty('--pos',(solo<0?50:solo*50+(3-row.names.length)*25)+'%');
+  const image=narrow?row.raw:row.lit;
+  if(light.getAttribute('src')!==image)light.src=image;
+  plain.hidden=slider.hidden=byId('divider').hidden=!dual;
+  if(dual){if(plain.getAttribute('src')!==row.raw)plain.src=row.raw;cut()}
+  byId('all').hidden=solo<0;
+  light.alt=subject.map(group=>group.join('、')).join('，')+'　'+shows.find(b=>b.dataset.show===choice).textContent;
+  for(const b of shows)b.setAttribute('aria-pressed',String(b.dataset.show===choice));
+  for(const [i,b] of [...names.querySelectorAll('button')].entries()){
+    b.setAttribute('aria-pressed',String(i===solo));
+    b.title=i===solo?'返回整页':'单独查看'+row.names[i][0];
+  }
+  if(dual)hint.textContent='拖动分界线，左侧为原色，右侧为材质效果。';
+  else {
+    const link=document.createElement('a');
+    link.href=light.src;link.target='_blank';link.rel='noopener';link.textContent='整页原图';
+    hint.replaceChildren(w+' × '+h+'　',link);
+  }
+  if(mat.getBoundingClientRect().top<-50)mat.scrollIntoView({block:'start'});
+}
+function select(n){
+  const rows=data[kind], page=pageNo[kind]=(n+rows.length)%rows.length;
+  solo=-1;
+  names.replaceChildren(...rows[page].names.map(([name,title],i)=>{
+    const pair=document.createElement(kind==='scene'?'span':'button');
+    pair.textContent=name;
+    if(kind!=='scene')pair.onclick=()=>{solo=solo===i?-1:i;picture()};
+    if(title){const line=document.createElement('small');line.textContent=title;pair.append(line)}
+    return pair;
+  }));
+  byId('pages').textContent=pad(page+1)+' / '+pad(rows.length);
+  for(const [i,button] of [...index.children].entries())button.setAttribute('aria-current',String(i===page));
+  const active=index.children[page], top=active.offsetTop-index.firstElementChild.offsetTop;
+  if(top<index.scrollTop || top+active.offsetHeight>index.scrollTop+index.clientHeight)
+    index.scrollTop=top-(index.clientHeight-active.offsetHeight)/2;
+  picture();
+}
+function book(next){
+  kind=next;
+  for(const b of tabs)b.setAttribute('aria-pressed',String(b.dataset.kind===kind));
+  byId('title').textContent=info[kind][0];byId('note').textContent=info[kind][1];
+  byId('lit').textContent=kind==='scene'?'横屏':'材质';
+  byId('raw').textContent=kind==='scene'?'竖屏':'原色';
+  byId('split').hidden=kind==='scene';
+  index.replaceChildren(...data[kind].map((row,i)=>{
+    const button=document.createElement('button'),number=document.createElement('span');
+    number.textContent=pad(i+1);button.append(number,row.names.map(group=>group[0]+(group[1]==='首领'?'·首领':'')).join('　'));
+    button.title=row.names.map(group=>group.join(' · ')).join('，');
+    button.onclick=()=>select(i);
+    return button;
+  }));
+  select(pageNo[kind]);
+}
+for(const b of tabs)b.onclick=()=>book(b.dataset.kind);
+for(const b of shows)b.onclick=()=>{
+  if(kind==='scene')format=b.dataset.show;
+  else coating=b.dataset.show;
+  picture();
+};
+slider.oninput=cut;
+byId('all').onclick=()=>{solo=-1;picture()};
+byId('next').onclick=()=>select(pageNo[kind]+1);
+byId('previous').onclick=()=>select(pageNo[kind]-1);
+window.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&solo>=0){solo=-1;picture();return}
+  if(e.target===slider||e.ctrlKey||e.altKey||e.metaKey)return;
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+    e.preventDefault();
+    select(pageNo[kind]+(e.key==='ArrowRight'?1:-1));
+  }
+});
+book('figures');
+</script>
+</html>

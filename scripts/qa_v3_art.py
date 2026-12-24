@@ -548,12 +548,10 @@ LANDSCAPES = """() => {
 }"""
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--url", default="http://127.0.0.1:4173/")
-    parser.add_argument("--out", type=Path, default=OUT)
-    args = parser.parse_args()
-    args.out.mkdir(parents=True, exist_ok=True)
+def verify_gpu(url: str, out: Path) -> dict:
+    if not __debug__:
+        raise SystemExit("Enable Python assertions to run this audit.")
+    out.mkdir(parents=True, exist_ok=True)
     errors: list[str] = []
     with sync_playwright() as pw:
         browser = pw.chromium.launch(
@@ -566,7 +564,7 @@ def main() -> None:
         page.route_web_socket("**/*", lambda route: None)
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
-        page.goto(args.url, wait_until="networkidle")
+        page.goto(url, wait_until="networkidle")
         ready = "window.__MYTHBORNE__?.gl?.isReady()"
         page.wait_for_function(ready)
         results = {"browser": browser.version, "renderer": page.evaluate("window.__MYTHBORNE__.getPerfSnapshot().renderer")}
@@ -591,8 +589,7 @@ def main() -> None:
         browser.close()
 
     report = json.dumps(results, indent=2, ensure_ascii=False)
-    (args.out / "gpu-contracts.json").write_text(report, encoding="utf-8")
-    print(report)
+    (out / "gpu-contracts.json").write_text(report, encoding="utf-8")
     assert results["suspended"] and not errors
     cards = results["cards"]
     assert cards["before"] == cards["after"] and cards["error"] == 0
@@ -663,6 +660,15 @@ def main() -> None:
             assert abs(r[point][1] - r["target"][1]) < .01, (point, r)
         for point in ("pos", "radial", "shock"):
             assert all(abs(s - t) < 0.01 for s, t in zip(r[point], r["target"])), point
+    return results
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--url", default="http://127.0.0.1:4173/")
+    parser.add_argument("--out", type=Path, default=OUT)
+    args = parser.parse_args()
+    print(json.dumps(verify_gpu(args.url, args.out), indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":
