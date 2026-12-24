@@ -190,7 +190,7 @@ def run(pw, web, out, key, digest, seed, speed=1, skip=False, reduced=False, cas
             context.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
             page=context.new_page()
             page.on('pageerror',lambda e:errors.append(str(e)))
-            page.on('console',lambda m:errors.append(m.text[:220]) if m.type=='error' else None)
+            page.on('console',lambda m:errors.append([m.text[:220],m.location]) if m.type=='error' else None)
             page.add_init_script(f"if(location.origin==={json.dumps(origin)}) localStorage.setItem('mythborne_settings_v1',{json.dumps(json.dumps(config))})")
             if cast:
                 profile=json.dumps({**cast['save'],'slotIndex':0})

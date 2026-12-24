@@ -70,12 +70,16 @@ def verify_web(web):
 
 @contextmanager
 def local_web(web: Path):
+    class LoopbackServer(ThreadingHTTPServer):
+        # Python 3.12 defaults to a backlog of five. A burst of atlas requests
+        # can exceed that before the listener has accepted the previous batch.
+        request_queue_size = 64
 
     class Handler(SimpleHTTPRequestHandler):
         def log_message(self,*args):
             pass
 
-    with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=str(web))) as server:
+    with LoopbackServer(('127.0.0.1',0),partial(Handler,directory=str(web))) as server:
         origin = 'http://127.0.0.1:'+str(server.server_port)
         worker = Thread(target=server.serve_forever,daemon=True)
         worker.start()
@@ -193,7 +197,7 @@ def run(options):
             page = context.new_page()
             page.on('pageerror', lambda e:errors.append(str(e)))
             page.on('response',lambda r:errors.append(f'{r.status} {urlparse(r.url).path}') if r.status>=400 else None)
-            page.on('console',lambda m:errors.append(m.text[:400]) if m.type=='error' else None)
+            page.on('console',lambda m:errors.append([m.text[:400],m.location]) if m.type=='error' else None)
             setup(page,origin,options,cast)
             if options.warm or options.rehearse:
                 page.locator('#btn-launch-battle').click()
