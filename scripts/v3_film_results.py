@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run real first, repeat and losing battles. Collect result ledgers and isolated game tab captures."""
+"""Run real first, repeat, endless and losing battles. Collect result ledgers and isolated game tab captures."""
 import argparse
 from collections import deque
 import json
@@ -15,13 +15,16 @@ def resize(page,w,h):
     page.wait_for_timeout(260)
 
 
-def start(browser,url,speed,seed,errors,boss=False,calm=False,skip=False,duplicate=False):
+def start(browser,url,speed,seed,errors,boss=False,calm=False,skip=False,duplicate=False,cast=None):
     page=browser.new_page(viewport={'width':1280,'height':720},device_scale_factor=1,
                           has_touch=True,locale='zh-CN')
     page.on('console',lambda m:errors.append(m.text[:240]) if m.type=='error' else None)
     page.on('pageerror',lambda e:errors.append(str(e)))
     settings=json.dumps({'autoPlayCards':True,'battleSpeed':speed,'reducedMotion':calm,'skipUltCutscene':skip})
     page.add_init_script(f"localStorage.setItem('mythborne_settings_v1',{json.dumps(settings)})")
+    if cast:
+        profile=json.dumps({**cast['save'],'slotIndex':0})
+        page.add_init_script(f"localStorage.setItem('mythborne_save_v1_slot_0',{json.dumps(profile)})")
     page.goto(url,wait_until='domcontentloaded')
     page.wait_for_function(READY)
     if boss or duplicate:
@@ -48,6 +51,9 @@ def start(browser,url,speed,seed,errors,boss=False,calm=False,skip=False,duplica
     page.locator('[data-nav=campaign]').first.click()
     if boss:
         page.locator('[data-select-stage="1-3"]').click()
+    if cast:
+        page.locator('[data-select-ch="6"]').click()
+        page.locator(f'[data-select-stage="{cast["stage"]}"]').click()
     return page
 
 
@@ -78,7 +84,7 @@ def inspect(page,key,out,sheet=False):
     }""")
     print(key,result['stage'],result['report']['winner'],result['report']['rounds'],result.get('reward'),flush=True)
     assert result['report']['winner']==('enemy' if key=='loss' else 'player')
-    assert result['stage']=={'loss':'5-3','boss':'1-3'}.get(key,'1-1')
+    assert result['stage']==(key if key.startswith('endless-') else {'loss':'5-3','boss':'1-3'}.get(key,'1-1'))
     reward=result.get('reward') or {}
     companion={'first':'sun_wukong','boss':'ao_bing'}.get(key)
     assert reward.get('companion')==companion
@@ -105,7 +111,15 @@ def inspect(page,key,out,sheet=False):
         geom=page.evaluate("""()=>[...document.querySelectorAll('.settlement,.outcome-frame,.war-ledger,.war-rows,.outcome-rewards,.settlement footer')].map(el=>({
            el:el.className||el.tagName,w:el.clientWidth,dx:el.scrollWidth-el.clientWidth,h:el.clientHeight,dy:el.scrollHeight-el.clientHeight
         }))""")
-        evidence['screens'].append({'size':[w,h],'boxes':geom})
+        prizes=page.locator('.bounty strong,.bounty small bdi').evaluate_all("""nodes=>nodes.map(el=>{
+          const range=document.createRange(),box=el.closest('.bounty').getBoundingClientRect();
+          range.selectNodeContents(el);
+          const rects=[...range.getClientRects()];
+          return {text:el.textContent,lines:rects.length,
+            inside:rects.every(r=>r.left>=box.left-1&&r.right<=box.right+1)};
+        })""")
+        assert len(prizes)==(4 if reward else 0) and all(a['lines']==1 and a['inside'] for a in prizes),(w,key,prizes)
+        evidence['screens'].append({'size':[w,h],'boxes':geom,'prizes':prizes})
         assert all(item['dx']<=1 for item in geom),(w,key,geom)
         if w>=1280:
             assert geom[1]['dy']<=1,(w,key,geom)
@@ -216,6 +230,9 @@ def inspect_companion(page,out,reward,evidence,duplicate=False):
 
 
 def run(page,args,out,evidence):
+    if args.endless:
+        evidence['endless']=inspect(page,evidence['stage'],out,args.sheet)
+        return
     if args.boss:
         evidence['boss']=inspect(page,'boss',out,args.sheet)
         reward=evidence['boss']['result']['reward']
@@ -273,18 +290,26 @@ if __name__=='__main__':
     parser.add_argument('--skip',action='store_true')
     parser.add_argument('--sheet',action='store_true',help='Inspect sampled transition frames, never a master')
     routes=parser.add_mutually_exclusive_group()
+    routes.add_argument('--endless',metavar='CAST',help='Test long first-clear rewards using a v3_film_cast fixture')
     routes.add_argument('--companion',action='store_true',help='Open the first victory hero and check persistence')
     routes.add_argument('--duplicate',action='store_true',help='Fixture with a pre-owned Wukong')
     routes.add_argument('--boss',choices=['deity','treasure','scroll','formation','companion'],
                         help='Use a level 12 fixture against 1-3 and verify the chosen result action')
     args=parser.parse_args()
+    cast=None
+    if args.endless:
+        if not re.fullmatch('[a-zA-Z0-9_-]+',args.endless):raise ValueError('Unsafe fixture name')
+        cast=json.loads((ROOT/'output/v3/films'/args.endless/'cast.json').read_text(encoding='utf-8'))
+        if not re.fullmatch('endless-[0-9]+',cast['stage']):raise ValueError('Expected an endless fixture')
+        args.seed=cast['seed']
     if not re.fullmatch('[a-zA-Z0-9_-]+',args.name):raise ValueError('Unsafe run name')
     out=ROOT/'output/v3/films'/args.name
     out.mkdir(parents=True)
     evidence={'seed':args.seed,'speed':3 if args.fast else args.speed,'errors':[],'bossFixture':args.boss,
               'calm':args.calm,'skip':args.skip}
+    if cast:evidence.update(stage=cast['stage'],fixture=args.endless)
     with source_browser() as (browser,url):
-        page=start(browser,url,evidence['speed'],args.seed,evidence['errors'],bool(args.boss),args.calm,args.skip,args.duplicate)
+        page=start(browser,url,evidence['speed'],args.seed,evidence['errors'],bool(args.boss),args.calm,args.skip,args.duplicate,cast)
         try:
             run(page,args,out,evidence)
             assert not evidence['errors'],evidence['errors']

@@ -143,13 +143,16 @@
 .bounty.gold { --ding:.43s; }
 .bounty.jade { --ding:.53s; }
 .bounty .ornate { animation:coin-land .49s var(--ding) var(--entry) both; }
+.bounty .loot-value { font-size:clamp(24px,6.2cqw,47px); container-type:inline-size; }
+/* Fit the actual numeral column beside the gem, including the sign and grouping marks. */
+.bounty strong,.bounty small bdi { font-size:min(1em,calc(140cqw / var(--digits))); white-space:nowrap; }
 .bounty strong {
-  font:700 clamp(24px,6.2cqw,47px)/1.08 Georgia,serif; color:#8c2c0f; text-shadow:0 1px #fff4ba;
+  display:block; font-family:Georgia,serif; line-height:1.08; font-weight:700; color:#8c2c0f; text-shadow:0 1px #fff4ba;
   transform-origin:25% 90%; animation:coin-value .38s calc(var(--ding) + .085s) both;
 }
 .bounty.jade strong { color:#005441; }
 .outcome-rewards .bounty span { display:block; font-size:1em; padding:0; }
-.bounty small { color:#614534; font-size:var(--base); }
+.bounty small { color:#614534; font-size:var(--base); container-type:inline-size; }
 .special-loot,.regroup { display:flex; flex-wrap:wrap; gap:5px; }
 .regroup { margin-top:.6em; }
 .regroup button,.special-loot button {
@@ -363,7 +366,7 @@ body.calm .settlement,body.calm .verdict-crown::after,body.calm .outcome-rewards
   .score em span { display:none; }
   .outcome-rewards .bounty { grid-template-columns:1fr 1fr; padding-left:0; gap:2px; }
   .bounty .ornate { grid-row:auto; width:29px; justify-self:end; }
-  .bounty strong,.bounty small { grid-column:1/-1; text-align:center; }
+  .bounty .loot-value,.bounty small { grid-column:1/-1; text-align:center; }
   .bounty span { justify-self:start; }
   .special-loot:has(button+button) [data-result-gift] { padding-inline:3px; gap:0 3px; }
   .special-loot:has(button+button) .ornate { width:1.77em; height:1.77em; }
@@ -375,7 +378,7 @@ body.calm .settlement,body.calm .verdict-crown::after,body.calm .outcome-rewards
 @container (max-width:300px) {
   .metric-selector .measure { font-size:13px; }
   .metric-selector .measure strong { font-size:15px; }
-  .bounty strong { font-size:20px; }
+  .bounty .loot-value { font-size:20px; }
   .bounty .ornate { width:25px; }
   .outcome-rewards h3 { font-size:21px; }
 }
@@ -440,7 +443,7 @@ body.calm .settlement,body.calm .verdict-crown::after,body.calm .outcome-rewards
   .outcome-rewards .bounty { padding-block:0; }
   .outcome-rewards .bounty .ornate { width:22px; }
   .outcome-rewards .bounty span { font-size:14px; }
-  .outcome-rewards .bounty strong { font-size:21px; }
+  .outcome-rewards .bounty .loot-value { font-size:21px; }
   .war-ledger { --cap:69px; --foot:36px; }
   .war-ledger header { padding-top:2px; }
   .war-ledger header h2 { font-size:21px; }

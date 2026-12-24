@@ -90,8 +90,13 @@ function advice(s:SaveSlotData,stage:StageDef,r:BattleSummaryReport) {
 function prizeSummary(s:SaveSlotData,gl:GlEngine,r:ClaimedRewardSummary) {
   if(r.alreadyClaimed) return '<p>奖励已领取</p>';
   const warning=slotIssue(s.slotIndex);
-  const coin=(id:'gold'|'jade',name:string)=>`<div class="bounty ${id}">
-      ${jewel(id)}<span>${name}</span><strong>+${fmt(r[id])}</strong><small>现有 ${fmt(s[id])}</small></div>`;
+  const coin=(id:'gold'|'jade',name:string)=>{
+    const gain='+'+fmt(r[id]),owned=fmt(s[id]);
+    return `<div class="bounty ${id}">
+      ${jewel(id)}<span>${name}</span>
+      <div class="loot-value"><strong style="--digits:${gain.length}">${gain}</strong></div>
+      <small>现有 <bdi style="--digits:${owned.length}">${owned}</bdi></small></div>`;
+  };
   const id=r.companion;
   const heading=id?`<button data-result-companion="${id}">
       ${portrait(gl,'deity',id,'card',s.roster[id]?.awakened)}
