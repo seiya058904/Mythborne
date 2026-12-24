@@ -336,6 +336,17 @@ def build():
     assert len(samples)==7
     data['samples']={p:base64.b64encode((MEDIA/p).read_bytes()).decode('ascii') for p in samples}
     template=Path(__file__).with_suffix('.html').read_text(encoding='utf-8-sig')
+    # The optional plate index is generated after the first screening pass.
+    sheet=MEDIA/'casting'
+    if (sheet/'index.html').is_file():
+        book=read(sheet/'report.json')
+        assert [a['id'] for a in book]==list(actors)
+        for row in book:
+            hero=actors[row['id']]
+            assert row['at']==hero['time'] and row['film']==films[hero['film']]['name']
+            assert all(digest(sheet/frame['file'])==frame['sha256'] for frame in row['images'])
+        template=template.replace('<!--CAST_SHEET-->',
+            '<a href="casting/index.html" style="color:var(--celadon)">二十六将 · 神通留影 →</a>')
     assert template.count('/*SCREENING_DATA*/')==1
     html=template.replace('/*SCREENING_DATA*/',json.dumps(data,ensure_ascii=False).replace('<','\\u003c'))
     # Local file origins cannot fetch sibling font files and CSS masks in

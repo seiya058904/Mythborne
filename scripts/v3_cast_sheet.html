@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>封神录 · 二十六将</title>
+<style>
+@font-face{font-family:Shan;src:url(FONT_ONE)}
+@font-face{font-family:ShanPlus;src:url(FONT_TWO)}
+:root{color-scheme:dark;--ink:#061413;--sun:#ffe1a4;--jade:#94dec7;--hair:#bf9d5e73;
+  font:clamp(14px,1.05vw,18px)/1.55 "Microsoft YaHei","PingFang SC",sans-serif;
+  --pen:Shan,ShanPlus,"STKaiti","KaiTi",serif;background:var(--ink);color:#f4e6c7;scroll-padding:1rem}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;padding:0 max(3.5vw,(100vw - 1900px)/2) 3rem;
+  background:linear-gradient(#03111340,#041413e8 22rem,var(--ink) 50rem),
+  linear-gradient(90deg,#031415dc,#04181920,#061517c7),
+  url(../crown-web/assets/scenes/sanctum_far.png) center top / 100% auto no-repeat}
+header,hgroup,footer,.tools,dialog nav{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+header{padding:1.5rem 0 .8rem;flex-wrap:wrap}
+header p{text-wrap:balance}
+#full{touch-action:pinch-zoom}
+h1,h2,p{margin:0}
+h1,h2{font:400 clamp(24px,2vw,39px)/1.25 var(--pen);color:var(--sun);text-shadow:0 2px 5px #190a03}
+h1{font-size:clamp(32px,3.6vw,64px)}
+h1 small{font:inherit;font-size:.58em;letter-spacing:.08em;color:#ecd5a7}
+h2 i{display:inline-block;min-width:2.1em;font:normal .61em Georgia;color:var(--jade);font-variant-numeric:tabular-nums}
+h2 span{font-size:.76em;color:#f0d8b1;margin-left:.9rem}
+p,small{color:#c4d8cf;font-size:.94rem}
+a,button,select{font:inherit;color:inherit;cursor:pointer;border:0;background:none;touch-action:manipulation;text-decoration:none}
+a,select{color:var(--jade)}
+a:hover,button:hover,select:hover{color:#ffeba3}
+:focus-visible{outline:2px solid var(--sun);outline-offset:4px}
+button{padding:0}
+select{max-width:11em;background:#061413b8;border-bottom:1px solid #a3814e;padding:.65em;min-height:44px}
+.tools{gap:.7rem;flex-wrap:wrap;justify-content:flex-start}
+section{border-bottom:1px solid var(--hair);padding:1.25rem 0 1.45rem}
+hgroup{margin:0 0 .69rem;flex-wrap:wrap;gap:.4rem}
+.take{padding:.28rem 1.1rem;min-height:42px;border:1px solid #d19b50;
+ background:linear-gradient(#a8441b,#76200e);color:#ffe9bc;font-size:1rem;
+ box-shadow:inset 0 0 0 2px #40190e}
+.take:hover{filter:brightness(1.18)}
+.pics{display:grid;gap:1rem;grid-template-columns:repeat(3,1fr)}
+.view{text-align:left;position:relative;display:block}
+.view img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;border:1px solid #9e7c45}
+.view:hover img{border-color:#ffe1a4;box-shadow:0 0 0 2px #ffcf6444}
+.view p{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;padding-top:.45rem}
+.view:hover p{color:#ffe1a4}
+time{font:1rem Georgia;letter-spacing:.04em;color:#acd3c7;font-variant-numeric:tabular-nums}
+dialog{padding:.8rem;max-width:98vw;max-height:96svh;width:fit-content;margin:auto;
+  background:#051313;border:1px solid var(--hair);color:var(--sun)}
+dialog::backdrop{background:#030b0af5}
+dialog img,video{display:block;max-width:94vw;max-height:calc(96svh - 9rem);aspect-ratio:16/9;object-fit:contain}
+video{width:min(94vw,1920px)}
+dialog nav{padding-top:.4rem;flex-wrap:wrap;gap:.6rem}
+dialog button,dialog a{min-height:42px;display:inline-flex;align-items:center;justify-content:center;padding:0 .5em}
+dialog strong{color:var(--sun);font-weight:500}
+footer{padding:1rem 0}
+[hidden]{display:none!important}
+@media(max-width:760px){
+ body{background-size:100% 100%,100% 100%,auto 30rem}
+ header{gap:.6rem}
+ header p{margin-top:.5em}
+ .pics{grid-template-columns:1fr;gap:.9rem}
+ .tools{gap:.8rem}
+ hgroup .tools{width:100%;justify-content:space-between}
+ h2{font-size:clamp(20px,5vw,27px)}
+ h2 i{min-width:1.7em}
+ h2 span{margin-left:.55rem}
+ dialog{padding:.4rem}
+ dialog nav strong{flex-basis:100%;text-align:center;font-size:.92rem}
+ dialog nav{gap:.1em}
+ dialog img,video{max-width:92vw;max-height:calc(95svh - 8rem)}
+}
+@media(max-height:440px) and (orientation:landscape){
+ dialog nav strong{display:none}dialog img,video{max-height:calc(95svh - 5.2rem)}
+}
+</style>
+<header id="top">
+<div><h1>二十六将 <small>· 神通留影</small></h1>
+<p>点图细看，左右翻帧，上下换将。</p></div>
+<div class="tools"><a href="../index.html#heroes">回演武长卷</a>
+<select aria-label="定位神将" id="jump"><option value="">点将</option></select></div>
+</header>
+<main></main>
+<footer><small>二十五式绝技 · 一式专属 · 横屏实录</small><a href="#top">回卷首 ↑</a></footer>
+<dialog aria-label="实机回看">
+<img id="full" alt="">
+<video hidden controls playsinline preload="none"></video>
+<nav>
+  <strong aria-live="polite"></strong>
+  <button id="prev">← 上一帧</button>
+  <button id="next">下一帧 →</button>
+  <a id="source" target="_blank" rel="noopener">原图 ↗</a>
+  <button id="exit">收起</button>
+</nav>
+</dialog>
+<script>
+const book=/*HEROES*/, el=id=>document.getElementById(id)
+const jump=el("jump"), full=el("full"), player=document.querySelector("video")
+const stage=document.querySelector("dialog"), info=stage.querySelector("strong")
+let index=0
+function label(hero,n){return ["特写","施招",hero.hits.length?"首段命中":"护持"][n]}
+function still(i){
+ index=(i+book.length*3)%(book.length*3)
+ const h=book[Math.floor(index/3)],img=h.images[index%3]
+ full.src=img.file
+ full.alt=h.who+" · "+h.move+" · "+label(h,index%3)
+ info.textContent=full.alt+"　"+(img.pts/1000).toFixed(3)+" 秒"
+ el("source").href=img.file
+}
+function openSheet(i,play){
+ const h=book[Math.floor(i/3)]
+ full.hidden=play
+ player.hidden=!play
+ for(const k of ["prev","next","source"])el(k).hidden=play
+ if(play){
+   info.textContent=h.title+" · "+h.who+" · "+h.move
+   player.src="../films/"+h.film+"/view.webm#t="+h.at
+ }else still(i)
+ stage.showModal()
+ if(play)player.play().catch(e=>{if(stage.open&&e.name!=="AbortError")info.textContent="点播放继续观看"})
+}
+el("exit").onclick=()=>stage.close()
+el("prev").onclick=()=>still(index-1)
+el("next").onclick=()=>still(index+1)
+let finger
+full.onpointerdown=e=>{
+ if(e.pointerType==="mouse"||!e.isPrimary){finger=null;return}
+ full.setPointerCapture(e.pointerId)
+ finger={id:e.pointerId,x:e.clientX,y:e.clientY}
+}
+full.onpointercancel=()=>{finger=null}
+full.onpointerup=e=>{
+ if(!finger||finger.id!==e.pointerId)return
+ const dx=e.clientX-finger.x,dy=e.clientY-finger.y
+ finger=null
+ if(Math.max(Math.abs(dx),Math.abs(dy))<30)return
+ still(index-(Math.abs(dx)>Math.abs(dy)?Math.sign(dx):3*Math.sign(dy)))
+}
+stage.addEventListener("keydown",e=>{
+ if(!player.hidden||e.altKey||e.ctrlKey||e.metaKey)return
+ const move={ArrowLeft:-1,ArrowRight:1,ArrowDown:3,ArrowUp:-3}[e.key]
+ if(move){e.preventDefault();still(index+move)}
+})
+stage.onclose=()=>{
+ player.pause()
+ if(player.hasAttribute("src")){player.removeAttribute("src");player.load()}
+}
+jump.onchange=()=>{
+ if(jump.value){
+   const node=el(jump.value)
+   node.scrollIntoView({block:"start"})
+   node.querySelector(".take").focus({preventScroll:true})
+   jump.value=""
+ }
+}
+book.forEach((h,i)=>{
+ const number=String(i+1).padStart(2,"0")
+ jump.add(new Option(number+"　"+h.who,h.id))
+ const section=document.createElement("section")
+ section.id=h.id
+ section.innerHTML=`<hgroup><h2><i>${number}</i>${h.who}<span>${h.move}</span></h2>
+   <div class="tools"><small>${h.title}</small><button class="take" aria-label="从${h.who}出招看起">▶ 从此招看</button></div></hgroup>
+   <div class="pics">${h.images.map((pic,n)=>`<button class="view"><img src="${pic.file}" alt="${h.who} · ${h.move}" loading="lazy" width="1920" height="1080">
+     <p>${label(h,n)}<time>${(pic.pts/1000).toFixed(3)} s</time></p></button>`).join("")}</div>`
+ section.querySelector(".take").onclick=()=>openSheet(3*i,true)
+ section.querySelectorAll(".view").forEach((b,k)=>b.onclick=()=>openSheet(3*i+k,false))
+ document.querySelector("main").append(section)
+})
+</script>
+</html>
