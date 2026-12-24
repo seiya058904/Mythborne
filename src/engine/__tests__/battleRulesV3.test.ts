@@ -47,6 +47,23 @@ function mark(u: BattleUnit, kind: StatusKind, value = 1, turns = 2) {
 }
 
 describe('Impact order and actual battle contribution', () => {
+  it.each(['basic', 'ultimate', 'exclusive'])('presents Nezha’s %s critical after contact, before the next strike', (action) => {
+    const { state, allies: [hero] } = fixture(['nezha'], { enemies: 6 });
+    hero.crit = 1;
+    hero.rage = action === 'ultimate' ? 100 : 0;
+    if (action === 'exclusive') arm(state, 'nezha');
+    const events = executeArenaRound(state);
+    let crits = 0;
+    for (const [i, e] of events.entries()) {
+      if (e.type !== 'damage' || e.sourceUid !== hero.uid || !e.crit) continue;
+      crits++;
+      expect(events[i + 1]).toMatchObject({ type: 'status', targetUid: hero.uid, kind: 'spd_up' });
+      expect(events[i + 2]).toMatchObject({ type: 'status', targetUid: hero.uid, kind: 'atk_up' });
+    }
+    expect(crits).toBeGreaterThanOrEqual(action === 'exclusive' ? 2 : 1);
+    expect(getStatus(hero, 'atk_up')?.value).toBeCloseTo(.12);
+  });
+
   it('announces each reaction before the armor break or healing it creates', () => {
     for (const element of ['metal', 'wood'] as const) {
       const { state, allies: [hero], foes: [foe] } = fixture(['nezha']);

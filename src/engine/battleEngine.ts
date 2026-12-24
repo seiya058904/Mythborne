@@ -779,6 +779,7 @@ function applyDamage(
   let dmg = Math.max(1, rawDmg);
   let crit = false;
   let critFollowWeight = 0;
+  let critEvents: BattleEvent[] | undefined;
   let elementMod: 'advantage' | 'resist' | 'neutral' = 'neutral';
 
   if (!opts.isTrue && !opts.isDot) {
@@ -827,10 +828,12 @@ function applyDamage(
         let cMult = source.critDmg;
         if (DEITIES[source.deityId]?.passive.key === 'luya_execute' && target.hp / target.maxHp < 0.5) cMult += 0.35;
         dmg *= 1 + (cMult - 1) * critFollowWeight;
-        // Nezha passive on crit
+        // Keep the original simulation timing. Queue these snapshots after their own
+        // impact so that consecutive hits never telegraph the next critical.
         if (crit && DEITIES[source.deityId]?.passive.key === 'nezha_lotus') {
-          addStatus(state, source, source.uid, { kind: 'spd_up', turns: 2, value: 0.18 }, events);
-          addStatus(state, source, source.uid, { kind: 'atk_up', turns: 2, value: 0.12 }, events);
+          critEvents = [];
+          addStatus(state, source, source.uid, { kind: 'spd_up', turns: 2, value: 0.18 }, critEvents);
+          addStatus(state, source, source.uid, { kind: 'atk_up', turns: 2, value: 0.12 }, critEvents);
         }
       }
     }
@@ -976,6 +979,7 @@ function applyDamage(
     shieldAbsorbed, crit, elementMod, isTrue: opts.isTrue, isCounter: opts.isCounter,
     isDot: opts.isDot, isReaction: opts.isReaction, columnBonus: opts.columnBonus,
   });
+  if (critEvents) events.push(...critEvents);
   if (target.hp === 0) {
     // 1. Guardian: 替身草人诀 (on_fatal_hit) — saves life, cleanses lethal debuffs, grants shield (+ Taiji empower!)
     const g = getTeamGuardian(state, target.team);
