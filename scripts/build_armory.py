@@ -1003,3 +1003,222 @@ def feihu_mount() -> Image.Image:
     s.oval(SCARLET,85,34,91,40)
     s.glint(87,35)
     return s.finish()
+
+
+def jade_ruyi() -> Image.Image:
+    """三宝玉如意. A lobed cloud head, pierced white jade stem and silk knots."""
+    s = Sprite(80,48)
+    frost, jadeite, deep, pear, sea = "#fff9e3","#a3edc1","#256c64","#d3fbce","#6acba3"
+    # Hanging knot and tassel at the bent pommel.
+    s.line(WINE, 17,28, 11,32, 10,36, 4,43, width=3)
+    s.line(SCARLET, 16,28, 12,32, 10,36)
+    s.shape(LACQUER, 10,34, 14,37, 11,43, 9,45, 3,44, 2,41)
+    s.line(RED, 9,37, 6,43, 3,44, width=2)
+    s.line(SCARLET, 10,37, 7,42)
+    s.line(CORAL, 11,38, 8,43)
+    s.line(SUN, 8,35, 13,37, width=2)
+    s.line(GOLD, 8,34, 12,36)
+    s.oval(COPPER, 9,30,14,35, border=INK)
+    s.oval(RED, 10,31,13,34)
+    s.dot(CORAL,11,31)
+    # The stem is gently reverse-curved. Carve a pale vein into the dark edge.
+    s.shape(PINE, 10,27, 15,21, 22,20, 28,24, 32,26, 39,27, 45,25,
+            50,19, 56,25, 48,32, 42,34, 36,34, 23,29, 18,29, 16,32, 12,31)
+    s.shape(deep, 11,27, 16,22, 22,21, 28,25, 36,28, 44,27, 48,24,
+            53,25, 48,31, 38,33, 29,31, 20,27, 15,30, 12,30)
+    s.shape(sea, 14,24, 19,21, 24,22, 32,27, 38,28, 45,26, 49,23,
+            52,26, 46,30, 40,32, 31,30, 22,26, 15,26)
+    s.line(pear, 14,25, 19,22, 22,22, 32,27, 40,29, 44,27, 48,23, width=2)
+    s.line(frost, 16,23, 20,21, 24,23)
+    s.line(jadeite, 29,27, 38,31, 42,31)
+    s.line(frost, 33,28, 40,28)
+    s.line(jadeite, 14,30, 19,27, 23,27)
+    for x,y in ((15,26),(31,29),(46,28)):
+        s.oval(COPPER, x-4,y-4,x+4,y+4,border=BRONZE)
+        s.oval(GOLD, x-3,y-3,x+3,y+2)
+        s.oval(deep, x-2,y-2,x+2,y+2)
+        s.dot(WATER,x,y)
+        s.dot(frost,x-1,y-1)
+    # Cloud head. Three dark undercuts preserve the lobes when foreshortened.
+    s.shape(OCHRE, 43,17, 46,13, 54,11, 56,6, 62,3, 69,4, 75,9, 77,16, 74,22,
+            69,24, 70,29, 67,33, 61,35, 54,32, 49,27, 46,24, border=BRONZE)
+    s.line(GOLD, 45,17, 48,13, 54,12, 60,6, 64,4, 70,5, 75,10)
+    s.line(SUN, 54,31, 61,34, 66,33, 69,29)
+    s.shape(deep, 46,17, 49,14, 55,14, 59,8, 64,6, 69,7, 74,12, 74,18, 71,21,
+            66,22, 68,27, 66,31, 62,33, 55,30, 50,25)
+    s.shape(sea, 48,17, 52,15, 56,16, 59,10, 65,7, 70,9, 73,12, 72,18,
+            68,21, 64,21, 66,27, 63,31, 56,29, 50,23)
+    s.line(pear, 48,19, 50,16, 55,16, 56,18, 56,20, 53,22, 51,20, width=2)
+    s.line(frost, 49,17, 50,16, 54,16)
+    s.line(jadeite, 57,15, 60,10, 64,8, 69,9, 72,13, 71,17, 68,19, 65,18, 64,15, width=3)
+    s.line(frost, 58,14, 61,10, 65,8, 68,8, 71,11)
+    s.line(PINE, 68,15, 66,14, 64,16, 61,16, 60,20, 64,24, 63,28, 58,29)
+    s.line(pear, 60,15, 63,12, 67,12, 69,14, 68,16)
+    s.line(jadeite, 58,23, 61,25, 60,27, 57,26, 54,24)
+    s.glint(66,8,frost)
+    s.glint(55,18,pear)
+    for x,y in ((62,11),(70,16),(55,25),(62,30)):
+        s.dot(frost,x,y)
+    return s.finish()
+
+
+def fire_chariot() -> Image.Image:
+    """火云车. A flame chariot with snarling beast-face bosses."""
+    s = Sprite(80,64)
+    # Tangled tongues are intentionally separated at their tips. The
+    # trailing plume and wheel trails are added with the actor's velocity.
+    s.shape(LACQUER, 5,12, 14,18, 12,6, 24,17, 24,10, 27,3, 28,9, 35,16, 42,9, 45,19,
+            54,14, 57,25, 48,33, 14,35, 3,27, 12,27)
+    s.shape(SCARLET, 9,16, 22,23, 16,11, 26,18, 28,5, 34,18, 42,12, 42,21,
+            51,17, 55,25, 49,30, 15,33, 7,28, 15,28)
+    s.shape(SUN, 14,22, 21,25, 24,21, 28,22, 29,12, 34,22, 39,18, 37,25,
+            44,22, 44,26, 52,23, 45,31, 19,30)
+    s.shape(FLARE, 24,28, 30,23, 30,18, 35,27, 43,25, 40,30)
+    s.line(CORAL, 21,12, 23,14)
+    s.line(SCARLET, 38,6, 36,11)
+    s.line(SUN, 4,19, 7,22)
+    s.line(CORAL, 49,10, 48,13)
+    s.line(SCARLET, 16,11, 18,15, 18,20, 22,24)
+    s.line(SUN, 18,17, 21,21, 24,22)
+    s.shape(SUN, 26,21, 25,13, 27,7, 27,12, 33,18, 34,23)
+    s.line(FLARE, 31,23, 28,19, 27,16)
+    s.line(SCARLET, 39,16, 41,13, 42,9)
+    s.line(SUN, 38,20, 42,16, 42,14)
+    # Angled lacquer carriage, riveted rails and the protruding ram.
+    s.shape(BRONZE, 6,29, 48,27, 55,19, 62,17, 68,20, 72,25, 64,33, 60,46, 18,47, 12,40)
+    s.shape(LACQUER, 8,31, 47,30, 54,25, 61,32, 57,42, 17,42)
+    s.line(COPPER, 8,29, 44,28, 49,26, 54,18, width=4)
+    s.line(SUN, 7,27, 44,26, 49,24, 54,17)
+    s.line(GOLD, 13,28, 42,27)
+    s.line(RED, 12,32, 49,31)
+    s.line(SCARLET, 14,34, 48,33)
+    s.line(INK, 19,37, 51,36, width=3)
+    s.line(SUN, 19,37, 49,36)
+    for x in range(16,49,6):
+        s.dot(GOLD,x,31)
+        s.line(COPPER,x,32,x+2,34,x+4,32)
+    s.line(BRONZE, 17,41, 65,41, 71,36, width=6)
+    s.line(GOLD, 36,40, 63,40, 69,36)
+    s.line(SUN, 63,44, 70,39)
+    s.shape(OCHRE, 50,29, 49,18, 44,11, 56,16, 58,9, 63,16, 69,17, 71,21,
+            77,24, 74,28, 68,29, 69,33, 65,36, 58,37, 53,33)
+    s.shape(COPPER, 51,29, 54,20, 61,17, 68,19, 70,22, 76,24, 73,27, 66,28, 63,34, 57,33)
+    s.line(GOLD, 45,12, 53,16, 57,21, 58,15)
+    s.line(SUN, 58,10, 63,16, 67,17, 71,21, 77,24)
+    s.line(GOLD, 55,22, 61,19, 67,19)
+    s.line(INK, 58,21, 65,24, 68,21, width=3)
+    s.line(SCARLET, 60,21, 64,22, 66,21)
+    s.line(FLARE, 63,22, 65,22)
+    s.line(INK, 70,24, 72,24)
+    s.line(GOLD, 73,24, 76,24)
+    s.line(INK, 74,27, 68,28, 63,27, 61,29, width=2)
+    s.line(GOLD, 70,28, 68,31, 67,28)
+    s.line(GOLD, 61,27, 58,30, 61,32, 63,30)
+    s.line(SUN, 52,27, 56,31, 56,34)
+    s.line(RED, 55,25, 52,22, 51,18, 46,15)
+    s.glint(59,18,GOLD)
+    for cx,cy in ((24,49),(53,48)):
+        s.shape(RED, cx-12,cy-8, cx-21,cy-11, cx-17,cy-5, cx-21,cy-3, cx-14,cy+2,
+                cx-17,cy+8, cx-7,cy+6)
+        s.line(SUN, cx-17,cy-6, cx-10,cy-3)
+        s.line(SCARLET, cx-20,cy, cx-15,cy+2)
+        s.oval(WINE,cx-13,cy-13,cx+13,cy+13,border=INK)
+        s.oval(SCARLET,cx-12,cy-12,cx+12,cy+12)
+        s.oval(SUN,cx-11,cy-11,cx+11,cy+11)
+        s.oval(BRONZE,cx-10,cy-10,cx+10,cy+10)
+        for i in range(8):
+            a = i*math.pi/4
+            x,y = cx+round(10*math.cos(a)),cy+round(10*math.sin(a))
+            s.line(COPPER,cx,cy,x,y,width=3)
+            s.line(SUN,cx,cy,x,y)
+            s.dot(GOLD,x,y)
+        s.oval(INK,cx-7,cy-7,cx+7,cy+7)
+        s.shape(OCHRE,cx-5,cy, cx-5,cy-3, cx-3,cy-5, cx+3,cy-5,cx+5,cy-3,cx+5,cy+1,
+                cx+3,cy+2,cx+2,cy+5,cx-2,cy+5,cx-3,cy+2)
+        s.line(GOLD,cx-4,cy-3,cx-2,cy-5,cx+2,cy-5,cx+4,cy-3)
+        for side in (-1,1):
+            s.line(INK,cx+4*side,cy-2,cx+side,cy,width=2)
+            s.dot(CORAL,cx+3*side,cy-1)
+            s.line(GOLD,cx+3*side,cy+2,cx+2*side,cy+4)
+        s.dot(INK,cx,cy+1)
+        s.line(INK,cx-1,cy+3,cx+1,cy+3)
+        s.line(FLARE,cx-10,cy-5,cx-7,cy-9,cx-4,cy-10)
+        s.glint(cx+7,cy+8,GOLD)
+    return s.finish()
+
+
+def dragon_rope() -> Image.Image:
+    """缚龙索. Gold wire over vermilion silk, wound from the inside out."""
+    s = Sprite(64,64)
+    # The two-ply braid follows arc length, not angle. Both turns therefore
+    # keep the same spacing between ridges as the loop grows in radius.
+    previous = None
+    travel = 0.0
+    knots = []
+    for i in range(541):
+        u = i / 540
+        a = math.pi*(-3.15 + 4*u)
+        radius = 11+15*u
+        x,y = 31+math.cos(a)*radius,30+math.sin(a)*radius*.95
+        if previous:
+            travel += math.hypot(x-previous[0],y-previous[1])
+        previous=(x,y)
+        knots.append((x,y,math.cos(a),math.sin(a),travel))
+    for x,y,_,_,_ in knots:
+        s.oval(INK, round(x)-3,round(y)-3,round(x)+3,round(y)+3)
+    weave = (BRONZE, COPPER, OCHRE, SUN, GOLD, SUN, OCHRE, SUN, GOLD, FLARE)
+    for x,y,nx,ny,t in knots:
+        for step in range(-5,6):
+            u = step / 2
+            shade = int(t + 0.85*u)%len(weave)
+            col = weave[shade]
+            if abs(u)>2:
+                col = COPPER if shade < 6 else OCHRE
+            if .1 < -u*ny < 1.6 and shade>7:
+                col = FLARE
+            s.dot(col,round(x+nx*u),round(y+ny*u))
+    # Loose strand from the inner coil to a carved dragon head at the rim.
+    s.line(INK, 19,34, 23,23, 30,19, 38,18, 46,12, width=8)
+    s.line(COPPER, 19,34, 23,23, 30,19, 38,18, 46,12, width=6)
+    s.line(SUN, 19,34, 23,23, 30,19, 38,18, 46,12, width=4)
+    s.dot(INK,23,34)
+    s.line(GOLD, 18,32, 22,22, 29,18, 36,17, 44,13, width=2)
+    for x,y in ((20,28),(22,23),(27,20),(33,18),(38,17)):
+        s.line(COPPER,x-2,y-1,x+1,y+2)
+        s.line(FLARE,x,y-1,x+1,y)
+    s.shape(BRONZE, 34,11, 41,14, 38,7, 44,9, 42,2, 50,7, 56,9, 58,14,
+            62,15, 61,21, 56,22, 57,25, 51,27, 44,23, 38,23, border=INK)
+    s.shape(OCHRE, 36,13, 43,15, 40,9, 46,12, 44,4, 50,9, 54,10, 57,15,
+            61,16, 60,19, 55,20, 54,24, 48,24, 42,20)
+    s.line(GOLD, 40,8, 45,10, 48,13)
+    s.line(GOLD, 44,4, 50,9, 54,10, 57,15)
+    s.line(SUN, 41,13, 45,15, 39,16, 45,19)
+    s.line(INK, 45,12, 51,16, 55,14, width=3)
+    s.line(RED, 46,12, 51,15, 54,14)
+    s.line(FLARE, 50,14, 52,14)
+    s.line(GOLD, 55,16, 61,16)
+    s.dot(INK, 58,17)
+    s.line(INK, 50,18, 53,20, 59,20)
+    s.line(FLARE, 53,19, 55,22, 56,19)
+    s.line(SUN, 50,18, 46,19, 47,21, 51,21)
+    s.line(COPPER, 43,21, 46,25, 52,26, 56,24)
+    s.line(GOLD, 48,23, 53,24, 55,23)
+    s.line(SCARLET, 39,20, 34,16, 33,12)
+    s.glint(48,10,GOLD)
+    # Red silk knot and loose crimson tassel.
+    s.line(RED, 9,40, 14,45, 13,50, 6,55, width=5)
+    s.shape(LACQUER, 5,50, 12,47, 16,51, 9,59, 2,60, 4,55)
+    s.line(SCARLET, 1,57, 7,54, 11,49, width=2)
+    s.line(RED, 5,59, 10,56, 14,50, width=2)
+    s.line(CORAL, 5,55, 11,50)
+    s.line(SCARLET, 16,50, 13,57, 9,61)
+    s.line(COPPER, 9,48, 15,52, width=3)
+    s.line(SUN, 9,47, 16,51)
+    s.oval(INK, 7,38,17,48)
+    s.oval(OCHRE, 8,39,16,47)
+    s.oval(LACQUER, 9,40,15,46)
+    s.oval(RED, 10,41,14,45)
+    s.dot(FLARE,11,41)
+    s.glint(17,14)
+    s.glint(46,46)
+    return s.finish()
