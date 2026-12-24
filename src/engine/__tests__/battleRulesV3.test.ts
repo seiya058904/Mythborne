@@ -47,6 +47,19 @@ function mark(u: BattleUnit, kind: StatusKind, value = 1, turns = 2) {
 }
 
 describe('Impact order and actual battle contribution', () => {
+  it('presents a formation breaking after the blow and before its backlash', () => {
+    const { state, foes } = fixture(['nezha'], { scrolls: ['art_break_array'] });
+    state.enemyArray = {
+      ...SECRET_SCROLLS.array_zhuxian.arraySpec!, team: 'enemy', name: '诛仙剑阵',
+      anchorUid: foes[0].uid, turnsLeft: 3, scrollId: 'array_zhuxian',
+    };
+    const events = arm(state, 'art_break_array');
+    const index = events.findIndex((e) => e.type === 'array_broken');
+    expect(index).toBeGreaterThan(events.findIndex((e) => e.type === 'damage'));
+    expect(events[index + 1]).toMatchObject({ type: 'status', kind: 'def_down' });
+    expect(events[index + 2]).toMatchObject({ type: 'status', kind: 'burn' });
+  });
+
   it('finishes a lethal first hit without a phase heal, extra hits, status or duplicate death', () => {
     const { state, allies: [hero], foes: [boss] } = fixture(['sun_wukong']);
     hero.rage = 100;

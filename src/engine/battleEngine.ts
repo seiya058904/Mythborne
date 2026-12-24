@@ -654,6 +654,7 @@ export function pickBestArrayAnchor(state: Pick<BattleState, 'units'>, team: 'pl
 }
 
 function triggerArrayBacklash(state: BattleState, arr: ActiveArrayState, reason: string, events: BattleEvent[]): void {
+  const breakIndex = events.length;
   setTeamArray(state, arr.team, null);
   const teamUnits = state.units.filter((u) => u.alive && u.team === arr.team);
   let backlashText = arr.backlashDesc;
@@ -697,7 +698,8 @@ function triggerArrayBacklash(state: BattleState, arr: ActiveArrayState, reason:
       break;
   }
 
-  events.push({ type: 'array_broken', array: { ...arr }, reason, backlashText });
+  // Present the break before its consequences, after any killing impact.
+  events.splice(breakIndex, 0, { type: 'array_broken', array: { ...arr }, reason, backlashText });
 }
 
 // ==============================================================================
@@ -1117,7 +1119,7 @@ function applyDamage(
   // Boss Phase 2 Transition at <= 50% HP!
   if (target.hp > 0 && target.isBoss && target.bossPhase < target.bossMaxPhases && target.hp <= target.maxHp * 0.5) {
     target.bossPhase += 1;
-    const label = target.deityId === 'boss_luohou' ? '魔祖真身·灭世黑莲绽放' : target.deityId === 'boss_wenzhong' ? '雷神降世·九霄雷阵开' : 'Boss狂暴·二阶段觉醒';
+    const label = target.deityId === 'boss_luohou' ? '魔祖真身·灭世黑莲绽放' : target.deityId === 'boss_wenzhong' ? '雷神降世·九霄雷阵开' : '首领狂暴·二阶觉醒';
     events.push({ type: 'phase_transition', uid: target.uid, deityId: target.deityId, phase: target.bossPhase, label });
     addStatus(state, target, target.uid, { kind: 'shield', turns: 2, value: Math.round(target.maxHp * 0.16) }, events);
     addStatus(state, target, target.uid, { kind: 'atk_up', turns: 3, value: 0.18 }, events);
@@ -1252,7 +1254,7 @@ function declareEnemyIntents(state: BattleState, events: BattleEvent[]): void {
       fallbackRule,
       isDanger: willUlt || (enemy.isBoss && skill.target !== 'front_enemy'),
       bossCounterNote: enemy.isBoss
-        ? 'Boss霸体：护法「定海镇魂印」无法取消绝技，改为减伤38%并施加破甲2轮'
+        ? '首领霸体，眩晕和封法转为降攻20%、破甲15%两轮。定海镇魂印改为降低本次绝技伤害38%，破甲25%两轮。'
         : undefined,
     };
     enemy.intent = intent;
@@ -2305,7 +2307,7 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
             triggerSourceUid: actor.uid,
             cancelledAction: false,
             bossFallback: true,
-            effectText: `定海镇魂：Boss绝技减伤${Math.round((1 - bossDamageNerf) * 100)}%并破甲！`,
+            effectText: `定海镇魂·首领绝技减伤${Math.round((1 - bossDamageNerf) * 100)}%并破甲！`,
           });
           addStatus(state, actor, 'guardian', { kind: 'def_down', turns: 2, value: 0.25 }, events);
         } else {

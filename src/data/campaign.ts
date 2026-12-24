@@ -49,7 +49,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     scene: 'east_sea',
     recommendedLv: 5,
     tacticalTip: '敖丙半血时获得水盾，绝技「覆海惊涛斩」席卷全队。用雷系或破盾技能削盾，金光护体符能抵御群攻。',
-    bossMechanicSummary: '【二阶段Boss】50%血构筑水盾增攻；免疫护法直接取消绝技（改为减伤38%+破甲）。首通解锁【九转还魂丹】！',
+    bossMechanicSummary: '敖丙半血时获得水盾并提高攻击。定海镇魂印可削弱其绝技并施加破甲。首通解锁九转还魂丹。',
     enemies: [
       { deityId: 'enemy_yaksha', slot: 3, level: 4, hpMult: 0.85, atkMult: 0.76 },
       { deityId: 'boss_aobing', slot: 4, level: 5, hpMult: 0.92, atkMult: 0.80, isBoss: true, bossPhases: 2 },
@@ -100,7 +100,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     scene: 'flame_mountain',
     recommendedLv: 11,
     tacticalTip: '牛魔王的「混天裂地斩」锁定一列。分散站位，用移形换影避开锁列，或提前放好护法。',
-    bossMechanicSummary: '【锁列狂暴Boss】绝技公开锁定人数最密纵列；50%血狂暴加盾。首通解锁破阵神通【破阵玄光锥】与先天灵宝匣！',
+    bossMechanicSummary: '牛魔王绝技锁定人数最多的一列，半血时狂暴加盾。首通解锁破阵玄光锥并赠送先天宝匣。',
     enemies: [
       { deityId: 'enemy_fire_demon', slot: 3, level: 11, hpMult: 1.68, atkMult: 1.56 },
       { deityId: 'boss_niumowang', slot: 4, level: 12, hpMult: 2.18, atkMult: 1.82, isBoss: true, bossPhases: 2 },
@@ -152,7 +152,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     scene: 'heaven_gate',
     recommendedLv: 18,
     tacticalTip: '李靖用玲珑塔锁定面板攻击最高者并施加封法。用破阵技能克制八卦玄甲阵，带上净化手段保护主力。',
-    bossMechanicSummary: '【带阵Boss】开局附带敌方主阵，半血加护盾。首通解锁【五行造化阵】与洪荒圣卷！',
+    bossMechanicSummary: '李靖开场布下八卦玄甲阵，半血时获得护盾。首通解锁五行造化阵并赠送洪荒圣卷。',
     enemyArrayId: 'array_bagua',
     enemies: [
       { deityId: 'enemy_sky_guard', slot: 3, level: 17, hpMult: 1.24, atkMult: 1.18 },
@@ -206,7 +206,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     scene: 'sword_array',
     recommendedLv: 25,
     tacticalTip: '闻仲半血时会展开九霄天雷煞阵。留住哪吒、通天、盘古的专属牌或破阵玄光锥，待阵成后击破。',
-    bossMechanicSummary: '【二阶段天雷大阵Boss】50%血展开敌阵+雷盾；全屏落雷可用金光护体/定海镇魂反制。首通解锁【替身草人诀】与混沌宝匣！',
+    bossMechanicSummary: '闻仲半血时展开天雷煞阵。用金光护体或定海镇魂反制全屏落雷。首通解锁替身草人诀并赠送鸿蒙混沌匣。',
     enemies: [
       { deityId: 'enemy_sky_guard', slot: 3, level: 24, hpMult: 1.42, atkMult: 1.32 },
       { deityId: 'boss_wenzhong', slot: 4, level: 25, hpMult: 1.85, atkMult: 1.52, isBoss: true, bossPhases: 2 },
@@ -261,7 +261,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     scene: 'primordial_chaos',
     recommendedLv: 33,
     tacticalTip: '罗睺半血时展开太古混沌魔阵。准备破阵牌，用金光护体符或定海镇魂印抵御「十二品灭世黑莲」。',
-    bossMechanicSummary: '【终极双阶段魔祖】50%血展开混沌魔阵+灭世盾；绝技全体破甲灼烧。击败即解锁【混沌无尽试炼】！',
+    bossMechanicSummary: '罗睺半血时展开混沌魔阵并获得灭世盾，绝技施加全体破甲与灼烧。首通解锁兵主加持与混沌无尽试炼。',
     enemies: [
       { deityId: 'enemy_chaos_fiend', slot: 3, level: 32, hpMult: 1.36, atkMult: 1.28 },
       { deityId: 'boss_luohou', slot: 4, level: 33, hpMult: 1.82, atkMult: 1.46, isBoss: true, bossPhases: 2 },
@@ -288,7 +288,7 @@ export function buildEndlessStage(floor: number): StageDef {
     scene: scenes[idx],
     recommendedLv: lv,
     tacticalTip: '每重天的敌军自带主阵，首领半血时进入第二阶段。按阵眼与首领特点搭配破阵、护法和灵宝。',
-    bossMechanicSummary: `第${floor}重天词缀：敌方开局展开主阵，Boss双阶段觉醒。`,
+    bossMechanicSummary: `第${floor}重天 · 敌方开场展开主阵，首领半血时进入第二阶段。`,
     enemyArrayId: arrays[idx],
     enemies: [
       { deityId: 'enemy_sky_guard', slot: 3, level: lv, hpMult: mult * 0.92, atkMult: mult * 0.88 },

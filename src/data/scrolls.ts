@@ -20,7 +20,7 @@ export const SCROLL_CATEGORY_INFO = {
     shortName: '阵法',
     color: '#F2B84B',
     bgTint: 'rgba(242, 184, 75, 0.14)',
-    desc: '择选一名友方神将作为阵眼展开持续 3 轮的领域大阵；阵眼倒下或遭破阵将触发反噬。',
+    desc: '按阵法偏好自动选定阵眼，持续3轮。阵眼倒下或遭破阵触发反噬，主动换阵或自然到期不反噬。',
   },
   guardian: {
     id: 'guardian' as const,
@@ -28,7 +28,7 @@ export const SCROLL_CATEGORY_INFO = {
     shortName: '护法',
     color: '#D08BFF',
     bgTint: 'rgba(208, 139, 255, 0.14)',
-    desc: '伏置于战场的反制底牌，满足触发时机时自动翻牌逆转局势（针对 Boss 免疫附有专属替代收益）。',
+    desc: '预先伏置1张护法，满足条件时自动触发。部分效果在面对首领时有所变化。',
   },
 } as const;
 
