@@ -662,7 +662,7 @@ export class GlEngine {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
     // The deity shader decides the reconstruction footprint. Magnified
     // colour uses texelFetch. All relief masks remain nearest at any size.
-    const filter = key === 'cards_atlas' ? gl.LINEAR : gl.NEAREST;
+    const filter = key === 'cards_atlas' || key === 'aureoles' ? gl.LINEAR : gl.NEAREST;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -698,6 +698,7 @@ export class GlEngine {
     const texJobs: Promise<void>[] = [
       this.loadTexture('scene_life', './assets/scenes/life.png'),
       this.loadTexture('cards_atlas', './assets/cards_atlas.png'),
+      this.loadTexture('aureoles', './assets/ui/aureoles.png'),
       this.loadTexture('cards_mask_atlas', './assets/cards_mask_atlas.png'),
       this.loadTexture('fx_atlas', './assets/fx_atlas.png'),
       this.loadTexture('card_back', './assets/card_back.png'),
@@ -1047,6 +1048,16 @@ export class GlEngine {
       this.drawSpriteTex(fgTex, Math.round(this.width*.5+dx), cy, drawW, drawH, 0,
         [0,0,1,1], [1,1,1,1], 0, false, false, REALM[scene], time);
     }
+  }
+
+  /** The crown and its light must be behind the moving card even when it is flipped edge-on. */
+  public drawAureole(kind:'sky'|'lotus'|'dragon'|'tide',x:number,y:number,diameter:number,angle:number,opacity:number,light=false) {
+    const tex=this.textures.get('aureoles');
+    if(!tex || opacity<=0)return;
+    // The four motifs are hand-painted. The horizontal gutter is 14px above center.
+    const right=kind==='lotus'||kind==='tide', lower=kind==='dragon'||kind==='tide';
+    this.drawSpriteTex(tex,x,y,diameter,diameter,angle,
+      [right ? .501 : 0, lower ? .488 : 0, right ? 1 : .498, lower ? 1 : .484],[1,1,1,opacity],0,light);
   }
 
   public drawSpriteTex(
