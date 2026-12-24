@@ -17,6 +17,7 @@ from pathlib import Path
 from PIL import Image
 
 import build_brocade as brocade
+import build_gongbi as gongbi
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -3480,15 +3481,23 @@ ALL_CHARACTERS = [
 ]
 
 
+ILLUMINATED = {
+    "nezha": gongbi.nezha,
+    "baize": gongbi.baize,
+}
+
+
 def build_all() -> None:
     OUT_ASSETS.mkdir(parents=True, exist_ok=True)
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
 
     cols = 8
     rows = math.ceil(len(ALL_CHARACTERS) / cols)
-    pad = 2
-    cell_w = W + pad
-    cell_h = H + pad
+    # The gutters double with the art so the UV rectangles are invariant.
+    pad = 4
+    width, height = 2 * W, 2 * H
+    cell_w = width + pad
+    cell_h = height + pad
     atlas_w = cols * cell_w + pad
     atlas_h = rows * cell_h + pad
 
@@ -3501,19 +3510,23 @@ def build_all() -> None:
         row_i = idx // cols
         x = pad + col_i * cell_w
         y = pad + row_i * cell_h
-        canvas = fn()
-        im_col, im_mask = canvas.to_images()
+        if cid in ILLUMINATED:
+            im_col, im_mask = ILLUMINATED[cid]()
+        else:
+            im_col, im_mask = [im.resize((width, height), Image.Resampling.NEAREST)
+                               for im in fn().to_images()]
+        assert im_col.size == im_mask.size == (width, height), cid
         color_atlas.paste(im_col, (x, y))
         mask_atlas.paste(im_mask, (x, y))
         meta_frames[cid] = {
             "x": x,
             "y": y,
-            "w": W,
-            "h": H,
+            "w": width,
+            "h": height,
             "u0": round(x / atlas_w, 6),
             "v0": round(y / atlas_h, 6),
-            "u1": round((x + W) / atlas_w, 6),
-            "v1": round((y + H) / atlas_h, 6),
+            "u1": round((x + width) / atlas_w, 6),
+            "v1": round((y + height) / atlas_h, 6),
         }
 
     color_atlas.save(OUT_ASSETS / "cards_atlas.png", optimize=True)
@@ -3521,12 +3534,9 @@ def build_all() -> None:
     with open(OUT_ASSETS / "cards_atlas.json", "w", encoding="utf-8") as f:
         json.dump({"width": atlas_w, "height": atlas_h, "frames": meta_frames}, f, indent=2)
 
-    # 2x Overview Sheet of all 43 characters!
-    preview_sheet = color_atlas.resize((atlas_w * 2, atlas_h * 2), Image.NEAREST)
-    preview_sheet.save(PREVIEW_DIR / "deities_all43_sheet.png")
-    preview_sheet.save(PREVIEW_DIR / "deities_contact_sheet.png")
-    mask_sheet = mask_atlas.resize((atlas_w * 2, atlas_h * 2), Image.NEAREST)
-    mask_sheet.save(PREVIEW_DIR / "deities_mask_sheet.png")
+    color_atlas.save(PREVIEW_DIR / "deities_all43_sheet.png")
+    color_atlas.save(PREVIEW_DIR / "deities_contact_sheet.png")
+    mask_atlas.save(PREVIEW_DIR / "deities_mask_sheet.png")
 
     # 3x High-Res 4x4 Inspection Preview of the 16 Brand-New Playable Deities!
     new16_ids = [
@@ -3539,7 +3549,7 @@ def build_all() -> None:
     new16_sheet = Image.new("RGBA", (4 * W * sc3 + 50, 4 * H * sc3 + 50), (14, 15, 22, 255))
     for i, cid in enumerate(new16_ids):
         fr = meta_frames[cid]
-        crop = color_atlas.crop((fr["x"], fr["y"], fr["x"] + W, fr["y"] + H)).resize((W * sc3, H * sc3), Image.NEAREST)
+        crop = color_atlas.crop((fr["x"], fr["y"], fr["x"] + width, fr["y"] + height)).resize((W * sc3, H * sc3), Image.NEAREST)
         gx = 10 + (i % 4) * (W * sc3 + 10)
         gy = 10 + (i // 4) * (H * sc3 + 10)
         new16_sheet.paste(crop, (gx, gy))
@@ -3554,7 +3564,7 @@ def build_all() -> None:
     upg_sheet = Image.new("RGBA", (5 * W * sc3 + 60, 3 * H * sc3 + 40), (14, 15, 22, 255))
     for i, cid in enumerate(upg13_ids):
         fr = meta_frames[cid]
-        crop = color_atlas.crop((fr["x"], fr["y"], fr["x"] + W, fr["y"] + H)).resize((W * sc3, H * sc3), Image.NEAREST)
+        crop = color_atlas.crop((fr["x"], fr["y"], fr["x"] + width, fr["y"] + height)).resize((W * sc3, H * sc3), Image.NEAREST)
         gx = 10 + (i % 5) * (W * sc3 + 10)
         gy = 10 + (i // 5) * (H * sc3 + 10)
         upg_sheet.paste(crop, (gx, gy))
@@ -3565,7 +3575,7 @@ def build_all() -> None:
     for i in range(8):
         cid = ALL_CHARACTERS[i][0]
         fr = meta_frames[cid]
-        crop = color_atlas.crop((fr["x"], fr["y"], fr["x"] + W, fr["y"] + H)).resize((W * 3, H * 3), Image.NEAREST)
+        crop = color_atlas.crop((fr["x"], fr["y"], fr["x"] + width, fr["y"] + height)).resize((W * 3, H * 3), Image.NEAREST)
         gx = 10 + (i % 4) * (W * 3 + 10)
         gy = 10 + (i // 4) * (H * 3 + 10)
         top8.paste(crop, (gx, gy))
@@ -3576,7 +3586,7 @@ def build_all() -> None:
     v4_sheet = Image.new("RGBA", (3 * W * sc4 + 48, 2 * H * sc4 + 36), (14, 15, 22, 255))
     for i, cid in enumerate(v4_flagship_ids):
         fr = meta_frames[cid]
-        crop = color_atlas.crop((fr["x"], fr["y"], fr["x"] + W, fr["y"] + H)).resize((W * sc4, H * sc4), Image.NEAREST)
+        crop = color_atlas.crop((fr["x"], fr["y"], fr["x"] + width, fr["y"] + height)).resize((W * sc4, H * sc4), Image.NEAREST)
         gx = 12 + (i % 3) * (W * sc4 + 12)
         gy = 12 + (i // 3) * (H * sc4 + 12)
         v4_sheet.paste(crop, (gx, gy))
@@ -3585,7 +3595,7 @@ def build_all() -> None:
     boss_sheet = Image.new("RGBA", (2 * W * sc4 + 36, H * sc4 + 24), (14, 15, 22, 255))
     for i, cid in enumerate(["boss_wenzhong", "boss_luohou"]):
         fr = meta_frames[cid]
-        crop = color_atlas.crop((fr["x"], fr["y"], fr["x"] + W, fr["y"] + H)).resize((W * sc4, H * sc4), Image.NEAREST)
+        crop = color_atlas.crop((fr["x"], fr["y"], fr["x"] + width, fr["y"] + height)).resize((W * sc4, H * sc4), Image.NEAREST)
         boss_sheet.paste(crop, (12 + i * (W * sc4 + 12), 12))
     boss_sheet.save(PREVIEW_DIR / "v4_bosses_preview.png")
 
@@ -3601,7 +3611,7 @@ def build_all() -> None:
     enemies_sheet = Image.new("RGBA", (3 * W * sc3 + 48, 2 * H * sc3 + 36), (14, 15, 22, 255))
     for i, cid in enumerate(enemies6_ids):
         fr = meta_frames[cid]
-        crop = color_atlas.crop((fr["x"], fr["y"], fr["x"] + W, fr["y"] + H)).resize((W * sc3, H * sc3), Image.NEAREST)
+        crop = color_atlas.crop((fr["x"], fr["y"], fr["x"] + width, fr["y"] + height)).resize((W * sc3, H * sc3), Image.NEAREST)
         gx = 12 + (i % 3) * (W * sc3 + 12)
         gy = 12 + (i // 3) * (H * sc3 + 12)
         enemies_sheet.paste(crop, (gx, gy))

@@ -236,6 +236,7 @@ interface FxBatchUniforms {
 
 interface ReflectionUniforms extends FxBatchUniforms {
   u_portraits: WebGLUniformLocation | null;
+  u_artSize: WebGLUniformLocation | null;
   u_surface: WebGLUniformLocation | null;
   u_groundRect: WebGLUniformLocation | null;
   u_fbo: WebGLUniformLocation | null;
@@ -531,6 +532,7 @@ export class GlEngine {
       u_res: gl.getUniformLocation(this.progReflection, 'u_res'),
       u_time: gl.getUniformLocation(this.progReflection, 'u_time'),
       u_portraits: gl.getUniformLocation(this.progReflection, 'u_portraits'),
+      u_artSize: gl.getUniformLocation(this.progReflection, 'u_artSize'),
       u_surface: gl.getUniformLocation(this.progReflection, 'u_surface'),
       u_groundRect: gl.getUniformLocation(this.progReflection, 'u_groundRect'),
       u_fbo: gl.getUniformLocation(this.progReflection, 'u_fbo'),
@@ -651,8 +653,11 @@ export class GlEngine {
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    // The deity shader decides the reconstruction footprint. Magnified
+    // colour uses texelFetch. All relief masks remain nearest at any size.
+    const filter = key === 'cards_atlas' ? gl.LINEAR : gl.NEAREST;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     this.textures.set(key, tex);
@@ -667,7 +672,8 @@ export class GlEngine {
     ]);
     for (const [name, meta] of Object.entries({ cards: cardsMeta, fx: fxMeta, treasures: treasuresMeta, props: propsMeta })) {
       const index = name === 'fx' ? meta?.clips : meta?.frames;
-      if (!index || !Object.keys(index).length || !(meta.width > 0 && meta.height > 0)) {
+      if (!index || !Object.keys(index).length || !(meta.width > 0 && meta.height > 0)
+          || (name === 'cards' && !(index.sun_wukong?.w > 0 && index.sun_wukong.h > 0))) {
         throw new Error(`Invalid atlas ./assets/${name}_atlas.json`);
       }
     }
@@ -1235,6 +1241,8 @@ export class GlEngine {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, deityAtlas);
         gl.uniform1i(u.u_portraits, 0);
+        const art = this.cardFrames.sun_wukong;
+        gl.uniform2f(u.u_artSize, art.w, art.h);
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, ground);
         gl.uniform1i(u.u_surface, 1);

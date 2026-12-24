@@ -414,6 +414,7 @@ void main() {
   vec2 cardGrid = isTreasure ? vec2(96.0, 112.0) : vec2(108.0, 136.0);
   vec2 px = floor(v_localUv * cardGrid);
   vec2 uv = (px + 0.5) / cardGrid;
+  vec2 footprint = fwidth(v_localUv * cardGrid);
 
   vec2 corner = min(px, cardGrid - 1.0 - px);
   if (min(corner.x, corner.y) < 0.0) {
@@ -760,8 +761,12 @@ void main() {
     mMetal = isPostnatal ? 0.08 : 0.16;
   } else {
     // ================= PORTRAIT INTERIOR WITH 3-LAYER PIXEL RELIEF PARALLAX =================
-    const vec2 size = vec2(96.0, 112.0);
-    vec2 p = px - borderPx;
+    const vec2 imageGrid = vec2(96.0, 112.0);
+    vec2 atlasSize = vec2(textureSize(u_atlasTex, 0));
+    vec2 size = round((u_uvRect.zw-u_uvRect.xy)*atlasSize);
+    vec2 density = size/imageGrid;
+    vec2 position = (v_localUv*cardGrid-borderPx)*density;
+    vec2 p = floor(position);
     vec2 atlasUv = mix(u_uvRect.xy, u_uvRect.zw, (p + 0.5) / size);
     // Inverse-map the three authored depth bands from nearest to farthest.
     // The old per-pixel displacement split a thin shaft when the same shaft
@@ -781,10 +786,28 @@ void main() {
         if (texture(u_maskTex, farUv).a < 0.35) atlasUv = farUv;
       }
     }
-    vec4 colSample = texture(u_atlasTex, atlasUv);
     vec4 maskSample = texture(u_maskTex, atlasUv);
-
-    baseCol = colSample.rgb;
+    // Native samples stay perfectly square and unfiltered at 1:1 and
+    // above. In battle a screen pixel can span 2–4 ink pixels. Integrate
+    // over the footprint to keep the eyes, fingers and gilding stable.
+    vec2 span = footprint*density;
+    float detail = max(span.x, span.y);
+    if (detail < 1.02) {
+      baseCol = texelFetch(u_atlasTex, ivec2(atlasUv*atlasSize), 0).rgb;
+    } else {
+      vec2 sub = (fract(position)-0.5)*smoothstep(1.0, 1.53, span);
+      vec2 sampleUv = atlasUv + sub/atlasSize;
+      if (detail > 1.78) {
+        vec2 r = clamp((span-1.78)*0.51, vec2(0.0), vec2(1.20))/atlasSize;
+        vec2 d = vec2(r.x, -r.y);
+        baseCol = 0.25*(textureLod(u_atlasTex,sampleUv+r,0.0).rgb+
+                        textureLod(u_atlasTex,sampleUv-r,0.0).rgb+
+                        textureLod(u_atlasTex,sampleUv+d,0.0).rgb+
+                        textureLod(u_atlasTex,sampleUv-d,0.0).rgb);
+      } else {
+        baseCol = textureLod(u_atlasTex,sampleUv,0.0).rgb;
+      }
+    }
     mMetal = maskSample.r;
     mHolo = maskSample.g;
     mEmissive = isPostnatal ? 0.0 : maskSample.b;
@@ -1261,6 +1284,7 @@ in vec2 v_size;
 in vec4 v_color;
 in vec4 v_params;
 uniform sampler2D u_portraits;
+uniform vec2 u_artSize;
 uniform sampler2D u_surface;
 uniform vec4 u_groundRect;
 uniform vec2 u_fbo;
@@ -1291,7 +1315,7 @@ void main() {
   fade*=smoothstep(.035,.137,uv.y);
   float y=clamp(1.-uv.y*.88+(grain-.5)*.14,.0,.99);
   ivec2 origin=ivec2(v_params.zw+.5);
-  ivec2 sampleAt=ivec2(floor(vec2(uv.x,y)*vec2(96.,112.)));
+  ivec2 sampleAt=ivec2(floor(vec2(uv.x,y)*u_artSize));
   vec3 portrait=texelFetch(u_portraits,origin+sampleAt,0).rgb;
   float edge=smoothstep(.415,.475,distance);
   float core=1.-smoothstep(.12,.26,uv.y);

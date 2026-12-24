@@ -258,29 +258,32 @@ PIXELS = """() => {
       const atlas=new Uint8Array(w*h*4);
       gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,atlas);
       gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.deleteFramebuffer(fbo);
-      const cards=[];
       const isGod=type==='cards_atlas';
-      const ids=Object.keys(frames).filter(k=>frames[k].w===96);
-      for(const id of ids){
-        const i=cards.length;
-        cards.push(app.makeShowcaseCardItem(isGod?'deity':'treasure',id,90+(i%11)*110,75+Math.floor(i/11)*140,isGod?108:96,isGod?136:112,0,0,0,true));
-      }
-      e.beginScenePass(); e.drawCards(cards,3.54);
+      const ids=Object.keys(frames).filter(k=>isGod || frames[k].w===96);
+      const scale=isGod ? frames[ids[0]].w/96 : 1;
+      const cw=(isGod?108:96)*scale,ch=(isGod?136:112)*scale;
+      const cols=Math.floor(e.canvas.width/(cw+8)), rows=Math.floor(e.canvas.height/(ch+8));
+      if (cols*rows===0)throw new Error('Insufficient FBO size');
       const pix=new Uint8Array(e.canvas.width*e.canvas.height*4);
-      gl.readPixels(0,0,e.canvas.width,e.canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pix);
-      let total=0,bad=0;
       const examples=[];
-      for(const card of cards){
-        const fr=frames[card.artId];
-        for(let j=0;j<112;j++)for(let i=0;i<96;i++){
-          const source=((fr.y+j)*w+fr.x+i)*4;
-          const dest=((e.canvas.height-1-(card.y-(isGod?62:56)+j))*e.canvas.width+card.x-48+i)*4;
-          // The one-pixel deity lip is painted separately by the frame shader.
-          if(atlas[source+3]!==255 || (isGod && (i===0||i===95||j===0||j===111)))continue;
-          total++;
-          if(pix[dest]!==atlas[source]||pix[dest+1]!==atlas[source+1]||pix[dest+2]!==atlas[source+2]){
-            bad++;
-            if(examples.length<3)examples.push([card.artId,i,j,Array.from(atlas.slice(source,source+4)),Array.from(pix.slice(dest,dest+4))]);
+      let total=0,bad=0;
+      for(let start=0;start<ids.length;start+=cols*rows){
+        const cards=ids.slice(start,start+cols*rows).map((id,i)=>app.makeShowcaseCardItem(
+          isGod?'deity':'treasure',id,(i%cols+.5)*(cw+8),(Math.floor(i/cols)+.5)*(ch+8),cw,ch,0,0,0,true));
+        e.beginScenePass(); e.drawCards(cards,3.54);
+        gl.readPixels(0,0,e.canvas.width,e.canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pix);
+        for(const card of cards){
+          const fr=frames[card.artId];
+          for(let j=0;j<fr.h;j++)for(let i=0;i<fr.w;i++){
+            const source=((fr.y+j)*w+fr.x+i)*4;
+            const dest=((e.canvas.height-1-(card.y-(isGod?62:56)*scale+j))*e.canvas.width+card.x-fr.w/2+i)*4;
+            // The lip occupies one logical 96x112 grid cell on each edge.
+            if(atlas[source+3]!==255 || (isGod && (i<scale||i>=fr.w-scale||j<scale||j>=fr.h-scale)))continue;
+            total++;
+            if(pix[dest]!==atlas[source]||pix[dest+1]!==atlas[source+1]||pix[dest+2]!==atlas[source+2]){
+              bad++;
+              if(examples.length<3)examples.push([card.artId,i,j,Array.from(atlas.slice(source,source+4)),Array.from(pix.slice(dest,dest+4))]);
+            }
           }
         }
       }
@@ -464,7 +467,7 @@ def main() -> None:
         assert seal["previous"] and seal["twin"] and seal["animated"] and not seal["still"], seal
         vault = seal["key"].startswith("vault_")
         assert seal["gone"] and seal["foil"] == seal["lifted"] == vault, seal
-    for name, frames, samples in (("gods", 43, 94*110), ("treasures", 24, 96*112)):
+    for name, frames, samples in (("gods", 43, 188*220), ("treasures", 24, 96*112)):
         data = results["pixels"][name]
         assert data["count"] == frames and data["total"] == frames*samples, data
         assert data["error"] == data["bad"] == 0, data
