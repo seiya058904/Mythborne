@@ -57,6 +57,8 @@ export interface CardRenderItem {
   frameColor: [number, number, number];
   elemColor: [number, number, number];
   element?: ElementType;
+  /** Ascended deity foil. Colour and bloom are independent of the base rarity. */
+  finish?: 'standard' | 'iridescent' | 'primordial';
   disableLighting?: boolean;
   alpha?: number;
   dangerGlow?: number;

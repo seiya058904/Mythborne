@@ -21,6 +21,7 @@ import build_gongbi as gongbi
 import build_marshals as marshals
 import build_celestials as celestials
 import build_adversaries as foes
+import build_greatsage as sage
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -3485,6 +3486,7 @@ ALL_CHARACTERS = [
 
 
 ILLUMINATED = {
+    "sun_wukong": sage.sun_wukong,
     "nezha": gongbi.nezha,
     "yang_jian": marshals.yang_jian,
     "yunxiao": celestials.yunxiao,
@@ -3495,14 +3497,31 @@ ILLUMINATED = {
     "enemy_fox_spirit": foes.enemy_fox_spirit,
 }
 
+# Playable versions have independent cells. The legacy roster and the
+# campaign bosses keep their own identities in existing saves.
+NEW_HEROES = {
+    "ao_bing": draw_boss_aobing,
+    "wen_zhong": draw_boss_wenzhong,
+    "niu_mowang": draw_boss_niumowang,
+    "tang_sanzang": draw_guanyin,
+}
+ASCENSIONS = (
+    "pangu", "nuwa", "fuxi", "xingtian", "hou_yi", "baize", "ao_bing",
+    "laojun", "yuanshi", "nezha", "yang_jian", "jiang_ziya", "guanyin", "leizhenzi",
+    "tongtian", "yunxiao", "zhao_gongming", "shen_gongbao", "wen_zhong",
+    "sun_wukong", "zhu_bajie", "sha_wujing", "hong_haier", "tieshan", "niu_mowang", "tang_sanzang",
+)
+
 
 def build_all() -> None:
     OUT_ASSETS.mkdir(parents=True, exist_ok=True)
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
 
-    cols = 8
-    rows = math.ceil(len(ALL_CHARACTERS) / cols)
-    # The gutters double with the art so the UV rectangles are invariant.
+    roster = dict(ALL_CHARACTERS) | NEW_HEROES
+    roster.update({key + "_awakened": roster[key] for key in ASCENSIONS})
+    cols = 10
+    rows = math.ceil(len(roster) / cols)
+    # Ten columns fit 73 full-resolution frames on a 2048 square texture.
     pad = 4
     width, height = 2 * W, 2 * H
     cell_w = width + pad
@@ -3514,13 +3533,15 @@ def build_all() -> None:
     mask_atlas = Image.new("RGBA", (atlas_w, atlas_h), (0, 0, 0, 0))
     meta_frames: dict[str, dict] = {}
 
-    for idx, (cid, fn) in enumerate(ALL_CHARACTERS):
+    assert max(atlas_w, atlas_h) <= 2048
+    for idx, (cid, fn) in enumerate(roster.items()):
         col_i = idx % cols
         row_i = idx // cols
         x = pad + col_i * cell_w
         y = pad + row_i * cell_h
-        if cid in ILLUMINATED:
-            im_col, im_mask = ILLUMINATED[cid]()
+        key = cid if cid in ILLUMINATED else cid.removesuffix("_awakened")
+        if key in ILLUMINATED:
+            im_col, im_mask = ILLUMINATED[key]()
         else:
             im_col, im_mask = [im.resize((width, height), Image.Resampling.NEAREST)
                                for im in fn().to_images()]
@@ -3543,7 +3564,7 @@ def build_all() -> None:
     with open(OUT_ASSETS / "cards_atlas.json", "w", encoding="utf-8") as f:
         json.dump({"width": atlas_w, "height": atlas_h, "frames": meta_frames}, f, indent=2)
 
-    color_atlas.save(PREVIEW_DIR / "deities_all43_sheet.png")
+    color_atlas.save(PREVIEW_DIR / "deities_all_sheet.png")
     color_atlas.save(PREVIEW_DIR / "deities_contact_sheet.png")
     mask_atlas.save(PREVIEW_DIR / "deities_mask_sheet.png")
 
@@ -3626,7 +3647,7 @@ def build_all() -> None:
         enemies_sheet.paste(crop, (gx, gy))
     enemies_sheet.save(PREVIEW_DIR / "v4_enemies6_preview.png")
 
-    print(f"[OK] Regenerated {len(ALL_CHARACTERS)} V4 flagship pixel portraits + material masks ({atlas_w}x{atlas_h})")
+    print(f"[OK] Regenerated {len(roster)} portrait slots + material masks ({atlas_w}x{atlas_h})")
 
 
 if __name__ == "__main__":

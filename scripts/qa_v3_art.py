@@ -268,8 +268,11 @@ PIXELS = """() => {
       const examples=[];
       let total=0,bad=0;
       for(let start=0;start<ids.length;start+=cols*rows){
-        const cards=ids.slice(start,start+cols*rows).map((id,i)=>app.makeShowcaseCardItem(
-          isGod?'deity':'treasure',id,(i%cols+.5)*(cw+8),(Math.floor(i/cols)+.5)*(ch+8),cw,ch,0,0,0,true));
+        const cards=ids.slice(start,start+cols*rows).map((id,i)=>({
+          ...app.makeShowcaseCardItem(isGod?'deity':'treasure',id.replace(/_awakened$/,''),
+              (i%cols+.5)*(cw+8),(Math.floor(i/cols)+.5)*(ch+8),cw,ch,0,0,0,true),
+          artId:id,
+        }));
         e.beginScenePass(); e.drawCards(cards,3.54);
         gl.readPixels(0,0,e.canvas.width,e.canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pix);
         for(const card of cards){
@@ -493,7 +496,7 @@ def main() -> None:
         assert seal["previous"] and seal["twin"] and seal["animated"] and not seal["still"], seal
         vault = seal["key"].startswith("vault_")
         assert seal["gone"] and seal["foil"] == seal["lifted"] == vault, seal
-    for name, frames, samples in (("gods", 43, 188*220-2*26*(26+2)), ("treasures", 24, 96*112)):
+    for name, frames, samples in (("gods", 73, 188*220-2*26*(26+2)), ("treasures", 24, 96*112)):
         data = results["pixels"][name]
         assert data["count"] == frames and data["total"] == frames*samples, data
         assert data["error"] == data["bad"] == 0, data
