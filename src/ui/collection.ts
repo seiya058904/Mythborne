@@ -229,7 +229,9 @@ export class CollectionView {
         </div>
         <footer class="ledger-buttons">
           ${edit ? edit.footer : active ?
-            `<button class="plain" data-book="equip">${assign}</button>${cultivationButton(active)}` :
+            `<button class="plain" data-book="equip">${assign}</button>${active.level===active.cap?
+              k==='deity'?`<button class="imperial invest" data-destiny="${o.id}"><b>${o.awakened?'证道圆满':o.upgrades.includes('应劫')?'前往应劫':'证道之路'}</b></button>`:
+              '<button class="imperial invest" data-book-tab="detail"><b>查看宝术</b></button>':cultivationButton(active)}` :
             k==='scroll' ? `<button class="plain" data-nav="campaign">返回出征</button><button class="imperial" data-book="${o.owned?'equip':'seek'}">${o.owned?assign:'前往解锁'}</button>` :
             o.owned ? `<button class="plain" data-book="equip">${assign}</button><button class="imperial" data-book-tab="grow">${k==='deity'?'修行':'强化'}</button>` :
             `<button class="imperial" data-book="seek">${k==='deity'?(companionStage(o.id)?'前往首通':'前往寻仙'):'前往启匣'}</button>`}
@@ -334,8 +336,8 @@ export class CollectionView {
         root.querySelector('.folio')?.scrollTo(0,0);
         const rank=k==='deity'?s.roster[this.id].stars:s.treasures[this.id].refine;
         host.sound.playGrowth(planned.major);
-        this.growthEffect.play(planned,rank,planned.gains);
-        host.power.change(host,planned.party.before,planned.party.after,cardName(k,this.id)+' · '+planned.title,planned);
+        const run=host.power.change(host,planned.party.before,planned.party.after,cardName(k,this.id)+' · '+planned.title,planned);
+        if(run)this.growthEffect.play(run,rank,planned.major);
         return;
       } else if (b.slotTo && p) {
         this.restoreCandidate(p);

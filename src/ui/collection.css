@@ -267,3 +267,16 @@
   .dossier .item-title h2 { font-size:25px; }
   .dossier .item-title.long-name h2 { font-size:20px; }
 }
+
+@media (max-height:697px) and (max-width:339px) and (orientation:portrait) {
+  .dossier.unbound .folio>.entry-title { grid-template-columns:100%; gap:2px; }
+  .dossier.unbound .entry-title .item-title { padding-left:calc(5cqw + 58px); }
+  .dossier.unbound .entry-title .card-rating {
+    display:flex; align-items:center; justify-content:end; padding-block:1px;
+  }
+  .dossier.unbound .entry-title .card-rating b { font-size:20px; }
+  .dossier.unbound .entry-title .rank-line { justify-content:space-between; padding-left:1px; font-size:12px; }
+  .growing .dossier .ledger-buttons .invest { padding-inline:4%; column-gap:3px; flex-wrap:nowrap; }
+  .growing .dossier .ledger-buttons .invest b { font-size:19px; }
+  .growing .dossier .ledger-buttons .invest span { font-size:14px; }
+}

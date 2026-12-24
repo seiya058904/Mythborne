@@ -187,3 +187,12 @@
   #title-showcase-label span { font-size:12px; }
   #title-showcase-label { min-width:9em; }
 }
+
+.home-commands .first-call { display:none; }
+@media(max-aspect-ratio:1/1),(max-height:574px) and (orientation:landscape) {
+  .home-commands .enter-world .first-call { display:inline; font-weight:600; }
+  .home-commands .first-call+.next-stage { display:none; }
+}
+@media(max-height:574px) and (orientation:landscape) {
+  .home-commands .enter-world .first-call { font-size:12px; letter-spacing:0; }
+}

@@ -34,7 +34,7 @@ export function growthPanel(q:GrowthOption, balance:number) {
   const maxed=level===cap;
   const progress=100*(target-level-1)/(cap-level-1||1);
   return `<div class="training">
-    ${maxed?`<section class="mastered">${icon('roster')}<h3>${cap} 级 · 圆满</h3><p>${kind==='deity'?'境界、星级与道法皆至化境。':'灵宝已臻五阶。'}</p></section>`:`
+    ${maxed?`<section class="mastered ${kind}"><div class="blessing" aria-hidden="true"></div><h3>${cap} 级 · 圆满</h3><p>${kind==='deity'?'境界、星级与道法皆至化境。':'灵宝已臻五阶。'}</p></section>`:`
     <div class="progression">
       <button data-step="-1" aria-label="减少一级" ${target<=level+1?'disabled':''}>−</button>
       <div><span>${level}</span><i>→</i><strong data-level>${target}</strong><small>级</small></div>
@@ -47,7 +47,7 @@ export function growthPanel(q:GrowthOption, balance:number) {
       <button data-step-to="${level+1}">单级</button>
       <button data-step-to="${reachable}" ${reachable===level?'disabled':''}>可升至 ${reachable} 级</button></div>
     <div class="estimate">${results(q,balance)}</div>`}
-    <p class="caption">${kind==='deity'?'每 10 级自动突破，升星并强化道法。':'每 5 级自动进阶，增强宝术与被动。'}修为来自出征与重复卡牌。</p>
+    <p class="caption" ${maxed?'hidden':''}>${kind==='deity'?'每 10 级自动突破，升星并强化道法。':'每 5 级自动进阶，增强宝术与被动。'}修为来自出征与重复卡牌。</p>
   </div>`;
 }
 

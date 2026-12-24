@@ -1,3 +1,4 @@
+import { joinGrowth, type GrowthRun } from './growthRun';
 import { PowerDigits } from './powerDigits';
 import { DEITIES } from '../data/deities';
 import { SECRET_SCROLLS, SCROLL_CATEGORY_INFO } from '../data/scrolls';
@@ -108,6 +109,8 @@ export class PowerDisplay {
   private last?:Track;
   private card?:Track;
   private pulse?:HTMLElement;
+  private receipt?:GrowthRun;
+  private badge=0;
   private frame=0;
   private timeout=0;
 
@@ -116,6 +119,8 @@ export class PowerDisplay {
     clearTimeout(this.timeout);
     this.pulse?.remove();
     this.last=this.card=this.pulse=undefined;
+    this.receipt=undefined;
+    this.badge=0;
   }
 
   private next(key:string,a:number,b:number,time:number,duration:number,old?:Track):Track {
@@ -137,29 +142,37 @@ export class PowerDisplay {
     const previousBest=Math.max(this.totals.get(host.save)??0,before);
     this.totals.set(host.save,Math.max(previousBest,after));
     const threshold=Math.floor(after/10000)*10000;
-    const milestone=threshold>previousBest;
-    const major=!!quote?.major||milestone||Math.abs(b-a)>.15*Math.max(a,1);
+    const now=performance.now();
+    const prior=this.card&&now<this.card.end+130?this.receipt:undefined;
+    const run=quote?joinGrowth(quote,prior):undefined;
+    const combined=!!run && run.count>1;
+    const reached=threshold>previousBest;
+    const badge=reached?threshold:combined?this.badge:0;
+    const milestone=!!badge;
+    const major=!!run?.major||milestone||Math.abs(b-a)>.15*Math.max(a,1);
     const up=b>a;
     const quiet=host.settings.reducedMotion||matchMedia('(prefers-reduced-motion:reduce)').matches;
     const landing=major?810:450;
-    const now=performance.now();
-    const track=this.next(single?key:'party',a,b,now,landing,this.last);
-    const detail=card?this.next(key,card.before,card.after,now,landing,this.card):undefined;
+    const track=this.next(single?key:'party/'+key,a,b,now,landing,!quote||combined?this.last:undefined);
+    const detail=card?this.next(key,card.before,card.after,now,landing,combined?this.card:undefined):undefined;
     this.clear();
     this.last=track;
     this.card=detail;
+    this.receipt=run;
+    this.badge=badge;
     const delta=b-track.origin;
-    const caption=milestone?`全阵突破 ${threshold/10000} 万`:single?'单卡战力':'全阵战力';
-    const title=single?reason+' · 全阵不变':reason;
+    const caption=milestone?`全阵突破 ${badge/10000} 万`:single?'单卡战力':'全阵战力';
+    const title=single?(quote?.kind==='deity'?'未上阵':'未装备')+' · 全阵不变':
+      run?.major&&quote&&!quote.major?reason.replace(quote.title,run.title):reason;
     const el=document.createElement('aside');
-    el.className=`power-rise ${up?'up':'down'}${major?' high':''}${milestone?' summit':''}${quiet?' still':''}${quote?' training-pulse':''}`;
+    el.className=`power-rise ${up?'up':'down'}${major?' high':''}${milestone?' summit':''}${quiet?' still':''}${quote?' training-pulse':''}${combined&&!reached&&!quote?.major?' continuous':''}`;
     el.style.setProperty('--land',landing+'ms');
     el.setAttribute('role','status');
     el.innerHTML=`<span class="sr-label">${escapeHtml(title)} · ${caption} ${fmt(b)}，${signed(delta)}</span>
       <div class="power-veil" aria-hidden="true">
         <div class="power-emblem">${major&&!quiet?astrolabe:''}<i class="dragon-gem"></i></div>
         <div class="power-ink">
-          <header>${caption}<small>${escapeHtml(title)}</small></header>
+          <header>${milestone?`全阵突破 <span>${badge/10000} 万</span>`:caption}<small>${escapeHtml(title)}</small></header>
           <div class="power-digits"><strong></strong><em>${signed(delta)}</em></div>
         </div>
       </div>
@@ -169,7 +182,7 @@ export class PowerDisplay {
     if(!parent)return;
     this.pulse=el;
     parent.append(el);
-    if (!quiet) host.sound.playPower(up,major,milestone);
+    if (!quiet) host.sound.playPower(up,!!quote?.major||reached||(!quote&&major),reached);
     const counter=el.querySelector('strong')!;
     const all=Array.from(document.querySelectorAll<HTMLElement>('[data-squad-total]'));
     const personal=Array.from(document.querySelectorAll<HTMLElement>('[data-power]'));
@@ -196,5 +209,6 @@ export class PowerDisplay {
     };
     roll(now);
     this.timeout=window.setTimeout(()=>el.remove(),quiet?1430:major?2240:1510);
+    return run;
   }
 }

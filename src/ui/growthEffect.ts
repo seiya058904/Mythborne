@@ -1,4 +1,5 @@
-import type { Gain, GrowthOption } from '../engine/growth';
+import type { Gain } from '../engine/growth';
+import type { GrowthRun } from './growthRun';
 import type { CardRenderItem } from '../render/glEngine';
 import { fmt, headline, icon, percent } from './insignia';
 import { astrolabe } from './ornament';
@@ -11,7 +12,7 @@ export function gainList(gains: Gain[]) {
   }).join('')}</div>`;
 }
 
-function celestialMarks(option:GrowthOption,rank:number) {
+function celestialMarks(option:GrowthRun,rank:number) {
   if (!option.major) return '';
   const gate=option.kind==='deity'?`<div class="realm-gate">${astrolabe}${astrolabe}</div>`:'';
   return `${gate}<div class="rising-rank" aria-hidden="true">${Array.from({length:rank},(_,i)=>
@@ -22,35 +23,53 @@ function celestialMarks(option:GrowthOption,rank:number) {
 // at another location or purchasing again invalidates only the old receipt.
 export class GrowthEffect {
   private last?: {receipt:HTMLElement; at:number; major:boolean};
-  play(option:GrowthOption, rank:number, gains:Gain[]) {
+  play(option:GrowthRun, rank:number, crossed:boolean) {
+    const {gains}=option;
     const stage=document.querySelector('.exhibit');
     if(!stage) return;
     const major=option.major;
     const at=performance.now();
-    const quiet=document.body.classList.contains('calm');
+    const quiet=document.body.classList.contains('calm')||matchMedia('(prefers-reduced-motion: reduce)').matches;
     const receipt=document.createElement('div');
     const power=gains.find(g=>g.label==='战力');
     const delta=power?fmt(power.after-power.before):'';
-    receipt.className=`growth-receipt ${major?'ascended':''} rite-${option.kind==='deity'?'realm':'refine'}`;
+    const chain=option.count>1;
+    const levels=`${option.level} → ${option.target} 级`;
+    const rankText=major?option.rewards[0]:'';
+    const title=major?`${option.title} · ${rankText}`:`${option.title} · ${option.target} 级`;
+    const single=option.party.before===option.party.after;
+    const choose=option.kind==='deity'?['攻击','道法倍率','气血']:['主动倍率','被动'];
+    const visible=choose.flatMap(label=>gains.filter(g=>g.label===label)).slice(0,2);
+    const boost=visible.map(g=>{
+      const v=g.after-g.before;
+      return `<span>${g.label.replace('道法倍率','道法')} <b>+${g.percent?percent(v):fmt(v)}</b></span>`;
+    }).join('');
+    receipt.className=`growth-receipt ${major?'ascended':''} ${chain&&!crossed?'in-flow':''} rite-${option.kind==='deity'?'realm':'refine'}`;
     receipt.setAttribute('role','status');
-    const title=`${option.title} · ${major&&option.rewards.length?option.rewards[0]:option.target+' 级'}`;
     receipt.innerHTML=`${quiet?'':celestialMarks(option,rank)}
       <div class="reward-banner">
         ${headline(title)}
-        ${power?`<p>单卡 <strong>+${delta}</strong></p>`:''}
-        ${gainList(gains.filter(g=>g!==power))}
+        <p>${single?`<span>${major?levels:'全阵不变'}</span>`:power?`单卡 <strong>+${delta}</strong>`:''}</p>
+        <div class="favor">${boost}</div>
       </div>
-      ${quiet?'':Array.from({length:major?34:12},(_,i)=>
+      ${quiet?'':Array.from({length:crossed?34:12},(_,i)=>
         `<i style="--angle:${i*137.51}deg;--reach:${.54+i%8*.06};--wait:${i%7*.027}s"></i>`).join('')}`;
     const detail=document.querySelector('.training');
     if(detail) {
-      const line=document.createElement('section');
+      const line=document.createElement('details');
       line.className='growth-record';
-      line.innerHTML=`<h4>本次${option.title} · 已生效</h4>${gainList(gains)}`;
-      detail.querySelector('.estimate')?.after(line);
+      const result=option.party.after-option.party.before;
+      line.innerHTML=`<summary>${chain?'连续'+option.count+'次':option.title} · ${levels}<strong>单卡 +${delta}</strong></summary>
+        <p>${option.rewards.length?option.rewards.join(' · ')+'　':''}${result?'全阵 +'+fmt(result):'全阵不变'}</p>
+        ${gainList(gains)}`;
+      detail.querySelector('.caption')?.before(line);
     }
+    // Both numbers are materialised now. Place them on the same local stage
+    // so the short layout can stack intrinsic heights without a reflow read.
+    const counter=stage.parentElement?.querySelector('.training-pulse');
+    if(counter)receipt.prepend(counter);
     stage.append(receipt);
-    this.last=quiet?undefined:{receipt,at,major};
+    this.last=quiet?undefined:{receipt,at,major:crossed};
     setTimeout(()=>receipt.remove(),major?2860:2080);
   }
 

@@ -7,13 +7,13 @@
 .growing .entry-title .tokens { display:none; }
 .growing .entry-title .rank-line { padding-top:.42em; }
 .training .progression {
-  display:flex; align-items:center; justify-content:center; gap:8%; padding:clamp(5px,1vh,13px) 0 0;
+  display:flex; align-items:center; justify-content:center; gap:min(5.8%,29px); padding:clamp(5px,1vh,13px) 0 0;
   background:radial-gradient(ellipse closest-side,#3868515f,transparent);
 }
-.progression>div { display:flex; align-items:baseline; justify-content:center; gap:.65em; }
+.progression>div { display:flex; align-items:baseline; justify-content:center; gap:min(.55em,2.51cqi); white-space:nowrap; }
 .progression :is(span,strong) {
   font:bold italic clamp(35px,13cqi,61px)/1 var(--numerals);
-  color:var(--silk); min-width:1.13em; text-align:center;
+  color:var(--silk); min-width:1.34em; text-align:center; white-space:nowrap;
   background:linear-gradient(#fffdec 16%,#ffdb83 52%,#eb942d 89%,#fff3b2);
   background-clip:text; -webkit-text-fill-color:transparent;
   filter:drop-shadow(0 2px 1px #372213) drop-shadow(0 -1px 0 #ffe9986c);
@@ -88,7 +88,16 @@ input.level-range::-moz-range-thumb { width:17px; height:17px; transform:rotate(
 .training .caption { margin-top:4px; }
 .mastered { padding:22px 0; color:var(--silk); text-align:center; background:radial-gradient(ellipse,#7d500c6e,transparent 72%); }
 .mastered h3 { font:400 32px/1.8 var(--brush); }
-.mastered .sigil { width:68px; height:68px; }
+.mastered .blessing {
+  position:relative; margin-inline:auto; display:grid; place-items:center; width:clamp(72px,min(26cqi,14vh),175px); aspect-ratio:1.09;
+  filter:drop-shadow(0 0 9px #f5b84e52);
+}
+.blessing::before,.blessing::after { content:""; position:absolute; }
+.blessing::before { inset:-15%; background:var(--aureoles) 100% 0/200% 200% no-repeat; opacity:.77; animation:turn-heavens 62s linear infinite; }
+.blessing::after { inset:6%; background:var(--votives) .8% .8%/301% 330% no-repeat; }
+.mastered.treasure .blessing::after { inset:2%; background:var(--votives) 49% 92%/326% 296% no-repeat; }
+.mastered h3 { margin-top:10px; text-shadow:0 2px 2px #451808; }
+.mastered p { font-size:var(--small); color:var(--pale); }
 .ledger-buttons button.imperial.invest {
   background:var(--red-sign); clip-path:none;
   min-height:clamp(63px,8vh,87px); padding:20px 11% 5px; color:#fff3d0; text-shadow:0 2px 2px #330903;
@@ -100,6 +109,12 @@ input.level-range::-moz-range-thumb { width:17px; height:17px; transform:rotate(
 .ledger-buttons .invest:disabled b { font-size:clamp(19px,1.6vw,30px); }
 .ledger-buttons .invest:disabled { filter:saturate(.55); opacity:.86; }
 @container(max-width:365px) {
+  .progression :is(span,strong) { font-size:clamp(23px,11.9cqi,39px); }
+  .progression i { font-size:1.36em; }
+  .training .progression { gap:4.1%; }
+  .progression>div { gap:.28em; }
+  .progression button { flex:none; }
+  .progression small { font-size:12px; }
   .growth-attributes li { font-size:14px; grid-template-columns:1.27em minmax(3em,1fr) 1.15fr 1em 1.15fr 1.2fr; gap:2px; }
   .checkpoints i { width:25px; height:25px; font-size:14px; }
   .checkpoints::before { top:20px; }
@@ -107,6 +122,11 @@ input.level-range::-moz-range-thumb { width:17px; height:17px; transform:rotate(
   .cultivation-purse button { padding-inline:7px; }
 }
 @container(max-width:282px) {
+  .training .progression { gap:2.7%; }
+  .progression>div { gap:.21em; }
+  .progression :is(span,strong) { font-size:clamp(22px,11.3cqi,32px); }
+  .progression button { width:33px; height:35px; }
+  .progression i { font-size:18px; }
   .growth-attributes li { grid-template-columns:minmax(3em,1fr) 1fr 1em 1fr 1.16fr; }
   .growth-attributes svg { display:none; }
 }
@@ -116,4 +136,12 @@ input.level-range::-moz-range-thumb { width:17px; height:17px; transform:rotate(
 @media(max-height:520px) and (orientation:landscape) {
   .dossier .ledger-buttons button.imperial.invest { padding-block:14px 4px; min-height:47px; }
   .ledger-buttons .invest b { font-size:20px; }
+  .growing .dossier.unbound .entry-title .rank-line { display:none; }
+  .growing .folio .reading { display:flex; flex-direction:column; }
+  .growing .folio .destiny-link { order:1; flex:none; margin-block:12px; }
+  .growing .folio .training { flex:none; }
+  .growing .training .progression { padding-top:2px; }
+  .growing .training .progression :is(span,strong) { font-size:clamp(24px,8vh,38px); }
+  .growing .training .progression button { height:32px; min-height:32px; }
+  .mastered { padding:8px 0; }
 }
