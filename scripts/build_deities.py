@@ -32,6 +32,7 @@ import build_bullking as bull
 import build_earthmother as earth
 import build_primordial as origin
 import build_sectmaster as sect
+import build_jadepalace as palace
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -3496,6 +3497,8 @@ ALL_CHARACTERS = [
 
 
 ILLUMINATED = {
+    "yuanshi": palace.yuanshi,
+    "yuanshi_awakened": palace.yuanshi_awakened,
     "tongtian": sect.tongtian,
     "tongtian_awakened": sect.tongtian_awakened,
     "pangu": origin.pangu,
