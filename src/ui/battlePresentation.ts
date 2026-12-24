@@ -31,10 +31,10 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
   const prop = (id: string) => gl.propFrames[key(id)];
   const relicId = b.propId || d.signatureProp || '';
   const weapon = prop(relicId);
-  function illustration(id: string, tag: 'div' | 'i', cls = '') {
+  function illustration(id: string, tag: 'div' | 'i', cls = '', extra = '') {
     const mounted = weaponMount(key(id)), frame = prop(id);
     const style = mounted ? `aspect-ratio:${frame.w}/${frame.h}` : sprite(frame);
-    return `<${tag} class="${cls}" style="${style}">${mounted ? `<b class="cut-metal" style="${mounted.style}"></b>` : ''}</${tag}>`;
+    return `<${tag} class="${cls}" style="${extra}${style}">${mounted ? `<b class="cut-metal" style="${mounted.style}"></b>` : ''}</${tag}>`;
   }
   const trinity = d.id === 'nezha' && b.tag === 'exclusive';
   const erlang = d.id === 'yang_jian';
@@ -48,8 +48,8 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
   const hound = avatar && erlang && b.tag === 'exclusive' && prop('prop_xiaotian_hound');
   const ring = avatar && trinity && prop('prop_universe_ring');
   const blades = avatar && d.id === 'tongtian' ? ['zhuxian','luxian','xianxian','juexian'].map((name,i) => {
-    const frame = prop('prop_sword_' + name);
-    return frame ? `<i class="cut-blade" style="--station:${i};--edge:${i<2?-1:1};${sprite(frame)}"></i>` : '';
+    const id = 'prop_sword_' + name;
+    return prop(id) ? illustration(id, 'i', 'cut-blade', `--station:${i};--edge:${i<2?-1:1};`) : '';
   }).join('') : '';
   const card = gl.cardFrames[aspect.artId] ?? gl.cardFrames[d.artId];
   const hero = avatar ? sprite(avatar) : sprite(card, 'cards') + sprite(card, 'cards_figure').replaceAll('background-', 'mask-');
