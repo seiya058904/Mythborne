@@ -14,10 +14,35 @@ function emblemSize(f: MotionFrame) {
     : Math.min(f.width * .21, 78 * f.scale);
 }
 
+/** Ao Bing's star canopy opens from the lance. Its seven hanging jewels
+ * trail the crown by one fold, then settle over the receiving allies. */
+function starCanopy(b: Brush, socket: Point, size: number, alpha: number) {
+  const { action, windup, launch, reduced } = b.frame;
+  const t = reduced ? 0 : action.time - action.windupAt;
+  const opened = reduced ? 1 : smooth(.712 * windup + .598 * launch);
+  const width = size * (.468 + .897 * opened);
+  const arc = (i: number) => {
+    const z = (i - 3) / 3;
+    return add(socket, z * width * .5, (.031 + .158 * Math.abs(z) + .043 * Math.sin(i * 2.37 + t * 3.7)) * width);
+  };
+  for (let i = 0; i < 7; i++) {
+    const knot = arc(i);
+    const hinge = add(socket, 0, -size * .057);
+    const tassel = add(knot, Math.sin(t * 3.78 + i) * size * .043, size * (.132 + .055 * (i % 2)));
+    b.wisp(hinge, knot, i % 2 ? ICE : GOLD, alpha, size * .078);
+    if (i) b.beam(arc(i - 1), knot, ICE, alpha * .671, size * .045, 12);
+    b.wisp(knot, tassel, GOLD, alpha * .871, size * .029);
+    b.quad(tassel, size * .057, size * .112, ICE, alpha, 0, 8, 1);
+    b.star(knot, size * .117, IVORY, alpha);
+  }
+  const rim = add(socket, 0, size * .168);
+  b.quad(rim, width * 1.131, width * .241, ICE, alpha * .884, 0, 2, 4);
+}
+
 /** A coil of water climbs the shaft and breaks at the silver point. */
 export function drawTorrent(b: Brush, grip: Point, tip: Point, alpha: number): void {
   const { action, launch, windup, reduced, scale } = b.frame;
-  const angle = bearing(grip,tip), length = span(grip,tip);
+  const angle = bearing(grip, tip), length = span(grip, tip);
   const w = scale * (action.strong ? 69 : 31);
   const color = action.technique.color;
   b.beam(grip, tip, color, .65 * alpha, w, 23);
@@ -26,6 +51,19 @@ export function drawTorrent(b: Brush, grip: Point, tip: Point, alpha: number): v
     return;
   }
   const phase = reduced ? .84 : action.time * 8.1;
+  if (action.awakened) {
+    const size = Math.min(b.frame.width * .476, w * 2.965);
+    const flip = Math.cos(angle) < 0;
+    const head = extend(tip, angle, -size * (.126 + .143 * launch));
+    const neck = extend(head, angle, -size * (123 - 64) / 128);
+    b.figure('prop_ice_dragon', neck, size, flip ? angle - Math.PI : angle, alpha, flip);
+    b.quad(neck, size * 1.697, size * .99, ICE, alpha * .524, angle, 1, 7);
+    for (const dir of [-1, 1]) {
+      const antler = extend(neck, angle + Math.PI + dir * .752, size * .547);
+      b.wisp(antler, head, ICE, alpha * .923, size * .14);
+      b.star(antler, size * .111, IVORY, alpha);
+    }
+  }
   for (let i = 0; i < 9; i++) {
     const u = i / 8;
     const t = .12 + .88 * u;
@@ -52,16 +90,25 @@ export function drawScales(b: Brush, source: Point): void {
   const center = add(source, 0, size * .19 * smooth(launch * 3));
   const foot = extend(center, angle, -size * .704);
   b.crest(center, size * 1.74, ICE, alpha);
+  if (action.awakened) {
+    const socket = extend(center, angle, .744 * size);
+    starCanopy(b, socket, size * 1.26, alpha);
+  }
   b.sprite(action.technique.prop, center, size * 1.64, angle, alpha);
   b.star(extend(center, angle, .787 * size), size * .25, IVORY, alpha);
   b.quad(foot, size * 2.14, size * .43, ICE, alpha, 0, 2, 4);
   if (launch <= 0) return;
   for (const p of receivers) {
     const end = lerpPoint(foot, p, smooth(launch));
-    b.beam(foot, end, ICE, .76 * alpha, scale * 23, 23);
+    b.wisp(foot, end, ICE, .86 * alpha, scale * 19);
     if (launch < .48) continue;
     const w = (f.arena?.unitW ?? 94 * scale) * 1.17;
     b.gl.pushFxQuad(end.x, end.y, w, w * 1.28, [...ICE, alpha], 0, 27, launch, .215, false);
+    if (action.awakened) {
+      const knot = add(end, 0, -w * .424);
+      b.quad(knot, w * .614, w * .112, ICE, .866 * alpha, 0, 2, 3);
+      b.star(knot, w * .147, GOLD, alpha);
+    }
   }
 }
 
@@ -75,7 +122,7 @@ export function drawAvalanche(b: Brush, grip: Point, tip: Point, alpha: number):
   b.beam(grip, tip, COPPER, .66 * alpha, size * .72, 22, false);
   b.quad(ground, size * 1.53, size * .32, GOLD, .73 * alpha, 0, 2, 4);
   if (!action.strong) return;
-  if (action.awakened) whiteBull(b,tip,alpha);
+  if (action.awakened) whiteBull(b, tip, alpha);
   b.beam(home, edge, RED, .66 * alpha, size * .378, 22);
   for (const sign of [-1, 1]) {
     const center = add(actor, sign * size * .674, -size * .581);
@@ -90,7 +137,7 @@ export function drawAvalanche(b: Brush, grip: Point, tip: Point, alpha: number):
     const x = ground.x - side * size * q * (thrust ? 1.63 : .91);
     const y = ground.y - size * Math.sin(Math.PI * q) * (.119 + (i % 4) * .104);
     const d = size * (.08 + (i % 3) * .027);
-    b.quad({x,y}, d, d * 1.34, COPPER, alpha * Math.sin(Math.PI * q), q * i, 12, 0, false);
+    b.quad({ x, y }, d, d * 1.34, COPPER, alpha * Math.sin(Math.PI * q), q * i, 12, 0, false);
   }
 }
 
@@ -108,10 +155,10 @@ export function drawThunderCourt(b: Brush, source: Point): void {
   if (action.strong) b.crest(source, size * 1.99, color, alpha);
   b.quad(source, size * 2.05, size * 2.12, INK, .94 * alpha, 0, 1, 14, false);
   const spread = twin ? smooth(windup * 1.44 - .47) : 0;
-  if (action.strong && action.awakened) thunderMount(b,source,alpha);
+  if (action.strong && action.awakened) thunderMount(b, source, alpha);
   b.sprite(prop, source, size, turn, alpha * (1 - spread));
   const joint = add(source, 0, -size * .064);
-  for (const sign of [-1,1]) {
+  for (const sign of [-1, 1]) {
     const head = add(source, (38 * Math.cos(turn) - 16 * sign * Math.sin(turn)) * size / 96,
       (38 * Math.sin(turn) + sign * 16 * Math.cos(turn)) * size / 96);
     const tone = sign < 0 ? GOLD : ICE;
@@ -123,8 +170,8 @@ export function drawThunderCourt(b: Brush, source: Point): void {
       const raised = extend(grip, angle, size * .923);
       const tip = lerpPoint(raised, !active && action.previousPoint || target, k);
       const center = lerpPoint(grip, tip, .5);
-      b.gl.pushFxQuad(center.x, center.y, span(grip,tip), size * .162, [...tone, alpha * spread],
-        bearing(grip,tip), 26, k, sign, false);
+      b.gl.pushFxQuad(center.x, center.y, span(grip, tip), size * .162, [...tone, alpha * spread],
+        bearing(grip, tip), 26, k, sign, false);
       b.star(tip, size * .251, IVORY, alpha);
       b.lightning(tip, joint, tone, alpha * .713, size * .372, .56);
       continue;
@@ -200,8 +247,8 @@ export function drawSutra(b: Brush, source: Point): void {
   if (launch <= 0) return;
   for (const dest of receivers) {
     const drop = add(lerpPoint(head, dest, k), 0, -Math.sin(launch * Math.PI) * 41 * scale);
-    b.beam(head,drop,GOLD,alpha * .88, scale * 17, 11);
-    b.quad(drop, w * .29, w * .204, GOLD, alpha, bearing(head,drop), 23, 0, false);
+    b.beam(head, drop, GOLD, alpha * .88, scale * 17, 11);
+    b.quad(drop, w * .29, w * .204, GOLD, alpha, bearing(head, drop), 23, 0, false);
     if (staff && k > .6) {
       const d = clamp((k - .6) * 2.5) * w;
       b.quad(drop, d, d * .45, GOLD, alpha, 0, 2, 3);

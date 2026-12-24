@@ -65,8 +65,10 @@ export function sunBowPose(f: MotionFrame) {
       : leg;
     const length = shaft * (a.piercedPoint ? 1 - .373 * smooth(flight) : 1);
     const alpha = i < step ? .67 * (1 - smooth((progress - i - 1) * .866)) : 1;
-    shafts.push({ tip, angle: theta, w: length, flight, alpha, index: i,
-      center: extend(tip, theta, -length * 45 / 96) });
+    shafts.push({
+      tip, angle: theta, w: length, flight, alpha, index: i,
+      center: extend(tip, theta, -length * 45 / 96)
+    });
   }
   return { center, angle, w, top, bottom, draw, limb, string, shafts, step };
 }
@@ -84,6 +86,22 @@ function solarCrown(b: Brush, bow: ReturnType<typeof sunBowPose>, alpha: number)
   const halo = alpha * (1 - .87 * smooth(power * 1.3));
   b.quad(center, w * 3.37, w * 3.37, INK, alpha, 0, 1, 15, false);
   b.crest(center, w * 1.88, GOLD, halo * .59);
+  if (action.awakened) {
+    // Molten feathers replace the upper and lower nocks as the wing
+    // unfolds. A single heavy shot folds the pinions forward together.
+    const release = smooth(power * 1.544);
+    for (const side of [-1, 1]) {
+      const knot = side < 0 ? bow.top : bow.bottom;
+      for (let j = 0; j < 5; j++) {
+        const direction = angle + side * (1.211 + j * .287 + (pierce ? -.437 : .319) * release);
+        const length = w * (.488 + .132 * Math.sin(j * .736)) * (.35 + .65 * windup) * (1 - .472 * release);
+        const base = extend(knot, angle + Math.PI, j * w * .036);
+        const vane = extend(base, direction, length * .48);
+        b.quad(vane, length, w * .124, j % 2 ? GOLD : RED, alpha * (1 - .492 * release), direction, 28, 0, false);
+        if (j === 1) b.star(extend(base, direction, length), w * .184, IVORY, alpha);
+      }
+    }
+  }
   for (const sign of [-1, 1]) {
     const edge = angle + Math.PI + spin + sign * 2.15;
     b.arc(center, radius, edge, sign * 2.26, RED, halo * .69, .093, false);
@@ -129,6 +147,21 @@ export function drawSunBow(b: Brush): void {
     const head = s.tip;
     const wake = (action.strong ? .74 : .53) * s.w;
     const tail = extend(head, s.angle, -wake * 1.54);
+    if (action.awakened && action.strong && s.index === step) {
+      const base = extend(head, s.angle, -s.w * .746);
+      const flare = smooth(flight * 2.09);
+      for (const side of [-1, 1]) {
+        for (let j = 0; j < 3; j++) {
+          const phi = s.angle + Math.PI + side * (.251 + j * .293);
+          const d = s.w * (.307 - .051 * j) * (.731 + .391 * flare);
+          b.quad(extend(base, phi, d * .483), d, d * .272, j === 1 ? RED : GOLD, op, phi, 28, 0, false);
+        }
+      }
+      if (action.technique.motif === 'pierce') {
+        const wheel = extend(head, s.angle, -.263 * s.w);
+        b.quad(wheel, .337 * s.w, .611 * s.w, GOLD, op * .836, s.angle, 29, 0, false);
+      }
+    }
     if (flight > .02 && !reduced) {
       const fire = smooth(flight * 2.47) * op;
       b.beam(tail, head, RED, fire * .84, w * .23, 22);
