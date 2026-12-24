@@ -16,6 +16,7 @@ import math
 from pathlib import Path
 from PIL import Image
 
+import build_brocade as brocade
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -2458,6 +2459,7 @@ def draw_xingtian() -> PixelCanvas:
     c.draw_bezier_ribbon((85, 6), (95, 18), (94, 40), (83, 50), 1.1, 1.1, "pale_gold", mat=MAT_WEAPON_EDGE, outline=False)
     c.draw_hand_grip(79, 64, "titan_skin", MAT_SKIN, angle=-1.55, scale=1.16)
 
+    brocade.xingtian(c)
     c.draw_sparkle_stars([(49, 10, 2), (91, 15, 2), (88, 45, 2), (16, 46, 1)], (255, 218, 98))
     c.apply_elemental_rim_light((255, 138, 42), rim_dir=(0.82, -0.35), strength=0.76, dual=True, rim_color_b=(255, 212, 78))
     c.apply_silhouette_outline(ink=(22, 6, 10), sel_out=True)
@@ -3210,12 +3212,6 @@ def draw_fuxi() -> PixelCanvas:
     # Curved carved Phoenix-tail & Dragon-head wood trims on Guqin ends
     c.draw_capsule(7, 72, 15, 88, 2.2, 2.2, "gold", mat=MAT_WEAPON_GOLD, metallic=True)
     c.draw_capsule(82, 54, 89, 64, 2.0, 2.0, "gold", mat=MAT_WEAPON_GOLD, metallic=True)
-    # Shimmering resonant glowing strings plucked diagonally along zither!
-    for s_off in (-3.2, -1.6, 0.0, 1.6, 3.2):
-        c.line(int(12 + s_off * 0.4), int(79 + s_off), int(85 + s_off * 0.4), int(59 + s_off), (188, 248, 255), MAT_EMISSIVE)
-    # Graceful hands cradling & plucking resonant celestial strings with starlight ripple!
-    c.draw_hand_grip(32, 74, "skin", MAT_SKIN, angle=-0.25, scale=0.98)
-    c.draw_hand_grip(64, 65, "skin", MAT_SKIN, angle=-0.25, scale=0.98)
     c.draw_radial_glow(52, 68, 12, (128, 242, 255), 0.48, mat=MAT_EMISSIVE, rings=3)
     c.px(52, 68, (255, 255, 255), MAT_EMISSIVE)
 
@@ -3230,6 +3226,7 @@ def draw_fuxi() -> PixelCanvas:
     c.px(hx, hy - 14, (255, 248, 175), MAT_EYE_GLOW)
     c.px(hx, hy - 15, (255, 255, 245), MAT_EYE_GLOW)
 
+    brocade.fuxi(c)
     c.draw_sparkle_stars([(52, 68, 2), (16, 16, 2), (80, 16, 2), (86, 58, 2)], (198, 248, 255))
     c.apply_elemental_rim_light((120, 236, 255), rim_dir=(0.82, -0.35), strength=0.72, dual=True, rim_color_b=(255, 232, 142))
     c.apply_silhouette_outline(ink=(10, 14, 28), sel_out=True)
@@ -3415,6 +3412,7 @@ def draw_xiwangmu() -> PixelCanvas:
         c.line(bx_s, hy - 8, bx_s + side * 2, hy + 4, RAMPS["gold"][3], MAT_GOLD)
         c.fill_shaded_ellipse(bx_s + side * 2, hy + 5, 1.8, 1.8, "peach_pink", mat=MAT_EMISSIVE, outline=False)
 
+    brocade.xiwangmu(c)
     c.draw_sparkle_stars([(20, 39, 2), (82, 9, 2), (47, 11, 2), (12, 15, 1)], (255, 240, 198))
     c.apply_elemental_rim_light((255, 206, 138), rim_dir=(-0.78, -0.35), strength=0.70, dual=True, rim_color_b=(255, 148, 188))
     c.apply_silhouette_outline(ink=(20, 8, 20), sel_out=True)
