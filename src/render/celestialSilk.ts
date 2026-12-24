@@ -125,6 +125,16 @@ void main() {
   float crossGrain=.015*cos(h*130.+10.*f)+.02*cos(f*533.);
   vec3 metal=mix(vec3(.59,.22,.065),vec3(1.3,1.,.56),clamp(satin+luster*.6+.16*fret,0.,1.));
   vec3 c=silk.rgb*(max(.23,satin)+crossGrain)+luster*mix(silk.rgb,vec3(1.,.76,.57),.43);
+  if (mode==3) {
+    // A translucent white silk woven with nacre. A thin film runs across the
+    // rolling normal, so the far side of the same fold has the opposite hue.
+    float delta=1.33*h+v.z*1.14+f*21.-t*.72+wind.y;
+    vec3 nacre=.5+.5*cos(vec3(.2,2.23,4.31)+delta);
+    vec3 pearl=mix(silk.rgb,vec3(.49,.52,.63)+nacre*vec3(.59,.53,.44),.83);
+    float sheen=pow(.5+.5*cos(delta*2.1-.6),8.);
+    c=pearl*(.71+.43*satin+crossGrain)+vec3(.81,.73,.58)*(.55*luster+.33*sheen);
+    c=mix(c,vec3(1.24,.99,.74),smoothstep(.89,.98,e));
+  }
   c=mix(c,metal,hem+pick*(.35+.48*fret));
   c+=vec3(1.,.85,.42)*smoothstep(.942,1.,e)*(.33+.19*fret);
   float opacity=silk.a*smoothstep(0.,.19,v.w)*(1.-smoothstep(1.-feather*.98,1.002,e));
@@ -145,7 +155,7 @@ function weave(engine:GlEngine) {
         wind=loc('wind'), silk=loc('silk'), mode=loc('mode');
   engine.canvas.addEventListener('webglcontextlost',()=>looms.delete(engine),{once:true});
   return (x:number,y:number,size:number,time:number,alpha:number,curve?:Float32Array,
-      width=0,tint:SilkColor=marigold,phase=0,breath=1,twist=0,orbit=false)=>{
+      width=0,tint:SilkColor=marigold,phase=0,breath=1,twist=0,orbit=false,nacre=false)=>{
     gl.useProgram(program);
     gl.bindVertexArray(null);
     gl.enable(gl.BLEND);
@@ -154,7 +164,7 @@ function weave(engine:GlEngine) {
     gl.uniform4f(origin,x,y,size,width);
     gl.uniform4f(silk,...tint,alpha);
     gl.uniform4f(wind,time,phase,breath,twist);
-    gl.uniform1i(mode,orbit?2:curve?0:1);
+    gl.uniform1i(mode,orbit?2:!curve?1:nacre?3:0);
     if(curve||orbit) {
       if(curve) gl.uniform2fv(spine,curve);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,338);

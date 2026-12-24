@@ -9,6 +9,7 @@ import type { MythborneApp } from './app';
 import { companionStage, portrait } from './catalogue';
 import { fmt, icon, seal } from './insignia';
 import { cloud } from './ornament';
+import { riteMantle } from '../render/riteMantle';
 import { PowerDigits } from './powerDigits';
 import './ascension.css';
 
@@ -129,7 +130,8 @@ export class AscensionRite {
             ${state==='missing'?`<p class="obtain">${campaignId?'首通 '+campaignId+' 后，'+champion+' 将加入神将册。':'寻仙开启神将卷，可得'+champion+'。'}</p>`:''}
           </section>`}
         </div>
-        <footer><span>${ready?'沿用当前阵容 · 胜后证道':done?'神通常驻 · 随时重温':'应劫无需消耗修为'}</span>
+        <footer>${this.mode==='defeat'?
+          '<button class="plain" data-rite-act="arrange">应劫未成 · 调整阵容</button>':`<span>${ready?'沿用当前阵容 · 胜后证道':done?'神通常驻 · 随时重温':'应劫无需消耗修为'}</span>`}
           <button data-rite-act="next" class="imperial">${button} ${icon(ready?'campaign':'star')}</button></footer>
       </aside>`;
   }
@@ -180,6 +182,7 @@ export class AscensionRite {
       }
       if(b.riteAct==='skip')return this.skip();
       if(b.riteAct==='back'||b.riteAct==='accept')return this.back(host);
+      if(b.riteAct==='arrange')return host.navigate('campaign');
       if(b.riteAct!=='next')return;
       const {state,gate}=trialStatus(host.save,this.id);
       const campaignId=companionStage(this.id);
@@ -245,8 +248,8 @@ export class AscensionRite {
     const fresh=ceremonial?t>=1.06:this.evolved;
     const entity=deityAspect(this.id,fresh);
     const eyeX=(ceremonial||vertical)?.5:w<=1040?.257:.286;
-    const eyeY=ceremonial?(vertical?.375:.47):vertical?.234:.425;
-    const size=ceremonial?Math.min(h*(vertical?.77:.954),w*1.19):
+    const eyeY=ceremonial?(vertical?.367:.47):vertical?.234:.425;
+    const size=ceremonial?Math.min(h*(vertical?.77:.954),w*1.099):
       vertical?Math.min(h*.456,w*.93):Math.min(h*.84,w*.62);
     const height=size*(1+.075*(1-swap)+.15*(1-fade(t,1.06,1.82))*Number(fresh) - .12*Number(!fresh&&ceremonial));
     const x=w*eyeX+px*size*.012*drift;
@@ -261,6 +264,8 @@ export class AscensionRite {
     if(fresh)gl.drawAureole('sky',x,ringY,radius*.80,-turn*.1,.31,true);
     if(shock>0)gl.drawAureole(seal,x,ringY,radius*(.73+.85*fade(t,1.05,1.90)),turn*.1,.71*shock,true);
     const alpha=ceremonial?(fresh?awaken:1-fade(t,.8,1.08)):1;
+    if(fresh)riteMantle(gl,this.id,entity.finish,x,y,height,turn,awaken*swap,shock,
+      !vertical&&size<(ceremonial?w*.65:w*.404));
     const figure:CardRenderItem={
       id:'ascension-'+this.id,artId:entity.artId,figureOnly:true,finish:entity.finish,
       x,y,w:height*6/7,h:height,rarity:entity.rarity,

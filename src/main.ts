@@ -3,7 +3,7 @@ import './ui/imperial.css';
 import { assetUrl } from './assets';
 import { MythborneApp } from './ui/app';
 
-for (const atlas of ['regalia', 'waves', 'icons', 'scroll', 'washes', 'dais', 'omens', 'jewels', 'register', 'dragoncase', 'aureoles', 'ascension', 'cirrus', 'ming', 'portal', 'lacquer', 'medallions', 'skyarchive', 'invocations', 'caskets', 'oracle', 'clasps']) {
+for (const atlas of ['regalia', 'waves', 'icons', 'scroll', 'washes', 'dais', 'omens', 'jewels', 'register', 'dragoncase', 'aureoles', 'ascension', 'cirrus', 'ming', 'portal', 'lacquer', 'medallions', 'skyarchive', 'invocations', 'caskets', 'oracle', 'clasps', 'writ', 'votives']) {
   document.documentElement.style.setProperty(`--${atlas}`, `url("${assetUrl(`./assets/ui/${atlas}.png`)}")`);
 }
 

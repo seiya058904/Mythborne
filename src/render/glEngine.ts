@@ -666,7 +666,7 @@ export class GlEngine {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
     // The deity shader decides the reconstruction footprint. Magnified
     // colour uses texelFetch. All relief masks remain nearest at any size.
-    const filter = key === 'cards_atlas' || key === 'aureoles' || key === 'ascension' || key === 'portal' || key === 'caskets' || key === 'invocations' || key === 'skyarchive' ? gl.LINEAR : gl.NEAREST;
+    const filter = key === 'cards_atlas' || key === 'aureoles' || key === 'ascension' || key === 'portal' || key === 'caskets' || key === 'invocations' || key === 'skyarchive' || key === 'votives' ? gl.LINEAR : gl.NEAREST;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -713,7 +713,7 @@ export class GlEngine {
       this.loadTexture('treasures_mask_atlas', './assets/treasures_mask_atlas.png'),
       this.loadTexture('props_atlas', './assets/props_atlas.png'),
     ];
-    for(const key of ['skyarchive','caskets','invocations']){
+    for(const key of ['skyarchive','caskets','invocations','votives']){
       texJobs.push(this.loadTexture(key, `./assets/ui/${key}.png`));
     }
     for (const realm of Object.keys(REALM)) {
@@ -1056,6 +1056,11 @@ export class GlEngine {
   }
 
   /** The crown and its light must be behind the moving card even when it is flipped edge-on. */
+  public drawVotive(uv:[number,number,number,number],x:number,y:number,w:number,h:number,turn:number,alpha:number,gleam:number) {
+    const tex=this.textures.get('votives');
+    if(tex)this.drawSpriteTex(tex,x,y,w,h,turn,uv,[1,1,1,alpha],gleam,false);
+  }
+
   public drawAureole(kind:'sky'|'lotus'|'dragon'|'tide',x:number,y:number,diameter:number,angle:number,opacity:number,light=false,worldSpace=false) {
     const tex=this.textures.get('aureoles');
     if(!tex || opacity<=0)return;

@@ -101,7 +101,8 @@
     calc(var(--hinge) * .88) calc(var(--hinge) * 1.3) stretch;
   filter:drop-shadow(-4px 9px 13px #0a0b14c4);
 }
-.destiny .destiny-leaf { overflow:auto; min-height:0; padding:0 10px 12px 0; margin-right:-10px; }
+.destiny .destiny-leaf {
+  container-type:inline-size; overflow:auto; min-height:0; padding:0 10px 12px 0; margin-right:-10px; }
 .destiny-record header { text-align:center; color:var(--gold); margin:0 0 min(2vh,18px); }
 .destiny-record header>div { display:flex; justify-content:center; align-items:center; gap:.45em; font-family:var(--font-display); }
 .destiny-record header svg { width:2em; height:1em; }
@@ -123,6 +124,16 @@
 .destiny-record i { color:#a79572; font-style:normal; }
 .destiny-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:.28em; margin-top:9px; font-size:.97em; }
 .destiny-stats>div { text-align:center; }
+.destiny-stats :is(strong,b),.destiny-count :is(strong,em,span) { white-space:nowrap; }
+@container (max-width:368px) {
+  .destiny-stats>div { display:grid; grid-template-columns:1fr; }
+  .destiny-stats i { display:none; }
+}
+@media(max-width:398px) {
+  .destiny-stats>div { display:grid; grid-template-columns:1fr; }
+  .destiny-stats i { display:none; }
+  .destiny-count { column-gap:.33em; }
+}
 .destiny-stats>div+div { border-left:1px solid var(--hair); }
 .destiny-stats b { font-weight:400; }
 .destiny-stats span { display:block; color:var(--pale); font-size:var(--small); }
@@ -171,7 +182,13 @@
   border-image:linear-gradient(transparent,#d79540,#997357,transparent) 1;
 }
 .unveiling .awakening-seal { position:absolute; top:38%; left:50%; transform:translate(-50%,-50%); opacity:0; text-align:center; }
-.awakening-seal b { letter-spacing:.4em; text-indent:.4em; font:normal clamp(16px,3.82vh,38px)/1.2 var(--font-display); display:block; }
+.awakening-seal b {
+  letter-spacing:.29em; text-indent:.29em; font:600 clamp(20px,3.96vh,46px)/1.3 var(--font-display); display:block;
+  white-space:nowrap; color:#ffefab; text-shadow:0 2px 1px #210b06,0 0 5px #391405;
+  padding:.21em .79em; background:linear-gradient(90deg,transparent,#511f0cec 16% 84%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 11% 89%,transparent);
+  border-block:1px solid #ecc988;
+}
 .awakening-seal span { font:normal 18vmin/1.25 var(--brush); color:#fff0b0; text-shadow:0 6px #60280b,0 0 26px #ff9200; }
 .unveiling .skip-ascension { left:auto; right:2%; opacity:0; pointer-events:none!important; visibility:hidden; }
 .ascension-plate {
@@ -220,8 +237,8 @@
 @keyframes promise-stamp {
   from {opacity:0;transform:translate(-50%,-50%) scale(2);}
   35% {opacity:1;transform:translate(-50%,-50%);}
-  68% {opacity:.98;transform:translate(-50%,-50%) scale(.95);}
-  to {opacity:0;transform:translate(-50%,-50%) scale(.18);}
+  74% {opacity:1;transform:translate(-50%,-50%) scale(.97);}
+  to {opacity:0;transform:translate(-50%,-50%) scale(.61);}
 }
 @keyframes tablet-land { from { transform:translateY(50%); opacity:0; } }
 @keyframes inscribe { from { transform:scale(1.68); opacity:0; } 37% {opacity:1;transform:scale(.89);} }
@@ -317,4 +334,43 @@
   .heaven-power>div+div { margin-top:1px; }
   .heaven-power em { font-size:15px; }
   .heaven-power small { display:none; }
+}
+
+/* Keep the rolling counter inside the lotus and let the ruby break its top line. */
+.heaven-power { isolation:isolate; }
+.heaven-power::before {
+  content:""; z-index:-1; position:absolute; pointer-events:none; inset:-98% -13% -42%;
+  background:var(--writ) center 12% /100% 336% no-repeat;
+}
+.destiny .ascension-plate button.imperial,.destiny-record footer .imperial {
+  background:var(--lacquer) center 10% /100% 116% no-repeat;
+  color:#fff8bf; text-shadow:0 2px 2px #461200,0 0 5px #7c2302; clip-path:none;
+  padding:.53em .73em .04em; min-height:2.9em; transform:translateY(-8%);
+}
+.destiny-record footer button[data-rite-act=arrange] { padding-inline:.45em; }
+.destiny .imperial::before,.destiny .imperial::after { display:none; }
+.destiny .ascension-plate button.imperial { width:16vw; min-width:6.9em; }
+.ascension-plate { gap:5.45vw; }
+.ascension-plate .glory-title small { text-shadow:0 1px 2px #150e0a,0 0 4px #09060a,0 0 9px #000; }
+.ascension-plate .glory-title h1 { white-space:nowrap; }
+@media(min-aspect-ratio:25/26) and (max-width:1040px) {
+  .ascension-plate { gap:4.6vw; padding-inline:1vw; }
+  .heaven-power::before { inset-inline:-12%; }
+}
+@media(max-aspect-ratio:25/26) {
+  .destiny .ascension-plate button.imperial { width:min(63%,245px); }
+  .heaven-power { min-width:min(63vw,28em); }
+  .heaven-power::before { inset:-91% -15% -42%; }
+  .ascension-plate { padding-block:1.45vh .62vh; gap:2.75vh; }
+  .ascension-plate .heaven-power { margin-top:1vh; }
+  .ascension-plate .heaven-power>div+div { gap:.35em; }
+  .ascension-plate .heaven-power>div>span { padding-left:.55em; }
+}
+@media(max-height:420px) and (orientation:landscape) {
+  .destiny .ascension-plate button.imperial { min-width:6.1em; }
+  .destiny-record footer button { font-size:13px; flex:1; min-height:36px; }
+  .ascension-plate { gap:4.4vw; }
+  .heaven-power::before { inset:-96% -11% -38%; }
+  .ascension-plate .heaven-power>div+div { font-size:11px; gap:.4em; }
+  .ascension-plate .heaven-power>div>span { padding-left:.41em; }
 }
