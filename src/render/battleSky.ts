@@ -266,13 +266,42 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
   if (screen.y < .6 && groundAlpha < .995) {
     vec2 zenith = vec2(.5, mode == 4 ? .161 : .204);
     vec2 d = (floor(screen * ratio * 432.) + .5) / 432. - zenith * ratio;
-    float r = length(d);
     float size = (.055 + .043 * up + .014 * grade + .02 * pulse) * min(1.,ratio.x * 1.42);
+    // The sky textures omit rows already hidden by the stage.
+    float nativeWidth = float(textureSize(u_farTex, 0).x);
+    vec2 native = vec2(nativeWidth, nativeWidth * .5625);
+    vec2 pixel = floor(sky * native) + .5;
+    bool etched = u_realm == 4 || u_realm == 5;
+    if (etched) {
+      // The blood moon and the dark star are painted into the background.
+      // Follow the source pixels through zoom, recoil and parallax.
+      d = (pixel - native * vec2(.5, (u_realm == 4 ? 74. : 85.) / 432.)) / native.y;
+      size = (u_realm == 4 ? .103 : .107) * (1. + pulse * .075);
+    } else if (u_realm == 3) {
+      // Light passes through the actual opening in the gate.
+      d = (ground - vec2(.5,.184)) * vec2(1.7778,1.);
+      size = .048 + .009 * up + .012 * pulse;
+    }
+    float r = length(d);
     float arc = r / size;
     float sun = 1. - smoothstep(.978,1.022,arc);
     float halo = max(0.,1. - arc * .28);
     vec3 skyInk = wash * halo * (.22 + .13 * grade);
-    if (mode == 0 || mode == 4 || mode == 5) {
+    if (u_realm == 2) {
+      // Light the two eyes of the bronze furnace mask, leaving its face
+      // intact. The source artwork registers its eyes at (555/597, 105).
+      vec2 eye = vec2(abs(pixel.x - 576.) - 21.,pixel.y - 105.);
+      float gap = abs(eye.y + eye.x * .25);
+      float pupil = battleLine(gap,3.1) * battleLine(eye.x,16.);
+      float flare = battleLine(gap,1.62) * battleLine(eye.x,67.);
+      float fire = 1. - smoothstep(1.,38.,length(eye * vec2(.78,1.44)));
+      vec3 flame = mode == 0 ? vec3(1.,.56,.07) : tone;
+      skyInk = flame * (fire * (.54 + .32 * grade) + flare * (.22 + .73 * pulse));
+      skyInk += (.46 + flame * .51) * pupil * (.78 + .61 * pulse);
+      float wisp = .5 + .5 * cos(pixel.y * .084 + t * 2.48 + eye.x * .052);
+      float embers = smoothstep(.79,.97,wisp) * smoothstep(57.,177.,eye.x);
+      skyInk += flame * embers * light * (.36 + .42 * up);
+    } else if (mode == 0 || mode == 4 || mode == 5) {
       float phi = atan(d.y, d.x + .0001);
       float tip = cos(phi * (mode == 4 ? 8. : 12.) - t * .54);
       float petals = 1.16 + .24 * abs(tip) + .06 * grade;
@@ -296,7 +325,8 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
         float ext = 1.57 + .07 * sin(t * 2.);
         skyInk += rim * battleLine(arc - ext, .025) * smoothstep(-.5,.2,cos(phi * 6. + t * .63)) * .65;
       }
-      shade = mix(shade, core, sun * (1. - groundAlpha) * .96);
+      float fill = etched ? .17 + .34 * light : u_realm == 3 ? .46 : .96;
+      shade = mix(shade, core, sun * (1. - groundAlpha) * fill);
     } else {
       vec2 uv = floor(sky*vec2(768.,432.));
       float wave = sin(uv.x * .034 + uv.y * .011 - t * .97);

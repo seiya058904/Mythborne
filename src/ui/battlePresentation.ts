@@ -194,8 +194,9 @@ export class BattlePresentation {
       const distance=n.pin ? clamp(gl.height * .029, 8, 31) : gl.height<=520?(n.major?17:11):(n.major?46:26);
       const lift = n.lift = settings.reducedMotion ? 0 : Math.min(
         Math.max(0,n.y-this.headerBottom-n.height/2-5), distance*(1-(1-t)**2));
+      const enter = n.major && !n.pin ? .79 : .64;
       const size = settings.reducedMotion ? 1 :
-        t < 0.07 ? 0.64 + 8 * t : 1 + 0.2 * Math.exp(-(t - 0.07) * 14) * Math.cos((t - 0.07) * 23);
+        t < 0.07 ? enter + (1.2 - enter) * t / .07 : 1 + 0.2 * Math.exp(-(t - 0.07) * 14) * Math.cos((t - 0.07) * 23);
       // Earlier recipients settle quietly while the most recent number
       // takes focus. Keep all amounts readable through the health sweep.
       const settle = n.pin && n.major ? smooth((n.age - .15) / .33) : 0;

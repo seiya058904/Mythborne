@@ -189,6 +189,10 @@
 }
 .float-text span { display: block; transform: rotate(-4deg); }
 #fx-text-layer .ft-major { --number: clamp(39px,4.8vw,84px); z-index: 2; }
+#fx-text-layer .ft-major span {
+  width: fit-content; margin: 0 auto .09em; padding: .08em .51em;
+  background: linear-gradient(90deg,transparent,#200c0bdb 12% 88%,transparent);
+}
 #fx-text-layer .ft-heavy, #fx-text-layer .ft-crit { color: #ffce56; }
 #fx-text-layer .ft-crit b {
   color: #ffdb6b; -webkit-text-stroke-color: #601809;

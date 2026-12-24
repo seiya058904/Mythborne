@@ -75,7 +75,17 @@ function avatarStroke(b: Brush): void {
   for (let i = 0; i < 2; i++) {
     const wave = reduced ? 0 : Math.sin(action.time * 5 + i * 3.6 + launch) * 0.12;
     const tail = add(shoulder, -side * w * (i ? 0.97 : 1.24), w * (i ? 0.28 + wave : -0.16 + wave));
-    b.beam(shoulder, tail, i ? [0.77, 0.12, 0.14] : RED, (i ? 0.66 : 0.95) * alpha, w * (i ? 0.26 : 0.4), i ? 25 : 28, false);
+    // The cloak parts around the source card so that its eyes stay visible.
+    const along = (f.actor.x - shoulder.x) / (tail.x - shoulder.x);
+    let opacity = i ? .66 : .95;
+    if (f.arena?.split && along > 0 && along < 1.34) {
+      const pull = smooth((1.34 - along) * 3.4);
+      const clear = f.actor.y + f.arena.unitH * (i ? .54 : -.83);
+      const dy = Math.max(-w, Math.min(w, (clear - shoulder.y) / Math.max(.38, along)));
+      tail.y = mix(tail.y, shoulder.y + dy + wave * w * .42, pull);
+      opacity *= 1 - .44 * pull * (1 - smooth(along * 2.4));
+    }
+    b.beam(shoulder, tail, i ? [0.77, 0.12, 0.14] : RED, opacity * alpha, w * (i ? 0.26 : 0.4), i ? 25 : 28, false);
   }
   b.quad(aura, w * 1.07, w * 1.07, GOLD, 0.30 * alpha, action.time * 0.32, 7, -1);
   b.quad(aura, w * 1.25, w * 1.25, GOLD, 0.31 * alpha, 0, 2, 3.5);
