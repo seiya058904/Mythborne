@@ -26,6 +26,8 @@ import build_lotus as lotus
 import build_celestialeye as erlang
 import build_mercy as mercy
 import build_sunbow as sunbow
+import build_bestiary as beasts
+import build_marshals_jie as jie
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -3503,6 +3505,9 @@ ILLUMINATED = {
     "yunxiao": celestials.yunxiao,
     "zhu_bajie": marshals.zhu_bajie,
     "baize": gongbi.baize,
+    "baize_awakened": beasts.baize_awakened,
+    "zhao_gongming": jie.zhao_gongming,
+    "zhao_gongming_awakened": jie.zhao_gongming_awakened,
     "boss_aobing": foes.boss_aobing,
     "enemy_yaksha": foes.enemy_yaksha,
     "enemy_fox_spirit": foes.enemy_fox_spirit,

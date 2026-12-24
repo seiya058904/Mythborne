@@ -20,6 +20,7 @@ import build_gongbi as gongbi
 import build_greatsage as sage
 import build_lotus as lotus
 import build_celestialeye as erlang
+import build_bestiary as beasts
 import build_reliquary as relic
 import build_seals as seals
 from pixel_lib import (
@@ -1021,6 +1022,10 @@ ALL_PROPS = [
     ("prop_iron_staff", relic.iron_staff),
     ("prop_khakkhara", relic.khakkhara),
     ("prop_golden_bowl", relic.golden_bowl),
+    ("prop_celestial_book", beasts.celestial_book),
+    ("prop_black_tiger", beasts.black_tiger),
+    ("prop_snow_bull", beasts.snow_bull),
+    ("prop_mo_qilin", beasts.mo_qilin),
     ("prop_nezha_avatar", gongbi.nezha_avatar),
     ("prop_nezha_grip", gongbi.nezha_grip),
     ("prop_nezha_avatar_awakened", lotus.nezha_avatar_awakened),
