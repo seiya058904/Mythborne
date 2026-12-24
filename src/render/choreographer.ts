@@ -1,6 +1,8 @@
 import { DEITIES, ELEMENT_INFO } from '../data/deities';
-import type { BattleEvent, BattleState, BattleSummaryReport, ElementReactionKind, TreasureTier } from '../types';
+import type { BattleEvent, BattleState, BattleSummaryReport, SignatureVfxId, TreasureTier } from '../types';
 import type { FxSystem } from './fxSystem';
+import { SkillTrack, type Cast, type Damage, type RGB } from './battleMotion';
+import { playImpact } from './battleActionFx';
 
 export interface UnitVisualState {
   x: number;
@@ -28,6 +30,11 @@ export interface CinematicBanner {
   accentHex: string;
   timer: number;
   maxTimer: number;
+  deityId?: string;
+  casterUid?: string;
+  team?: 'player' | 'enemy';
+  motif?: string;
+  propId?: string;
 }
 
 export interface FloatingCallout {
@@ -35,25 +42,21 @@ export interface FloatingCallout {
   x: number;
   y: number;
   cls: string;
+  targetUid?: string;
+  label?: string;
+  value?: string;
+  emphasis?: 'minor' | 'normal' | 'major' | 'critical';
 }
 
 export interface ChoreoCallbacks {
   onFloatingText: (callout: FloatingCallout) => void;
   onAudioSkill: (vfx: string, tier: 'basic' | 'ultimate' | 'exclusive' | 'treasure') => void;
+  onAudioCue?: (cue: 'charge' | 'swing' | 'impact', vfx: SignatureVfxId, tier: 'basic' | 'ultimate' | 'exclusive') => void;
   onAudioSfx: (kind: 'hit' | 'crit' | 'heal' | 'shield' | 'death' | 'array' | 'array_break' | 'guardian' | 'reaction' | 'phase', extra?: string) => void;
   onDuckBgm: (durationSec: number, ratio?: number) => void;
   onBattleEnded: (winner: 'player' | 'enemy', rounds: number, report: BattleSummaryReport) => void;
   onStateVisualDirty: () => void;
   onEventDispatched?: (ev: BattleEvent) => void;
-}
-
-function hexToRgb01(hex: string): [number, number, number] {
-  const clean = hex.replace('#', '');
-  return [
-    parseInt(clean.slice(0, 2), 16) / 255,
-    parseInt(clean.slice(2, 4), 16) / 255,
-    parseInt(clean.slice(4, 6), 16) / 255,
-  ];
 }
 
 const TIER_LABEL: Record<TreasureTier, { name: string; hex: string }> = {
@@ -63,90 +66,52 @@ const TIER_LABEL: Record<TreasureTier, { name: string; hex: string }> = {
   chaos: { name: '混沌至宝 · 归墟显圣', hex: '#7CE8FF' },
 };
 
-/** Maps every iconic deity to its dedicated collector pixel weapon/relic prop without mutating src/data/* */
-const DEITY_PREFERRED_PROP: Record<string, string> = {
-  pangu: 'prop_pangu_axe',
-  sun_wukong: 'prop_jingu_bang',
-  nezha: 'prop_fire_spear',
-  yang_jian: 'prop_tri_glaive',
-  xingtian: 'prop_xingtian_axe',
-  hou_yi: 'prop_houyi_bow',
-  luya: 'prop_luya_knife',
-  hong_haier: 'prop_samadhi_lotus',
-  taiyi: 'prop_fire_hood',
-  tieshan: 'prop_banana_fan',
-  laojun: 'prop_taiji_scroll',
-  fuxi: 'prop_fuxi_guqin',
-  guanyin: 'prop_willow_dew',
-  zhenyuan: 'prop_cosmos_sleeve',
-  zhao_gongming: 'prop_sea_pearl_orb',
-  yunxiao: 'prop_golden_dipper',
-  leizhenzi: 'prop_wind_thunder_wing',
-  yuanshi: 'prop_talisman_seal',
-  baize: 'prop_talisman_seal',
-  jiang_ziya: 'prop_thunder_whip',
-  weihu: 'prop_golden_bell',
-  boss_lijing: 'prop_pagoda_tower',
-  jinling_shengmu: 'prop_pagoda_tower',
-  boss_wenzhong: 'prop_thunder_whip',
-  boss_luohou: 'prop_chaos_lotus',
-  nuwa: 'prop_five_stones',
-  tongtian: 'prop_sword_zhuxian',
-};
-
-interface QueuedStep {
-  delay: number;
-  run: () => void;
-}
-
 /**
- * Decoupled Battle Choreography Engine:
- * - Translates deterministic BattleEvent[] causal chains into paced mythic spectacles!
- * - Default 1x speed gives crisp 0.65s regular moves and 1.8–2.5s cinematic Ultimates/Exclusives
- *   with charge-up, camera focus, calligraphy title banners, real pixel weapon/avatar props,
- *   hitstop frames, and strictly ordered causal impact/counter/break/death feedback.
- * - Speed changes (1x / 2x / 3x Turbo) ONLY scale presentation playback timing and NEVER alter logic.
+ * One clock drives the performer, the weapon, recoil, impact VFX and the event
+ * snapshot. The game has already resolved the turn. This queue never edits it.
  */
 export class BattleChoreographer {
   private queue: BattleEvent[] = [];
-  private subSteps: QueuedStep[] = [];
+  private action: SkillTrack | null = null;
+  private effects: FxSystem | null = null;
   private waitTimer = 0;
-
+  private settleTimer = 0;
+  private frameDt = 0;
+  private elapsed = 0;
+  private trailTime = 0;
+  private screenW = 0;
+  private screenH = 0;
+  private floatLanes = new Map<string, { idx: number; last: number }>();
   public activeBanner: CinematicBanner | null = null;
+  public get actingUid(): string | null { return this.action?.cast.casterUid ?? null; }
+  public get focusTargetUid(): string | null { return this.action?.targetUid ?? null; }
+  public get highlighting(): boolean { return !!this.action?.strong && !this.effects?.turbo; }
   public spotlightUid: string | null = null;
-  public spotlightDim = 0; // 0..0.48 darkening of non-featured units during high-drama casts
+  public spotlightDim = 0;
   public hitstopTimer = 0;
-  public camZoom = 1.0;
+  public camZoom = 1;
   public camOffX = 0;
   public camOffY = 0;
-  private targetCamZoom = 1.0;
+  private targetCamZoom = 1;
   private targetCamOffX = 0;
   private targetCamOffY = 0;
   private focusHoldTimer = 0;
 
-  private floatLanes = new Map<string, { idx: number; lastMs: number }>();
-  private lastCasterPos: { x: number; y: number } | null = null;
-  private lastCastElemRgb: [number, number, number] = [1.0, 0.88, 0.46];
-  private lastCastHighlight = false;
-
   public clear(): void {
     this.queue.length = 0;
-    this.subSteps.length = 0;
-    this.waitTimer = 0;
+    this.action = null;
+    if (this.effects) this.effects.actionFrame = null;
+    this.effects = null;
+    this.waitTimer = this.settleTimer = this.hitstopTimer = 0;
+    this.elapsed = this.trailTime = this.frameDt = 0;
     this.activeBanner = null;
     this.spotlightUid = null;
     this.spotlightDim = 0;
-    this.hitstopTimer = 0;
-    this.camZoom = 1.0;
-    this.camOffX = 0;
-    this.camOffY = 0;
-    this.targetCamZoom = 1.0;
-    this.targetCamOffX = 0;
-    this.targetCamOffY = 0;
+    this.camZoom = this.targetCamZoom = 1;
+    this.camOffX = this.targetCamOffX = 0;
+    this.camOffY = this.targetCamOffY = 0;
     this.focusHoldTimer = 0;
     this.floatLanes.clear();
-    this.lastCasterPos = null;
-    this.lastCastHighlight = false;
   }
 
   public enqueue(events: BattleEvent[]): void {
@@ -154,159 +119,328 @@ export class BattleChoreographer {
   }
 
   public isBusy(): boolean {
-    return this.queue.length > 0 || this.subSteps.length > 0 || this.waitTimer > 0.01;
+    return !!this.action || this.queue.length > 0 || this.waitTimer > 0 || this.hitstopTimer > 0;
   }
 
-  /** Instant skip of remaining visual queue (e.g. player hits Turbo mid-round); logic is already resolved! */
-  public flushRemaining(
-    visuals: Map<string, UnitVisualState>,
-    state: BattleState | null,
-    cb: ChoreoCallbacks,
-  ): void {
-    while (this.subSteps.length > 0) {
-      const s = this.subSteps.shift()!;
-      s.run();
-    }
+  /** An explicit skip applies remaining state events once, without replaying sound or deferred attacks. */
+  public flushRemaining(visuals: Map<string, UnitVisualState>, state: BattleState | null, cb: ChoreoCallbacks): void {
     while (this.queue.length > 0) {
       const ev = this.queue.shift()!;
       cb.onEventDispatched?.(ev);
-      if (ev.type === 'death') {
-        const v = visuals.get(ev.targetUid);
-        if (v) v.dissolve = 1.0;
-      } else if (ev.type === 'battle_end') {
-        cb.onBattleEnded(ev.winner, ev.rounds, ev.report);
+      if (ev.type === 'battle_end') cb.onBattleEnded(ev.winner, ev.rounds, ev.report);
+    }
+    this.effects?.clear();
+    this.clear();
+    if (!state) return;
+    cb.onStateVisualDirty();
+    for (const u of state.units) {
+      const v = visuals.get(u.uid);
+      if (!v) continue;
+      v.x = v.baseX;
+      v.y = v.baseY;
+      v.offsetX = v.offsetY = v.tiltX = v.tiltY = v.lift = v.roll = v.hitFlash = v.scalePulse = 0;
+      v.ghosts.length = 0;
+      v.dissolve = u.alive ? 0 : 1;
+    }
+  }
+
+  /** A controlled pose is sampled exactly. Only free recoil and reformation use springs. */
+  public advanceUnits(visuals: Map<string, UnitVisualState>, alive: (uid: string) => boolean): void {
+    const dt = this.frameDt;
+    const ease = 1 - Math.exp(-21 * dt);
+    const recoil = Math.exp(-8 * dt);
+    const settle = Math.exp(-8.6 * dt);
+    const frame = this.effects?.actionFrame;
+    for (const [uid, v] of visuals) {
+      if (frame && this.actingUid === uid) {
+        const p = frame.actor;
+        if (frame.action.close && !frame.reduced && !this.effects?.turbo && this.elapsed >= this.trailTime &&
+            frame.launch > 0.14 && frame.launch < 0.82 && Math.hypot(p.x - v.x, p.y - v.y) > 0.2) {
+          v.ghosts.push({ x: v.x, y: v.y, roll: v.roll, alpha: 0.37 });
+          this.trailTime = this.elapsed + 0.042;
+        }
+        v.x = p.x + v.offsetX;
+        v.y = p.y + v.offsetY;
+        v.roll = p.roll;
+        v.tiltX = p.tiltX;
+        v.tiltY = p.tiltY;
+        v.lift = p.lift;
+        v.scalePulse = p.pulse;
+      } else if (dt > 0) {
+        v.x += (v.baseX + v.offsetX - v.x) * ease;
+        v.y += (v.baseY + v.offsetY - v.y) * ease;
+        v.roll *= settle;
+        v.lift *= settle;
+        v.tiltX *= settle;
+        v.tiltY *= settle;
+        v.scalePulse *= settle;
+      }
+      if (!dt) continue;
+      v.offsetX *= recoil;
+      v.offsetY *= recoil;
+      v.hitFlash = Math.max(0, v.hitFlash - dt * 4.7);
+      v.dissolve = alive(uid) ? Math.max(0, v.dissolve - dt * 2.5) : Math.min(1, v.dissolve + dt * 1.65);
+      for (let i = v.ghosts.length - 1; i >= 0; i--) {
+        v.ghosts[i].alpha -= dt * 2.35;
+        if (v.ghosts[i].alpha <= 0.02) v.ghosts.splice(i, 1);
       }
     }
-    this.waitTimer = 0;
-    this.activeBanner = null;
-    this.spotlightUid = null;
-    this.targetCamZoom = 1.0;
-    this.targetCamOffX = 0;
-    this.targetCamOffY = 0;
-    if (state) cb.onStateVisualDirty();
   }
 
-  private getSpeedMult(speed: 1 | 2 | 3): number {
-    if (speed === 3) return 5.2;
-    if (speed === 2) return 1.95;
-    return 1.0;
-  }
-
-  private nextFloatOffset(targetUid: string, isStatus = false): { dx: number; dy: number } {
-    const now = performance.now();
-    const key = isStatus ? `${targetUid}:st` : targetUid;
-    const prev = this.floatLanes.get(key);
-    let idx = 0;
-    if (prev && now - prev.lastMs <= 420) {
-      idx = (prev.idx + 1) % 4;
-    }
-    this.floatLanes.set(key, { idx, lastMs: now });
-    if (isStatus) {
-      const side = idx % 2 === 0 ? -1 : 1;
-      return { dx: side * 38, dy: 50 + Math.floor(idx / 2) * 20 };
-    }
-    const laneDx = idx === 0 ? 0 : idx === 1 ? 18 : idx === 2 ? -18 : 6;
-    return { dx: laneDx, dy: 52 + idx * 23 };
-  }
-
-  private focusCameraOn(x: number, y: number, screenW: number, screenH: number, zoom: number, holdSec: number, reducedMotion: boolean): void {
-    if (reducedMotion) return;
+  private focusCameraOn(x: number, y: number, screenW: number, screenH: number, zoom: number, hold: number, reduced: boolean): void {
+    if (reduced) return;
     this.targetCamZoom = zoom;
-    this.targetCamOffX = Math.max(-56, Math.min(56, (screenW * 0.5 - x) * 0.14));
-    this.targetCamOffY = Math.max(-36, Math.min(36, (screenH * 0.45 - y) * 0.14));
-    this.focusHoldTimer = Math.max(this.focusHoldTimer, holdSec);
+    const deltaX = (screenW * 0.5 - x) * 0.17;
+    const deltaY = (screenH * 0.45 - y) * 0.17;
+    this.targetCamOffX = Math.max(-54, Math.min(54, deltaX));
+    this.targetCamOffY = Math.max(-36, Math.min(36, deltaY));
+    this.focusHoldTimer = hold;
   }
 
-  public update(
-    rawDt: number,
-    speed: 1 | 2 | 3,
-    reducedMotion: boolean,
-    skipUltCutscene: boolean,
-    screenW: number,
-    screenH: number,
-    state: BattleState | null,
-    visuals: Map<string, UnitVisualState>,
-    fx: FxSystem,
-    cb: ChoreoCallbacks,
-  ): void {
-    const speedMult = this.getSpeedMult(speed);
-    const dt = rawDt * speedMult;
+  private advanceCamera(dt: number, fixed: boolean): void {
+    this.focusHoldTimer = Math.max(0, this.focusHoldTimer - dt);
+    if (fixed || !this.focusHoldTimer) {
+      this.targetCamZoom = 1;
+      this.targetCamOffX = this.targetCamOffY = 0;
+      this.spotlightUid = null;
+    }
+    const ease = fixed ? 1 : 1 - Math.exp(-10 * dt);
+    this.camZoom += (this.targetCamZoom - this.camZoom) * ease;
+    this.camOffX += (this.targetCamOffX - this.camOffX) * ease;
+    this.camOffY += (this.targetCamOffY - this.camOffY) * ease;
+    this.spotlightDim += ((this.spotlightUid ? 0.49 : 0) - this.spotlightDim) * ease;
+  }
 
-    // Hitstop freeze-frame (brief impactful pause on crits/highlights)
-    if (this.hitstopTimer > 0) {
-      this.hitstopTimer = Math.max(0, this.hitstopTimer - rawDt);
+  private beginCast(ev: Cast, state: BattleState, visuals: Map<string, UnitVisualState>, fx: FxSystem,
+    cb: ChoreoCallbacks, speed: number, reduced: boolean, skip: boolean): void {
+    const a = this.action = new SkillTrack(ev, this.queue, !fx.turbo && !skip);
+    const v = visuals.get(ev.casterUid);
+    const def = DEITIES[ev.deityId];
+    this.trailTime = this.elapsed;
+    if (a.cutIn) {
+      this.activeBanner = {
+        kicker: def ? def.title + ' · ' + def.name : '',
+        title: ev.skillName,
+        tag: ev.skillKind === 'exclusive' ? 'exclusive' : 'ultimate',
+        accentHex: ev.skillKind === 'exclusive' ? '#FFD166' : def ? ELEMENT_INFO[def.element].color : '#7CE8FF',
+        timer: a.cutIn, maxTimer: a.cutIn, deityId: ev.deityId, casterUid: ev.casterUid,
+        team: state.units.find(u => u.uid === ev.casterUid)?.team, motif: a.technique.motif, propId: a.technique.prop,
+      };
+      if (!reduced) this.spotlightUid = ev.casterUid;
+    } else this.activeBanner = null;
+    if (!fx.turbo && a.strong) cb.onDuckBgm((a.firstContact + 0.46) / speed, 0.32);
+    if (v && a.strong && !fx.turbo) {
+      this.focusCameraOn(v.x, v.y, this.screenW, this.screenH, 1.083, a.firstContact, reduced);
+    }
+    if (!fx.turbo) cb.onAudioCue?.('charge', ev.vfx, ev.skillKind);
+    this.samplePose(a, visuals, fx, reduced);
+  }
+
+  private samplePose(a: SkillTrack, visuals: Map<string, UnitVisualState>, fx: FxSystem, reduced: boolean): void {
+    const v = visuals.get(a.cast.casterUid);
+    const home = { x: v?.baseX ?? this.screenW * 0.5, y: v?.baseY ?? this.screenH * 0.5 };
+    const t = visuals.get(a.targetUid);
+    const target = a.impactPoint ?? (t && t !== v ? { x: t.x, y: t.y } : home);
+    const prev = a.index > 0 ? visuals.get(a.hits[a.index - 1].targetUid) : undefined;
+    const from = prev ? { x: prev.baseX, y: prev.baseY } : target;
+    fx.actionFrame = a.sample(home, target, this.screenW, this.screenH, reduced, from);
+    if (a.support) {
+      for (const uid of a.cast.targetUids) {
+        const receiver = visuals.get(uid);
+        if (receiver) fx.actionFrame.receivers.push(receiver);
+      }
+    }
+  }
+
+  private advanceCast(dt: number, visuals: Map<string, UnitVisualState>, fx: FxSystem, cb: ChoreoCallbacks, reduced: boolean, skip: boolean): void {
+    const a = this.action;
+    if (!a) return;
+    if (skip || fx.turbo) {
+      if (this.activeBanner?.casterUid) this.activeBanner = null;
+      a.skipCut();
+    }
+    a.advance(dt);
+    if (a.done) {
+      this.action = null;
+      fx.actionFrame = null;
+      this.spotlightUid = null;
       return;
     }
+    this.samplePose(a, visuals, fx, reduced);
+    const f = fx.actionFrame!;
+    if (!a.started && a.time >= a.windupAt) {
+      a.started = true;
+      if (a.strong && !fx.turbo) fx.playChargeAura(f.home.x, f.home.y, a.technique.color, a.cast.skillKind === 'exclusive');
+      else fx.spawnLight(f.home.x, f.home.y + 28, 64, [...a.technique.color, 0.41], 0.4);
+    }
+    if (!a.swung && a.time >= a.launchAt) {
+      a.swung = true;
+      this.spotlightUid = null;
+      if (!fx.turbo && (!a.index || a.technique.delivery === 'avatar')) {
+        if (cb.onAudioCue) cb.onAudioCue('swing', a.cast.vfx, a.cast.skillKind);
+        else if (!a.index) cb.onAudioSkill(a.cast.vfx, a.cast.skillKind);
+      }
+      if (a.strong && !fx.turbo) {
+        this.focusCameraOn(f.target.x, f.target.y, this.screenW, this.screenH, a.support ? 1.045 : 1.105,
+          a.contactAt - a.time + 0.21, reduced);
+      }
+    }
+    if (a.atContact && !a.hits.length) {
+      // A capped heal or ward may produce no numeric event. Its animation must still return home.
+      if (a.support) {
+        playImpact(fx, f);
+        if (!fx.turbo) cb.onAudioCue?.('impact', a.cast.vfx, a.cast.skillKind);
+      }
+      a.land(f.target);
+    }
+  }
 
-    // Smooth banner timer
+  public update(rawDt: number, speed: 1 | 2 | 3, reducedMotion: boolean, skipUltCutscene: boolean,
+    screenW: number, screenH: number, state: BattleState | null, visuals: Map<string, UnitVisualState>,
+    fx: FxSystem, cb: ChoreoCallbacks): void {
+    this.screenW = screenW;
+    this.screenH = screenH;
+    this.effects = fx;
+    fx.reducedMotion = reducedMotion;
+    fx.turbo = speed === 3;
+    const dt = rawDt * (fx.turbo ? 4.8 : speed);
+    this.frameDt = 0;
+    if (this.hitstopTimer > 0 && !reducedMotion && !fx.turbo) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+      return;
+    }
+    this.hitstopTimer = 0;
+    this.frameDt = this.isBusy() ? dt : rawDt;
+    this.elapsed += dt;
+    this.settleTimer = Math.max(0, this.settleTimer - dt);
+    this.waitTimer = Math.max(0, this.waitTimer - dt);
+    fx.update(this.frameDt);
     if (this.activeBanner) {
-      this.activeBanner.timer -= rawDt * (speed === 3 ? 3.5 : speed === 2 ? 1.55 : 1.0);
-      if (this.activeBanner.timer <= 0) this.activeBanner = null;
+      this.activeBanner.timer -= dt;
+      if (fx.turbo || this.activeBanner.timer <= 0) this.activeBanner = null;
     }
-
-    // Smooth camera focus & return
-    if (this.focusHoldTimer > 0) {
-      this.focusHoldTimer -= dt;
-      if (this.focusHoldTimer <= 0) {
-        this.targetCamZoom = 1.0;
-        this.targetCamOffX = 0;
-        this.targetCamOffY = 0;
-        this.spotlightUid = null;
+    this.advanceCamera(dt, reducedMotion || fx.turbo);
+    if (!state) return;
+    this.advanceCast(dt, visuals, fx, cb, reducedMotion, skipUltCutscene);
+    let changed = false;
+    // Drain zero-time metadata together, but never cross the next physical stroke in this frame.
+    for (let count = 0; count < 48 && this.queue.length && !this.waitTimer && !this.hitstopTimer; count++) {
+      const ev = this.queue[0];
+      const a = this.action;
+      if (a) {
+        if (a.phase === 'approach' && !a.atContact) break;
+        if (a.phase === 'between' && ev === a.hits[a.index + 1]) {
+          a.nextStroke();
+          this.samplePose(a, visuals, fx, reducedMotion);
+          break;
+        }
+        if (ev.type === 'rage' && ev.delta === -100 && this.queue[1]?.type === 'cast') break;
+        if (ev.type === 'cast' || ev.type === 'round_start' || ev.type === 'battle_end' || ev.type === 'action_cancelled') break;
       }
+      if (ev.type === 'battle_end' && this.settleTimer > 0) break;
+      this.queue.shift();
+      cb.onEventDispatched?.(ev);
+      this.dispatchEvent(ev, speed, reducedMotion, skipUltCutscene, state, visuals, fx, cb);
+      changed = true;
     }
-    const camLerp = Math.min(1, rawDt * 7.5);
-    this.camZoom += (this.targetCamZoom - this.camZoom) * camLerp;
-    this.camOffX += (this.targetCamOffX - this.camOffX) * camLerp;
-    this.camOffY += (this.targetCamOffY - this.camOffY) * camLerp;
-    const wantDim = this.spotlightUid ? 0.42 : 0;
-    this.spotlightDim += (wantDim - this.spotlightDim) * Math.min(1, rawDt * 8.5);
-
-    // Process scheduled sub-steps of active choreography first!
-    if (this.subSteps.length > 0) {
-      this.subSteps[0].delay -= dt;
-      while (this.subSteps.length > 0 && this.subSteps[0].delay <= 0) {
-        const step = this.subSteps.shift()!;
-        step.run();
-      }
-    }
-
-    if (this.waitTimer > 0) {
-      this.waitTimer = Math.max(0, this.waitTimer - dt);
-      return;
-    }
-
-    if (this.queue.length === 0 || !state) return;
-    const ev = this.queue.shift()!;
-    this.dispatchEvent(ev, speed, reducedMotion, skipUltCutscene, screenW, screenH, state, visuals, fx, cb);
+    if (changed) cb.onStateVisualDirty();
   }
 
-  private dispatchEvent(
-    ev: BattleEvent,
-    speed: 1 | 2 | 3,
-    reducedMotion: boolean,
-    skipUltCutscene: boolean,
-    screenW: number,
-    screenH: number,
-    state: BattleState,
-    visuals: Map<string, UnitVisualState>,
-    fx: FxSystem,
-    cb: ChoreoCallbacks,
-  ): void {
+  private callout(cb: ChoreoCallbacks, c: FloatingCallout): void {
+    const x = (c.x - this.screenW * 0.5) * this.camZoom + this.screenW * 0.5 + this.camOffX;
+    const y = (c.y - this.screenH * 0.5) * this.camZoom + this.screenH * 0.5 + this.camOffY;
+    cb.onFloatingText({ ...c, x, y });
+  }
+
+  private unitCallout(cb: ChoreoCallbacks, v: UnitVisualState, targetUid: string, cls: string,
+    label: string, value: string, emphasis: FloatingCallout['emphasis']): void {
+    const minor = emphasis === 'minor';
+    const key = targetUid + (minor ? ':status' : '');
+    const previous = this.floatLanes.get(key);
+    const lane = previous && this.elapsed - previous.last < 0.79 ? (previous.idx + 1) % 3 : 0;
+    this.floatLanes.set(key, { idx: lane, last: this.elapsed });
+    const mobile = this.screenW < 700;
+    const dx = minor ? (v.x > this.screenW * 0.5 ? -1 : 1) * (mobile ? 31 : 57) : [0, 16, -16][lane];
+    const dy = minor ? 29 + lane * 20 : (mobile ? 42 : 54) + lane * (mobile ? 21 : 29);
+    const text = label && value ? label + ' ' + value : label || value;
+    this.callout(cb, { x: v.x + dx, y: v.y - dy, text, cls, targetUid, label, value, emphasis });
+  }
+
+  private damage(ev: Damage, visuals: Map<string, UnitVisualState>, fx: FxSystem, cb: ChoreoCallbacks): void {
+    const a = this.action;
+    const direct = a && ev === a.hits[a.index] && a.atContact;
+    const strong = !!(direct && a.strong);
+    const secondary = ev.isDot || ev.isReaction || ev.isCounter;
+    const major = strong || ev.crit;
+    const tv = visuals.get(ev.targetUid);
+    const col: RGB = ev.crit ? [1, 0.88, 0.39] : direct ? a.technique.color : [0.65, 0.85, 1];
+    if (a && direct && fx.actionFrame) {
+      playImpact(fx, fx.actionFrame);
+      if (!fx.turbo && (!a.index || a.technique.delivery === 'avatar')) cb.onAudioCue?.('impact', a.cast.vfx, a.cast.skillKind);
+      a.land(fx.actionFrame.target);
+      this.frameDt = 0;
+    }
+    if (!fx.turbo && !fx.reducedMotion && !secondary) {
+      const heavy = strong && (!a?.index || a.last);
+      this.hitstopTimer = heavy ? (a?.last ? 0.097 : 0.067) : ev.crit ? 0.051 : strong ? 0.022 : 0.029;
+      this.frameDt = 0;
+    }
+    this.settleTimer = Math.max(this.settleTimer, major ? 1.57 : 1.33);
+    if (!tv) return;
+    const src = visuals.get(ev.sourceUid);
+    const dx = src ? tv.x - src.x : 0;
+    const dy = src ? tv.y - src.y : (tv.y < this.screenH * 0.5 ? -1 : 1);
+    const len = Math.max(1, Math.hypot(dx, dy));
+    const impulse = fx.reducedMotion ? 3 : secondary ? 9 : major ? 33 : 23;
+    if (!fx.turbo && !fx.reducedMotion && major && tv.ghosts.length < 3) {
+      tv.ghosts.push({ x: tv.x, y: tv.y, roll: tv.roll, alpha: 0.38 });
+    }
+    tv.offsetX = dx / len * impulse;
+    tv.offsetY = dy / len * impulse;
+    tv.roll = (dx >= 0 ? 1 : -1) * (fx.reducedMotion ? 0.025 : major ? 0.22 : 0.135);
+    tv.hitFlash = fx.reducedMotion ? 0.21 : ev.crit ? 0.78 : ev.isDot ? 0.31 : major ? 0.66 : 0.54;
+    tv.scalePulse = fx.reducedMotion ? 0 : major ? -0.094 : -0.042;
+    if (!direct && !ev.isDot) {
+      if (ev.isCounter && src) fx.spawnBeam(src.x, src.y, tv.x, tv.y, 18, [...col, 0.93], 0.24, 14);
+      fx.spawnLight(tv.x, tv.y + 16, 85, [...col, 0.36], 0.34);
+      fx.spawnSparks(tv.x, tv.y, 7, [...col, 0.96], 151, 6, 0.34, 52, 'shard');
+    }
+    if (ev.crit) fx.spawnRing(tv.x, tv.y, 12, 71, [1, 0.87, 0.36, 0.87], 0.37, 4);
+    if (ev.shieldAbsorbed > 0 && (ev.shieldAfter === 0 || ev.amount > 0)) fx.playShieldBreak(tv.x, tv.y);
+
+    const blocked = ev.shieldAbsorbed > 0 && ev.amount === 0;
+    const name = blocked ? '护盾吸收' : ev.isCounter ? '反震' : ev.isDot ? '灼烧' : ev.isReaction ? '连携' :
+      ev.crit ? '暴击' : ev.elementMod === 'advantage' ? '克制' : '';
+    const label = !blocked && ev.shieldAbsorbed ? (name ? name + ' · ' : '') + '破盾 ' + ev.shieldAbsorbed : name;
+    const value = blocked ? String(ev.shieldAbsorbed) : '-' + ev.amount;
+    const cls = blocked ? 'ft-shield' : ev.isDot ? 'ft-dot' : ev.isReaction ? 'ft-chain' :
+      ev.crit ? 'ft-crit' : strong ? 'ft-heavy' : ev.elementMod === 'advantage' || ev.isCounter ? 'ft-adv' : 'ft-dmg';
+    this.unitCallout(cb, tv, ev.targetUid, cls, label, value, ev.crit ? 'critical' : major ? 'major' : 'normal');
+    cb.onAudioSfx(ev.crit ? 'crit' : 'hit');
+    this.waitTimer = fx.turbo ? 0.008 : secondary ? 0.065 : direct ? 0.024 : 0.098;
+  }
+
+  private dispatchEvent(ev: BattleEvent, speed: 1 | 2 | 3, reducedMotion: boolean, skipUltCutscene: boolean,
+    state: BattleState, visuals: Map<string, UnitVisualState>, fx: FxSystem, cb: ChoreoCallbacks): void {
     const turbo = speed === 3;
+    const screenW = this.screenW;
+    const screenH = this.screenH;
     const cx = screenW * 0.5;
     const cy = screenH * 0.44;
-    cb.onEventDispatched?.(ev);
-
     switch (ev.type) {
       case 'round_start':
       case 'enemy_intents_declared':
       case 'card_drawn':
       case 'card_played':
       case 'card_sealed':
-        cb.onStateVisualDirty();
-        this.waitTimer = 0.04;
+      case 'rage':
         return;
-
+      case 'cast':
+        this.beginCast(ev, state, visuals, fx, cb, speed, reducedMotion, skipUltCutscene);
+        return;
+      case 'damage':
+        this.damage(ev, visuals, fx, cb);
+        return;
       case 'exclusive_armed': {
         const v = visuals.get(ev.uid);
         if (v) {
@@ -314,9 +448,8 @@ export class BattleChoreographer {
           v.scalePulse = 0.25;
           fx.spawnRing(v.x, v.y, 18, 86, [1.0, 0.84, 0.35, 0.96], 0.52, 6, true, true);
           fx.spawnSparks(v.x, v.y, 14, [1.0, 0.90, 0.48, 0.95], 140, 7, 0.45, -40, 'star', true);
-          cb.onFloatingText({ text: `专属就绪·${ev.cardName}`, x: v.x, y: v.y - 54, cls: 'ft-buff' });
+          this.callout(cb, { text: `专属就绪·${ev.cardName}`, x: v.x, y: v.y - 54, cls: 'ft-buff' });
         }
-        cb.onStateVisualDirty();
         this.waitTimer = 0.14;
         return;
       }
@@ -325,9 +458,8 @@ export class BattleChoreographer {
         const vA = visuals.get(ev.uidA);
         if (vA) {
           fx.spawnRing(vA.x, vA.y, 14, 62, [0.46, 0.88, 1.0, 0.85], 0.38, 4, false, true);
-          cb.onFloatingText({ text: ev.reason, x: vA.x, y: vA.y - 46, cls: 'ft-buff' });
+          this.callout(cb, { text: ev.reason, x: vA.x, y: vA.y - 46, cls: 'ft-buff' });
         }
-        cb.onStateVisualDirty();
         this.waitTimer = 0.22;
         return;
       }
@@ -347,13 +479,11 @@ export class BattleChoreographer {
             timer: 1.35,
             maxTimer: 1.35,
           };
-          cb.onDuckBgm(1.5, ev.tier === 'chaos' ? 0.30 : 0.40);
+          cb.onDuckBgm(1.5 / speed, ev.tier === 'chaos' ? 0.30 : 0.40);
           this.focusCameraOn(cx, cy, screenW, screenH, ev.tier === 'chaos' ? 1.07 : 1.04, 1.05, reducedMotion);
         }
         cb.onAudioSkill(ev.vfx, 'treasure');
-        fx.playTreasureManifest(ev.treasureId, ev.tier, cx, screenH * 0.465, targets);
-        cb.onStateVisualDirty();
-        this.waitTimer = turbo ? 0.22 : 1.18;
+        this.waitTimer = fx.playTreasureManifest(ev.treasureId, ev.tier, cx, screenH * 0.465, targets);
         return;
       }
 
@@ -362,7 +492,7 @@ export class BattleChoreographer {
         const tx = v ? v.x : cx;
         const ty = v ? v.y - 54 : cy + 60;
         fx.spawnRing(tx, ty + 30, 12, 58, [1.0, 0.86, 0.44, 0.78], 0.42, 4, true, true);
-        cb.onFloatingText({ text: `灵宝·${ev.label}`, x: tx, y: ty, cls: 'ft-buff' });
+        this.callout(cb, { text: `灵宝·${ev.label}`, x: tx, y: ty, cls: 'ft-buff' });
         this.waitTimer = 0.14;
         return;
       }
@@ -386,10 +516,9 @@ export class BattleChoreographer {
         cb.onAudioSfx('array');
         fx.playArrayDeployed(cx, arrCy, ax, ay, isEnemy ? [0.96, 0.34, 0.48] : [1.0, 0.84, 0.38]);
         if (anchorV) {
-          cb.onFloatingText({ text: `阵眼绑定！`, x: anchorV.x, y: anchorV.y - 56, cls: 'ft-crit' });
+          this.callout(cb, { text: `阵眼绑定！`, x: anchorV.x, y: anchorV.y - 56, cls: 'ft-crit' });
         }
-        cb.onStateVisualDirty();
-        this.waitTimer = turbo ? 0.18 : 0.88;
+        this.waitTimer = turbo ? 0.26 : 0.63;
         return;
       }
 
@@ -408,20 +537,18 @@ export class BattleChoreographer {
             timer: 1.35,
             maxTimer: 1.35,
           };
-          cb.onDuckBgm(1.2, 0.38);
-          this.hitstopTimer = reducedMotion ? 0 : 0.08;
+          cb.onDuckBgm(1.2 / speed, 0.38);
+          this.hitstopTimer = reducedMotion ? 0 : 0.054;
         }
         cb.onAudioSfx('array_break');
         fx.playArrayBroken(cx, arrCy, ax, ay);
-        cb.onFloatingText({ text: ev.backlashText, x: cx, y: arrCy - 26, cls: 'ft-crit' });
-        cb.onStateVisualDirty();
-        this.waitTimer = turbo ? 0.20 : 1.05;
+        this.callout(cb, { text: ev.backlashText, x: cx, y: arrCy - 26, cls: 'ft-crit' });
+        this.waitTimer = turbo ? 0.3 : 0.74;
         return;
       }
 
       case 'array_expired': {
-        cb.onFloatingText({ text: `${ev.array.name} 自然散去`, x: cx, y: cy, cls: 'ft-status' });
-        cb.onStateVisualDirty();
+        this.callout(cb, { text: `${ev.array.name} 自然散去`, x: cx, y: cy, cls: 'ft-status' });
         this.waitTimer = 0.22;
         return;
       }
@@ -430,8 +557,7 @@ export class BattleChoreographer {
         const gx = ev.guardian.team === 'player' ? screenW * 0.14 : screenW * 0.86;
         const gy = ev.guardian.team === 'player' ? screenH * 0.60 : screenH * 0.28;
         fx.spawnRing(gx, gy, 12, 64, [0.76, 0.56, 1.0, 0.9], 0.45, 5, true, true);
-        cb.onFloatingText({ text: `伏置护法·${ev.guardian.name}`, x: gx, y: gy - 32, cls: 'ft-buff' });
-        cb.onStateVisualDirty();
+        this.callout(cb, { text: `伏置护法·${ev.guardian.name}`, x: gx, y: gy - 32, cls: 'ft-buff' });
         this.waitTimer = 0.26;
         return;
       }
@@ -451,14 +577,13 @@ export class BattleChoreographer {
             timer: 1.35,
             maxTimer: 1.35,
           };
-          cb.onDuckBgm(1.3, 0.35);
-          this.hitstopTimer = reducedMotion ? 0 : 0.08;
+          cb.onDuckBgm(1.3 / speed, 0.35);
+          this.hitstopTimer = reducedMotion ? 0 : 0.054;
         }
         cb.onAudioSfx('guardian');
         fx.playGuardianFlip(gx, gy, tx, ty);
-        cb.onFloatingText({ text: ev.effectText, x: cx, y: cy - 30, cls: 'ft-crit' });
-        cb.onStateVisualDirty();
-        this.waitTimer = turbo ? 0.22 : 1.08;
+        this.callout(cb, { text: ev.effectText, x: cx, y: cy - 30, cls: 'ft-crit' });
+        this.waitTimer = turbo ? 0.3 : 0.72;
         return;
       }
 
@@ -474,7 +599,7 @@ export class BattleChoreographer {
             timer: 1.6,
             maxTimer: 1.6,
           };
-          cb.onDuckBgm(1.6, 0.32);
+          cb.onDuckBgm(1.6 / speed, 0.32);
           if (v) this.focusCameraOn(v.x, v.y, screenW, screenH, 1.08, 1.2, reducedMotion);
         }
         cb.onAudioSfx('phase');
@@ -483,15 +608,14 @@ export class BattleChoreographer {
           fx.addShockwave(v.x, v.y, 0.92);
           fx.spawnRing(v.x, v.y, 20, 165, [1.0, 0.30, 0.42, 0.95], 0.72, 7, true, true);
         }
-        cb.onStateVisualDirty();
-        this.waitTimer = turbo ? 0.25 : 1.25;
+        this.waitTimer = turbo ? 0.36 : 0.96;
         return;
       }
 
       case 'action_cancelled': {
         const v = visuals.get(ev.uid);
         if (v) {
-          cb.onFloatingText({
+          this.callout(cb, {
             text: `${ev.wasExclusive ? '专属技取消·' : ''}${ev.reason}`,
             x: v.x,
             y: v.y - 46,
@@ -502,250 +626,56 @@ export class BattleChoreographer {
         return;
       }
 
-      case 'cast': {
-        const casterV = visuals.get(ev.casterUid);
-        const casterUnit = state.units.find((u) => u.uid === ev.casterUid);
-        const def = DEITIES[ev.deityId];
-        const elemRgb = def ? hexToRgb01(ELEMENT_INFO[def.element].color) : ([1, 0.85, 0.4] as [number, number, number]);
-        const targetPos = ev.targetUids
-          .map((uid) => visuals.get(uid))
-          .filter((v): v is UnitVisualState => !!v)
-          .map((v) => ({ x: v.x, y: v.y }));
-
-        const isHighlight = ev.skillKind === 'ultimate' || ev.skillKind === 'exclusive';
-        const isExclusive = ev.skillKind === 'exclusive';
-        const resolvedProp = ev.propId || DEITY_PREFERRED_PROP[ev.deityId] || def?.signatureProp;
-
-        this.lastCasterPos = casterV ? { x: casterV.x, y: casterV.y } : { x: cx, y: cy };
-        this.lastCastElemRgb = elemRgb;
-        this.lastCastHighlight = isHighlight;
-
-        if (isHighlight && !turbo && !skipUltCutscene) {
-          // BEAT 1 (0.00-0.40s): Charge-Up (Ground Bagua Rune Ring + Colored GroundLight Pool + Windup Recoil + Camera Focus + Calligraphy Banner)
-          this.spotlightUid = ev.casterUid;
-          if (casterV) {
-            const dirY = casterUnit?.team === 'player' ? -1 : 1;
-            casterV.offsetY = -dirY * 9;
-            casterV.lift = 1.12;
-            casterV.scalePulse = 0.22;
-            fx.playChargeAura(casterV.x, casterV.y, elemRgb, isExclusive);
-            this.focusCameraOn(casterV.x, casterV.y, screenW, screenH, 1.07, 1.48, reducedMotion);
-          }
-          cb.onDuckBgm(2.1, 0.34);
-          this.activeBanner = {
-            kicker: `${def?.title || ''} · ${def?.name || ''}${isExclusive ? ' 【专属强技】' : ' 【能量绝技】'}`,
-            title: `【${ev.skillName}】`,
-            tag: isExclusive ? 'exclusive' : 'ultimate',
-            accentHex: isExclusive ? '#FFD166' : (def ? ELEMENT_INFO[def.element].color : '#7CE8FF'),
-            timer: 1.78,
-            maxTimer: 1.78,
-          };
-
-          // BEAT 2 (0.40s): Lunge with Afterimages + Pixel Weapon/Avatar Manifest + Crisp Micro-Hitstop!
-          this.subSteps.push({
-            delay: 0.40,
-            run: () => {
-              if (casterV) {
-                const dirY = casterUnit?.team === 'player' ? -1 : 1;
-                const lungeDist = 54;
-                for (let g = 0; g < 3; g++) {
-                  const frac = g / 3;
-                  casterV.ghosts.push({
-                    x: casterV.x,
-                    y: casterV.y + dirY * lungeDist * frac * 0.72,
-                    roll: dirY * 0.14 * frac,
-                    alpha: 0.56 - g * 0.15,
-                  });
-                }
-                casterV.offsetY = dirY * lungeDist;
-                casterV.roll = dirY * 0.14;
-                casterV.lift = 1.25;
-              }
-              cb.onAudioSkill(ev.vfx, ev.skillKind);
-              fx.playSignatureVfx(
-                ev.vfx,
-                casterV ? { x: casterV.x, y: casterV.y } : { x: cx, y: cy },
-                targetPos.length ? targetPos : [{ x: cx, y: cy }],
-                ev.skillKind,
-                resolvedProp,
-              );
-              // Crisp micro-hitstop (0.056-0.066s, auto-scaled cleanly under reducedMotion)
-              const isEpicTier = (def?.rarity ?? 0) >= 4 || casterUnit?.isBoss;
-              this.hitstopTimer = Math.max(
-                this.hitstopTimer,
-                reducedMotion ? 0.016 : (isEpicTier ? 0.066 : 0.056),
-              );
-            },
-          });
-
-          // Total hold before Beat 3 damage/impact cascade & Beat 4 smooth aftermath
-          this.waitTimer = 0.94;
-        } else {
-          // Crisp, snappy Regular Skill (0.58-0.75s total) OR Turbo mode (100% decoupled from logic)
-          if (casterV) {
-            const dirY = casterUnit?.team === 'player' ? -1 : 1;
-            casterV.offsetY = dirY * (isHighlight ? 42 : 28);
-            casterV.roll = dirY * 0.08;
-            casterV.lift = isHighlight ? 0.9 : 0.55;
-            casterV.ghosts.push({ x: casterV.x, y: casterV.y, roll: 0, alpha: 0.35 });
-          }
-          cb.onAudioSkill(ev.vfx, ev.skillKind);
-          fx.playSignatureVfx(
-            ev.vfx,
-            casterV ? { x: casterV.x, y: casterV.y } : { x: cx, y: cy },
-            targetPos.length ? targetPos : [{ x: cx, y: cy }],
-            isHighlight ? ev.skillKind : 'basic',
-            resolvedProp,
-          );
-          this.waitTimer = turbo ? 0.14 : (isHighlight ? 0.56 : 0.32);
-        }
-        return;
-      }
-
-      case 'damage': {
-        const tv = visuals.get(ev.targetUid);
-        if (tv) {
-          const tUnit = state.units.find((u) => u.uid === ev.targetUid);
-          // BEAT 3: Layered Directional Recoil + Brief White-Gold Flash + Impact Afterimage + Spark/Light Feedback!
-          tv.hitFlash = ev.crit ? 1.0 : 0.86;
-          let dirX = 0;
-          let dirY = tUnit?.team === 'enemy' ? -1 : 1;
-          if (this.lastCasterPos && !ev.isDot) {
-            const dx = tv.x - this.lastCasterPos.x;
-            const dy = tv.y - this.lastCasterPos.y;
-            const dLen = Math.hypot(dx, dy);
-            if (dLen > 8) {
-              dirX = dx / dLen;
-              dirY = dy / dLen;
-            }
-          }
-          const impulse = ev.isDot ? 10 : (ev.crit ? 30 : this.lastCastHighlight ? 24 : 18);
-          // Leave crisp impact recoil afterimage on critical strikes or heavy highlight blows!
-          if (!turbo && !ev.isDot && (ev.crit || this.lastCastHighlight)) {
-            tv.ghosts.push({ x: tv.x, y: tv.y, roll: tv.roll, alpha: ev.crit ? 0.50 : 0.34 });
-          }
-          tv.offsetX += dirX * impulse * 0.65 + (Math.random() - 0.5) * 8;
-          tv.offsetY += dirY * impulse;
-          tv.roll = (dirX >= 0 ? 1 : -1) * (ev.crit ? 0.24 : 0.15);
-          if (ev.crit) tv.scalePulse = -0.08;
-
-          // Targeted impact sparks & colored tile GroundLight flash
-          if (!ev.isDot) {
-            const ic = ev.crit ? ([1.0, 0.90, 0.44] as [number, number, number]) : this.lastCastElemRgb;
-            fx.spawnLight(tv.x, tv.y + 16, ev.crit ? 110 : 74, [ic[0], ic[1], ic[2], ev.crit ? 0.48 : 0.30], 0.36, true);
-            if (ev.crit) {
-              fx.spawnSparks(tv.x, tv.y, 12, [1.0, 0.92, 0.54, 1.0], 250, 8, 0.42, 120, 'shard', true);
-              fx.spawnRing(tv.x, tv.y, 12, 68, [1.0, 0.90, 0.46, 0.92], 0.34, 5, false, true);
-            }
-          }
-
-          let txt = `-${ev.amount}`;
-          let cls = 'ft-dmg';
-          if (ev.isReaction) {
-            txt = `连携 -${ev.amount}`;
-            cls = 'ft-crit';
-          } else if (ev.crit) {
-            txt = `暴击 -${ev.amount}!`;
-            cls = 'ft-crit';
-            if (!turbo) {
-              this.hitstopTimer = Math.max(this.hitstopTimer, reducedMotion ? 0.014 : 0.048);
-            }
-          } else if (ev.elementMod === 'advantage') {
-            txt = `克制 -${ev.amount}`;
-            cls = 'ft-adv';
-          } else if (ev.isDot) {
-            txt = `灼烧 -${ev.amount}`;
-            cls = 'ft-dot';
-          } else if (ev.isCounter) {
-            txt = `反震 -${ev.amount}`;
-            cls = 'ft-adv';
-          }
-          if (ev.shieldAbsorbed > 0 && ev.amount === 0) {
-            txt = `护盾吸收 ${ev.shieldAbsorbed}`;
-            cls = 'ft-shield';
-          } else if (ev.shieldAbsorbed > 0) {
-            txt += ` (盾-${ev.shieldAbsorbed})`;
-            if (tUnit && !tUnit.statuses.some((s) => s.kind === 'shield' && s.value > 0)) {
-              fx.playShieldBreak(tv.x, tv.y);
-            }
-          }
-          const fo = this.nextFloatOffset(ev.targetUid, false);
-          cb.onFloatingText({ text: txt, x: tv.x + fo.dx, y: tv.y - fo.dy, cls });
-          cb.onAudioSfx(ev.crit ? 'crit' : 'hit');
-        }
-        cb.onStateVisualDirty();
-        this.waitTimer = turbo ? 0.04 : 0.14;
-        return;
-      }
-
       case 'element_reaction': {
         const tv = visuals.get(ev.targetUid);
         if (tv) {
-          fx.playElementReaction(ev.kind as ElementReactionKind, tv.x, tv.y);
-          const fo = this.nextFloatOffset(ev.targetUid, false);
-          cb.onFloatingText({ text: `✦ ${ev.label} +${ev.bonusValue}`, x: tv.x + fo.dx, y: tv.y - fo.dy - 14, cls: 'ft-crit' });
+          fx.playElementReaction(ev.kind, tv.x, tv.y);
+          // Its damage event follows later. Do not display the raw bonus as a heal.
+          this.unitCallout(cb, tv, ev.targetUid, 'ft-chain', ev.label, '', 'minor');
           cb.onAudioSfx('reaction', ev.kind);
         }
-        cb.onStateVisualDirty();
-        this.waitTimer = turbo ? 0.06 : 0.24;
+        this.waitTimer = turbo ? 0.02 : 0.108;
         return;
       }
 
-      case 'heal': {
-        const tv = visuals.get(ev.targetUid);
-        if (tv) {
-          fx.spawnSparks(tv.x, tv.y, 8, [0.35, 0.96, 0.62, 0.95], 95, 6, 0.45, -55, 'star', true);
-          const fo = this.nextFloatOffset(ev.targetUid, false);
-          cb.onFloatingText({ text: `+${ev.amount}`, x: tv.x + fo.dx, y: tv.y - fo.dy, cls: 'ft-heal' });
-          cb.onAudioSfx('heal');
-        }
-        cb.onStateVisualDirty();
-        this.waitTimer = turbo ? 0.04 : 0.12;
-        return;
-      }
-
+      case 'heal':
       case 'shield': {
         const tv = visuals.get(ev.targetUid);
-        if (tv) {
-          fx.spawnRing(tv.x, tv.y, 16, 66, [0.46, 0.86, 1.0, 0.85], 0.42, 4, true, true);
-          const fo = this.nextFloatOffset(ev.targetUid, true);
-          cb.onFloatingText({ text: `护盾 +${ev.amount}`, x: tv.x + fo.dx, y: tv.y - fo.dy, cls: 'ft-shield' });
-          cb.onAudioSfx('shield');
+        if (!tv || ev.amount <= 0) return;
+        const heal = ev.type === 'heal';
+        const major = this.action?.support && this.action.strong;
+        if (heal) {
+          fx.spawnSparks(tv.x, tv.y, 8, [0.35, 0.96, 0.62, 0.95], 95, 6, 0.45, -55, 'star');
+          fx.spawnLight(tv.x, tv.y, 82, [0.32, 0.97, 0.6, 0.47], 0.45);
+        } else {
+          fx.spawnRing(tv.x, tv.y, 16, 63, [0.46, 0.86, 1, 0.81], 0.42, 4, true);
         }
-        cb.onStateVisualDirty();
-        this.waitTimer = turbo ? 0.04 : 0.12;
+        this.unitCallout(cb, tv, ev.targetUid, heal ? 'ft-heal' : 'ft-shield',
+          heal ? '治疗' : '护盾', '+' + ev.amount, major ? 'major' : 'normal');
+        cb.onAudioSfx(heal ? 'heal' : 'shield');
+        this.waitTimer = turbo ? 0.012 : 0.054;
         return;
       }
 
       case 'status': {
         const tv = visuals.get(ev.targetUid);
         if (tv && ev.label) {
-          const isBuff = ['攻+', '速+', '免死', '护体', '暴+', '再生', '复活', '荆棘', '嘲讽'].some((k) => ev.label.includes(k));
-          const fo = this.nextFloatOffset(ev.targetUid, true);
-          cb.onFloatingText({ text: ev.label, x: tv.x + fo.dx, y: tv.y - fo.dy, cls: isBuff ? 'ft-buff' : 'ft-status' });
+          const buff = ['atk_up', 'def_up', 'spd_up', 'crit_up', 'undying', 'regen', 'thorns', 'taunt'].includes(ev.kind);
+          this.unitCallout(cb, tv, ev.targetUid, buff ? 'ft-buff' : 'ft-status', ev.label, '', 'minor');
+          this.waitTimer = turbo ? 0 : 0.034;
         }
-        cb.onStateVisualDirty();
-        this.waitTimer = turbo ? 0.03 : 0.09;
-        return;
-      }
-
-      case 'rage': {
-        cb.onStateVisualDirty();
-        this.waitTimer = 0.02;
         return;
       }
 
       case 'death_intercept': {
         const tv = visuals.get(ev.targetUid);
         if (tv) {
-          fx.spawnRing(tv.x, tv.y, 18, 128, [1.0, 0.88, 0.36, 0.98], 0.68, 7, true, true);
-          fx.spawnSparks(tv.x, tv.y, 24, [1.0, 0.90, 0.42, 1], 210, 8, 0.62, -30, 'star', true);
-          const fo = this.nextFloatOffset(ev.targetUid, false);
-          cb.onFloatingText({ text: `${ev.label} +${ev.healAmount}`, x: tv.x + fo.dx, y: tv.y - fo.dy - 8, cls: 'ft-crit' });
+          fx.spawnRing(tv.x, tv.y, 18, 128, [1, 0.88, 0.36, 0.98], 0.68, 7, true);
+          fx.spawnSparks(tv.x, tv.y, 24, [1, 0.90, 0.42, 1], 210, 8, 0.62, -30, 'star');
+          this.unitCallout(cb, tv, ev.targetUid, 'ft-heal', ev.label, '+' + ev.healAmount, 'major');
           cb.onAudioSfx('heal');
         }
-        cb.onStateVisualDirty();
-        this.waitTimer = turbo ? 0.10 : 0.48;
+        this.waitTimer = turbo ? 0.08 : 0.45;
         return;
       }
 
@@ -753,24 +683,21 @@ export class BattleChoreographer {
         const tv = visuals.get(ev.targetUid);
         if (tv) {
           fx.playDeathShatter(tv.x, tv.y);
-          const fo = this.nextFloatOffset(ev.targetUid, false);
-          cb.onFloatingText({ text: '陨落', x: tv.x + fo.dx, y: tv.y - fo.dy, cls: 'ft-status' });
+          this.unitCallout(cb, tv, ev.targetUid, 'ft-status', '陨落', '', 'minor');
           cb.onAudioSfx('death');
         }
-        cb.onStateVisualDirty();
-        this.waitTimer = turbo ? 0.12 : 0.42;
+        this.settleTimer = Math.max(this.settleTimer, 0.83);
+        this.waitTimer = turbo ? 0.055 : 0.165;
         return;
       }
 
-      case 'battle_end': {
+      case 'battle_end':
+        this.activeBanner = null;
         this.spotlightUid = null;
-        this.targetCamZoom = 1.0;
-        this.targetCamOffX = 0;
-        this.targetCamOffY = 0;
+        this.targetCamZoom = 1;
+        this.targetCamOffX = this.targetCamOffY = 0;
         cb.onBattleEnded(ev.winner, ev.rounds, ev.report);
-        this.waitTimer = 0.25;
         return;
-      }
     }
   }
 }

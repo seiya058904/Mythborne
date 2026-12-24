@@ -1,0 +1,261 @@
+import type { BattleEvent } from '../types';
+import { DEITIES } from '../data/deities';
+
+export type Cast = Extract<BattleEvent, { type: 'cast' }>;
+export type Damage = Extract<BattleEvent, { type: 'damage' }>;
+export type Point = { x: number; y: number };
+export type RGB = [number, number, number];
+export type Delivery = 'sweep' | 'thrust' | 'cleave' | 'avatar' | 'arrow' | 'blade' | 'orb'
+  | 'fire' | 'water' | 'bolt' | 'wind' | 'seal' | 'ward' | 'heal' | 'hound' | 'eye' | 'void'
+  | 'chime' | 'tower' | 'music' | 'mirror' | 'shield';
+export interface Technique {
+  delivery: Delivery;
+  prop: string;
+  color: RGB;
+  motif: string;
+}
+
+const GOLD: RGB = [1, 0.73, 0.21];
+const SCARLET: RGB = [1, 0.32, 0.19];
+const JADE: RGB = [0.32, 0.94, 0.68];
+const AZURE: RGB = [0.29, 0.8, 1];
+const VIOLET: RGB = [0.74, 0.5, 1];
+const ICE: RGB = [0.61, 0.77, 1];
+const AMBER: RGB = [1, 0.55, 0.25];
+const ROSE: RGB = [1, 0.48, 0.64];
+const INDIGO: RGB = [0.42, 0.44, 1];
+
+/** Skill identifiers are shared by unrelated deities. Choose by the performer first. */
+export function techniqueFor(cast: Cast): Technique {
+  const strong = cast.skillKind !== 'basic';
+  const ex = cast.skillKind === 'exclusive';
+  const mode = (delivery: Delivery, prop: string, color: RGB, motif: string): Technique =>
+    ({ delivery, prop: 'prop_' + prop, color, motif });
+  switch (cast.deityId) {
+    case 'sun_wukong': return mode(strong ? 'avatar' : 'sweep', 'jingu_bang', GOLD, ex ? 'mirrors' : 'cudgel');
+    case 'nezha': return mode('thrust', cast.vfx === 'nezha_silk' ? 'huntian_silk' : 'fire_spear', SCARLET, cast.vfx === 'nezha_silk' ? 'silk' : 'windfire');
+    case 'yang_jian': return mode(ex ? 'hound' : strong ? 'eye' : 'sweep', ex ? 'xiaotian_hound' : strong ? 'third_eye' : 'tri_glaive', ICE, ex ? 'hound' : 'eye');
+    case 'pangu': return mode('cleave', 'pangu_axe', GOLD, 'genesis');
+    case 'xingtian': return mode('cleave', 'xingtian_axe', SCARLET, 'bronze');
+    case 'hou_yi': return mode('arrow', 'sun_arrow', GOLD, ex ? 'pierce' : 'sun');
+    case 'huang_feihu': return mode('thrust', 'feihu_lance', AMBER, 'cavalry');
+    case 'jinling_shengmu': return cast.vfx === 'boss_pagoda' ? mode('tower', 'pagoda_tower', GOLD, 'stars') :
+      mode('blade', 'sword_luxian', GOLD, 'twins');
+    case 'zhu_bajie': return mode('sweep', 'bajie_rake', AMBER, 'river');
+    case 'weihu': return mode(strong && !ex ? 'chime' : 'thrust', strong && !ex ? 'golden_bell' : 'vajra', GOLD, 'vajra');
+    case 'deng_chanyu': return mode('orb', 'stone_jade', ROSE, 'slingshot');
+
+    case 'tongtian': return mode('blade', 'sword_zhuxian', VIOLET, ex ? 'blades' : 'swords');
+    case 'yuanshi': return mode('bolt', strong ? 'pangu_banner' : 'talisman_seal', ICE, ex ? 'edict' : 'heaven');
+    case 'luya': return mode(strong ? 'blade' : 'fire', strong ? 'luya_knife' : 'white_gourd', AMBER, ex ? 'seven' : 'gourd');
+    case 'hong_haier': return mode('fire', 'samadhi_lotus', SCARLET, 'samadhi');
+    case 'tieshan': return mode('wind', 'banana_fan', JADE, 'fan');
+    case 'yunxiao': return mode('water', 'golden_dipper', AZURE, 'dipper');
+    case 'leizhenzi': return mode('bolt', 'wind_thunder_wing', ICE, 'wings');
+    case 'taiyi': return mode('fire', 'fire_hood', AMBER, 'furnace');
+    case 'shiji': return mode('seal', 'array_bagua', VIOLET, 'crystal');
+    case 'shen_gongbao': return mode('water', 'sea_pearl_orb', INDIGO, 'curse');
+    case 'longji': return mode('water', 'willow_dew', AZURE, ex ? 'net' : 'mist');
+
+    case 'nuwa': return mode('heal', 'five_stones', JADE, 'stones');
+    case 'laojun': return mode(strong ? 'heal' : 'mirror', 'taiji_scroll', GOLD, 'taiji');
+    case 'fuxi': return mode('music', 'fuxi_guqin', ICE, 'strings');
+    case 'zhao_gongming': return mode(strong ? 'orb' : 'sweep', strong ? 'sea_pearl_orb' : 'thunder_whip', AZURE, ex ? 'lasso' : 'pearls');
+    case 'guanyin': return mode('heal', 'willow_dew', AZURE, 'dew');
+    case 'zhenyuan': return mode('void', 'cosmos_sleeve', JADE, 'sleeve');
+    case 'jiang_ziya': return mode(strong ? 'ward' : 'sweep', strong ? 'talisman_seal' : 'thunder_whip', GOLD, 'decree');
+    case 'xiwangmu': return mode('heal', 'peach', ROSE, 'peach');
+    case 'sha_wujing': return mode(strong ? 'ward' : 'sweep', strong ? 'sea_pearl_orb' : 'moon_spade', AZURE, 'prayer');
+    case 'baize': return mode('mirror', 'talisman_seal', JADE, 'insight');
+
+    case 'boss_aobing': return mode(strong ? 'water' : 'sweep', 'tri_glaive', AZURE, 'tide');
+    case 'boss_niumowang': return mode('sweep', 'jingu_bang', SCARLET, 'bull');
+    case 'boss_lijing': return mode(strong ? 'tower' : 'sweep', strong ? 'pagoda_tower' : 'sword_juexian', GOLD, 'tower');
+    case 'boss_wenzhong': return mode('bolt', 'thunder_whip', VIOLET, 'whips');
+    case 'boss_luohou': return mode('void', 'chaos_lotus', VIOLET, 'lotus');
+    case 'enemy_yaksha': return mode('thrust', 'tri_glaive', AZURE, 'fork');
+    case 'enemy_fire_demon': return mode('sweep', 'sword_zhuxian', SCARLET, 'ember');
+    case 'enemy_sky_guard': return mode(ex ? 'ward' : 'shield', 'xingtian_shield', GOLD, 'brace');
+    case 'enemy_fox_spirit': return mode('heal', 'stone_jade', JADE, 'fox');
+    case 'enemy_thunder_warden': return mode('bolt', 'vajra', ICE, 'thunder');
+    case 'enemy_chaos_fiend': return mode('void', 'stone_violet', INDIGO, 'abyss');
+    default: {
+      const def = DEITIES[cast.deityId];
+      const spell = def?.path !== 'martial';
+      const skill = ex ? def?.exclusive.skill : strong ? def?.ultimate : def?.basic;
+      const supportive = skill?.power === 0;
+      const prop = cast.propId?.replace(/^prop_/, '') ?? (spell ? 'sea_pearl_orb' : 'sword_zhuxian');
+      return mode(supportive ? (skill?.healRatio ? 'heal' : 'ward') : spell ? 'orb' : 'sweep', prop,
+        supportive ? JADE : spell ? VIOLET : GOLD, cast.vfx);
+    }
+  }
+}
+
+export const clamp = (v: number) => Math.max(0, Math.min(1, v));
+export const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+export const smooth = (t: number) => { const k = clamp(t); return k * k * (3 - 2 * k); };
+export const lerpPoint = (a: Point, b: Point, k: number): Point => ({ x: mix(a.x, b.x, k), y: mix(a.y, b.y, k) });
+
+export interface ActorPose extends Point {
+  roll: number;
+  tiltX: number;
+  tiltY: number;
+  lift: number;
+  pulse: number;
+}
+
+export interface MotionFrame {
+  action: SkillTrack;
+  actor: ActorPose;
+  target: Point;
+  home: Point;
+  receivers: Point[];
+  // Distinct clocks for anticipation, the current strike, and the final recovery.
+  windup: number;
+  launch: number;
+  travel: number;
+  recover: number;
+  fade: number;
+  width: number;
+  height: number;
+  scale: number;
+  side: number;
+  reduced: boolean;
+}
+
+/**
+ * Interleaved counters, backlash, deaths and phase changes stay in engine order.
+ * Only direct hits own weapon strokes. No target is inferred from the settled board.
+ */
+function directHits(cast: Cast, queue: readonly BattleEvent[]): Damage[] {
+  const hits: Damage[] = [];
+  for (const ev of queue) {
+    if (ev.type === 'cast' || ev.type === 'battle_end' || ev.type === 'round_start' || ev.type === 'action_cancelled') break;
+    if (ev.type === 'damage' && ev.sourceUid === cast.casterUid && !ev.isCounter && !ev.isDot && !ev.isReaction) hits.push(ev);
+  }
+  return hits;
+}
+
+export class SkillTrack {
+  readonly technique: Technique;
+  readonly strong: boolean;
+  readonly close: boolean;
+  readonly support: boolean;
+  readonly hits: Damage[];
+  readonly recovery: number;
+  readonly cutIn: number;
+  readonly windupAt: number;
+  readonly firstContact: number;
+  time = 0;
+  index = 0;
+  launchAt: number;
+  contactAt: number;
+  impactPoint?: Point;
+  started = false;
+  swung = false;
+  phase: 'approach' | 'between' | 'recovery' = 'approach';
+
+  constructor(readonly cast: Cast, queue: readonly BattleEvent[], showCut: boolean) {
+    this.technique = techniqueFor(cast);
+    this.strong = cast.skillKind !== 'basic';
+    this.close = ['thrust', 'cleave', 'sweep', 'shield'].includes(this.technique.delivery);
+    this.support = this.technique.delivery === 'ward' || this.technique.delivery === 'heal';
+    this.hits = directHits(cast, queue);
+    this.cutIn = showCut && this.strong ? 1.16 + Math.min(0.18, Math.max(0, cast.skillName.length - 6) * 0.036) : 0;
+    this.windupAt = Math.max(0, this.cutIn - 0.19);
+    const heavy = this.technique.delivery === 'cleave' || this.technique.delivery === 'avatar';
+    const gather = this.strong ? (heavy ? 0.48 : 0.4) : (heavy ? 0.28 : 0.22);
+    const swing = this.strong ? (heavy ? 0.49 : 0.44) : (this.close ? 0.32 : 0.35);
+    this.launchAt = this.windupAt + gather;
+    this.firstContact = this.contactAt = this.launchAt + swing;
+    this.recovery = this.strong ? 0.58 : (this.close ? 0.4 : 0.34);
+  }
+
+  get atContact(): boolean { return this.phase === 'approach' && this.time >= this.contactAt; }
+  get last(): boolean { return this.index + 1 >= this.hits.length; }
+  get done(): boolean { return this.phase === 'recovery' && this.time >= this.contactAt + this.recovery; }
+  get targetUid(): string { return this.hits[this.index]?.targetUid ?? this.cast.targetUids[0] ?? this.cast.casterUid; }
+
+  advance(dt: number): void {
+    // Always render the contact frame, even after a slow frame or a live speed switch.
+    this.time = Math.min(this.phase === 'approach' ? this.contactAt : Infinity, this.time + dt);
+  }
+
+  skipCut(): void {
+    if (this.time < this.windupAt) this.time = this.windupAt;
+  }
+
+  land(point: Point): void {
+    this.impactPoint = point;
+    this.phase = this.last ? 'recovery' : 'between';
+  }
+
+  /** Begin the next stroke only after all consequences of the previous one. */
+  nextStroke(): void {
+    this.index++;
+    this.impactPoint = undefined;
+    const repeat = this.hits[this.index].targetUid === this.hits[this.index - 1].targetUid;
+    const duration = this.technique.delivery === 'avatar'
+      ? (this.last ? 0.38 : 0.29)
+      : this.hits.length > 8 ? (repeat ? 0.106 : 0.13)
+        : this.hits.length > 4 ? 0.143 : (repeat ? 0.192 : 0.178);
+    this.launchAt = this.time;
+    this.contactAt = this.launchAt + duration;
+    this.swung = false;
+    this.phase = 'approach';
+  }
+
+  sample(home: Point, target: Point, width: number, height: number, reduced: boolean, from: Point = target): MotionFrame {
+    const scale = Math.max(0.55, Math.min(1.23, width / 570, height / 705));
+    const side = target.x >= width * 0.5 - Math.min(22, width * 0.06) ? 1 : -1;
+    const windup = smooth((this.time - this.windupAt) / (this.firstContact - this.windupAt) * 2.2);
+    const launch = clamp((this.time - this.launchAt) / (this.contactAt - this.launchAt));
+    const travel = this.index > 0 ? 1 - Math.sin(Math.PI * launch) * 0.08 : smooth(launch * 1.16);
+    const recover = this.phase === 'recovery' ? smooth((this.time - this.contactAt - 0.05) / (this.recovery - 0.055)) : 0;
+    const fade = 1 - smooth((this.time - this.contactAt - 0.07) / (this.strong ? 0.32 : 0.19));
+    const destination = this.close && this.index > 0 ? lerpPoint(from, target, smooth(launch)) : target;
+    const dx = destination.x - home.x;
+    const dy = destination.y - home.y;
+    const distance = Math.max(1, Math.hypot(dx, dy));
+    const ux = dx / distance;
+    const uy = dy / distance;
+    const intensity = (1 - recover) * (reduced ? 0.2 : 1);
+    const anticipation = windup * (1 - travel);
+    const strength = this.strong ? 1.42 : 1;
+    const actor: ActorPose = { ...home, roll: 0, lift: 0, pulse: 0, tiltX: 0, tiltY: 0 };
+
+    if (this.close) {
+      // Sidestep a same-column ally; the gap is bridged by the blade, not the card.
+      const stride = Math.max(0, distance - (width < 700 ? 67 : 78));
+      const lunge = -17 * strength * anticipation + stride * travel;
+      const sidestep = (Math.sin(Math.PI * travel) * Math.min(27, distance * 0.125) +
+        Math.min(84, width * 0.12) * travel * Math.abs(uy)) * side * (uy < 0 ? 1 : -1);
+      actor.x += (ux * lunge + uy * sidestep) * intensity;
+      actor.y += (uy * lunge - ux * sidestep) * intensity;
+      actor.roll = side * (-0.16 * anticipation + 0.19 * travel) * intensity;
+      actor.lift = (windup * 0.32 + Math.sin(travel * Math.PI) * 1.58) * intensity;
+      actor.pulse = (0.09 * travel - 0.055 * anticipation) * intensity;
+      actor.tiltX = (0.33 * anticipation - 0.3 * Math.sin(travel * Math.PI)) * side * intensity;
+      actor.tiltY = (-0.21 * travel + 0.3 * anticipation) * intensity;
+    } else if (this.support) {
+      const rise = windup * intensity;
+      actor.y -= (14 + 6 * strength) * rise;
+      actor.lift = rise;
+      actor.roll = Math.sin(this.time * 3) * rise * 0.055;
+      actor.tiltY = (0.2 - travel * 0.26) * rise;
+      actor.pulse = (0.07 + 0.035 * travel) * rise;
+    } else {
+      const draw = this.technique.delivery === 'arrow';
+      const gather = (draw ? -21 : -10) * anticipation;
+      const release = (this.technique.delivery === 'avatar' ? 29 : 13) * travel;
+      actor.x += ux * (gather + release) * intensity;
+      actor.y += (uy * (gather + release) - windup * (draw ? 0 : 13)) * intensity;
+      actor.roll = (-0.11 * anticipation + 0.1 * travel) * side * intensity;
+      actor.lift = windup * strength * intensity;
+      actor.tiltX = (0.26 * anticipation - 0.12 * travel) * side * intensity;
+      actor.tiltY = -0.17 * windup * intensity;
+      actor.pulse = (0.12 * windup - 0.08 * travel) * intensity;
+    }
+    return { action: this, actor, target, home, receivers: [], windup, launch, travel, recover, fade, width, height, scale, side, reduced };
+  }
+}

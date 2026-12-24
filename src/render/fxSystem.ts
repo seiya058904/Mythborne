@@ -1,5 +1,8 @@
 import type { FxClipInstance, GlEngine, PropDrawItem, ShockwaveItem } from './glEngine';
 import type { ElementReactionKind, SignatureVfxId, TreasureTier } from '../types';
+import { DEITIES } from '../data/deities';
+import { drawAction, playImpact } from './battleActionFx';
+import { SkillTrack, type MotionFrame, type Point, type RGB } from './battleMotion';
 
 interface Particle {
   x: number;
@@ -93,21 +96,6 @@ interface ActiveClip {
   additive: boolean;
 }
 
-interface ProjectileFx {
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-  arcH: number;
-  t: number;
-  life: number;
-  size: number;
-  color: [number, number, number, number];
-  propId?: string;
-  spinSpeed?: number;
-  onImpact?: () => void;
-}
-
 /** Real pixel-art weapons, avatars, five-colored stones, flying swords, and guardian seals! */
 export interface ActivePropFx {
   propId: string;
@@ -130,7 +118,6 @@ export interface ActivePropFx {
   flipX?: boolean;
   orbitCenter?: { x: number; y: number; rx: number; ry: number; ang0: number; angSpeed: number };
   easeOut?: boolean;
-  onEnd?: () => void;
 }
 
 interface TreasureManifestFx {
@@ -140,6 +127,9 @@ interface TreasureManifestFx {
   t: number;
   life: number;
   tier: TreasureTier;
+  targets: Point[];
+  contact: number;
+  color: RGB;
 }
 
 const MAX_PARTICLES = 420;
@@ -185,12 +175,12 @@ export class FxSystem {
   private lights: GroundLight[] = [];
   private flames: FlameFx[] = [];
   private clips: ActiveClip[] = [];
-  private projectiles: ProjectileFx[] = [];
   private props: ActivePropFx[] = [];
   private treasureManifests: TreasureManifestFx[] = [];
 
   public shockwaves: ShockwaveItem[] = [];
   public shakeAmp = 0;
+  private shakeAge = 0;
   public shakeX = 0;
   public shakeY = 0;
   public radialOrigin: [number, number] = [640, 360];
@@ -199,6 +189,8 @@ export class FxSystem {
   public flashCol: [number, number, number] = [1, 0.94, 0.78];
   public heroDuck = 0;
   public reducedMotion = false;
+  public turbo = false;
+  public actionFrame: MotionFrame | null = null;
 
   public clear(): void {
     this.particles.length = 0;
@@ -208,35 +200,43 @@ export class FxSystem {
     this.lights.length = 0;
     this.flames.length = 0;
     this.clips.length = 0;
-    this.projectiles.length = 0;
     this.props.length = 0;
     this.treasureManifests.length = 0;
     this.shockwaves.length = 0;
     this.shakeAmp = 0;
+    this.shakeAge = 0;
+    this.shakeX = this.shakeY = 0;
+    this.actionFrame = null;
+    this.turbo = false;
     this.radialStrength = 0;
     this.screenFlash = 0;
     this.heroDuck = 0;
   }
 
   public addShake(amp: number): void {
-    const scale = this.reducedMotion ? 0.22 : 1.0;
-    this.shakeAmp = Math.min(18, Math.max(this.shakeAmp, amp * scale));
+    if (this.reducedMotion || this.turbo) return;
+    if (amp > this.shakeAmp) {
+      this.shakeAge = 0;
+      this.shakeAmp = Math.min(15, amp);
+    }
   }
 
   public addFlash(strength: number, col: [number, number, number]): void {
-    const scale = this.reducedMotion ? 0.25 : 1.0;
-    this.screenFlash = Math.min(0.65, Math.max(this.screenFlash, strength * scale));
+    if (this.reducedMotion || this.turbo) return;
+    this.screenFlash = Math.min(0.21, Math.max(this.screenFlash, strength));
     this.flashCol = col;
   }
 
   public addShockwave(x: number, y: number, strength = 0.85): void {
+    if (this.reducedMotion || this.turbo) return;
     if (this.shockwaves.length >= 4) this.shockwaves.shift();
-    this.shockwaves.push({ x, y, t: 0.01, strength: this.reducedMotion ? strength * 0.25 : strength });
+    this.shockwaves.push({ x, y, t: 0.01, strength });
   }
 
   public addRadialBlur(x: number, y: number, strength = 0.6): void {
+    if (this.reducedMotion || this.turbo) return;
     this.radialOrigin = [x, y];
-    this.radialStrength = Math.max(this.radialStrength, this.reducedMotion ? strength * 0.2 : strength);
+    this.radialStrength = Math.max(this.radialStrength, strength);
   }
 
   public spawnLight(x: number, y: number, r: number, color: [number, number, number, number], life = 0.45, additive = true): void {
@@ -325,7 +325,7 @@ export class FxSystem {
     kind: 'spark' | 'star' | 'shard' = 'spark',
     additive = true,
   ): void {
-    const cap = this.particles.length > MAX_PARTICLES - 40 ? Math.ceil(count * 0.35) : count;
+    const cap = this.reducedMotion || this.turbo || this.particles.length > MAX_PARTICLES - 40 ? Math.ceil(count * 0.35) : count;
     for (let i = 0; i < cap; i++) {
       if (this.particles.length >= MAX_PARTICLES) break;
       const ang = Math.random() * Math.PI * 2;
@@ -551,9 +551,8 @@ export class FxSystem {
     cx: number,
     cy: number,
     targets: Array<{ x: number; y: number }>,
-  ): void {
+  ): number {
     this.heroDuck = 0.85;
-    this.treasureManifests.push({ treasureArtId, x: cx, y: cy, t: 0, life: 1.28, tier });
 
     const tierCol: Record<TreasureTier, [number, number, number]> = {
       postnatal: [0.62, 0.80, 0.76], // 青铜古玉冷光
@@ -562,19 +561,16 @@ export class FxSystem {
       chaos: [0.68, 0.92, 1.00],     // 归墟鸿蒙星白虹彩
     };
     const col = tierCol[tier];
+    const contact = this.turbo ? 0.42 : 0.77;
+    this.treasureManifests.push({ treasureArtId, x: cx, y: cy, t: 0, life: contact + 0.29, tier, targets, contact, color: col });
     this.spawnRing(cx, cy, 24, 150, [col[0], col[1], col[2], 0.95], 0.75, 7, true, true);
     this.spawnLight(cx, cy, 150, [col[0], col[1], col[2], 0.55], 0.85, true);
     if (tier === 'supreme' || tier === 'chaos') {
-      this.addShockwave(cx, cy, tier === 'chaos' ? 0.95 : 0.72);
-      this.addShake(tier === 'chaos' ? 10 : 7);
       this.spawnSparks(cx, cy, 24, [col[0], col[1], col[2], 0.95], 230, 9, 0.65, 20, 'star', true);
     } else {
       this.spawnSparks(cx, cy, 12, [col[0], col[1], col[2], 0.85], 150, 6, 0.48, 30, 'shard', true);
     }
-    for (const tg of targets) {
-      this.spawnBeam(cx, cy, tg.x, tg.y, tier === 'chaos' ? 34 : 22, [col[0], col[1], col[2], 0.9], 0.48, 13, true);
-      this.spawnRing(tg.x, tg.y, 12, 68, [col[0], col[1], col[2], 0.85], 0.45, 5, false, true);
-    }
+    return contact;
   }
 
   /** Plays Array deployment or dramatic Array Shatter Backlash! */
@@ -672,1311 +668,39 @@ export class FxSystem {
     this.spawnRing(x, y, 18, 96, [1.0, 0.68, 0.36, 0.82], 0.52, 5, false, true);
   }
 
-  /**
-   * Flagship Signature VFX Dispatcher:
-   * - Basic skills: crisp, fast, restrained (never obscures battlefield!)
-   * - Ultimates & Exclusive skills: unmistakable bespoke mythic spectacle using real pixel props + ink/blade/shockwave!
-   */
+  /** Older isolated FX stress probes submit a synthetic impact outside an arena turn. */
   public playSignatureVfx(
-    vfx: SignatureVfxId,
-    casterPos: { x: number; y: number },
-    targets: Array<{ x: number; y: number }>,
-    tier: 'basic' | 'ultimate' | 'exclusive' | 'treasure',
-    propId?: string,
+    vfx: SignatureVfxId, origin: Point, targets: Point[],
+    tier: 'basic' | 'ultimate' | 'exclusive' | 'treasure' | boolean, propId?: string,
   ): void {
-    const primary = targets[0] || { x: casterPos.x, y: casterPos.y - 160 };
-    const isHighlight = tier !== 'basic';
-    if (isHighlight) this.heroDuck = 0.78;
-    const angToPrimary = Math.atan2(primary.y - casterPos.y, primary.x - casterPos.x);
-
-    // ================= 1. 哪吒：风火轮 + 火尖枪 + 混天绫 + 乾坤圈 =================
-    if (vfx === 'nezha_windfire' || vfx === 'nezha_silk') {
-      const cx = targets.reduce((s, p) => s + p.x, 0) / Math.max(1, targets.length);
-      const cy = targets.reduce((s, p) => s + p.y, 0) / Math.max(1, targets.length);
-      this.spawnLight(casterPos.x, casterPos.y + 22, 118, [1.0, 0.44, 0.16, 0.46], 0.65, true);
-      // Twin spinning pixel Wind-Fire Wheels around Nezha!
-      this.spawnProp({
-        propId: 'prop_wind_fire_wheel',
-        x0: casterPos.x - 28,
-        y0: casterPos.y + 26,
-        x1: primary.x - 26,
-        y1: primary.y + 22,
-        arcH: 26,
-        w0: 44,
-        h0: 44,
-        w1: 60,
-        h1: 60,
-        rot0: 0,
-        rotSpeed: 16,
-        delay: 0,
-        life: isHighlight ? 0.78 : 0.42,
-        tint: [1, 1, 1, 1],
-      });
-      this.spawnProp({
-        propId: 'prop_wind_fire_wheel',
-        x0: casterPos.x + 28,
-        y0: casterPos.y + 26,
-        x1: primary.x + 26,
-        y1: primary.y + 22,
-        arcH: 26,
-        w0: 44,
-        h0: 44,
-        w1: 60,
-        h1: 60,
-        rot0: 1.5,
-        rotSpeed: -16,
-        delay: 0.04,
-        life: isHighlight ? 0.78 : 0.42,
-        tint: [1, 1, 1, 1],
-      });
-      // True aspect-ratio Fire-Tipped Spear thrusting forward!
-      this.spawnProp({
-        propId: 'prop_fire_spear',
-        x0: casterPos.x,
-        y0: casterPos.y - 6,
-        x1: primary.x,
-        y1: primary.y,
-        arcH: 14,
-        w0: 90,
-        h0: 45,
-        w1: 126,
-        h1: 63,
-        rot0: angToPrimary,
-        rotSpeed: 0,
-        delay: 0.05,
-        life: isHighlight ? 0.58 : 0.34,
-        tint: [1, 1, 1, 1],
-        easeOut: true,
-      });
-      if (vfx === 'nezha_silk') {
-        // Sweeping pixel Huntian Silk Ribbon + Qiankun Universe Ring bind!
-        this.spawnProp({
-          propId: 'prop_huntian_silk',
-          x0: casterPos.x,
-          y0: casterPos.y - 12,
-          x1: cx,
-          y1: cy,
-          arcH: 34,
-          w0: 96,
-          h0: 48,
-          w1: 156,
-          h1: 78,
-          rot0: angToPrimary,
-          rotSpeed: 0.6,
-          delay: 0.04,
-          life: 0.76,
-          tint: [1, 1, 1, 1],
-          easeOut: true,
-        });
-        this.spawnProp({
-          propId: 'prop_universe_ring',
-          x0: primary.x,
-          y0: primary.y - 42,
-          x1: primary.x,
-          y1: primary.y,
-          arcH: 0,
-          w0: 78,
-          h0: 78,
-          w1: 58,
-          h1: 58,
-          rot0: 0,
-          rotSpeed: 9,
-          delay: 0.14,
-          life: 0.58,
-          tint: [1, 1, 1, 1],
-          easeOut: true,
-        });
-      } else if (isHighlight) {
-        this.spawnProp({
-          propId: 'prop_universe_ring',
-          x0: casterPos.x,
-          y0: casterPos.y - 18,
-          x1: cx,
-          y1: cy - 8,
-          arcH: 48,
-          w0: 46,
-          h0: 46,
-          w1: 68,
-          h1: 68,
-          rot0: 0,
-          rotSpeed: 15,
-          delay: 0.10,
-          life: 0.62,
-          tint: [1, 1, 1, 1],
-        });
-      }
-
-      if (vfx === 'nezha_silk' || isHighlight) {
-        for (const tg of targets) {
-          this.spawnLight(tg.x, tg.y + 18, 108, [1.0, 0.38, 0.18, 0.48], 0.62, true);
-          this.spawnBeam(casterPos.x, casterPos.y, tg.x, tg.y, 40, [0.98, 0.24, 0.28, 0.94], 0.60, 23, false);
-          this.spawnBeam(casterPos.x, casterPos.y, tg.x, tg.y, 24, [1.0, 0.78, 0.26, 0.85], 0.52, 22, true);
-          this.spawnFlame(tg.x, tg.y, isHighlight ? 62 : 36, [1.0, 0.44, 0.14, 0.92], 0.60);
-          this.spawnSlash(tg.x, tg.y, 130, 48, angToPrimary, [1.0, 0.56, 0.18, 0.95], 6, 0.38, true);
-          this.spawnRing(tg.x, tg.y + 14, 16, 86, [1.0, 0.34, 0.26, 0.95], 0.56, 7, false, true, 0.52);
-          this.spawnSparks(tg.x, tg.y, isHighlight ? 18 : 10, [1.0, 0.68, 0.22, 1], 240, 8, 0.56, 120, 'star', true);
-        }
-        if (isHighlight) {
-          this.addShake(9);
-          this.addShockwave(primary.x, primary.y, 0.78);
-          this.addFlash(0.22, [1.0, 0.62, 0.30]);
-        }
-      }
-      return;
+    const kind = tier === 'basic' || tier === false ? 'basic' : tier === 'exclusive' ? 'exclusive' : 'ultimate';
+    const def = Object.values(DEITIES).find(d => (kind === 'exclusive' ? d.exclusive.skill : d[kind]).vfx === vfx);
+    const a = new SkillTrack({
+      type: 'cast', deityId: def?.id ?? '', casterUid: '', targetUids: [],
+      vfx, propId, skillName: '', skillKind: kind,
+    }, [], false);
+    a.advance(a.contactAt);
+    for (const dest of targets.length ? targets : [origin]) {
+      playImpact(this, a.sample(origin, dest, 1280, 720, this.reducedMotion));
     }
-
-    // ================= 2. 杨戬：金色天眼法相 + 三尖两刃刀 + 哮天犬 =================
-    if (vfx === 'yangjian_eye' || vfx === 'yangjian_hound') {
-      this.spawnLight(casterPos.x, casterPos.y + 20, 122, [0.58, 0.88, 1.0, 0.46], 0.72, true);
-      this.spawnLight(primary.x, primary.y + 18, 128, [1.0, 0.88, 0.44, 0.54], 0.68, true);
-      // Majestic Golden Third Eye avatar opening high above Yang Jian (true 96x64 ratio)!
-      this.spawnProp({
-        propId: 'prop_third_eye',
-        x0: casterPos.x,
-        y0: casterPos.y - 66,
-        x1: casterPos.x,
-        y1: casterPos.y - 82,
-        arcH: 0,
-        w0: 66,
-        h0: 44,
-        w1: 132,
-        h1: 88,
-        rot0: 0,
-        rotSpeed: 0,
-        delay: 0,
-        life: 0.95,
-        tint: [1, 1, 1, 1],
-        easeOut: true,
-      });
-      this.spawnRing(casterPos.x, casterPos.y - 78, 12, 82, [1.0, 0.88, 0.42, 0.95], 0.62, 5, true, true);
-
-      // Piercing tapered Golden-Thunder Third Eye Beam!
-      this.spawnBeam(casterPos.x, casterPos.y - 76, primary.x, primary.y, 38, [1.0, 0.92, 0.50, 0.98], 0.54, 15, true);
-      this.spawnBeam(casterPos.x, casterPos.y - 76, primary.x, primary.y, 52, [0.46, 0.84, 1.0, 0.88], 0.48, 5, true);
-
-      // Real Tri-Pointed Glaive crescent slash OR Xiaotian Hound predatory pounce!
-      const isHound = vfx === 'yangjian_hound';
-      this.spawnProp({
-        propId: isHound ? 'prop_xiaotian_hound' : 'prop_tri_glaive',
-        x0: casterPos.x + (isHound ? 12 : 18),
-        y0: casterPos.y - 10,
-        x1: primary.x,
-        y1: primary.y,
-        arcH: isHound ? 64 : 18,
-        w0: isHound ? 80 : 94,
-        h0: isHound ? 64 : 47,
-        w1: isHound ? 114 : 128,
-        h1: isHound ? 91 : 64,
-        rot0: isHound ? -0.14 : angToPrimary,
-        rotSpeed: isHound ? 0.28 : 4.2,
-        delay: 0.12,
-        life: 0.62,
-        tint: [1, 1, 1, 1],
-        flipX: isHound && primary.x < casterPos.x,
-        easeOut: true,
-      });
-
-      this.spawnSlash(primary.x, primary.y, 156, 56, -0.55, [0.64, 0.92, 1.0, 0.98], 6, 0.42, true);
-      this.spawnSlash(primary.x, primary.y, 148, 52, 0.55, [1.0, 0.90, 0.48, 0.95], 6, 0.42, true);
-      this.spawnClip('fx_crossslash', primary.x, primary.y, 165, 165, 0.46, [1.0, 0.95, 0.72, 1], 0, true);
-      this.spawnSparks(primary.x, primary.y, 24, [1.0, 0.92, 0.55, 1], 290, 8, 0.56, 80, 'star', true);
-      this.addShake(isHighlight ? 10 : 5);
-      this.addShockwave(primary.x, primary.y, isHighlight ? 0.85 : 0.4);
-      this.addRadialBlur(primary.x, primary.y, isHighlight ? 0.58 : 0.2);
-      return;
-    }
-
-    // ================= 3. 女娲：五色神石环阵 + 五彩补天流石 =================
-    if (vfx === 'nuwa_stones') {
-      const fiveCols: Array<[number, number, number]> = [
-        [0.98, 0.38, 0.38],
-        [1.00, 0.86, 0.36],
-        [0.32, 0.92, 0.72],
-        [0.42, 0.84, 1.00],
-        [0.74, 0.54, 1.00],
-      ];
-      const stoneProps = ['prop_stone_red', 'prop_stone_gold', 'prop_stone_jade', 'prop_stone_azure', 'prop_stone_violet'];
-      this.spawnLight(casterPos.x, casterPos.y + 18, 128, [0.42, 0.96, 0.78, 0.46], 0.84, true);
-      this.spawnProp({
-        propId: 'prop_five_stones',
-        x0: casterPos.x,
-        y0: casterPos.y - 36,
-        x1: casterPos.x,
-        y1: casterPos.y - 58,
-        arcH: 0,
-        w0: 70,
-        h0: 70,
-        w1: 124,
-        h1: 124,
-        rot0: 0,
-        rotSpeed: 1.5,
-        delay: 0,
-        life: isHighlight ? 1.12 : 0.65,
-        tint: [1, 1, 1, 1],
-        easeOut: true,
-      });
-      this.spawnRing(casterPos.x, casterPos.y + 20, 24, 118, [0.42, 0.96, 0.78, 0.9], 0.72, 6, true, true, 0.48);
-
-      targets.forEach((tg, idx) => {
-        const sc = fiveCols[idx % fiveCols.length];
-        if (isHighlight) {
-          this.spawnProp({
-            propId: stoneProps[idx % stoneProps.length],
-            x0: casterPos.x + (idx - 2) * 18,
-            y0: casterPos.y - 54,
-            x1: tg.x,
-            y1: tg.y - 10,
-            arcH: 52,
-            w0: 26,
-            h0: 26,
-            w1: 38,
-            h1: 38,
-            rot0: 0,
-            rotSpeed: 4.5,
-            delay: idx * 0.05,
-            life: 0.66,
-            tint: [1, 1, 1, 1],
-            easeOut: true,
-          });
-        }
-        this.spawnLight(tg.x, tg.y + 16, 98, [sc[0], sc[1], sc[2], 0.50], 0.82, true);
-        this.spawnRing(tg.x, tg.y + 16, 16, 78, [sc[0], sc[1], sc[2], 0.92], 0.68, 5, true, true, 0.50);
-        this.spawnSparks(tg.x, tg.y, isHighlight ? 12 : 7, [sc[0], sc[1], sc[2], 0.95], 125, 8, 0.72, -55, 'star', true);
-      });
-      if (isHighlight) {
-        this.addFlash(0.18, [0.68, 1.0, 0.88]);
-      }
-      return;
-    }
-
-    // ================= 4. 通天教主：诛仙四剑降临 + 诛仙剑阵 =================
-    if (vfx === 'tongtian_swords') {
-      const swordProps = ['prop_sword_zhuxian', 'prop_sword_luxian', 'prop_sword_xianxian', 'prop_sword_juexian'];
-      const swordCols: Array<[number, number, number]> = [
-        [1.00, 0.34, 0.34],
-        [0.34, 0.94, 0.76],
-        [0.78, 0.44, 1.00],
-        [0.98, 0.92, 0.64],
-      ];
-      const cx = targets.reduce((s, p) => s + p.x, 0) / Math.max(1, targets.length);
-      const cy = targets.reduce((s, p) => s + p.y, 0) / Math.max(1, targets.length);
-
-      if (isHighlight) {
-        this.spawnLight(cx, cy + 16, 185, [0.95, 0.28, 0.42, 0.48], 0.95, true);
-        this.spawnProp({
-          propId: 'prop_array_sword',
-          x0: cx,
-          y0: cy + 10,
-          x1: cx,
-          y1: cy + 10,
-          arcH: 0,
-          w0: 150,
-          h0: 96,
-          w1: 315,
-          h1: 185,
-          rot0: 0,
-          rotSpeed: 0.42,
-          delay: 0,
-          life: 1.15,
-          tint: [1.0, 0.84, 0.84, 0.84],
-          additive: true,
-        });
-      }
-
-      const swordCount = isHighlight ? 4 : 1;
-      for (let s = 0; s < swordCount; s++) {
-        const tg = targets[s % targets.length] || primary;
-        const sc = swordCols[s % 4];
-        const offX = (s - 1.5) * 44;
-        // True 96x32 ratio immortal sword plunging straight point-down (rot0 = PI/2)!
-        this.spawnProp({
-          propId: swordProps[s % 4],
-          x0: tg.x + offX * 0.35,
-          y0: tg.y - 210,
-          x1: tg.x,
-          y1: tg.y - 8,
-          arcH: 0,
-          w0: 102,
-          h0: 34,
-          w1: 124,
-          h1: 42,
-          rot0: Math.PI * 0.5,
-          rotSpeed: 0,
-          delay: s * 0.075,
-          life: 0.64,
-          tint: [1, 1, 1, 1],
-          easeOut: true,
-        });
-        this.spawnLight(tg.x, tg.y + 16, 94, [sc[0], sc[1], sc[2], 0.44], 0.55, true);
-        this.spawnSlash(tg.x, tg.y, 165, 52, -0.65 + s * 0.42, [sc[0], sc[1], sc[2], 0.96], 6, 0.42, true);
-        this.spawnSlash(tg.x, tg.y, 140, 38, 0.45 - s * 0.3, [0.06, 0.05, 0.12, 0.85], 5, 0.46, false);
-        this.spawnSparks(tg.x, tg.y, isHighlight ? 14 : 8, [sc[0], sc[1], sc[2], 1.0], 240, 8, 0.55, 80, 'shard', true);
-      }
-
-      if (isHighlight) {
-        this.addShake(11);
-        this.addShockwave(cx, cy, 0.88);
-        this.addRadialBlur(cx, cy, 0.52);
-        this.addFlash(0.24, [0.92, 0.72, 1.0]);
-      }
-      return;
-    }
-
-    // ================= 5. 孙悟空：擎天金箍棒砸落 + 水墨震荡 =================
-    if (vfx === 'wukong_cudgel') {
-      this.spawnLight(primary.x, primary.y + 18, 155, [1.0, 0.72, 0.24, 0.58], 0.76, true);
-      // True 96x32 ratio Jingu Bang crashing vertically from heaven!
-      this.spawnProp({
-        propId: 'prop_jingu_bang',
-        x0: primary.x - 16,
-        y0: primary.y - 220,
-        x1: primary.x,
-        y1: primary.y - 18,
-        arcH: 0,
-        w0: 138,
-        h0: 46,
-        w1: 228,
-        h1: 76,
-        rot0: Math.PI * 0.5 - 0.18,
-        rotSpeed: 0.32,
-        delay: 0,
-        life: 0.76,
-        tint: [1, 1, 1, 1],
-        easeOut: true,
-      });
-      this.spawnSlash(primary.x, primary.y + 8, 220, 64, 0, [0.07, 0.04, 0.08, 0.88], 5, 0.56, false);
-      this.spawnFlame(primary.x, primary.y, 82, [1.0, 0.52, 0.14, 0.95], 0.65);
-      this.spawnRing(primary.x, primary.y + 16, 20, 152, [1.0, 0.82, 0.30, 0.96], 0.58, 9, false, true, 0.50);
-      this.spawnSparks(primary.x, primary.y, 28, [1.0, 0.86, 0.36, 1], 320, 10, 0.64, 240, 'shard', true);
-      this.addShake(12);
-      this.addShockwave(primary.x, primary.y, 0.92);
-      this.addRadialBlur(primary.x, primary.y, 0.55);
-      return;
-    }
-
-    // ================= 6. 盘古：开天巨斧 + 鸿蒙裂隙 =================
-    if (vfx === 'pangu_axe') {
-      const cx = targets.reduce((s, p) => s + p.x, 0) / Math.max(1, targets.length);
-      const cy = targets.reduce((s, p) => s + p.y, 0) / Math.max(1, targets.length);
-      this.spawnLight(cx, cy + 16, 185, [1.0, 0.82, 0.34, 0.56], 0.82, true);
-      this.spawnProp({
-        propId: 'prop_pangu_axe',
-        x0: cx - 120,
-        y0: cy - 110,
-        x1: cx + 48,
-        y1: cy + 20,
-        arcH: 40,
-        w0: 108,
-        h0: 90,
-        w1: 162,
-        h1: 135,
-        rot0: -1.3,
-        rotSpeed: 3.4,
-        delay: 0,
-        life: 0.72,
-        tint: [1, 1, 1, 1],
-        easeOut: true,
-      });
-      this.spawnBeam(cx - 240, cy - 115, cx + 240, cy + 105, 84, [0.06, 0.03, 0.12, 0.92], 0.75, 36, false);
-      this.spawnBeam(cx - 230, cy - 110, cx + 230, cy + 100, 34, [1.0, 0.86, 0.38, 0.96], 0.68, 14, true);
-      this.spawnSlash(cx, cy, 260, 74, 0.42, [0.98, 0.74, 0.28, 0.92], 6, 0.48, true);
-      for (const tg of targets) {
-        this.spawnSparks(tg.x, tg.y, 16, [1.0, 0.82, 0.36, 1], 260, 9, 0.60, 180, 'shard', true);
-      }
-      this.addShake(12);
-      this.addShockwave(cx, cy, 0.95);
-      this.addRadialBlur(cx, cy, 0.56);
-      return;
-    }
-
-    // ================= 6B. 刑天：饕餮古盾干 + 烈焰战斧戚 狂战裂斩 =================
-    if (vfx === 'xingtian_cleave') {
-      const cx = targets.reduce((s, p) => s + p.x, 0) / Math.max(1, targets.length);
-      const cy = targets.reduce((s, p) => s + p.y, 0) / Math.max(1, targets.length);
-      this.spawnLight(casterPos.x, casterPos.y + 18, 118, [0.96, 0.52, 0.22, 0.46], 0.66, true);
-      this.spawnLight(cx, cy + 18, 152, [1.0, 0.42, 0.18, 0.55], 0.74, true);
-      // Archaic Taotie Bronze War Shield (干) flaring defensively in front of Xingtian!
-      this.spawnProp({
-        propId: 'prop_xingtian_shield',
-        x0: casterPos.x - 18,
-        y0: casterPos.y - 6,
-        x1: casterPos.x - 10,
-        y1: casterPos.y - 18,
-        arcH: 0,
-        w0: 60,
-        h0: 68,
-        w1: 88,
-        h1: 99,
-        rot0: -0.14,
-        rotSpeed: 0.22,
-        delay: 0,
-        life: isHighlight ? 0.84 : 0.48,
-        tint: [1, 1, 1, 1],
-        easeOut: true,
-      });
-      this.spawnRing(casterPos.x, casterPos.y + 16, 18, 86, [0.95, 0.62, 0.26, 0.88], 0.52, 5, false, true, 0.50);
-      // Blazing Qi War Axe (戚) carving a ferocious diagonal arc across targets!
-      this.spawnProp({
-        propId: 'prop_xingtian_axe',
-        x0: cx - 105,
-        y0: cy - 96,
-        x1: cx + 44,
-        y1: cy + 18,
-        arcH: 36,
-        w0: 88,
-        h0: 80,
-        w1: isHighlight ? 142 : 112,
-        h1: isHighlight ? 128 : 100,
-        rot0: -1.45,
-        rotSpeed: 4.1,
-        delay: 0.06,
-        life: isHighlight ? 0.68 : 0.42,
-        tint: [1, 1, 1, 1],
-        easeOut: true,
-      });
-      this.spawnSlash(cx, cy, 235, 68, 0.46, [1.0, 0.46, 0.16, 0.96], 6, 0.46, true);
-      this.spawnSlash(cx, cy + 6, 210, 52, 0.36, [0.09, 0.04, 0.06, 0.88], 5, 0.52, false);
-      for (const tg of targets) {
-        this.spawnFlame(tg.x, tg.y, isHighlight ? 58 : 34, [1.0, 0.42, 0.14, 0.92], 0.55);
-        this.spawnSparks(tg.x, tg.y, isHighlight ? 18 : 9, [1.0, 0.64, 0.24, 1], 265, 9, 0.58, 190, 'shard', true);
-      }
-      this.addShake(isHighlight ? 11 : 5);
-      if (isHighlight) {
-        this.addShockwave(cx, cy, 0.86);
-        this.addRadialBlur(cx, cy, 0.46);
-      }
-      return;
-    }
-
-    // ================= 7. 太上老君：水墨太极图卷 & 伏羲：七弦先天伏羲琴 =================
-    if (vfx === 'taiji_ink') {
-      const cx = targets.reduce((s, p) => s + p.x, 0) / Math.max(1, targets.length);
-      const cy = targets.reduce((s, p) => s + p.y, 0) / Math.max(1, targets.length);
-      this.spawnLight(cx, cy + 18, 165, [0.96, 0.92, 0.72, 0.48], 0.86, true);
-      // Unfurled Xuanmo Taiji Scroll spanning grandly across the arena!
-      this.spawnProp({
-        propId: 'prop_taiji_scroll',
-        x0: cx,
-        y0: cy - 32,
-        x1: cx,
-        y1: cy - 22,
-        arcH: 0,
-        w0: isHighlight ? 110 : 76,
-        h0: isHighlight ? 73 : 50,
-        w1: isHighlight ? 218 : 132,
-        h1: isHighlight ? 145 : 88,
-        rot0: 0,
-        rotSpeed: 0,
-        delay: 0,
-        life: isHighlight ? 1.05 : 0.58,
-        tint: [1, 1, 1, 0.96],
-        easeOut: true,
-      });
-      if (isHighlight) {
-        this.spawnProp({
-          propId: 'prop_array_bagua',
-          x0: cx,
-          y0: cy + 12,
-          x1: cx,
-          y1: cy + 12,
-          arcH: 0,
-          w0: 130,
-          h0: 66,
-          w1: 260,
-          h1: 130,
-          rot0: 0,
-          rotSpeed: 0.7,
-          delay: 0.04,
-          life: 0.98,
-          tint: [0.96, 0.92, 0.72, 0.84],
-          additive: true,
-        });
-      }
-      this.spawnSlash(cx, cy, isHighlight ? 245 : 150, isHighlight ? 68 : 42, -0.22, [0.06, 0.06, 0.12, 0.88], 5, 0.65, false);
-      this.spawnRing(cx, cy + 14, 20, isHighlight ? 156 : 86, [0.96, 0.88, 0.58, 0.92], 0.72, 6, true, true, 0.48);
-      for (const tg of targets) {
-        this.spawnSparks(tg.x, tg.y, isHighlight ? 14 : 7, [0.96, 0.94, 0.82, 0.95], 160, 8, 0.58, -30, 'star', true);
-      }
-      if (isHighlight) this.addShockwave(cx, cy, 0.64);
-      return;
-    }
-
-    if (vfx === 'fuxi_bagua') {
-      const cx = targets.reduce((s, p) => s + p.x, 0) / Math.max(1, targets.length);
-      const cy = targets.reduce((s, p) => s + p.y, 0) / Math.max(1, targets.length);
-      this.spawnLight(casterPos.x, casterPos.y + 16, 128, [0.58, 0.90, 1.0, 0.48], 0.82, true);
-      this.spawnLight(cx, cy + 18, 148, [0.76, 0.92, 1.0, 0.44], 0.82, true);
-      // Floating Seven-String Innate Fuxi Guqin hovering before Fuxi strumming harmonic ripples!
-      this.spawnProp({
-        propId: 'prop_fuxi_guqin',
-        x0: casterPos.x,
-        y0: casterPos.y - 24,
-        x1: casterPos.x,
-        y1: casterPos.y - 46,
-        arcH: 0,
-        w0: isHighlight ? 104 : 78,
-        h0: isHighlight ? 52 : 39,
-        w1: isHighlight ? 172 : 118,
-        h1: isHighlight ? 86 : 59,
-        rot0: -0.06,
-        rotSpeed: 0.12,
-        delay: 0,
-        life: isHighlight ? 1.02 : 0.58,
-        tint: [1, 1, 1, 1],
-        easeOut: true,
-      });
-      if (isHighlight) {
-        this.spawnProp({
-          propId: 'prop_array_bagua',
-          x0: cx,
-          y0: cy + 12,
-          x1: cx,
-          y1: cy + 12,
-          arcH: 0,
-          w0: 120,
-          h0: 62,
-          w1: 250,
-          h1: 125,
-          rot0: 0,
-          rotSpeed: 1.0,
-          delay: 0.06,
-          life: 0.96,
-          tint: [0.74, 0.92, 1.0, 0.88],
-          additive: true,
-        });
-      }
-      // Harmonic sonic Bagua rings expanding from Guqin toward targets!
-      this.spawnRing(casterPos.x, casterPos.y - 36, 16, isHighlight ? 148 : 84, [0.64, 0.92, 1.0, 0.92], 0.62, 5, true, true);
-      this.spawnRing(cx, cy + 14, 18, isHighlight ? 146 : 82, [1.0, 0.90, 0.56, 0.88], 0.72, 5, true, true, 0.48);
-      for (const tg of targets) {
-        this.spawnBeam(casterPos.x, casterPos.y - 34, tg.x, tg.y, 18, [0.66, 0.92, 1.0, 0.82], 0.46, 22, true);
-        this.spawnSparks(tg.x, tg.y, isHighlight ? 12 : 7, [0.76, 0.94, 1.0, 0.96], 155, 8, 0.58, -35, 'star', true);
-      }
-      if (isHighlight) this.addShockwave(cx, cy, 0.62);
-      return;
-    }
-
-    // ================= 8. 雷震子风雷双翼 / 闻仲雌雄双鞭 / 元始金符 / 罗睺十二品黑莲 =================
-    if (vfx === 'leizhenzi_storm') {
-      const cx = targets.reduce((s, p) => s + p.x, 0) / Math.max(1, targets.length);
-      const cy = targets.reduce((s, p) => s + p.y, 0) / Math.max(1, targets.length);
-      this.spawnLight(casterPos.x, casterPos.y + 16, 134, [0.44, 0.94, 0.92, 0.50], 0.72, true);
-      // Majestic Twin Wind & Thunder Wings spreading behind Leizhenzi!
-      this.spawnProp({
-        propId: 'prop_wind_thunder_wing',
-        x0: casterPos.x,
-        y0: casterPos.y - 8,
-        x1: casterPos.x,
-        y1: casterPos.y - 24,
-        arcH: 0,
-        w0: isHighlight ? 116 : 84,
-        h0: isHighlight ? 77 : 56,
-        w1: isHighlight ? 206 : 132,
-        h1: isHighlight ? 137 : 88,
-        rot0: 0,
-        rotSpeed: 0,
-        delay: 0,
-        life: isHighlight ? 0.88 : 0.48,
-        tint: [1, 1, 1, 1],
-        easeOut: true,
-      });
-      this.spawnRing(casterPos.x, casterPos.y + 14, 16, isHighlight ? 112 : 68, [0.38, 0.96, 0.78, 0.86], 0.52, 5, false, true, 0.50);
-      for (const tg of targets) {
-        this.spawnLight(tg.x, tg.y + 16, 114, [0.58, 0.88, 1.0, 0.54], 0.56, true);
-        this.spawnBeam(tg.x + (Math.random() - 0.5) * 32, 0, tg.x, tg.y, isHighlight ? 58 : 38, [0.58, 0.88, 1.0, 0.96], 0.52, 5, true);
-        this.spawnBeam(casterPos.x, casterPos.y - 16, tg.x, tg.y, 24, [0.38, 0.94, 0.76, 0.84], 0.46, 24, true);
-        this.spawnRing(tg.x, tg.y + 14, 14, 86, [0.72, 0.92, 1.0, 0.95], 0.50, 6, false, true, 0.50);
-        this.spawnSparks(tg.x, tg.y, isHighlight ? 16 : 9, [0.70, 0.94, 1.0, 1], 240, 8, 0.52, 70, 'star', true);
-      }
-      if (isHighlight) {
-        this.addShake(10);
-        this.addShockwave(cx, cy, 0.82);
-        this.addFlash(0.20, [0.72, 0.92, 1.0]);
-      }
-      return;
-    }
-
-    if (vfx === 'boss_thunder_array' || vfx === 'thunder_judgment' || vfx === 'yuanshi_banner') {
-      const cx = targets.reduce((s, p) => s + p.x, 0) / Math.max(1, targets.length);
-      const cy = targets.reduce((s, p) => s + p.y, 0) / Math.max(1, targets.length);
-      if (vfx === 'boss_thunder_array') {
-        this.spawnProp({
-          propId: 'prop_thunder_whip',
-          x0: casterPos.x,
-          y0: casterPos.y - 28,
-          x1: cx,
-          y1: cy - 28,
-          arcH: 30,
-          w0: 96,
-          h0: 48,
-          w1: 144,
-          h1: 72,
-          rot0: -0.4,
-          rotSpeed: 6,
-          delay: 0,
-          life: 0.68,
-          tint: [1, 1, 1, 1],
-        });
-      } else {
-        // Golden Daoist Talisman Seal flying overhead for Yuanshi / Thunder Judgment!
-        this.spawnProp({
-          propId: 'prop_talisman_seal',
-          x0: casterPos.x,
-          y0: casterPos.y - 24,
-          x1: cx,
-          y1: cy - 64,
-          arcH: 32,
-          w0: 42,
-          h0: 56,
-          w1: 72,
-          h1: 96,
-          rot0: -0.2,
-          rotSpeed: 0.5,
-          delay: 0,
-          life: isHighlight ? 0.86 : 0.48,
-          tint: [1, 1, 1, 1],
-          easeOut: true,
-        });
-      }
-      for (const tg of targets) {
-        this.spawnLight(tg.x, tg.y + 16, 114, [0.62, 0.88, 1.0, 0.52], 0.56, true);
-        this.spawnBeam(tg.x + (Math.random() - 0.5) * 32, 0, tg.x, tg.y, 58, [0.58, 0.88, 1.0, 0.96], 0.52, 5, true);
-        this.spawnRing(tg.x, tg.y + 14, 14, 88, [0.72, 0.92, 1.0, 0.95], 0.5, 6, false, true, 0.50);
-        this.spawnSparks(tg.x, tg.y, isHighlight ? 16 : 9, [0.70, 0.92, 1.0, 1], 240, 8, 0.52, 70, 'star', true);
-      }
-      if (isHighlight) {
-        this.addShake(10);
-        this.addShockwave(cx, cy, 0.82);
-        this.addFlash(0.22, [0.72, 0.90, 1.0]);
-      }
-      return;
-    }
-
-    if (vfx === 'boss_chaos_lotus') {
-      const cx = targets.reduce((s, p) => s + p.x, 0) / Math.max(1, targets.length);
-      const cy = targets.reduce((s, p) => s + p.y, 0) / Math.max(1, targets.length);
-      this.spawnLight(cx, cy + 16, 188, [0.85, 0.24, 0.88, 0.56], 0.96, true);
-      this.spawnProp({
-        propId: 'prop_chaos_lotus',
-        x0: cx,
-        y0: cy - 28,
-        x1: cx,
-        y1: cy - 12,
-        arcH: 0,
-        w0: 96,
-        h0: 80,
-        w1: 186,
-        h1: 155,
-        rot0: 0,
-        rotSpeed: 0.75,
-        delay: 0,
-        life: 1.05,
-        tint: [1, 1, 1, 1],
-        easeOut: true,
-      });
-      this.spawnRing(cx, cy + 16, 24, 210, [0.78, 0.22, 0.95, 0.95], 0.78, 8, true, true, 0.50);
-      this.spawnSlash(cx, cy, 250, 72, -0.15, [0.12, 0.04, 0.18, 0.92], 5, 0.65, false);
-      for (const tg of targets) {
-        this.spawnBeam(casterPos.x, casterPos.y, tg.x, tg.y, 38, [0.16, 0.05, 0.22, 0.88], 0.56, 35, false);
-        this.spawnBeam(casterPos.x, casterPos.y, tg.x, tg.y, 20, [0.95, 0.34, 0.82, 0.92], 0.52, 13, true);
-        this.spawnSparks(tg.x, tg.y, 16, [0.96, 0.36, 0.86, 1], 240, 9, 0.62, 70, 'shard', true);
-      }
-      this.addShake(12);
-      this.addShockwave(cx, cy, 0.95);
-      this.addFlash(0.26, [0.85, 0.28, 0.72]);
-      return;
-    }
-
-    // ================= 9. 全阵容专属像素法器与独特空间轨迹演出 =================
-    const cx = targets.reduce((s, p) => s + p.x, 0) / Math.max(1, targets.length);
-    const cy = targets.reduce((s, p) => s + p.y, 0) / Math.max(1, targets.length);
-
-    // 后羿：射日赤金彤弓拉满 + 金乌烈焰神箭穿云疾射！
-    if (vfx === 'houyi_arrows') {
-      this.spawnLight(casterPos.x, casterPos.y + 12, 118, [1.0, 0.74, 0.24, 0.54], 0.68, true);
-      this.spawnProp({
-        propId: 'prop_houyi_bow',
-        x0: casterPos.x + Math.cos(angToPrimary) * 14,
-        y0: casterPos.y + Math.sin(angToPrimary) * 14,
-        x1: casterPos.x + Math.cos(angToPrimary) * 26,
-        y1: casterPos.y + Math.sin(angToPrimary) * 26,
-        arcH: 0,
-        w0: isHighlight ? 70 : 54,
-        h0: isHighlight ? 88 : 68,
-        w1: isHighlight ? 88 : 66,
-        h1: isHighlight ? 110 : 82,
-        rot0: angToPrimary,
-        rotSpeed: 0,
-        delay: 0,
-        life: isHighlight ? 0.82 : 0.44,
-        tint: [1, 1, 1, 1],
-        easeOut: true,
-      });
-      this.spawnRing(casterPos.x, casterPos.y - 16, 14, isHighlight ? 78 : 48, [1.0, 0.84, 0.34, 0.94], 0.50, 5, false, true);
-      const arrowCount = isHighlight ? Math.max(3, targets.length) : 1;
-      for (let i = 0; i < arrowCount; i++) {
-        const tg = targets[i % targets.length] || primary;
-        const aAng = Math.atan2(tg.y - casterPos.y, tg.x - casterPos.x);
-        this.spawnProp({
-          propId: 'prop_sun_arrow',
-          x0: casterPos.x + Math.cos(aAng) * 24,
-          y0: casterPos.y + Math.sin(aAng) * 24 - (i % 3 - 1) * 10,
-          x1: tg.x,
-          y1: tg.y,
-          arcH: isHighlight ? 18 : 8,
-          w0: 84,
-          h0: 28,
-          w1: isHighlight ? 114 : 96,
-          h1: isHighlight ? 38 : 32,
-          rot0: aAng,
-          rotSpeed: 0,
-          delay: i * 0.08,
-          life: 0.42,
-          tint: [1, 1, 1, 1],
-          easeOut: false,
-        });
-        this.spawnBeam(casterPos.x, casterPos.y - 12, tg.x, tg.y, isHighlight ? 22 : 14, [1.0, 0.82, 0.30, 0.94], 0.40, 14, true);
-        this.spawnLight(tg.x, tg.y + 14, 96, [1.0, 0.62, 0.18, 0.48], 0.56, true);
-        this.spawnFlame(tg.x, tg.y, isHighlight ? 58 : 32, [1.0, 0.52, 0.14, 0.92], 0.52);
-        this.spawnSparks(tg.x, tg.y, isHighlight ? 14 : 8, [1.0, 0.86, 0.34, 1.0], 265, 8, 0.50, 95, 'star', true);
-      }
-      this.addShake(isHighlight ? 9 : 3.5);
-      if (isHighlight) this.addShockwave(cx, cy, 0.76);
-      return;
-    }
-
-    // 陆压道君：白玉仙葫芦悬空锁魂 + 展翼双目斩仙飞刀弧光必杀！
-    if (vfx === 'luya_dart') {
-      this.spawnLight(casterPos.x, casterPos.y + 14, 114, [1.0, 0.95, 0.84, 0.48], 0.74, true);
-      this.spawnProp({
-        propId: 'prop_white_gourd',
-        x0: casterPos.x,
-        y0: casterPos.y - 34,
-        x1: casterPos.x,
-        y1: casterPos.y - 54,
-        arcH: 0,
-        w0: 52,
-        h0: 52,
-        w1: isHighlight ? 84 : 66,
-        h1: isHighlight ? 84 : 66,
-        rot0: -0.2,
-        rotSpeed: 0.3,
-        delay: 0,
-        life: isHighlight ? 0.92 : 0.52,
-        tint: [1, 1, 1, 1],
-        easeOut: true,
-      });
-      this.spawnRing(casterPos.x, casterPos.y - 44, 10, 68, [1.0, 0.95, 0.86, 0.95], 0.52, 5, true, true);
-      for (let i = 0; i < targets.length; i++) {
-        const tg = targets[i];
-        const kAng = Math.atan2(tg.y - (casterPos.y - 44), tg.x - casterPos.x);
-        this.spawnBeam(casterPos.x, casterPos.y - 44, tg.x, tg.y, 18, [1.0, 0.96, 0.90, 0.98], 0.44, 12, true);
-        this.spawnProp({
-          propId: 'prop_luya_knife',
-          x0: casterPos.x + 10,
-          y0: casterPos.y - 48,
-          x1: tg.x + Math.cos(kAng) * 24,
-          y1: tg.y + Math.sin(kAng) * 24,
-          arcH: isHighlight ? 64 : 34,
-          w0: 76,
-          h0: 61,
-          w1: isHighlight ? 112 : 88,
-          h1: isHighlight ? 90 : 70,
-          rot0: kAng,
-          rotSpeed: 0.4,
-          delay: 0.08 + i * 0.06,
-          life: 0.54,
-          tint: [1, 1, 1, 1],
-          easeOut: true,
-        });
-        this.spawnLight(tg.x, tg.y + 14, 118, [1.0, 0.48, 0.28, 0.52], 0.58, true);
-        this.spawnSlash(tg.x, tg.y, isHighlight ? 172 : 118, 44, 0.78, [1.0, 0.42, 0.24, 0.98], 6, 0.42, true);
-        this.spawnSlash(tg.x, tg.y, isHighlight ? 172 : 118, 44, -0.78, [1.0, 0.95, 0.84, 0.96], 6, 0.42, true);
-        this.spawnSparks(tg.x, tg.y, isHighlight ? 18 : 10, [1.0, 0.55, 0.28, 1.0], 290, 8, 0.54, 40, 'star', true);
-      }
-      this.addShake(isHighlight ? 10 : 4);
-      if (isHighlight) {
-        this.addShockwave(primary.x, primary.y, 0.82);
-        this.addFlash(0.18, [1.0, 0.92, 0.82]);
-      }
-      return;
-    }
-
-    // 太乙真人（九龙神火罩）& 红孩儿（三昧真火红莲）& 牛魔王烈焰
-    if (vfx === 'crimson_fire' || vfx === 'boss_cleave') {
-      const isFireHood = propId === 'prop_fire_hood';
-      if (isFireHood) {
-        // Taiyi Nine-Dragon Divine Fire Hood descending cleanly over target zone!
-        this.spawnLight(cx, cy + 16, 165, [1.0, 0.54, 0.16, 0.58], 0.86, true);
-        this.spawnProp({
-          propId: 'prop_fire_hood',
-          x0: cx,
-          y0: cy - 190,
-          x1: cx,
-          y1: cy - 12,
-          arcH: 0,
-          w0: isHighlight ? 96 : 72,
-          h0: isHighlight ? 96 : 72,
-          w1: isHighlight ? 156 : 112,
-          h1: isHighlight ? 156 : 112,
-          rot0: 0,
-          rotSpeed: 0,
-          delay: 0,
-          life: isHighlight ? 0.96 : 0.56,
-          tint: [1, 1, 1, 1],
-          easeOut: true,
-        });
-        this.spawnRing(cx, cy + 18, 22, isHighlight ? 158 : 92, [1.0, 0.72, 0.22, 0.96], 0.68, 7, true, true, 0.48);
-      } else if (vfx === 'crimson_fire') {
-        // Hong Haier Samadhi True-Fire Red Lotus blooming right over the target zone!
-        this.spawnLight(cx, cy + 18, 152, [1.0, 0.38, 0.14, 0.56], 0.82, true);
-        this.spawnProp({
-          propId: 'prop_samadhi_lotus',
-          x0: cx,
-          y0: cy + 14,
-          x1: cx,
-          y1: cy - 10,
-          arcH: 0,
-          w0: isHighlight ? 64 : 48,
-          h0: isHighlight ? 58 : 44,
-          w1: isHighlight ? 148 : 92,
-          h1: isHighlight ? 133 : 83,
-          rot0: 0,
-          rotSpeed: 0,
-          delay: 0,
-          life: isHighlight ? 0.94 : 0.52,
-          tint: [1, 1, 1, 1],
-          easeOut: true,
-        });
-        this.spawnRing(cx, cy + 16, 18, isHighlight ? 132 : 76, [1.0, 0.48, 0.16, 0.92], 0.62, 6, false, true, 0.50);
-      } else {
-        // Boss Ox King cleaving axe wave
-        this.spawnProp({
-          propId: 'prop_xingtian_axe',
-          x0: cx - 92,
-          y0: cy - 82,
-          x1: cx + 38,
-          y1: cy + 14,
-          arcH: 30,
-          w0: 96,
-          h0: 86,
-          w1: 146,
-          h1: 130,
-          rot0: -1.35,
-          rotSpeed: 3.8,
-          delay: 0,
-          life: 0.66,
-          tint: [1, 1, 1, 1],
-          easeOut: true,
-        });
-      }
-      for (const tg of targets) {
-        this.spawnLight(tg.x, tg.y + 16, 102, [1.0, 0.42, 0.12, 0.48], 0.64, true);
-        this.spawnFlame(tg.x - 18, tg.y + 8, isHighlight ? 64 : 36, [1.0, 0.38, 0.10, 0.96], 0.68);
-        if (isHighlight) {
-          this.spawnFlame(tg.x + 18, tg.y + 4, 60, [1.0, 0.68, 0.18, 0.92], 0.64);
-          this.spawnFlame(tg.x, tg.y - 16, 72, [1.0, 0.86, 0.36, 0.90], 0.60);
-        }
-        this.spawnSparks(tg.x, tg.y, isHighlight ? 16 : 8, [1.0, 0.54, 0.16, 1.0], 230, 8, 0.64, -135, 'spark', true);
-      }
-      this.addShake(isHighlight ? 9.5 : 3.5);
-      if (isHighlight) this.addShockwave(cx, cy, 0.78);
-      return;
-    }
-
-    // 铁扇公主：太阴翠绿芭蕉扇挥卷翡翠罡风！
-    if (vfx === 'jade_wind') {
-      this.spawnLight(casterPos.x, casterPos.y + 16, 126, [0.34, 0.96, 0.68, 0.48], 0.74, true);
-      this.spawnProp({
-        propId: 'prop_banana_fan',
-        x0: casterPos.x - 16,
-        y0: casterPos.y - 8,
-        x1: casterPos.x + 28,
-        y1: casterPos.y - 24,
-        arcH: 22,
-        w0: isHighlight ? 84 : 64,
-        h0: isHighlight ? 67 : 51,
-        w1: isHighlight ? 136 : 94,
-        h1: isHighlight ? 108 : 75,
-        rot0: -0.95,
-        rotSpeed: 4.2,
-        delay: 0,
-        life: isHighlight ? 0.78 : 0.46,
-        tint: [1, 1, 1, 1],
-        easeOut: true,
-      });
-      const lanes = isHighlight ? [-1, 0, 1] : [0];
-      for (const k of lanes) {
-        this.spawnBeam(casterPos.x, casterPos.y + k * 22, cx + 80, cy + k * 38, isHighlight ? 46 : 30, [0.34, 0.94, 0.68, 0.88], 0.62, 24, true);
-      }
-      for (const tg of targets) {
-        this.spawnLight(tg.x, tg.y + 16, 108, [0.36, 0.94, 0.72, 0.44], 0.62, true);
-        this.spawnRing(tg.x, tg.y + 14, 14, isHighlight ? 98 : 64, [0.46, 0.96, 0.76, 0.90], 0.56, 5, false, true, 0.50);
-        this.spawnSparks(tg.x, tg.y, isHighlight ? 14 : 8, [0.52, 0.98, 0.78, 0.95], 255, 7, 0.58, -40, 'shard', true);
-      }
-      this.addShake(isHighlight ? 8 : 3.2);
-      if (isHighlight) this.addShockwave(cx, cy, 0.74);
-      return;
-    }
-
-    // 赵公明：紫青流光定海珠连环砸落！
-    if (vfx === 'zhao_pearls') {
-      this.spawnLight(cx, cy + 16, 152, [0.46, 0.82, 1.0, 0.50], 0.78, true);
-      const pearlCount = isHighlight ? 5 : 2;
-      for (let i = 0; i < pearlCount; i++) {
-        const tg = targets[i % targets.length] || primary;
-        const spreadX = (i - (pearlCount - 1) * 0.5) * 26;
-        this.spawnProp({
-          propId: 'prop_sea_pearl_orb',
-          x0: casterPos.x + spreadX * 0.6,
-          y0: casterPos.y - 46 - (i % 2) * 18,
-          x1: tg.x + spreadX * 0.2,
-          y1: tg.y - 6,
-          arcH: isHighlight ? 64 + (i % 3) * 18 : 34,
-          w0: 42,
-          h0: 42,
-          w1: isHighlight ? 64 : 52,
-          h1: isHighlight ? 64 : 52,
-          rot0: 0,
-          rotSpeed: 5.5,
-          delay: i * 0.065,
-          life: 0.58,
-          tint: [1, 1, 1, 1],
-          easeOut: true,
-        });
-      }
-      this.spawnRing(cx, cy + 16, 22, isHighlight ? 168 : 88, [0.48, 0.82, 1.0, 0.92], 0.68, 7, true, true, 0.50);
-      for (const tg of targets) {
-        this.spawnLight(tg.x, tg.y + 16, 98, [0.58, 0.72, 1.0, 0.44], 0.60, true);
-        this.spawnRing(tg.x, tg.y + 12, 12, 82, [0.68, 0.86, 1.0, 0.94], 0.52, 5, false, true, 0.50);
-        this.spawnSparks(tg.x, tg.y, isHighlight ? 14 : 7, [0.64, 0.86, 1.0, 1.0], 215, 7, 0.56, 80, 'star', true);
-      }
-      this.addShake(isHighlight ? 8.5 : 3.5);
-      if (isHighlight) this.addShockwave(cx, cy, 0.78);
-      return;
-    }
-
-    // 云霄仙子：混元金斗悬空倒悬镇吸！
-    if (vfx === 'yunxiao_dipper') {
-      this.spawnLight(cx, cy + 16, 158, [1.0, 0.82, 0.36, 0.52], 0.84, true);
-      this.spawnProp({
-        propId: 'prop_golden_dipper',
-        x0: cx,
-        y0: cy - 165,
-        x1: cx,
-        y1: cy - 108,
-        arcH: 0,
-        w0: isHighlight ? 78 : 58,
-        h0: isHighlight ? 69 : 52,
-        w1: isHighlight ? 124 : 88,
-        h1: isHighlight ? 110 : 78,
-        rot0: Math.PI,
-        rotSpeed: 0,
-        delay: 0,
-        life: isHighlight ? 0.96 : 0.56,
-        tint: [1, 1, 1, 1],
-        easeOut: true,
-      });
-      this.spawnRing(cx, cy + 16, 24, isHighlight ? 172 : 94, [1.0, 0.84, 0.38, 0.92], 0.72, 7, true, true, 0.48);
-      for (const tg of targets) {
-        this.spawnBeam(cx, cy - 86, tg.x, tg.y, isHighlight ? 34 : 22, [1.0, 0.84, 0.38, 0.92], 0.56, 14, true);
-        this.spawnBeam(cx, cy - 86, tg.x, tg.y, 24, [0.36, 0.88, 1.0, 0.84], 0.52, 22, true);
-        this.spawnRing(tg.x, tg.y + 12, 12, 78, [0.56, 0.94, 1.0, 0.92], 0.52, 5, false, true, 0.50);
-        this.spawnSparks(tg.x, tg.y, isHighlight ? 14 : 7, [1.0, 0.88, 0.48, 1.0], 210, 7, 0.56, -70, 'star', true);
-      }
-      this.addShake(isHighlight ? 8.5 : 3.5);
-      if (isHighlight) this.addShockwave(cx, cy, 0.78);
-      return;
-    }
-
-    // 敖丙 / 水系惊涛：定海珠沧海漩涡
-    if (vfx === 'boss_tidal') {
-      this.spawnLight(cx, cy + 16, 152, [0.32, 0.84, 1.0, 0.50], 0.74, true);
-      this.spawnProp({
-        propId: 'prop_sea_pearl_orb',
-        x0: casterPos.x,
-        y0: casterPos.y - 32,
-        x1: cx,
-        y1: cy - 38,
-        arcH: 40,
-        w0: 48,
-        h0: 48,
-        w1: isHighlight ? 78 : 56,
-        h1: isHighlight ? 78 : 56,
-        rot0: 0,
-        rotSpeed: 4,
-        delay: 0,
-        life: isHighlight ? 0.82 : 0.48,
-        tint: [1, 1, 1, 1],
-        easeOut: true,
-      });
-      this.spawnRing(cx, cy + 16, 24, isHighlight ? 175 : 92, [0.32, 0.84, 1.0, 0.92], 0.70, 7, true, true, 0.50);
-      for (const tg of targets) {
-        this.spawnBeam(tg.x, tg.y - 135, tg.x, tg.y + 12, isHighlight ? 34 : 22, [0.36, 0.86, 1.0, 0.90], 0.56, 22, true);
-        this.spawnRing(tg.x, tg.y + 12, 12, 82, [0.56, 0.94, 1.0, 0.94], 0.54, 5, false, true, 0.50);
-        this.spawnSparks(tg.x, tg.y, isHighlight ? 14 : 7, [0.52, 0.92, 1.0, 1.0], 215, 7, 0.56, 80, 'star', true);
-      }
-      this.addShake(isHighlight ? 8.5 : 3.2);
-      if (isHighlight) this.addShockwave(cx, cy, 0.78);
-      return;
-    }
-
-    // 观音 / 慈航道人：杨柳枝净瓶甘露倾洒莲雨！
-    if (vfx === 'guanyin_dew') {
-      this.spawnLight(cx, cy + 16, 152, [0.44, 0.98, 0.84, 0.52], 0.84, true);
-      this.spawnProp({
-        propId: 'prop_willow_dew',
-        x0: cx,
-        y0: cy - 88,
-        x1: cx + 10,
-        y1: cy - 72,
-        arcH: 0,
-        w0: isHighlight ? 64 : 48,
-        h0: isHighlight ? 80 : 60,
-        w1: isHighlight ? 96 : 70,
-        h1: isHighlight ? 120 : 88,
-        rot0: -0.22,
-        rotSpeed: 0.55,
-        delay: 0,
-        life: isHighlight ? 0.98 : 0.58,
-        tint: [1, 1, 1, 1],
-        easeOut: true,
-      });
-      this.spawnRing(cx, cy + 16, 22, isHighlight ? 162 : 90, [0.44, 0.96, 0.82, 0.88], 0.76, 6, true, true, 0.48);
-      for (const tg of targets) {
-        this.spawnLight(tg.x, tg.y + 14, 96, [0.46, 0.98, 0.82, 0.54], 0.78, true);
-        this.spawnRing(tg.x, tg.y + 14, 12, 74, [0.82, 1.0, 0.88, 0.92], 0.64, 4, true, true, 0.48);
-        this.spawnSparks(tg.x, tg.y + 10, isHighlight ? 14 : 8, [0.56, 0.98, 0.84, 0.96], 115, 8, 0.74, -85, 'star', true);
-      }
-      return;
-    }
-
-    // 镇元大仙：星漩乾坤袖影吞纳星河！
-    if (vfx === 'zhenyuan_sleeve') {
-      this.spawnLight(cx, cy + 16, 162, [0.54, 0.58, 1.0, 0.52], 0.86, true);
-      this.spawnProp({
-        propId: 'prop_cosmos_sleeve',
-        x0: casterPos.x,
-        y0: casterPos.y - 14,
-        x1: cx,
-        y1: cy - 12,
-        arcH: 26,
-        w0: isHighlight ? 108 : 78,
-        h0: isHighlight ? 72 : 52,
-        w1: isHighlight ? 198 : 132,
-        h1: isHighlight ? 132 : 88,
-        rot0: angToPrimary * 0.25,
-        rotSpeed: 0.2,
-        delay: 0,
-        life: isHighlight ? 0.96 : 0.56,
-        tint: [1, 1, 1, 1],
-        easeOut: true,
-      });
-      this.spawnRing(cx, cy + 14, 24, isHighlight ? 168 : 92, [0.64, 0.58, 1.0, 0.90], 0.74, 6, true, true, 0.48);
-      for (const tg of targets) {
-        this.spawnLight(tg.x, tg.y + 14, 96, [0.52, 0.88, 0.96, 0.46], 0.72, true);
-        this.spawnSparks(tg.x, tg.y, isHighlight ? 14 : 7, [0.76, 0.82, 1.0, 0.96], 145, 8, 0.68, -45, 'star', true);
-      }
-      if (isHighlight) this.addShockwave(cx, cy, 0.66);
-      return;
-    }
-
-    // 白泽 / 沙悟净：金纹符箓瑞气 & 流沙玄阵
-    if (vfx === 'baize_insight' || vfx === 'wujing_sand') {
-      this.spawnLight(cx, cy + 16, 144, [0.46, 0.96, 0.82, 0.48], 0.76, true);
-      this.spawnProp({
-        propId: vfx === 'baize_insight' ? 'prop_talisman_seal' : 'prop_array_five_elem',
-        x0: cx,
-        y0: cy - 26,
-        x1: cx,
-        y1: cy - 42,
-        arcH: 0,
-        w0: vfx === 'baize_insight' ? 46 : 96,
-        h0: vfx === 'baize_insight' ? 62 : 96,
-        w1: vfx === 'baize_insight' ? 76 : 168,
-        h1: vfx === 'baize_insight' ? 100 : 100,
-        rot0: 0,
-        rotSpeed: vfx === 'baize_insight' ? 0.3 : 0.9,
-        delay: 0,
-        life: isHighlight ? 0.88 : 0.52,
-        tint: [1, 1, 1, 0.94],
-        easeOut: true,
-      });
-      this.spawnRing(cx, cy + 16, 20, isHighlight ? 154 : 84, [0.46, 0.96, 0.82, 0.88], 0.72, 6, true, true, 0.48);
-      for (const tg of targets) {
-        this.spawnLight(tg.x, tg.y + 14, 92, [0.46, 0.96, 0.82, 0.48], 0.72, true);
-        this.spawnSparks(tg.x, tg.y + 10, isHighlight ? 14 : 7, [0.56, 0.98, 0.84, 0.96], 115, 8, 0.70, -75, 'star', true);
-      }
-      return;
-    }
-
-    // 李靖七宝玲珑塔 / 太古护体金钟 / 姜子牙打神鞭！
-    if (vfx === 'boss_pagoda' || vfx === 'golden_bell' || vfx === 'ziya_whip') {
-      this.spawnLight(cx, cy + 16, 162, [1.0, 0.84, 0.34, 0.54], 0.82, true);
-      if (vfx === 'boss_pagoda') {
-        this.spawnProp({
-          propId: 'prop_pagoda_tower',
-          x0: cx,
-          y0: cy - 185,
-          x1: cx,
-          y1: cy - 22,
-          arcH: 0,
-          w0: isHighlight ? 74 : 54,
-          h0: isHighlight ? 92 : 68,
-          w1: isHighlight ? 120 : 84,
-          h1: isHighlight ? 150 : 105,
-          rot0: 0,
-          rotSpeed: 0,
-          delay: 0,
-          life: isHighlight ? 0.98 : 0.56,
-          tint: [1, 1, 1, 1],
-          easeOut: true,
-        });
-      } else if (vfx === 'golden_bell') {
-        this.spawnProp({
-          propId: 'prop_golden_bell',
-          x0: cx,
-          y0: cy - 120,
-          x1: cx,
-          y1: cy - 14,
-          arcH: 0,
-          w0: isHighlight ? 72 : 54,
-          h0: isHighlight ? 81 : 61,
-          w1: isHighlight ? 128 : 88,
-          h1: isHighlight ? 144 : 99,
-          rot0: 0,
-          rotSpeed: 0,
-          delay: 0,
-          life: isHighlight ? 0.92 : 0.54,
-          tint: [1, 1, 1, 1],
-          easeOut: true,
-        });
-      } else {
-        this.spawnProp({
-          propId: 'prop_thunder_whip',
-          x0: casterPos.x,
-          y0: casterPos.y - 16,
-          x1: cx,
-          y1: cy - 12,
-          arcH: 26,
-          w0: 92,
-          h0: 46,
-          w1: isHighlight ? 142 : 108,
-          h1: isHighlight ? 71 : 54,
-          rot0: -0.35,
-          rotSpeed: 4.5,
-          delay: 0,
-          life: isHighlight ? 0.72 : 0.44,
-          tint: [1.0, 0.94, 0.65, 1],
-          easeOut: true,
-        });
-      }
-      const tiers = isHighlight ? 3 : 1;
-      for (let tierIdx = 0; tierIdx < tiers; tierIdx++) {
-        this.spawnRing(cx, cy + 14 - tierIdx * 24, 20 + tierIdx * 10, 132 - tierIdx * 18, [1.0, 0.86, 0.36, 0.94], 0.66 + tierIdx * 0.08, 6, true, true, 0.50);
-      }
-      for (const tg of targets) {
-        this.spawnBeam(tg.x, tg.y - 150, tg.x, tg.y, isHighlight ? 34 : 20, [1.0, 0.88, 0.42, 0.86], 0.50, 14, true);
-        this.spawnSparks(tg.x, tg.y, isHighlight ? 14 : 7, [1.0, 0.90, 0.48, 1.0], 210, 8, 0.56, 70, 'star', true);
-      }
-      this.addShake(isHighlight ? 8.5 : 3.2);
-      if (isHighlight) this.addShockwave(cx, cy, 0.74);
-      return;
-    }
-
-    // 石矶娘娘：太古玄石紫晶石化封锁
-    if (vfx === 'shiji_petrify') {
-      this.spawnLight(cx, cy + 16, 138, [0.74, 0.44, 0.98, 0.48], 0.72, true);
-      this.spawnProp({
-        propId: 'prop_stone_violet',
-        x0: casterPos.x,
-        y0: casterPos.y - 24,
-        x1: cx,
-        y1: cy - 16,
-        arcH: 36,
-        w0: 42,
-        h0: 42,
-        w1: isHighlight ? 78 : 56,
-        h1: isHighlight ? 78 : 56,
-        rot0: 0,
-        rotSpeed: 4,
-        delay: 0,
-        life: isHighlight ? 0.72 : 0.44,
-        tint: [1, 1, 1, 1],
-        easeOut: true,
-      });
-      for (const tg of targets) {
-        this.spawnRing(tg.x, tg.y + 14, 16, isHighlight ? 88 : 56, [0.74, 0.46, 0.98, 0.94], 0.60, 6, true, true, 0.50);
-        this.spawnSlash(tg.x, tg.y, isHighlight ? 145 : 98, 42, -0.3, [0.14, 0.06, 0.24, 0.90], 5, 0.50, false);
-        this.spawnSparks(tg.x, tg.y, isHighlight ? 18 : 8, [0.78, 0.58, 1.0, 1.0], 220, 9, 0.60, 130, 'shard', true);
-      }
-      this.addShake(isHighlight ? 8 : 3.2);
-      if (isHighlight) this.addShockwave(cx, cy, 0.72);
-      return;
-    }
-
-    // ================= 10. 通用清爽常规技与剩余特色技 =================
-    const vfxColorMap: Partial<Record<SignatureVfxId, [number, number, number]>> = {
-      bajie_taunt: [0.96, 0.68, 0.34],
-      basic_slash: [1.0, 0.90, 0.62],
-      basic_spell: [0.58, 0.86, 1.0],
-    };
-    const col = vfxColorMap[vfx] || [1.0, 0.86, 0.48];
-
-    if (tier === 'basic') {
-      // Crisp, rapid, zero-clutter regular skill visual!
-      if (propId) {
-        this.spawnProp({
-          propId,
-          x0: casterPos.x,
-          y0: casterPos.y,
-          x1: primary.x,
-          y1: primary.y,
-          arcH: 14,
-          w0: 64,
-          h0: 54,
-          w1: 80,
-          h1: 68,
-          rot0: angToPrimary,
-          rotSpeed: 1.6,
-          delay: 0,
-          life: 0.34,
-          tint: [1, 1, 1, 1],
-          easeOut: true,
-        });
-      }
-      for (const tg of targets) {
-        this.spawnLight(tg.x, tg.y + 14, 72, [col[0], col[1], col[2], 0.32], 0.36, true);
-        this.spawnSlash(tg.x, tg.y, 108, 36, angToPrimary + (Math.random() - 0.5) * 0.6, [col[0], col[1], col[2], 0.94], 6, 0.28, true);
-        this.spawnSparks(tg.x, tg.y, 9, [col[0], col[1], col[2], 0.95], 175, 6, 0.34, 100, 'spark', true);
-      }
-      this.addShake(3.2);
-      return;
-    }
-
-    // Highlight Ultimate / Exclusive fallback (e.g., Bajie Taunt earth shatter)
-    this.spawnLight(cx, cy + 16, 148, [col[0], col[1], col[2], 0.48], 0.68, true);
-    this.spawnSlash(cx, cy, 210, 58, angToPrimary * 0.3, [0.06, 0.05, 0.12, 0.82], 5, 0.52, false);
-    this.spawnRing(cx, cy + 14, 18, 136, [col[0], col[1], col[2], 0.92], 0.64, 6, true, true, 0.50);
-    for (const tg of targets) {
-      this.spawnSlash(tg.x, tg.y, 148, 48, angToPrimary - 0.35, [col[0], col[1], col[2], 0.96], 6, 0.38, true);
-      this.spawnSlash(tg.x, tg.y, 138, 44, angToPrimary + 0.45, [1.0, 0.96, 0.80, 0.90], 6, 0.36, true);
-      this.spawnSparks(tg.x, tg.y, 16, [col[0], col[1], col[2], 1.0], 240, 8, 0.55, 110, 'star', true);
-    }
-    this.addShake(9);
-    this.addShockwave(cx, cy, 0.76);
-    this.addRadialBlur(cx, cy, 0.42);
   }
 
   public update(dt: number): void {
+    if (this.turbo || this.reducedMotion) {
+      this.shakeAmp = this.shakeX = this.shakeY = 0;
+      this.screenFlash = this.radialStrength = 0;
+      this.shockwaves.length = 0;
+    }
     this.heroDuck = Math.max(0, this.heroDuck - dt * 1.9);
     this.radialStrength = Math.max(0, this.radialStrength - dt * 2.3);
     this.screenFlash = Math.max(0, this.screenFlash - dt * 2.6);
 
     if (this.shakeAmp > 0.05) {
-      this.shakeAmp *= Math.pow(0.0008, dt);
-      this.shakeX = (Math.random() - 0.5) * 2 * this.shakeAmp;
-      this.shakeY = (Math.random() - 0.5) * 2 * this.shakeAmp;
+      // Damped camera kick, with the same frequency at 30 Hz and 240 Hz.
+      const t = this.shakeAge += dt;
+      this.shakeAmp *= Math.exp(-9.4 * dt);
+      this.shakeX = this.shakeAmp * 0.74 * Math.sin(t * 78) * Math.cos(t * 24);
+      this.shakeY = this.shakeAmp * (0.84 * Math.sin(t * 56) + 0.12 * Math.sin(t * 113));
     } else {
       this.shakeAmp = 0;
       this.shakeX = 0;
@@ -2002,15 +726,6 @@ export class FxSystem {
       p.rot += p.vr * dt;
     }
 
-    for (let i = this.projectiles.length - 1; i >= 0; i--) {
-      const pr = this.projectiles[i];
-      pr.t += dt;
-      if (pr.t >= pr.life) {
-        pr.onImpact?.();
-        this.projectiles.splice(i, 1);
-      }
-    }
-
     for (let i = this.props.length - 1; i >= 0; i--) {
       const pr = this.props[i];
       if (pr.delay > 0) {
@@ -2019,14 +734,22 @@ export class FxSystem {
       }
       pr.t += dt;
       if (pr.t >= pr.life) {
-        pr.onEnd?.();
         this.props.splice(i, 1);
       }
     }
 
     for (let i = this.treasureManifests.length - 1; i >= 0; i--) {
-      this.treasureManifests[i].t += dt;
-      if (this.treasureManifests[i].t >= this.treasureManifests[i].life) this.treasureManifests.splice(i, 1);
+      const tm = this.treasureManifests[i];
+      const before = tm.t;
+      tm.t += dt;
+      if (before < tm.contact && tm.t >= tm.contact) {
+        if (tm.tier === 'supreme' || tm.tier === 'chaos') {
+          this.addShockwave(tm.x, tm.y, tm.tier === 'chaos' ? 0.83 : 0.62);
+          this.addShake(tm.tier === 'chaos' ? 9 : 6);
+        }
+        for (const tg of tm.targets) this.spawnRing(tg.x, tg.y, 12, 64, [...tm.color, 0.83], 0.39, 4);
+      }
+      if (tm.t >= tm.life) this.treasureManifests.splice(i, 1);
     }
 
     for (let i = this.rings.length - 1; i >= 0; i--) {
@@ -2209,6 +932,7 @@ export class FxSystem {
       });
     }
     if (propDraws.length > 0) engine.drawProps(propDraws);
+    if (this.actionFrame) drawAction(engine, time, this.actionFrame);
 
     // 3. Treasure relic manifestations!
     for (const tm of this.treasureManifests) {
@@ -2288,13 +1012,17 @@ export class FxSystem {
       engine.pushFxQuad(f.x, f.y, rad * 2 + 10, rad * 2 + 10, [f.color[0], f.color[1], f.color[2], f.color[3] * fade], 0, 4, f.seed, k, true);
     }
 
-    for (const pr of this.projectiles) {
-      if (pr.t < 0) continue;
-      const k = pr.t / pr.life;
-      const x = pr.x0 + (pr.x1 - pr.x0) * k;
-      const y = pr.y0 + (pr.y1 - pr.y0) * k - Math.sin(k * Math.PI) * pr.arcH;
-      engine.pushFxQuad(x, y, pr.size * 2.2, pr.size * 2.2, pr.color, time * 8, 0, 0, 2, true);
-      engine.pushFxQuad(x, y, pr.size * 3.8, pr.size * 3.8, [pr.color[0], pr.color[1], pr.color[2], 0.45], 0, 1, 0, 4, true);
+    for (const tm of this.treasureManifests) {
+      const k = Math.min(1, Math.max(0, (tm.t / tm.contact - 0.57) / 0.43));
+      const fade = 1 - Math.max(0, tm.t - tm.contact) / (tm.life - tm.contact);
+      if (k <= 0) continue;
+      for (const tg of tm.targets) {
+        const dx = (tg.x - tm.x) * k * k;
+        const dy = (tg.y - tm.y) * k * k;
+        engine.pushFxQuad(tm.x + dx * 0.5, tm.y + dy * 0.5, Math.hypot(dx, dy), 26, [...tm.color, fade * 0.75],
+          Math.atan2(dy, dx), 3, 1.7, 13, true);
+        engine.pushFxQuad(tm.x + dx, tm.y + dy, 24, 24, [...tm.color, fade], 0, 0, 0, 2, true);
+      }
     }
 
     const duck = 1.0 - this.heroDuck * 0.28;
