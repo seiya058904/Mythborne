@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   claimBattleVictory, createFreshSave, deleteSlot, listAllSlots, loadOrCreateSlot, loadSettings, loadSlot,
   migrateSaveSlot, openBoosterPack, openTreasureVault, persistSettings, saveSlot, slotIssue,
-  previewBackup, slotBackupText,
+  previewBackup, slotBackupText, legacySlotBackupText, migrationReceipt,
 } from '../saveManager';
 
 import { CAMPAIGN_STAGES } from '../../data/campaign';
+import { PACK_TIERS } from '../../data/packs';
+import { TREASURE_PACK_TIERS } from '../../data/treasures';
 
 const key = 'mythborne_save_v1_slot_0';
 let db: Map<string, string>;
@@ -42,7 +44,7 @@ describe('Local slots', () => {
     expect(roundTrip.deckScrolls).toEqual([]);
   });
 
-  it.each(['{', 'null', '{"roster":{}}', '{"roster":{"unknown":{}}}', '{"version":3,"roster":{"nezha":{}}}'])(
+  it.each(['{', 'null', '{"roster":{}}', '{"roster":{"unknown":{}}}', '{"version":4,"roster":{"nezha":{}}}'])(
     'protects unreadable and future records when opening or saving (%s)', raw => {
       db.set(key, raw);
       const fallback = loadOrCreateSlot(0);
@@ -90,26 +92,154 @@ describe('Local slots', () => {
   });
 });
 
-describe('战利品', () => {
-  it('reports XP only for eligible deployed heroes and never pays twice on a repeated token after reload', () => {
+describe('V3 存档转换', () => {
+  function oldProfile() {
+    const raw = { ...createFreshSave(0), version: 2, gold: 1568, jade: 347,
+      elixir: 4, spiritStone: 5, scroll: 6, essence: 7 };
+    raw.roster.nezha = { id: 'nezha', level: 30, stars: 5, realm: 1, skillLv: 1, xp: 32, shards: 8 };
+    raw.roster.yang_jian = { id: 'yang_jian', level: 7, stars: 3, realm: 2, skillLv: 5, xp: 0, shards: 0 };
+    raw.treasures.fantian_yin = { id: 'fantian_yin', level: 15, refine: 2, shards: 9 };
+    raw.treasures.dinghai_pearls = { id: 'dinghai_pearls', level: 1, refine: 5, shards: 0 };
+    raw.pityLegend = 14;
+    raw.treasurePityChaos = 19;
+    raw.clearedStages = ['1-1', '1-2'];
+    raw.claimedRewards = ['old-win'];
+    raw.deckScrolls = [];
+    return raw;
+  }
+
+  it('converts old balances and XP exactly once, preserving all higher individual ranks', () => {
+    const raw = oldProfile();
+    const original = structuredClone(raw);
+    const s = migrateSaveSlot(raw);
+    expect(raw).toEqual(original);
+    const converted = 4 + 5*20 + 6*15 + 7 + 32 + (8+9)*5;
+    expect(s.gold).toBe(raw.gold + converted);
+    expect(migrationReceipt(s)).toEqual({ fromVersion: 2, converted, total: s.gold });
+    expect(s).toMatchObject({ version: 3, jade: 347, pityLegend: 14, treasurePityChaos: 19,
+      deckScrolls: [], clearedStages: raw.clearedStages, claimedRewards: raw.claimedRewards });
+    expect(s.unlockedScrolls).toContain('art_aegis_bell');
+    expect(s.roster.nezha).toEqual({ id:'nezha', level:30, stars:5, realm:3, skillLv:4 });
+    expect(s.roster.yang_jian).toEqual({ id:'yang_jian', level:7, stars:3, realm:2, skillLv:5 });
+    expect(s.treasures.fantian_yin).toEqual({ id:'fantian_yin', level:15, refine:4 });
+    expect(s.treasures.dinghai_pearls.refine).toBe(5);
+    const after = migrateSaveSlot(s);
+    expect(after).toEqual(s);
+    expect(migrationReceipt(after)).toBeNull();
+    expect(migrateSaveSlot({ ...raw, version: 3 }).gold).toBe(raw.gold);
+    expect(() => migrateSaveSlot({ ...raw, version: 4 })).toThrow();
+  });
+
+  it('lists without writing and commits the original bytes before the converted slot', () => {
+    const bytes = JSON.stringify(oldProfile(), null, 2);
+    db.set(key, bytes);
+    const stale = listAllSlots()[0]!;
+    expect(db.get(key)).toBe(bytes);
+    expect(legacySlotBackupText(0)).toBeNull();
     const s = loadOrCreateSlot(0);
-    const ids = s.formation.filter((id):id is string=>!!id);
-    const [capped,ready] = ids;
-    s.roster[capped].level = 10;
-    s.roster[ready].level = 1;
-    s.roster[ready].xp = 94;
+    expect(legacySlotBackupText(0)).toBe(bytes);
+    expect(migrationReceipt(s)?.fromVersion).toBe(2);
+    expect(JSON.parse(slotBackupText(0)!)).toEqual(s);
+    expect(saveSlot(stale)).toBe(false);
+    const reloaded = loadOrCreateSlot(0);
+    expect(reloaded).toEqual(s);
+    expect(migrationReceipt(reloaded)).toBeNull();
+    reloaded.gold++;
+    expect(saveSlot(reloaded)).toBe(true);
+    expect(legacySlotBackupText(0)).toBe(bytes);
+    expect(previewBackup(legacySlotBackupText(0)!, 1, null).gold).toBe(s.gold);
+    expect(claimBattleVictory(reloaded, CAMPAIGN_STAGES[0], 'old-win').alreadyClaimed).toBe(true);
+  });
+
+  it.each(['backup','primary'])('keeps the old save through a failed %s write, then retries safely', (failure) => {
+    const bytes = JSON.stringify(oldProfile());
+    db.set(key, bytes);
+    const write = vi.spyOn(localStorage, 'setItem').mockImplementation((name, text) => {
+      if ((failure === 'primary') === (name === key)) throw new Error('quota');
+      db.set(name, text);
+    });
+    const s = loadOrCreateSlot(0);
+    expect(slotIssue(0)).toBeTruthy();
+    expect(db.get(key)).toBe(bytes);
+    write.mockRestore();
+    expect(saveSlot(s)).toBe(true);
+    expect(legacySlotBackupText(0)).toBe(bytes);
+    expect(loadOrCreateSlot(0)).toEqual(s);
+  });
+
+  it('preserves the source of an imported V1 backup only on confirmation', () => {
+    const original = { ...oldProfile(), version: 1 };
+    const bytes = '\uFEFF'+JSON.stringify(original);
+    const s = previewBackup(bytes, 1, null);
+    expect(migrationReceipt(s)?.fromVersion).toBe(1);
+    expect(legacySlotBackupText(1)).toBeNull();
+    expect(saveSlot(s)).toBe(true);
+    expect(legacySlotBackupText(1)).toBe(bytes);
+    expect(loadSlot(1)).toEqual(s);
+  });
+
+  it('archives the destination first when importing over an unopened old slot', () => {
+    const original = JSON.stringify(oldProfile(), null, 2);
+    db.set(key, original);
+    const imported = previewBackup(JSON.stringify(createFreshSave(1)), 0, loadSlot(0));
+    expect(legacySlotBackupText(0)).toBeNull();
+    expect(saveSlot(imported)).toBe(true);
+    expect(loadSlot(0)).toEqual(imported);
+    expect(legacySlotBackupText(0)).toBe(original);
+  });
+});
+
+describe('寻仙与重复收藏', () => {
+  for (const pack of [...Object.values(PACK_TIERS), ...Object.values(TREASURE_PACK_TIERS)]) {
+    it(pack.name + ' consumes a gift before jade and deposits each duplicate immediately', () => {
+      const s = loadOrCreateSlot(0);
+      const open = () => 'cardsPerPack' in pack
+        ? openBoosterPack(s, pack.id, () => 0.05) : openTreasureVault(s, pack.id, () => 0.05);
+      if ('cardsPerPack' in pack) s.freePacks[pack.id] = 1;
+      else s.freeTreasurePacks[pack.id] = 1;
+      expect(pack.costJade).toBeGreaterThan(0);
+      s.gold = s.jade = 0;
+      const gift = open();
+      expect(gift.ok).toBe(true);
+      for (const p of gift.pulls!) expect(p.isNew ? p.growthGained === 0 : p.growthGained > 0).toBe(true);
+      expect(s.gold).toBe(gift.pulls!.reduce((n, p) => n + p.growthGained, 0));
+      expect(s.jade).toBe(0);
+      s.gold = 999999;
+      s.jade = pack.costJade - 1;
+      const before = structuredClone(s);
+      expect(open().ok).toBe(false);
+      expect(s).toEqual(before);
+      s.jade++;
+      const paid = open();
+      expect(paid.ok).toBe(true);
+      expect(s.jade).toBe(0);
+      expect(s.gold - before.gold).toBe(paid.pulls!.reduce((n,p) => n+p.growthGained, 0));
+      expect(loadSlot(0)).toEqual(s);
+    });
+  }
+});
+
+describe('战利品', () => {
+  it('credits only shared rewards without upgrading the deployed team, once per token across reloads', () => {
+    const s = loadOrCreateSlot(0);
     const st = CAMPAIGN_STAGES[0];
+    const before = structuredClone(s);
     const receipt = claimBattleVictory(s,st,'victory-1');
-    const xp = Math.round(st.rewards.elixir*.85);
-    expect(receipt.firstClear).toBe(true);
-    expect(receipt.experience).toEqual(Object.fromEntries(ids.slice(1).map(id=>[id,xp])));
-    expect(receipt.leveledUpIds).toEqual([ready]);
-    expect(s.roster[ready]).toMatchObject({level:2,xp:xp-1});
-    expect(s.roster[capped]).toMatchObject({level:10,xp:0});
+    expect(receipt).toMatchObject({ firstClear:true, gold:440, jade:190, bonusPack:'bronze' });
+    expect(s.gold - before.gold).toBe(receipt.gold);
+    expect(s.jade - before.jade).toBe(receipt.jade);
+    expect(s.freePacks.bronze).toBe(before.freePacks.bronze + 1);
+    expect(s.roster).toEqual(before.roster);
+    expect(s.treasures).toEqual(before.treasures);
+    for (const k of ['experience','leveledUpIds','elixir','spiritStone','scroll','essence']) {
+      expect(receipt).not.toHaveProperty(k);
+      expect(s).not.toHaveProperty(k);
+    }
     const again=loadSlot(0)!;
     expect(claimBattleVictory(again,st,'victory-1')).toMatchObject({gold:0,jade:0,alreadyClaimed:true});
     expect(again).toEqual(s);
     expect(claimBattleVictory(again,st,'victory-2')).toMatchObject({firstClear:false,jade:st.rewards.jade});
+    expect(again.freePacks.bronze).toBe(s.freePacks.bronze);
     expect(loadSlot(0)!.totalWins).toBe(2);
   });
 });

@@ -1,13 +1,17 @@
 import type { PackTierDef, Rarity } from '../types';
 import { DEITIES, PLAYABLE_DEITY_IDS, RARITY_INFO } from './deities';
 
+/** Match the value credited when migrating existing player inventories. */
+export function duplicateGrowth(shards: number, essence = 0) {
+  return shards * 5 + essence;
+}
+
 export const PACK_TIERS: Record<'bronze' | 'epic' | 'primordial', PackTierDef> = {
   bronze: {
     id: 'bronze',
     name: '玄黄灵囊',
     subtitle: '基础召神 · 3张神将卡',
-    costGold: 300,
-    costJade: 0,
+    costJade: 100,
     cardsPerPack: 3,
     artKey: 'pack_bronze',
     weights: [25, 45, 22, 6.5, 1.5],
@@ -16,7 +20,6 @@ export const PACK_TIERS: Record<'bronze' | 'epic' | 'primordial', PackTierDef> =
     id: 'epic',
     name: '紫霄仙匣',
     subtitle: '必出仙品及以上 · 4张神将卡',
-    costGold: 0,
     costJade: 200,
     cardsPerPack: 4,
     artKey: 'pack_epic',
@@ -27,7 +30,6 @@ export const PACK_TIERS: Record<'bronze' | 'epic' | 'primordial', PackTierDef> =
     id: 'primordial',
     name: '洪荒圣卷',
     subtitle: '高概率神品/洪荒古神 · 5张神将卡',
-    costGold: 0,
     costJade: 420,
     cardsPerPack: 5,
     artKey: 'pack_primordial',
@@ -45,7 +47,7 @@ export interface PullOutcome {
   deityId: string;
   rarity: Rarity;
   isNew: boolean;
-  shardsGained: number;
+  growthGained: number;
 }
 
 export function rollPackCards(
@@ -108,7 +110,7 @@ export function rollPackCards(
       deityId,
       rarity: rar,
       isNew,
-      shardsGained: isNew ? 0 : RARITY_INFO[rar].shardValue,
+      growthGained: isNew ? 0 : duplicateGrowth(RARITY_INFO[rar].shardValue),
     });
   }
 

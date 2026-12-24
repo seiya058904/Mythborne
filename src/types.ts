@@ -191,9 +191,9 @@ export interface DeityDef {
 export interface OwnedDeity {
   id: string;
   level: number;                 // 1..50
-  xp: number;
+  xp?: number;                   // Version 1/2 input only
   stars: number;                 // 1..5
-  shards: number;
+  shards?: number;               // Version 1/2 input only
   realm: number;                 // 0..4 (炼气/筑基/金丹/元婴/大罗金仙)
   skillLv: number;               // 1..5
 }
@@ -274,7 +274,7 @@ export interface OwnedTreasure {
   id: string;
   level: number;                 // 1..20
   refine: number;                // 1..5 (精炼阶)
-  shards: number;
+  shards?: number;               // Version 2 input only
 }
 
 export type ResonancePattern = '3-0-0' | '2-1-0' | '1-1-1' | 'none';
@@ -423,7 +423,6 @@ export interface PackTierDef {
   id: 'bronze' | 'epic' | 'primordial';
   name: string;
   subtitle: string;
-  costGold: number;
   costJade: number;
   cardsPerPack: number;
   artKey: string;
@@ -435,7 +434,6 @@ export interface TreasurePackTierDef {
   id: 'postnatal' | 'innate' | 'chaos_vault';
   name: string;
   subtitle: string;
-  costGold: number;
   costJade: number;
   itemsPerPack: number;
   weights: Record<TreasureTier, number>;
@@ -468,10 +466,6 @@ export interface StageDef {
   rewards: {
     gold: number;
     jade: number;
-    elixir: number;
-    spiritStone: number;
-    scroll: number;
-    essence?: number;
     firstClearJade: number;
     firstClearPack?: 'bronze' | 'epic' | 'primordial';
     firstClearTreasurePack?: 'postnatal' | 'innate' | 'chaos_vault';
@@ -501,16 +495,12 @@ export interface SettingsData {
 }
 
 export interface SaveSlotData {
-  version: number;               // 1 (legacy) -> 2 (Mythborne V2)
+  version: number;               // Version 3 uses unified growth and two currencies.
   slotIndex: number;
   updatedAt: number;
   playerName: string;
-  gold: number;
-  jade: number;
-  elixir: number;
-  spiritStone: number;
-  scroll: number;
-  essence: number;               // 灵宝精粹 (for treasure upgrade/refining)
+  gold: number;                  // 修为, growth only
+  jade: number;                  // 灵玉, packs only
   freePacks: Record<'bronze' | 'epic' | 'primordial', number>;
   freeTreasurePacks: Record<'postnatal' | 'innate' | 'chaos_vault', number>;
   pityEpic: number;

@@ -21,8 +21,7 @@ export function stagePrizes(save: SaveSlotData, stage: StageDef) {
   const unlocks = Object.values(SECRET_SCROLLS).filter(sc => !save.unlockedScrolls.includes(sc.id) && (
     sc.unlockSource === `stage:${stage.id}` || (stage.chapter===6 && sc.unlockSource.startsWith('endless:') &&
       stage.stageNum >= Number(sc.unlockSource.slice(8))) || (firstClear && r.firstClearScrollId === sc.id)));
-  return { gold:r.gold, jade:r.jade + (firstClear ? r.firstClearJade : 0), elixir:r.elixir,
-    spiritStone:r.spiritStone, scroll:r.scroll, essence:r.essence ?? Math.round(r.gold*.14),
+  return { gold:r.gold, jade:r.jade + (firstClear ? r.firstClearJade : 0),
     firstClear, bonusPack:firstClear ? r.firstClearPack : undefined,
     bonusTreasurePack:firstClear ? r.firstClearTreasurePack : undefined, unlocks };
 }

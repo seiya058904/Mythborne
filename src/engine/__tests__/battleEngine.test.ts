@@ -11,7 +11,7 @@ import {
   simulateFullBattle,
   tuckCard,
 } from '../battleEngine';
-import { upgradeSkillDeity, upgradeTreasureLevel } from '../progression';
+import { advanceGrowth } from '../progression';
 import { claimBattleVictory, createFreshSave, migrateSaveSlot } from '../saveManager';
 import type { SaveSlotData, StageDef } from '../../types';
 
@@ -213,7 +213,7 @@ describe('Mythborne V2 — Core Content, Rules, Edge Cases & Controlled Strategy
     }
   });
 
-  it('7. Tuck Card (置底换牌), Skill Upgrade Effect, 3-Path Resonance & Legacy V1->V2 Save Migration', () => {
+  it('7. Tuck Card (置底换牌), Growth Milestones, 3-Path Resonance & Legacy V1->V3 Save Migration', () => {
     // 3-Path Resonance checks
     const r300 = computeResonance(['fantian_yin', 'xuanyuan_sword', 'chaos_bell']);
     expect(r300.pattern).toBe('3-0-0');
@@ -236,16 +236,14 @@ describe('Mythborne V2 — Core Content, Rules, Edge Cases & Controlled Strategy
     expect(tuckCard(state, firstUid).ok).toBe(true);
     expect(tuckCard(state, state.hand[0].uid).ok).toBe(false);
 
-    // Skill & Treasure upgrade mutations
+    // One purchase crosses the first milestone and raises the skill.
     save.gold = 9999;
-    save.scroll = 99;
-    save.essence = 999;
-    expect(upgradeSkillDeity(save, 'nezha').ok).toBe(true);
+    expect(advanceGrowth(save, 'deity', 'nezha', 5)).toBe(true);
     expect(save.roster.nezha.skillLv).toBe(2);
-    expect(upgradeTreasureLevel(save, 'fantian_yin').ok).toBe(true);
+    expect(advanceGrowth(save, 'treasure', 'fantian_yin', 1)).toBe(true);
     expect(save.treasures.fantian_yin.level).toBe(2);
 
-    // Legacy V1 Save Migration preserves roster & currencies and hydrates V2 fields cleanly
+    // Legacy progress survives. The five unused shards become 25 transferable growth.
     const legacyV1 = {
       version: 1,
       slotIndex: 0,
@@ -258,8 +256,9 @@ describe('Mythborne V2 — Core Content, Rules, Edge Cases & Controlled Strategy
       claimedRewards: ['tok_1'],
     };
     const migrated = migrateSaveSlot(legacyV1);
-    expect(migrated.version).toBe(2);
-    expect(migrated.gold).toBe(1234);
+    expect(migrated.version).toBe(3);
+    expect(migrated.gold).toBe(1259);
+    expect(migrated.jade).toBe(567);
     expect(migrated.roster.nezha.level).toBe(12);
     expect(Object.keys(migrated.treasures).length).toBeGreaterThanOrEqual(3);
     expect(migrated.unlockedScrolls).toContain('art_golden_elixir'); // Retroactively unlocked from stage 1-3!

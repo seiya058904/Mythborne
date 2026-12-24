@@ -23,9 +23,12 @@ describe('出征 → 奖励 → 养成', () => {
         expect(reward.firstClear).toBe(!pass);
         const before=structuredClone(s);
         expect(claimBattleVictory(s,stage,stage.id+pass)).toMatchObject({ ...reward, unlockedScrollNames:unlocks.map(v=>v.name) });
-        for (const k of ['gold','jade','elixir','spiritStone','scroll','essence'] as const) {
+        for (const k of ['gold','jade'] as const) {
           expect(s[k]-before[k]).toBe(reward[k]);
         }
+        expect(s.roster).toEqual(before.roster);
+        expect(s.treasures).toEqual(before.treasures);
+        for (const k of ['elixir','spiritStone','scroll','essence','experience']) expect(reward).not.toHaveProperty(k);
         expect(s.unlockedScrolls).toEqual([...before.unlockedScrolls,...unlocks.map(v=>v.id)]);
       }
     }

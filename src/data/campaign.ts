@@ -23,7 +23,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
       { deityId: 'enemy_yaksha', slot: 3, level: 1, hpMult: 0.78, atkMult: 0.72 },
       { deityId: 'enemy_yaksha', slot: 5, level: 1, hpMult: 0.78, atkMult: 0.72 },
     ],
-    rewards: { gold: 240, jade: 70, elixir: 90, spiritStone: 2, scroll: 2, essence: 40, firstClearJade: 120, firstClearPack: 'bronze' },
+    rewards: { gold: 440, jade: 70, firstClearJade: 120, firstClearPack: 'bronze' },
   },
   {
     id: '1-2',
@@ -39,7 +39,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
       { deityId: 'enemy_yaksha', slot: 4, level: 3, hpMult: 0.88, atkMult: 0.78 },
       { deityId: 'enemy_fox_spirit', slot: 1, level: 3, hpMult: 0.82, atkMult: 0.76 },
     ],
-    rewards: { gold: 300, jade: 80, elixir: 120, spiritStone: 3, scroll: 3, essence: 55, firstClearJade: 140, firstClearTreasurePack: 'postnatal' },
+    rewards: { gold: 580, jade: 80, firstClearJade: 140, firstClearTreasurePack: 'postnatal' },
   },
   {
     id: '1-3',
@@ -55,7 +55,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
       { deityId: 'boss_aobing', slot: 4, level: 5, hpMult: 0.92, atkMult: 0.80, isBoss: true, bossPhases: 2 },
       { deityId: 'enemy_fox_spirit', slot: 2, level: 4, hpMult: 0.78, atkMult: 0.74 },
     ],
-    rewards: { gold: 460, jade: 130, elixir: 200, spiritStone: 5, scroll: 4, essence: 90, firstClearJade: 260, firstClearPack: 'epic', firstClearTreasurePack: 'postnatal' },
+    rewards: { gold: 910, jade: 130, firstClearJade: 260, firstClearPack: 'epic', firstClearTreasurePack: 'postnatal' },
   },
 
   // ================= CHAPTER 2: 火焰妖山 =================
@@ -73,7 +73,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
       { deityId: 'enemy_fire_demon', slot: 5, level: 7, hpMult: 0.94, atkMult: 0.84 },
       { deityId: 'enemy_fox_spirit', slot: 0, level: 7, hpMult: 0.86, atkMult: 0.80 },
     ],
-    rewards: { gold: 400, jade: 90, elixir: 190, spiritStone: 4, scroll: 3, essence: 75, firstClearJade: 160 },
+    rewards: { gold: 790, jade: 90, firstClearJade: 160 },
   },
   {
     id: '2-2',
@@ -90,7 +90,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
       { deityId: 'enemy_thunder_warden', slot: 1, level: 9, hpMult: 0.88, atkMult: 0.84 },
       { deityId: 'enemy_fox_spirit', slot: 2, level: 9, hpMult: 0.88, atkMult: 0.82 },
     ],
-    rewards: { gold: 460, jade: 100, elixir: 230, spiritStone: 5, scroll: 4, essence: 85, firstClearJade: 180 },
+    rewards: { gold: 935, jade: 100, firstClearJade: 180 },
   },
   {
     id: '2-3',
@@ -107,7 +107,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
       { deityId: 'enemy_fire_demon', slot: 5, level: 11, hpMult: 1.68, atkMult: 1.56 },
       { deityId: 'enemy_fox_spirit', slot: 0, level: 11, hpMult: 1.48, atkMult: 1.40 },
     ],
-    rewards: { gold: 640, jade: 170, elixir: 340, spiritStone: 8, scroll: 6, essence: 130, firstClearJade: 320, firstClearPack: 'epic', firstClearTreasurePack: 'innate' },
+    rewards: { gold: 1360, jade: 170, firstClearJade: 320, firstClearPack: 'epic', firstClearTreasurePack: 'innate' },
   },
 
   // ================= CHAPTER 3: 南天金阙 =================
@@ -125,7 +125,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
       { deityId: 'enemy_sky_guard', slot: 5, level: 13, hpMult: 0.98, atkMult: 0.90 },
       { deityId: 'enemy_thunder_warden', slot: 1, level: 13, hpMult: 0.94, atkMult: 0.90 },
     ],
-    rewards: { gold: 560, jade: 115, elixir: 290, spiritStone: 6, scroll: 5, essence: 100, firstClearJade: 190 },
+    rewards: { gold: 1145, jade: 115, firstClearJade: 190 },
   },
   {
     id: '3-2',
@@ -142,7 +142,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
       { deityId: 'enemy_thunder_warden', slot: 2, level: 15, hpMult: 0.96, atkMult: 0.92 },
       { deityId: 'enemy_fox_spirit', slot: 1, level: 15, hpMult: 0.92, atkMult: 0.88 },
     ],
-    rewards: { gold: 640, jade: 125, elixir: 350, spiritStone: 7, scroll: 5, essence: 115, firstClearJade: 210 },
+    rewards: { gold: 1320, jade: 125, firstClearJade: 210 },
   },
   {
     id: '3-3',
@@ -160,7 +160,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
       { deityId: 'enemy_thunder_warden', slot: 2, level: 17, hpMult: 1.00, atkMult: 1.52 },
       { deityId: 'enemy_thunder_warden', slot: 1, level: 17, hpMult: 1.00, atkMult: 1.52 },
     ],
-    rewards: { gold: 860, jade: 210, elixir: 480, spiritStone: 10, scroll: 8, essence: 165, firstClearJade: 400, firstClearPack: 'primordial', firstClearTreasurePack: 'innate' },
+    rewards: { gold: 1825, jade: 210, firstClearJade: 400, firstClearPack: 'primordial', firstClearTreasurePack: 'innate' },
   },
 
   // ================= CHAPTER 4: 诛仙古阵 =================
@@ -179,7 +179,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
       { deityId: 'enemy_thunder_warden', slot: 0, level: 20, hpMult: 0.98, atkMult: 0.94 },
       { deityId: 'enemy_thunder_warden', slot: 2, level: 20, hpMult: 0.98, atkMult: 0.94 },
     ],
-    rewards: { gold: 780, jade: 140, elixir: 440, spiritStone: 9, scroll: 7, essence: 135, firstClearJade: 230 },
+    rewards: { gold: 1640, jade: 140, firstClearJade: 230 },
   },
   {
     id: '4-2',
@@ -197,7 +197,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
       { deityId: 'enemy_fox_spirit', slot: 2, level: 22, hpMult: 0.96, atkMult: 0.92 },
       { deityId: 'enemy_thunder_warden', slot: 1, level: 22, hpMult: 1.00, atkMult: 1.60 },
     ],
-    rewards: { gold: 880, jade: 155, elixir: 500, spiritStone: 10, scroll: 8, essence: 150, firstClearJade: 260 },
+    rewards: { gold: 1850, jade: 155, firstClearJade: 260 },
   },
   {
     id: '4-3',
@@ -215,7 +215,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
       { deityId: 'enemy_thunder_warden', slot: 0, level: 24, hpMult: 1.26, atkMult: 1.24 },
       { deityId: 'enemy_fox_spirit', slot: 2, level: 24, hpMult: 1.24, atkMult: 1.20 },
     ],
-    rewards: { gold: 1180, jade: 250, elixir: 680, spiritStone: 14, scroll: 10, essence: 220, firstClearJade: 480, firstClearPack: 'primordial', firstClearTreasurePack: 'chaos_vault' },
+    rewards: { gold: 2510, jade: 250, firstClearJade: 480, firstClearPack: 'primordial', firstClearTreasurePack: 'chaos_vault' },
   },
 
   // ================= CHAPTER 5: 混沌太虚 =================
@@ -234,7 +234,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
       { deityId: 'enemy_chaos_fiend', slot: 5, level: 28, hpMult: 1.06, atkMult: 0.98 },
       { deityId: 'enemy_thunder_warden', slot: 1, level: 28, hpMult: 1.02, atkMult: 0.96 },
     ],
-    rewards: { gold: 1100, jade: 190, elixir: 650, spiritStone: 14, scroll: 10, essence: 190, firstClearJade: 300 },
+    rewards: { gold: 2370, jade: 190, firstClearJade: 300 },
   },
   {
     id: '5-2',
@@ -252,7 +252,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
       { deityId: 'enemy_fox_spirit', slot: 0, level: 30, hpMult: 1.02, atkMult: 0.96 },
       { deityId: 'enemy_thunder_warden', slot: 2, level: 30, hpMult: 1.04, atkMult: 0.96 },
     ],
-    rewards: { gold: 1280, jade: 210, elixir: 760, spiritStone: 16, scroll: 12, essence: 210, firstClearJade: 340 },
+    rewards: { gold: 2750, jade: 210, firstClearJade: 340 },
   },
   {
     id: '5-3',
@@ -270,7 +270,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
       { deityId: 'enemy_fox_spirit', slot: 0, level: 32, hpMult: 1.22, atkMult: 1.18 },
       { deityId: 'enemy_thunder_warden', slot: 2, level: 32, hpMult: 1.22, atkMult: 1.18 },
     ],
-    rewards: { gold: 1900, jade: 420, elixir: 1150, spiritStone: 25, scroll: 18, essence: 340, firstClearJade: 800, firstClearPack: 'primordial', firstClearTreasurePack: 'chaos_vault' },
+    rewards: { gold: 4160, jade: 420, firstClearJade: 800, firstClearPack: 'primordial', firstClearTreasurePack: 'chaos_vault' },
   },
 ];
 
@@ -301,12 +301,8 @@ export function buildEndlessStage(floor: number): StageDef {
       { deityId: 'enemy_thunder_warden', slot: 2, level: lv, hpMult: mult * 0.88, atkMult: mult * 0.86 },
     ],
     rewards: {
-      gold: 1300 + floor * 180,
+      gold: 2855 + floor * 395,
       jade: 240 + floor * 35,
-      elixir: 850 + floor * 120,
-      spiritStone: 15 + floor * 2,
-      scroll: 11 + floor,
-      essence: 240 + floor * 40,
       firstClearJade: 320 + floor * 50,
       firstClearPack: floor % 2 === 0 ? 'primordial' : 'epic',
       firstClearTreasurePack: floor % 2 === 1 ? 'chaos_vault' : 'innate',

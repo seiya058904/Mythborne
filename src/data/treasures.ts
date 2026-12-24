@@ -7,6 +7,7 @@ import type {
   TreasureTier,
 } from '../types';
 import { scaledText } from './scaledText';
+import { duplicateGrowth } from './packs';
 
 // ==============================================================================
 // 4-TIER TREASURE PALETTES & INDEPENDENT MERIT BADGE
@@ -1152,8 +1153,7 @@ export const TREASURE_PACK_TIERS: Record<'postnatal' | 'innate' | 'chaos_vault',
     id: 'postnatal',
     name: '后天秘匣',
     subtitle: '基础启匣 · 3件灵宝（后天/先天为主）',
-    costGold: 360,
-    costJade: 0,
+    costJade: 120,
     itemsPerPack: 3,
     weights: { postnatal: 64, innate: 28, supreme: 7, chaos: 1 },
   },
@@ -1161,7 +1161,6 @@ export const TREASURE_PACK_TIERS: Record<'postnatal' | 'innate' | 'chaos_vault',
     id: 'innate',
     name: '先天宝匣',
     subtitle: '必出先天灵宝及以上 · 4件灵宝',
-    costGold: 0,
     costJade: 240,
     itemsPerPack: 4,
     weights: { postnatal: 24, innate: 50, supreme: 21, chaos: 5 },
@@ -1171,7 +1170,6 @@ export const TREASURE_PACK_TIERS: Record<'postnatal' | 'innate' | 'chaos_vault',
     id: 'chaos_vault',
     name: '鸿蒙混沌匣',
     subtitle: '必出先天至宝 · 高概率混沌至宝 · 5件灵宝',
-    costGold: 0,
     costJade: 480,
     itemsPerPack: 5,
     weights: { postnatal: 0, innate: 42, supreme: 40, chaos: 18 },
@@ -1203,8 +1201,7 @@ export interface TreasurePullOutcome {
   path: PathType;
   isMerit: boolean;
   isNew: boolean;
-  shardsGained: number;
-  essenceGained: number;
+  growthGained: number;
 }
 
 export function rollTreasurePack(
@@ -1288,8 +1285,7 @@ export function rollTreasurePack(
       path: def.path,
       isMerit: Boolean(def.isMerit),
       isNew,
-      shardsGained: isNew ? 0 : tierMeta.shardValue,
-      essenceGained: isNew ? 0 : tierMeta.essenceValue,
+      growthGained: isNew ? 0 : duplicateGrowth(tierMeta.shardValue, tierMeta.essenceValue),
     });
   }
 

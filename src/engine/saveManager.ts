@@ -1,12 +1,13 @@
-import { PACK_TIERS, rollPackCards, type PullOutcome } from '../data/packs';
+import { duplicateGrowth, PACK_TIERS, rollPackCards, type PullOutcome } from '../data/packs';
 import { DEITIES } from '../data/deities';
 import { SECRET_SCROLLS, STARTER_SCROLL_IDS } from '../data/scrolls';
 import { rollTreasurePack, TREASURE_PACK_TIERS, TREASURES, type TreasurePullOutcome } from '../data/treasures';
 import { stagePrizes } from './campaignPlan';
-import { getLevelCap } from './progression';
+import { applyGrowthRank } from './progression';
 import type { OwnedDeity, OwnedTreasure, SaveSlotData, SettingsData, SquadPreset, StageDef } from '../types';
 
 const SAVE_PREFIX = 'mythborne_save_v1_slot_';
+const SAVE_VERSION = 3;
 const SETTINGS_KEY = 'mythborne_settings_v1';
 const ACTIVE_SLOT_KEY = 'mythborne_active_slot_v1';
 
@@ -23,28 +24,28 @@ export const DEFAULT_SETTINGS: SettingsData = {
   autoPlayCards: true,
 };
 
-function makeOwned(id: string, level = 1, shards = 0): OwnedDeity {
-  return { id, level, xp: 0, stars: 1, shards, realm: 0, skillLv: 1 };
+function makeOwned(id: string, level = 1): OwnedDeity {
+  const owned = { id, level, stars: 1, realm: 0, skillLv: 1 };
+  applyGrowthRank(owned);
+  return owned;
 }
 
 function makeOwnedTreasure(id: string, level = 1): OwnedTreasure {
-  return { id, level, refine: 1, shards: 0 };
+  const owned = { id, level, refine: 1 };
+  applyGrowthRank(owned);
+  return owned;
 }
 
 export function createFreshSave(slotIndex: number): SaveSlotData {
   // Generous tactical starter squad (5 playable heroes covering all 3 paths + iconic showcase cast!)
   // plus 3 starter treasures (1-1-1 Tri-Path Resonance immediately playable!) and 6 starter scrolls!
   return {
-    version: 2,
+    version: SAVE_VERSION,
     slotIndex,
     updatedAt: Date.now(),
     playerName: `洪荒仙主·${slotIndex + 1}`,
-    gold: 880,
+    gold: 1800,
     jade: 620,
-    elixir: 360,
-    spiritStone: 8,
-    scroll: 8,
-    essence: 180,
     freePacks: {
       bronze: 2,
       epic: 1,
@@ -60,11 +61,11 @@ export function createFreshSave(slotIndex: number): SaveSlotData {
     treasurePitySupreme: 0,
     treasurePityChaos: 0,
     roster: {
-      zhu_bajie: makeOwned('zhu_bajie', 2, 10),
-      nezha: makeOwned('nezha', 2, 10),
-      yang_jian: makeOwned('yang_jian', 2, 10),
-      baize: makeOwned('baize', 2, 15),
-      yunxiao: makeOwned('yunxiao', 2, 10),
+      zhu_bajie: makeOwned('zhu_bajie', 2),
+      nezha: makeOwned('nezha', 2),
+      yang_jian: makeOwned('yang_jian', 2),
+      baize: makeOwned('baize', 2),
+      yunxiao: makeOwned('yunxiao', 2),
     },
     // Front Row [0,1,2]: Nezha(0), Bajie(1) | Back Row [3,4,5]: Yang Jian(3), Yunxiao(4), Baize(5)
     formation: ['nezha', 'zhu_bajie', null, 'yang_jian', 'yunxiao', 'baize'],
@@ -96,11 +97,15 @@ export function createFreshSave(slotIndex: number): SaveSlotData {
   };
 }
 
-/**
- * Seamless V1 -> V2 Save Migration:
- * Preserves 100% of legacy V1 roster, levels, currencies, cleared stages, and formation,
- * while hydrating V2 Treasures, Secret Scrolls, Presets, and Starter Treasure Vaults!
- */
+type ProfileInput = Partial<SaveSlotData> & Partial<Record<'elixir' | 'spiritStone' | 'scroll' | 'essence', number>>;
+export interface MigrationReceipt { fromVersion: 1 | 2; converted: number; total: number }
+const conversions = new WeakMap<SaveSlotData, MigrationReceipt>();
+const legacySource = new WeakMap<SaveSlotData, string>();
+
+export function migrationReceipt(save: SaveSlotData): MigrationReceipt | null {
+  return conversions.get(save) ?? null;
+}
+
 function count(value: unknown, fallback = 0, max = Number.MAX_SAFE_INTEGER): number {
   return typeof value === 'number' && Number.isFinite(value)
     ? Math.min(max, Math.max(0, Math.floor(value))) : fallback;
@@ -120,18 +125,21 @@ function slots(input: unknown, length: number, max: number, inventory: object): 
   });
 }
 
-export function migrateSaveSlot(raw: Partial<SaveSlotData> & { slotIndex?: number }): SaveSlotData {
+export function migrateSaveSlot(raw: ProfileInput): SaveSlotData {
+  const version = raw.version ?? 1;
+  if (version !== 1 && version !== 2 && version !== SAVE_VERSION) throw new Error('无法读取此版本的存档');
   const slotIdx = typeof raw.slotIndex === 'number' ? raw.slotIndex : 0;
   const fresh = createFreshSave(slotIdx);
+  const { elixir, spiritStone, scroll, essence, ...base } = raw;
   const migrated: SaveSlotData = {
     ...fresh,
-    ...raw,
-    version: 2,
+    ...base,
+    version: SAVE_VERSION,
     slotIndex: slotIdx,
   };
 
   migrated.playerName = typeof raw.playerName === 'string' ? raw.playerName.slice(0, 48) : fresh.playerName;
-  for (const k of ['gold', 'jade', 'elixir', 'spiritStone', 'scroll', 'essence', 'totalPulls', 'totalTreasurePulls',
+  for (const k of ['gold', 'jade', 'totalPulls', 'totalTreasurePulls',
     'pityEpic', 'pityLegend', 'treasurePitySupreme', 'treasurePityChaos', 'totalWins', 'totalBattles', 'updatedAt'] as const) {
     migrated[k] = count(migrated[k], fresh[k]);
   }
@@ -144,26 +152,38 @@ export function migrateSaveSlot(raw: Partial<SaveSlotData> & { slotIndex?: numbe
     postnatal: count(migrated.freeTreasurePacks?.postnatal), innate: count(migrated.freeTreasurePacks?.innate),
     chaos_vault: count(migrated.freeTreasurePacks?.chaos_vault),
   };
+  // Convert each old asset once. No shadow material balances survive the version change.
+  let converted = count(elixir) + count(spiritStone) * 20 + count(scroll) * 15 + count(essence);
   migrated.roster = {};
   for (const [id, v] of Object.entries(raw.roster ?? fresh.roster)) {
     if (!v || typeof v !== 'object' || !DEITIES[id]?.playable) continue;
-    migrated.roster[id] = { ...v, id, xp: count(v.xp), level: Math.max(1, count(v.level, 1, 50)),
+    converted += count(v.xp) + duplicateGrowth(count(v.shards));
+    migrated.roster[id] = { id, level: Math.max(1, count(v.level, 1, 50)),
       realm: count(v.realm, 0, 4), stars: Math.max(1, count(v.stars, 1, 5)),
-      skillLv: Math.max(1, count(v.skillLv, 1, 5)), shards: count(v.shards) };
+      skillLv: Math.max(1, count(v.skillLv, 1, 5)) };
+    applyGrowthRank(migrated.roster[id]);
   }
   migrated.treasures = {};
   for (const [id, v] of Object.entries(raw.treasures ?? fresh.treasures)) {
     if (!v || typeof v !== 'object' || !Object.hasOwn(TREASURES, id)) continue;
-    migrated.treasures[id] = { ...v, id, level: Math.max(1, count(v.level, 1, 20)),
-      refine: Math.max(1, count(v.refine, 1, 5)), shards: count(v.shards) };
+    converted += duplicateGrowth(count(v.shards));
+    migrated.treasures[id] = { id, level: Math.max(1, count(v.level, 1, 20)),
+      refine: Math.max(1, count(v.refine, 1, 5)) };
+    applyGrowthRank(migrated.treasures[id]);
+  }
+  if (version < SAVE_VERSION) {
+    const total = migrated.gold + converted;
+    if (!Number.isSafeInteger(total)) throw new Error('存档资源数量异常');
+    migrated.gold = total;
+    conversions.set(migrated, { fromVersion: version === 2 ? 2 : 1, converted, total });
   }
   migrated.formation = slots(migrated.formation, 6, 5, migrated.roster);
   migrated.equippedTreasures = slots(migrated.equippedTreasures, 3, 3, migrated.treasures) as SquadPreset['treasures'];
   migrated.claimedRewards = ids(raw.claimedRewards);
   migrated.clearedStages = ids(raw.clearedStages);
   migrated.unlockedScrolls = ids(migrated.unlockedScrolls).filter(id => Object.hasOwn(SECRET_SCROLLS, id));
-  const isLegacyMigration = (raw.version ?? 1) < 2 || !Array.isArray(raw.unlockedScrolls);
-  if (!Array.isArray(migrated.unlockedScrolls) || migrated.unlockedScrolls.length === 0) {
+  const isLegacyMigration = version < SAVE_VERSION || !Array.isArray(raw.unlockedScrolls);
+  if (migrated.unlockedScrolls.length === 0) {
     migrated.unlockedScrolls = [...STARTER_SCROLL_IDS];
   }
   if (isLegacyMigration) {
@@ -261,7 +281,7 @@ const hasValidProfile = (data: Partial<SaveSlotData>) => data && typeof data.ros
   !!data.roster && !Array.isArray(data.roster) && (!data.treasures || (typeof data.treasures==='object' && !Array.isArray(data.treasures)));
 function decodeProfile(data: Partial<SaveSlotData>, slotIndex:number) {
   if (!hasValidProfile(data)) throw new Error('无法识别此存档');
-  if (data.version!=null && ![1,2].includes(data.version)) throw new Error('无法读取更高版本的存档');
+  if (data.version!=null && ![1,2,SAVE_VERSION].includes(data.version)) throw new Error('无法读取更高版本的存档');
   if (data.presets && (!Array.isArray(data.presets) || data.presets.length>100)) throw new Error('预设数据异常');
   const migrated=migrateSaveSlot({ ...data, slotIndex });
   if (!Object.keys(migrated.roster).length || Object.keys(data.roster!).length!==Object.keys(migrated.roster).length ||
@@ -279,11 +299,22 @@ export function previewBackup(text: string, slotIndex:number, expected: SaveSlot
   catch { throw new Error('文件格式错误，请选择封神录备份'); }
   const copy=decodeProfile(data,slotIndex);
   revisions.set(copy,expected ? revisions.get(expected)??null : null);
+  // An occupied V1/V2 destination is the only copy the player may have.
+  // Prioritize those original bytes over the separately supplied file.
+  const localSource = expected && legacySource.get(expected);
+  if (localSource) legacySource.set(copy, localSource);
+  else if (conversions.has(copy)) legacySource.set(copy, text);
   return copy;
 }
 
 export function slotBackupText(slotIndex: number) {
   try { return localStorage.getItem(`${SAVE_PREFIX}${slotIndex}`); }
+  catch { return null; }
+}
+
+/** The original pre-conversion slot stays available even after further V3 saves. */
+export function legacySlotBackupText(slotIndex: number): string | null {
+  try { return localStorage.getItem(`${SAVE_PREFIX}${slotIndex}_before_v3`); }
   catch { return null; }
 }
 export function slotIssue(index: number): string | undefined {
@@ -307,12 +338,13 @@ export function loadSlot(slotIndex: number): SaveSlotData | null {
   try {
     const data = JSON.parse(raw) as Partial<SaveSlotData>;
     if (!hasValidProfile(data)) throw new Error();
-    if (data.version != null && ![1, 2].includes(data.version)) {
+    if (data.version != null && ![1, 2, SAVE_VERSION].includes(data.version)) {
       issues.set(slotIndex, 'newer');
       return null;
     }
     const migrated = decodeProfile(data,slotIndex);
     revisions.set(migrated, raw);
+    if (conversions.has(migrated)) legacySource.set(migrated, raw);
     if (issues.get(slotIndex) !== 'changed') issues.delete(slotIndex);
     return migrated;
   } catch {
@@ -324,17 +356,29 @@ export function loadSlot(slotIndex: number): SaveSlotData | null {
 export function saveSlot(data: SaveSlotData): boolean {
   const idx = data.slotIndex;
   const key = `${SAVE_PREFIX}${idx}`;
+  if (![0, 1, 2].includes(idx) || data.version !== SAVE_VERSION) return false;
   try {
     const previous = localStorage.getItem(key);
     if (previous !== (revisions.get(data) ?? null)) {
       if (!issues.has(idx)) issues.set(idx, 'changed');
       return false;
     }
+    // Require a readable, byte-for-byte backup before replacing an old record.
+    // A failed/quota-limited backup leaves the old primary completely intact.
+    const original = legacySource.get(data);
+    if (original) {
+      const backupKey = key + '_before_v3';
+      if (localStorage.getItem(backupKey) === null) {
+        localStorage.setItem(backupKey, original);
+        if (localStorage.getItem(backupKey) !== original) throw new Error('无法保存旧存档');
+      }
+    }
     const updatedAt = Date.now();
     const raw = JSON.stringify({ ...data, updatedAt });
     localStorage.setItem(key, raw);
     data.updatedAt = updatedAt;
     revisions.set(data, raw);
+    legacySource.delete(data);
     issues.delete(idx);
     return true;
   } catch {
@@ -362,6 +406,7 @@ export function loadOrCreateSlot(slotIndex: number): SaveSlotData {
   const existing = loadSlot(slotIndex);
   if (existing) {
     issues.delete(slotIndex);
+    if (conversions.has(existing)) saveSlot(existing);
     return existing;
   }
   const fresh = createFreshSave(slotIndex);
@@ -380,28 +425,20 @@ export function openBoosterPack(
 ): { ok: boolean; msg?: string; pulls?: PullOutcome[] } {
   const tier = PACK_TIERS[tierId];
   const hasFree = (save.freePacks[tierId] || 0) > 0;
-  if (!hasFree) {
-    if (tier.costGold > 0 && save.gold < tier.costGold) return { ok: false, msg: `金币不足（需要 ${tier.costGold}）` };
-    if (tier.costJade > 0 && save.jade < tier.costJade) return { ok: false, msg: `洪荒灵玉不足（需要 ${tier.costJade}）` };
-  }
-  if (hasFree) save.freePacks[tierId] -= 1;
-  else {
-    save.gold -= tier.costGold;
-    save.jade -= tier.costJade;
-  }
+  if (!hasFree && (!Number.isSafeInteger(save.jade) || save.jade < tier.costJade))
+    return { ok: false, msg: `灵玉不足（需要 ${tier.costJade}）` };
 
   const ownedSet = new Set(Object.keys(save.roster));
   const { pulls, nextPityEpic, nextPityLegend } = rollPackCards(tierId, save.pityEpic, save.pityLegend, ownedSet, rng);
+  if (hasFree) save.freePacks[tierId] -= 1;
+  else save.jade -= tier.costJade;
   save.pityEpic = nextPityEpic;
   save.pityLegend = nextPityLegend;
   save.totalPulls += pulls.length;
 
   for (const p of pulls) {
-    if (p.isNew || !save.roster[p.deityId]) {
-      save.roster[p.deityId] = makeOwned(p.deityId, 1, 0);
-    } else {
-      save.roster[p.deityId].shards += p.shardsGained;
-    }
+    if (p.isNew) save.roster[p.deityId] = makeOwned(p.deityId);
+    save.gold += p.growthGained;
   }
   saveSlot(save);
   return { ok: true, pulls };
@@ -414,15 +451,8 @@ export function openTreasureVault(
 ): { ok: boolean; msg?: string; pulls?: TreasurePullOutcome[] } {
   const tier = TREASURE_PACK_TIERS[tierId];
   const hasFree = (save.freeTreasurePacks[tierId] || 0) > 0;
-  if (!hasFree) {
-    if (tier.costGold > 0 && save.gold < tier.costGold) return { ok: false, msg: `金币不足（需要 ${tier.costGold}）` };
-    if (tier.costJade > 0 && save.jade < tier.costJade) return { ok: false, msg: `洪荒灵玉不足（需要 ${tier.costJade}）` };
-  }
-  if (hasFree) save.freeTreasurePacks[tierId] -= 1;
-  else {
-    save.gold -= tier.costGold;
-    save.jade -= tier.costJade;
-  }
+  if (!hasFree && (!Number.isSafeInteger(save.jade) || save.jade < tier.costJade))
+    return { ok: false, msg: `灵玉不足（需要 ${tier.costJade}）` };
 
   const ownedSet = new Set(Object.keys(save.treasures));
   const { pulls, nextPitySupreme, nextPityChaos } = rollTreasurePack(
@@ -432,17 +462,15 @@ export function openTreasureVault(
     ownedSet,
     rng,
   );
+  if (hasFree) save.freeTreasurePacks[tierId] -= 1;
+  else save.jade -= tier.costJade;
   save.treasurePitySupreme = nextPitySupreme;
   save.treasurePityChaos = nextPityChaos;
   save.totalTreasurePulls += pulls.length;
 
   for (const p of pulls) {
-    if (p.isNew || !save.treasures[p.treasureId]) {
-      save.treasures[p.treasureId] = makeOwnedTreasure(p.treasureId, 1);
-    } else {
-      save.treasures[p.treasureId].shards += p.shardsGained;
-      save.essence += p.essenceGained;
-    }
+    if (p.isNew) save.treasures[p.treasureId] = makeOwnedTreasure(p.treasureId);
+    save.gold += p.growthGained;
   }
   saveSlot(save);
   return { ok: true, pulls };
@@ -492,16 +520,10 @@ export function applyPreset(save: SaveSlotData, presetId: string): boolean {
 export interface ClaimedRewardSummary {
   gold: number;
   jade: number;
-  elixir: number;
-  spiritStone: number;
-  scroll: number;
-  essence: number;
   firstClear: boolean;
   bonusPack?: 'bronze' | 'epic' | 'primordial';
   bonusTreasurePack?: 'postnatal' | 'innate' | 'chaos_vault';
   unlockedScrollNames?: string[];
-  leveledUpIds?: string[];
-  experience?: Record<string, number>;
   alreadyClaimed?: boolean;
 }
 
@@ -514,10 +536,6 @@ export function claimBattleVictory(
     return {
       gold: 0,
       jade: 0,
-      elixir: 0,
-      spiritStone: 0,
-      scroll: 0,
-      essence: 0,
       firstClear: false,
       alreadyClaimed: true,
     };
@@ -525,7 +543,7 @@ export function claimBattleVictory(
   save.claimedRewards.push(battleToken);
   if (save.claimedRewards.length > 120) save.claimedRewards.splice(0, save.claimedRewards.length - 120);
 
-  const { gold, jade, elixir, spiritStone, scroll, essence, bonusPack, bonusTreasurePack,
+  const { gold, jade, bonusPack, bonusTreasurePack,
     firstClear: isFirst, unlocks } = stagePrizes(save, stage);
   if (isFirst) save.clearedStages.push(stage.id);
   if (stage.id.startsWith('endless-')) {
@@ -535,10 +553,6 @@ export function claimBattleVictory(
 
   save.gold += gold;
   save.jade += jade;
-  save.elixir += elixir;
-  save.spiritStone += spiritStone;
-  save.scroll += scroll;
-  save.essence += essence;
   if (bonusPack) save.freePacks[bonusPack] = (save.freePacks[bonusPack] || 0) + 1;
   if (bonusTreasurePack) save.freeTreasurePacks[bonusTreasurePack] = (save.freeTreasurePacks[bonusTreasurePack] || 0) + 1;
   save.totalWins += 1;
@@ -546,26 +560,6 @@ export function claimBattleVictory(
   const unlockedScrollNames = unlocks.map(v=>v.name);
   save.unlockedScrolls.push(...unlocks.map(v=>v.id));
 
-  // Bonus combat XP for deployed deities
-  const xpGain = Math.round(stage.rewards.elixir * 0.85);
-  const leveledUpIds: string[] = [];
-  const experience:Record<string,number>={};
-  for (const id of save.formation) {
-    if (!id) continue;
-    const owned = save.roster[id];
-    if (!owned) continue;
-    const cap = getLevelCap(owned.realm);
-    if (owned.level >= cap) continue;
-    experience[id]=xpGain;
-    owned.xp = (owned.xp || 0) + xpGain;
-    let xpNeed = Math.round(60 + owned.level * 35);
-    while (owned.xp >= xpNeed && owned.level < cap) {
-      owned.xp -= xpNeed;
-      owned.level += 1;
-      if (!leveledUpIds.includes(id)) leveledUpIds.push(id);
-      xpNeed = Math.round(60 + owned.level * 35);
-    }
-  }
   saveSlot(save);
-  return { gold, jade, elixir, spiritStone, scroll, essence, firstClear: isFirst, bonusPack, bonusTreasurePack, unlockedScrollNames, leveledUpIds, experience };
+  return { gold, jade, firstClear: isFirst, bonusPack, bonusTreasurePack, unlockedScrollNames };
 }

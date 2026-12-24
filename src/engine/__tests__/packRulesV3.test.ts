@@ -23,7 +23,7 @@ describe('Pack guarantees and displayed duplicate rewards', () => {
     expect(relics.pulls[0].tier).toBe('innate');
   });
 
-  it('honors exact fifth and fifteenth thresholds and grants the advertised shards at every rarity', () => {
+  it('honors exact fifth and fifteenth thresholds and converts duplicates consistently at every rarity', () => {
     const both = rollPackCards('bronze', 2, 12, new Set(), () => 0);
     expect(both.pulls[2].rarity).toBeGreaterThanOrEqual(3);
     expect([both.nextPityEpic, both.nextPityLegend]).toEqual([0, 0]);
@@ -34,12 +34,11 @@ describe('Pack guarantees and displayed duplicate rewards', () => {
       const heroes = rollPackCards('bronze', 0, 0, new Set(PLAYABLE_DEITY_IDS), () => roll);
       const relics = rollTreasurePack('postnatal', 0, 0, new Set(ALL_TREASURE_IDS), () => roll);
       for (const p of heroes.pulls) {
-        expect(p.shardsGained).toBe(RARITY_INFO[p.rarity].shardValue);
+        expect(p.growthGained).toBe(5 * RARITY_INFO[p.rarity].shardValue);
         heroTiers.add(p.rarity);
       }
       for (const p of relics.pulls) {
-        expect(p.shardsGained).toBe(TREASURE_TIER_INFO[p.tier].shardValue);
-        expect(p.essenceGained).toBe(TREASURE_TIER_INFO[p.tier].essenceValue);
+        expect(p.growthGained).toBe(5 * TREASURE_TIER_INFO[p.tier].shardValue + TREASURE_TIER_INFO[p.tier].essenceValue);
         treasureTiers.add(p.tier);
       }
     }
