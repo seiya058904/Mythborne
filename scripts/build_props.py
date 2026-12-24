@@ -1205,6 +1205,7 @@ ALL_PROPS = [
     ("prop_talisman_seal", draw_prop_talisman_seal),
     ("prop_pagoda_tower", draw_prop_pagoda_tower),
     ("prop_golden_bell", draw_prop_golden_bell),
+    *[("prop_scroll_" + draw.__name__.removeprefix("glyph_"), draw) for draw in seals.SCROLLS],
 ]
 
 
