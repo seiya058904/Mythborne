@@ -1043,6 +1043,9 @@ def jade_ruyi() -> Image.Image:
     s.shape(OCHRE, 43,17, 46,13, 54,11, 56,6, 62,3, 69,4, 75,9, 77,16, 74,22,
             69,24, 70,29, 67,33, 61,35, 54,32, 49,27, 46,24, border=BRONZE)
     s.line(GOLD, 45,17, 48,13, 54,12, 60,6, 64,4, 70,5, 75,10)
+    s.line(SUN, 76,13, 77,19, 74,22)
+    s.line(GOLD, 77,16, 77,20)
+    s.dot(FLARE,77,20)
     s.line(SUN, 54,31, 61,34, 66,33, 69,29)
     s.shape(deep, 46,17, 49,14, 55,14, 59,8, 64,6, 69,7, 74,12, 74,18, 71,21,
             66,22, 68,27, 66,31, 62,33, 55,30, 50,25)
@@ -1221,4 +1224,264 @@ def dragon_rope() -> Image.Image:
     s.dot(FLARE,11,41)
     s.glint(17,14)
     s.glint(46,46)
+    return s.finish()
+
+
+def _axe_haft(s: Sprite, x: int, y: int, reach: int, ember: bool) -> None:
+    """Half-turn leather bindings and stepped gilded collars."""
+    shades = (WINE, LACQUER, SCARLET, RED, LACQUER, WINE, BRONZE) if ember else (
+        SLATE, ICE, WATER, JADE, PINE, PINE, VIOLET)
+    s.line(INK,x,y,x+reach,y-reach,width=11)
+    for i,col in enumerate(shades):
+        dy = i-3
+        s.line(col,x,y+dy,x+reach,y-reach+dy)
+    for j in range(8,reach-6,5):
+        k,l = x+j,y-j
+        s.line(BRONZE,k-3,l-2,k+1,l+3,width=3)
+        s.line(COPPER,k-3,l-2,k+1,l+3)
+        s.line(OCHRE,k-2,l-3,k,l)
+        s.dot(GOLD,k-2,l-3)
+    for j in (3,5,reach-8,reach-4):
+        k,l = x+j, y-j
+        s.line(BRONZE,k-3,l-4,k+4,l+3,width=3)
+        s.line(OCHRE,k-3,l-4,k+4,l+3)
+        s.line(SUN,k-3,l-4,k,l-1)
+        s.line(GOLD,k-2,l-3,k-1,l-2)
+    s.oval(INK,x-5,y-5,x+5,y+5)
+    s.oval(COPPER,x-4,y-4,x+4,y+4)
+    s.oval(SUN,x-4,y-4,x+3,y+3)
+    s.oval(WINE if ember else PINE,x-2,y-2,x+2,y+2)
+    s.dot(SCARLET if ember else WATER,x,y)
+    s.dot(FLARE,x-1,y-1)
+
+
+def pangu_axe() -> Image.Image:
+    """盘古开天斧. Golden edge contact (90,35), grip (12,69)."""
+    s = Sprite(96,80)
+    dark, night, rain, mirror, day = "#142337","#1e3a50","#28617a","#5fbece","#bdffe5"
+    _axe_haft(s,8,73,43,False)
+    # A fluted counterweight, forked rear hook and a long dark bronze tongue.
+    s.shape(BRONZE, 27,13, 40,17, 47,25, 42,24, 51,31, 44,39, 40,35, 40,42, 34,32,
+            35,24, border=INK)
+    s.shape(OCHRE, 29,15, 40,20, 46,30, 44,34, 39,23)
+    s.shape(SUN, 28,14, 39,18, 44,22, 39,21)
+    s.line(GOLD,29,14,37,17)
+    s.line(OCHRE,36,25,36,32,40,38)
+    s.line(SUN,37,28,38,32)
+    s.shape(dark, 43,29, 50,14, 47,5, 59,11, 69,8, 61,3, 74,4, 84,12, 89,23,
+            91,34, 90,44, 87,54, 80,64, 70,70, 57,73, 68,64, 59,58, 53,61,
+            47,57, 48,48, 39,37, border=INK)
+    s.shape(night, 46,33, 54,19, 50,9, 61,16, 71,11, 78,16, 84,29, 83,41,
+            78,54, 70,62, 58,56, 55,59, 50,54, 52,44)
+    s.shape(rain, 52,10, 61,15, 71,9, 74,15, 67,23, 61,24, 53,32, 47,33, 54,19)
+    s.shape(mirror, 51,10, 61,14, 71,9, 66,15, 59,18)
+    s.shape(rain, 58,34, 70,24, 78,20, 80,31, 71,30)
+    s.shape(rain, 54,38, 72,41, 77,49, 68,46)
+    s.shape(SLATE, 56,46, 63,53, 73,57, 69,61, 56,55)
+    s.line(mirror,52,11,56,18,52,24)
+    s.line(day,54,11,59,13)
+    s.line(COPPER,48,6, 59,11, 69,8)
+    s.line(SUN,50,8,56,10)
+    s.line(OCHRE,50,56, 54,59, 59,56, 66,60)
+    s.line(GOLD,51,56,54,58)
+    s.line(rain,50,53,54,51,57,53)
+    s.line(mirror,51,50,55,47)
+    s.line(mirror,58,17,64,20,70,16)
+    s.line(mirror,63,29,74,23)
+    s.line(day,71,24,76,21)
+    s.line(rain,58,43,65,51,70,53)
+    # Stylised star paths cut through the obsidian body.
+    for pts in ((53,29,59,20,62,23,67,17,73,19,77,13),
+                (58,33,67,31,71,35,73,30,81,29),
+                (57,38,65,43,68,42,71,49,78,52),
+                (53,43,57,50,60,48,62,53,70,57)):
+        s.line(dark,*pts,width=3)
+        s.line(SUN,*pts)
+        for x,y in zip(pts[2::4],pts[3::4]):
+            s.dot(FLARE,x,y)
+    for x,y in ((67,17),(73,30),(71,49),(60,48)):
+        s.glint(x,y,GOLD)
+    # A double gold lip with geometric cloud engraving. The bright edge is
+    # a continuous arc even at the strike point.
+    s.shape(COPPER, 62,3, 74,4, 84,12, 90,24, 91,35, 90,45, 86,56, 78,66,
+            69,70, 58,73, 72,61, 79,51, 82,39, 81,28, 76,17)
+    s.shape(OCHRE, 63,3, 74,5, 83,12, 88,23, 90,34, 89,45, 85,56, 77,65,
+            69,69, 61,72, 75,61, 82,49, 85,39, 83,25, 79,17)
+    s.line(GOLD,63,3,73,5,82,12,88,23,90,32,90,38,88,48,84,57,75,66,64,71,width=2)
+    s.line(FLARE,64,3,74,5,81,11,86,20)
+    s.line(FLARE,89,26,90,32,90,39,89,43)
+    s.line(SUN,87,51,82,61,74,67)
+    s.line(BRONZE,72,10,78,18,83,28,84,39,80,52,74,60)
+    s.line(SUN,70,9,77,18,82,28,83,39,79,52,73,60)
+    for x,y in ((78,12),(83,21),(86,31),(86,40),(83,50),(79,58),(70,66)):
+        s.line(COPPER,x-1,y-1,x+1,y,x,y+2)
+        s.dot(GOLD,x,y)
+    s.glint(86,18,FLARE)
+    s.glint(84,56,GOLD)
+    # Eight-point, jewel-set sun boss.
+    for i in range(8):
+        a=math.pi*i/4
+        x,y=round(52+14*math.cos(a)),round(34+14*math.sin(a))
+        s.line(BRONZE,52,34,x,y,width=4)
+        s.line(OCHRE,52,33,x,y,width=2)
+        s.dot(GOLD,x,y)
+    s.oval(INK,41,23,63,45)
+    s.oval(COPPER,42,24,62,44)
+    s.oval(GOLD,42,24,61,43)
+    s.oval(BRONZE,43,25,60,42)
+    s.oval(OCHRE,44,26,60,42)
+    s.oval(SUN,46,28,58,40)
+    s.oval(dark,47,29,57,39)
+    s.oval(JADE,48,30,56,38)
+    s.oval(WATER,49,31,54,36)
+    s.line(FLARE,52,30,52,36)
+    s.line(FLARE,50,33,54,33)
+    for x,y in ((45,31),(46,38),(56,28),(58,38)):
+        s.dot(GOLD,x,y)
+    s.glint(46,26,FLARE)
+    return s.finish()
+
+
+def xingtian_axe() -> Image.Image:
+    """刑天戚. A flaming, pierced ritual blade. Edge (75,27), grip (10,61)."""
+    s = Sprite(80,72)
+    ash, iron = "#29172a","#463044"
+    s.shape(WINE, 8,60, 14,63, 19,64, 27,61, 24,66, 15,69, 9,67)
+    s.line(RED, 11,65, 17,67, 24,64,width=2)
+    s.line(SCARLET, 14,65, 20,65)
+    s.line(CORAL, 14,65, 16,65)
+    _axe_haft(s,10,61,40,True)
+    # Rear spur, weathered blade and short flared lower hook.
+    s.shape(BRONZE, 45,26, 34,21, 28,12, 37,15, 38,9, 43,13, 49,23)
+    s.line(SUN, 28,12, 36,15, 41,20)
+    s.line(OCHRE, 38,10, 42,14, 45,22)
+    s.line(COPPER, 31,16, 39,22)
+    s.shape(ash, 40,27, 44,15, 52,12, 49,4, 58,5, 68,10, 74,17, 76,26, 75,36,
+            70,49, 62,55, 49,60, 52,52, 44,52, 46,44, 41,38)
+    s.shape(iron, 44,27, 47,17, 55,14, 55,7, 64,12, 69,23, 64,37, 55,46,
+            52,51, 48,49, 49,42, 44,38)
+    s.shape(BRONZE, 46,19, 58,11, 66,23, 59,44, 50,48, 44,37)
+    s.shape(COPPER, 48,20, 56,15, 64,21, 60,36, 51,43, 46,36)
+    # Bifurcating hot fissures and serrated, white-hot edge.
+    s.shape(LACQUER, 50,4, 58,5, 68,10, 74,17, 76,25, 75,36, 70,49,
+            62,55, 49,60, 58,50, 58,47, 63,44, 64,39, 69,32, 66,27, 64,17)
+    s.shape(SCARLET, 50,4, 63,8, 73,16, 76,25, 74,37, 69,48, 60,56, 50,59, 63,49,
+            67,40, 71,35, 69,29, 71,23, 66,15)
+    s.line(SUN, 52,5, 62,8, 72,15, 75,24, 74,34, 70,45, 62,54, 50,59,width=2)
+    s.line(FLARE, 54,5, 62,8, 71,14, 75,24, 75,29)
+    s.line(GOLD, 73,36, 70,45, 64,53, 53,58)
+    s.line(CORAL, 67,21, 69,27, 67,32)
+    s.line(RED, 68,17, 62,16, 59,19, 51,19)
+    s.line(SUN, 65,16, 61,16, 59,18)
+    s.line(SCARLET, 67,41, 61,41, 60,46, 55,48, 52,53)
+    s.line(SUN, 65,40, 61,42, 60,46)
+    s.line(SUN, 47,18, 52,13, 57,13, 59,11)
+    s.line(COPPER, 53,11, 58,10, 61,12)
+    s.line(SCARLET, 53,8, 58,9)
+    s.line(SCARLET, 47,49, 51,47, 55,49, 58,47)
+    s.line(GOLD, 49,47, 52,47)
+    s.line(OCHRE, 45,48, 47,44, 46,40)
+    s.line(COPPER, 49,47, 54,44)
+    # One massive bronze eye in profile. The same brow and stepped cheek
+    # are repeated in the frontal shield.
+    s.shape(INK, 38,29, 41,22, 47,17, 54,17, 61,22, 64,21, 62,32, 55,42, 48,41,
+            42,36)
+    s.shape(OCHRE, 39,29, 43,22, 47,18, 54,18, 60,23, 63,22, 60,29, 54,31, 47,27,
+            45,31, 47,37, 43,34)
+    s.line(GOLD, 40,27, 43,21, 48,18, 53,18, 59,22)
+    s.line(BRONZE, 45,26, 48,21, 52,20, 57,23, 54,25, 52,23, 50,24, width=2)
+    s.line(SUN, 47,25, 51,26, 56,29, 60,28)
+    s.line(GOLD, 48,27, 56,30, 61,27)
+    s.line(COPPER, 49,31, 54,34, 60,31)
+    s.shape(RED, 47,28, 51,31, 57,32, 52,34, 48,33)
+    s.line(SUN, 48,30, 51,33, 54,33)
+    s.line(FLARE, 50,31, 52,32)
+    s.line(OCHRE, 47,36, 51,38, 56,35, 60,33, 59,36, 55,40, 51,40)
+    s.line(GOLD, 48,36, 51,37, 55,35)
+    s.line(COPPER, 43,32, 45,37, 49,40)
+    s.line(SUN, 42,28, 46,23)
+    s.oval(INK, 39,26,48,35)
+    s.oval(SUN, 40,27,47,34)
+    s.oval(BRONZE, 41,28,46,33)
+    s.oval(RED, 42,29,45,32)
+    s.dot(GOLD,43,29)
+    s.glint(45,21,GOLD)
+    s.glint(71,15,FLARE)
+    s.glint(68,49,SUN)
+    return s.finish()
+
+
+def xingtian_shield() -> Image.Image:
+    """刑天干. Raised flanges, mirrored thunder scrolls and an ember-lit maw."""
+    s = Sprite(64,72)
+    dark, bronze, ochre, gleam = "#282335","#725045","#bc7c41","#ffe09a"
+
+    def pair(col: str, *xy: int, width: int=1) -> None:
+        s.line(col,*xy,width=width)
+        s.line(col,*(64-v if i%2==0 else v for i,v in enumerate(xy)),width=width)
+
+    def half(col: str, *xy: int) -> None:
+        s.shape(col,*xy)
+        s.shape(col,*(64-v if i%2==0 else v for i,v in enumerate(xy)))
+
+    half(BRONZE,32,3, 19,6, 8,5, 10,13, 5,19, 6,39, 9,50, 17,62, 32,69)
+    half(ochre,32,4, 20,7, 9,6, 12,13, 7,20, 7,37, 10,49, 17,60, 32,67)
+    half(bronze,32,7, 19,10, 13,9, 15,15, 10,21, 9,37, 12,47, 19,59, 32,64)
+    half(INK,32,10, 21,12, 10,21, 12,39, 15,49, 21,57, 32,61)
+    half(dark,32,11, 21,13, 12,22, 13,37, 17,48, 21,55, 32,60)
+    pair(gleam,32,4, 22,6, 17,7, 9,6, 11,10)
+    pair(SUN,13,12, 7,20, 7,34)
+    pair(GOLD,8,21, 8,25)
+    pair(SUN,10,46, 14,54, 20,61, 32,66)
+    pair(COPPER,13,46, 21,58, 32,63)
+    # Raised curling horns turn inward around the brow.
+    half(BRONZE,29,29, 23,24, 15,23, 12,19, 13,14, 19,9, 24,9, 29,13, 32,19)
+    half(ochre,30,25, 22,20, 17,21, 14,18, 15,14, 19,11, 24,11, 29,15)
+    pair(INK,25,23, 20,22, 17,18, 19,14, 23,14, 25,17, 21,17,width=2)
+    pair(SUN,30,22, 27,15, 24,12, 19,12, 15,15, 15,18, 18,21)
+    pair(GOLD,19,11, 23,11, 26,13)
+    pair(gleam,18,17, 19,15, 22,15)
+    half(BRONZE,9,24, 19,25, 27,28, 32,32, 26,36, 20,32, 14,31)
+    half(OCHRE,11,25, 20,26, 26,28, 30,32, 26,34, 20,30, 14,29)
+    pair(GOLD,10,24, 19,25, 26,28, 29,31)
+    pair(SUN,14,28, 19,28, 24,31)
+    half(INK,13,31, 21,31, 28,36, 23,41, 16,39)
+    half(LACQUER,14,32, 20,32, 27,36, 23,39, 16,38)
+    half(SCARLET,15,32, 21,33, 26,36, 23,38, 17,36)
+    pair(SUN,16,33, 20,34, 23,36, 21,37)
+    pair(FLARE,18,34, 21,35, 22,36)
+    pair(BRONZE,13,39, 19,43, 24,43, 28,40, width=3)
+    pair(OCHRE,13,38, 19,42, 24,42, 28,39)
+    pair(SUN,15,39, 18,41)
+    # Central nose cap and serrated jaw.
+    half(BRONZE,32,12, 28,18, 30,35, 27,44, 32,48)
+    half(ochre,32,13, 29,19, 31,36, 28,43, 32,45)
+    pair(GOLD,32,14, 30,19, 31,26)
+    pair(INK,32,21, 30,19)
+    s.line(SUN,32,24,32,39)
+    s.line(gleam,32,27,32,32)
+    pair(INK,29,42, 31,43)
+    half(INK,32,45, 23,45, 18,43, 20,50, 25,56, 32,57)
+    half(LACQUER,32,47, 24,47, 20,45, 22,50, 26,54, 32,55)
+    pair(SCARLET,22,48, 26,50, 32,49)
+    pair(SUN,23,51, 29,52, 32,51)
+    pair(OCHRE,17,43, 22,46, 28,46)
+    pair(GOLD,18,43, 22,45, 25,45)
+    half(gleam,21,46, 25,47, 24,51)
+    half(ochre,28,47, 30,47, 29,50)
+    pair(FLARE,21,46, 23,48)
+    half(ochre,32,59, 25,58, 21,53, 28,55, 32,54)
+    pair(SUN,22,54, 27,56, 32,55)
+    pair(bronze,16,47, 18,51, 20,52)
+    for x,y in ((11,21),(10,35),(16,53),(25,61)):
+        for px in (x,64-x):
+            s.oval(BRONZE,px-2,y-2,px+2,y+2,border=INK)
+            s.oval(SUN,px-1,y-1,px+1,y+1)
+            s.dot(FLARE,px-1,y-1)
+    s.shape(INK,32,2, 37,9, 32,16, 27,9)
+    s.shape(OCHRE,32,4, 36,9, 32,14, 28,9)
+    s.shape(RED,32,6, 34,9, 32,12, 30,9)
+    s.dot(FLARE,32,8)
+    s.glint(16,12,GOLD)
+    s.glint(47,57,SUN)
     return s.finish()

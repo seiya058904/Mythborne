@@ -343,38 +343,6 @@ def _draw_single_stone(ramp: str, glow: tuple[int, int, int]) -> Image.Image:
 # 5. WUKONG, PANGU, LUOHOU & WENZHONG PROPS
 # ==============================================================================
 
-def draw_prop_pangu_axe() -> Image.Image:
-    """Colossal Pangu Chaos Sky-Splitting Battle Axe (盘古开天巨斧, 96x80)."""
-    c = PixelCanvas(96, 80)
-    c.draw_radial_glow(60, 32, 34, (255, 205, 88), 0.30, mat=None, rings=4)
-    c.set_fg(True)
-    # Heavy weathered ancient bronze-stone haft angled dramatically SW -> NE!
-    c.draw_capsule(8, 73, 60, 22, 3.8, 4.2, "bronze", outline=True, metallic=True)
-    # Butt pommel & leather-bronze grip wraps
-    c.fill_shaded_ellipse(8, 73, 4.8, 4.8, "gold", outline=True, metallic=True)
-    for t in (0.18, 0.28, 0.38):
-        gx, gy = 8 + 52 * t, 73 - 51 * t
-        c.fill_shaded_ellipse(gx, gy, 4.4, 2.2, "earth", outline=True)
-    # Rear primeval bronze counter-fang spike
-    c.fill_shaded_polygon([(47, 26), (31, 14), (44, 38)], "bronze", outline=True, metallic=True)
-    # Colossal Twin-Horned Hongmeng Chaos Obsidian-Stone Crescent Blade!
-    upper = [(49, 24), (62, 8), (82, 4), (92, 22), (76, 35), (58, 35)]
-    lower = [(58, 33), (76, 34), (91, 48), (78, 68), (58, 56), (52, 40)]
-    c.fill_shaded_polygon(upper, "chaos_bell", outline=True, bias=0.14, metallic=True, dither=0.06)
-    c.fill_shaded_polygon(lower, "chaos_bell", outline=True, bias=-0.02, metallic=True, dither=0.06)
-    # Glowing primordial stone creation fissures across axe cheek!
-    c.draw_jagged_crack([(57, 27), (68, 20), (80, 16)], 1.2, "gold")
-    c.draw_jagged_crack([(60, 40), (72, 45), (81, 54)], 1.2, "gold")
-    # Blazing Heaven-Cleaving Golden-Flame Razor Crescent Edge!
-    c.draw_bezier_ribbon((81, 5), (92, 22), (91, 48), (77, 67), 3.0, 3.0, "gold", metallic=True)
-    c.draw_bezier_ribbon((83, 5), (93, 22), (92, 48), (79, 67), 1.4, 1.4, "flame", outline=False)
-    # Engraved golden socket boss
-    c.fill_shaded_ellipse(56, 33, 6.4, 6.4, "gold", outline=True, metallic=True)
-    c.px(56, 33, (255, 255, 225))
-    c.draw_sparkle_stars([(88, 12, 2), (89, 52, 2)], (255, 245, 175))
-    return _finish_prop(c, ink=(16, 10, 18))
-
-
 def draw_prop_chaos_lotus() -> Image.Image:
     """Luohou Twelve-Grade World-Ending Black Lotus (罗睺十二品灭世黑莲法相, 96x80)."""
     c = PixelCanvas(96, 80)
@@ -840,74 +808,6 @@ def draw_prop_cosmos_sleeve() -> Image.Image:
     return _finish_prop(c, ink=(10, 8, 24))
 
 
-def draw_prop_xingtian_shield() -> Image.Image:
-    """Xingtian Archaic Taotie Bronze War Shield (饕餮古盾干, 64x72)."""
-    c = PixelCanvas(64, 72)
-    cx, cy = 32.0, 36.0
-    c.draw_radial_glow(cx, cy, 32, (235, 118, 42), 0.28, mat=None, rings=4)
-    c.set_fg(True)
-    # Heavy archaic rectangular-beveled bronze-obsidian shield silhouette (干)
-    outer = [(12, 8), (32, 4), (52, 8), (56, 22), (54, 52), (46, 65), (32, 68), (18, 65), (10, 52), (8, 22)]
-    inner = [(16, 13), (32, 10), (48, 13), (51, 24), (49, 50), (42, 60), (32, 62), (22, 60), (15, 50), (13, 24)]
-    c.fill_shaded_polygon(outer, "bronze", outline=True, metallic=True, bias=0.10, dither=0.06)
-    c.fill_shaded_polygon(inner, "obsidian", outline=True, metallic=True, bias=-0.06, dither=0.06)
-    # Sculpted Fierce Bronze Taotie Mythic Beast Relief (饕餮青铜兽面纹) across shield center!
-    # Sweeping connected C-scroll bronze Taotie ram-horns framing top of face
-    c.draw_bezier_ribbon((30, 25), (22, 14), (14, 17), (16, 28), 2.8, 1.5, "bronze", outline=True, metallic=True)
-    c.draw_bezier_ribbon((34, 25), (42, 14), (50, 17), (48, 28), 2.8, 1.5, "bronze", outline=True, metallic=True)
-    # Menacing furrowed V-shaped bronze brow crest & raised central nasal flange
-    c.fill_shaded_polygon([(16, 23), (27, 29), (32, 26), (37, 29), (48, 23), (44, 31), (32, 33), (20, 31)], "gold", outline=True, metallic=True, bias=0.14)
-    c.fill_shaded_polygon([(30, 22), (34, 22), (35, 47), (29, 47)], "bronze", outline=True, metallic=True, bias=0.18)
-    # Twin glaring slit-angled incandescent crimson-gold Taotie eyes!
-    for ex, sgn in ((22, -1), (42, 1)):
-        c.fill_shaded_polygon([(ex - 5, 32 - sgn), (ex + 5, 32 + sgn), (ex + 3, 36 + sgn), (ex - 4, 36 - sgn)], "crimson", outline=True)
-        c.px(ex, 34, (255, 248, 148))
-        c.px(ex - sgn, 34, (255, 118, 36))
-    # Curled bronze cheek-scrolls & ferocious wide fanged Taotie war-maw!
-    c.draw_bezier_ribbon((16, 39), (19, 46), (26, 48), (30, 45), 2.2, 1.4, "bronze", outline=True, metallic=True)
-    c.draw_bezier_ribbon((48, 39), (45, 46), (38, 48), (34, 45), 2.2, 1.4, "bronze", outline=True, metallic=True)
-    c.fill_shaded_polygon([(20, 48), (44, 48), (41, 56), (32, 54), (23, 56)], "zhibao_lacquer", outline=True)
-    # Razor protruding curved bronze-ivory fangs
-    for fx, fh in ((22, 4), (27, 3), (37, 3), (42, 4)):
-        c.line(fx, 48, fx, 48 + fh, (255, 236, 178))
-        c.line(fx + 1, 48, fx + 1, 47 + fh, RAMPS["gold"][3])
-    # 6 Heavy riveted bronze border bosses
-    for (bx, by) in ((14, 14), (50, 14), (12, 36), (52, 36), (19, 59), (45, 59)):
-        c.fill_shaded_ellipse(bx, by, 2.2, 2.2, "gold", outline=True, metallic=True)
-    # Battle-scarred diagonal bronze scratch gleam
-    c.line(18, 20, 46, 50, (255, 214, 142, 135))
-    return _finish_prop(c, ink=(26, 12, 10))
-
-
-def draw_prop_xingtian_axe() -> Image.Image:
-    """Xingtian Blazing Archaic Qi Battle Axe (烈焰战斧戚, 80x72)."""
-    c = PixelCanvas(80, 72)
-    c.draw_radial_glow(52, 30, 30, (255, 92, 28), 0.36, mat=None, rings=5)
-    c.set_fg(True)
-    # Heavy archaic iron-bronze war haft angled SW -> NE with crimson pommel tassel
-    c.draw_bezier_ribbon((10, 62), (7, 67), (14, 69), (21, 65), 2.3, 0.9, "crimson", outline=True)
-    c.draw_capsule(10, 62, 54, 18, 3.3, 3.5, "bronze", outline=True, metallic=True)
-    c.fill_shaded_ellipse(10, 62, 4.2, 4.2, "gold", outline=True, metallic=True)
-    for t in (0.24, 0.38, 0.52):
-        c.fill_shaded_ellipse(10 + 44 * t, 62 - 44 * t, 3.8, 2.0, "imperial_red", outline=True)
-    # Rear spiked bronze hammer spur
-    c.fill_shaded_polygon([(42, 22), (30, 12), (38, 31)], "bronze", outline=True, metallic=True)
-    # Massive Broad Archaic Yue/Qi Flared Bronze-Obsidian Axe Blade!
-    blade = [(44, 20), (58, 7), (73, 14), (75, 34), (69, 53), (52, 56), (43, 39)]
-    c.fill_shaded_polygon(blade, "obsidian", outline=True, metallic=True, bias=0.06, dither=0.06)
-    # Engraved bronze Taotie cheek collar & circular ritual cutout hole
-    c.fill_shaded_polygon([(43, 21), (56, 15), (59, 32), (52, 44), (43, 37)], "bronze", outline=True, metallic=True, bias=0.14)
-    c.fill_shaded_ellipse(56, 31, 4.2, 4.2, "flame", outline=True, light_bias=0.25)
-    c.fill_shaded_ellipse(56, 31, 2.0, 2.0, "obsidian", outline=False)
-    # Glowing molten magma cracks + blazing crimson-flame crescent war edge!
-    c.draw_jagged_crack([(56, 23), (65, 21), (72, 24)], 1.1, "flame")
-    c.draw_jagged_crack([(56, 38), (64, 42), (69, 48)], 1.1, "flame")
-    c.draw_bezier_ribbon((58, 7), (73, 14), (75, 34), (68, 53), 3.1, 2.8, "vermilion", outline=True)
-    c.draw_bezier_ribbon((60, 8), (74, 15), (76, 34), (69, 52), 1.5, 1.3, "flame", outline=False)
-    c.draw_sparkle_stars([(74, 16, 2), (72, 46, 2)], (255, 236, 155))
-    return _finish_prop(c, ink=(30, 8, 10))
-
-
 def draw_prop_sea_pearl_orb() -> Image.Image:
     """Zhao Gongming Violet-Azure Lustrous Sea-Calming Pearl (紫青流光定海珠, 56x56)."""
     c = PixelCanvas(56, 56)
@@ -1179,7 +1079,7 @@ ALL_PROPS = [
     ("prop_jade_ruyi", armory.jade_ruyi),
     ("prop_fire_chariot", armory.fire_chariot),
     ("prop_dragon_rope", armory.dragon_rope),
-    ("prop_pangu_axe", draw_prop_pangu_axe),
+    ("prop_pangu_axe", armory.pangu_axe),
     ("prop_chaos_lotus", draw_prop_chaos_lotus),
     ("prop_thunder_whip", draw_prop_thunder_whip),
     ("prop_array_bagua", seals.array_bagua),
@@ -1199,8 +1099,8 @@ ALL_PROPS = [
     ("prop_fuxi_guqin", draw_prop_fuxi_guqin),
     ("prop_willow_dew", draw_prop_willow_dew),
     ("prop_cosmos_sleeve", draw_prop_cosmos_sleeve),
-    ("prop_xingtian_shield", draw_prop_xingtian_shield),
-    ("prop_xingtian_axe", draw_prop_xingtian_axe),
+    ("prop_xingtian_shield", armory.xingtian_shield),
+    ("prop_xingtian_axe", armory.xingtian_axe),
     ("prop_sea_pearl_orb", draw_prop_sea_pearl_orb),
     ("prop_golden_dipper", draw_prop_golden_dipper),
     ("prop_fire_hood", draw_prop_fire_hood),
