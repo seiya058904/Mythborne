@@ -1,0 +1,208 @@
+import { DEITIES, DEITY_PATH_INFO, ELEMENT_INFO, getSkillDescription } from '../data/deities';
+import { TREASURES, formatTreasurePassiveValue } from '../data/treasures';
+import type { GlEngine } from '../render/glEngine';
+import type { ActiveArrayState, ActiveGuardianState, BattleState, BattleUnit, CardPlayPreview, CombatCardInstance, EnemyIntent, StageDef, StatusKind } from '../types';
+import { portrait } from './catalogue';
+import { fmt, icon, seal } from './insignia';
+import { astrolabe, cloud } from './ornament';
+import { layoutVars, type BattleLayout } from './battleLayout';
+import './battleHud.css';
+
+export type VisibleUnit = Pick<BattleUnit,'slot'|'alive'|'hp'|'maxHp'|'rage'|'bossPhase'|'statuses'|'intent'|'plannedAction'> & {shield:number};
+export interface LiveEffects {
+  playerArray:ActiveArrayState|null;
+  enemyArray:ActiveArrayState|null;
+  playerGuardian:ActiveGuardianState|null;
+}
+const names:Record<StatusKind,string>={
+  shield:'护盾',burn:'灼烧',shock:'感电',wet:'潮湿',stun:'眩晕',seal:'封法',taunt:'嘲讽',atk_up:'强攻',atk_down:'弱攻',
+  def_up:'护体',def_down:'破甲',spd_up:'加速',spd_down:'迟缓',crit_up:'会心',sword_mark:'剑印',weak_spot:'破绽',
+  undying:'不屈',thorns:'反击',regen:'再生',
+};
+const debuffs = new Set<StatusKind>(['burn','shock','wet','stun','seal','atk_down','def_down','spd_down','sword_mark','weak_spot']);
+const kinds = {deity:'专属',treasure:'灵宝',art:'神通',array:'阵法',guardian:'护法'};
+const acts = {exclusive:'专属',ultimate:'绝技',basic:'常规'};
+function targetTag(i:EnemyIntent) {
+  const cols=['左','中','右'];
+  if (i.lockType==='all_allies') return i.targetSlots.length?'全体':'辅助';
+  if (i.lockType==='lock_row') return i.targetSlots[0]>2?'后排':'前排';
+  if (i.lockType==='lock_col') return `${cols[i.targetSlots[0]%3]}列`;
+  if (!i.targetSlots.length) return '辅助';
+  return `${i.targetSlots[0]>2?'后':'前'}${cols[i.targetSlots[0]%3]}`;
+}
+const unitName=(s:BattleState,id:string) => DEITIES[s.units.find(u=>u.uid===id)?.deityId||'']?.name||'';
+const lockLabels = {lock_unit:'锁定神将',lock_slot:'锁定位置',lock_col:'锁定整列',lock_row:'锁定整排',all_allies:'全体'};
+const liveIntent=(i:EnemyIntent) => `<div class="battle-alert ${i.isDanger?'danger':''}"><b>${i.skillName} · ${targetTag(i)}</b>
+  <p>${i.desc}</p><p>${i.targetSlots.length?lockLabels[i.lockType]+' · ':''}${i.fallbackRule}</p>${i.bossCounterNote?`<p>${i.bossCounterNote}</p>`:''}</div>`;
+const cache=new WeakMap<HTMLElement,string>();
+function markup(el:HTMLElement|null,html:string) {
+  if(!el || cache.get(el)===html) return;
+  cache.set(el,html);
+  el.innerHTML=html;
+}
+function stageStyle(l:BattleLayout) {
+  return [l.stack?'portrait':'',l.short?'shallow':'',l.lateral?'lateral':''].join(' ');
+}
+export function resizeArena(el:HTMLElement,l:BattleLayout) {
+  const modes=stageStyle(l).split(' ');
+  for(const c of ['portrait','shallow','lateral']) el.classList.toggle(c,modes.includes(c));
+  el.style.cssText=layoutVars(l);
+}
+
+export function battleScreen(stage:StageDef,st:BattleState,l:BattleLayout) {
+  const boss=st.units.find(u=>u.isBoss);
+  return `<main class="skirmish battle-hud ${stageStyle(l)}" style="${layoutVars(l)}">
+    <header class="war-court">
+      <div class="battle-heading">
+        <button id="btn-retreat" aria-label="撤退" title="撤退">${icon('back')}</button>
+        <div class="battle-stage-title">${seal(stage.id)}<span>${stage.name}</span></div>
+        <b id="battle-round-pill"></b>
+      </div>
+      ${boss?`<button id="boss-banner" class="boss-top-banner" data-battle-unit="${boss.uid}">
+        <span>${cloud}${DEITIES[boss.deityId].name} <em id="boss-phase-txt"></em> <strong id="boss-hp-txt"></strong>${cloud}</span>
+        <i class="boss-hp-track"><i id="boss-hp-echo"></i><i id="boss-hp-fill"></i>${boss.bossMaxPhases>1?'<i class="phase-mark"></i>':''}</i>
+      </button>`:''}
+      <div class="battle-controls">
+        <button id="btn-war-room" data-open-modal="orders" title="暂停并查看战况">${icon('pause')}<span>战况</span></button>
+        <button id="btn-toggle-auto"></button>
+        <div class="rates" aria-label="战斗速度">${['1×','2×','极速'].map((v,i)=>`<button data-set-speed="${i+1}">${v}</button>`).join('')}</div>
+        <button id="cycle-speed" aria-label="切换战斗速度"></button>
+        <button data-open-modal="settings" aria-label="设置">${icon('settings')}</button>
+      </div>
+    </header>
+    <button class="war-wing own" id="battle-flank-left" data-open-modal="orders"></button>
+    <button class="war-wing theirs" id="battle-flank-right" data-open-modal="orders"></button>
+    <div id="battle-units-layer"></div>
+    <div id="cinematic-banner-host"></div>
+    <div id="card-preview-callout-host"></div>
+    <div class="battle-hand-dock">
+      <div class="hand-orb-col">
+        <div class="spirit-orb">${astrolabe}<strong id="spirit-orb-num"></strong><small>灵力</small></div>
+        <button class="pile-pill" id="btn-open-draw-pile">${icon('scroll')}牌库 <b id="draw-pile-cnt"></b></button>
+      </div>
+      <div class="hand-fan-stage" id="hand-fan-stage"></div>
+      <div class="hand-action-col">
+        <button class="imperial" id="btn-execute-arena">开始演武</button>
+        <button class="pile-pill" id="btn-open-exhaust-pile">耗 <b id="exhaust-pile-cnt"></b> · 弃 <b id="discard-pile-cnt"></b></button>
+      </div>
+    </div>
+  </main>`;
+}
+
+function arrayText(s:BattleState,a:ActiveArrayState,gl:GlEngine) {
+  return `<span class="wing-rank">${portrait(gl,'scroll',a.scrollId)}<span>${a.name}<small>${unitName(s,a.anchorUid)} · 余 ${a.turnsLeft} 轮</small></span></span>`;
+}
+export function syncWings(s:BattleState,eff:LiveEffects,gl:GlEngine,units:VisibleUnit[]) {
+  const {playerArray:p,enemyArray:e,playerGuardian:g}=eff;
+  const alerts=units.flatMap(v=>v.alive&&v.intent?.isDanger?[v.intent]:[]);
+  const res=s.resonance.title.split(/[·(（]/)[0].trim();
+  markup(document.getElementById('battle-flank-left'),`<span class="wing-rank"><span class="wing-seal">${icon('treasures')}</span>
+    <span>${res}<small>${s.equippedTreasureIds.length} 件灵宝 · 共鸣</small></span></span>
+    ${p?arrayText(s,p,gl):''}
+    ${g?`<span class="wing-rank">${portrait(gl,'scroll',g.scrollId)}<span>${g.name}<small>护法待命</small></span></span>`:''}`);
+  markup(document.getElementById('battle-flank-right'),`${e?arrayText(s,e,gl):''}
+    ${alerts.map(i=>`<span class="wing-rank warning"><span class="wing-seal">${icon('campaign')}</span>
+      <span>${i.skillName}<small>${unitName(s,i.uid)} · ${targetTag(i)}</small></span></span>`).join('')}`);
+}
+
+// Keep the health and shield tracks mounted across hits, so their delayed
+// traces exhibit the exact size of each impact without reflowing the plate.
+export function mountUnitPlate(el:HTMLElement,u:BattleUnit) {
+  el.className=`battle-unit-ov ${u.team}`;
+  el.dataset.uid=u.uid;
+  el.innerHTML=`<i class="bu-preview-ring" data-ring-uid="${u.uid}"></i>
+    <span class="bu-signs"></span><span class="bu-statuses"></span>
+    <span class="bu-plate"><span class="bu-legend"><b>${DEITIES[u.deityId].name}</b><span class="bu-hp-num"></span></span>
+      <i class="bu-hp-track"><i class="bu-echo"></i><i class="bu-hp-fill"></i><i class="bu-shield-fill"></i></i>
+      <i class="bu-rage-track"><i class="bu-rage-fill"></i></i></span>`;
+}
+export function syncUnitPlate(el:HTMLElement,u:BattleUnit,d:VisibleUnit,eff:LiveEffects) {
+  const max=Math.max(1,d.maxHp);
+  const anchor=eff.playerArray?.anchorUid===u.uid||eff.enemyArray?.anchorUid===u.uid;
+  const flags=d.statuses.filter(s=>s.kind!=='shield');
+  const danger=d.intent?.isDanger;
+  const glyph=d.intent ? `<span class="bu-intent ${danger?'danger':''}">${danger?'危 · ':''}${targetTag(d.intent)}</span>`
+    :d.plannedAction!=='basic'?`<span class="bu-plan ${d.plannedAction}">${acts[d.plannedAction]}</span>`:'';
+  const stat=flags.slice(0,2).map(a=>`<i class="${debuffs.has(a.kind)?'bad':'good'}">${names[a.kind]}${a.stacks>1?a.stacks:''}</i>`).join('');
+  markup(el.querySelector('.bu-signs'),`${anchor?'<span class="bu-anchor-pin">阵眼</span>':''}${glyph}`);
+  markup(el.querySelector('.bu-statuses'),stat+(flags.length>2?`<i>+${flags.length-2}</i>`:''));
+  markup(el.querySelector('.bu-hp-num'),`${d.hp}${d.shield?`<em>+${d.shield}</em>`:''}`);
+  el.classList.toggle('is-gone',!d.alive);
+  el.setAttribute('aria-label',`${u.team==='player'?'我方':'敌方'} · ${DEITIES[u.deityId].name} · 气血 ${d.hp} · 护盾 ${d.shield} · 怒气 ${d.rage}${d.intent?' · '+d.intent.skillName:''}`);
+  el.style.setProperty('--hp',String(d.hp/max));
+  el.style.setProperty('--guard',String(Math.min(1,d.shield/max)));
+  el.style.setProperty('--rage',String(d.rage/100));
+}
+const percent=(v:number)=>Math.round(100*v);
+export function updateBoss(b:VisibleUnit|undefined,maxPhase:number) {
+  const el=document.getElementById('boss-banner');
+  if(!el) return;
+  el.hidden=!b;
+  if (!b) return;
+  el.style.setProperty('--hp',String(b.hp/Math.max(1,b.maxHp)));
+  markup(document.getElementById('boss-hp-txt'),`${fmt(b.hp)} / ${fmt(b.maxHp)}`);
+  markup(document.getElementById('boss-phase-txt'),maxPhase>1?`${b.bossPhase} 阶`:'');
+}
+
+export function currentCardDetail(c:CombatCardInstance,p:CardPlayPreview,armed:boolean,canTuck:boolean) {
+  return `<section class="card-preview-callout ${p.playable?'':'locked'} ${armed?'armed':''}">
+    <header>${seal(kinds[c.category])}<b>${c.name}</b><span>${c.cost} 灵力 · ${c.reusable?'循环':'消耗'}</span></header>
+    <div class="preview-copy" tabindex="0"><p>${c.desc}</p>
+    <strong>${p.playable?p.summaryText:p.reason || '暂时无法出牌'}</strong></div>
+    ${armed?`<div class="prepare-card"><button class="quiet" data-card-order="cancel">取消</button>
+      ${canTuck?'<button class="plain" data-card-order="tuck" title="每轮可免费换一张">换一张</button>':''}
+      <button class="imperial" data-card-order="play" ${p.playable?'':'disabled'}>打出</button></div>`:''}
+  </section>`;
+}
+
+function formation(s:BattleState,a:ActiveArrayState) {
+  return `<section><h3>${a.team==='player'?'我方':'敌方'} · ${a.name}　余 ${a.turnsLeft} 轮</h3>
+    <p>${a.teamBonusDesc}</p><p>阵眼 · ${unitName(s,a.anchorUid)}　${a.anchorBonusDesc}</p>
+    <p class="caution">${a.backlashDesc}</p></section>`;
+}
+export function battleOrders(s:BattleState,eff:LiveEffects,units:VisibleUnit[],stage:StageDef,gl:GlEngine) {
+  const g=eff.playerGuardian;
+  return `<div class="orders-intro"><b>${stage.id} · ${stage.name}</b>　${stage.tacticalTip}</div>
+    <div class="reading-orders">
+      ${(['enemy','player'] as const).map(team=>`<div><h3>${team==='enemy'?'敌方意图':'我方行动'}</h3>${s.units.map((u,j)=>{
+        const d=units[j];
+        if(u.team!==team) return '';
+        const v=DEITIES[u.deityId];
+        const skill=d.intent?.skillName||(d.plannedAction==='exclusive'?v.exclusive.skill:v[d.plannedAction]).name;
+        return `<button class="order-row ${d.intent?.isDanger?'danger':''}" data-view-unit="${u.uid}">
+          ${portrait(gl,'deity',u.deityId)}<span><b>${v.name} · ${d.alive?skill:'已离场'}</b>
+          <small>${d.alive&&d.intent?targetTag(d.intent)+' · ':''}气血 ${fmt(d.hp)} · 怒气 ${d.rage}</small></span>›</button>`;
+      }).join('')}</div>`).join('')}
+    </div>
+    <div class="reading-orders">
+      <div>
+        ${eff.enemyArray?formation(s,eff.enemyArray):''}
+        ${eff.playerArray?formation(s,eff.playerArray):''}
+        ${g?`<section><h3>护法 · ${g.name}</h3><p>${g.triggerDesc} ${g.effectDesc}</p><p>${g.bossFallbackDesc}</p></section>`:''}
+        <section><h3>${s.resonance.title}</h3><p>${s.resonance.summary}</p></section>
+        ${s.playerSynergies.filter(g=>g.tier).map(g=>`<p>${g.name} · ${g.bonusText}</p>`).join('')}
+      </div>
+      <div><h3>携行灵宝</h3>${s.equippedTreasureIds.map(id=>{
+        const t=TREASURES[id],a=s.equippedTreasureLevels[id];
+        return `<section><b>${t.name} · ${t.passiveName}</b><p>${t.passiveDesc}</p>
+          <small>${formatTreasurePassiveValue(t,a.level,a.refine)}</small></section>`;
+      }).join('')||'未携带灵宝'}</div>
+    </div>
+    <p class="hint">智能出牌会根据局势安排手牌。切换手动后，点选再打出，或直接向上拖动。每轮可免费换一张，未用的手牌留在手中。点击战场上的神将可以查看详情。</p>`;
+}
+
+export function battleDossier(u:BattleUnit,d:VisibleUnit,gl:GlEngine) {
+  const v=DEITIES[u.deityId];
+  const chips=d.statuses.map(s=>`<span class="${debuffs.has(s.kind)?'bad':'good'}">${names[s.kind]}${s.stacks>1?` ×${s.stacks}`:''}
+    ${s.value && /^(atk|def|crit|spd)_/.test(s.kind)?` ${percent(s.value)}%`:''} · ${s.turns} 轮</span>`).join('');
+  return `<div class="dossier-top">${portrait(gl,'deity',u.deityId)}
+    <section><h3>${v.name} · ${u.level} 级${d.alive?'':' · 已离场'}</h3>
+      <p>${v.title} · ${DEITY_PATH_INFO[u.path].name} · ${ELEMENT_INFO[u.element].name}系</p>
+      <p>气血 ${fmt(d.hp)}/${fmt(d.maxHp)}　护盾 ${fmt(d.shield)}　怒气 ${d.rage}</p>
+      <small>基础攻击 ${u.atk} · 防御 ${u.def} · 速度 ${u.spd}</small>
+    </section></div><div class="war-status">${chips}</div>
+    ${d.intent&&d.alive?liveIntent(d.intent):''}
+    <div class="reading-orders">${[v.passive,v.basic,v.ultimate,...(u.team==='player'?[v.exclusive.skill]:[])].map((skill,i)=>
+      `<section><h3>${['被动','常规技','绝技','专属技'][i]} · ${skill.name}</h3>
+        <p>${'vfx' in skill?getSkillDescription(skill,u.skillLv):skill.desc}</p></section>`).join('')}</div>`;
+}

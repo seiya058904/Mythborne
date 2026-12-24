@@ -50,13 +50,15 @@ const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(n, hi
 // Cut-in animation progress comes entirely from the combat clock. Switching
 // speed, pausing, and returning from a hidden tab preserve the current pose.
 export class BattlePresentation {
+  /** Space reserved by the fixed controls. Set with the board on resize. */
+  headerBottom=58;
   private banner: CinematicBanner | null = null;
   private host?: HTMLElement;
   private hits = new Map<string, { count: number; total: number; x: number; y: number; element: HTMLElement }>();
   private lastHealing?: HTMLElement;
   private readonly numbers = new Set<{
     element: HTMLElement; age: number; life: number; x: number; y: number; width: number; height: number;
-    major: boolean;
+    major: boolean; minor:boolean; lift:number;
   }>();
 
   clear(): void {
@@ -101,7 +103,9 @@ export class BattlePresentation {
         this.numbers.delete(n);
         continue;
       }
-      const lift = settings.reducedMotion ? 0 : (n.major ? 46 : 26) * (1 - (1 - t) ** 2);
+      const distance=gl.height<=520?(n.major?17:11):(n.major?46:26);
+      const lift = n.lift = settings.reducedMotion ? 0 : Math.min(
+        Math.max(0,n.y-this.headerBottom-n.height/2-5), distance*(1-(1-t)**2));
       const size = settings.reducedMotion ? 1 :
         t < 0.07 ? 0.64 + 8 * t : 1 + 0.2 * Math.exp(-(t - 0.07) * 14) * Math.cos((t - 0.07) * 23);
       n.element.style.transform = `translate3d(-50%,calc(-50% - ${lift.toFixed(1)}px),0) scale(${size.toFixed(3)})`;
@@ -146,35 +150,43 @@ export class BattlePresentation {
     const text = document.createElement('b');
     text.textContent = c.value || c.text;
     el.append(text);
-    const narrow = width < 700;
+    const narrow = width<=height;
     // Repeated blows update one cluster at the same target, leaving room
     // for separate reaction, shield and status messages.
-    const w = Math.min(width - 12, Math.max(52,
-      Math.max((c.label || '').length * 15, (c.value || c.text).length *
-        (minor ? 15 : major ? (narrow ? 17 : 28) : narrow ? 12 : 18)) + 12));
-    const h = minor ? 22 : (narrow ? 26 : 36) + (major ? 14 : 0) + (c.label ? 12 : 0);
-    const x = clamp(previous ? previous.x : c.x, w / 2 + 5, width - w / 2 - 5);
-    const floor = Math.min(height * 0.22, 60 + h / 2);
-    let y = clamp(previous ? previous.y : c.y, floor, height * 0.87);
-    const candidates = [0, -1, 1, -2, 2, -3, 3];
-    for (const offset of candidates) {
-      const vy = y + offset * (h + 5);
-      if (vy < floor || vy > height * 0.87) continue;
-      let intersects = false;
+    const px=height<=520 ? (major?clamp(.073*height,23,34):clamp(.054*height,17,25)):
+      narrow?(major?clamp(.08*width,24,40):clamp(.056*width,18,27)):
+      (major?clamp(.048*width,39,84):clamp(.028*width,26,46));
+    const labelPx=clamp(.0116*width,13,20);
+    const caption=el.querySelector('span')?.textContent||'';
+    const w=Math.min(width-14,Math.max(44,caption.length*labelPx*.93+6,
+      (c.value||c.text).length*(minor?labelPx:px*.61)+9));
+    const h=minor?labelPx*1.3:px+(caption?labelPx*1.2:0)+3;
+    const floor=this.headerBottom+h/2+5;
+    const x0=clamp(previous?previous.x:c.x,w/2+6,width-w/2-6);
+    const y0=clamp(previous?previous.y:c.y,floor,height-h/2-5);
+    let x=x0,y=y0,best=Infinity;
+    // Score short horizontal as well as vertical moves against where the
+    // other labels are now. Crossing a rank to avoid a tiny tag is costly.
+    const dx=Math.min(w+5,width*.18), dy=h+5;
+    const sign=x0>width/2?-1:1;
+    for(const [ox,oy] of [[0,0],[0,-1],[0,1],[1,0],[-1,0],[.65,.72],[-.65,.72],[.65,-.72],[-.65,-.72],[0,1.75],[0,-1.75]]) {
+      const vx=clamp(x0+ox*dx*sign,w/2+6,width-w/2-6);
+      const vy=clamp(y0+oy*dy,floor,height-h/2-5);
+      let score=Math.hypot(vx-x0,(vy-y0)*(height<520?1.6:1.1));
       for (const n of this.numbers) {
-        if (n.age > n.life * 0.84) continue;
-        if (Math.abs(n.x - x) < (n.width + w) * 0.46 && Math.abs(n.y - vy) < (n.height + h) * 0.48) {
-          intersects = true;
-          break;
-        }
+        if(n.age>n.life*.88) continue;
+        const ix=(n.width+w)*.51-Math.abs(n.x-vx);
+        const iy=(n.height+h)*.52-Math.abs(n.y-n.lift-vy);
+        if(ix>0&&iy>0) score+=(Math.min(ix,iy)+7)*(n.minor&&major?1.15:5);
       }
-      if (!intersects) { y = vy; break; }
+      if(score<best){best=score;x=vx;y=vy;}
+      if(best===0)break;
     }
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
     layer.append(el);
     if (hit) this.hits.set(hit, { count, total, x, y, element: el });
-    this.numbers.add({ element: el, x, y, width: w, height: h, age: 0, major,
+    this.numbers.add({ element: el, x, y, width: w, height: h, age: 0, major, minor, lift:0,
       life: calloutLifetime(major, minor) });
   }
 }

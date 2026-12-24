@@ -1,0 +1,88 @@
+/* Only the paint moves upward on focus, keeping hit areas stable under fast
+   pointer travel. The same paint is carried by the departing card in flight. */
+.skirmish .hand-fan-stage .hand-card {
+  --lift:0px; --zoom:1; --lean:0deg; --bend:0deg; --part:0px;
+  position:absolute; left:calc(50% - var(--fan-w)/2); bottom:11px; padding:0;
+  width:var(--fan-w); height:var(--fan-h); z-index:var(--z); touch-action:none;
+  overflow:visible; text-align:center; transform-origin:50% 85%;
+  transform:translate3d(var(--fan-x),var(--fan-y),0) rotate(var(--fan-rot));
+  transition:transform .32s cubic-bezier(.2,.85,.28,1.14);
+}
+.skirmish.portrait .hand-card { bottom:7px; }
+.skirmish.shallow .hand-card { bottom:5px; }
+.skirmish .hand-fan-stage .hand-card.is-hovered {
+  --lift:calc(var(--fan-h)*-.2); --zoom:1.09; z-index:51;
+}
+.skirmish .hand-fan-stage .hand-card.click-armed { --lift:calc(var(--fan-h)*-.24); z-index:52; }
+.skirmish .hand-fan-stage .hand-card.dragging { --zoom:1.04; --lift:-17px; z-index:58; }
+.skirmish .hand-fan-stage .hand-card.is-flying-out { visibility:hidden; pointer-events:none; }
+.hc-paint {
+  --siding:color-mix(in srgb,var(--accent) 68%,#fff1cb);
+  position:absolute; inset:0; display:flex; align-items:center; flex-direction:column; isolation:isolate;
+  color:#fff4cf; font-family:var(--font-ui); font-size:clamp(12px,calc(var(--fan-h)*.083),19px);
+  line-height:1.1; font-weight:700; filter:drop-shadow(0 6px 6px #010609ba);
+  background:linear-gradient(147deg,var(--siding),#7f5826 25%,#ffebad 46%,var(--accent) 73%,#6a4322 85%,#f4d289);
+  padding:5% 6%; clip-path:polygon(0 6px,6px 6px,6px 0,calc(100% - 7px) 0,100% 7px,100% 100%,0 100%);
+  box-shadow:inset 0 1px 0 #ffeaba; pointer-events:none;
+  transform-origin:50% 58%; transform:translateX(var(--part,0px)) translateY(var(--lift,0px)) perspective(700px) rotateY(var(--lean,0deg)) rotateX(var(--bend,0deg)) scale(var(--zoom,1));
+  transition:transform .2s cubic-bezier(.23,.8,.28,1.12),filter .18s;
+}
+.hc-paint::before {
+  content:''; position:absolute; inset:2px; z-index:-1; border:2px solid #061115;
+  background:linear-gradient(0deg,#071515fa,transparent 70%),radial-gradient(ellipse at 50% 18%,color-mix(in srgb,var(--accent) 43%,#061919),#082227 83%);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--siding) 72%,#170a04);
+}
+.hc-edge { display:block; position:absolute; left:9%; right:9%; top:2.6%; height:2px; background:var(--siding); }
+.hc-art {
+  display:grid; place-items:center; width:100%; flex:1; min-height:0; position:relative; overflow:clip;
+  background:radial-gradient(circle,#ceb9743d,#000309a1);
+  border-bottom:1px solid var(--siding);
+}
+.hc-art .artwork { position:absolute; display:block; height:100%; image-rendering:pixelated; }
+.hc-art.deity .artwork { height:auto; width:100%; top:-8%; }
+.hc-art.treasure .artwork,.hc-art.scroll .artwork { height:92%; filter:drop-shadow(0 3px 3px #000); }
+.hc-cost {
+  position:absolute; z-index:3; top:2.6%; left:2.8%; width:28%; aspect-ratio:1; font-family:Georgia,serif;
+  background:radial-gradient(ellipse at 35% 33%,#35978b,#0b525d 45%,#062f3a 73%,#174959);
+  color:#fffaf0; font-size:1.46em; display:grid; place-items:center; text-shadow:0 1px 1px #071110;
+  border:2px solid #efc282; border-radius:50%; box-shadow:0 0 0 1px #29150c,0 3px 3px #03090a96;
+}
+.hc-cost.lack { background:radial-gradient(circle at 40% 20%,#8f4130,#3a1117); border-color:#df8067; }
+.hc-owner { font-size:.93em; color:var(--siding); margin-top:4%; font-weight:500; }
+.hc-name { margin-block:3%; letter-spacing:-.025em; color:#fff3c9; text-shadow:0 2px 2px #010810; text-wrap:balance; }
+.hc-foot { width:100%; display:flex; justify-content:space-between; gap:3px; font-size:.87em; font-weight:500; color:var(--siding); border-top:1px solid #e3be7f53; padding-top:3%; }
+.hc-hint { color:#deceb1; }
+.hc-seal { display:none; }
+.sealed .hc-seal { display:block; position:absolute; top:24%; color:#f9b6a4; transform:rotate(-20deg); padding:6%; border:2px solid #dd826e; background:#291519d1; }
+.hc-glare { position:absolute; inset:3px; opacity:0; transition:opacity .16s; background:radial-gradient(ellipse at var(--glare,50% 20%),#ffffd358,transparent 65%); mix-blend-mode:screen; }
+.unplayable .hc-paint { filter:saturate(.4) brightness(.81); }
+.is-hovered .hc-paint { transform:translateY(var(--lift)) rotate(calc(-1 * var(--fan-rot))) perspective(650px) rotateY(var(--lean)) rotateX(var(--bend)) scale(var(--zoom)); }
+.is-hovered .hc-glare { opacity:1; }
+.dragging .hc-paint {
+  transform:rotate(calc(-1 * var(--fan-rot))) translate3d(var(--drag-x),calc(var(--drag-y) + var(--lift)),0) rotate(var(--drag-turn)) scale(var(--zoom));
+  transition:none;
+}
+.dragging.cast-ready .hc-paint { background:#fff0ab; filter:brightness(1.13); }
+.hand-card:is(.dragging,.is-hovered) { filter:drop-shadow(0 0 6px #ffe8ae74); }
+.hand-card.cast-ready { filter:drop-shadow(0 0 10px #ffee67ba); }
+.hand-card.click-armed::after {
+  content:''; position:absolute; width:13px; height:13px; left:calc(50% - 6px); bottom:3%; background:var(--gold); transform:rotate(45deg); border:2px solid #40270b;
+}
+.dense .hand-card:is(:first-child,:last-child).is-hovered .hc-paint:not(.dragging .hc-paint) { --zoom:1; }
+body.calm .hand-card.is-hovered { --zoom:1!important; --lift:-4px!important; }
+body.calm .hc-glare { display:none; }
+@media(max-width:710px),(max-height:660px) {
+  .hc-paint { font-size:12px; padding:6px 6px 7px; }
+  .hc-owner { font-size:11px; font-weight:600; }
+  .hc-foot { display:none; }
+  .hc-cost { width:27px; font-size:16px; }
+  .hc-name { font-size:12px; margin-bottom:0; }
+}
+.shallow .hc-owner { display:none; }
+.shallow .hc-paint { padding:5px; }
+.shallow .hc-cost { width:22px; font-size:14px; border-width:1px; }
+.shallow .hc-name { margin:2px 0 1px; }
+@media(max-height:675px) and (max-width:430px) {
+  .hc-owner { display:none; }
+  .hc-cost { width:23px; font-size:14px; border-width:1px; }
+}

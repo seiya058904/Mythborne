@@ -1,1025 +1,360 @@
-import { DEITIES, DEITY_PATH_INFO } from '../data/deities';
-import { SCROLL_CATEGORY_INFO } from '../data/scrolls';
-import { MERIT_BADGE_INFO, TREASURES, TREASURE_TIER_INFO } from '../data/treasures';
+import { DEITIES } from '../data/deities';
+import { TREASURES } from '../data/treasures';
 import { previewCardPlay } from '../engine/battleEngine';
+import type { GlEngine } from '../render/glEngine';
 import type { BattleState, CardPlayPreview, CombatCardInstance } from '../types';
-import {
-  CardTargetingArcOverlay,
-  getCardAccentHex,
-  type CardFlightRect,
-  type CardTargetPoint,
-} from './cardFlight';
+import { fanPose, type BattleLayout } from './battleLayout';
+import { CardTargetingArcOverlay,getCardAccentHex,getCardTierLabel,type CardFlightRect,type CardTargetPoint } from './cardFlight';
+import { portrait } from './catalogue';
+import './handFan.css';
 
-export interface AtlasFrameMap {
-  deities: Record<string, { x: number; y: number; w: number; h: number }>;
-  deityW: number;
-  deityH: number;
-  treasures: Record<string, { x: number; y: number; w: number; h: number }>;
-  treasureW: number;
-  treasureH: number;
+interface HandFanCallbacks {
+  onHoverCard(uid:string|null,preview:CardPlayPreview|null):void;
+  onPlayCard(uid:string):void;
+  onTuckCard(uid:string):void;
+  onHoverCardSfx(index:number,count:number):void;
+  onCardLiftSfx():void;
+  onCastReadySfx():void;
+  onCardDealSfx(count:number):void;
+  getTargetPoints(preview:CardPlayPreview):CardTargetPoint[];
+  onCardFlightLaunch(card:CombatCardInstance,rect:CardFlightRect,preview:CardPlayPreview,done:()=>void):void;
+  onTuckFlightLaunch(card:CombatCardInstance,rect:CardFlightRect):void;
 }
 
-export interface HandFanCallbacks {
-  onHoverCard: (cardUid: string | null, preview: CardPlayPreview | null) => void;
-  onPlayCard: (cardUid: string) => void;
-  onTuckCard: (cardUid: string) => void;
-  onCardHoverSfx: () => void;
-  // Optional Slay-the-Spire-2 audio, targeting & continuous card-flight hooks
-  onHoverCardSfx?: (slotIdx: number, total: number) => void;
-  onCardLiftSfx?: () => void;
-  onCastReadySfx?: () => void;
-  onCardDealSfx?: (count: number) => void;
-  getTargetPoints?: (
-    preview: CardPlayPreview,
-  ) => Array<{ x: number; y: number; kind: 'enemy' | 'ally' | 'anchor' | 'center' }>;
-  onCardFlightLaunch?: (
-    card: CombatCardInstance,
-    fromRect: { x: number; y: number; w: number; h: number; rotDeg: number },
-    preview: CardPlayPreview,
-    done: () => void,
-  ) => void;
-  onTuckFlightLaunch?: (
-    card: CombatCardInstance,
-    fromRect: { x: number; y: number; w: number; h: number },
-  ) => void;
-}
-
-const CAT_BADGE: Record<CombatCardInstance['category'], { label: string; cls: string }> = {
-  deity: { label: '专属', cls: 'cat-deity' },
-  treasure: { label: '灵宝', cls: 'cat-treasure' },
-  art: { label: '神通', cls: 'cat-art' },
-  array: { label: '阵法', cls: 'cat-array' },
-  guardian: { label: '护法', cls: 'cat-guardian' },
+type Drag={
+  id:number; uid:string; x:number; y:number; last:number; time:number; velocity:number;
+  ready:boolean; moved:boolean; sweeping:boolean; rotation:number; origin:number;
 };
-
-function formatShortBlockReason(card: CombatCardInstance, state: BattleState, preview: CardPlayPreview): string {
-  if (card.sealed) return '已封存';
-  if (state.phase !== 'player_planning') return '演武中';
-  if (card.cost > state.spirit) return `缺灵(${card.cost}/${state.spirit})`;
-  if (!preview.reason) return '不可出';
-  if (preview.reason.includes('限1次')) return '本轮已出';
-  if (preview.reason.includes('已替换')) return '已覆写';
-  if (preview.reason.includes('护法台')) return '护法已满';
-  if (preview.reason.includes('陨落')) return '已陨落';
-  return preview.reason.length <= 7 ? preview.reason : '不可出';
+const clamp=(x:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,x));
+function cardFace(c:CombatCardInstance,gl:GlEngine) {
+  const kind=c.category==='deity'||c.category==='treasure'?c.category:'scroll';
+  const owner=kind==='deity'?DEITIES[c.sourceId].name:kind==='treasure'?TREASURES[c.sourceId].name:'';
+  const skill=kind==='deity'?DEITIES[c.sourceId].exclusive.skill.name.split('·')[0]:c.name;
+  const accent=getCardAccentHex(c);
+  const label=getCardTierLabel(c);
+  return `<span class="hc-paint" style="--accent:${accent}">
+    <span class="hc-edge"></span>
+    <b class="hc-cost">${c.cost}</b>
+    <span class="hc-art ${kind}">${portrait(gl,kind,c.sourceId)}</span>
+    <span class="hc-owner">${owner||label}</span>
+    <strong class="hc-name">${skill}</strong>
+    <span class="hc-foot"><span>${owner?label:'秘卷'}</span><span class="hc-hint"></span></span>
+    <span class="hc-seal">封存</span>
+    <span class="hc-glare"></span>
+  </span>`;
 }
 
-function clamp(v: number, lo: number, hi: number): number {
-  return v < lo ? lo : v > hi ? hi : v;
-}
-
-/**
- * Slay the Spire 2–inspired Curved Fan Hand Controller:
- * - Zero-flicker keyed DOM reconciliation with staggered Deal-In arc from the Draw Pile
- * - Hover 3D micro-tilt (`--card-rx`/`--card-ry`) + live specular glare (`--glare-x`/`--glare-y`)
- * - Elastic neighbor parting + velocity-tilted drag physics + 220ms spring-back on cancel
- * - Live SVG cubic Bézier targeting energy arc (`CardTargetingArcOverlay`) turning radiant gold at release threshold
- * - Seamless handoff to `launchCardFlight` / `launchTuckFlight` without ghosting, plus full mobile tap-to-arm support
- */
+/** Each card has a stable hit area. Its painted face can lean and lift without
+ * changing the hit test for the mouse or neighbours. One pointer owns a drag. */
 export class HandFanController {
-  private container: HTMLElement | null = null;
-  private currentState: BattleState | null = null;
-  private canInteract = false;
-  private currentHandCount = 0;
-  private reducedMotion = false;
+  private container?:HTMLElement;
+  private state?:BattleState;
+  private active=false;
+  private reduced=false;
+  private cards=new Map<string,HTMLButtonElement>();
+  private shown=new Set<string>();
+  private flight:string|null=null;
+  private armed:string|null=null;
+  private hover:string|null=null;
+  private drag?:Drag;
+  private arc=new CardTargetingArcOverlay();
+  private bindings=new AbortController();
+  private step=0;
+  private arcRevision=0;
 
-  // Keyed DOM reconciliation & deal-in tracking
-  private cardElMap = new Map<string, HTMLElement>();
-  private knownCardUids = new Set<string>();
-  private deferredDealUids = new Set<string>();
-  private inFlightUids = new Set<string>();
-  private dealTimers = new Set<number>();
-  private returnTimers = new Map<string, number>();
-
-  // Drag & selection physics state
-  private dragCardUid: string | null = null;
-  private dragEl: HTMLElement | null = null;
-  private dragStartX = 0;
-  private dragStartY = 0;
-  private dragLastX = 0;
-  private dragLastT = 0;
-  private dragVx = 0;
-  private dragCurrentRot = 0;
-  private dragReady = false;
-  private dragMoved = false;
-  private hoveredUid: string | null = null;
-  private armedClickUid: string | null = null;
-
-  private targetingArc: CardTargetingArcOverlay;
-  private boundMove: (e: PointerEvent) => void;
-  private boundUp: (e: PointerEvent) => void;
-  private boundWindowDown: (e: PointerEvent) => void;
-  private callbacks: HandFanCallbacks;
-
-  constructor(callbacks: HandFanCallbacks) {
-    this.callbacks = callbacks;
-    this.targetingArc = new CardTargetingArcOverlay();
-    this.boundMove = (e) => this.onPointerMove(e);
-    this.boundUp = (e) => this.onPointerUp(e);
-    this.boundWindowDown = (e) => this.onWindowPointerDown(e);
-    window.addEventListener('pointermove', this.boundMove);
-    window.addEventListener('pointerup', this.boundUp);
-    window.addEventListener('pointercancel', this.boundUp);
-    window.addEventListener('pointerdown', this.boundWindowDown);
+  constructor(private cb:HandFanCallbacks) {
+    const opts={signal:this.bindings.signal};
+    window.addEventListener('pointerdown',e=>{
+      if(this.armed && !this.drag && !(e.target as Element)?.closest('.hand-card,.card-preview-callout')) this.cancel();
+    },opts);
+    window.addEventListener('pointermove',e=>this.move(e),opts);
+    window.addEventListener('pointerup',e=>this.release(e),opts);
+    window.addEventListener('pointercancel',e=>{ if(this.drag?.id===e.pointerId)this.cancel(); },opts);
+    window.addEventListener('keydown',e=>{
+      if(e.key==='Escape' && this.active && (this.armed||this.drag)) this.cancel();
+    },opts);
+    window.addEventListener('blur',()=>this.cancel(),opts);
   }
-
-  public dispose(): void {
-    window.removeEventListener('pointermove', this.boundMove);
-    window.removeEventListener('pointerup', this.boundUp);
-    window.removeEventListener('pointercancel', this.boundUp);
-    window.removeEventListener('pointerdown', this.boundWindowDown);
-    this.clearAllTimers();
-    this.targetingArc.dispose();
-    this.cardElMap.clear();
-    this.knownCardUids.clear();
-    this.deferredDealUids.clear();
-    this.inFlightUids.clear();
+  public dispose() {
+    this.bindings.abort();
+    this.reset();
+    this.arc.dispose();
   }
-
-  public setReducedMotion(reduced: boolean): void {
-    this.reducedMotion = reduced;
-    this.targetingArc.setReducedMotion(reduced);
+  public setReducedMotion(enabled:boolean) {
+    this.reduced=enabled;
+    this.arc.setReducedMotion(enabled);
   }
-
-  public hideTargetingArc(): void {
-    this.targetingArc.hide();
+  public isCardInFlight() { return this.flight!==null; }
+  public setCardInFlight(uid:string,flag:boolean) {
+    if (flag) {
+      this.cancel();
+      this.flight=uid;
+    } else if (uid===this.flight) this.flight=null;
+    this.cards.get(uid)?.classList.toggle('is-flying-out',flag||!this.state?.hand.some(c=>c.uid===uid));
+    if (this.container) this.container.inert=flag||!this.active;
   }
-
-  public isCardInFlight(): boolean {
-    return this.inFlightUids.size > 0;
+  public getCardRect(uid:string):CardFlightRect|null {
+    const el=this.cards.get(uid);
+    if (!el?.isConnected) return null;
+    const box=el.firstElementChild!.getBoundingClientRect();
+    const w=el.offsetWidth,h=el.offsetHeight;
+    return {x:box.x+(box.width-w)*.5,y:box.y+(box.height-h)*.5,w,h,face:el.firstElementChild as HTMLElement,
+      rotDeg:this.drag?.rotation??(this.armed===uid||this.hover===uid?0:parseFloat(el.style.getPropertyValue('--fan-rot'))||0)};
   }
-
-  public setCardInFlight(cardUid: string, inFlight: boolean): void {
-    const el = this.cardElMap.get(cardUid);
-    if (inFlight) {
-      this.inFlightUids.add(cardUid);
-      el?.classList.add('is-flying-out');
-    } else {
-      this.inFlightUids.delete(cardUid);
-      el?.classList.remove('is-flying-out');
+  public isArmed(){ return !!this.armed && !this.drag; }
+  public canExchange() {
+    const s=this.state;
+    return !!(this.active && s&&!s.tuckUsedThisRound&&(s.drawPile.length||s.discardPile.length));
+  }
+  public hideTargetingArc(){ this.cancel(); }
+  public reset() {
+    this.cancel();
+    this.shown.clear();
+    this.cards.clear();
+    this.flight=null;
+    this.active=false;
+    this.container=undefined;
+    this.state=undefined;
+  }
+  public cancel() {
+    const any=this.drag||this.armed||this.hover;
+    this.finishDrag();
+    this.armed=null;
+    this.hover=null;
+    this.arcRevision++;
+    this.arc.hide();
+    if(any) {
+      this.arrange();
+      this.cb.onHoverCard(null,null);
     }
   }
-
-  public getCardRect(cardUid: string): CardFlightRect | null {
-    const el = this.cardElMap.get(cardUid);
-    if (!el || !el.isConnected) return null;
-    const rect = el.getBoundingClientRect();
-    const rotStr = el.style.getPropertyValue('--fan-rot');
-    const rotDeg = parseFloat(rotStr) || 0;
-    return { x: rect.left, y: rect.top, w: rect.width, h: rect.height, rotDeg };
-  }
-
-  public reset(): void {
-    this.clearAllTimers();
-    this.dragCardUid = null;
-    this.dragEl = null;
-    this.dragReady = false;
-    this.dragMoved = false;
-    this.dragVx = 0;
-    this.dragCurrentRot = 0;
-    this.hoveredUid = null;
-    this.armedClickUid = null;
-    this.cardElMap.clear();
-    this.knownCardUids.clear();
-    this.deferredDealUids.clear();
-    this.inFlightUids.clear();
-    this.container?.classList.remove('has-cast-ready');
-    this.targetingArc.hide();
-  }
-
-  public getActivePreviewUid(): string | null {
-    return this.dragCardUid || this.hoveredUid || this.armedClickUid;
-  }
-
-  private clearAllTimers(): void {
-    for (const id of this.dealTimers) window.clearTimeout(id);
-    this.dealTimers.clear();
-    for (const id of this.returnTimers.values()) window.clearTimeout(id);
-    this.returnTimers.clear();
-  }
-
-  private scheduleDealTimer(fn: () => void, ms: number): void {
-    const id = window.setTimeout(() => {
-      this.dealTimers.delete(id);
-      fn();
-    }, ms);
-    this.dealTimers.add(id);
-  }
-
-  private cancelReturnTimer(uid: string): void {
-    const id = this.returnTimers.get(uid);
-    if (id !== undefined) {
-      window.clearTimeout(id);
-      this.returnTimers.delete(uid);
+  public command(action:string) {
+    if(action==='cancel') { this.cancel(); return; }
+    const uid=this.armed;
+    if(!this.active||this.flight||!this.state||!uid) return;
+    const c=this.state.hand.find(x=>x.uid===uid);
+    const rect=this.getCardRect(uid);
+    if(!c||!rect) return;
+    if(action==='tuck' && this.canExchange()) {
+      this.cancel();
+      this.cb.onTuckFlightLaunch(c,rect);
+      this.cb.onTuckCard(uid);
     }
+    if(action==='play') this.play(uid,rect);
   }
 
-  private getPortraitCss(card: CombatCardInstance, atlas: AtlasFrameMap): string {
-    if (card.category === 'deity') {
-      const fr = atlas.deities[card.artId] || atlas.deities.sun_wukong;
-      if (!fr) return '';
-      // Crop cleanly onto the hero's upper face/bust without horizontal distortion
-      const bx = (fr.x / Math.max(1, atlas.deityW - fr.w)) * 100;
-      const by = ((fr.y + fr.h * 0.08) / Math.max(1, atlas.deityH - fr.h * 0.56)) * 100;
-      const sx = (atlas.deityW / fr.w) * 100;
-      const sy = (atlas.deityH / (fr.h * 0.56)) * 100;
-      return `background-image:url('./assets/cards_atlas.png');background-position:${bx.toFixed(2)}% ${Math.min(100, by).toFixed(2)}%;background-size:${sx.toFixed(1)}% ${sy.toFixed(1)}%;`;
+  public render(host:HTMLElement,s:BattleState,gl:GlEngine,board:BattleLayout,busy:boolean,auto:boolean,speed:number) {
+    if(host!==this.container) {
+      this.reset();
+      this.container=host;
     }
-    if (card.category === 'treasure') {
-      return `background:radial-gradient(circle at 50% 50%, rgba(255,240,190,0.14) 0%, #0d0d16 82%);`;
+    this.state=s;
+    this.active=!busy && !auto && s.phase==='player_planning';
+    if(!this.active) this.cancel();
+    host.inert=!this.active||!!this.flight;
+    // During a round the engine has already drawn the future hand. Keep the
+    // previous set completely inert until the draw event has finished.
+    if(busy) return;
+    const hand=s.hand;
+    const gone=[...this.cards].filter(([id])=>!hand.some(c=>c.uid===id));
+    for(const [id,el] of gone) {
+      this.cards.delete(id);
+      this.shown.delete(id);
+      el.remove();
     }
-    const col =
-      SCROLL_CATEGORY_INFO[
-        card.category === 'array' ? 'array' : card.category === 'guardian' ? 'guardian' : 'art'
-      ].color;
-    return `background:radial-gradient(circle at 50% 42%, ${col}33 0%, #12131A 78%);`;
-  }
-
-  public render(container: HTMLElement, state: BattleState, atlas: AtlasFrameMap, isBusy: boolean): void {
-    if (this.container !== container) {
-      // Container remounted (e.g. after closing a modal); drop stale DOM & drag refs cleanly!
-      this.cardElMap.clear();
-      this.dragCardUid = null;
-      this.dragEl = null;
-      this.dragReady = false;
-      this.dragMoved = false;
-      this.targetingArc.hide();
-      this.container = container;
-    }
-
-    this.currentState = state;
-    const hand = state.hand;
-    const n = hand.length;
-    const canInteract = state.phase === 'player_planning' && !isBusy;
-    this.canInteract = canInteract;
-    this.currentHandCount = n;
-
-    if (!canInteract) {
-      if (this.armedClickUid) {
-        this.armedClickUid = null;
-      }
-      if (!this.dragCardUid) {
-        this.targetingArc.hide();
-      }
-    }
-
-    if (n === 0) {
-      for (const el of this.cardElMap.values()) el.remove();
-      this.cardElMap.clear();
-      this.knownCardUids.clear();
-      this.deferredDealUids.clear();
-      this.inFlightUids.clear();
-      this.hoveredUid = null;
-      this.armedClickUid = null;
-      this.targetingArc.hide();
-      container.innerHTML = `<div class="hand-empty-hint">${state.drawPile.length === 0 ? '牌库已尽 · 点击【开阵演武】神将继续自动迎战' : '等待抽牌...'}</div>`;
+    host.querySelector('.hand-empty-hint')?.remove();
+    if(!hand.length) {
+      if(!auto) host.innerHTML='<div class="hand-empty-hint">手中无牌，可直接演武</div>';
       return;
     }
-
-    // Remove empty hint if transitioning from 0 -> N cards
-    const emptyHint = container.querySelector('.hand-empty-hint');
-    if (emptyHint) emptyHint.remove();
-
-    // Prune cards that left the hand
-    const activeUids = new Set(hand.map((c) => c.uid));
-    for (const [uid, el] of this.cardElMap.entries()) {
-      if (!activeUids.has(uid)) {
-        el.remove();
-        this.cardElMap.delete(uid);
-        this.cancelReturnTimer(uid);
-        this.inFlightUids.delete(uid);
+    const width=host.clientWidth;
+    const entries=hand.map((c,i)=>({c,i,...fanPose(hand.length,i,board,width)}));
+    this.step=entries[0].step;
+    host.classList.toggle('dense',hand.length>=5 && this.step<board.handW*.68);
+    const newcomers=entries.filter(e=>!this.shown.has(e.c.uid));
+    const origin=document.getElementById('btn-open-draw-pile')?.getBoundingClientRect();
+    const from=origin ? {x:origin.left+origin.width/2-window.innerWidth/2,
+      y:origin.top+origin.height/2-(window.innerHeight-board.fanHeight/2-(board.stack?54:10))}:null;
+    for(const {c,i,offsetX,arcY,deg} of entries) {
+      const p=previewCardPlay(s,c.uid);
+      let el=this.cards.get(c.uid);
+      if(!el) {
+        el=this.make(c,gl);
+        this.cards.set(c.uid,el);
+      }
+      if (host.children[i]!==el) host.insertBefore(el,host.children[i]||null);
+      el.dataset.idx=String(i);
+      el.style.setProperty('--fan-x',`${offsetX}px`);
+      el.style.setProperty('--fan-y',`${arcY}px`);
+      el.style.setProperty('--fan-rot',`${deg}deg`);
+      el.style.setProperty('--z',String(10+i));
+      el.classList.toggle('unplayable',!p.playable);
+      el.classList.toggle('sealed',!!c.sealed);
+      el.classList.toggle('playable',p.playable);
+      el.classList.toggle('is-flying-out',this.flight===c.uid);
+      el.querySelector('.hc-cost')!.classList.toggle('lack',s.spirit<c.cost);
+      el.querySelector('.hc-hint')!.textContent=c.sealed?'封存':!p.playable?(s.spirit<c.cost?'缺灵':'不可用'):c.reusable?'循环':'消耗';
+      el.setAttribute('aria-label',`${c.name} · ${c.cost} 灵力 · ${p.playable?c.desc:p.reason}`);
+      if(this.shown.has(c.uid))continue;
+      this.shown.add(c.uid);
+      if(from && !this.reduced && speed<3) {
+        const at=newcomers.findIndex(e=>e.c.uid===c.uid);
+        el.animate([
+          { opacity:0,transform:`translate(${from.x}px,${from.y}px) rotate(-23deg) scale(.44)`,offset:0 },
+          { opacity:1,offset:.27 },
+          { transform:`translate(${offsetX*.86}px,${arcY-board.fanHeight*.26}px) rotate(${deg-5}deg) scale(.93)`,offset:.67 },
+          { opacity:1,transform:`translate(${offsetX}px,${arcY}px) rotate(${deg}deg) scale(1)`,offset:1 },
+        ],{duration:425/speed,delay:at*61/speed,fill:'backwards',easing:'cubic-bezier(.2,.5,.3,1)'});
       }
     }
-    for (const uid of Array.from(this.knownCardUids)) {
-      if (!activeUids.has(uid)) this.knownCardUids.delete(uid);
-    }
-    for (const uid of Array.from(this.deferredDealUids)) {
-      if (!activeUids.has(uid)) this.deferredDealUids.delete(uid);
-    }
-    if (this.hoveredUid && !activeUids.has(this.hoveredUid)) this.hoveredUid = null;
-    if (this.armedClickUid && !activeUids.has(this.armedClickUid)) {
-      this.armedClickUid = null;
-      if (!this.dragCardUid) this.targetingArc.hide();
-    }
-    if (this.dragCardUid && !activeUids.has(this.dragCardUid)) {
-      this.dragCardUid = null;
-      this.dragEl = null;
-      this.dragReady = false;
-      this.targetingArc.hide();
-    }
-
-    const mid = (n - 1) / 2;
-    const availW = Math.max(280, container.clientWidth || window.innerWidth - 260);
-    const isNarrow = window.innerWidth <= 900;
-    const maxAngle = Math.min(isNarrow ? 6.5 : 12.5, n * (isNarrow ? 1.8 : 2.6));
-    const maxStep = isNarrow ? 90 : 132;
-    const stepX =
-      n <= 1
-        ? 0
-        : n <= 4
-          ? Math.min(maxStep, Math.round((availW - (isNarrow ? 94 : 138)) / Math.max(1, n - 1)))
-          : Math.max(isNarrow ? 54 : 90, Math.round((availW - (isNarrow ? 96 : 142)) / n));
-
-    const dealQueue: Array<{
-      uid: string;
-      el: HTMLElement;
-      offsetX: number;
-      arcY: number;
-      deg: number;
-    }> = [];
-
-    for (let i = 0; i < n; i++) {
-      const card = hand[i];
-      const preview = previewCardPlay(state, card.uid);
-      const norm = n > 1 ? (i - mid) / Math.max(1, mid) : 0; // -1..1
-      const deg = norm * maxAngle;
-      const offsetX = (i - mid) * stepX;
-      const arcY = Math.abs(norm) * Math.abs(norm) * (isNarrow ? 4 : 7);
-
-      const isNew = !this.knownCardUids.has(card.uid);
-      const wasDeferred = this.deferredDealUids.has(card.uid);
-      let shouldDealIn = false;
-
-      if (isBusy) {
-        // Arena spectacle in progress: hold newly drawn cards for crisp deal-in when planning resumes!
-        if (isNew) this.deferredDealUids.add(card.uid);
-      } else if (isNew || wasDeferred) {
-        shouldDealIn = true;
-        this.knownCardUids.add(card.uid);
-        this.deferredDealUids.delete(card.uid);
-      }
-
-      let el = this.cardElMap.get(card.uid);
-      if (!el || el.parentElement !== container) {
-        el = this.createCardElement(card, atlas);
-        this.cardElMap.set(card.uid, el);
-        container.appendChild(el);
-      }
-
-      // Preserve existing CSS transitions: only reorder DOM node if its sibling order actually changed!
-      const currentChildAtIdx = container.children[i] as HTMLElement | undefined;
-      if (currentChildAtIdx !== el) {
-        container.insertBefore(el, currentChildAtIdx || null);
-      }
-
-      this.updateCardElement(el, card, state, preview, i, offsetX, arcY, deg, canInteract);
-
-      if (isBusy && this.deferredDealUids.has(card.uid)) {
-        el.style.opacity = '0';
-      } else if (shouldDealIn) {
-        dealQueue.push({ uid: card.uid, el, offsetX, arcY, deg });
-      }
-    }
-
-    if (dealQueue.length > 0) {
-      this.callbacks.onCardDealSfx?.(dealQueue.length);
-      this.animateDealIn(dealQueue, container);
-    }
-
-    this.applyNeighborParting();
-
-    // Keep armed-card targeting arc aligned if hand layout shifted
-    if (this.armedClickUid && canInteract && !this.dragCardUid) {
-      const armedUid = this.armedClickUid;
-      requestAnimationFrame(() => {
-        if (this.armedClickUid === armedUid && !this.dragCardUid) {
-          this.updateArcForCard(armedUid, false);
-        }
-      });
-    }
+    if(newcomers.length && speed<3) this.cb.onCardDealSfx(newcomers.length);
+    this.arrange();
   }
 
-  private createCardElement(card: CombatCardInstance, atlas: AtlasFrameMap): HTMLElement {
-    const el = document.createElement('div');
-    const catMeta = CAT_BADGE[card.category];
-    const tierCls = card.treasureTier ? `tier-${card.treasureTier}` : '';
-    const meritHtml = card.isMerit
-      ? `<span class="hc-merit" style="color:${MERIT_BADGE_INFO.color}">功德</span>`
-      : '';
-    const pathTag = card.path
-      ? `<span class="hc-path" style="color:${DEITY_PATH_INFO[card.path].color}">${DEITY_PATH_INFO[card.path].short}</span>`
-      : '';
-    const reuseTag = card.reusable
-      ? `<span class="hc-reuse">循环</span>`
-      : `<span class="hc-exhaust">消耗</span>`;
-    const tierLabel = card.treasureTier ? TREASURE_TIER_INFO[card.treasureTier].shortName : catMeta.label;
-    const portCss = this.getPortraitCss(card, atlas);
-    const isScrollArt = card.category === 'art' || card.category === 'array' || card.category === 'guardian';
-    const scrollGlyph = card.category === 'array' ? '八卦阵' : card.category === 'guardian' ? '护法印' : '秘卷诀';
-
-    el.className = `hand-card ${catMeta.cls} ${tierCls}`;
-    el.dataset.cardUid = card.uid;
-    el.style.touchAction = 'none';
-    el.style.setProperty('--card-rx', '0deg');
-    el.style.setProperty('--card-ry', '0deg');
-    el.style.setProperty('--glare-x', '50%');
-    el.style.setProperty('--glare-y', '50%');
-
-    el.innerHTML = `
-      <div class="hc-cost">${card.cost}</div>
-      <div class="hc-head">
-        <span class="hc-cat">${tierLabel}</span>
-        ${pathTag}
-        ${meritHtml}
-      </div>
-      <div class="hc-art ${isScrollArt ? 'is-scroll' : ''}" style="${portCss}">
-        ${card.category === 'treasure' ? `<img class="hc-treasure-img" src="./assets/treasures/${card.artId}.png" alt="${card.name}" onerror="this.style.display='none'" />` : ''}
-        ${isScrollArt ? `<span class="hc-scroll-sigil">${scrollGlyph}</span>` : ''}
-      </div>
-      <div class="hc-name">${card.name}</div>
-      <div class="hc-tag">${card.shortTag}</div>
-      <div class="hc-desc">${card.desc}</div>
-      <div class="hc-foot">
-        ${reuseTag}
-        <span class="hc-hint"></span>
-      </div>
-      <div class="hc-glare" style="position:absolute;inset:0;pointer-events:none;z-index:3;"></div>
-    `;
-
-    this.attachCardListeners(el, card.uid);
+  private make(c:CombatCardInstance,gl:GlEngine) {
+    const el=document.createElement('button'),uid=c.uid;
+    el.className=`hand-card cat-${c.category}${c.treasureTier?' tier-'+c.treasureTier:''}`;
+    el.dataset.cardUid=uid;
+    el.innerHTML=cardFace(c,gl);
+    el.onpointerenter=e=>{
+      if(this.drag||!this.active||this.flight||this.armed||e.pointerType==='touch') return;
+      this.focus(uid,false);
+    };
+    el.onpointermove=e=>{
+      if(this.hover!==uid||this.drag||this.reduced||e.pointerType==='touch') return;
+      const b=el.getBoundingClientRect();
+      const x=clamp((e.clientX-b.left)/b.width,0,1);
+      const y=clamp((e.clientY-b.top)/b.height,0,1);
+      el.style.setProperty('--lean',`${(x-.5)*13}deg`);
+      el.style.setProperty('--bend',`${(.5-y)*8}deg`);
+      el.style.setProperty('--glare',`${100*x}% ${100*y}%`);
+    };
+    el.onpointerleave=()=>{
+      el.style.removeProperty('--lean');el.style.removeProperty('--bend');
+      if(this.hover===uid && !this.armed && !this.drag) this.cancel();
+    };
+    el.onpointerdown=e=>{
+      if(!this.active||this.flight||this.drag||e.button!==0||!e.isPrimary)return;
+      e.preventDefault();
+      for(const a of el.getAnimations()) a.cancel();
+      this.drag={uid,id:e.pointerId,x:e.clientX,y:e.clientY,last:e.clientX,time:e.timeStamp,velocity:0,
+        rotation:0,ready:false,moved:false,sweeping:false,origin:Number(el.dataset.idx)};
+      el.setPointerCapture(e.pointerId);
+      this.cb.onCardLiftSfx();
+      this.focus(uid,false);
+    };
+    el.onfocus=()=>{ if(el.matches(':focus-visible')&&!this.armed) this.focus(uid,false); };
+    el.onblur=()=>{ if(!this.drag && !this.armed && this.hover===uid) this.cancel(); };
+    el.onclick=e=>{
+      if(e.detail!==0||!this.active||this.flight)return;
+      if(this.armed===uid)this.command('play'); else this.focus(uid,true);
+    };
     return el;
   }
-
-  private updateCardElement(
-    el: HTMLElement,
-    card: CombatCardInstance,
-    state: BattleState,
-    preview: CardPlayPreview,
-    idx: number,
-    offsetX: number,
-    arcY: number,
-    deg: number,
-    canInteract: boolean,
-  ): void {
-    const isPlayable = canInteract && preview.playable;
-    el.dataset.idx = String(idx);
-    el.style.setProperty('--fan-x', `${offsetX.toFixed(1)}px`);
-    el.style.setProperty('--fan-y', `${arcY.toFixed(1)}px`);
-    el.style.setProperty('--fan-rot', `${deg.toFixed(2)}deg`);
-    el.style.zIndex = String(10 + idx);
-
-    el.classList.toggle('playable', isPlayable);
-    el.classList.toggle('unplayable', !isPlayable);
-    el.classList.toggle('sealed', !!card.sealed);
-    el.classList.toggle('click-armed', this.armedClickUid === card.uid);
-
-    const isFlying = this.inFlightUids.has(card.uid);
-    el.classList.toggle('is-flying-out', isFlying);
-    if (isFlying) {
-      el.style.visibility = 'hidden';
-      el.style.pointerEvents = 'none';
-    } else {
-      el.style.visibility = '';
-      el.style.pointerEvents = '';
-    }
-
-    const costEl = el.querySelector<HTMLElement>('.hc-cost');
-    if (costEl) {
-      costEl.textContent = String(card.cost);
-      costEl.classList.toggle('lack', card.cost > state.spirit);
-    }
-
-    const showTuck =
-      canInteract &&
-      !state.tuckUsedThisRound &&
-      (state.drawPile.length > 0 || state.discardPile.length > 0);
-    const existingTuck = el.querySelector<HTMLButtonElement>('.hc-tuck-btn');
-    if (showTuck && !existingTuck) {
-      const btn = document.createElement('button');
-      btn.className = 'hc-tuck-btn';
-      btn.dataset.tuckUid = card.uid;
-      btn.title = '免费置底换1张新牌(每轮1次)';
-      btn.textContent = '换';
-      if (costEl) costEl.after(btn);
-      else el.prepend(btn);
-    } else if (!showTuck && existingTuck) {
-      existingTuck.remove();
-    }
-
-    const artEl = el.querySelector<HTMLElement>('.hc-art');
-    if (artEl) {
-      const existingStamp = artEl.querySelector<HTMLElement>('.hc-sealed-stamp');
-      if (card.sealed && !existingStamp) {
-        const stamp = document.createElement('div');
-        stamp.className = 'hc-sealed-stamp';
-        stamp.innerHTML = '已封存<small>复活解封</small>';
-        artEl.appendChild(stamp);
-      } else if (!card.sealed && existingStamp) {
-        existingStamp.remove();
-      }
-    }
-
-    let overrideText = '';
-    if (card.category === 'deity' && preview.overrideInfo) {
-      const ov = preview.overrideInfo;
-      overrideText = `替${ov.fromKind === 'ultimate' ? '绝技' : '常规'}·留${ov.keepsRage}怒`;
-    } else if (card.category === 'treasure' && TREASURES[card.sourceId]) {
-      overrideText = '被动常驻·显形';
-    }
-    const existingOverride = el.querySelector<HTMLElement>('.hc-override');
-    if (overrideText) {
-      if (existingOverride) {
-        if (existingOverride.textContent !== overrideText) existingOverride.textContent = overrideText;
-      } else {
-        const pill = document.createElement('div');
-        pill.className = 'hc-override';
-        pill.textContent = overrideText;
-        const nameEl = el.querySelector<HTMLElement>('.hc-name');
-        if (nameEl) nameEl.after(pill);
-      }
-    } else if (existingOverride) {
-      existingOverride.remove();
-    }
-
-    const hintEl = el.querySelector<HTMLElement>('.hc-hint');
-    if (hintEl) {
-      const nextHint = isPlayable ? '↑上拖施放' : formatShortBlockReason(card, state, preview);
-      if (hintEl.textContent !== nextHint) hintEl.textContent = nextHint;
-    }
+  private focus(uid:string,arm:boolean) {
+    if(!this.active||!this.state||this.flight)return;
+    const card=this.state.hand.find(c=>c.uid===uid);
+    if(!card)return;
+    if(this.hover!==uid)this.cb.onHoverCardSfx(Number(this.cards.get(uid)?.dataset.idx),this.state.hand.length);
+    if(arm) this.armed=uid;
+    this.hover=uid;
+    this.arrange();
+    const p=previewCardPlay(this.state,uid);
+    this.cb.onHoverCard(uid,p);
+    const rev=++this.arcRevision;
+    if(arm && p.playable && innerWidth>1090 && innerHeight>520){
+      const at=performance.now();
+      const step=()=>{
+        if(rev!==this.arcRevision||this.drag||this.armed!==uid) return;
+        this.trace(uid,false);
+        if(performance.now()-at<230) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    } else this.arc.hide();
   }
-
-  private animateDealIn(
-    queue: Array<{ uid: string; el: HTMLElement; offsetX: number; arcY: number; deg: number }>,
-    container: HTMLElement,
-  ): void {
-    const stageRect = container.getBoundingClientRect();
-    const drawBtn = document.getElementById('btn-open-draw-pile');
-    const drawRect = drawBtn ? drawBtn.getBoundingClientRect() : null;
-
-    const stageCenterX = stageRect.left + stageRect.width * 0.5;
-    const stageBottomY = stageRect.bottom - 4;
-    const pileCenterX = drawRect ? drawRect.left + drawRect.width * 0.5 : Math.max(48, stageRect.left - 56);
-    const pileCenterY = drawRect ? drawRect.top + drawRect.height * 0.5 : stageBottomY - 24;
-
-    // Initial offset of the draw pile relative to card resting center-bottom
-    const baseFromX = pileCenterX - stageCenterX;
-    const baseFromY = pileCenterY - (stageBottomY - 68);
-
-    const prepared = queue.map((item, k) => {
-      const delayMs = this.reducedMotion ? 0 : Math.min(330, k * 55);
-      const fromX = baseFromX - item.offsetX * 0.12;
-      const fromY = baseFromY + 12;
-      item.el.classList.add('is-dealing');
-      item.el.style.setProperty('--deal-delay', `${delayMs}ms`);
-      item.el.style.setProperty('--deal-from-x', `${fromX.toFixed(1)}px`);
-      item.el.style.setProperty('--deal-from-y', `${fromY.toFixed(1)}px`);
-      item.el.style.setProperty('--deal-from-rot', '-26deg');
-
-      if (!this.reducedMotion) {
-        item.el.style.transition = 'none';
-        item.el.style.opacity = '0';
-        item.el.style.transform = `translate(${fromX.toFixed(1)}px, ${fromY.toFixed(1)}px) rotate(-26deg) scale(0.42)`;
-      } else {
-        item.el.style.opacity = '';
-      }
-      return { ...item, delayMs };
-    });
-
-    if (!this.reducedMotion) {
-      // Single layout flush so the initial deal origin commits cleanly before spring launch
-      void container.offsetWidth;
-    }
-
-    for (const item of prepared) {
-      if (this.reducedMotion) {
-        this.scheduleDealTimer(() => {
-          item.el.classList.remove('is-dealing');
-        }, 60);
-        continue;
-      }
-
-      this.scheduleDealTimer(() => {
-        if (!item.el.isConnected || this.dragCardUid === item.uid || this.inFlightUids.has(item.uid)) {
-          return;
-        }
-        item.el.style.transition =
-          'transform 340ms cubic-bezier(0.18, 1.24, 0.32, 1), opacity 175ms ease-out';
-        item.el.style.opacity = '';
-        item.el.style.transform = '';
-      }, item.delayMs);
-
-      this.scheduleDealTimer(() => {
-        if (!item.el.isConnected) return;
-        if (this.dragCardUid !== item.uid && !item.el.classList.contains('is-returning')) {
-          item.el.style.transition = '';
-        }
-        item.el.classList.remove('is-dealing');
-      }, item.delayMs + 370);
-    }
-  }
-
-  private attachCardListeners(el: HTMLElement, uid: string): void {
-    el.addEventListener('pointerenter', (e) => {
-      if (this.dragCardUid || !this.currentState || this.inFlightUids.has(uid)) return;
-      this.hoveredUid = uid;
-      this.applyNeighborParting();
-      const prev = previewCardPlay(this.currentState, uid);
-      this.callbacks.onHoverCard(uid, prev);
-
-      const slotIdx = Number(el.dataset.idx ?? 0);
-      if (this.callbacks.onHoverCardSfx) {
-        this.callbacks.onHoverCardSfx(slotIdx, Math.max(1, this.currentHandCount));
-      } else {
-        this.callbacks.onCardHoverSfx();
-      }
-
-      if (e.pointerType !== 'touch') {
-        this.updateCardHoverTilt(el, e);
-      }
-    });
-
-    el.addEventListener('pointermove', (e) => {
-      if (this.dragCardUid || e.pointerType === 'touch' || this.inFlightUids.has(uid)) return;
-      if (this.hoveredUid !== uid) return;
-      this.updateCardHoverTilt(el, e);
-    });
-
-    el.addEventListener('pointerleave', () => {
-      this.resetCardHoverTilt(el);
-      if (this.dragCardUid) return;
-      if (this.hoveredUid === uid) {
-        this.hoveredUid = null;
-        this.applyNeighborParting();
-        if (this.armedClickUid && this.currentState) {
-          this.callbacks.onHoverCard(
-            this.armedClickUid,
-            previewCardPlay(this.currentState, this.armedClickUid),
-          );
-        } else {
-          this.callbacks.onHoverCard(null, null);
-        }
-      }
-    });
-
-    el.addEventListener('pointerdown', (e) => {
-      if (!this.canInteract || !this.currentState || this.inFlightUids.size > 0) return;
-      const target = e.target as HTMLElement;
-      if (target.closest('.hc-tuck-btn')) return;
-      if (e.button !== 0 && e.pointerType === 'mouse') return;
-
-      const prev = previewCardPlay(this.currentState, uid);
-      if (!prev.playable) {
-        this.callbacks.onHoverCard(uid, prev);
-        return;
-      }
-
-      e.preventDefault();
-      this.cancelReturnTimer(uid);
-      el.classList.remove('is-returning', 'is-dealing');
-      el.style.transition = '';
-      this.resetCardHoverTilt(el);
-
-      this.dragCardUid = uid;
-      this.dragEl = el;
-      this.dragStartX = e.clientX;
-      this.dragStartY = e.clientY;
-      this.dragLastX = e.clientX;
-      this.dragLastT = performance.now();
-      this.dragVx = 0;
-      this.dragCurrentRot = 0;
-      this.dragReady = false;
-      this.dragMoved = false;
-
-      el.classList.add('dragging');
-      if (this.armedClickUid !== uid) {
-        el.style.transform = `translate(calc(var(--fan-x) + var(--part-x, 0px)), calc(var(--fan-y) - 30px)) rotate(0deg) scale(1.08)`;
-      }
-      this.applyNeighborParting();
-      this.callbacks.onCardLiftSfx?.();
-      this.callbacks.onHoverCard(uid, prev);
-      this.updateArcForCard(uid, false);
-    });
-
-    // Delegated tuck click handler so DOM reconciliation never duplicates or drops listeners
-    el.addEventListener('click', (e) => {
-      const target = e.target as HTMLElement;
-      const btn = target.closest<HTMLButtonElement>('.hc-tuck-btn');
-      if (!btn) return;
-      e.stopPropagation();
-      if (!this.canInteract || !this.currentState || this.inFlightUids.size > 0) return;
-      const tuckUid = btn.dataset.tuckUid;
-      if (!tuckUid) return;
-
-      const card = this.currentState.hand.find((c) => c.uid === tuckUid);
-      const rect = el.getBoundingClientRect();
-      this.armedClickUid = null;
-      this.hoveredUid = null;
-      this.targetingArc.hide();
-      this.callbacks.onHoverCard(null, null);
-
-      if (card && this.callbacks.onTuckFlightLaunch) {
-        this.callbacks.onTuckFlightLaunch(card, {
-          x: rect.left,
-          y: rect.top,
-          w: rect.width,
-          h: rect.height,
-        });
-      }
-      this.callbacks.onTuckCard(tuckUid);
+  private arrange() {
+    const selected=this.drag?.uid||this.armed||this.hover;
+    const at=selected?Number(this.cards.get(selected)?.dataset.idx):-1;
+    this.cards.forEach((el,uid)=>{
+      const n=Number(el.dataset.idx)-at;
+      const shift=at>=0 && !this.reduced ? Math.sign(n)*Math.max(0,Math.min(28,this.step*.33)-(Math.abs(n)-1)*8) : 0;
+      el.style.setProperty('--part',`${shift}px`);
+      el.classList.toggle('is-hovered',selected===uid);
+      el.classList.toggle('click-armed',this.armed===uid);
+      el.setAttribute('aria-pressed',String(this.armed===uid));
     });
   }
-
-  private updateCardHoverTilt(el: HTMLElement, e: PointerEvent): void {
-    if (this.reducedMotion) return;
-    const rect = el.getBoundingClientRect();
-    if (rect.width <= 1 || rect.height <= 1) return;
-    const nx = clamp((e.clientX - rect.left) / rect.width, 0, 1);
-    const ny = clamp((e.clientY - rect.top) / rect.height, 0, 1);
-    const ry = (nx - 0.5) * 18; // -9deg..+9deg
-    const rx = (0.5 - ny) * 16; // -8deg..+8deg
-    el.style.setProperty('--card-rx', `${rx.toFixed(2)}deg`);
-    el.style.setProperty('--card-ry', `${ry.toFixed(2)}deg`);
-    el.style.setProperty('--glare-x', `${(nx * 100).toFixed(1)}%`);
-    el.style.setProperty('--glare-y', `${(ny * 100).toFixed(1)}%`);
+  private trace(uid:string,ready:boolean) {
+    if(!this.state)return;
+    const p=previewCardPlay(this.state,uid),r=this.getCardRect(uid);
+    const c=this.state.hand.find(x=>x.uid===uid);
+    if(!r||!c||!p.playable){this.arc.hide();return;}
+    this.arc.update(r.x+r.w/2,r.y+7,this.cb.getTargetPoints(p),ready,getCardAccentHex(c));
   }
-
-  private resetCardHoverTilt(el: HTMLElement): void {
-    el.style.setProperty('--card-rx', '0deg');
-    el.style.setProperty('--card-ry', '0deg');
-    el.style.setProperty('--glare-x', '50%');
-    el.style.setProperty('--glare-y', '50%');
-  }
-
-  private applyNeighborParting(): void {
-    if (!this.container) return;
-    const cards = Array.from(this.container.querySelectorAll<HTMLElement>('.hand-card'));
-    const focusUid = this.dragCardUid || this.hoveredUid || this.armedClickUid;
-    const focusIdx = focusUid ? cards.findIndex((c) => c.dataset.cardUid === focusUid) : -1;
-    const isNarrow = window.innerWidth <= 900;
-
-    cards.forEach((el, idx) => {
-      const uid = el.dataset.cardUid;
-      el.classList.toggle('is-hovered', idx === focusIdx && !this.dragCardUid);
-      el.classList.toggle('click-armed', !!uid && uid === this.armedClickUid);
-      let shift = 0;
-      let partRot = 0;
-      if (focusIdx >= 0 && idx !== focusIdx) {
-        const dist = idx - focusIdx;
-        const absDist = Math.abs(dist);
-        const base = isNarrow ? 38 : 52;
-        const step = isNarrow ? 8 : 11;
-        const minShift = isNarrow ? 10 : 14;
-        shift = Math.sign(dist) * Math.max(minShift, base - absDist * step);
-        partRot = Math.sign(dist) * Math.max(0.8, 3.2 - absDist * 0.7);
+  private move(e:PointerEvent) {
+    const g=this.drag;
+    if(!g||g.id!==e.pointerId||!this.state||!this.active)return;
+    let dx=e.clientX-g.x;
+    const dy=e.clientY-g.y;
+    if(Math.hypot(dx,dy)<8 && !g.moved)return;
+    g.moved=true;
+    const up=Math.min(80,window.innerHeight*.132);
+    if(!g.ready && Math.abs(dx)>18 && Math.abs(dy)<up*.45 && this.step>0) g.sweeping=true;
+    if(g.sweeping) {
+      const offset=clamp(Math.round(dx/this.step),-g.origin,this.state.hand.length-1-g.origin);
+      const selected=this.state.hand[g.origin+offset].uid;
+      if(selected!==g.uid) {
+        this.releaseFace(g.uid);
+        g.uid=selected;
+        this.focus(g.uid,false);
       }
-      el.style.setProperty('--part-x', `${shift}px`);
-      el.style.setProperty('--part-rot', `${partRot.toFixed(2)}deg`);
-    });
+      dx-=offset*this.step;
+    }
+    const card=this.cards.get(g.uid)!;
+    const ready=dy<-up && e.clientY>=0 && e.clientX>=0 && e.clientX<=innerWidth && previewCardPlay(this.state,g.uid).playable;
+    if(ready&&!g.ready)this.cb.onCastReadySfx();
+    g.ready=ready;
+    g.velocity=g.velocity*.58+.42*(e.clientX-g.last)/Math.max(8,e.timeStamp-g.time);
+    g.rotation=this.reduced?0:clamp(g.velocity*9+dx*.027,-18,18);
+    g.time=e.timeStamp;
+    g.last=e.clientX;
+    this.container?.classList.toggle('has-cast-ready',ready);
+    card.classList.add('dragging');
+    card.classList.toggle('cast-ready',ready);
+    card.style.setProperty('--drag-x',`${dx}px`);
+    card.style.setProperty('--drag-y',`${dy}px`);
+    card.style.setProperty('--drag-turn',`${g.rotation}deg`);
+    this.trace(g.uid,ready);
   }
-
-  private resolveTargetPoints(
-    preview: CardPlayPreview,
-    card: CombatCardInstance,
-  ): CardTargetPoint[] {
-    if (this.callbacks.getTargetPoints) {
-      const custom = this.callbacks.getTargetPoints(preview);
-      if (custom && custom.length > 0) return custom;
+  private release(e:PointerEvent) {
+    const g=this.drag;
+    if(!g || g.id!==e.pointerId)return;
+    if(g.moved||Math.hypot(e.clientX-g.x,e.clientY-g.y)>=8) this.move(e);
+    const {uid,ready,moved,sweeping}=g;
+    const p=this.state&&previewCardPlay(this.state,uid);
+    if(p?.playable && (ready||(!moved&&this.armed===uid))) {
+      const rect=this.getCardRect(uid);
+      if(rect){this.play(uid,rect);return;}
     }
-
-    // Smart DOM fallback so the Bézier energy arc works seamlessly even before external hooks are wired
-    const pts: CardTargetPoint[] = [];
-    const pushUnitCenter = (uid: string, kind: 'enemy' | 'ally' | 'anchor') => {
-      const node = document.querySelector<HTMLElement>(`.battle-unit-ov[data-uid="${uid}"]`);
-      if (!node) return;
-      const r = node.getBoundingClientRect();
-      if (r.width <= 0 || r.height <= 0) return;
-      pts.push({ x: r.left + r.width * 0.5, y: r.top + r.height * 0.48, kind });
-    };
-
-    if (preview.anchorUid) {
-      pushUnitCenter(preview.anchorUid, 'anchor');
-    }
-    if (pts.length === 0 && preview.targetUids.length > 0) {
-      for (const uid of preview.targetUids) pushUnitCenter(uid, 'enemy');
-    }
-    if (pts.length === 0 && card.category === 'guardian') {
-      const guardBox = document.querySelector<HTMLElement>(
-        '#battle-flank-left .flank-card:last-child',
-      );
-      if (guardBox) {
-        const r = guardBox.getBoundingClientRect();
-        if (r.width > 0 && r.height > 0) {
-          pts.push({ x: r.left + r.width * 0.5, y: r.top + r.height * 0.5, kind: 'ally' });
-        }
-      }
-    }
-    if (pts.length === 0 && preview.beneficiaryUids.length > 0) {
-      for (const uid of preview.beneficiaryUids) pushUnitCenter(uid, 'ally');
-    }
-    if (pts.length === 0) {
-      pts.push({ x: window.innerWidth * 0.5, y: window.innerHeight * 0.42, kind: 'center' });
-    }
-    return pts;
+    this.finishDrag();
+    if(!moved||sweeping) this.focus(uid,true); else this.cancel();
   }
-
-  private updateArcForCard(uid: string, castReady: boolean): void {
-    if (!this.currentState) {
-      this.targetingArc.hide();
-      return;
-    }
-    const card = this.currentState.hand.find((c) => c.uid === uid);
-    const el = this.cardElMap.get(uid);
-    if (!card || !el || !el.isConnected) {
-      this.targetingArc.hide();
-      return;
-    }
-    const preview = previewCardPlay(this.currentState, uid);
-    if (!preview.playable) {
-      this.targetingArc.hide();
-      return;
-    }
-    const rect = el.getBoundingClientRect();
-    const originX = rect.left + rect.width * 0.5;
-    const originY = rect.top + 8;
-    const targets = this.resolveTargetPoints(preview, card);
-    this.targetingArc.update(originX, originY, targets, castReady, getCardAccentHex(card));
+  private releaseFace(uid:string) {
+    const el=this.cards.get(uid);
+    if(!el)return;
+    el.classList.remove('dragging','cast-ready');
+    for (const key of ['--drag-x','--drag-y','--drag-turn']) el.style.removeProperty(key);
   }
-
-  private onWindowPointerDown(e: PointerEvent): void {
-    if (!this.armedClickUid || this.dragCardUid) return;
-    const target = e.target as HTMLElement | null;
-    if (target && target.closest('.hand-card')) return;
-    this.armedClickUid = null;
-    this.targetingArc.hide();
-    this.applyNeighborParting();
-    this.callbacks.onHoverCard(null, null);
-  }
-
-  private onPointerMove(e: PointerEvent): void {
-    if (!this.dragCardUid || !this.dragEl) return;
-
-    const now = performance.now();
-    const dx = e.clientX - this.dragStartX;
-    const dy = e.clientY - this.dragStartY;
-    if (Math.hypot(dx, dy) > 8) this.dragMoved = true;
-    // Keep a double-tap on an armed card rock-steady under tiny touch/mouse jitter
-    if (this.armedClickUid === this.dragCardUid && !this.dragMoved) return;
-
-    // Velocity-sensing drag tilt: dragTilt = clamp(vx * 0.45, -18, 18)
-    const dtFrames = Math.max(0.45, (now - this.dragLastT) / 16.67);
-    const instVx = (e.clientX - this.dragLastX) / dtFrames;
-    this.dragVx = this.dragVx * 0.52 + instVx * 0.48;
-    this.dragLastX = e.clientX;
-    this.dragLastT = now;
-
-    const dragTilt = clamp(this.dragVx * 0.45 + dx * 0.015, -18, 18);
-    this.dragCurrentRot = dragTilt;
-
-    // Upward drag threshold: pull up > 82px OR pointer above 68% viewport height
-    const ready = dy < -82 || e.clientY < window.innerHeight * 0.68;
-    if (ready && !this.dragReady) {
-      this.callbacks.onCastReadySfx?.();
-    }
-    this.dragReady = ready;
-
-    this.dragEl.style.transform = `translate(calc(var(--fan-x) + ${dx.toFixed(1)}px), calc(var(--fan-y) + ${dy.toFixed(1)}px - 30px)) rotate(${dragTilt.toFixed(2)}deg) scale(${ready ? 1.14 : 1.08})`;
-    this.dragEl.classList.toggle('cast-ready', ready);
-    this.container?.classList.toggle('has-cast-ready', ready);
-
-    this.updateArcForCard(this.dragCardUid, ready);
-  }
-
-  private onPointerUp(_e: PointerEvent): void {
-    if (!this.dragCardUid || !this.dragEl) return;
-
-    const uid = this.dragCardUid;
-    const el = this.dragEl;
-    const wasReady = this.dragReady;
-    const moved = this.dragMoved;
-    const dropRot = this.dragCurrentRot;
-
-    this.dragCardUid = null;
-    this.dragEl = null;
-    this.dragReady = false;
-    this.dragMoved = false;
-    this.dragVx = 0;
-    this.dragCurrentRot = 0;
+  private finishDrag() {
+    if(!this.drag)return;
+    this.releaseFace(this.drag.uid);
     this.container?.classList.remove('has-cast-ready');
-
-    if (wasReady) {
-      const rect = el.getBoundingClientRect();
-      this.targetingArc.hide();
-      this.launchPlayCard(uid, el, {
-        x: rect.left,
-        y: rect.top,
-        w: rect.width,
-        h: rect.height,
-        rotDeg: dropRot,
-      });
-      return;
-    }
-
-    // Crisp 2-click / mobile tap-to-arm & tap-again-to-cast when not dragged
-    if (!moved) {
-      if (this.armedClickUid === uid) {
-        const rect = el.getBoundingClientRect();
-        this.targetingArc.hide();
-        this.launchPlayCard(uid, el, {
-          x: rect.left,
-          y: rect.top,
-          w: rect.width,
-          h: rect.height,
-          rotDeg: 0,
-        });
-      } else {
-        el.classList.remove('dragging', 'cast-ready');
-        el.style.transform = '';
-        this.armedClickUid = uid;
-        this.applyNeighborParting();
-        if (this.currentState) {
-          this.callbacks.onHoverCard(uid, previewCardPlay(this.currentState, uid));
-        }
-        // Wait 1 frame so `.click-armed` lift position is reflected in arc origin
-        requestAnimationFrame(() => {
-          if (this.armedClickUid === uid && !this.dragCardUid) {
-            this.updateArcForCard(uid, false);
-          }
-        });
-      }
-      return;
-    }
-
-    // Dragged below release threshold -> smooth 220ms spring-back to fan slot (never snaps!)
-    this.targetingArc.hide();
-    this.armedClickUid = null;
-    this.callbacks.onHoverCard(null, null);
-    this.springReturnCard(uid, el);
-    this.applyNeighborParting();
+    this.drag=undefined;
   }
-
-  private springReturnCard(uid: string, el: HTMLElement): void {
-    this.cancelReturnTimer(uid);
-    const frozenTransform = el.style.transform;
-    el.classList.remove('dragging', 'cast-ready');
-
-    if (this.reducedMotion || !frozenTransform) {
-      el.style.transform = '';
-      el.style.transition = '';
-      return;
-    }
-
-    // Keep drop transform for one layout frame so transition animates smoothly from exact drop point
-    el.style.transform = frozenTransform;
-    void el.offsetWidth;
-
-    el.classList.add('is-returning');
-    el.style.transition = 'transform 220ms cubic-bezier(0.22, 1.28, 0.36, 1)';
-    el.style.transform = '';
-
-    const timerId = window.setTimeout(() => {
-      this.returnTimers.delete(uid);
-      if (this.dragCardUid !== uid) {
-        el.style.transition = '';
-        el.classList.remove('is-returning');
-      }
-    }, 235);
-    this.returnTimers.set(uid, timerId);
+  private play(uid:string,rect:CardFlightRect) {
+    const c=this.state?.hand.find(x=>x.uid===uid);
+    if(!c||!this.state||!this.active||this.flight)return;
+    const p=previewCardPlay(this.state,uid);
+    if(p.playable) this.cb.onCardFlightLaunch(c,rect,p,()=>this.cb.onPlayCard(uid));
   }
-
-  private launchPlayCard(
-    uid: string,
-    el: HTMLElement,
-    fromRect: { x: number; y: number; w: number; h: number; rotDeg: number },
-  ): void {
-    this.armedClickUid = null;
-    this.hoveredUid = null;
-    this.callbacks.onHoverCard(null, null);
-
-    el.classList.remove('dragging', 'cast-ready', 'click-armed', 'is-hovered', 'is-returning');
-    el.style.transform = '';
-    el.style.transition = '';
-
-    const state = this.currentState;
-    const card = state?.hand.find((c) => c.uid === uid);
-
-    if (state && card && this.callbacks.onCardFlightLaunch) {
-      const preview = previewCardPlay(state, uid);
-      if (preview.playable) {
-        this.inFlightUids.add(uid);
-        el.classList.add('is-flying-out');
-        el.style.visibility = 'hidden';
-        el.style.pointerEvents = 'none';
-        this.applyNeighborParting();
-
-        let completed = false;
-        const done = () => {
-          if (completed) return;
-          completed = true;
-          this.inFlightUids.delete(uid);
-          this.callbacks.onPlayCard(uid);
-        };
-        this.callbacks.onCardFlightLaunch(card, fromRect, preview, done);
-        return;
-      }
-    }
-
-    // Seamless backward-compatible fallback when `onCardFlightLaunch` is not wired
-    this.applyNeighborParting();
-    this.callbacks.onPlayCard(uid);
-  }
-}
-
-export function describeDeityOwner(deityId: string): string {
-  const d = DEITIES[deityId];
-  return d ? `${d.name} · ${DEITY_PATH_INFO[d.path].short}` : deityId;
 }

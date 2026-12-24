@@ -37,7 +37,6 @@ export class Vault {
   private confirm=false;
   private rules=false;
   private releasing=false;
-  private openingAt=0;
 
   reset() {
     this.phase='idle';
@@ -45,6 +44,7 @@ export class Vault {
     this.rules=this.confirm=this.releasing=false;
   }
   get tierNum() { return this.mode==='deity'?seals.indexOf(this.deityTierId):boxSeals.indexOf(this.treasureTierId); }
+  cover(i=this.tierNum) { return `${this.mode==='deity'?'pack':'vault'}_${seals[i]}` as const; }
   private choice(s: SaveSlotData) {
     const hero=this.mode==='deity';
     const pack=hero?PACK_TIERS[this.deityTierId]:TREASURE_PACK_TIERS[this.treasureTierId];
@@ -58,7 +58,7 @@ export class Vault {
   }
 
   private open(host: MythborneApp) {
-    if (this.phase!=='idle'||this.rules||performance.now()-this.openingAt<400) return;
+    if (this.phase!=='idle'||this.rules) return;
     const { free, missing, currencyName }=this.choice(host.save);
     if (!free && missing) { host.showToast(`还差 ${missing} ${currencyName}，出征可获得。`); this.ripProgress=0; return; }
     if (!free && !this.confirm) {
@@ -82,12 +82,16 @@ export class Vault {
           shards:p.shardsGained,essence:p.essenceGained,subtitle:`${tier.name} · ${DEITY_PATH_INFO[t.path].name}${t.isMerit?' · 功德':''}` });
       }
     }
-    this.openingAt=performance.now();
     this.items=items; this.phase='ripping'; this.confirm=false;
-    this.dissolve=0; this.ripProgress=1;
-    host.sound.play('pack_explode',.66);
-    this.burst(host,'#ffdb8b',false);
-    host.renderUi();
+    this.dissolve=0;
+    this.releasing=false;
+    // Keep the same projected wrapper and its current seam position while
+    // opening. Rebuilding the display here used to teleport it mid-gesture.
+    const scene=document.querySelector<HTMLElement>('.vault');
+    if(scene){
+      scene.inert=true;
+      scene.classList.add('unsealing');
+    }
   }
 
   private burst(host:MythborneApp, hex:string, rare:boolean) {
@@ -116,6 +120,15 @@ export class Vault {
   }
   update(dt:number,host:MythborneApp) {
     if (this.phase==='ripping') {
+      if (this.ripProgress<1) {
+        this.ripProgress=Math.min(1,this.ripProgress+dt*(host.settings.reducedMotion?12:4.1));
+        host.sound.playRipScratch(this.ripProgress);
+        return;
+      }
+      if(!this.dissolve) {
+        host.sound.play('pack_explode',.66);
+        this.burst(host,'#ffdb8b',false);
+      }
       this.dissolve+=dt*(host.settings.reducedMotion?5:2.1);
       if (this.dissolve>=1) this.reveal(host,0);
     } else if (this.phase==='revealing') {
@@ -155,7 +168,7 @@ export class Vault {
       <div class="tiers" data-scroll="packs-${this.mode}">${levels.map((v,i)=>{
         const free='cardsPerPack' in v?s.freePacks[v.id]:s.freeTreasurePacks[v.id];
         return `<button data-select-${this.mode}-pack="${v.id}" style="--tone:${shades[i]}" aria-pressed="${v.id===pack.id}">
-          <img src="./assets/pack_${seals[i]}.png" alt=""><div><b>${v.name}</b><p>${v.subtitle}</p>
+          <img src="./assets/${this.cover(i)}.png" alt=""><div><b>${v.name}</b><p>${v.subtitle}</p>
             <span>${free?`免费 ×${free}`:v.costGold?token('gold')+v.costGold:token('jade')+v.costJade}</span></div></button>`;
       }).join('')}</div>
     </div>`;
@@ -284,6 +297,7 @@ export class Vault {
         this.releasing=true;
       };
       hit.onpointermove=v=>{
+        if(v.pointerId!==e.pointerId) return;
         const progress=Math.min(1,Math.max(0,v.clientX-e.clientX)/distance);
         if (progress>this.ripProgress) {
           host.sound.playRipScratch(progress);
@@ -291,10 +305,14 @@ export class Vault {
         }
         this.ripProgress=progress;
       };
-      hit.onpointercancel=hit.onlostpointercapture=stop;
-      hit.onpointerup=()=>{
+      hit.onpointercancel=hit.onlostpointercapture=v=>{ if(v.pointerId===e.pointerId)stop(); };
+      hit.onpointerup=v=>{
+        if(v.pointerId!==e.pointerId) return;
         stop();
-        if (this.ripProgress>=.6) { this.releasing=false; this.open(host); }
+        if (this.ripProgress>=.6 || Math.hypot(v.clientX-e.clientX,v.clientY-e.clientY)<6) {
+          this.releasing=false;
+          this.open(host);
+        }
       };
     };
   }

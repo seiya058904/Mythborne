@@ -2,7 +2,7 @@ import { CAMPAIGN_STAGES } from '../data/campaign';
 import { DEITIES, getSkillDescription, getSkillMultiplier, DEITY_PATH_INFO, ELEMENT_INFO, FACTION_INFO, PLAYABLE_DEITY_IDS, RARITY_INFO, REALM_NAMES } from '../data/deities';
 import { ALL_SCROLL_IDS, formatScrollUnlockSource, SCROLL_CATEGORY_INFO, SECRET_SCROLLS } from '../data/scrolls';
 import { ALL_TREASURE_IDS, computeResonance, getTreasureActiveMultiplier, getTreasureActiveDescription, formatTreasurePassiveValue, TREASURES, TREASURE_TIER_INFO } from '../data/treasures';
-import { computeSynergies, createBattleState, pickBestArrayAnchor } from '../engine/battleEngine';
+import { computeSynergies, createBattleState, getFormationDetails, getGuardianDetails, pickBestArrayAnchor } from '../engine/battleEngine';
 import { availableGrowth } from '../engine/growth';
 import { hasCard, slotNames, slotsOf, type Collection } from '../engine/loadout';
 import { computeDeityStats, getFormationPower, getLevelCap, getTreasurePower } from '../engine/progression';
@@ -116,18 +116,20 @@ export function sheet(s: SaveSlotData, k: Collection, id: string): Sheet {
     ];
     return { stats: [['灵力',a.cost],['等级',level],['精炼',refine]], skills, lore: t.lore, source: '可在灵宝秘匣中获得灵宝及其碎片。' };
   }
-  const sc = SECRET_SCROLLS[id], a = sc.arraySpec, g = sc.guardianSpec;
+  const sc = SECRET_SCROLLS[id], a = sc.arraySpec;
+  const { state } = createBattleState(CAMPAIGN_STAGES[0], s, 1);
+  const g = getGuardianDetails(state,id);
   const skills: Capability[] = [{ title: SCROLL_CATEGORY_INFO[sc.category].shortName, name: sc.name,
-    desc: sc.desc, extra: cycle(sc.cost, sc.reusable) }];
+    desc: g?.desc??sc.desc, extra: cycle(sc.cost, sc.reusable) }];
   if (a) {
-    const { state } = createBattleState(CAMPAIGN_STAGES[0], s, 1);
     const anchor = pickBestArrayAnchor(state,'player',a.preferredPath);
-    const extra = s.equippedTreasures.includes('luo_shu_hetu') ? 1 : 0;
-    skills.push({ title:'全队', name:'阵中增益', desc:a.teamBonusDesc, extra: `${a.duration + extra} 轮` },
-      { title:'阵眼', name: anchor ? `预计 · ${DEITIES[anchor.deityId].name}` : '暂无人选', desc:a.anchorBonusDesc,
+    const detail = getFormationDetails(state,id)!;
+    skills[0].desc=detail.desc;
+    skills.push({ title:'全队', name:'阵中增益', desc:detail.teamBonusDesc, extra: `${detail.duration} 轮` },
+      { title:'阵眼', name: anchor ? `预计 · ${DEITIES[anchor.deityId].name}` : '暂无人选', desc:detail.anchorBonusDesc,
         extra: a.preferredPath === 'any' ? '不限道途' : `优先${DEITY_PATH_INFO[a.preferredPath].name}`,
         detail: '按出牌时的存活神将选定，阵眼获得自身气血上限 14% 的护盾。' },
-      { title:'破阵', name:'阵眼倒下或被破阵', desc:a.backlashDesc });
+      { title:'破阵', name:'阵眼倒下或被破阵', desc:detail.backlashDesc });
   }
   if (g) skills.push({ title:'伏置', name:'触发条件', desc:g.triggerDesc, extra:'' },
     { title:'应变', name:'触发效果', desc:g.effectDesc, extra:'' },

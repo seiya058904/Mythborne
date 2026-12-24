@@ -9,6 +9,7 @@ export interface CardFlightRect {
   w: number;
   h: number;
   rotDeg?: number;
+  face?: HTMLElement;
 }
 
 export interface CardTargetPoint {
@@ -23,6 +24,7 @@ export interface CardFlightOptions {
   toPoint: { x: number; y: number };
   accentHex: string;
   tierLabel: string;
+  clock:()=>number;
   reducedMotion?: boolean;
   /** Optional speed multiplier (e.g. 1, 2, 3 from battle speed settings). */
   speedMult?: number;
@@ -713,18 +715,15 @@ function buildFlightCardShell(
   content.className = 'cf-card-content';
   content.style.cssText =
     'position:relative;z-index:2;display:flex;flex-direction:column;gap:3px;height:100%;pointer-events:none;';
-  content.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#e7e9f5;">
-      <span style="display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#7ce8ff,#1f53a6);border:1.5px solid #ffd166;color:#fff;font-weight:900;font-size:11px;">${card.cost}</span>
-      <span style="color:${accentHex};font-weight:700;letter-spacing:0.5px;">${escapeHtml(tierLabel)}</span>
-    </div>
-    <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:2px;">
-      <div style="font-size:12px;font-weight:900;color:#fff3b0;text-shadow:0 1px 6px rgba(0,0,0,0.9);line-height:1.2;">${escapeHtml(card.name)}</div>
-      <div style="margin-top:3px;font-size:9px;font-weight:700;color:#b8eeff;opacity:0.92;">${escapeHtml(card.shortTag)}</div>
-    </div>
-    <div style="height:2px;background:linear-gradient(90deg,transparent,${accentHex},${GOLD_PEAK},${accentHex},transparent);"></div>
-  `;
-
+  if(rect.face) {
+    const art=rect.face.cloneNode(true) as HTMLElement;
+    root.style.padding='0';
+    root.style.setProperty('--fan-h',`${rect.h}px`);
+    art.style.transform='none';
+    content.append(art);
+  } else {
+    content.innerHTML=`<b>${escapeHtml(tierLabel)}</b><strong>${escapeHtml(card.name)}</strong>`;
+  }
   // Inner luminous sword-core flare that overtakes the card as it becomes an energy shuttle
   const sheen = document.createElement('div');
   sheen.className = 'cf-core-sheen';
@@ -816,10 +815,10 @@ export function launchCardFlight(opts: CardFlightOptions): Promise<void> {
 
   const dist = Math.hypot(toX - cx0, toY - cy0);
   const speed = Math.max(1, opts.speedMult ?? 1);
-  const baseDurMs = clamp(285 + dist * 0.11, 290, 355);
-  const totalMs = reduced ? 120 : Math.max(155, Math.round(baseDurMs / (1 + (speed - 1) * 0.45)));
+  const baseDurMs = clamp(485 + dist * 0.16, 505, 625);
+  const totalMs = reduced ? 150 : Math.max(190,Math.round(baseDurMs/speed));
 
-  const liftH = clamp(24 + dist * 0.035, 24, 38);
+  const liftH=clamp(18+dist*.097,26,opts.fromRect.h*.5);
   const side = cx0 < window.innerWidth * 0.5 ? -1 : 1;
   const bend = clamp(dist * 0.24, 38, 128) * side;
 
@@ -883,7 +882,7 @@ export function launchCardFlight(opts: CardFlightOptions): Promise<void> {
   layer.append(cardEl, burst.host);
 
   return new Promise<void>((resolve) => {
-    const startMs = performance.now();
+    const startMs = opts.clock();
     let prevMs = startMs;
     let prevX = cx0;
     let prevY = cy0;
@@ -919,7 +918,10 @@ export function launchCardFlight(opts: CardFlightOptions): Promise<void> {
 
     setCardTransform(cx0, cy0, initRot, 1, 1);
 
-    const frame = (now: number) => {
+    const frame = () => {
+      if(!cardEl.isConnected){cleanup();return;}
+      const now=opts.clock();
+      if(now<=prevMs){requestAnimationFrame(frame);return;}
       const elapsed = now - startMs;
       const dtSec = clamp((now - prevMs) / 1000, 0.004, 0.05);
       prevMs = now;
@@ -989,22 +991,21 @@ export function launchCardFlight(opts: CardFlightOptions): Promise<void> {
         const rot = lerpAngleDeg(targetLeanRot, flightDeg, smoothstep(0, 0.34, rawU));
 
         const morph = smoothstep(0.06, 0.72, rawU);
-        const sx = lerp(0.96, 0.28, morph);
+        const sx = lerp(1.07,0.17,morph);
         const stretch = Math.sin(rawU * Math.PI * 0.78);
         const tipCompress = lerp(1.0, 0.52, smoothstep(0.76, 1.0, rawU));
-        const sy = lerp(0.96, 1.12, stretch) * tipCompress;
+        const sy = lerp(1.10,1.23,stretch)*tipCompress;
 
         setCardTransform(pos.x, pos.y, rot, sx, sy);
         // Morph smoothly from crisp card rectangle into a razor-sharp pointed sword-qi comet!
-        if (morph > 0.22) {
-          cardEl.style.clipPath = 'polygon(50% 0%, 90% 22%, 50% 100%, 10% 22%)';
-        }
+        const tip=50*morph;
+        cardEl.style.clipPath=`polygon(${tip}% 0%, ${100-tip}% 0%,100% 24%,${100-tip}% 100%,${tip}% 100%,0% 24%)`;
         cardEl.style.opacity = lerp(1.0, 0.88, morph).toFixed(3);
         cardEl.style.filter = `brightness(${lerp(1.22, 1.48, morph).toFixed(2)})`;
         cardEl.style.borderColor = GOLD_PEAK;
         cardEl.style.boxShadow = `0 0 ${Math.round(18 + morph * 14)}px ${accentHex}, 0 0 ${Math.round(10 + morph * 8)}px ${GOLD_PEAK}`;
-        sheenEl.style.opacity = lerp(0.22, 0.62, morph).toFixed(3);
-        contentEl.style.opacity = lerp(1.0, 0.24, morph).toFixed(3);
+        sheenEl.style.opacity=lerp(.28,.93,morph).toFixed(3);
+        contentEl.style.opacity=lerp(1,0,morph).toFixed(3);
 
         const vx = (pos.x - prevX) / dtSec;
         const vy = (pos.y - prevY) / dtSec;
@@ -1091,6 +1092,7 @@ export function launchTuckFlight(
   fromRect: CardFlightRect,
   drawPileRect: { x: number; y: number; w?: number; h?: number },
   reducedMotion = false,
+  clock:()=>number=()=>performance.now(),
 ): Promise<void> {
   const layer = ensureFlightLayer();
   const cx0 = fromRect.x + fromRect.w * 0.5;
@@ -1123,6 +1125,13 @@ export function launchTuckFlight(
   ].join(';');
   cardEl.innerHTML = `<span style="padding:4px 8px;border:1px solid rgba(158,203,195,0.65);background:rgba(16,22,28,0.68);">置底</span>`;
 
+  if(fromRect.face) {
+    const face=fromRect.face.cloneNode(true) as HTMLElement;
+    face.style.transform='none';
+    face.style.backfaceVisibility='hidden';
+    cardEl.style.setProperty('--fan-h',`${fromRect.h}px`);
+    cardEl.append(face);
+  }
   const pilePulse = document.createElement('div');
   pilePulse.className = 'cf-pile-pulse';
   pilePulse.style.cssText = `position:fixed;left:${(toX - 24).toFixed(1)}px;top:${(toY - 24).toFixed(1)}px;width:48px;height:48px;border-radius:50%;border:2px solid ${JADE_TUCK};box-shadow:0 0 14px ${JADE_TUCK};opacity:0;pointer-events:none;will-change:transform,opacity;`;
@@ -1147,11 +1156,12 @@ export function launchTuckFlight(
   const totalMs = reducedMotion ? 100 : 275;
 
   return new Promise<void>((resolve) => {
-    const startMs = performance.now();
+    const startMs = clock();
     const trail: Array<{ x: number; y: number; rot: number; sc: number }> = [];
 
-    const frame = (now: number) => {
-      const p = clamp((now - startMs) / totalMs, 0, 1);
+    const frame = () => {
+      if(!cardEl.isConnected){resolve();return;}
+      const p=clamp((clock()-startMs)/totalMs,0,1);
       const flightP = clamp(p / 0.82, 0, 1);
       const u = easeInOutQuad(flightP);
 
@@ -1210,6 +1220,7 @@ export function launchExhaustDissolve(
   exhaustPileRect: { x: number; y: number; w?: number; h?: number },
   accentHex = GOLD_BRIGHT,
   reducedMotion = false,
+  clock:()=>number=()=>performance.now(),
 ): Promise<void> {
   const layer = ensureFlightLayer();
   const cx0 = fromRect.x + fromRect.w * 0.5;
@@ -1280,10 +1291,11 @@ export function launchExhaustDissolve(
   const totalMs = reducedMotion ? 115 : 370;
 
   return new Promise<void>((resolve) => {
-    const startMs = performance.now();
+    const startMs = clock();
 
-    const frame = (now: number) => {
-      const p = clamp((now - startMs) / totalMs, 0, 1);
+    const frame = () => {
+      if(!husk.isConnected){resolve();return;}
+      const p=clamp((clock()-startMs)/totalMs,0,1);
 
       // Dissolve source card husk swiftly over first 34%
       const huskP = clamp(p / 0.34, 0, 1);

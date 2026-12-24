@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { battleLayout, fanPose } from '../battleLayout';
+
+const screens = [
+  [320,480],[320,568],[360,640],[390,844],[414,896],[600,1024],
+  [568,320],[640,360],[667,375],[844,390],[925,414],[1024,600],
+  [720,540],[768,1024],[1024,768],[1180,820],[1366,768],
+  [1440,810],[1280,720],[1920,1080],[2560,1440],[3440,1440],[3840,2160],
+];
+describe('Four ranks, boss gauge and fan hand share one usable area',()=>{
+  it('fits battle and boss sprites between the fixed controls and the deck',()=>{
+    for(const [w,h] of screens) for (const boss of [false,true]){
+      const m=battleLayout(w,h,boss);
+      const at=m.coordinates;
+      const u=m.unitH*.5*(boss?1.12:1);
+      expect(at('enemy',0).y-u,`${w}×${h} upper`).toBeGreaterThanOrEqual(m.top);
+      expect(at('player',5).y+u,`${w}×${h} lower`).toBeLessThanOrEqual(h-m.dock);
+      expect(at('enemy',3).y+u).toBeLessThan(at('player',0).y-u);
+      expect(at('player',2).y+u).toBeLessThan(at('player',4).y-u);
+      expect(at('enemy',0).x-m.unitW*.56).toBeGreaterThan(0);
+      expect(at('enemy',2).x+m.unitW*.56).toBeLessThan(w);
+    }
+  });
+  it('keeps the maximum seven cards inside the screen and in hand order',()=>{
+    for(const [w,h] of screens){
+      const layout=battleLayout(w,h,true);
+      const width=w-layout.sides*2;
+      for(let n=1;n<=7;n++) {
+        let last=-Infinity;
+        for (let i=0;i<n;i++) {
+          const {deg,offsetX}=fanPose(n,i,layout,width);
+          const reach=layout.handW/2+Math.abs(Math.sin(deg*Math.PI/180))*layout.fanHeight;
+          expect(Math.abs(offsetX)+reach,`${w}×${h} ${i}/${n}`).toBeLessThan(width/2);
+          expect(offsetX-last).toBeGreaterThan(30);
+          last=offsetX;
+        }
+      }
+    }
+  });
+});

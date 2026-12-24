@@ -186,3 +186,10 @@
   #fx-text-layer .float-text { --number: clamp(18px,5.6vw,27px); }
   #fx-text-layer .ft-major { --number: clamp(24px,8vw,40px); }
 }
+@media (max-height:520px) {
+  #fx-text-layer .float-text { --number:clamp(17px,5.4vh,25px); }
+  #fx-text-layer .ft-major { --number:clamp(23px,7.3vh,34px); }
+  #fx-text-layer .float-text span,#fx-text-layer .ft-minor b { font-size:12px; }
+  .battle-edict { padding-block:3px; }
+  .battle-edict strong { font-size:22px; }
+}

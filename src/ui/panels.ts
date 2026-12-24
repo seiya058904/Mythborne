@@ -5,9 +5,9 @@ import { corners, fmt, headline, icon, seal } from './insignia';
 import { escapeHtml } from './ornament';
 import './panels.css';
 
-export type PanelKind = 'settings'|'slots'|'piles'|'retreat';
+export type PanelKind = 'settings'|'slots'|'piles'|'retreat'|'orders'|'inspect';
 type Confirmation = { slot:number; kind:'restore'|'reset'; save:SaveSlotData; replacing:boolean };
-const titles = { settings:'设置', slots:'本地存档', piles:'战术牌库', retreat:'撤离战场' };
+const titles = { settings:'设置', slots:'本地存档', piles:'战术牌库', retreat:'撤离战场', orders:'战况 · 已暂停', inspect:'神将 · 已暂停' };
 const quality = { auto:'自动', high:'高', medium:'中', low:'低' };
 const speeds = ['1×','2×','极速'];
 
@@ -126,12 +126,14 @@ export class GamePanel {
   }
   public refresh(app:MythborneApp) {
     const id=++this.generation, tab=this.tab, d=this.dialog;
-    const scroll=d.querySelector('.paper-content')?.scrollTop||0;
+    const scroll=d.querySelector(`.sheet-${tab} .paper-content`)?.scrollTop||0;
     const active=d.contains(document.activeElement)?document.activeElement as HTMLElement:null;
-    const close=`<button class="plain" data-close-modal="1">${tab==='settings'?'完成':'返回'}</button>`;
+    const close=`${tab==='inspect'?'<button class="quiet" data-view-orders>查看战况</button>':''}
+      <button class="plain" data-close-modal="1">${tab==='settings'?'完成':tab==='orders'||tab==='inspect'?'继续演武':'返回'}</button>`;
     if (tab==='slots' && !this.intent) this.slots=listAllSlots();
     const inside=tab==='settings'?settingsPanel(app.settings,app.showPerfHud):tab==='slots'?slotsPanel(app.save,this.slots,this.intent):
-      tab==='piles'?pileContent(app.battleState!):'<p>撤退将结束本次演武，无法领取本场奖励。</p>';
+      tab==='piles'?pileContent(app.battleState!):tab==='orders'||tab==='inspect'?app.readBattle():
+      '<p>撤退将结束本次演武，无法领取本场奖励。</p>';
     d.innerHTML=`<div class="lacquer paper-card sheet-${tab}">${corners}
         <header>${headline(titles[tab])}<button data-close-modal="1" class="quiet" aria-label="关闭">${icon('close')}</button></header>
         <div class="paper-content" data-scroll="panel-${tab}" tabindex="0">${inside}</div>
@@ -179,6 +181,7 @@ export class GamePanel {
       if (!button) return;
       const b=button.dataset;
       if (b.closeModal!=null) { app.dismissPanel(); return; }
+      if (b.viewUnit!=null || b.viewOrders!=null) { app.inspectBattle(b.viewUnit); return; }
       if (b.retreat!=null) { app.dismissPanel(); app.navigate('campaign'); return; }
       if (tab==='settings') {
         if (b.setQual) {
