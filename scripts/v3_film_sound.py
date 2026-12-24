@@ -124,6 +124,11 @@ SYNTH=r"""async () => {
     silkBind:hits('nezha_silk','ultimate',1,true),
     lanceHit:hits('nezha_windfire','exclusive',1,false),
     lanceFinal:hits('nezha_windfire','exclusive',5,true),
+    bowRelease:e=>e.playBattleCue('swing','houyi_arrows','ultimate',0,false),
+    arrowPass:e=>e.playBattleCue('swing','houyi_arrows','ultimate',1,false),
+    arrowPassLate:e=>e.playBattleCue('swing','houyi_arrows','ultimate',5,true),
+    arrowHead:hits('houyi_arrows','ultimate',1,false),
+    arrowLast:hits('houyi_arrows','ultimate',5,true),
     ward:e=>{ e.playBattleCue('impact','golden_bell','basic');e.play('skill_shield',.62) },
     scroll:e=>e.playCardFlight('art',undefined,{fromX:.08,toX:.92}),
     lance:e=>e.playCardFlight('martial',undefined,{fromX:.91,toX:.07}),
@@ -139,6 +144,7 @@ SYNTH=r"""async () => {
   traces.lance2=await render(tests.lance,2);
   traces.draw4x2=await render(tests.draw4,2);
   traces.returnWind2=await render(tests.returnWind,2);
+  traces.arrowFast=await render(tests.arrowPass,2);
   return {buffers:[...base.buffers.keys()].sort(),traces};
 }"""
 
@@ -164,6 +170,9 @@ def inspect_audio():
     assert t['thrust']['lastMs']<190 and t['cross']['lastMs']<250 and t['finalLance']['lastMs']<295
     assert t['silkWrap']['lastMs']<310 and t['silkWind']['lastMs']<440
     assert t['lanceFinal']['rmsDb']>t['lanceHit']['rmsDb']
+    assert t['bowRelease']['firstMs']<20 and 160<t['bowRelease']['lastMs']<440
+    assert t['arrowFast']['lastMs']<95 and max(t['arrowPass']['lastMs'],t['arrowPassLate']['lastMs'])<=160
+    assert t['arrowLast']['rmsDb']>t['arrowHead']['rmsDb']
     assert t['draw4x2']['lastMs']<t['draw4']['lastMs']
     for key,direction in [('lance',1),('scroll',-1)]:
         _,left,right=t[key]['bins'][17]

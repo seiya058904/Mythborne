@@ -1732,8 +1732,9 @@ export class SoundEngine {
     const cudgel = !basic && vfx === 'wukong_cudgel';
     const spear = tier === 'exclusive' && vfx === 'nezha_windfire';
     const silk = tier === 'ultimate' && vfx === 'nezha_silk';
-    const early = (cudgel || spear || silk) && cue === 'impact' && !last;
-    const quickStroke = (spear || silk) && cue === 'swing' && index>0;
+    const volley = tier === 'ultimate' && vfx === 'houyi_arrows';
+    const early = (cudgel || spear || silk || volley) && cue === 'impact' && !last;
+    const quickStroke = (spear || silk || volley) && cue === 'swing' && index>0;
     const voice = this.claimVoice(`pose:${cue}:${profile.family}`, dense ? 100 : 54,
       basic ? 1 : cue === 'impact' ? 3 : 2, basic ? 0.29 : early || quickStroke ? 0.32 : cue === 'impact' ? 1.06 : 0.48);
     if (!voice) return;
@@ -1771,6 +1772,17 @@ export class SoundEngine {
         const duration=(index ? .31 : .44)/speed;
         this.weaponWind(bus,0,duration*.81,index?2110:420,index?280:2350,.3,index ? -.26 : .26);
         this.playPluckedGuzheng(PENTATONIC_HZ[index?2:5],duration*.73,.14,bus,.88,0);
+      } else if (volley) {
+        // One release. A front target can fall before the third hit, so a
+        // change of victim never restarts the bow or extends the fly-by.
+        if (!index) {
+          this.bowString(bus,speed);
+          this.weaponWind(bus,.054/speed,.304/speed,3530,425,.26,.37);
+        } else {
+          const side=index%2 ? -.43 : .43;
+          this.weaponWind(bus,.003,.147/speed,3680+index*86,734,.28,side);
+          this.weaponWind(bus,.018/speed,.103/speed,1190,2820,.13,side);
+        }
       } else if (air) {
         this.playSampleInto(air,bus,blade ? (basic ? .20 : .34) : (basic ? .39 : .52),
           heavy ? .86 : soft ? 1.23 : 1,0,4600,(basic ? .228 : .31)/speed,blade ? (speed>1 ? .073 : .018) : .094);
@@ -1778,6 +1790,15 @@ export class SoundEngine {
       if (soft) this.playJadeQingInto(note, 0.23, 0.09, 0, bus);
     } else {
       const hit = this.buffers.get(profile.sample);
+      if (volley) {
+        // A dry point entering armor, a short metallic ring and the shaft
+        // stopping. Keep the low body of the hit for the final arrow.
+        this.weaponWind(bus,0,.028,4960,937,.36);
+        this.playJadeQingInto(740+(index%3)*78,last ? .275 : .098,last ? .116 : .079,.005,bus,3650);
+        this.playSolidImpactThumpInto(last ? .31 : .129,.014,last ? 100 : 166-(index%3)*12,bus);
+        if (last && hit) this.playSampleInto(hit,bus,.24,.83,0,3600,.46);
+        return;
+      }
       if (early && spear) {
         const edge=this.buffers.get('skill_blade');
         if (edge) this.playSampleInto(edge,bus,.18,index%2 ? 1.22 : 1.06,0,4600,.113);
@@ -1808,6 +1829,27 @@ export class SoundEngine {
         if (profile.useDrumOnSpotlight && !dense) this.playWarDrumInto(heavy ? 0.30 : 0.20, 0, bus);
         if (!dense) this.playFamilyTailInto(profile, tier, 0.054, bus);
       }
+    }
+  }
+
+  private bowString(bus:GainNode,speed:number) {
+    const ctx=this.ctx;
+    if (!ctx) return;
+    const start=ctx.currentTime;
+    // Pitch relaxes almost immediately as the arrow clears the string.
+    for(const [ratio,volume,length] of [[1,.23,.245],[2.018,.103,.129],[4.16,.051,.075]]) {
+      const cord=ctx.createOscillator();
+      const gain=ctx.createGain();
+      const end=start+length/speed;
+      cord.frequency.setValueAtTime(357*ratio,start);
+      cord.frequency.exponentialRampToValueAtTime(232*ratio,start+.029/speed);
+      cord.frequency.exponentialRampToValueAtTime(215*ratio,end);
+      gain.gain.setValueAtTime(.0006,start);
+      gain.gain.linearRampToValueAtTime(volume,start+.003);
+      gain.gain.exponentialRampToValueAtTime(.0006,end);
+      cord.connect(gain).connect(bus);
+      cord.start(start);
+      cord.stop(end+.006);
     }
   }
 
