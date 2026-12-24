@@ -1,7 +1,7 @@
 import { DEITIES, ELEMENT_INFO } from '../data/deities';
 import type { BattleEvent, BattleState, BattleSummaryReport, SignatureVfxId, TreasureTier } from '../types';
 import type { FxSystem } from './fxSystem';
-import { formationCaption, SkillTrack, type ArenaProjection, type ArenaShape, type Cast, type Damage, type RGB } from './battleMotion';
+import { formationCaption, SkillTrack, smooth, type ArenaProjection, type ArenaShape, type Cast, type Damage, type RGB } from './battleMotion';
 import { playImpact } from './battleActionFx';
 import { playBossPhase } from './battleResponseFx';
 import { RelicCast } from './battleRelic';
@@ -117,9 +117,12 @@ export class BattleChoreographer {
     const base = this.spotlightUid && this.spotlightUid !== uid ? this.spotlightDim : 0;
     if (!f || !f.action.strong) return base;
     const delivery = f.action.technique.delivery;
-    if (delivery !== 'trinity' && delivery !== 'silk' && delivery !== 'arrow' && f.action.technique.motif !== 'dew') return base;
+    if (delivery !== 'trinity' && delivery !== 'silk' && delivery !== 'arrow' && delivery !== 'avatar' &&
+        delivery !== 'eye' && delivery !== 'hound' && f.action.technique.motif !== 'dew') return base;
     const a = f.action;
-    const exposure = uid === a.cast.casterUid ? .23 :
+    const manifested = delivery === 'trinity' || delivery === 'avatar' || delivery === 'eye' || delivery === 'hound';
+    const caster = manifested ? .12 + .814 * smooth((f.windup - .52) / .46) : .23;
+    const exposure = uid === a.cast.casterUid ? caster :
       uid === a.targetUid ? .76 - f.launch * .44 : a.responded.has(uid) ? .61 : .87;
     return Math.min(1, Math.max(base, exposure * f.windup * (1 - f.recover)));
   }
@@ -573,7 +576,7 @@ export class BattleChoreographer {
     if (ev.shieldAbsorbed > 0 && (ev.shieldAfter === 0 || ev.amount > 0)) fx.playShieldBreak(tv.x, tv.y);
 
     const blocked = ev.shieldAbsorbed > 0 && ev.amount === 0;
-    const name = blocked ? '护盾吸收' : ev.isCounter ? '反震' : ev.isDot ? '灼烧' : ev.isReaction ? '连携' :
+    const name = blocked ? '护盾吸收' : ev.isCounter ? '反震' : ev.isDot ? '灼烧' : ev.isReaction ? ev.bonusLabel || '连携' :
       ev.crit ? '暴击' : ev.elementMod === 'advantage' ? '克制' : '';
     const label = !blocked && ev.shieldAbsorbed ? (name ? name + ' · ' : '') + '破盾 ' + ev.shieldAbsorbed : name;
     const value = blocked ? String(ev.shieldAbsorbed) : '-' + ev.amount;

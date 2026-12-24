@@ -1,11 +1,39 @@
-import { clamp, lerpPoint, mix, smooth, type MotionFrame, type Point } from './battleMotion';
+import { clamp, lerpPoint, mix, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
 import { add, bearing, extend, GOLD, INK, IVORY, RED, span, TAU, type Brush } from './battleBrush';
+
+const JADE: RGB = [.18,.937,.802];
+const PEARL: RGB = [.923,1,.986];
+
+/** Seven calyx lights gather on the upper arc. Each spear thrust consumes
+ * one flame and the final flame opens into a lotus on the contact point. */
+function sevenLights(b: Brush, center: Point, w: number, alpha: number, sash: boolean) {
+  const { action, reduced, launch, side, windup } = b.frame;
+  const t = reduced ? 0 : action.time;
+  const count = sash ? 0 : action.index + (action.phase === 'approach' ? 0 : 1);
+  if (sash) b.quad(center, w * 1.78, w * 1.78, JADE, alpha * .655, t, 29, 0, false);
+  for (let i = 0; i < 7; i++) {
+    const angle = (i - 3) * .429 - Math.PI / 2 + side * .157 * Math.sin(t * 3);
+    const by = .58 + .036 * Math.sin(t * 4 + i) + .057 * windup;
+    const bud = extend(center, angle, by * w);
+    const lit = i >= count;
+    const power = lit ? alpha * (i === count && !sash ? .98 : .852) : alpha * .265;
+    const petal = w * (lit ? .22 : .089);
+    b.quad(bud, petal, petal * .698, lit ? JADE : GOLD, power, angle, 28, 0, false);
+    if (lit) b.quad(bud, petal * .621, petal * .244, PEARL, power * .671, angle, 28, 0, false);
+    if (!reduced && !b.quiet && lit) {
+      const spin = Math.sin(i + 2 * t) * .141;
+      const tip = extend(bud, angle + spin, w * (.203 + launch * .078));
+      b.beam(bud, tip, JADE, power * .536, w * .05, 15);
+      b.star(tip, w * .057, PEARL, power, angle);
+    }
+  }
+}
 
 function silk(b: Brush, a: Point, z: Point, depth: number, alpha: number, side: number, width = .97): void {
   const length = span(a, z);
   if (length < 1 || alpha < .01) return;
   const p = lerpPoint(a, z, .5);
-  b.gl.pushFxQuad(p.x, p.y, length, Math.min(length * .65, depth), [...RED, alpha],
+  b.gl.pushFxQuad(p.x, p.y, length, Math.min(length * .65, depth), [...b.frame.action.awakened ? JADE : RED, alpha],
     bearing(a, z), 18, b.frame.reduced ? 0 : b.frame.action.time, side * width, false);
 }
 
@@ -20,11 +48,11 @@ function wheels(b: Brush, p: Point, spacing: number, diameter: number, alpha: nu
     const theta = time * 9 * side + s * .53;
     const w = diameter * (s === side ? 1 : .91);
     const tail = add(hub, -side * w * (.86 + motion * .61), w * (.108 + s * .16));
-    b.beam(tail, hub, RED, .87 * alpha, w * .56, 23);
+    b.beam(tail, hub, action.awakened ? JADE : RED, .87 * alpha, w * .56, 23);
     b.quad(hub, w * 1.61, w * 1.52, GOLD, .49 * alpha, 0, 1, 5);
     if (!reduced) {
       b.arc(hub, .57 * w, theta, side * 2.31, GOLD, alpha, .12);
-      b.arc(hub, .62 * w, theta + Math.PI, side * 1.9, RED, alpha, .09);
+      b.arc(hub, .62 * w, theta + Math.PI, side * 1.9, action.awakened ? JADE : RED, alpha, .09);
     }
     b.sprite('prop_wind_fire_wheel', hub, w, theta, alpha);
   }
@@ -98,9 +126,10 @@ export function drawTrinity(b: Brush): void {
   const halo = alpha * (1 - (action.index ? .35 : .34 * launch));
   b.quad(heel, w * 1.21, w * .24, INK, .76 * alpha, 0, 1, 4, false);
   b.quad(crown, w * .98, w * .98, INK, alpha * .9, 0, 1, 2, false);
-  b.quad(crown, w * 1.63, w * 1.51, RED, halo * .38, 0, 1, 6);
+  b.quad(crown, w * 1.63, w * 1.51, action.awakened ? JADE : RED, halo * .38, 0, 1, 6);
   b.crest(crown, w * 1.29, GOLD, halo * .79);
-  for (let i = 0; i < 12; i++) {
+  if (action.awakened) sevenLights(b, crown, w * .883, alpha, false);
+  else for (let i = 0; i < 12; i++) {
     const angle = TAU * (i / 12) + time * .21;
     const petal = extend(crown, angle, w * .395);
     b.quad(petal, w * .156, w * .359, i % 2 ? GOLD : RED, halo * .53, angle + Math.PI / 2, 8, 1);
@@ -113,7 +142,7 @@ export function drawTrinity(b: Brush): void {
   wheels(b, feet, w * .187, w * .259, alpha, p.roll * .41);
   const spear = () => b.sprite('prop_fire_spear', p.center, p.width, p.angle, alpha);
   if (!f.arena?.split) spear();
-  b.sprite('prop_nezha_avatar', avatar, w, p.roll, alpha, false, side < 0);
+  b.figure('prop_nezha_avatar', avatar, w, p.roll, alpha, side < 0);
   // A 19 / 64 centreline radius puts the upper-right edge in the
   // left fist at (43, 97) while the ring hangs free of the armour.
   b.sprite('prop_universe_ring', ring, w * .403, -time * 2.1, alpha);
@@ -121,7 +150,7 @@ export function drawTrinity(b: Brush): void {
     const lag = trinityPose(f, Math.max(0, launch - .236));
     const delta = Math.atan2(Math.sin(p.angle - lag.angle), Math.cos(p.angle - lag.angle));
     const radius = span(p.pivot, p.tip);
-    b.arc(p.pivot, radius, p.angle, delta, RED, .87 * alpha, .22);
+    b.arc(p.pivot, radius, p.angle, delta, action.awakened ? JADE : RED, .87 * alpha, .22);
     b.arc(p.pivot, radius * .954, p.angle, delta, IVORY, .91 * alpha, .066);
     if (f.arena?.split) b.sprite('prop_fire_spear', lag.center, lag.width, lag.angle, alpha * .24, true, false, GOLD);
   }
@@ -136,7 +165,7 @@ function bindTarget(b: Brush, p: Point, turn: number, alpha: number): void {
   const h = arena?.unitH ?? 136 * scale, w = arena?.unitW ?? h * .79;
   if (turn <= 0 || alpha <= .02) return;
   const width = w * (1.47 - .20 * turn);
-  b.gl.pushFxQuad(p.x, p.y, width, h * .88, [...RED, alpha], .083, 19,
+  b.gl.pushFxQuad(p.x, p.y, width, h * .88, [...action.awakened ? JADE : RED, alpha], .083, 19,
     reduced ? 0 : action.time, turn, false);
   b.quad(add(p, 0, h * .381), width, width * .29, GOLD, .76 * alpha, 0, 2, 4);
 }
@@ -169,6 +198,7 @@ export function drawBinding(b: Brush): void {
   const w = scale * (f.arena?.split ? 166 : 99);
   drawWindWheels(b, alpha);
   b.crest(source, w * 1.53, GOLD, alpha * (1 - .8 * release));
+  if (a.awakened) sevenLights(b, source, w, alpha * (1 - .29 * release), true);
   silk(b, grip, source, w * .69, alpha, side);
   if (a.previousPoint) {
     silk(b, source, start, w * .87, alpha, side);
@@ -181,6 +211,7 @@ export function drawBinding(b: Brush): void {
   b.sprite('prop_huntian_silk', source, w * (1 - .52 * release), roll, alpha);
   const rim = w * (.51 + release * .156 - .24 * wrapped);
   b.sprite('prop_universe_ring', tip, rim, time * side * 6, alpha);
+  if (a.awakened) b.quad(tip, rim * 1.464, rim * 1.464, JADE, alpha, -time, 29, 0, false);
   b.arc(tip, rim * .59, -time * 4, 2.44, IVORY, .79 * alpha, .102);
   b.star(tip, rim * .431, GOLD, alpha);
 }

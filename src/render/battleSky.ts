@@ -225,10 +225,12 @@ export const BATTLE_STROKE_GLSL = `
       sheen = .42 + .22 * cos(flow) + .22 * cos(phi * 6.28);
     }
     float rim = max(.09, min(.31,6.7 / v_size.y));
-    vec3 shade = mix(vec3(.31,.015,.044),vec3(.98,.069,.066),smoothstep(.06,.68,sheen));
+    bool ivorySilk = v_color.g > .6;
+    vec3 shade = ivorySilk ? mix(vec3(.014,.216,.279),vec3(.49,1.,.83),smoothstep(.1,.91,sheen)) :
+      mix(vec3(.31,.015,.044),vec3(.98,.069,.066),smoothstep(.06,.68,sheen));
     if (edge > 1. - rim) shade = mix(vec3(.86,.35,.02),vec3(1.,.95,.49),sheen);
     else if (edge > 1. - rim * 1.43) shade *= .52;
-    else if (sheen > .81) shade = vec3(1.,.31,.19);
+    else if (sheen > .81) shade = ivorySilk ? vec3(.88,1.,.94) : vec3(1.,.31,.19);
     else if (abs(edge - .25) < .06 && cos(flow * 11.) > .35) shade = vec3(1.,.62,.15);
     rgb = shade;
     a = v_color.a * .968;
@@ -313,7 +315,7 @@ export const BATTLE_STROKE_GLSL = `
     else if (v_local.y < -.024) rgb = vec3(1.,.988,.837);
     else if (d > width * .3) rgb = mix(ink,rgb,.51);
     a = v_color.a;
-  } else {
+  } else if (mode < 27.5) {
     vec2 uv = q * vec2(4.,4.78);
     uv.x += .5 * mod(floor(uv.y),2.);
     float edge = length(vec2(fract(uv.x) - .5, fract(uv.y) * .714)) - .525;
@@ -321,6 +323,58 @@ export const BATTLE_STROKE_GLSL = `
     if (r > width || abs(edge) > .08) discard;
     rgb = mix(rgb,vec3(.96,1.,1.),step(.92,r));
     a = v_color.a * (.25 + r * .596);
+  } else if (mode < 28.5) {
+    // Folded lotus petals, with the point growing outwards along +x.
+    float u = clamp(q.x * .5 + .5, 0., 1.);
+    float swell = sin(3.14159 * u) * (.76 + .18 * u);
+    float vane = q.y + swell * (.18 - .29 * u);
+    float edge = abs(vane) / max(.001,swell);
+    if (edge > .98 || u >= 1.) discard;
+    bool rim = edge > .77 || edge < .079;
+    vec3 vein = mix(vec3(.88,.43,.12),vec3(1.,1.,.79),smoothstep(.13,.94,u));
+    rgb = rim ? vein : mix(rgb,vec3(.993,.975,.835),.32 * step(.1,vane) + .31 * u);
+    a = v_color.a * (rim ? 1. : .77 + .21 * u);
+  } else if (mode < 29.5) {
+    // A ring of small fire-shaped leaves and a second ring of studs.
+    float blade = floor(theta * 1.90985932 + .5);
+    float v = abs(theta - blade * .52359878);
+    float leaf = (r - .51) / .47;
+    float d = v / max(.0001,sin(3.14159 * clamp(leaf,0.,1.)) * .195);
+    bool petal = d < 1. && r > .51 && r < .98;
+    bool band = abs(r - .495) < .019 || abs(r - .855) < .008;
+    bool bead = length(vec2(r - .408,v * .58)) < .035;
+    if (!petal && !band && !bead) discard;
+    if (band || bead || d < .15 || d > .77) rgb = mix(rgb,vec3(1.,.93,.59),.69);
+    a = v_color.a * (band || bead || d < .15 || d > .77 ? 1. : .41);
+  } else if (mode < 30.5) {
+    // Erlang's gaze leaves the eye as a hairline and widens towards
+    // the victim. The indigo outline keeps it legible over pale clouds.
+    float u = clamp(v_local.x + .5, 0., 1.);
+    float core = .087 + .243 * pow(u,1.31) + 1. / max(v_size.y,1.);
+    float fillet = .094 * sin(u * 18. - seed * 7.4) * sin(u * 3.14159);
+    float width = core * (1. + .17 * cos(u * 22. - seed * 11.));
+    float d = abs(q.y);
+    float side = abs(d - width * 1.93 - fillet);
+    if (d > width && side > core * .233) discard;
+    if (d < width * .31) rgb = vec3(1.,.998,.905);
+    else if (d > width * .79 && d <= width) rgb *= .293;
+    else if (d > width) rgb = mix(rgb,vec3(.96,.97,1.),.362);
+    a = v_color.a * (d > width ? .774 : 1.);
+  } else {
+    // The brow opens around a dark vertical pupil. Refracted gold and
+    // cobalt edges are carried by the same silhouette as the eye.
+    float aperture = (1. - q.x * q.x) * (.079 + .737 * pW);
+    float d = abs(q.y) / max(.01,aperture);
+    if (d > 1. || abs(q.x) > 1.) discard;
+    float iris = length(vec2(q.x * 3.14,q.y / max(.064,.841 * pW)));
+    float slit = length(vec2(q.x * 18.,q.y / max(.064,.638 * pW)));
+    vec3 gold = vec3(1.,.718,.293);
+    if (d > .826 || abs(iris - .93) < .066) rgb = gold;
+    else if (d > .77 || slit < 1.) rgb = vec3(.049,.027,.118);
+    else if (iris < .91) rgb = mix(rgb,vec3(.431,.938,1.),.72 * iris);
+    else rgb = mix(vec3(.386,.697,.985),vec3(.988,.998,.984),1. - d);
+    if (length(vec2(q.x + .09, q.y * .59 + .13)) < .062) rgb = vec3(1.);
+    a = v_color.a;
   }
 `;
 
@@ -364,6 +418,11 @@ export function bindBattleSky(gl: WebGL2RenderingContext, u: BattleSkyUniforms, 
 const SUN = 0, RIFT = 1, STORM = 2, TIDE = 3, LOTUS = 4, ECLIPSE = 5, FLAME = 6, SAMADHI = 7, DUSK = 8;
 
 function aspectOf(f: MotionFrame): number {
+  if (f.action.awakened) {
+    if (f.action.cast.deityId === 'sun_wukong') return 9;
+    if (f.action.cast.deityId === 'nezha') return 10;
+    if (f.action.cast.deityId === 'yang_jian') return 11;
+  }
   if (f.action.cast.deityId === 'ao_bing') return TIDE;
   if (f.action.cast.deityId === 'niu_mowang') return RIFT;
   if (f.action.cast.deityId === 'tang_sanzang') return LOTUS;
@@ -435,6 +494,9 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
   else if (mode == 3) wash = vec3(.085,.59,.91);
   else if (mode == 4) wash = mix(vec3(.31,.84,.61), tone, .57);
   else if (mode == 5) wash = vec3(.455,.19,.76);
+  else if (mode == 9) wash = vec3(.11,.33,.34);
+  else if (mode == 10) wash = vec3(.18,.62,.55);
+  else if (mode == 11) wash = vec3(.19,.22,.55);
   vec3 shade = col * (.36 - .28 * limb) + light * (.18 + wash * (.52 + .21 * crown));
   shade += wash * (.035 + .085 * crown) * (1. - groundAlpha * .6);
 
@@ -570,6 +632,19 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
     shade += dawn * vec3(.68,.218,.047) * (.47 + .38 * up);
     float wake = battleLine(local.y + .053 * local.x,.043);
     shade += tone * wake * .41 * pulse * (1. - smoothstep(.03,.37,abs(local.x)));
+  }
+  if (mode == 9 || mode == 10 || mode == 11) {
+    vec2 dome = (floor(screen * ratio * 432. + .5) / 432.) - vec2(.5 * ratio.x, .18);
+    vec3 top = mode == 9 ? vec3(1.,.586,.165) : mode == 10 ? vec3(.61,1.,.83) : vec3(.647,.748,1.);
+    float axis = dome.x / (.18 + max(.0,dome.y));
+    float shafts = cos(axis * 13. + sin(axis * 7. - t)) * .62 + .45 * cos(30. * axis + .63 * t);
+    float horizon = 1. - smoothstep(.035,.383,abs(dome.y));
+    float gleam = (.29 + .71 * smoothstep(.14,1.,shafts)) * (.29 + .71 * horizon);
+    shade *= (mode == 10 ? .44 : .61) + .24 * crown;
+    shade += top * (light * .6 + .142 * gleam) * crown * (1. - groundAlpha);
+    float under = length(local * vec2(1.,2.49));
+    float wave = battleLine(under - .085 - (1. - pulse) * .267,.019);
+    shade += top * wave * pulse * (.393 + .186 * up) * groundAlpha;
   }
   float field = 1. - smoothstep(.03,.43 + .12*grade,distanceToHit);
   shade += tone * field * field * (.044 + .095 * throwK + .45 * pulse);

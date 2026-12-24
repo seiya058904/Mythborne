@@ -14,6 +14,20 @@ export const extend = (p: Point, angle: number, distance: number) => add(p, Math
 export const bearing = (a: Point, b: Point) => Math.atan2(b.y - a.y, b.x - a.x);
 export const span = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
 
+/** A weapon is a rigid body. Pivot-to-head distance fixes both sprite scale and centre. */
+export interface WeaponPose {
+  pivot: Point;
+  center: Point;
+  tip: Point;
+  angle: number;
+  width: number;
+}
+
+export function weapon(pivot: Point, angle: number, length: number, grip = 0.18, edge = 0.97): WeaponPose {
+  const width = length / (edge - grip);
+  return { pivot, center: extend(pivot, angle, width * (0.5 - grip)), tip: extend(pivot, angle, length), angle, width };
+}
+
 type Aureole = Parameters<GlEngine['drawAureole']>[0];
 export const PATH_CREST: Record<PathType, Aureole> = {
   martial: 'dragon', immortal: 'sky', mystic: 'lotus',
@@ -45,7 +59,7 @@ export class Brush {
   readonly sprites: PropDrawItem[] = [];
   constructor(readonly gl: GlEngine, readonly frame: MotionFrame, readonly quiet = false) {}
 
-  sprite(id: string, p: Point, width: number, rot = 0, alpha = 1, additive = false, flipX = false, color: RGB = WHITE): void {
+  sprite(id: string, p: Point, width: number, rot = 0, alpha = 1, additive = false, flipX = false, color: RGB = WHITE, flash = 0): void {
     if (alpha < 0.008 || width < 1) return;
     const action = this.frame.action;
     id = battlePropId(action.cast.deityId, action.awakened, id, this.gl.propFrames);
@@ -53,8 +67,21 @@ export class Brush {
     if (!atlas) return;
     this.sprites.push({
       propId: id, ...p, w: width, h: width * atlas.h / atlas.w, rot,
-      tint: [...color, clamp(alpha)], additive, flipX,
+      tint: [...color, clamp(alpha)], additive, flipX, flash,
     });
+  }
+
+  /** Backlight is cut out of the same transparent sprite, displaced
+   * towards the light. The dark keyline separates it from the face. */
+  figure(id: string, p: Point, width: number, rot: number, alpha: number, flipX: boolean, color = WHITE): void {
+    if (!this.quiet && !this.frame.reduced && width > 50) {
+      const rim = Math.max(1.2, width * .011);
+      const dir = flipX ? 1 : -1;
+      this.sprite(id, p, width + rim * 2.92, rot, alpha * .89, false, flipX, INK);
+      this.sprite(id, add(p, dir * rim * .668, -rim * .931), width + rim * .95, rot, alpha * .93,
+        false, flipX, IVORY, .781);
+    }
+    this.sprite(id, p, width, rot, alpha, false, flipX, color);
   }
 
   quad(p: Point, w: number, h: number, color: RGB, alpha: number, rot: number, mode: number, style: number, additive = true): void {

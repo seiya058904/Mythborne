@@ -28,8 +28,13 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
   const prop = (id: string) => gl.propFrames[battlePropId(d.id, ascended, id, gl.propFrames)];
   const weapon = prop(b.propId || d.signatureProp || '');
   const trinity = d.id === 'nezha' && b.tag === 'exclusive';
-  const avatar = trinity ? prop('prop_nezha_avatar') : d.id === 'sun_wukong' && prop('prop_wukong_avatar');
-  const grip = avatar && weapon && prop(trinity ? 'prop_nezha_grip' : 'prop_wukong_grip');
+  const erlang = d.id === 'yang_jian';
+  const owner = trinity ? 'nezha' : erlang ? 'yangjian' : d.id === 'sun_wukong' ? 'wukong' : '';
+  const avatar = owner && prop('prop_' + owner + '_avatar');
+  const arm = erlang ? prop('prop_tri_glaive') : weapon;
+  const grip = avatar && arm && prop('prop_' + owner + '_grip');
+  const pupil = avatar && erlang && prop('prop_third_eye');
+  const hound = avatar && erlang && b.tag === 'exclusive' && prop('prop_xiaotian_hound');
   const ring = avatar && trinity && prop('prop_universe_ring');
   const hero = avatar ? sprite(avatar) : sprite(gl.cardFrames[aspect.artId] ?? gl.cardFrames[d.artId], 'cards');
   const crest = d.id === 'sun_wukong' || d.id === 'nezha' ? 'lotus' : PATH_CREST[d.path];
@@ -48,7 +53,9 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
       <div class="cut-hero">
         <div style="${hero}"></div>
         ${ring ? `<i class="cut-ring" style="${sprite(ring)}"></i>` : ''}
-        ${grip ? `<i class="cut-staff" style="${sprite(weapon)}"></i><i class="cut-grip" style="${sprite(grip)}"></i>` : ''}
+        ${grip ? `<i class="cut-staff" style="${sprite(arm)}"></i><i class="cut-grip" style="${sprite(grip)}"></i>` : ''}
+        ${pupil ? `<i class="cut-pupil" style="${sprite(pupil)}"></i>` : ''}
+        ${hound ? `<i class="cut-hound" style="${sprite(hound)}"></i>` : ''}
       </div>
       <div class="cut-name">
         <div class="cut-credit">${cloud}<span>${escapeHtml(aspect.title)}　<b>${escapeHtml(d.name)}</b></span></div>

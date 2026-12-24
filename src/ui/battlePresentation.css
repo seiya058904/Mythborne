@@ -71,7 +71,7 @@
 }
 /* The same 69 / 96, 50 / 112 fist and 12 / 96 staff grip as the WebGL pose.
    A perspective rotation brings the forward cap closer to the viewer. */
-.cut-staff, .cut-grip, .cut-ring {
+.cut-staff, .cut-grip, .cut-ring, .cut-pupil, .cut-hound {
   position: absolute; inset: 0 auto auto 0; width: 100%;
   background-repeat: no-repeat; image-rendering: pixelated;
 }
@@ -107,6 +107,22 @@
   left: 15.625%; top: 69.04762%; width: 40.3%;
   transform: translate(-50%,-50%) rotate(calc(-280deg * var(--progress)));
   filter: drop-shadow(0 0 4px #ffba48);
+}
+[data-caster="yang_jian"] .cut-staff {
+  left: 74.40476%; top: 62.76596%; width: 107%; transform-origin: 16.66667% 50%;
+  transform: translate(-16.66667%,-50%) rotate(calc(19deg - var(--progress) * 9deg - var(--swing) * 61deg))
+    perspective(min(73vw,129vh)) rotateY(-30deg) scale(calc(1 - var(--swing) * .71),.69);
+  filter: drop-shadow(0 0 4px #7bb5ff) drop-shadow(0 2px 6px #253399);
+}
+.cut-pupil {
+  left: 47.61905%; top: 25.53191%; width: 24%;
+  transform: translate(-50%,-50%) scale(calc(.56 + var(--progress) * .647));
+  filter: drop-shadow(0 0 7px #74b9fc);
+}
+.cut-hound {
+  left: 33%; top: 69%; width: 56%;
+  transform: translate(calc(-50% + var(--progress) * 17% + var(--swing) * 120%),-50%) rotate(-9deg);
+  filter: drop-shadow(0 0 4px #8fdaff) drop-shadow(0 3px 4px #120421);
 }
 .from-east .cut-hero div { transform: scaleX(-1); }
 .cut-name {
@@ -302,6 +318,11 @@
   .cut-hero { width: min(62vw,44vh); top: 40%; }
   .is-avatar .cut-hero { top: 39%; }
   .cut-staff { width: 72%; }
+  [data-caster="yang_jian"] .cut-staff {
+    width: 87%;
+    transform: translate(-16.66667%,-50%) rotate(calc(-38deg - var(--progress) * 11deg + var(--swing) * 63deg))
+      scale(calc(1 - var(--swing) * .71),.76);
+  }
   .is-trinity .cut-hero { top: 36%; width: min(70vw,54vh); left: 40%; }
   .is-trinity .cut-staff {
     width: 74%;

@@ -13,7 +13,9 @@ import type { BattleEvent, BattleState } from '../../types';
 import { BattleChoreographer, calloutLifetime, calloutSpeed, type ChoreoCallbacks, type FloatingCallout, type UnitVisualState } from '../choreographer';
 import { FxSystem } from '../fxSystem';
 import { formationCaption, SkillTrack, type Cast, type Damage } from '../battleMotion';
-import { cudgelPose, drawAction, drawChargedEdge, meleePose, playImpact } from '../battleActionFx';
+import { drawAction, drawChargedEdge, meleePose, playImpact } from '../battleActionFx';
+import { cudgelPose, palmSeal } from '../battleWukong';
+import { erlangPose, houndPose } from '../battleErlang';
 import { dipperPose } from '../battleSpellFx';
 import { sashPose, trinityPose } from '../battleNezha';
 import { sunBowPose } from '../battleHouyi';
@@ -254,6 +256,58 @@ describe('Causal battle choreography', () => {
           expect(p.width).toBeGreaterThan(0);
           expect(p.center.x - Math.cos(p.angle) * p.width * 36 / 96).toBeCloseTo(p.pivot.x, 3);
           expect(p.center.y - Math.sin(p.angle) * p.width * 36 / 96).toBeCloseTo(p.pivot.y, 3);
+        }
+      }
+    }
+  });
+
+  it('keeps the awakened apparition in frame when a finishing blow retargets across the board', () => {
+    for (const [w,h] of [[320,568],[390,844],[844,390],[1280,720]]) {
+      const board = battleLayout(w,h,false);
+      const home = board.coordinates('player',1);
+      for (const order of [[2,0,4],[0,2,5],[1,3,0]]) {
+        const t = new SkillTrack(cast('sun_wukong'), order.map(i => hit(String(i))), false, [], 4, 5, true);
+        for (const [i,slot] of order.entries()) {
+          const target = board.coordinates('enemy',slot);
+          if (i) t.nextStroke(target);
+          for (let j=0; j<=20; j++) {
+            t.time = t.launchAt + j/20*(t.contactAt-t.launchAt);
+            const f = t.sample(home, target, w,h,false,board);
+            const p = cudgelPose(f, f.launch);
+            const seal = palmSeal(p, f.side);
+            expect(p.avatar.x - .5*p.avatarWidth, [w,i,slot].join(':')).toBeGreaterThan(0);
+            expect(p.avatar.x + .5*p.avatarWidth).toBeLessThan(w);
+            expect(Math.hypot(seal.x-p.avatar.x,seal.y-p.avatar.y)).toBeCloseTo(p.avatarWidth*Math.hypot(44,2)/192,4);
+            if (j === 20) {
+              expect(p.tip.x).toBeCloseTo(target.x,4);
+              expect(p.tip.y).toBeCloseTo(target.y,4);
+              t.land(target,f.actor);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it('sends the ray from the actual brow and both lunges from the nose of the celestial hound', () => {
+    for (const [w,h] of [[320,568],[390,844],[844,390],[1280,720]]) {
+      const board = battleLayout(w,h,false);
+      const home = board.coordinates('player',1);
+      for (const slot of [3,5]) for (const ascended of [false,true]) {
+        const target = board.coordinates('enemy',slot);
+        const t = new SkillTrack(cast('yang_jian','exclusive'),[hit(),hit()],false,[],4,5,ascended);
+        for (let i=0; i<2; i++) {
+          if (i) t.nextStroke(target);
+          t.time = t.contactAt;
+          const f = t.sample(home,target,w,h,false,board);
+          const p = erlangPose(f,1);
+          expect(p.eye.x).toBeCloseTo(p.avatar.x+p.w*(-f.side*4*Math.cos(p.roll)+46*Math.sin(p.roll))/168,5);
+          expect(p.grip.y).toBeCloseTo(p.avatar.y+p.w*(f.side*41*Math.sin(p.roll)+24*Math.cos(p.roll))/168,5);
+          expect(p.end).toEqual({x:target.x,y:target.y});
+          const {body,size,angle} = houndPose(f,p.kennel,p.w,1);
+          expect(body.x+size*(37*f.side*Math.cos(angle)+11*Math.sin(angle))/80).toBeCloseTo(target.x,4);
+          expect(body.y+size*(37*f.side*Math.sin(angle)-11*Math.cos(angle))/80).toBeCloseTo(target.y,4);
+          t.land(target,f.actor);
         }
       }
     }
@@ -610,7 +664,7 @@ describe('Causal battle choreography', () => {
       ev.push(hit(targetUid), hit(targetUid));
       ev.push({ type: 'status', targetUid, kind: 'sword_mark', label: '剑印', applied: true });
       ev.push({ type: 'status', targetUid, kind: 'sword_mark', label: '', applied: false });
-      ev.push({ ...hit(targetUid), amount: 317, isReaction: true });
+      ev.push({ ...hit(targetUid), amount: 317, isReaction: true, bonusLabel: targetUid === 'left' ? '余剑' : undefined });
     }
     const s = timeline(ev);
     targets.forEach((id, i) => s.visuals.set(id, visual(420 + 220 * i, 220)));
@@ -622,6 +676,7 @@ describe('Causal battle choreography', () => {
       const notes = s.callouts.filter(c => c.targetUid === id);
       expect(notes.map(n => n.value)).toEqual(['-703', '-703', '', '-317']);
       expect(notes.slice(2).map(n => n.cls)).toEqual(['ft-chain', 'ft-chain']);
+      expect(notes.at(-1)?.label).toBe(id === 'left' ? '余剑' : '连携');
       expect(notes[0].anchor).toBeDefined();
       for (const n of notes) expect(n.anchor).toEqual(notes[0].anchor);
     }

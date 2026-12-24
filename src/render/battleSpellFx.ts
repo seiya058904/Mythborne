@@ -1,6 +1,7 @@
 import { lerpPoint, mix, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
 import { drawSunBow } from './battleHouyi';
 import { drawDew } from './battleDew';
+import { drawErlang } from './battleErlang';
 import { drawScales, drawSutra, drawThunderCourt } from './battleChampions';
 import { add, bearing, extend, GEMS, GOLD, INK, IVORY, RED, span, TAU, WHITE, type Brush } from './battleBrush';
 
@@ -204,43 +205,7 @@ function storm(b: Brush): void {
   }
 }
 
-function pursuit(b: Brush): void {
-  const { action: a, actor, target, scale, windup, fade, launch } = b.frame;
-  const { color, delivery } = a.technique;
-  const alpha = windup * fade;
-  const start = shoulder(b.frame, 48);
-  const width = (delivery === 'eye' ? 147 : 95) * scale;
-  b.sprite('prop_third_eye', start, width, 0, alpha);
-  b.quad(start, width * 1.7, width * 0.8, GOLD, alpha * 0.7, 0, 1, 6);
-  b.beam(start, lerpPoint(start, target, launch ** 1.62), GOLD, alpha, 45, 17);
-  if (delivery === 'hound') {
-    const flip = b.frame.hand < 0;
-    const side = flip ? -1 : 1;
-    const horizontal = flip ? Math.PI : 0;
-    const aim = bearing(actor, b.frame.sweepTarget) - horizontal;
-    // Keep the spine readable during a same-column pounce.
-    const pitch = Math.max(-0.81, Math.min(0.81, Math.atan2(Math.sin(aim), Math.cos(aim)) * 0.65));
-    for (let i = 2; i >= 0; i--) {
-      const k = Math.max(0, launch - i * 0.077);
-      const turn = a.index ? Math.sin(Math.PI * k) * (b.frame.reduced ? 0.31 : 1) : 0;
-      const angle = horizontal + pitch + side * turn * 0.57;
-      const size = width * (a.index ? 1.43 - turn * 0.22 : 0.87 + k * 0.56);
-      const victim = lerpPoint(a.previousPoint ?? target, target, smooth(k));
-      const p = a.index ? extend(victim, angle + Math.PI, turn * width * 0.63)
-        : path(actor, target, k, side * 55 * scale);
-      // Lead with the muzzle at (77,21) in the 80 × 64 sprite. The second
-      // bite springs back locally rather than teleporting home to launch again.
-      const grip = size * (a.index ? 1 : k);
-      const body = add(p, -grip * (37 * Math.cos(angle) + side * 11 * Math.sin(angle)) / 80,
-        -grip * (37 * Math.sin(angle) - side * 11 * Math.cos(angle)) / 80);
-      b.sprite('prop_xiaotian_hound', body, size, angle + (flip ? Math.PI : 0), alpha * (i ? 0.24 : 1), !!i, flip, i ? color : WHITE);
-    }
-  } else {
-    const pos = lerpPoint(start, target, launch ** 1.62);
-    b.star(pos, width * 0.44, IVORY, alpha);
-    b.beam(add(start, 0, -17), pos, color, alpha * 0.75, 20, 12);
-  }
-}
+
 
 function fallingSeal(b: Brush): void {
   const { action: a, target, launch, scale, windup, fade, side } = b.frame;
@@ -578,11 +543,12 @@ export function drawSpell(b: Brush): void {
   const { action: a, actor, windup, launch, fade, scale, reduced } = f;
   const { delivery, color } = a.technique;
   if (a.technique.motif === 'dew') return drawDew(b);
+  if (delivery === 'eye' || delivery === 'hound') return drawErlang(b);
   if (a.cast.deityId === 'tang_sanzang') return drawSutra(b, shoulder(f, 28));
   if (a.cast.deityId === 'wen_zhong') return drawThunderCourt(b, shoulder(f, 35));
   if (a.technique.motif === 'scales') return drawScales(b, shoulder(f, 24));
   if (a.strong && !['seal', 'tower'].includes(delivery)) {
-    const p = shoulder(f, a.support ? 31 : delivery === 'eye' || delivery === 'hound' ? 48 : 19);
+    const p = shoulder(f, a.support ? 31 : 19);
     const alpha = fade * windup;
     const diameter = scale * (f.arena?.split ? 309 : 234);
     if (a.technique.motif !== 'dipper' && delivery !== 'arrow') b.crest(p, diameter, color, alpha * .88);
@@ -606,8 +572,6 @@ export function drawSpell(b: Brush): void {
     case 'blade': blades(b); break;
     case 'orb': sphere(b); break;
     case 'bolt': storm(b); break;
-    case 'eye':
-    case 'hound': pursuit(b); break;
     case 'tower': fallingSeal(b); break;
     case 'heal':
     case 'ward': blessing(b); break;
