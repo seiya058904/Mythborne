@@ -18,6 +18,8 @@ from PIL import Image
 
 import build_brocade as brocade
 import build_gongbi as gongbi
+import build_marshals as marshals
+import build_celestials as celestials
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -3483,6 +3485,9 @@ ALL_CHARACTERS = [
 
 ILLUMINATED = {
     "nezha": gongbi.nezha,
+    "yang_jian": marshals.yang_jian,
+    "yunxiao": celestials.yunxiao,
+    "zhu_bajie": marshals.zhu_bajie,
     "baize": gongbi.baize,
 }
 
