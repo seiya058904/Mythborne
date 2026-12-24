@@ -106,7 +106,7 @@
   display:flex; align-items:center; width:100%; gap:clamp(5px,2cqw,18px);
   padding:3px 3%; position:relative; color:#ffe6a5; line-height:1.32; text-align:left;
   text-shadow:0 1px 2px #190500; border:1px solid #814019;
-  background:linear-gradient(108deg,#562116,#a2381c 33%,#62201b 89%);
+  background:var(--enamel) 59.92% 99.6%/625% 625% no-repeat;
   box-shadow:inset 0 0 0 1px #ffe196ac,0 2px 4px #48230750;
   animation:reveal-loot .44s .32s var(--entry) both;
 }
@@ -116,7 +116,7 @@
 }
 .outcome-rewards [data-result-companion]::before {
   content:""; position:absolute; inset:2px auto 2px 2px; width:25%; pointer-events:none; opacity:0;
-  background:linear-gradient(110deg,transparent 18%,#ffd78061 45%,#fff4be8a 50%,transparent 75%);
+  background:var(--enamel) 99.6% 99.6%/625% 625% no-repeat;
   animation:receipt-light .86s .47s ease-in-out both;
 }
 .outcome-rewards [data-result-companion] .artwork {
@@ -274,7 +274,7 @@
 .score>i { height:clamp(7px,1vh,11px); background:#011017; box-shadow:0 1px #ffdeb839,inset 0 1px 3px #000; }
 .score>i>i {
   display:block; position:relative; height:100%; width:calc(100% * var(--p)); transform-origin:left; animation:ledger-rise .52s var(--entry) both;
-  background:linear-gradient(180deg,#ffffff82,transparent 45%,#22150480),linear-gradient(90deg,#0003,transparent),var(--meter);
+  background:var(--enamel) 79.76% 99.6%/625% 625% no-repeat,linear-gradient(90deg,#0003,transparent),var(--meter);
 }
 .score em {
   grid-column:2; color:#c8d9ce; font:500 var(--base)/1.25 var(--font-ui); text-align:right;

@@ -1,13 +1,18 @@
-/* The world and all floats share the same camera projection. The hand and
+/* scripts/build_enamel.py paints six rows of gradients with extruded edges.
+   Use 625% on both axes and the same six positions for rows and columns:
+   .4%, 20.24%, 40.08%, 59.92%, 79.76%, 99.6%. The live CSS fills continue
+   to track health, shields, rage and card movement independently.
+
+   The world and all floats share the same camera projection. The hand and
    the two little bronze controls stay in screen space. */
 .skirmish {
   position:absolute; inset:0; overflow:clip; isolation:isolate;
   --tab:clamp(13px,1.08vw,17px); --hud-text:clamp(12px,1.01vw,17px);
-  background:linear-gradient(#06131a73,transparent 14%,transparent 81%,#06101238);
+  background:var(--enamel) .4% 79.76%/625% 625% no-repeat;
 }
 .skirmish .war-court {
   position:absolute; inset:0 0 auto; display:flex; align-items:center; gap:8px; justify-content:space-between;
-  font-size:var(--tab); background:linear-gradient(#07151df2,#0f2024ab 75%,transparent);
+  font-size:var(--tab); background:var(--enamel) 20.24% 79.76%/625% 625% no-repeat;
   color:var(--moon); height:var(--header-h); min-width:0; padding:0 clamp(6px,1.6vw,42px) 4px;
   white-space:nowrap; z-index:30; text-shadow:0 2px 3px #050913;
 }
@@ -24,14 +29,14 @@
 .skirmish #btn-toggle-auto,.skirmish .rates button,.skirmish #cycle-speed {
   display:flex; align-items:center; justify-content:center; gap:5px; padding:0 .67em;
   border:1px solid transparent; border-radius:10px 3px;
-  color:#ffe6ad; background:var(--silk-weave),linear-gradient(#153132,#0b191c) padding-box,
-    linear-gradient(128deg,#916331,#ffeeb0 16%,#a3814d 45%,#eac676 82%,#855120) border-box;
+  color:#ffe6ad; background:var(--silk-weave),var(--enamel) .4% 40.08%/625% 625% no-repeat padding-box,
+    var(--enamel) 20.24% 40.08%/625% 625% no-repeat border-box;
   box-shadow:0 2px 3px #03090b75,inset 0 0 0 1px #251708,inset 0 0 0 2px #b99b593f;
 }
 .skirmish #btn-toggle-auto { min-width:91px; }
 .skirmish #btn-toggle-auto::before { content:""; width:.5em; height:.5em; border-radius:100%; border:1px solid #ffdd8f; }
 .skirmish #btn-toggle-auto[aria-pressed=true] {
-  color:#9affdc; background:linear-gradient(#306652,#143934) padding-box,linear-gradient(130deg,#e4cf8b,#4bb8a0,#f6d492) border-box;
+  color:#9affdc; background:var(--enamel) 40.08% 40.08%/625% 625% no-repeat padding-box,var(--enamel) 59.92% 40.08%/625% 625% no-repeat border-box;
 }
 .skirmish #btn-toggle-auto[aria-pressed=true]::before { background:#80ffdc; box-shadow:0 0 3px #8affee,0 0 10px #1bcd98; }
 .rates { gap:4px; }
@@ -42,7 +47,7 @@
 }
 .skirmish .rates button:first-child::before { width:6px; clip-path:polygon(0 0,100% 50%,0 100%); }
 .skirmish .rates button[aria-pressed=true] {
-  background:linear-gradient(178deg,#fff8bb,#ffd382 43%,#ca853c); color:#41220a; border-color:#fff1b9; text-shadow:0 1px #fff09e;
+  background:var(--enamel) 79.76% 40.08%/625% 625% no-repeat; color:#41220a; border-color:#fff1b9; text-shadow:0 1px #fff09e;
 }
 .skirmish #cycle-speed { display:none; }
 #battle-round-pill {
@@ -68,20 +73,20 @@
 .boss-hp-track { position:relative; height:11px; margin-top:4px; background:#331d23; border:1px solid #d99867; box-shadow:0 0 0 2px #050b117d; }
 .boss-hp-track i { position:absolute; inset:1px; transform-origin:left; }
 .boss-hp-track i:not(.phase-mark) { transform:scaleX(var(--hp,1)); }
-#boss-hp-fill { background:linear-gradient(#ffa564,#ed5843 39%,#c13634 78%,#862b26); }
+#boss-hp-fill { background:var(--enamel) 59.92% .4%/625% 625% no-repeat; }
 #boss-hp-echo,.bu-echo { background:#ffec95; transition:transform calc(.45s / var(--rate,1)) calc(.13s / var(--rate,1)) ease-out; }
 .boss-hp-track .phase-mark { left:50%; width:3px; background:#ffecb6; box-shadow:0 0 0 1px #361005; top:-3px; bottom:-3px; }
 .skirmish .war-wing {
   display:flex; align-items:center; text-align:left; font-size:var(--reading); line-height:1.2; font-weight:600; color:var(--silk);
   position:absolute; left:1.45vw; top:calc(var(--header-h) + 1.4vh); max-width:37vw; padding:5px 14px 5px 5px; gap:.76em;
   text-shadow:0 1px 3px #000; transition:opacity .2s; z-index:3;
-  background:linear-gradient(96deg,#041316d9,#102526da 69%,#03181ac2);
+  background:var(--enamel) .4% 59.92%/625% 625% no-repeat;
   border:1px solid #cd935170; border-radius:38px 7px 23px 38px;
   box-shadow:inset 0 0 0 1px #05302d,0 2px 4px #02111269;
 }
 .skirmish .war-wing.theirs {
   left:auto; right:1.45vw; flex-direction:row-reverse; text-align:right; padding-inline:14px 5px; border-radius:7px 38px 38px 23px;
-  background:linear-gradient(-96deg,#1b0e11e6,#331c20d3 69%,#0b1518d9);
+  background:var(--enamel) 20.24% 59.92%/625% 625% no-repeat;
   box-shadow:inset 0 0 0 1px #3d1d1a,0 2px 4px #02111269;
 }
 .skirmish .war-wing:not(:has(.wing-rank)) { display:none; }
@@ -116,12 +121,12 @@
 /* Match width to the lane of each card. A boss portrait is scaled by 1.12,
    and the back line sits 4.7% closer, including in short landscape. */
 .bu-plate {
-  --plate-cap:calc(var(--lane)*.953 - 4px); --trim:#ffe28c;
+  --plate-cap:calc(var(--lane)*.953 - 4px); --trim:var(--enamel) 20.24% 20.24%/625% 625% no-repeat;
   display:grid; grid-template-columns:minmax(0,1fr); position:absolute;
   width:min(calc(113% + 22px),var(--plate-cap)); left:50%; transform:translateX(-50%); bottom:-7px;
   gap:2px; color:var(--moon); padding:3px clamp(3px,.36vw,8px) 3px; border-radius:4px 2px 8px 2px;
-  background:linear-gradient(#0d2424ed,#041213 55%) padding-box,
-    linear-gradient(135deg,#7e441a,var(--trim) 13%,#885324 23%,#b18242 56%,var(--trim) 90%,#714214) border-box;
+  background:var(--enamel) .4% 20.24%/625% 625% no-repeat padding-box,
+    var(--trim) border-box;
   border:1px solid transparent; box-shadow:0 0 0 1px #311d07a1,0 2px 4px #000b,inset 0 0 0 1px #241b0e;
   container:plate / inline-size;
 }
@@ -137,14 +142,14 @@
 }
 .bu-hp-track i,.bu-rage-track i { position:absolute; inset:0; transform-origin:left; }
 .bu-hp-fill,.bu-echo { transform:scaleX(var(--hp)); }
-.bu-hp-fill { background:linear-gradient(#cbfff2,#46e7b7 22%,#149a7e 75%,#095d52); }
-.enemy .bu-hp-fill { background:linear-gradient(#ffdbc0,#ff7157 22%,#cc332c 72%,#792520); }
-.endangered .bu-plate { --trim:#ff7856; box-shadow:0 0 0 1px #a43011d9,0 1px 6px #ff441780; }
+.bu-hp-fill { background:var(--enamel) .4% .4%/625% 625% no-repeat; }
+.enemy .bu-hp-fill { background:var(--enamel) 20.24% .4%/625% 625% no-repeat; }
+.endangered .bu-plate { --trim:var(--enamel) 40.08% 20.24%/625% 625% no-repeat; box-shadow:0 0 0 1px #a43011d9,0 1px 6px #ff441780; }
 .bu-shield-fill { transform:scaleX(var(--guard)); background:repeating-linear-gradient(115deg,#65bdff,#65bdff 3px,#c9ffff 3px 5px); }
 .bu-rage-track { height:clamp(2px,.4vh,6px); background:#25242d; }
-.bu-rage-fill { background:linear-gradient(#fff6b9,#ffb832 54%,#cf6f0f); transform:scaleX(var(--rage)); transition:transform .17s ease-out; }
+.bu-rage-fill { background:var(--enamel) 40.08% .4%/625% 625% no-repeat; transform:scaleX(var(--rage)); transition:transform .17s ease-out; }
 .full-rage .bu-rage-track { box-shadow:0 -1px 5px #f6932469,0 1px 5px #ffbe37; }
-.full-rage .bu-rage-fill::after { content:""; position:absolute; inset:0; background:linear-gradient(105deg,transparent 25%,#fffefa,transparent 65%); }
+.full-rage .bu-rage-fill::after { content:""; position:absolute; inset:0; background:var(--enamel) 99.6% .4%/625% 625% no-repeat; }
 .bu-signs,.bu-statuses { display:flex; position:absolute; align-items:center; gap:2px; pointer-events:none; }
 .bu-signs { top:-9px; left:50%; transform:translateX(-50%); font-weight:600; }
 .bu-signs span i { font-style:normal; }
@@ -153,11 +158,11 @@
   font-style:normal; background:#121b23eb; border:1px solid #c2cbbe80; color:var(--moon);
   box-shadow:0 1px 3px #030811b8; padding:2px 5px; text-shadow:0 1px 2px #050b13;
 }
-.bu-signs .bu-intent { background:linear-gradient(#5d2922,#3a1714); color:#ffdac0; border-color:#da9867; border-radius:7px 2px; }
+.bu-signs .bu-intent { background:var(--enamel) 59.92% 20.24%/625% 625% no-repeat; color:#ffdac0; border-color:#da9867; border-radius:7px 2px; }
 .bu-signs .bu-intent.danger { background:#a52426; color:#fff; }
 .bu-signs .bu-plan { color:#ffe896; background:#643a1bf7; border-color:#ffd07f; }
 .bu-signs .bu-plan.exclusive { background:#532969f7; color:#ffdbff; border-color:#efa6fc; }
-.bu-signs .bu-anchor-pin { color:#271411; background:linear-gradient(#ffe6a8,#edb953); border-color:#fff0aa; text-shadow:none; border-radius:8px 2px; }
+.bu-signs .bu-anchor-pin { color:#271411; background:var(--enamel) 79.76% 20.24%/625% 625% no-repeat; border-color:#fff0aa; text-shadow:none; border-radius:8px 2px; }
 .bu-statuses { flex-direction:column; left:calc(100% + 3px); top:13%; align-items:flex-start; }
 .bu-statuses i { font-size:.91em; padding:2px; }
 .bu-statuses i.bad,.war-status .bad { color:#ffb6a6; background:#43171af5; }
@@ -172,7 +177,7 @@
 .lateral .bu-plate {
   left:100%; top:54%; bottom:auto; transform:translateY(-50%);
   width:calc(var(--lane)*.46); min-width:0; max-width:93px; padding:3px 4px;
-  background:linear-gradient(90deg,#050f15e8,#061921c9); border-color:#ae885672;
+  background:var(--enamel) 99.6% 20.24%/625% 625% no-repeat; border-color:#ae885672;
   border-radius:0 7px 7px 0;
 }
 .lateral .bu-legend { flex-wrap:wrap; gap:1px 6px; }
@@ -185,7 +190,7 @@
 .battle-hand-dock {
   position:absolute; inset:auto 0 0; height:var(--dock-h); z-index:15;
   display:grid; align-items:center; grid-template-columns:var(--deck-wing) minmax(0,1fr) var(--deck-wing);
-  background:linear-gradient(transparent,#030f16b8 71%,#061216dd);
+  background:var(--enamel) 40.08% 79.76%/625% 625% no-repeat;
   transition:transform .33s cubic-bezier(.2,.74,.19,1),opacity .2s;
 }
 .battle-hand-dock::before,.battle-hand-dock::after { content:""; pointer-events:none; position:absolute; }
@@ -217,7 +222,7 @@
 .skirmish .pile-pill {
   display:flex; align-items:center; justify-content:center; gap:5px; min-height:38px; min-width:72px;
   font-size:var(--tab); color:var(--silk); padding:5px 12px; line-height:1.1;
-  border-block:1px solid #a97e52bd; background:linear-gradient(90deg,transparent,#051313ed 8% 92%,transparent);
+  border-block:1px solid #a97e52bd; background:var(--enamel) 40.08% 59.92%/625% 625% no-repeat;
 }
 .skirmish .pile-pill b { color:var(--moon); }
 .skirmish .pile-pill:hover { border-color:var(--silk); }
@@ -348,7 +353,7 @@
 .portrait .spirit-orb small { display:none; }
 .skirmish.portrait #btn-execute-arena { min-height:43px; font-size:15px; min-width:78px; padding:10px 6px 0; }
 .skirmish.portrait .observing #btn-execute-arena { background:none; padding:0; font-size:16px; }
-.portrait .hand-orb-col,.portrait .hand-action-col { background:linear-gradient(90deg,transparent,#040f15e3 12% 88%,transparent); }
+.portrait .hand-orb-col,.portrait .hand-action-col { background:var(--enamel) 59.92% 59.92%/625% 625% no-repeat; }
 .skirmish.portrait .pile-pill { min-width:0; min-height:40px; font-size:13px; padding:4px; gap:3px; border:none; }
 .portrait .hand-action-col { flex-direction:row-reverse; }
 .shallow .war-court { padding-top:2px; font-size:13px; }
@@ -384,10 +389,10 @@
   .skirmish:not(.lateral) .bu-legend b {
     position:absolute; left:calc(50% - var(--card-w)/2 - 10px); bottom:calc(100% - 1px);
     writing-mode:vertical-rl; padding:3px 1px; line-height:1.1; letter-spacing:.04em; font-size:clamp(11px,.89vw,15px); color:#ffefc6;
-    background:linear-gradient(#133232e8,#061617f7); border-top:1px solid #ffdf92;
+    background:var(--enamel) 79.76% 59.92%/625% 625% no-repeat; border-top:1px solid #ffdf92;
     box-shadow:0 0 0 1px #553512ab,1px 2px 2px #03101182;
   }
-  .skirmish:not(.lateral) .enemy .bu-legend b { background:linear-gradient(#4f2420eb,#240f15fa); }
+  .skirmish:not(.lateral) .enemy .bu-legend b { background:var(--enamel) 99.6% 59.92%/625% 625% no-repeat; }
   .mini:not(.lateral) .bu-legend b { left:calc(50% - var(--card-w)/2 - 12px); line-height:1.02; padding:1px; letter-spacing:0; }
   .skirmish:not(.lateral) .bu-hp-num { font-size:clamp(12px,1.05vw,16px); }
 }
@@ -426,7 +431,7 @@ body.calm .skirmish * { transition-duration:0s!important; }
 .split .muster-seal span { writing-mode:vertical-rl; }
 .muster-seal::before {
   content:""; position:absolute; inset:-76% -125%; z-index:-1;
-  background:radial-gradient(ellipse,#8c1e09,#8e260d9e 19%,transparent 57%);
+  background:var(--enamel) 99.6% 40.08%/625% 625% no-repeat;
 }
 .muster-seal span { position:relative; display:block; padding:.18em .16em; background:#95180fdf; border:2px solid #ffde8d;
   box-shadow:inset 0 0 0 2px #722515,inset 0 0 0 3px #dc936b,inset 0 0 8px 5px #68150c,0 0 0 1px #6d100c,0 0 18px #ff980088;
@@ -444,7 +449,7 @@ body.calm .skirmish * { transition-duration:0s!important; }
 .intent-guide rect { stroke:var(--ink); stroke-width:2; fill:#ff94101a; }
 .intent-guide>div {
   position:absolute; top:calc(var(--header-h) + 1vh); left:50%; transform:translateX(-50%);
-  text-align:center; background:linear-gradient(90deg,transparent,#190e09ed 18% 82%,transparent);
+  text-align:center; background:var(--enamel) .4% 99.6%/625% 625% no-repeat;
   color:var(--ink); padding:6px 5em; text-shadow:0 2px 2px #070209;
 }
 .intent-guide>div small { display:block; color:var(--ink); }
@@ -468,8 +473,8 @@ body.calm .intent-guide path,body.calm .lotus-jewel { animation:none; }
 .boss-top-banner.paired .boss-hp-track::before,.boss-top-banner.paired .boss-hp-track::after { width:1.22em; }
 .boss-top-banner.paired .boss-hp-track::before { left:-.62em; }
 .boss-top-banner.paired .boss-hp-track::after { right:-.62em; }
-.boss-top-banner.paired .life { background:linear-gradient(#ffad5f,#df5430 38%,#c32023); }
-.boss-top-banner.paired button:last-child .life { background:linear-gradient(#ffabbc,#ea4f6d 38%,#91213c); }
+.boss-top-banner.paired .life { background:var(--enamel) 59.92% .4%/625% 625% no-repeat; }
+.boss-top-banner.paired button:last-child .life { background:var(--enamel) 79.76% .4%/625% 625% no-repeat; }
 .boss-top-banner.paired .echo { background:#ffec95; transition:transform calc(.4s / var(--rate,1)) .11s ease-out; }
 .boss-top-banner.paired .gone { opacity:.52; }
 @media(max-width:1230px) and (min-width:815px) {

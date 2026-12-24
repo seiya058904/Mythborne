@@ -413,11 +413,20 @@ export class HandFanController {
       this.shown.delete(id);
       el.remove();
     }
-    host.querySelector('.hand-empty-hint')?.remove();
-    if(!hand.length) {
-      if(!auto) host.innerHTML='<div class="hand-empty-hint">手中无牌，可直接演武</div>';
+    const hint=host.querySelector<HTMLElement>('.hand-empty-hint');
+    if(!hand.length && !auto) {
+      const empty=hint??document.createElement('div');
+      const title=s.drawPile.length||s.discardPile.length?'本轮已出完':'本场牌已用尽';
+      if(!hint) {
+        empty.className='hand-empty-hint';
+        empty.innerHTML='<b></b><span>结束出牌，继续演武</span>';
+        host.append(empty);
+      }
+      if(empty.firstChild!.textContent!==title)empty.firstChild!.textContent=title;
       return;
     }
+    hint?.remove();
+    if(!hand.length)return;
     const width=host.clientWidth;
     const entries=hand.map((c,i)=>({c,i,...fanPose(hand.length,i,board,width)}));
     this.step=entries[0].step;

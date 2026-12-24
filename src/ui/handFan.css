@@ -11,6 +11,17 @@
 .skirmish.portrait .hand-card { bottom:10px; }
 .skirmish.shallow .hand-fan-stage { height:var(--dock-h); align-self:start; min-height:0; }
 .skirmish.shallow .hand-card { bottom:8px; }
+.skirmish .hand-empty-hint {
+  position:absolute; inset:auto 0 27%; margin:auto; width:min(96%,478px);
+  display:flex; align-items:center; justify-content:center; gap:1em;
+  height:clamp(55px,10vh,85px); color:#fff4d6; background:var(--writ) center 84.8%/100% 320% no-repeat;
+  font:500 clamp(14px,1.18vw,19px)/1.2 var(--font-ui); text-shadow:0 1px 2px #020805;
+}
+.skirmish .hand-empty-hint b { font-weight:700; color:#ffe18f; }
+.skirmish.portrait .hand-empty-hint,.skirmish.shallow .hand-empty-hint {
+  flex-direction:column; height:69px; gap:3px; bottom:20%;
+}
+.skirmish.shallow .hand-empty-hint { bottom:6%; height:min(100%,74px); font-size:13px; }
 .skirmish .hand-fan-stage .hand-card.is-hovered {
   --lift:calc(var(--fan-h)*-.18); --zoom:1.105; z-index:51;
 }
@@ -30,7 +41,7 @@
 .hc-polish { pointer-events:none; position:absolute; inset:1%; overflow:hidden; }
 .hc-polish>i {
   display:block; width:100%; height:100%; opacity:0;
-  background:linear-gradient(111deg,transparent 31%,#ffeca434 44%,#fff3d498 49%,#fff5cd26 53%,transparent 67%);
+  background:var(--enamel) 59.92% 79.76%/625% 625% no-repeat;
 }
 .hc-illustration { left:0; top:0; width:100%; height:100%; display:block; }
 .hc-cost,.hc-owner,.hc-name,.hc-foot { display:flex; align-items:center; justify-content:center; white-space:nowrap; }
@@ -66,11 +77,11 @@
 }
 .hc-glare::before {
   content:''; position:absolute; inset:0 -30%;
-  background:linear-gradient(116deg,transparent 25%,#ffe5ac1c 43%,#fff5c04a 48%,transparent 62%,#fffdcc14 68%,transparent 72%);
+  background:var(--enamel) 79.76% 79.76%/625% 625% no-repeat;
   transform:translateX(var(--glint,0%)); transition:transform .11s ease-out;
 }
 .hc-celestial .hc-glare::before {
-  background:linear-gradient(116deg,transparent 21%,#e5eff322 31%,#e697fd36 38%,#a8fff144 43%,#fff9cd60 47%,#ffdb9e37 50%,#fa9dcb1e 56%,transparent 64%);
+  background:var(--enamel) 99.6% 79.76%/625% 625% no-repeat;
 }
 .hc-glare::after {
   content:''; position:absolute; inset:0;
@@ -112,7 +123,7 @@
 .hand-card.cast-ready .hc-paint { outline-color:#b4fff6; }
 .hand-card.click-armed .hc-paint::before {
   content:''; position:absolute; z-index:3; width:11px; height:11px; left:calc(50% - 6px); bottom:-8px;
-  background:linear-gradient(130deg,#fff9b9,#f8c662,#b46d2e); transform:rotate(45deg); border:2px solid #40270b;
+  background:var(--enamel) 20.24% 99.6%/625% 625% no-repeat; transform:rotate(45deg); border:2px solid #40270b;
 }
 /* In a crowded fan each exposed spine carries the complete skill title.
    Hovering, selecting and casting recover the full illustrated face. */
@@ -123,7 +134,7 @@
 .dense .hand-card:not(:last-child,.is-hovered) .hc-name {
   writing-mode:vertical-rl; text-orientation:upright; left:4.3%; width:20.5%; top:19%; height:49%;
   color:#3b1708; text-shadow:none; font:800 clamp(10px,min(calc(var(--fan-w)*.14),calc(var(--fan-h)*.46/var(--letters))),19px)/1 var(--font-ui);
-  background:linear-gradient(90deg,#be712e,#ffeb9a 20%,#fff0b9 49%,#f4c571 84%,#ba641c);
+  background:var(--enamel) 40.08% 99.6%/625% 625% no-repeat;
   border-block:1px solid #8f4a1b;
 }
 .dense .hand-card:not(:last-child,.is-hovered) .hc-compact .hc-name {
