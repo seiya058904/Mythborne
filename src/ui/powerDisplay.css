@@ -95,8 +95,12 @@
 .power-wheel .dragon-gem { z-index:1; width:1.54em; height:1.54em; filter:drop-shadow(0 0 .15em #fa9f297f); }
 .power-overview strong,.power-digits strong {
   font-family:Georgia,"Times New Roman",serif; font-weight:900; font-style:italic; letter-spacing:-.022em;
-  background:linear-gradient(#fffdeb 18%,#ffeda8 38%,#ffd060 62%,#eda039 85%); background-clip:text; color:transparent;
+  color:var(--plain-ink,#ffdf8b);
   padding-inline:.08em .14em; white-space:nowrap; filter:drop-shadow(0 2px #642009) drop-shadow(1px 2px 1px #090e13);
+}
+.power-overview strong,.power-digits strong:not(.counting) {
+  background:var(--still-foil,linear-gradient(#fffdeb 18%,#ffeda8 38%,#ffd060 62%,#eda039 85%));
+  background-clip:text; -webkit-background-clip:text; color:transparent;
 }
 .rating-parts { display:grid; gap:.47em; }
 .rating-parts>div {
@@ -197,7 +201,12 @@
 .power-digits strong { font-size:1.11em; }
 .power-digits em { font:bold italic .62em/1 Georgia,serif; color:#b1ffb4; text-shadow:0 2px 1px #183b19,0 0 13px #52f38570; white-space:nowrap; animation:power-lift var(--land) both; }
 .down .power-digits em { color:#ffac86; text-shadow:0 1px 1px #802600; }
-.down .power-digits strong { background-image:linear-gradient(#fff,#a1ccff 87%); }
+.down .power-digits {
+  --plain-ink:#c7e5ff;
+  --still-foil:linear-gradient(#fff,#a1ccff 87%);
+  --digit-foil:repeating-linear-gradient(to bottom,#faffff .11em,#eafeff .38em,#90c5fa .66em,#d5f4ff .85em,#e6fcff 1em);
+}
+.down .power-digits strong { filter:drop-shadow(0 2px #123768) drop-shadow(1px 2px 1px #03091a); }
 .power-lens {
   z-index:1; position:absolute; left:-14%; width:128%; top:60%; height:14%;
   background:radial-gradient(closest-side,#fffbd1,var(--tone) 16%,transparent);
