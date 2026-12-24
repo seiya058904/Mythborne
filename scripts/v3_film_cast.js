@@ -2,6 +2,8 @@
  * node_modules/.bin/vite-node scripts/v3_film_cast.js
  * Only the profile is staged: campaign reward flags are fixtures, while
  * rank progression, ascension trials, deck, opponents and combat are real.
+ * MYTHBORNE_CAST_PICK=1:17:15041 replays the selected team:floor:seed
+ * without relying on the ranking of the other 31 fights in later builds.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -27,6 +29,7 @@ const teams = [
 ];
 const seeds=[2719,8923,15041,63101];
 const floors=[11,14,16,17];
+const pick=process.env.MYTHBORNE_CAST_PICK;
 function lineup(team,floor) {
   store.clear();
   const s=loadOrCreateSlot(0);
@@ -107,9 +110,11 @@ const results=[];
 for (const floor of floors) {
   const stage=buildEndlessStage(floor);
   for (const team of teams.keys()) {
+    const selected=seeds.filter(seed=>!pick || [team,floor,seed].join(':')===pick);
+    if (!selected.length) continue;
     const fixture=lineup(team,floor);
     if(!fixture) { console.log('Trial not cleared',team,floor); continue; }
-    for(const seed of seeds) {
+    for(const seed of selected) {
       const row={team,floor,...assess(fixture.save,stage,seed)};
       results.push(row);
       console.log(team,floor,seed,row.won?'W':'L',row.rounds+'r',row.seconds+'s?',row.complete+'x3',
