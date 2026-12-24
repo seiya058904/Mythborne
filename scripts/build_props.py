@@ -16,6 +16,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 import build_armory as armory
+import build_seals as seals
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -448,121 +449,8 @@ def draw_prop_thunder_whip() -> Image.Image:
 
 
 # ==============================================================================
-# 6. THREE 128x128 GROUND MAIN RITUAL ARRAYS & 64x64 GUARDIAN SEAL
+# 6. Formation plates live in build_seals alongside their deck miniatures.
 # ==============================================================================
-
-def _draw_circle_line(c: PixelCanvas, cx: float, cy: float, r: float, col: tuple[int, int, int] | tuple[int, int, int, int], thickness: float = 1.0) -> None:
-    steps = max(48, int(r * 7))
-    for i in range(steps):
-        ang = i * (2 * math.pi / steps)
-        px = int(round(cx + math.cos(ang) * r))
-        py = int(round(cy + math.sin(ang) * r))
-        c.px(px, py, col)
-        if thickness >= 1.5:
-            c.px(px + 1, py, col)
-            c.px(px, py + 1, col)
-
-
-def draw_prop_array_bagua() -> Image.Image:
-    """Ground Array 1: Taiji Bagua Xuanmo-Gold Formation (太极八卦玄墨金阵图, 128x128)."""
-    c = PixelCanvas(128, 128)
-    cx, cy = 64.0, 64.0
-    g = RAMPS["gold"]
-    pg = RAMPS["pale_gold"]
-    # Subtle Xuanmo obsidian backing disc for ground legibility
-    c.fill_shaded_ellipse(cx, cy, 58, 58, "xuanmo_slate", outline=False, alpha=165, dither=0.10)
-    # Outer crisp golden double ritual rings & 16 compass ticks
-    _draw_circle_line(c, cx, cy, 58, g[2], 1.5)
-    _draw_circle_line(c, cx, cy, 54, g[3], 1.0)
-    for i in range(16):
-        ang = i * (2 * math.pi / 16.0)
-        r0 = 54 if i % 2 == 0 else 55.5
-        c.line(int(round(cx + math.cos(ang) * r0)), int(round(cy + math.sin(ang) * r0)), int(round(cx + math.cos(ang) * 58)), int(round(cy + math.sin(ang) * 58)), g[4] if i % 2 == 0 else g[2])
-    # Octagonal inner geometric star linking 8 cardinal Bagua houses
-    oct_pts = [(cx + math.cos(i * math.pi / 4.0) * 52, cy + math.sin(i * math.pi / 4.0) * 52) for i in range(8)]
-    for i in range(8):
-        p0, p1 = oct_pts[i], oct_pts[(i + 1) % 8]
-        c.line(int(round(p0[0])), int(round(p0[1])), int(round(p1[0])), int(round(p1[1])), (g[2][0], g[2][1], g[2][2], 210))
-        p2 = oct_pts[(i + 3) % 8]
-        c.line(int(round(p0[0])), int(round(p0[1])), int(round(p2[0])), int(round(p2[1])), (g[1][0], g[1][1], g[1][2], 150))
-    # Crisp Engraved Eight Bagua Trigrams Ring!
-    c.draw_bagua_halo(cx, cy, 48, 32, "gold", spokes=8, alpha=245)
-    # Central True Curved S-Curve Taiji Yin-Yang Medallion!
-    c.draw_radial_glow(cx, cy, 26, (255, 215, 110), 0.25, mat=None, rings=4)
-    c.draw_taiji_medallion(cx, cy, 22.0, "pale_gold", "xuanmo_slate", "gold", alpha=245)
-    # 8 Cardinal glowing golden diamond nodes on outer ring
-    for px, py in oct_pts:
-        c.fill_shaded_polygon([(px, py - 3), (px + 3, py), (px, py + 3), (px - 3, py)], "pale_gold", outline=True)
-    return c.to_images()[0]
-
-
-def draw_prop_array_sword() -> Image.Image:
-    """Ground Array 2: Immortal-Slaying Scarlet Sword Formation (诛仙剑阵玄红煞阵图, 128x128)."""
-    c = PixelCanvas(128, 128)
-    cx, cy = 64.0, 64.0
-    cr = RAMPS["crimson"]
-    fl = RAMPS["flame"]
-    c.fill_shaded_ellipse(cx, cy, 58, 58, "xuanmo_basalt", outline=False, alpha=170, dither=0.10)
-    c.draw_radial_glow(cx, cy, 44, (235, 38, 52), 0.28, mat=None, rings=5)
-    _draw_circle_line(c, cx, cy, 58, cr[2], 1.5)
-    _draw_circle_line(c, cx, cy, 52, cr[3], 1.0)
-    _draw_circle_line(c, cx, cy, 28, cr[3], 1.5)
-    # Interlocking Deadly 8-Point Scarlet Sword Octagram!
-    for offset in (0.0, math.pi / 4.0):
-        sq = [(cx + math.cos(offset + i * math.pi / 2.0) * 51, cy + math.sin(offset + i * math.pi / 2.0) * 51) for i in range(4)]
-        for i in range(4):
-            c.line(int(round(sq[i][0])), int(round(sq[i][1])), int(round(sq[(i + 1) % 4][0])), int(round(sq[(i + 1) % 4][1])), cr[3])
-    # 4 Cardinal Miniature Ancient Sword Emblems pointing outward from core!
-    for i in range(4):
-        ang = i * (math.pi / 2.0)
-        ux, uy = math.cos(ang), math.sin(ang)
-        nx, ny = -uy, ux
-        # Blade pointing outward (r=22 -> r=55)
-        c.draw_blade(cx + ux * 22, cy + uy * 22, cx + ux * 55, cy + uy * 55, 3.0, "crimson", glow_edge=fl[3])
-        # Crossguard at r=22
-        c.draw_capsule(cx + ux * 22 - nx * 6, cy + uy * 22 - ny * 6, cx + ux * 22 + nx * 6, cy + uy * 22 + ny * 6, 1.4, 1.4, "gold", metallic=True)
-        # Hilt pointing inward (r=13 -> r=22)
-        c.draw_capsule(cx + ux * 14, cy + uy * 14, cx + ux * 22, cy + uy * 22, 1.2, 1.2, "obsidian", metallic=True)
-    # Central glowing scarlet-gold sword-intent seal core
-    c.draw_bagua_halo(cx, cy, 20, 14, "flame", spokes=4, alpha=230)
-    c.fill_shaded_ellipse(cx, cy, 7.5, 7.5, "crimson", outline=True, light_bias=0.18)
-    c.px(64, 64, (255, 245, 205))
-    return c.to_images()[0]
-
-
-def draw_prop_array_five_elem() -> Image.Image:
-    """Ground Array 3: Five-Element Creation Jade Formation (五行造化青玉阵图, 128x128)."""
-    c = PixelCanvas(128, 128)
-    cx, cy = 64.0, 64.0
-    jd = RAMPS["jade"]
-    pg = RAMPS["pale_gold"]
-    c.fill_shaded_ellipse(cx, cy, 58, 58, "xuanmo_teal", outline=False, alpha=165, dither=0.10)
-    c.draw_radial_glow(cx, cy, 42, (62, 224, 185), 0.25, mat=None, rings=5)
-    _draw_circle_line(c, cx, cy, 58, jd[2], 1.5)
-    _draw_circle_line(c, cx, cy, 53, jd[3], 1.0)
-    _draw_circle_line(c, cx, cy, 33, jd[2], 1.0)
-    # Crisp Five-Element Generating Cycle Pentagon + Overcoming Star Pentagram!
-    elem_ramps = ["jade", "crimson", "gold", "silver", "azure"]
-    pts = [(cx + math.cos(-math.pi * 0.5 + i * 2 * math.pi / 5.0) * 46, cy + math.sin(-math.pi * 0.5 + i * 2 * math.pi / 5.0) * 46) for i in range(5)]
-    for i in range(5):
-        p0, p1 = pts[i], pts[(i + 1) % 5]
-        p2 = pts[(i + 2) % 5]
-        c.line(int(round(p0[0])), int(round(p0[1])), int(round(p1[0])), int(round(p1[1])), jd[3])
-        c.line(int(round(p0[0])), int(round(p0[1])), int(round(p2[0])), int(round(p2[1])), pg[3])
-    # 5 Colored Element Orb Nodes at vertices!
-    for (ex, ey), er in zip(pts, elem_ramps):
-        c.fill_shaded_ellipse(ex, ey, 6.2, 6.2, "pale_gold", outline=True, metallic=True)
-        c.fill_shaded_ellipse(ex, ey, 4.0, 4.0, er, outline=False, light_bias=0.22)
-        c.px(int(round(ex - 1)), int(round(ey - 1)), (255, 255, 255))
-    # Central Jade Creation Lotus Medallion
-    for i in range(8):
-        ang = i * (math.pi / 4.0)
-        tx, ty = cx + math.cos(ang) * 20, cy + math.sin(ang) * 20
-        nx, ny = -math.sin(ang) * 4.5, math.cos(ang) * 4.5
-        c.fill_shaded_polygon([(cx, cy), (cx + (tx - cx) * 0.55 + nx, cy + (ty - cy) * 0.55 + ny), (tx, ty), (cx + (tx - cx) * 0.55 - nx, cy + (ty - cy) * 0.55 - ny)], "jade", outline=True, bias=0.12)
-    c.fill_shaded_ellipse(cx, cy, 6.5, 6.5, "pale_gold", outline=True, metallic=True)
-    c.px(64, 64, (240, 255, 248))
-    return c.to_images()[0]
 
 
 def draw_prop_guardian_seal() -> Image.Image:
@@ -1287,9 +1175,11 @@ ALL_PROPS = [
     ("prop_pangu_axe", draw_prop_pangu_axe),
     ("prop_chaos_lotus", draw_prop_chaos_lotus),
     ("prop_thunder_whip", draw_prop_thunder_whip),
-    ("prop_array_bagua", draw_prop_array_bagua),
-    ("prop_array_sword", draw_prop_array_sword),
-    ("prop_array_five_elem", draw_prop_array_five_elem),
+    ("prop_array_bagua", seals.array_bagua),
+    ("prop_array_sword", seals.array_sword),
+    ("prop_array_five_elem", seals.array_five_elem),
+    ("prop_array_liangyi", seals.array_liangyi),
+    ("prop_array_jiuqu", seals.array_jiuqu),
     ("prop_guardian_seal", draw_prop_guardian_seal),
     # === 17 REQUIRED + 2 BONUS COLLECTOR PROPS (TOTAL 44) ===
     ("prop_houyi_bow", draw_prop_houyi_bow),
