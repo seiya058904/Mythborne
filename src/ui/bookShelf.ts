@@ -16,7 +16,7 @@ export function findCards(items: Entry[], k: Collection, f: Filters) {
   const query = f.query.trim().toLowerCase();
   return items.filter(o => {
     const status: Record<string,boolean> = { '':true, '已拥有':o.owned, ['已'+wornLabel[k]]:o.slot >= 0,
-      '未选用':o.owned && o.slot < 0, '可成长':!!o.upgrades.length, '未解锁':!o.owned };
+      '未选用':o.owned && o.slot < 0, '可成长':!!o.upgrades.length, '未解锁':!o.owned, '已证道':o.awakened };
     return (status[f.status] ?? o.upgrades.includes(f.status.slice(1))) &&
       dimensions.every(key=>!f[key] || value(o,key)===f[key]) &&
       (!query || [o.name,...o.tags,...o.keywords].some(v => v.toLowerCase().includes(query)));
@@ -33,13 +33,13 @@ function specimen(o: Entry, gl: GlEngine, current: string, pin: string) {
   const installed = o.slot>=0 ? esc(o.where) : !o.owned ? icon('lock')+'未解锁' : '';
   const ready = o.upgrades[0];
   const lv = o.level ? `${o.level}级` : o.kind==='scroll' ? o.tier.replace(' 灵力','') : '';
-  return `<button class="specimen ${o.owned?'':'unowned'} ${pin===o.id?'anchored':''}" style="--tier:${o.color}"
+  return `<button class="specimen ${o.awakened?'enlightened '+o.tier:''} ${o.owned?'':'unowned'} ${pin===o.id?'anchored':''}" style="--tier:${o.color}"
       data-candidate="${o.id}" aria-pressed="${o.id===current}"
       aria-label="${o.name} · ${o.where||(o.owned?'已拥有':'未解锁')} ${o.tier} ${o.level?lv:''}${ready?' 可'+ready:''} · 战力 ${fmt(o.power)}${pin===o.id?' · 已固定':''}">
-      <div class="mini-art"><div class="cameo">${portrait(gl,o.kind,o.id,'relic')}</div>
+      <div class="mini-art"><div class="cameo">${portrait(gl,o.kind,o.id,'relic',o.awakened)}</div>
         ${lv?`<span class="ordinal">${lv}</span>`:''}
         ${installed?`<span class="installed">${installed}</span>`:''}
-        ${ready?`<span class="ready-actions ${ready==='突破'||ready==='进阶'?'ascend':''}" title="可${ready}">${alertDot('可'+ready)}<i>${ready}</i></span>`:''}
+        ${ready?`<span class="ready-actions ${ready==='突破'||ready==='进阶'||ready==='应劫'?'ascend':''}" title="可${ready}">${alertDot('可'+ready)}<i>${ready}</i></span>`:''}
         ${pin===o.id?'<span class="pin-mark">固定</span>':''}
       </div><b>${o.name}</b>${powerMark(o.power)}
     </button>`;
@@ -63,7 +63,7 @@ export class BookShelf {
     const order = k==='scroll' ? ['排序','灵力','战力'] : ['排序','品阶','战力','等级'];
     const equipped = '已'+wornLabel[k];
     const quick = ['全部','已拥有',equipped,k==='scroll'?'未选用':'可成长','未解锁'];
-    const extended = ['全部','已拥有',equipped,'未选用',...(k==='scroll'?[]:['可成长',k==='deity'?'可突破':'可进阶']),'未解锁'];
+    const extended = ['全部','已拥有',equipped,'未选用',...(k==='scroll'?[]:['可成长',k==='deity'?'可突破':'可进阶']),...(k==='deity'?['可应劫','已证道']:[]),'未解锁'];
     const buttons = (key:Facet, labels:string[]) => labels.map((v,i) =>
       `<button data-facet="${key}" data-pick="${i?esc(v):''}" aria-pressed="${(i?v:'')===f[key]}">${esc(v)}</button>`).join('');
     const group = (key:Facet, title:string) => {

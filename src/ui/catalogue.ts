@@ -1,5 +1,7 @@
+import { ASCENSIONS, deityAspect } from '../data/apotheosis';
+import { AWAKENING_GIFTS } from '../data/ascendantSkills';
 import { CAMPAIGN_STAGES } from '../data/campaign';
-import { DEITIES, getSkillDescription, getSkillMultiplier, DEITY_PATH_INFO, ELEMENT_INFO, FACTION_INFO, PLAYABLE_DEITY_IDS, RARITY_INFO, REALM_NAMES } from '../data/deities';
+import { DEITIES, getSkillDescription, getSkillMultiplier, DEITY_PATH_INFO, ELEMENT_INFO, FACTION_INFO, PLAYABLE_DEITY_IDS, STAGE_COMPANIONS, REALM_NAMES } from '../data/deities';
 import { ALL_SCROLL_IDS, formatScrollUnlockSource, SCROLL_CATEGORY_INFO, SECRET_SCROLLS } from '../data/scrolls';
 import { ALL_TREASURE_IDS, computeResonance, getTreasureActiveMultiplier, getTreasureActiveDescription, formatTreasurePassiveValue, TREASURES, TREASURE_TIER_INFO } from '../data/treasures';
 import { computeSynergies, createBattleState, getFormationDetails, getGuardianDetails, pickBestArrayAnchor } from '../engine/battleEngine';
@@ -21,32 +23,36 @@ export function cardName(kind: Collection, id: string | null) {
   return (kind === 'deity' ? DEITIES : kind === 'treasure' ? TREASURES : SECRET_SCROLLS)[id]?.name ?? '未知';
 }
 
-export function portrait(gl: GlEngine, kind: Collection, id: string, form:'card'|'relic'='card') {
+export function companionStage(id:string) {
+  return Object.keys(STAGE_COMPANIONS).find(stage=>STAGE_COMPANIONS[stage]===id);
+}
+
+export function portrait(gl: GlEngine, kind: Collection, id: string, form:'card'|'relic'='card', awakened=false) {
   if (kind === 'scroll') {
     const s = SECRET_SCROLLS[id];
     const prop = gl.propFrames[`prop_scroll_${id}`] ?? gl.propFrames[s.arraySpec?.propId ?? s.propId ?? ''];
     return prop ? `<i class="artwork" style="${sprite(prop)}"></i>` :
       `<i class="artwork manuscript" style="color:${SCROLL_CATEGORY_INFO[s.category].color}">${icon('scroll')}<b>${s.name[0]}</b></i>`;
   }
-  const style = kind === 'deity' ? sprite(gl.cardFrames[DEITIES[id].artId], 'cards') :
+  const style = kind === 'deity' ? sprite(gl.cardFrames[deityAspect(id,awakened).artId], 'cards') :
     sprite(gl.treasureFrames[TREASURES[id].artId+(form==='relic'?'_icon':'')], 'treasures');
-  return `<i class="artwork" style="${style}"></i>`;
+  return `<i class="artwork${awakened?' awakened':''}" style="${style}"></i>`;
 }
 
 export function entry(s: SaveSlotData, kind: Collection, id: string) {
   const owned = hasCard(s, kind, id);
   const slot = slotsOf(s,kind).indexOf(id);
   const where = slotNames[kind][slot] ?? '';
-  const common = { id, kind, name: cardName(kind,id), slot, owned, where, upgrades: availableGrowth(s,kind,id) };
+  const common = { id, kind, awakened:kind==='deity' && !!s.roster[id]?.awakened, name: cardName(kind,id), slot, owned, where, upgrades: availableGrowth(s,kind,id) };
   if (kind === 'deity') {
-    const d = DEITIES[id], o = s.roster[id], tier = RARITY_INFO[d.rarity];
+    const d = DEITIES[id], o = s.roster[id], tier = deityAspect(id,o?.awakened), star=ASCENSIONS[id], gift=AWAKENING_GIFTS[id];
     const path = DEITY_PATH_INFO[d.path].name;
     const faction = FACTION_INFO[d.faction].name;
     const role = roleName[d.role], element = ELEMENT_INFO[d.element].name;
-    return { ...common, tier: tier.name, rank: d.rarity, color: tier.color, group: path, faction, role,
-      tags: [tier.name,path,element,role,faction], subtitle: d.title, level: o?.level ?? 0, grade: o?.stars ?? 0,
+    return { ...common, tier: tier.tier, rank: tier.rarity, color: tier.color, group: path, faction, role,
+      tags: [tier.tier,path,element,role,faction], subtitle: tier.title, level: o?.level ?? 0, grade: o?.stars ?? 0,
       power: cardPower(s,'deity',id).total, caption: o ? `${REALM_NAMES[o.realm]} · ${o.level} / ${growthCap('deity')} 级` : '基础属性',
-      keywords: [d.title,d.lore,role,element,d.basic.name,d.basic.desc,d.ultimate.name,d.ultimate.desc,d.exclusive.skill.name,d.exclusive.skill.desc,d.passive.name,d.passive.desc],
+      keywords: [star.title,star.ordeal,star.gift,gift.name,gift.desc,d.title,d.lore,role,element,d.basic.name,d.basic.desc,d.ultimate.name,d.ultimate.desc,d.exclusive.skill.name,d.exclusive.skill.desc,d.passive.name,d.passive.desc],
     };
   }
   if (kind === 'treasure') {
@@ -86,6 +92,7 @@ export function sheet(s: SaveSlotData, k: Collection, id: string): Sheet {
     const d = DEITIES[id];
     const o = s.roster[id] ?? { id, realm: 0, level: 1, skillLv: 1, shards: 0, xp: 0, stars: 1 };
     const stats = computeDeityStats(o);
+    const stage=companionStage(id);
     const skill = (title: string, spec: SkillSpec, extra: string): Capability => ({
       title, name: spec.name, desc: getSkillDescription(spec,o.skillLv), detail: skillDetail(spec, getSkillMultiplier(o.skillLv)), extra,
     });
@@ -97,9 +104,10 @@ export function sheet(s: SaveSlotData, k: Collection, id: string): Sheet {
         skill('绝技', d.ultimate, `${d.ultimate.rageCost} 怒气`),
         skill('专属', d.exclusive.skill, `${cycle(d.exclusive.cost,d.exclusive.reusable)} · 战力 ${fmt(cardPower(s,k,id).tactic)}`),
         { title: '被动', name: d.passive.name, desc: d.passive.desc },
+        { title:o.awakened?'证道':'证道后',...AWAKENING_GIFTS[id] },
         { title: '五行', name: ELEMENT_INFO[d.element].name, desc: ELEMENT_INFO[d.element].desc },
       ],
-      lore: d.lore, source: '前往寻仙开启神将卷。',
+      lore: d.lore, source: stage ? `首通 ${stage} · ${CAMPAIGN_STAGES.find(v=>v.id===stage)?.name} 后入阵。` : '前往寻仙开启神将卷。',
     };
   }
   if (k === 'treasure') {

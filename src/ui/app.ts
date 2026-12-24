@@ -1,4 +1,6 @@
 import { battleLayout, type BattleLayout } from './battleLayout';
+import { AscensionRite } from './ascension';
+import { awardAscension, trialStatus } from '../engine/trials';
 import { BattleArrival } from './battleArrival';
 import { displayedIntent, intentDiagram } from './battleIntent';
 import { battleScreen, battleOrders, battleDossier, resizeArena, syncWings, syncUnitPlate, updateBoss, currentCardDetail, mountUnitPlate } from './battleHud';
@@ -15,7 +17,8 @@ import { accessibleStages, stagePrizes } from '../engine/campaignPlan';
 import { BattlePresentation } from './battlePresentation';
 import { SoundEngine, type SkillSfxTier } from '../audio/soundEngine';
 import { CAMPAIGN_STAGES } from '../data/campaign';
-import { DEITIES, ELEMENT_INFO, RARITY_INFO } from '../data/deities';
+import { deityAspect } from '../data/apotheosis';
+import { DEITIES, ELEMENT_INFO } from '../data/deities';
 import { followingStage, settlement, selectMetric, type Result } from './settlement';
 import {
   PATH_INFO,
@@ -170,6 +173,7 @@ export class MythborneApp {
 
   // Battle Runtime State
   public battleState: BattleState | null = null;
+  private rite?:AscensionRite;
   private battleStage: StageDef | null = null;
   private battleToken = '';
   private battleSessionSeq = 0;
@@ -276,6 +280,9 @@ export class MythborneApp {
         this.togglePerf();
         if (this.modal==='settings') this.panel.refresh(this);
       } else if (this.modal!=='none') {
+        return;
+      } else if (this.rite) {
+        if(e.key==='Escape')this.rite.back(this);
         return;
       } else if (e.key === 'Escape' && ['roster','treasures','scrolls'].includes(this.screen)) {
         if (!this.book.back(this)) this.navigate('campaign');
@@ -401,6 +408,25 @@ export class MythborneApp {
     this.showToast(stage?`通关 ${stage.id} 可获得这张秘卷`:'先通关 5-3，再挑战无尽试炼。');
   }
 
+  public showDestiny(id:string,mode:'preview'|'replay'='preview') {
+    if(!DEITIES[id]?.playable || this.screen!=='roster' || mode==='replay'&&!this.save.roster[id]?.awakened)return;
+    this.power.clear();
+    this.fx.clear();
+    this.rite=new AscensionRite(id,this.save,mode,this.settings.reducedMotion);
+    this.renderUi();
+  }
+
+  public closeDestiny() {
+    this.rite=undefined;
+    this.renderUi();
+    this.uiLayer.querySelector<HTMLButtonElement>('[data-destiny]')?.focus({preventScroll:true});
+  }
+
+  public seekStage(id:string) {
+    this.campaign.prepare(id,'formation');
+    this.navigate('campaign');
+  }
+
   public navigate(next: ScreenId, options?: Parameters<CollectionView['open']>[2]): void {
     if (next==='roster'||next==='treasures'||next==='scrolls') {
       this.book.open(this.save, next==='roster'?'deity':next==='treasures'?'treasure':'scroll', options);
@@ -409,6 +435,7 @@ export class MythborneApp {
     this.presentation.clear();
     this.cardSearch = null;
     this.power.clear();
+    this.rite=undefined;
     this.screen = next;
     this.modal = 'none';
     this.inspectedBattleUid = null;
@@ -440,6 +467,11 @@ export class MythborneApp {
   public startBattle(stage: StageDef, seed = Date.now() & 0x7fffffff): void {
     this.power.clear();
     const deployed = this.save.formation.filter(Boolean);
+    if(stage.trialHero&&trialStatus(this.save,stage.trialHero).state!=='ready'){
+      this.showToast('请确认应劫条件与上阵神将。');
+      return;
+    }
+    this.rite=undefined;
     if (deployed.length === 0) {
       this.showToast('请至少编排 1 名神将上阵！');
       return;
@@ -905,13 +937,21 @@ export class MythborneApp {
       onBattleEnded: (winner: 'player' | 'enemy', rounds: number, report: BattleSummaryReport) => {
         this.presentation.clear();
         let reward: ClaimedRewardSummary | undefined;
-        if (winner === 'player' && this.battleStage) {
+        const ordeal=this.battleStage?.trialHero;
+        if (ordeal && this.battleStage && this.battleState) {
+          const deployed=this.battleState.units.filter(u=>u.team==='player').map(u=>u.deityId);
+          const earned=winner==='player'&&awardAscension(this.save,this.battleStage,deployed);
+          if(earned)saveSlot(this.save);
+          this.rite=new AscensionRite(ordeal,this.save,earned?'earned':'defeat',this.settings.reducedMotion);
+          this.fx.clear();
+          this.fxTextLayer.replaceChildren();
+        } else if (winner === 'player' && this.battleStage) {
           reward = claimBattleVictory(this.save, this.battleStage, this.battleToken);
         }
         this.battleResult = { winner, rounds, report, reward };
-        if(winner==='player') this.campaign.select(followingStage(this.save,this.battleStage!).id);
+        if(!ordeal&&winner==='player') this.campaign.select(followingStage(this.save,this.battleStage!).id);
         this.sound.setBgmMood('menu');
-        this.sound.playOutcome(winner==='player');
+        if(!ordeal||winner!=='player')this.sound.playOutcome(winner==='player');
         this.renderUi();
       },
       onStateVisualDirty: () => {
@@ -948,6 +988,7 @@ export class MythborneApp {
   }
 
   private updateState(dt: number): void {
+    if(this.rite){this.rite.tick(dt,this);return;}
     if (this.screen !== 'battle' || !this.battleState) this.fx.update(dt);
 
     // Ambient floating dust motes on battlefield
@@ -1075,6 +1116,11 @@ export class MythborneApp {
     if (!gl.isReady()) return;
 
     gl.beginScenePass();
+    if(this.rite) {
+      this.rite.draw(gl,this.time,this.normPtrX,this.normPtrY);
+      gl.drawPostProcess([],this.fx.radialOrigin,0,0,this.fx.flashCol);
+      return;
+    }
 
     if (this.screen === 'battle' && this.battleState) {
       const st = this.battleState;
@@ -1149,7 +1195,8 @@ export class MythborneApp {
         const def = DEITIES[u.deityId];
         if (!def) continue;
         const du = this.getDisplayUnit(u);
-        const frameCol = hexToRgb01(RARITY_INFO[def.rarity].color);
+        const skin = deityAspect(def.id,u.awakened);
+        const frameCol = hexToRgb01(skin.color);
         const elemCol = hexToRgb01(ELEMENT_INFO[def.element].color);
         const isAnchor = dispAG.playerArray?.anchorUid === u.uid || dispAG.enemyArray?.anchorUid === u.uid || this.hoveredCardPreview?.anchorUid === u.uid;
         const isDim = this.choreo.dimFor(u.uid);
@@ -1162,12 +1209,12 @@ export class MythborneApp {
         for (const gh of v.ghosts) {
           cards.push({
             id: `${u.uid}_gh`,
-            artId: def.artId,
+            artId: skin.artId, finish: skin.finish,
             x: (gh.x - gl.width * 0.5) * this.choreo.camZoom + gl.width * 0.5 + this.choreo.camOffX + shakeX,
             y: (gh.y - gl.height * 0.5) * this.choreo.camZoom + gl.height * 0.5 + this.choreo.camOffY + shakeY,
             w: baseW * szMult,
             h: baseH * szMult,
-            rarity: def.rarity,
+            rarity: skin.rarity,
             tiltX: 0,
             tiltY: 0,
             flip: 0,
@@ -1192,12 +1239,12 @@ export class MythborneApp {
         cards.push({
           id: u.uid,
           battleTeam: u.team,
-          artId: def.artId,
+          artId: skin.artId, finish: skin.finish,
           x: drawX+(arriving?.x??0),
           y: drawY+(arriving?.y??0),
           w: baseW * szMult * scale,
           h: baseH * szMult * scale,
-          rarity: def.rarity,
+          rarity: skin.rarity,
           tiltX: v.tiltX + (this.settings.reducedMotion ? 0 : this.normPtrX * 0.08),
           tiltY: v.tiltY - (this.settings.reducedMotion ? 0 : this.normPtrY * 0.06)+(arriving?.tilt??0),
           flip: arriving?.flip??0,
@@ -1347,16 +1394,17 @@ export class MythborneApp {
       };
     }
     const d = DEITIES[id] || DEITIES.nezha;
+    const skin = deityAspect(d.id,this.screen!=='packs' && this.save.roster[d.id]?.awakened);
     return {
       id: `show_d_${d.id}`,
-      artId: d.artId,
+      artId: skin.artId, finish: skin.finish,
       atlasSource: 'deity',
       cardMode: 0,
       x,
       y,
       w,
       h,
-      rarity: d.rarity,
+      rarity: skin.rarity,
       tiltX,
       tiltY,
       flip,
@@ -1369,7 +1417,7 @@ export class MythborneApp {
       telegraph: 0,
       dim: 0,
       dissolve: 0,
-      frameColor: hexToRgb01(RARITY_INFO[d.rarity].color),
+      frameColor: hexToRgb01(skin.color),
       elemColor: hexToRgb01(ELEMENT_INFO[d.element].color),
       element: d.element,
       disableLighting: purePixel,
@@ -1378,10 +1426,11 @@ export class MythborneApp {
 
   public renderUi(): void {
     const parts: string[] = [];
-    if (this.screen !== 'title' && this.screen !== 'battle') {
+    if (!this.rite && this.screen !== 'title' && this.screen !== 'battle') {
       parts.push(this.renderTopNav());
     }
-    if (this.screen === 'title') parts.push(sanctum(this.save,this.campaign.current(this.save),this.titleShowcaseList[this.titleShowcaseIdx]));
+    if(this.rite) parts.push(this.rite.render(this.gl,this.save));
+    else if (this.screen === 'title') parts.push(sanctum(this.save,this.campaign.current(this.save),this.titleShowcaseList[this.titleShowcaseIdx]));
     else if (this.screen === 'packs') parts.push(this.packSession.render(this));
     else if (['roster','treasures','scrolls'].includes(this.screen)) parts.push(this.book.render(this.gl,this.save));
     else if (this.screen === 'campaign') parts.push(this.campaign.render(this));
@@ -1415,7 +1464,7 @@ export class MythborneApp {
     if (stand) this.showcaseWatcher.observe(stand);
     this.measureShowcase();
 
-    if (this.screen === 'battle' && this.battleState) {
+    if (!this.rite && this.screen === 'battle' && this.battleState) {
       this.battleUnitDomMap.clear();
       this.mountBattleUnitOverlays();
       this.syncBattleHud();
@@ -1587,8 +1636,7 @@ export class MythborneApp {
       if (btn) btn.disabled=busy;
     }
     const units=st.units.map(u=>this.getDisplayUnit(u));
-    const boss=st.units.findIndex((u,j)=>u.isBoss&&units[j].alive);
-    updateBoss(units[boss],st.units[boss]?.bossMaxPhases??1);
+    updateBoss(st,units);
     syncWings(st,dispAG,this.gl,units);
     st.units.forEach((u,j)=>{
       const el=this.battleUnitDomMap.get(u.uid);
@@ -1633,6 +1681,7 @@ export class MythborneApp {
   // ============================================================================
 
   private bindUiEvents(): void {
+    if(this.rite){this.rite.bind(this.uiLayer,this);return;}
     this.uiLayer.querySelectorAll<HTMLElement>('[data-nav]').forEach((el) => {
       el.addEventListener('click', () => this.navigate(el.dataset.nav as ScreenId));
     });

@@ -6,12 +6,13 @@ import { propose, slotNames, slotsOf, type Collection } from '../engine/loadout'
 import { saveSlot } from '../engine/saveManager';
 import type { CardRenderItem, GlEngine } from '../render/glEngine';
 import type { SaveSlotData } from '../types';
-import { allIds, cardName, entry, kindLabel, lineupSummary, portrait, sheet, wornLabel, type Capability, type Entry } from './catalogue';
+import { allIds, cardName, companionStage, entry, kindLabel, lineupSummary, portrait, sheet, wornLabel, type Capability, type Entry } from './catalogue';
 import { growthPanel, cultivationButton, adjustGrowth } from './growthPanel';
 import { GrowthEffect } from './growthEffect';
 import { alertDot, fmt, icon, pedestal, seal } from './insignia';
 import { astrolabe, cloud } from './ornament';
 import { BookShelf } from './bookShelf';
+import { destinyLink } from './ascension';
 import { ArtRoom } from './artRoom';
 import './collection.css';
 
@@ -24,6 +25,8 @@ interface Host {
   showToast(message: string): void;
   seek(kind: 'deity' | 'treasure'): void;
   seekScroll(id:string): void;
+  seekStage(id:string): void;
+  showDestiny(id:string):void;
   navigate(screen: 'campaign' | 'packs'): void;
   sound: { playPower(up:boolean,major:boolean,milestone:boolean):void; playGrowth(major: boolean): void; playCardLift(): void; playCardHover(): void };
 }
@@ -52,7 +55,7 @@ export class CollectionView {
   private targetLevel=0;
   private last: Partial<Record<Collection,string>> = {};
 
-  public open(save: SaveSlotData, kind: Collection, options: { slot?: number; focus?: string; grow?: boolean } = {}) {
+  public open(save: SaveSlotData, kind: Collection, options: { slot?: number; focus?: string; grow?: boolean; equip?: boolean } = {}) {
     this.kind = kind;
     this.pin = '';
     this.flipped = false;
@@ -67,6 +70,14 @@ export class CollectionView {
       allIds[kind].find(id => entry(save,kind,id).owned) || allIds[kind][0];
     this.compactDetail = !!options.focus;
     this.page = options.grow && kind!=='scroll' ? 'grow' : (slot!=null && slots[slot] && options.focus && this.id!==slots[slot] ? 'compare':'detail');
+    if(options.equip && kind==='deity' && save.roster[this.id])this.equip(slots);
+  }
+
+  private equip(list:Array<string|null>) {
+    const current=list.indexOf(this.id),empty=list.indexOf(null);
+    const slot=current>=0?current:this.kind==='deity' && list.filter(Boolean).length>=5?0:Math.max(0,empty);
+    this.picker={slot,from:'library',remove:false,original:this.id};
+    this.page=list[slot]&&list[slot]!==this.id?'compare':'detail';
   }
 
   private gallery(o: Entry, gl: GlEngine) {
@@ -138,7 +149,7 @@ export class CollectionView {
     const powerDelta=(v:number)=>v===0?'持平':`<b class="${v>0?'positive':'negative'}">${v>0?'+':''}${fmt(v)}</b>`;
     const left = sheet(s,k,a), right = sheet(s,k,b);
     const row = (l: string,r: string) => `<div class="duet"><div>${l}</div><div>${r}</div></div>`;
-    const hero = (o:Entry,side:string) => `<div class="duet-face" style="--tier:${o.color}">${portrait(gl,k,o.id,'relic')}</div>
+    const hero = (o:Entry,side:string) => `<div class="duet-face" style="--tier:${o.color}">${portrait(gl,k,o.id,'relic',o.awakened)}</div>
       <div class="face-label"><small>${side} · ${o.where || (o.owned?'已拥有':'未解锁')}</small><strong>${o.name}</strong>${powerMark(o.power)}</div>`;
     const summary = (o:Entry) => `<p>${o.caption}</p>${o.tags.join(' · ')}`;
     const stats = right.stats.map(([label,n,formatted],i) => {
@@ -178,7 +189,7 @@ export class CollectionView {
     if (!p) return '';
     return `<div class="destinations" aria-label="调整位置">
       ${slotsOf(s,k).map((id,i) => `<button data-slot-to="${i}" aria-pressed="${p.slot===i}" aria-label="${slotNames[k][i]} ${cardName(k,id)}">
-        ${id?portrait(gl,k,id,'relic'):icon('plus')}<span>${slotNames[k][i]}</span></button>`).join('')}</div>`;
+        ${id?portrait(gl,k,id,'relic',s.roster[id]?.awakened):icon('plus')}<span>${slotNames[k][i]}</span></button>`).join('')}</div>`;
   }
 
   public render(gl: GlEngine, s: SaveSlotData) {
@@ -211,6 +222,7 @@ export class CollectionView {
         </div>
         <div class="reading" data-scroll="read-${k}-${o.id}-${this.page}-${p?.slot}${p?.remove?'x':''}" tabindex="0">
           ${edit?.info || ''}
+          ${k==='deity' && !p && !comparison?destinyLink(s,gl,o.id):''}
           ${comparison?this.comparison(s,current!,o.id,gl):
             (p?this.identity(o):'')+(active?growthPanel(active,s.gold):this.details(o,s))}
         </div>
@@ -220,7 +232,7 @@ export class CollectionView {
             `<button class="plain" data-book="equip">${assign}</button>${cultivationButton(active)}` :
             k==='scroll' ? `<button class="plain" data-nav="campaign">返回出征</button><button class="imperial" data-book="${o.owned?'equip':'seek'}">${o.owned?assign:'前往解锁'}</button>` :
             o.owned ? `<button class="plain" data-book="equip">${assign}</button><button class="imperial" data-book-tab="grow">${k==='deity'?'修行':'强化'}</button>` :
-            `<button class="imperial" data-book="seek">${k==='deity'?'前往寻仙':'前往启匣'}</button>`}
+            `<button class="imperial" data-book="seek">${k==='deity'?(companionStage(o.id)?'前往首通':'前往寻仙'):'前往启匣'}</button>`}
         </footer>
       </section>
     </main>`;
@@ -289,6 +301,7 @@ export class CollectionView {
       const button = (e.target as Element).closest('button');
       if (!button) return;
       const b=button.dataset, p=this.picker, list=slotsOf(s,k);
+      if(b.destiny){host.showDestiny(b.destiny);return;}
       if (b.candidate) {
         this.id=b.candidate;
         this.last[k]=this.id;
@@ -343,15 +356,10 @@ export class CollectionView {
           break;
         case 'seek':
           if(k==='scroll') host.seekScroll(this.id);
+          else if(k==='deity' && companionStage(this.id))host.seekStage(companionStage(this.id)!);
           else host.seek(k);
           return;
-        case 'equip': {
-          const current=list.indexOf(this.id), empty=list.indexOf(null);
-          const slot=current>=0 ? current : k==='deity' && list.filter(Boolean).length>=5 ? 0 : Math.max(0,empty);
-          this.picker = { slot, from:'library', remove:false, original:this.id };
-          this.page = list[slot] && list[slot]!==this.id ? 'compare' : 'detail';
-          break;
-        }
+        case 'equip': this.equip(list); break;
         case 'remove':
           if(p && list[p.slot]) {
             if(p.remove) {

@@ -1,0 +1,22 @@
+.power-digits .counting,.ascension-plate .counting {
+  display:inline-flex; align-items:center; overflow:visible; background:none;
+  line-height:1; color:transparent; white-space:nowrap; text-shadow:none;
+  font-variant-numeric:tabular-nums lining-nums; letter-spacing:0;
+}
+.counting>span {
+  flex:none; display:inline-block; position:relative; width:.602em; height:1.08em;
+  overflow:hidden; overflow:clip; overflow-clip-margin:.015em; text-align:center;
+  padding:0 .075em; box-sizing:content-box; margin:0 -.075em;
+}
+.counting>span.separator { width:.28em; padding:0 .06em; margin:0 -.06em; overflow:clip; color:#ffdf8b; }
+.counting>span:not(.separator)::before {
+  content:"9\A 0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 0";
+  white-space:pre; position:absolute; top:.04em; left:0; right:0; line-height:1;
+  transform:translateY(var(--notch)); color:transparent;
+  background:repeating-linear-gradient(to bottom,#fffdf4 .11em,#fff2b3 .38em,#fabe5a .66em,#ffeb9e .85em,#ffeaa9 1em);
+  background-clip:text; -webkit-background-clip:text;
+}
+.down .counting>span:not(.separator)::before { color:#c7e5ff; }
+@supports not (overflow-clip-margin:1px) {
+  .counting>span { height:1.12em; }
+}

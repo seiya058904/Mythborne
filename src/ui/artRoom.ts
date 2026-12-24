@@ -55,7 +55,7 @@ export class ArtRoom {
       const next=this.cards[this.at(step)];
       return `<button class="neighbor ${step===1?'next':'previous'}" data-wind="${step}" aria-label="${step===1?'下一张':'上一张'} · ${next.name}"
         ${single?'hidden':''}>
-        ${icon('back')}<span class="room-preview" style="--tier:${next.color}">${portrait(gl,next.kind,next.id,'relic')}</span>
+        ${icon('back')}<span class="room-preview" style="--tier:${next.color}">${portrait(gl,next.kind,next.id,'relic',next.awakened)}</span>
         <span>${next.name}</span>
       </button>`;
     };

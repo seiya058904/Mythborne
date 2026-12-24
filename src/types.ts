@@ -374,6 +374,7 @@ export interface SecretScrollDef {
 }
 
 export interface CombatCardInstance {
+  awakened?: boolean;
   uid: string;
   category: CombatCardCategory;
   sourceId: string;              // deityId | treasureId | scrollId
@@ -715,6 +716,7 @@ export type BattleEvent =
       isCounter?: boolean;
       isDot?: boolean;
       isReaction?: boolean;
+      bonusLabel?: string;
       columnBonus?: boolean;
     }
   | {

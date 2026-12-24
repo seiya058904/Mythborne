@@ -452,3 +452,22 @@ body.calm .skirmish * { transition-duration:0s!important; }
   .skirmish:not(.split) .intent-guide>div { top:calc(var(--header-h) + var(--row-h)*2.06); transform:translate(-50%,-50%); }
 }
 body.calm .intent-guide path,body.calm .lotus-jewel { animation:none; }
+
+/* In a paired ordeal the two phase markers follow separate combatants. */
+.skirmish .war-court .boss-top-banner.paired:not([hidden]) {
+  grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.55em;
+}
+.boss-top-banner.paired button>span { display:flex; justify-content:center; align-items:center; gap:.5em; }
+.skirmish .war-court .boss-top-banner.paired>button { min-height:0; padding:0; min-width:0; }
+.boss-top-banner.paired .boss-hp-track { display:block; }
+.boss-top-banner.paired .boss-hp-track::before,.boss-top-banner.paired .boss-hp-track::after { width:1.22em; }
+.boss-top-banner.paired .boss-hp-track::before { left:-.62em; }
+.boss-top-banner.paired .boss-hp-track::after { right:-.62em; }
+.boss-top-banner.paired .life { background:linear-gradient(#ffad5f,#df5430 38%,#c32023); }
+.boss-top-banner.paired button:last-child .life { background:linear-gradient(#ffabbc,#ea4f6d 38%,#91213c); }
+.boss-top-banner.paired .echo { background:#ffec95; transition:transform calc(.4s / var(--rate,1)) .11s ease-out; }
+.boss-top-banner.paired .gone { opacity:.52; }
+@media(max-width:1230px) and (min-width:815px) {
+  .boss-top-banner.paired b { font-size:16px; }
+  .boss-top-banner.paired button>span { gap:4px; }
+}

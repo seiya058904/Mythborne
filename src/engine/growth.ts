@@ -1,3 +1,4 @@
+import { trialStatus } from './trials';
 import { getSkillMultiplier, REALM_NAMES } from '../data/deities';
 import { getTreasureActiveMultiplier, getTreasurePassiveValue, TREASURES } from '../data/treasures';
 import type { OwnedDeity, OwnedTreasure, SaveSlotData } from '../types';
@@ -51,6 +52,8 @@ export function availableGrowth(s: SaveSlotData, kind: Collection, id: string): 
   if(kind==='scroll')return [];
   const item=(kind==='deity'?s.roster:s.treasures)[id];
   if(!item)return [];
+  const trial=kind==='deity' && trialStatus(s,id);
+  if(trial && (trial.state==='ready'||trial.state==='deploy')) return ['应劫'];
   const {reachable,milestone}=range(s,kind,item.level);
   if(reachable===item.level)return [];
   if(reachable>=milestone) return [kind==='deity'?'突破':'进阶'];

@@ -1,3 +1,4 @@
+import { PowerDigits } from './powerDigits';
 import { DEITIES } from '../data/deities';
 import { SECRET_SCROLLS } from '../data/scrolls';
 import { TREASURES } from '../data/treasures';
@@ -143,14 +144,16 @@ export class PowerDisplay {
     const personal=Array.from(document.querySelectorAll<HTMLElement>('[data-power]'));
     const start=track.value;
     const local=detail?.value??0;
+    const drums=quiet?null:new PowerDigits(counter,start,b);
     const roll=(t:number)=>{
       if(!el.isConnected||this.pulse!==el)return;
       const progress=quiet?1:Math.max(0,Math.min(1,(t-now)/(track.end-track.at)));
       const f=1-(1-progress)**3*(1+2.3*progress);
       const n=Math.round(start+(b-start)*f);
-      if(n!==track.value||!counter.textContent){
-        counter.textContent=fmt(n);
-        if(!single)for(const h of all)h.textContent=counter.textContent;
+      const label=drums?.at(f)??fmt(n);
+      if(!drums)counter.textContent=label;
+      if(n!==track.value||progress===0||quiet){
+        if(!single)for(const h of all)h.textContent=label;
         track.value=n;
       }
       if(detail) {

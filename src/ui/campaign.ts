@@ -124,7 +124,7 @@ export class CampaignView {
       const empty = s.formation.filter(Boolean).length===5?'可移位':'上阵';
       return `<button data-form-slot="${i}" ${draft?'disabled':actionButton('deity',i)} class="fighter ${o?'':'vacant'}"
           style="--tier:${o?.color||'#c4a165'}" aria-label="${pos} ${d?.name||empty}">
-        ${o && d?`<div class="commander"><div class="war-portrait">${portrait(gl,'deity',o.id)}</div>
+        ${o && d?`<div class="commander"><div class="war-portrait">${portrait(gl,'deity',o.id,'card',o.awakened)}</div>
           <span class="level-mark">${o.level}级</span>
           <span class="element-mark" style="--element:${ELEMENT_INFO[d.element].color}">${ELEMENT_INFO[d.element].name}</span>
           ${o.upgrades.length && !draft?alertDot(`可${o.upgrades.join('、')}`):''}</div>
@@ -174,7 +174,7 @@ export class CampaignView {
           const title=k==='deity'?d.exclusive.skill.name:k==='treasure'?t.activeName:sc.name;
           const source=k==='scroll'?SCROLL_CATEGORY_INFO[sc.category].shortName:cardName(k,id);
           return `<button ${actionButton(k,slot)} style="--tint:${tint}">
-            <span class="binding">${portrait(gl,k,id,'relic')}</span><div>
+            <span class="binding">${portrait(gl,k,id,'relic',s.roster[id]?.awakened)}</span><div>
             <b>${title}</b><small>${source} · ${card.reusable?'循环':'消耗'}</small>${powerMark(cardPower(s,k,id).tactic)}
             </div><em aria-label="${card.cost} 灵力">${card.cost}</em></button>`;
         }).join('')}</div></section>`).join('')}
@@ -186,7 +186,7 @@ export class CampaignView {
     const members=s.formation.filter((id):id is string=>!!id);
     const factions=computeSynergies(members);
     const portraits=(ids:string[])=>ids.map(id=>`<button ${actionButton('deity',s.formation.indexOf(id))} title="${DEITIES[id].name}">
-      <i>${portrait(gl,'deity',id)}</i><span>${DEITIES[id].name}</span></button>`).join('');
+      <i>${portrait(gl,'deity',id,'card',s.roster[id]?.awakened)}</i><span>${DEITIES[id].name}</span></button>`).join('');
     return `<div class="bond-list">
       <div class="resonance-crest">
         ${astrolabe}${s.equippedTreasures.map((id,i)=>
@@ -401,7 +401,7 @@ export class CampaignView {
           if (!ghost && Math.hypot(v.clientX-x,v.clientY-y)<10) return;
           if (!ghost) {
             ghost=document.createElement('div'); ghost.className='moving-card';
-            ghost.innerHTML=portrait(host.gl,'deity',id); page.appendChild(ghost);
+            ghost.innerHTML=portrait(host.gl,'deity',id,'card',host.save.roster[id]?.awakened); page.appendChild(ghost);
             el.classList.add('moving'); host.sound.playCardLift();
           }
           ghost.style.transform=`translate3d(${v.clientX}px,${v.clientY}px,0) translate(-50%,-50%) rotate(-5deg)`;

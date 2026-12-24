@@ -1,4 +1,5 @@
-import { DEITIES, PLAYABLE_DEITY_IDS, RARITY_INFO } from '../data/deities';
+import { deityAspect } from '../data/apotheosis';
+import { DEITIES, PLAYABLE_DEITY_IDS } from '../data/deities';
 import { ALL_TREASURE_IDS, TREASURES, TREASURE_TIER_INFO } from '../data/treasures';
 import { availableGrowth } from '../engine/growth';
 import type { SaveSlotData, StageDef } from '../types';
@@ -12,7 +13,7 @@ export type Showcase = { kind: 'deity' | 'treasure'; id: string };
 
 export function showcaseLabel(show: Showcase,s:SaveSlotData) {
   const obj=show.kind==='treasure'?TREASURES[show.id]:DEITIES[show.id];
-  const type='tier' in obj?TREASURE_TIER_INFO[obj.tier].name:RARITY_INFO[obj.rarity].name+'神将';
+  const type='tier' in obj?TREASURE_TIER_INFO[obj.tier].name:deityAspect(obj.id,s.roster[obj.id]?.awakened).tier+'神将';
   return `<span>${type} · 战力 ${fmt(cardPower(s,show.kind,show.id).total)}</span><strong>${obj.name}</strong>`;
 }
 

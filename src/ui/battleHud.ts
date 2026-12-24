@@ -1,3 +1,5 @@
+import { deityAspect } from '../data/apotheosis';
+import { AWAKENING_GIFTS } from '../data/ascendantSkills';
 import { DEITIES, DEITY_PATH_INFO, ELEMENT_INFO, getSkillDescription } from '../data/deities';
 import { TREASURES, formatTreasurePassiveValue } from '../data/treasures';
 import type { GlEngine } from '../render/glEngine';
@@ -50,15 +52,20 @@ export function resizeArena(el:HTMLElement,l:BattleLayout) {
 }
 
 export function battleScreen(stage:StageDef,st:BattleState,l:BattleLayout) {
-  const boss=st.units.find(u=>u.isBoss);
+  const bosses=st.units.filter(u=>u.isBoss);
+  const boss=bosses[0];
   return `<main class="skirmish battle-hud ${stageStyle(l)}" style="${layoutVars(l)}">
     <header class="war-court">
       <div class="battle-heading">
         <button id="btn-retreat" aria-label="撤退" title="撤退">${icon('back')}</button>
-        <div class="battle-stage-title" title="${stage.name}">${seal(stage.chapter===6?'无尽':stage.id)}<span>${stage.chapter===6?`第 ${stage.stageNum} 重天`:stage.name.split(' · ')[0]}</span></div>
+        <div class="battle-stage-title" title="${stage.name}">${seal(stage.trialHero?'应劫':stage.chapter===6?'无尽':stage.id)}<span>${stage.chapter===6?`第 ${stage.stageNum} 重天`:stage.name.split(' · ')[stage.trialHero?1:0]}</span></div>
         <b id="battle-round-pill"></b>
       </div>
-      ${boss?`<button id="boss-banner" class="boss-top-banner" data-battle-unit="${boss.uid}">
+      ${bosses.length>1?`<div class="boss-top-banner paired" id="boss-banner">${bosses.map((v,i)=>
+        `<button data-battle-unit="${v.uid}" id="boss-slot-${i}">
+          <span><b>${DEITIES[v.deityId].name}</b><em></em><strong></strong></span>
+          <i class="boss-hp-track"><i class="echo"></i><i class="life"></i><i class="phase-mark"></i></i>
+        </button>`).join('')}</div>`:boss?`<button id="boss-banner" class="boss-top-banner" data-battle-unit="${boss.uid}">
         <span>${cloud}<b>${DEITIES[boss.deityId].name}</b> <em id="boss-phase-txt"></em> <strong id="boss-hp-txt"></strong>${cloud}</span>
         <i class="boss-hp-track"><i id="boss-hp-echo"></i><i id="boss-hp-fill"></i>${boss.bossMaxPhases>1?'<i class="phase-mark"></i>':''}</i>
       </button>`:''}
@@ -138,9 +145,26 @@ export function syncUnitPlate(el:HTMLElement,u:BattleUnit,d:VisibleUnit,eff:Live
   el.style.setProperty('--rage',String(d.rage/100));
 }
 const percent=(v:number)=>Math.round(100*v);
-export function updateBoss(b:VisibleUnit|undefined,maxPhase:number) {
+const clampHp=(hp:number,max:number)=>Math.max(0,Math.min(1,hp/Math.max(1,max)));
+export function updateBoss(st:BattleState,visible:VisibleUnit[]) {
   const el=document.getElementById('boss-banner');
   if(!el) return;
+  if(el.classList.contains('paired')) {
+    let bank=0;
+    for (let i=0;i<st.units.length;i++) {
+      if(!st.units[i].isBoss)continue;
+      const u=visible[i],row=el.children[bank++] as HTMLElement;
+      const pct=clampHp(u.hp,u.maxHp);
+      row.style.setProperty('--hp',String(pct));
+      row.classList.toggle('gone',!u.alive);
+      markup(row.querySelector('em'),u.alive?(u.bossPhase===1?'Ⅰ':'Ⅱ'):'');
+      markup(row.querySelector('strong'),u.alive?Math.ceil(pct*100)+'%':'已破');
+      row.title=`${DEITIES[st.units[i].deityId].name} · ${fmt(u.hp)} / ${fmt(u.maxHp)}`;
+    }
+    return;
+  }
+  const boss=st.units.findIndex((u,i)=>u.isBoss&&visible[i].alive);
+  const b=visible[boss],maxPhase=st.units[boss]?.bossMaxPhases??1;
   el.hidden=!b;
   if (!b) return;
   el.style.setProperty('--hp',String(b.hp/Math.max(1,b.maxHp)));
@@ -166,7 +190,7 @@ function formation(s:BattleState,a:ActiveArrayState) {
 }
 export function battleOrders(s:BattleState,eff:LiveEffects,units:VisibleUnit[],stage:StageDef,gl:GlEngine) {
   const g=eff.playerGuardian;
-  return `<div class="orders-intro"><b>${stage.id} · ${stage.name}</b>　${stage.tacticalTip}</div>
+  return `<div class="orders-intro"><b>${stage.trialHero?'应劫':stage.id} · ${stage.name}</b>　${stage.tacticalTip}</div>
     <div class="reading-orders">
       ${(['enemy','player'] as const).map(team=>`<div><h3>${team==='enemy'?'敌方意图':'我方行动'}</h3>${s.units.map((u,j)=>{
         const d=units[j];
@@ -174,7 +198,7 @@ export function battleOrders(s:BattleState,eff:LiveEffects,units:VisibleUnit[],s
         const v=DEITIES[u.deityId];
         const skill=d.intent?.skillName||(d.plannedAction==='exclusive'?v.exclusive.skill:v[d.plannedAction]).name;
         return `<button class="order-row ${d.intent?.isDanger?'danger':''}" data-view-unit="${u.uid}">
-          ${portrait(gl,'deity',u.deityId)}<span><b>${v.name} · ${d.alive?skill:'已离场'}</b>
+          ${portrait(gl,'deity',u.deityId,'card',u.awakened)}<span><b>${v.name} · ${d.alive?skill:'已离场'}</b>
           <small>${d.alive&&d.intent?targetTag(d.intent)+' · ':''}气血 ${fmt(d.hp)} · 怒气 ${d.rage}</small></span>›</button>`;
       }).join('')}</div>`).join('')}
     </div>
@@ -199,14 +223,15 @@ export function battleDossier(u:BattleUnit,d:VisibleUnit,gl:GlEngine) {
   const v=DEITIES[u.deityId];
   const chips=d.statuses.map(s=>`<span class="${debuffs.has(s.kind)?'bad':'good'}">${names[s.kind]}${s.stacks>1?` ×${s.stacks}`:''}
     ${s.value && /^(atk|def|crit|spd)_/.test(s.kind)?` ${percent(s.value)}%`:''} · ${s.turns} 轮</span>`).join('');
-  return `<div class="dossier-top">${portrait(gl,'deity',u.deityId)}
+  return `<div class="dossier-top">${portrait(gl,'deity',u.deityId,'card',u.awakened)}
     <section><h3>${v.name} · ${u.level} 级${d.alive?'':' · 已离场'}</h3>
-      <p>${v.title} · ${DEITY_PATH_INFO[u.path].name} · ${ELEMENT_INFO[u.element].name}系</p>
+      <p>${deityAspect(u.deityId,u.awakened).title} · ${DEITY_PATH_INFO[u.path].name} · ${ELEMENT_INFO[u.element].name}系</p>
       <p>气血 ${fmt(d.hp)}/${fmt(d.maxHp)}　护盾 ${fmt(d.shield)}　怒气 ${d.rage}</p>
       <small>基础攻击 ${u.atk} · 防御 ${u.def} · 速度 ${u.spd}</small>
     </section></div><div class="war-status">${chips}</div>
     ${d.intent&&d.alive?liveIntent(d.intent):''}
     <div class="reading-orders">${[v.passive,v.basic,v.ultimate,...(u.team==='player'?[v.exclusive.skill]:[])].map((skill,i)=>
       `<section><h3>${['被动','常规技','绝技','专属技'][i]} · ${skill.name}</h3>
-        <p>${'vfx' in skill?getSkillDescription(skill,u.skillLv):skill.desc}</p></section>`).join('')}</div>`;
+        <p>${'vfx' in skill?getSkillDescription(skill,u.skillLv):skill.desc}</p></section>`).join('')}
+      ${u.awakened?`<section><h3>证道 · ${AWAKENING_GIFTS[u.deityId].name}</h3><p>${AWAKENING_GIFTS[u.deityId].desc}</p></section>`:''}</div>`;
 }
