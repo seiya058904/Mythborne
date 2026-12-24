@@ -25,6 +25,7 @@ import build_earthmother as earth
 import build_primordial as origin
 import build_sectmaster as sect
 import build_jadepalace as palace
+import build_alchemy as alchemy
 import build_reliquary as relic
 import build_seals as seals
 from pixel_lib import (
@@ -1020,6 +1021,7 @@ ALL_PROPS = [
     ("prop_tongtian_avatar_awakened", sect.tongtian_avatar_awakened),
     ("prop_yuanshi_avatar_awakened", palace.yuanshi_avatar_awakened),
     ("prop_yuanshi_grip_awakened", palace.yuanshi_grip_awakened),
+    ("prop_cinnabar_furnace", alchemy.cinnabar_furnace),
     ("prop_jingu_bang", armory.jingu_bang),
     ("prop_wukong_avatar", sage.wukong_avatar),
     ("prop_wukong_grip", sage.wukong_grip),

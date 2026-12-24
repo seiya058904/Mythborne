@@ -33,6 +33,8 @@ import build_earthmother as earth
 import build_primordial as origin
 import build_sectmaster as sect
 import build_jadepalace as palace
+import build_skyreader as reader
+import build_alchemy as alchemy
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -3497,6 +3499,10 @@ ALL_CHARACTERS = [
 
 
 ILLUMINATED = {
+    "fuxi": reader.fuxi,
+    "fuxi_awakened": reader.fuxi_awakened,
+    "laojun": alchemy.laojun,
+    "laojun_awakened": alchemy.laojun_awakened,
     "yuanshi": palace.yuanshi,
     "yuanshi_awakened": palace.yuanshi_awakened,
     "tongtian": sect.tongtian,
