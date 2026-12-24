@@ -1,13 +1,9 @@
 #!/usr/bin/env python3
-"""
-Flagship 2D Pixel Art Portrait & Material-Mask Generator for Mythborne (v3 — Collector Grade).
-Every deity, boss, and enemy features:
-  - Commanding 3/4 Upper-Body / Bust-to-Thigh framing (+25% bolder heads, crowns, weapons & shoulders)
-  - Truly varied silhouettes, dynamic shoulder tilts, expressive poses & Chinese mythic motifs
-  - Clean cel-shaded faces with crisp brow/eye separation and face-locked eye depth
-  - Colored elemental rim lighting + selective dark-ink outlines
-  - Strict 4-channel physical Material Mask (Skin/Cloth R=G=B=0; Metal R=220..255; Jade/Holo G=200..255;
-    Emissive B=220..255; Parallax Depth A: Backdrop 20..45, Body 135..160, Foreground 225..255)
+"""Build the V3 portrait, material and silhouette atlases.
+
+Start at build_all() and ILLUMINATED below. Each registered artist draws
+directly at 192 x 224 using build_gongbi.Scroll. The older draw_* studies
+and ALL_CHARACTERS are preserved for reference only, outside the build.
 """
 from __future__ import annotations
 
