@@ -103,6 +103,9 @@ export interface ShockwaveItem {
 }
 
 export interface PerfSnapshot {
+  /** Visible rAF intervals in this rolling window. Excludes resume intervals. */
+  sampleCount: number;
+  windowLimit: number;
   fps: number;
   avgMs: number;
   p95Ms: number;
@@ -118,6 +121,9 @@ export interface PerfSnapshot {
 }
 
 const MAX_FX_INSTANCES = 2048;
+const REALM: Record<SceneId | 'sanctum', number> = {
+  sanctum: 0, east_sea: 1, flame_mountain: 2, heaven_gate: 3, sword_array: 4, primordial_chaos: 5,
+};
 
 interface BackdropUniforms {
   u_farTex: WebGLUniformLocation | null;
@@ -128,6 +134,7 @@ interface BackdropUniforms {
   u_time: WebGLUniformLocation | null;
   u_exposure: WebGLUniformLocation | null;
   u_dynamic: WebGLUniformLocation | null;
+  u_realm: WebGLUniformLocation | null;
 }
 
 interface SpriteUniforms {
@@ -277,9 +284,10 @@ export class GlEngine {
 
   // PerfGuard & Telemetry
   private frameTimes: number[] = [];
-  private allFrameTimes: number[] = [];
-  private longFrames33 = 0;
-  private longFrames50 = 0;
+  private readonly recentFrames = new Float64Array(600);
+  private frameCount = 0;
+  private skipInterval = false;
+  private readonly initialTier: 'high' | 'medium';
   public qualityTier: 'high' | 'medium' | 'low' = 'high';
   private settings: SettingsData;
 
@@ -305,8 +313,12 @@ export class GlEngine {
       this.contextLost = true;
       this.ready = false;
     });
+    // Browsers pause or throttle rAF while hidden. The first callback after
+    // resuming also spans hidden time and would otherwise count as a hitch.
+    document.addEventListener('visibilitychange', () => { this.skipInterval = true; });
     canvas.addEventListener('webglcontextrestored', () => {
       this.contextLost = false;
+      this.skipInterval = true;
       // A restored context has the same dimensions but no surviving objects.
       // Reset these handles before ensureFbo's same-size fast path.
       this.sceneTex = null;
@@ -325,15 +337,8 @@ export class GlEngine {
       this.gpuRenderer = String(gl.getParameter(gl.RENDERER) || 'WebGL2');
     }
 
-    const lowerGpu = this.gpuRenderer.toLowerCase();
-    if (
-      settings.quality === 'auto' &&
-      (lowerGpu.includes('swiftshader') || lowerGpu.includes('llvmpipe') || lowerGpu.includes('software'))
-    ) {
-      this.qualityTier = 'medium';
-    } else if (settings.quality !== 'auto') {
-      this.qualityTier = settings.quality;
-    }
+    this.initialTier = /swiftshader|llvmpipe|software/i.test(this.gpuRenderer) ? 'medium' : 'high';
+    this.qualityTier = settings.quality === 'auto' ? this.initialTier : settings.quality;
 
     this.initPrograms();
     this.initGeometry();
@@ -341,10 +346,11 @@ export class GlEngine {
   }
 
   public applySettings(settings: SettingsData): void {
-    this.settings = { ...settings };
-    if (settings.quality !== 'auto') {
-      this.qualityTier = settings.quality;
+    if (settings.quality !== this.settings.quality) {
+      this.qualityTier = settings.quality === 'auto' ? this.initialTier : settings.quality;
+      this.frameTimes.length = 0;
     }
+    this.settings = { ...settings };
     this.resize();
   }
 
@@ -395,6 +401,7 @@ export class GlEngine {
       u_time: gl.getUniformLocation(this.progBackdrop, 'u_time'),
       u_exposure: gl.getUniformLocation(this.progBackdrop, 'u_exposure'),
       u_dynamic: gl.getUniformLocation(this.progBackdrop, 'u_dynamic'),
+      u_realm: gl.getUniformLocation(this.progBackdrop, 'u_realm'),
     };
 
     this.uSprite = {
@@ -615,6 +622,7 @@ export class GlEngine {
       this.loadTexture('scene_sanctum_fg', './assets/scenes/sanctum_fg.png'),
       this.loadTexture('scene_sanctum_ink', './assets/scenes/sanctum_ink.png'),
       this.loadTexture('scene_life', './assets/scenes/life.png'),
+      this.loadTexture('scene_east_sea_ink', './assets/scenes/east_sea_ink.png'),
       this.loadTexture('cards_atlas', './assets/cards_atlas.png'),
       this.loadTexture('cards_mask_atlas', './assets/cards_mask_atlas.png'),
       this.loadTexture('fx_atlas', './assets/fx_atlas.png'),
@@ -771,12 +779,27 @@ export class GlEngine {
     gl.uniform1f(u.u_time, time);
     gl.uniform1f(u.u_exposure, exposure);
     gl.uniform1i(u.u_dynamic, dynamic ? 1 : 0);
+    gl.uniform1i(u.u_realm, REALM[scene]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     const life = this.textures.get('scene_life');
     if (!dynamic || !life) return;
     const px = sw / 768, py = sh / 432;
     const ox = (w-sw)*.5+x, oy = (h-sh)*.5+y;
+    if (scene === 'east_sea') {
+      for (let i = 0; i < 9; i++) {
+        const gold = i >= 6;
+        const q = ((time * (gold ? 25 : 17) + i * 17 + (gold ? 106 : 390)) % 824) - 28;
+        const bx = gold ? q : 768 - q;
+        const by = (gold ? 101 : 57) + Math.sin(i*7+q*.034)*8 + Math.cos(q*.019)*9;
+        const frame = (Math.floor(time * 9) + i * 5) % 8;
+        const sy = gold ? .6 : .4;
+        const size = (gold ? 22 : 13) * py;
+        const u = (frame + (gold ? 0 : 1)) / 8;
+        this.drawSpriteTex(life, ox+bx*px, oy+by*py, size, size * .75, Math.sin(q*.04)*.17,
+          [u,sy,u+(gold ? .125 : -.125),sy+.2], [1,1,1,gold ? .67 : .56], 0, false);
+      }
+    }
     if (title || scene === 'heaven_gate') {
       // Long necks remain steady while the overlapping primary feathers beat.
       for (let i = 0; i < 5; i++) {
@@ -828,6 +851,14 @@ export class GlEngine {
     this.worldScale = zoom;
     this.worldX = (1 - zoom) * this.width * 0.5 + camOffX + camShakeX;
     this.worldY = (1 - zoom) * this.height * 0.5 + camOffY + camShakeY;
+    if (scene === 'east_sea') {
+      this.drawLandscape(scene, time, pointerX, pointerY, zoom,
+        camOffX + camShakeX, camOffY + camShakeY, 1);
+      if (this.width < this.height * 1.4) {
+        this.drawParallaxForeground(scene, time, camShakeX, camShakeY, pointerX, pointerY, zoom, camOffX, camOffY, true);
+      }
+      return;
+    }
     const farTex = this.textures.get(`scene_${scene}_far`);
     const midTex = this.textures.get(`scene_${scene}_mid`);
     if (!farTex || !midTex) return;
@@ -853,16 +884,32 @@ export class GlEngine {
     zoom = 1.0,
     camOffX = 0,
     camOffY = 0,
+    behindCards = false,
   ): void {
+    const narrow = scene === 'east_sea' && this.width < this.height * 1.4;
+    if (narrow !== behindCards) return;
     const fgTex = this.textures.get(`scene_${scene}_fg`);
     if (!fgTex) return;
-    const scale = Math.max(this.width / 480, this.height / 270) * 1.10 * zoom;
-    const drawW = 480 * scale;
-    const drawH = 270 * scale;
-    const cx = this.width * 0.5 + camShakeX * 1.25 + camOffX * 1.15;
-    const cy = this.height * 0.5 + camShakeY * 1.25 + camOffY * 1.15;
-    const sway = Math.sin(time * 0.65) * 3.0;
-    this.drawSpriteTex(fgTex, cx + pointerX * 28 + sway, cy + pointerY * 15, drawW, drawH, 0, [0, 0, 1, 1], [1, 1, 1, 1], 0, false);
+    if (this.settings.reducedMotion || this.qualityTier === 'low') time = pointerX = pointerY = 0;
+    const drawW = Math.max(this.width, this.height * (16 / 9)) * 1.10 * zoom;
+    const drawH = drawW * (9 / 16);
+    const dx = camShakeX * 1.25 + camOffX * 1.15 + pointerX * 28 + Math.sin(time * .65) * 3;
+    const dy = camShakeY * 1.25 + camOffY * 1.15 + pointerY * 15;
+    const cy = Math.round(this.height * .5 + dy);
+    if (narrow) {
+      // Reframe the two edges independently. A centered crop would entirely
+      // lose foreground details in portrait. Keep them behind the combatants.
+      const scale = Math.max(.82, Math.min(1, this.width / this.height));
+      const crop = drawW * scale * .129 - this.width * .108;
+      const size = drawW * scale * .24;
+      const left = Math.round(size * .5 - crop + Math.max(-18, Math.min(18, dx)));
+      const right = Math.round(this.width - size * .5 + crop + Math.max(-18, Math.min(18, dx)));
+      const base = Math.round(cy + drawH * (1-scale) * .5);
+      this.drawSpriteTex(fgTex, left, base, size, drawH*scale, 0, [0,0,.24,1], [.76,.76,.76,1], 0, false);
+      this.drawSpriteTex(fgTex, right, base, size, drawH*scale, 0, [.76,0,1,1], [.76,.76,.76,1], 0, false);
+    } else {
+      this.drawSpriteTex(fgTex, Math.round(this.width*.5+dx), cy, drawW, drawH, 0, [0,0,1,1], [1,1,1,1], 0, false);
+    }
   }
 
   public drawSpriteTex(
@@ -1230,48 +1277,54 @@ export class GlEngine {
   // ================= PERFGUARD TELEMETRY =================
 
   public recordFrameMs(dtMs: number): void {
-    if (dtMs <= 0 || dtMs > 250) return;
-    this.frameTimes.push(dtMs);
-    this.allFrameTimes.push(dtMs);
-    if (this.allFrameTimes.length > 600) this.allFrameTimes.shift();
-    if (dtMs > 33.4) this.longFrames33 += 1;
-    if (dtMs > 50.0) this.longFrames50 += 1;
+    if (document.hidden || this.contextLost) return;
+    if (this.skipInterval) {
+      this.skipInterval = false;
+      return;
+    }
+    if (dtMs <= 0 || !Number.isFinite(dtMs)) return;
+    this.recentFrames[this.frameCount++ % this.recentFrames.length] = dtMs;
 
+    if (this.settings.quality !== 'auto' || this.qualityTier === 'low') return;
+    this.frameTimes.push(dtMs);
     if (this.frameTimes.length >= 90) {
-      if (this.settings.quality === 'auto') {
-        const sorted = [...this.frameTimes].sort((a, b) => a - b);
-        const p95 = sorted[Math.floor(sorted.length * 0.95)];
-        if (p95 > 26 && this.qualityTier === 'high') {
-          this.qualityTier = 'medium';
-          this.resize();
-        } else if (p95 > 34 && this.qualityTier === 'medium') {
-          this.qualityTier = 'low';
-          this.resize();
-        }
+      this.frameTimes.sort((a, b) => a - b);
+      const p95 = this.frameTimes[Math.ceil(this.frameTimes.length * 0.95) - 1];
+      if (p95 > 26 && this.qualityTier === 'high') {
+        this.qualityTier = 'medium';
+        this.resize();
+      } else if (p95 > 34 && this.qualityTier === 'medium') {
+        this.qualityTier = 'low';
+        this.resize();
       }
       this.frameTimes.length = 0;
     }
   }
 
   public resetPerfCounters(): void {
-    this.allFrameTimes.length = 0;
-    this.longFrames33 = 0;
-    this.longFrames50 = 0;
+    this.frameCount = 0;
   }
 
   public getPerfSnapshot(): PerfSnapshot {
-    const arr = this.allFrameTimes.length ? [...this.allFrameTimes].sort((a, b) => a - b) : [16.6];
-    const avg = arr.reduce((a, b) => a + b, 0) / arr.length;
-    const p95 = arr[Math.min(arr.length - 1, Math.floor(arr.length * 0.95))];
-    const p99 = arr[Math.min(arr.length - 1, Math.floor(arr.length * 0.99))];
+    const arr = this.recentFrames.slice(0, this.frameCount).sort();
+    let total = 0, longFrames33 = 0, longFrames50 = 0;
+    for (const ms of arr) {
+      total += ms;
+      if (ms > 33.4) longFrames33++;
+      if (ms > 50) longFrames50++;
+    }
+    const avg = total / Math.max(1, arr.length);
+    const percentile = (p: number) => arr[Math.ceil(arr.length * p) - 1] ?? 0;
     const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
     return {
-      fps: Number((1000 / Math.max(1, avg)).toFixed(1)),
+      sampleCount: arr.length,
+      windowLimit: this.recentFrames.length,
+      fps: avg > 0 ? Number((1000 / avg).toFixed(1)) : 0,
       avgMs: Number(avg.toFixed(2)),
-      p95Ms: Number(p95.toFixed(2)),
-      p99Ms: Number(p99.toFixed(2)),
-      longFrames33: this.longFrames33,
-      longFrames50: this.longFrames50,
+      p95Ms: Number(percentile(.95).toFixed(2)),
+      p99Ms: Number(percentile(.99).toFixed(2)),
+      longFrames33,
+      longFrames50,
       qualityTier: this.qualityTier,
       renderer: this.gpuRenderer,
       canvasW: this.canvas.width,

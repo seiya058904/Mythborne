@@ -58,6 +58,34 @@ RESTORE = """async () => {
 }"""
 
 
+# Synthetic foreground intervals verify counter semantics, not frame rate.
+COUNTERS = """() => {
+  const e = window.__MYTHBORNE__.gl, settings = e.settings;
+  e.applySettings({...settings, quality:'low'});
+  e.applySettings({...settings, quality:'auto'});
+  const initial = e.qualityTier;
+  for (let i=0;i<90;i++) e.recordFrameMs(40);
+  e.applySettings({...settings, quality:'auto', muted: !settings.muted});
+  const adaptive = e.qualityTier;
+  e.applySettings({...settings, quality:'high'});
+  e.resetPerfCounters();
+  const read = () => {
+    const {sampleCount,windowLimit,avgMs,p95Ms,p99Ms,longFrames33,longFrames50} = e.getPerfSnapshot();
+    return [sampleCount,windowLimit,avgMs,p95Ms,p99Ms,longFrames33,longFrames50];
+  };
+  const empty = read();
+  document.dispatchEvent(new Event('visibilitychange'));
+  e.recordFrameMs(5000);
+  for (const ms of [-5,0,NaN,Infinity,500,50,33.4,16.6]) e.recordFrameMs(ms);
+  const visible = read();
+  for(let i=0;i<599;i++) e.recordFrameMs(16.6);
+  const rolling = read();
+  e.applySettings(settings);
+  e.resetPerfCounters();
+  return {initial,adaptive,empty,visible,rolling};
+}"""
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--url", default="http://127.0.0.1:4173/")
@@ -78,6 +106,7 @@ def main() -> None:
         page.wait_for_function(ready)
         results = {"browser": browser.version, "renderer": page.evaluate("window.__MYTHBORNE__.getPerfSnapshot().renderer")}
         results["initial"] = page.evaluate(PROJECT)
+        results["counterFixture"] = page.evaluate(COUNTERS)
         results["suspended"] = page.evaluate(RESTORE)
         page.wait_for_function(ready)
         results["restored"] = page.evaluate(PROJECT)
@@ -88,6 +117,11 @@ def main() -> None:
     (args.out / "gpu-contracts.json").write_text(report, encoding="utf-8")
     print(report)
     assert results["suspended"] and not errors
+    counters = results["counterFixture"]
+    assert counters["adaptive"] == {"high":"medium", "medium":"low"}[counters["initial"]]
+    assert counters["empty"] == [0, 600, 0, 0, 0, 0, 0]
+    assert counters["visible"] == [4, 600, 150, 500, 500, 2, 1]
+    assert counters["rolling"] == [600, 600, 16.6, 16.6, 16.6, 0, 0]
     for case in ("initial", "restored"):
         r = results[case]
         assert r["error"] == 0 and r["nextFrame"] == [300, 265]

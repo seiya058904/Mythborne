@@ -14,6 +14,7 @@ import numpy as np
 from PIL import Image
 
 import build_landscapes as landscapes
+import build_battlefields as battlefields
 from pixel_lib import (
     MAT_AURA_HOLO,
     MAT_BRONZE,
@@ -398,80 +399,6 @@ def draw_pillar_column(
 # ==============================================================================
 # 5 OCTOPATH HD-2D 3-LAYER BATTLEFIELDS (far, mid, fg)
 # ==============================================================================
-
-def build_scene_east_sea() -> tuple[Image.Image, Image.Image, Image.Image]:
-    """V5 Xuanmo HD-2D Scene 1: 东海龙宫 (Abyssal Crystal Pillars + Dinghai Pillar Silhouette + Caustic Dais + Coral Lanterns)."""
-    far = PixelCanvas(SW, SH)
-    far.fill_sky_gradient(hex_rgb("#040811"), hex_rgb("#081826"), hex_rgb("#0F2D3A"), mid_pos=0.56)
-    far.draw_radial_glow(240, 34, 138, (48, 175, 205), 0.34, mat=None, rings=6)
-    # Soft diagonal underwater sun-caustic shafts
-    for sx, w_top, w_bot in ((56, 18, 48), (164, 24, 58), (298, 22, 52), (402, 16, 42)):
-        far.fill_shaded_polygon(
-            [(sx, 0), (sx + w_top, 0), (sx + w_bot + 28, 150), (sx + 20, 150)],
-            "azure", outline=False, bias=-0.06, grad_strength=0.14, alpha=40,
-        )
-    # Distant towering Dinghai Shenzhen (定海神针 / Sea-Calming Golden-Banded Pillar) silhouette in sea mist!
-    far.draw_radial_glow(338, 62, 34, (238, 198, 92), 0.22, mat=None, rings=4)
-    far.fill_shaded_polygon([(332, 126), (344, 126), (343, 18), (333, 18)], "xuanmo_teal", outline=False, bias=-0.10, alpha=185)
-    for hy in (24, 34, 102, 112):
-        far.draw_capsule(331, hy, 345, hy, 2.0, 2.0, "antique_gold", outline=False, alpha=165)
-    # Subtle distant sinuous sea-dragon silhouette gliding high in the abyssal mist
-    far.draw_bezier_ribbon((112, 36), (146, 22), (174, 42), (206, 28), 3.0, 1.0, "xuanmo_teal", outline=False, alpha=110)
-
-    draw_mountain_range(far, 144, 28, 0.019, 0.8, "xuanmo_teal", bias=-0.16)
-    draw_mountain_range(far, 132, 16, 0.032, 2.4, "xuanmo_teal", bias=-0.28)
-    # Misty turquoise sea-haze band separating distant reef & palace
-    far.draw_clouds(116, "xuanmo_teal", seed=0.9, count=6, alpha=130, scale=1.3)
-    draw_pagoda_silhouette(far, 240, 114, 1.40, "celadon", wall_ramp="xuanmo_teal", glow_col=(145, 255, 232))
-    draw_pagoda_silhouette(far, 108, 124, 0.88, "houtian_jade", wall_ramp="xuanmo_teal", glow_col=(115, 235, 255), tiers=3)
-    draw_pagoda_silhouette(far, 376, 124, 0.88, "houtian_jade", wall_ramp="xuanmo_teal", glow_col=(115, 235, 255), tiers=3)
-    for i in range(36):
-        bx = (i * 83 + 17) % (SW - 16) + 8
-        by = (i * 47 + 11) % 92 + 6
-        far.px(bx, by, (118, 242, 248, 180))
-
-    mid = PixelCanvas(SW, SH)
-    draw_perspective_arena_dais(
-        mid, "xuanmo_teal", "celadon", (68, 218, 224),
-        lantern_col=(105, 245, 220), fissure_col=(36, 118, 128), floor_style="caustic",
-    )
-
-    fg = PixelCanvas(SW, SH)
-    # Deep-Sea Crystal Dragon Palace Pillars (深海玄晶殿柱) with faceted luminous cyan cores!
-    draw_pillar_column(fg, 16, 26, 10, 270, "xuanmo_teal", "antique_gold", (48, 114, 180, 242), coiled_dragon=True)
-    draw_pillar_column(fg, 464, 26, 10, 270, "xuanmo_teal", "antique_gold", (48, 114, 180, 242), coiled_dragon=True)
-    for px in (16, 464):
-        # Luminous crystal inlay flute down pillar core
-        for cy_c in (76, 146, 210):
-            fg.fill_shaded_polygon([(px, cy_c - 12), (px + 4, cy_c), (px, cy_c + 12), (px - 4, cy_c)], "silk_cyan", outline=False, alpha=165)
-            fg.px(px, cy_c - 4, (225, 255, 255, 210))
-        fg.draw_radial_glow(px, 28, 24, (95, 245, 255), 0.42, mat=None, rings=4)
-        fg.fill_shaded_ellipse(px, 28, 5.5, 5.5, "azure", outline=True)
-        fg.px(px - 1, 26, (255, 255, 255))
-    for x0, side, length in ((24, 1, 74), (42, 1, 56), (56, 1, 38), (456, -1, 74), (438, -1, 56), (424, -1, 38)):
-        fg.draw_bezier_ribbon(
-            (x0, 0), (x0 + side * 12, length * 0.35), (x0 - side * 4, length * 0.68), (x0 + side * 10, length),
-            3.4, 0.9, "kelp", outline=True, wave_amp=2.4, folds=0.14, alpha=230,
-        )
-    for cx, side in ((16, 1), (464, -1)):
-        for p0, p1, p2, p3, w0, w1 in (
-            ((cx, 270), (cx + side * 14, 240), (cx + side * 26, 214), (cx + side * 38, 188), 5.0, 1.1),
-            ((cx + side * 14, 242), (cx + side * 28, 232), (cx + side * 42, 224), (cx + side * 54, 206), 3.2, 0.9),
-            ((cx + side * 22, 222), (cx + side * 32, 208), (cx + side * 44, 198), (cx + side * 52, 182), 2.2, 0.8),
-            ((cx + side * 10, 258), (cx + side * 30, 252), (cx + side * 46, 244), (cx + side * 62, 230), 3.0, 0.9),
-        ):
-            fg.draw_bezier_ribbon(p0, p1, p2, p3, w0, w1, "coral_dark", outline=True)
-        # Tiny bioluminescent pearl buds on coral tips
-        fg.draw_radial_glow(cx + side * 38, 188, 9, (115, 250, 242), 0.45, mat=None, rings=3)
-        fg.px(cx + side * 38, 188, (235, 255, 252))
-        fg.px(cx + side * 52, 182, (235, 255, 252))
-        fg.draw_bezier_ribbon((cx + side * 4, 270), (cx + side * 20, 258), (cx + side * 42, 260), (cx + side * 64, 252), 4.0, 1.0, "kelp", outline=True)
-    for bx, by in ((42, 146), (54, 118), (38, 184), (438, 140), (426, 112), (442, 178)):
-        fg.fill_shaded_ellipse(bx, by, 2.0, 2.0, "azure", outline=False, alpha=170)
-        fg.px(bx - 1, by - 1, (235, 255, 255, 210))
-
-    return far.to_images()[0], mid.to_images()[0], fg.to_images()[0]
-
 
 def build_scene_flame_mountain() -> tuple[Image.Image, Image.Image, Image.Image]:
     """V5 Xuanmo HD-2D Scene 2: 火焰山熔渊 (Obsidian Lava Gorge + Molten Dark Veins + Red-Lotus Karmic Fire Horizon)."""
@@ -911,15 +838,15 @@ def build_all() -> None:
     landscapes.save("sanctum", landscapes.sanctum())
     landscapes.build_life()
     landscapes.altar().save(OUT_SCENES / "altar.png", optimize=True)
+    east = landscapes.save("east_sea", battlefields.east_sea())
 
     scene_builders = [
-        ("east_sea", build_scene_east_sea),
         ("flame_mountain", build_scene_flame_mountain),
         ("heaven_gate", build_scene_heaven_gate),
         ("sword_array", build_scene_sword_array),
         ("primordial_chaos", build_scene_primordial_chaos),
     ]
-    scene_comps: list[Image.Image] = []
+    scene_comps = [east.resize((SW, SH), Image.Resampling.NEAREST)]
     for sid, fn in scene_builders:
         far_im, mid_im, fg_im = fn()
         far_im.save(OUT_SCENES / f"{sid}_far.png", optimize=True)

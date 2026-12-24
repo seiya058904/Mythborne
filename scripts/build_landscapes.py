@@ -673,11 +673,38 @@ def cloud_scroll() -> Image.Image:
     return img
 
 
+def koi(frame: int, gold: bool) -> Image.Image:
+    """Eight individually bent tails and fin poses on a shared body line."""
+    img = Image.new("RGBA",(64,48))
+    d = ImageDraw.Draw(img)
+    dark, tail, scale, gleam = colors("6e3131 cb6233 f3b050 fbe3ad" if gold else
+                                     "0a3e57 327479 68a79d 95d1af")
+    a = frame*math.pi/4
+    dy = round(math.sin(a)*6)
+    dx = round((1-math.cos(a*2))*4)
+    d.polygon([(27,24),(10+dx,13+dy),(13+dx,23+dy),(6+dx,35+dy),(21,28)],tail)
+    d.line((9+dx,33+dy,22,24,12+dx,16+dy),scale)
+    d.polygon([(29,23),(22,12),(40,17),(44,22)],tail)
+    d.polygon([(18,25),(33,17),(45,16),(56,21),(60,26),(42,32),(35,32),(26,27)],dark)
+    d.polygon([(19,25),(35,18),(44,17),(54,21),(59,26),(42,30),(35,30),(25,26)],scale)
+    d.line((34,19,43,17,50,19),gleam,width=2)
+    d.line((31,27,38,30,46,28),gleam)
+    d.polygon([(47,24),(41,30),(32,34-dy//2),(38,27)],tail)
+    d.line((42,25,36,31-dy//2),scale)
+    d.ellipse((49,20,54,25),dark)
+    d.point((51,21),gleam)
+    d.line((58,25,62,25),dark)
+    d.point((36,21),gleam)
+    return img
+
+
 def build_life() -> None:
     atlas = Image.new("RGBA",(512,240))
     for frame in range(8):
         atlas.paste(crane(frame,False),(64*frame,0))
         atlas.paste(crane(frame,True),(64*frame,48))
+        atlas.paste(koi(frame,False),(64*frame,96))
+        atlas.paste(koi(frame,True),(64*frame,144))
     atlas.paste(cloud_scroll(), (0,192))
     atlas.save(OUT / "life.png",optimize=True)
 

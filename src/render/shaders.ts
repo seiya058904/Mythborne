@@ -36,13 +36,17 @@ uniform vec4 u_midRect;
 uniform float u_time;
 uniform float u_exposure;
 uniform bool u_dynamic;
+uniform int u_realm;
 out vec4 fragColor;
 
 vec3 illuminate(vec3 col, vec2 uv) {
   vec3 ink = texture(u_inkTex, uv).rgb;
   vec2 p = floor(uv * vec2(textureSize(u_farTex, 0)));
   float t = u_time;
-  if (ink.r > 0.0) {
+  if (u_realm == 1 && ink.r > 0.0) {
+    float crest = sin(p.x * .051 + p.y * .61 + sin(p.y * .6 + t) + t * 1.43);
+    col += vec3(.16,.28,.24) * ink.r * smoothstep(.18,.99,crest);
+  } else if (ink.r > 0.0) {
     float lane = fract(p.x * 0.618);
     float phase = p.y * 0.041 - t * (1.9 + lane) + lane * 18.4;
     float crest = max(0.0, 1.0 - 5.5 * abs(fract(phase) - 0.5));
@@ -54,7 +58,8 @@ vec3 illuminate(vec3 col, vec2 uv) {
   }
   if (ink.b > 0.0) {
     float ray = .56 + .25 * cos(p.x * .032 + t * .63) + .19 * sin((p.x + p.y * .12) * .083 - t);
-    col += vec3(.32,.24,.13) * ink.b * ray;
+    vec3 tint = u_realm == 1 ? vec3(.14,.34,.32) : vec3(.32,.24,.13);
+    col += tint * ink.b * ray;
   }
   return col;
 }
@@ -66,6 +71,15 @@ void main() {
   vec3 col = texture(u_farTex, sky).rgb;
   if (u_dynamic) col = illuminate(col, sky);
   vec4 stage = texture(u_midTex, ground);
+  if (u_dynamic && u_realm == 1 && ground.y > .38 && stage.a > .99) {
+    vec2 p = floor(ground * vec2(768.,432.));
+    float z = max(0., p.y - 151.);
+    vec2 v = vec2(p.x - 384., z) / (1. + z / 181.);
+    float a = sin(v.x*.091 + 1.5*sin(v.y*.27 + u_time*.67) + u_time*.57);
+    float b = cos(v.y*.19 + cos(v.x*.13 - u_time*.83)*.92 - u_time*.72);
+    float caustic = 1. - smoothstep(.013,.115,abs(a+b));
+    stage.rgb += vec3(.038,.087,.097) * caustic * (1. - ground.y*.77);
+  }
   fragColor = vec4(mix(col, stage.rgb, stage.a) * u_exposure, 1.0);
 }
 `;
