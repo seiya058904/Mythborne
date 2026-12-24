@@ -59,6 +59,7 @@ import {
   saveCurrentAsPreset,
   saveSlot,
   setActiveSlotIndex,
+  slotIssue,
   type ClaimedRewardSummary,
 } from '../engine/saveManager';
 import { BattleChoreographer, type FloatingCallout, type UnitVisualState } from '../render/choreographer';
@@ -764,7 +765,10 @@ export class MythborneApp {
     } else if (ev.type === 'status') {
       const du = snap.units.get(ev.targetUid);
       if (du) {
-        if (ev.statusesAfter) du.statuses = ev.statusesAfter;
+        if (ev.statusesAfter) {
+          du.statuses = ev.statusesAfter;
+          du.shield = du.statuses.find(s => s.kind === 'shield')?.value ?? 0;
+        }
         else if (!ev.applied) du.statuses = du.statuses.filter(s => s.kind !== ev.kind);
         else if (ev.kind !== 'shield' && !du.statuses.some(s => s.kind === ev.kind)) {
           du.statuses.push({ id: `snap_${ev.kind}`, kind: ev.kind, turns: 1, stacks: 1, value: 0, sourceId: 'snap' });
@@ -1366,17 +1370,7 @@ export class MythborneApp {
       this.fx.submitOverlayFx(gl, this.time);
       gl.drawParallaxForeground(st.scene, this.time, shakeX, shakeY, this.normPtrX * 0.5, this.normPtrY * 0.5, this.choreo.camZoom, this.choreo.camOffX, this.choreo.camOffY);
     } else {
-      // Xuan-Mo (#12131A - #1B1822) atmospheric ink backdrop for non-battle screens
-      gl.drawBackdrop(
-        this.time,
-        [0.64, 0.44],
-        [0.071, 0.075, 0.102],
-        [0.095, 0.090, 0.135],
-        [0.145, 0.125, 0.195],
-        [0.92, 0.72, 0.34],
-        0.58,
-        [this.normPtrX * 0.4, this.normPtrY * 0.4],
-      );
+      gl.drawSanctum(this.time, this.normPtrX, this.normPtrY, this.screen);
 
       if (this.screen === 'title') {
         const show = this.titleShowcaseList[this.titleShowcaseIdx];
@@ -1556,6 +1550,8 @@ export class MythborneApp {
       parts.push(`<div id="perf-hud" style="position:fixed;bottom:6px;left:6px;padding:3px 8px;background:rgba(0,0,0,0.8);color:#7ce8ff;font-family:monospace;font-size:11px;z-index:95;">Perf</div>`);
     }
 
+    const issue = slotIssue(this.save.slotIndex);
+    if (issue) parts.push(`<aside class="save-warning" role="alert">${issue}</aside>`);
     this.uiLayer.innerHTML = parts.join('');
     this.bindUiEvents();
 
@@ -3119,7 +3115,8 @@ export class MythborneApp {
     this.uiLayer.querySelectorAll<HTMLElement>('[data-reset-slot]').forEach((el) => {
       el.addEventListener('click', () => {
         const idx = Number(el.dataset.resetSlot);
-        deleteSlot(idx);
+        if (!window.confirm(`确定重置存档 ${idx + 1}？将清空该档收藏与战役进度。`)) return;
+        if (!deleteSlot(idx)) { this.showToast('无法重置存档'); return; }
         if (this.save.slotIndex === idx) this.save = loadOrCreateSlot(idx);
         this.showToast(`已重置存档槽 ${idx + 1}`);
         this.renderUi();

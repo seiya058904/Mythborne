@@ -1,4 +1,5 @@
 import { PACK_TIERS, rollPackCards, type PullOutcome } from '../data/packs';
+import { DEITIES } from '../data/deities';
 import { SECRET_SCROLLS, STARTER_SCROLL_IDS } from '../data/scrolls';
 import { rollTreasurePack, TREASURE_PACK_TIERS, TREASURES, type TreasurePullOutcome } from '../data/treasures';
 import { getLevelCap } from './progression';
@@ -18,7 +19,7 @@ export const DEFAULT_SETTINGS: SettingsData = {
   fastReveal: false,
   skipUltCutscene: false,
   quality: 'auto',
-  autoPlayCards: false,
+  autoPlayCards: true,
 };
 
 function makeOwned(id: string, level = 1, shards = 0): OwnedDeity {
@@ -99,6 +100,25 @@ export function createFreshSave(slotIndex: number): SaveSlotData {
  * Preserves 100% of legacy V1 roster, levels, currencies, cleared stages, and formation,
  * while hydrating V2 Treasures, Secret Scrolls, Presets, and Starter Treasure Vaults!
  */
+function count(value: unknown, fallback = 0, max = Number.MAX_SAFE_INTEGER): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(max, Math.max(0, Math.floor(value))) : fallback;
+}
+
+function ids(value: unknown): string[] {
+  return Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === 'string'))] : [];
+}
+
+function slots(input: unknown, length: number, max: number, inventory: object): Array<string | null> {
+  const seen = new Set<string>();
+  return Array.from({ length }, (_, i) => {
+    const id = Array.isArray(input) && input[i];
+    if (typeof id !== 'string' || !Object.hasOwn(inventory, id) || seen.has(id) || seen.size >= max) return null;
+    seen.add(id);
+    return id;
+  });
+}
+
 export function migrateSaveSlot(raw: Partial<SaveSlotData> & { slotIndex?: number }): SaveSlotData {
   const slotIdx = typeof raw.slotIndex === 'number' ? raw.slotIndex : 0;
   const fresh = createFreshSave(slotIdx);
@@ -109,22 +129,38 @@ export function migrateSaveSlot(raw: Partial<SaveSlotData> & { slotIndex?: numbe
     slotIndex: slotIdx,
   };
 
-  if (!Array.isArray(migrated.formation) || migrated.formation.length !== 6) {
-    migrated.formation = [...fresh.formation];
+  migrated.playerName = typeof raw.playerName === 'string' ? raw.playerName.slice(0, 48) : fresh.playerName;
+  for (const k of ['gold', 'jade', 'elixir', 'spiritStone', 'scroll', 'essence', 'totalPulls', 'totalTreasurePulls',
+    'pityEpic', 'pityLegend', 'treasurePitySupreme', 'treasurePityChaos', 'totalWins', 'totalBattles', 'updatedAt'] as const) {
+    migrated[k] = count(migrated[k], fresh[k]);
   }
-  if (!migrated.freePacks) migrated.freePacks = { bronze: 0, epic: 0, primordial: 0 };
-  if (!migrated.freeTreasurePacks) migrated.freeTreasurePacks = { ...fresh.freeTreasurePacks };
-  if (typeof migrated.essence !== 'number') migrated.essence = 180;
-  if (typeof migrated.treasurePitySupreme !== 'number') migrated.treasurePitySupreme = 0;
-  if (typeof migrated.treasurePityChaos !== 'number') migrated.treasurePityChaos = 0;
-  if (typeof migrated.totalTreasurePulls !== 'number') migrated.totalTreasurePulls = 0;
-
-  if (!migrated.treasures || Object.keys(migrated.treasures).length === 0) {
-    migrated.treasures = { ...fresh.treasures };
+  migrated.endlessFloor = Math.max(1, count(migrated.endlessFloor, 1));
+  migrated.freePacks = {
+    bronze: count(migrated.freePacks?.bronze), epic: count(migrated.freePacks?.epic),
+    primordial: count(migrated.freePacks?.primordial),
+  };
+  migrated.freeTreasurePacks = {
+    postnatal: count(migrated.freeTreasurePacks?.postnatal), innate: count(migrated.freeTreasurePacks?.innate),
+    chaos_vault: count(migrated.freeTreasurePacks?.chaos_vault),
+  };
+  migrated.roster = {};
+  for (const [id, v] of Object.entries(raw.roster ?? fresh.roster)) {
+    if (!v || typeof v !== 'object' || !DEITIES[id]?.playable) continue;
+    migrated.roster[id] = { ...v, id, xp: count(v.xp), level: Math.max(1, count(v.level, 1, 50)),
+      realm: count(v.realm, 0, 4), stars: Math.max(1, count(v.stars, 1, 5)),
+      skillLv: Math.max(1, count(v.skillLv, 1, 5)), shards: count(v.shards) };
   }
-  if (!Array.isArray(migrated.equippedTreasures) || migrated.equippedTreasures.length !== 3) {
-    migrated.equippedTreasures = [...fresh.equippedTreasures];
+  migrated.treasures = {};
+  for (const [id, v] of Object.entries(raw.treasures ?? fresh.treasures)) {
+    if (!v || typeof v !== 'object' || !Object.hasOwn(TREASURES, id)) continue;
+    migrated.treasures[id] = { ...v, id, level: Math.max(1, count(v.level, 1, 20)),
+      refine: Math.max(1, count(v.refine, 1, 5)), shards: count(v.shards) };
   }
+  migrated.formation = slots(migrated.formation, 6, 5, migrated.roster);
+  migrated.equippedTreasures = slots(migrated.equippedTreasures, 3, 3, migrated.treasures) as SquadPreset['treasures'];
+  migrated.claimedRewards = ids(raw.claimedRewards);
+  migrated.clearedStages = ids(raw.clearedStages);
+  migrated.unlockedScrolls = ids(migrated.unlockedScrolls).filter(id => Object.hasOwn(SECRET_SCROLLS, id));
   const isLegacyMigration = (raw.version ?? 1) < 2 || !Array.isArray(raw.unlockedScrolls);
   if (!Array.isArray(migrated.unlockedScrolls) || migrated.unlockedScrolls.length === 0) {
     migrated.unlockedScrolls = [...STARTER_SCROLL_IDS];
@@ -140,10 +176,20 @@ export function migrateSaveSlot(raw: Partial<SaveSlotData> & { slotIndex?: numbe
       }
     }
   }
-  if (!Array.isArray(migrated.deckScrolls) || migrated.deckScrolls.length === 0) {
-    migrated.deckScrolls = [...fresh.deckScrolls];
-  }
-  if (!Array.isArray(migrated.presets)) {
+  const deck = (v: unknown) => ids(v).filter(id => migrated.unlockedScrolls.includes(id)).slice(0, 4);
+  // Empty is a legal, deliberately smaller deck. Missing is a legacy save.
+  migrated.deckScrolls = deck(raw.deckScrolls ?? fresh.deckScrolls);
+  if (Array.isArray(raw.presets)) {
+    const used = new Set<string>();
+    migrated.presets = raw.presets.flatMap((p, i) => {
+      if (!p || typeof p.name !== 'string' || !Array.isArray(p.formation)) return [];
+      let id = typeof p.id === 'string' && /^[a-z0-9_-]+$/i.test(p.id) ? p.id : `preset_${i}`;
+      while (used.has(id)) id += '_';
+      used.add(id);
+      return [{ id, name: p.name.slice(0, 32), formation: slots(p.formation, 6, 5, migrated.roster),
+        treasures: slots(p.treasures, 3, 3, migrated.treasures) as SquadPreset['treasures'], deckScrolls: deck(p.deckScrolls) }];
+    });
+  } else {
     migrated.presets = [
       {
         id: 'preset_1',
@@ -154,9 +200,6 @@ export function migrateSaveSlot(raw: Partial<SaveSlotData> & { slotIndex?: numbe
       },
     ];
   }
-  if (!Array.isArray(migrated.claimedRewards)) migrated.claimedRewards = [];
-  if (!Array.isArray(migrated.clearedStages)) migrated.clearedStages = [];
-
   return migrated;
 }
 
@@ -165,7 +208,16 @@ export function loadSettings(): SettingsData {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return { ...DEFAULT_SETTINGS };
     const parsed = JSON.parse(raw);
-    return { ...DEFAULT_SETTINGS, ...parsed };
+    const result = { ...DEFAULT_SETTINGS };
+    for (const key of ['muted', 'skipUltCutscene', 'reducedMotion', 'fastReveal', 'autoPlayCards'] as const) {
+      if (typeof parsed[key] === 'boolean') result[key] = parsed[key];
+    }
+    for (const key of ['masterVol', 'sfxVol', 'bgmVol'] as const) {
+      if (Number.isFinite(parsed[key])) result[key] = Math.min(1, Math.max(0, parsed[key]));
+    }
+    if ([1, 2, 3].includes(parsed.battleSpeed)) result.battleSpeed = parsed.battleSpeed;
+    if (['auto', 'high', 'medium', 'low'].includes(parsed.quality)) result.quality = parsed.quality;
+    return result;
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
@@ -197,44 +249,89 @@ export function setActiveSlotIndex(idx: number): void {
   }
 }
 
+// An empty slot, a corrupt record and a different live tab must never be
+// interchangeable. Keep the original revision on the object that read it,
+// not on the slot index (listing slots must not bless a stale writer).
+const revisions = new WeakMap<SaveSlotData, string | null>();
+const issues = new Map<number, 'unavailable' | 'invalid' | 'newer' | 'changed'>();
+export function slotIssue(index: number): string | undefined {
+  switch (issues.get(index)) {
+    case 'unavailable': return '本地存储不可用，本次进度仅保留在当前页面。';
+    case 'newer': return '存档来自更高版本，已保护原档。请切换存档。';
+    case 'invalid': return '存档异常，已保护原档。请切换存档。';
+    case 'changed': return '其他页面已更新存档，本页暂停保存。请重新载入。';
+  }
+}
+
 export function loadSlot(slotIndex: number): SaveSlotData | null {
+  let raw: string | null;
   try {
-    const raw = localStorage.getItem(`${SAVE_PREFIX}${slotIndex}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<SaveSlotData>;
-    if (!parsed || typeof parsed !== 'object' || !parsed.roster) return null;
-    const migrated = migrateSaveSlot({ ...parsed, slotIndex });
-    if ((parsed.version || 1) < 2) {
-      saveSlot(migrated);
+    raw = localStorage.getItem(`${SAVE_PREFIX}${slotIndex}`);
+  } catch {
+    issues.set(slotIndex, 'unavailable');
+    return null;
+  }
+  if (raw == null) { issues.delete(slotIndex); return null; }
+  try {
+    const data = JSON.parse(raw) as Partial<SaveSlotData>;
+    if (!data || typeof data.roster !== 'object' || !data.roster || Array.isArray(data.roster)) throw new Error();
+    if (data.version != null && ![1, 2].includes(data.version)) {
+      issues.set(slotIndex, 'newer');
+      return null;
     }
+    const migrated = migrateSaveSlot({ ...data, slotIndex });
+    if (!Object.keys(migrated.roster).length || Object.keys(data.roster).length !== Object.keys(migrated.roster).length ||
+        (data.treasures && Object.keys(data.treasures).length !== Object.keys(migrated.treasures).length)) throw new Error();
+    revisions.set(migrated, raw);
+    if (issues.get(slotIndex) !== 'changed') issues.delete(slotIndex);
     return migrated;
   } catch {
+    issues.set(slotIndex, 'invalid');
     return null;
   }
 }
 
-export function saveSlot(data: SaveSlotData): void {
-  data.updatedAt = Date.now();
+export function saveSlot(data: SaveSlotData): boolean {
+  const idx = data.slotIndex;
+  const key = `${SAVE_PREFIX}${idx}`;
   try {
-    localStorage.setItem(`${SAVE_PREFIX}${data.slotIndex}`, JSON.stringify(data));
+    const previous = localStorage.getItem(key);
+    if (previous !== (revisions.get(data) ?? null)) {
+      if (!issues.has(idx)) issues.set(idx, 'changed');
+      return false;
+    }
+    const updatedAt = Date.now();
+    const raw = JSON.stringify({ ...data, updatedAt });
+    localStorage.setItem(key, raw);
+    data.updatedAt = updatedAt;
+    revisions.set(data, raw);
+    issues.delete(idx);
+    return true;
   } catch {
-    // ignore
+    issues.set(idx, 'unavailable');
+    return false;
   }
 }
 
-export function deleteSlot(slotIndex: number): void {
+export function deleteSlot(slotIndex: number): boolean {
   try {
     localStorage.removeItem(`${SAVE_PREFIX}${slotIndex}`);
+    issues.delete(slotIndex);
+    return true;
   } catch {
-    // ignore
+    issues.set(slotIndex, 'unavailable');
+    return false;
   }
 }
 
 export function loadOrCreateSlot(slotIndex: number): SaveSlotData {
   const existing = loadSlot(slotIndex);
-  if (existing) return existing;
+  if (existing) {
+    issues.delete(slotIndex);
+    return existing;
+  }
   const fresh = createFreshSave(slotIndex);
-  saveSlot(fresh);
+  if (!issues.has(slotIndex)) saveSlot(fresh);
   return fresh;
 }
 
@@ -268,11 +365,6 @@ export function openBoosterPack(
   for (const p of pulls) {
     if (p.isNew || !save.roster[p.deityId]) {
       save.roster[p.deityId] = makeOwned(p.deityId, 1, 0);
-      const deployedCount = save.formation.filter(Boolean).length;
-      if (deployedCount < 5) {
-        const emptyIdx = save.formation.findIndex((x) => x === null);
-        if (emptyIdx >= 0) save.formation[emptyIdx] = p.deityId;
-      }
     } else {
       save.roster[p.deityId].shards += p.shardsGained;
     }
@@ -313,8 +405,6 @@ export function openTreasureVault(
   for (const p of pulls) {
     if (p.isNew || !save.treasures[p.treasureId]) {
       save.treasures[p.treasureId] = makeOwnedTreasure(p.treasureId, 1);
-      const emptySlot = save.equippedTreasures.findIndex((x) => x === null);
-      if (emptySlot >= 0) save.equippedTreasures[emptySlot] = p.treasureId;
     } else {
       save.treasures[p.treasureId].shards += p.shardsGained;
       save.essence += p.essenceGained;
