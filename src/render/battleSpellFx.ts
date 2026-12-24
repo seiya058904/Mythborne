@@ -1,6 +1,7 @@
 import { lerpPoint, mix, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
 import { drawSunBow } from './battleHouyi';
 import { drawTaiyin, drawThunderWings } from './battleTempest';
+import { drawFireChariots, drawSamadhi } from './battleSamadhi';
 import { drawSwords } from './battleSwords';
 import { drawMandate } from './battleMandate';
 import { drawDew } from './battleDew';
@@ -8,7 +9,7 @@ import { drawErlang } from './battleErlang';
 import { drawBook, drawUndertow, tigerMount } from './battleFamiliars';
 import { drawScales, drawSutra, drawThunderCourt } from './battleChampions';
 import { drawElixir, drawHeavenStones, drawRiverMap, drawRosary } from './battleRites';
-import { add, bearing, extend, GEMS, GOLD, INK, IVORY, RED, span, TAU, WHITE, type Brush } from './battleBrush';
+import { add, bearing, extend, GEMS, GOLD, INK, IVORY, span, TAU, WHITE, type Brush } from './battleBrush';
 
 /** In a side-on battle strong spell props unfold in the open air between
  * armies. The same emitter begins beside its owner in a compact column. */
@@ -333,39 +334,6 @@ function invertDipper(b: Brush): void {
   b.star(tip, size * .36, IVORY, alpha);
 }
 
-/** Red Boy's five chariots form a shallow wedge. The leading horn at
- * (77,24) on an 80 by 64 canvas stays attached to the physical contact. */
-function fireChariots(b: Brush): void {
-  const { action: a, scale, windup, fade, launch, side, sweepTarget, width, reduced } = b.frame;
-  const start = add(b.frame.actor, -side * Math.min(scale * 91, width * 0.17), -27 * scale);
-  const tip = a.index ? sweepTarget : path(start, sweepTarget, launch ** 1.58, side * scale * 42);
-  const alpha = fade * windup;
-  const bounce = reduced ? 0 : Math.sin(launch * Math.PI);
-  const roll = -side * (0.27 + 0.22 * bounce);
-  const size = scale * (58 + 16 * windup);
-  const c = Math.cos(roll), s = Math.sin(roll);
-  const center = add(tip, (-side * 37 * c - 8 * s) * size / 80, (-side * 37 * s + 8 * c) * size / 80);
-  for (const i of [-2, 2, -1, 1, 0]) {
-    const rank = Math.abs(i);
-    const w = size * (1 - 0.16 * rank);
-    const rawX = center.x + i * size * (0.83 + 0.16 * bounce);
-    const x = rank ? Math.max(w * 0.48, Math.min(width - w * 0.48, rawX)) : center.x;
-    const y = center.y + rank * size * 0.43 + Math.abs(x - rawX) * 0.76;
-    const p = { x, y };
-    const rear = add(p, -side * w * 0.31, w * 0.09);
-    const tail = add(p, -side * w * (0.96 + 0.22 * bounce), w * 0.49);
-    b.beam(tail, rear, RED, alpha * 0.8, w * 0.53, 23.5);
-    for (let j = 0; j < (reduced ? 1 : 3); j++) {
-      const size = w * (0.68 - j * 0.14);
-      const ember = lerpPoint(rear, tail, (j + 0.3) / 3);
-      const flick = reduced ? 0 : Math.sin(a.time * 21 + i * 3 + j) * 0.11;
-      b.quad(ember, size * 0.8, size * 1.25, j ? RED : GOLD, 0.78 * alpha, -side * (1.98 + flick), 4, 0.09);
-    }
-    b.sprite(a.technique.prop, p, w, roll + i * 0.08, alpha, false, side < 0);
-  }
-  b.star(tip, size * 0.28, GOLD, alpha);
-}
-
 /** A black lotus opens in the empty lane. Its own twelve petals, not
  * twelve extra impacts, form the wheel. One thorn peels away per victim. */
 function blackLotus(b: Brush, start: Point, alpha: number): void {
@@ -429,7 +397,6 @@ function elements(b: Brush): void {
   const { action: a, target, scale, side, launch, windup, fade, reduced } = f;
   const { color, motif, prop, delivery } = a.technique;
   if (motif === 'dipper' && a.strong) return invertDipper(b);
-  if (motif === 'convoy') return fireChariots(b);
   const start = shoulder(f);
   if (a.strong && motif === 'curse') return drawUndertow(b, start);
   if (motif === 'lotus') return blackLotus(b, start, windup * fade);
@@ -582,6 +549,8 @@ export function drawSpell(b: Brush): void {
   const { action: a, actor, windup, launch, fade, scale, reduced } = f;
   const { delivery, color } = a.technique;
   if (a.technique.motif === 'dew') return drawDew(b);
+  if (a.technique.motif === 'samadhi' && a.strong) return drawSamadhi(b, shoulder(f, 21));
+  if (a.technique.motif === 'convoy') return drawFireChariots(b, shoulder(f, 15));
   if (a.technique.motif === 'wings') return drawThunderWings(b,shoulder(f,22));
   if (a.technique.motif === 'fan') return drawTaiyin(b,shoulder(f,23));
   if (a.strong && a.technique.motif === 'insight') return drawBook(b, shoulder(f, 48));

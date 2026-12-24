@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import atlas from '../../../public/assets/props_atlas.json';
 import fxAtlas from '../../../public/assets/fx_atlas.json';
-import { DEITIES } from '../../data/deities';
+import { DEITIES, PLAYABLE_DEITY_IDS } from '../../data/deities';
 import { CAMPAIGN_STAGES } from '../../data/campaign';
 import { SECRET_SCROLLS } from '../../data/scrolls';
 import { ALL_TREASURE_IDS } from '../../data/treasures';
@@ -22,7 +22,8 @@ import { imperialPose } from '../battleMandate';
 import { sashPose, trinityPose } from '../battleNezha';
 import { sunBowPose } from '../battleHouyi';
 import { dewPose, dewStream } from '../battleDew';
-import { panguPose } from '../battleTitans';
+import { avatarJoint, panguPose } from '../battleTitans';
+import { chariotPose, samadhiPose } from '../battleSamadhi';
 import { swordPose } from '../battleSwords';
 import { fanPose, stormPose } from '../battleTempest';
 import { RelicCast } from '../battleRelic';
@@ -324,6 +325,83 @@ describe('Causal battle choreography', () => {
           const p = meleePose(t.sample(actor,target,w,h,false,board),1);
           expect(p.tip.x).toBeCloseTo(target.x,4);
           expect(p.tip.y).toBeCloseTo(target.y,4);
+        }
+      }
+    }
+  });
+
+  it('keeps each strong skill and each evolved form visually distinct at equal rank, without delaying contact', () => {
+    // Compare silhouettes and motion at identical charge and swing positions.
+    // Deliberately ignore tint, alpha, UI text, absolute cut-in time and aura.
+    const frame = battleLayout(1280, 720, false);
+    const geometry: (number | string)[] = [];
+    const camera = {
+      width: 1280, height: 720, propFrames: atlas.frames,
+      beginFxBatch() {}, flushFxBatch() {}, drawAureole() {},
+      pushFxQuad(x: number, y: number, w: number, h: number, _rgba: unknown, rot: number, mode: number) {
+        geometry.push(mode, Math.round(x), Math.round(y), Math.round(w), Math.round(h), Math.round(rot * 90));
+      },
+      drawProps(items: PropDrawItem[]) {
+        for (const p of items) geometry.push(p.propId, Math.round(p.x), Math.round(p.y), Math.round(p.w), Math.round(p.rot * 90));
+      },
+    } as unknown as GlEngine;
+    const collisions: string[] = [];
+    const seen = new Map<string, string>();
+    for (const id of PLAYABLE_DEITY_IDS) {
+      for (const kind of ['ultimate', 'exclusive'] as const) {
+        const ev = cast(id, kind);
+        const due = new SkillTrack(ev, [hit()], false).firstContact;
+        for (const evolved of [false, true]) {
+          const track = new SkillTrack(ev, [hit()], false, [], 4, 5, evolved);
+          expect(track.firstContact).toBe(due);
+          geometry.length = 0;
+          for (const k of [0, .347, .812, 1]) {
+            track.time = track.launchAt + k * (track.contactAt - track.launchAt);
+            const f = track.sample({ x: 203, y: 407 }, { x: 1024, y: 244 }, 1280, 720, false, frame);
+            f.receivers.push({ x: 108, y: 421 }, { x: 293, y: 249 });
+            drawAction(camera, track.time, f);
+          }
+          const key = id + '/' + kind + (evolved ? '/ascended' : '');
+          const shape = geometry.join(',');
+          if (seen.has(shape)) collisions.push(seen.get(shape) + ' = ' + key);
+          seen.set(shape, key);
+        }
+      }
+    }
+    expect(collisions).toEqual([]);
+  });
+
+  it('keeps the live dragon mouth attached and the chariot horn on contact on both axes', () => {
+    for (const [w, h] of [[1280, 720], [320, 568], [844, 390]]) {
+      const arena = battleLayout(w, h, false);
+      for (const side of ['player', 'enemy'] as const) {
+        const home = arena.coordinates(side, 1);
+        const target = arena.coordinates(side === 'player' ? 'enemy' : 'player', 2);
+        for (const kind of ['ultimate', 'exclusive'] as const) {
+          const track = new SkillTrack(cast('hong_haier', kind), [hit()], false, [], 4, 5, true);
+          for (const k of [.127, .617, 1]) {
+            track.time = track.launchAt + k * (track.contactAt - track.launchAt);
+            const f = track.sample(home, target, w, h, false, arena);
+            if (kind === 'ultimate') {
+              const pose = samadhiPose(f, shoulder(f, 21));
+              const lip = avatarJoint(pose.center, pose.w, pose.roll, pose.side, 128, 96, 123, 48);
+              expect(lip.x).toBeCloseTo(pose.mouth.x, 4);
+              expect(lip.y).toBeCloseTo(pose.mouth.y, 4);
+              if (k === 1) {
+                expect(pose.impact.x).toBeCloseTo(target.x, 4);
+                expect(pose.impact.y).toBeCloseTo(target.y, 4);
+              }
+            } else {
+              const pose = chariotPose(f, shoulder(f, 15));
+              const horn = avatarJoint(pose.center, pose.w, pose.roll, pose.side, 80, 64, 77, 24);
+              expect(horn.x).toBeCloseTo(pose.tip.x, 4);
+              expect(horn.y).toBeCloseTo(pose.tip.y, 4);
+              if (k === 1) {
+                expect(horn.x).toBeCloseTo(target.x, 4);
+                expect(horn.y).toBeCloseTo(target.y, 4);
+              }
+            }
+          }
         }
       }
     }
