@@ -331,7 +331,12 @@ PROBE = r"""async () => {
       if (!ring || Math.hypot(ring.x-v.x,ring.y-v.y)>.01) fail('sash ring missed the receiver');
     }
     if (m.technique.motif==='convoy') {
-      if (props.filter(p=>p.propId==='prop_fire_chariot').length!==5) fail('incomplete fire convoy');
+      // The leading chariot carries two additional silhouette passes.
+      // Count the five full-colour sprites and ensure they occupy five positions.
+      const carts = props.filter(p => p.propId === 'prop_fire_chariot' && p.tint.slice(0,3).every(c=>c===1));
+      if (carts.length!==5 || new Set(carts.map(p=>[Math.round(p.x), Math.round(p.y)].join(':'))).size!==5) {
+        fail('incomplete fire convoy: '+JSON.stringify(carts));
+      }
       checkTip(weapon,v);
     }
   }
