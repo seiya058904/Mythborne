@@ -1150,7 +1150,8 @@ export class MythborneApp {
         const frameCol = hexToRgb01(RARITY_INFO[def.rarity].color);
         const elemCol = hexToRgb01(ELEMENT_INFO[def.element].color);
         const isAnchor = dispAG.playerArray?.anchorUid === u.uid || dispAG.enemyArray?.anchorUid === u.uid || this.hoveredCardPreview?.anchorUid === u.uid;
-        const isDim = this.choreo.spotlightUid && this.choreo.spotlightUid !== u.uid ? this.choreo.spotlightDim : 0;
+        const isDim = this.choreo.dimFor(u.uid);
+        const accent = 1 - isDim;
         const szMult = (u.isBoss ? 1.12 : this.board.split && (u.team==='player'?du.slot>=3:du.slot<3) ? .954 : 1) * (1 + v.scalePulse) * this.choreo.camZoom;
         const drawX = (v.x - gl.width * 0.5) * this.choreo.camZoom + gl.width * 0.5 + this.choreo.camOffX + shakeX;
         const drawY = (v.y - gl.height * 0.5) * this.choreo.camZoom + gl.height * 0.5 + this.choreo.camOffY + shakeY;
@@ -1179,6 +1180,7 @@ export class MythborneApp {
             dissolve: 0,
             frameColor: frameCol,
             elemColor: elemCol,
+            element: def.element,
             alpha: gh.alpha,
           });
         }
@@ -1203,14 +1205,15 @@ export class MythborneApp {
           hover: this.inspectedBattleUid === u.uid ? 0.9 : 0,
           seed: v.seed,
           hitFlash: v.hitFlash,
-          activeGlow: du.plannedAction === 'exclusive' ? 0.95 : du.plannedAction === 'ultimate' ? 0.55 : arriving?.light??0,
-          telegraph: u.team === 'enemy' && du.intent?.isDanger ? 0.85 : 0,
-          dangerGlow: u.team === 'player' && dangerSlots.has(du.slot) ? 0.9 : 0,
-          anchorGlow: isAnchor ? 1.0 : 0,
+          activeGlow: accent * (du.plannedAction === 'exclusive' ? 0.95 : du.plannedAction === 'ultimate' ? 0.55 : arriving?.light??0),
+          telegraph: u.team === 'enemy' && du.intent?.isDanger ? 0.85 * accent : 0,
+          dangerGlow: u.team === 'player' && dangerSlots.has(du.slot) ? 0.9 * accent : 0,
+          anchorGlow: isAnchor ? accent : 0,
           dim: isDim,
           dissolve: v.dissolve,
           frameColor: frameCol,
           elemColor: elemCol,
+          element: def.element,
         });
       }
 
@@ -1367,6 +1370,7 @@ export class MythborneApp {
       dissolve: 0,
       frameColor: hexToRgb01(RARITY_INFO[d.rarity].color),
       elemColor: hexToRgb01(ELEMENT_INFO[d.element].color),
+      element: d.element,
       disableLighting: purePixel,
     };
   }
