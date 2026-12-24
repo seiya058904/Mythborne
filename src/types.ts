@@ -93,6 +93,7 @@ export type StatusKind =
   | 'regen';       // Round-end HoT heal
 
 export interface StatusEffect {
+  burnLayers?: Array<{ sourceId: string; turns: number; cap: number }>;
   id: string;
   kind: StatusKind;
   turns: number;
