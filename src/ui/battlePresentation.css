@@ -234,7 +234,7 @@
 }
 #fx-text-layer .ft-compact .ft-follow,
 #fx-text-layer .ft-compact.ft-major span.ft-brief {
-  font-size: 11px; line-height: 1.04; letter-spacing: -.035em;
+  font-size: 11.5px; line-height: 1.04; letter-spacing: -.035em;
 }
 #fx-text-layer b[data-accent]::before {
   content: attr(data-accent); display: inline-block; vertical-align: middle;

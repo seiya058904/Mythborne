@@ -82,6 +82,7 @@ export function arenaProjection(from: BattleLayout, to: BattleLayout): ArenaProj
 
 interface FloatingNumber {
   element: HTMLElement;
+  follow?: HTMLElement;
   captionTeam?: FloatingCallout['captionTeam'];
   compact?: boolean;
   pin?: { world: Point; offsetX: number; offsetY: number; left: number; top: number; maxLift: number };
@@ -199,7 +200,7 @@ export class BattlePresentation {
         dx = n.x - n.pin.left;
         dy = n.y - n.pin.top;
       }
-      const distance=n.pin ? n.pin.maxLift : gl.height<=520?(n.major?17:11):(n.major?46:26);
+      const distance=n.pin ? n.pin.maxLift * (n.follow ? .28 : 1) : gl.height<=520?(n.major?17:11):(n.major?46:26);
       const lift = n.lift = settings.reducedMotion ? 0 : Math.min(
         Math.max(0,n.y-this.headerBottom-n.height/2-5), distance*(1-(1-t)**2));
       const enter = n.major && !n.pin ? .79 : .64;
@@ -208,7 +209,8 @@ export class BattlePresentation {
       // Earlier recipients settle quietly while the most recent number
       // takes focus. Keep all amounts readable through the health sweep.
       const settle = n.pin && n.major ? smooth((n.age - .15) / .33) : 0;
-      const scale = Math.min(n.compact ? 1.065 : 1.2, size) * (settings.reducedMotion ? 1 : 1 - .18 * settle);
+      const quiet = n.compact ? .09 : .18;
+      const scale = Math.min(n.compact ? 1.065 : 1.2, size) * (settings.reducedMotion ? 1 : 1 - quiet * settle);
       n.element.style.transform = `translate3d(calc(-50% + ${dx.toFixed(1)}px),calc(-50% + ${(dy-lift).toFixed(1)}px),0) scale(${scale.toFixed(3)})`;
       n.element.style.opacity = (cinematic ? 0 : Math.min(1 - .10 * settle, (1 - t) * 4)).toFixed(2);
     }
@@ -233,15 +235,28 @@ export class BattlePresentation {
     // A row-wide flurry can produce six direct totals and six follow-ups.
     // Keep the bonus on the card that actually received it. The subtotal
     // above the main number always refers to weapon hits alone.
-    if (c.anchor && c.targetUid && c.cls === 'ft-chain') {
+    const condition = c.cls === 'ft-status' && !c.value && c.label !== '陨落' ? c.label : undefined;
+    if (c.targetUid && (condition || c.anchor && c.cls === 'ft-chain')) {
       const cluster = this.hits.get('hit-' + c.targetUid);
       if (cluster) for (const number of this.numbers) {
         if (number.element !== cluster.element || !number.pin) continue;
-        const row = number.element.querySelector<HTMLElement>('small') ?? document.createElement('small');
+        const row = number.follow ?? document.createElement('small');
+        if (condition && (row.dataset.effect || (row.textContent?.length ?? 0) + condition.length > 5)) break;
+        if (!condition && row.textContent && !row.dataset.effect) {
+          // Never replace a stun or silence with an unrelated bonus.
+          c = { ...c, anchor: undefined };
+          break;
+        }
         if (!row.parentNode) {
+          number.follow = row;
           row.className = 'ft-follow';
           number.element.append(row);
           number.height += 14;
+        }
+        if (condition) {
+          if (!row.textContent?.split('·').includes(condition)) row.append((row.textContent ? '·' : '') + condition);
+          number.age = Math.min(number.age, .35);
+          return;
         }
         const before = Number(row.dataset.amount || 0);
         const amount = before + Math.abs(Number(c.value || 0));
@@ -276,11 +291,11 @@ export class BattlePresentation {
     const previous = hit && this.hits.get(hit);
     const count = previous ? previous.count + 1 : 1;
     const total = (previous ? previous.total : 0) + Math.abs(Number(c.value || 0));
-    let follow: HTMLElement | null = null;
+    let follow: HTMLElement | undefined;
     if (previous) {
       for (const n of this.numbers) {
         if (n.element === previous.element) {
-          if (c.anchor) follow = n.element.querySelector('.ft-follow');
+          if (c.anchor) follow = n.follow;
           n.element.remove();
           this.numbers.delete(n);
           break;
@@ -303,7 +318,7 @@ export class BattlePresentation {
     el.append(text);
     if (follow) el.append(follow);
     const number: FloatingNumber = { element: el, x: previous && !c.anchor ? previous.x : c.x, y: previous && !c.anchor ? previous.y : c.y,
-      captionTeam: c.captionTeam,
+      captionTeam: c.captionTeam, follow,
       pin: c.anchor && { world: c.anchor, left: 0, top: 0, offsetX: 0, offsetY: 0, maxLift: 0 },
       width: 0, height: 0, age: 0, major, minor, lift: 0, life: calloutLifetime(major, minor) };
     this.place(number, width, height);
