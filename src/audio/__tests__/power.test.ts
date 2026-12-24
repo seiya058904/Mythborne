@@ -91,6 +91,29 @@ describe('combat articulation', () => {
     expect(thump.mock.calls[2][0]).toBeGreaterThan(thump.mock.calls[0][0]);
   });
 
+  it('separates the hound launch and return from the three arcs of the eye', () => {
+    const {sound,qing}=session();
+    const cry=vi.fn(),wind=vi.fn(),thump=vi.fn();
+    Object.assign(sound,{houndCry:cry,weaponWind:wind,playSolidImpactThumpInto:thump});
+    sound.playBattleCue('swing','yangjian_hound','exclusive',0,false);
+    expect(cry).toHaveBeenCalledOnce();
+    expect(wind.mock.calls[0][1]+wind.mock.calls[0][2]).toBeLessThan(.44);
+    sound.playBattleCue('impact','yangjian_hound','exclusive',0,false);
+    expect(qing).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(240);
+    sound.playBattleCue('swing','yangjian_hound','exclusive',1,true);
+    expect(cry).toHaveBeenCalledOnce();
+    expect(wind.mock.lastCall![2]).toBeLessThan(.192);
+    sound.playBattleCue('impact','yangjian_hound','exclusive',1,true);
+    expect(thump.mock.lastCall![0]).toBeGreaterThan(thump.mock.calls[0][0]);
+    expect(qing).toHaveBeenCalledOnce();
+    wind.mockClear();
+    sound.playBattleCue('swing','yangjian_eye','ultimate');
+    expect(cry).toHaveBeenCalledOnce();
+    expect(wind).toHaveBeenCalledTimes(4);
+    expect(wind.mock.calls.every(c=>c[1]+c[2]<.44)).toBe(true);
+  });
+
   it('binds the critical body and metallic transient to one voice and gates the softer hit', () => {
     const {sound,slots}=session();
     const sample=vi.fn(),thump=vi.fn();

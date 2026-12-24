@@ -129,6 +129,12 @@ SYNTH=r"""async () => {
     arrowPassLate:e=>e.playBattleCue('swing','houyi_arrows','ultimate',5,true),
     arrowHead:hits('houyi_arrows','ultimate',1,false),
     arrowLast:hits('houyi_arrows','ultimate',5,true),
+    houndRush:e=>e.playBattleCue('swing','yangjian_hound','exclusive',0,false),
+    houndReturn:e=>e.playBattleCue('swing','yangjian_hound','exclusive',1,true),
+    houndFang:hits('yangjian_hound','exclusive',0,false),
+    houndLast:hits('yangjian_hound','exclusive',1,true),
+    eyeFlash:e=>e.playBattleCue('swing','yangjian_eye','ultimate'),
+    eyeStrike:hits('yangjian_eye'),
     ward:e=>{ e.playBattleCue('impact','golden_bell','basic');e.play('skill_shield',.62) },
     scroll:e=>e.playCardFlight('art',undefined,{fromX:.08,toX:.92}),
     lance:e=>e.playCardFlight('martial',undefined,{fromX:.91,toX:.07}),
@@ -145,6 +151,7 @@ SYNTH=r"""async () => {
   traces.draw4x2=await render(tests.draw4,2);
   traces.returnWind2=await render(tests.returnWind,2);
   traces.arrowFast=await render(tests.arrowPass,2);
+  traces.houndFast=await render(tests.houndRush,2);
   return {buffers:[...base.buffers.keys()].sort(),traces};
 }"""
 
@@ -173,6 +180,9 @@ def inspect_audio():
     assert t['bowRelease']['firstMs']<20 and 160<t['bowRelease']['lastMs']<440
     assert t['arrowFast']['lastMs']<95 and max(t['arrowPass']['lastMs'],t['arrowPassLate']['lastMs'])<=160
     assert t['arrowLast']['rmsDb']>t['arrowHead']['rmsDb']
+    assert t['houndFast']['lastMs']<t['houndRush']['lastMs']<440
+    assert t['houndReturn']['lastMs']<192 and t['eyeFlash']['lastMs']<440
+    assert t['houndLast']['rmsDb']>t['houndFang']['rmsDb']
     assert t['draw4x2']['lastMs']<t['draw4']['lastMs']
     for key,direction in [('lance',1),('scroll',-1)]:
         _,left,right=t[key]['bins'][17]

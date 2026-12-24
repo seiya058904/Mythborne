@@ -1733,8 +1733,10 @@ export class SoundEngine {
     const spear = tier === 'exclusive' && vfx === 'nezha_windfire';
     const silk = tier === 'ultimate' && vfx === 'nezha_silk';
     const volley = tier === 'ultimate' && vfx === 'houyi_arrows';
-    const early = (cudgel || spear || silk || volley) && cue === 'impact' && !last;
-    const quickStroke = (spear || silk || volley) && cue === 'swing' && index>0;
+    const hound = tier === 'exclusive' && vfx === 'yangjian_hound';
+    const eye = tier === 'ultimate' && vfx === 'yangjian_eye';
+    const early = (cudgel || spear || silk || volley || hound) && cue === 'impact' && !last;
+    const quickStroke = (spear || silk || volley || hound) && cue === 'swing' && index>0;
     const voice = this.claimVoice(`pose:${cue}:${profile.family}`, dense ? 100 : 54,
       basic ? 1 : cue === 'impact' ? 3 : 2, basic ? 0.29 : early || quickStroke ? 0.32 : cue === 'impact' ? 1.06 : 0.48);
     if (!voice) return;
@@ -1783,13 +1785,37 @@ export class SoundEngine {
           this.weaponWind(bus,.003,.147/speed,3680+index*86,734,.28,side);
           this.weaponWind(bus,.018/speed,.103/speed,1190,2820,.13,side);
         }
+      } else if (hound) {
+        // A launch cry, then a low second rush. The second part is scheduled
+        // only if the hound has a living target for another contact.
+        if (!index) {
+          this.houndCry(bus,speed);
+          this.weaponWind(bus,.078/speed,.301/speed,835,214,.31,-.29);
+        } else {
+          this.weaponWind(bus,0,.145/speed,1290,241,.38,.31);
+        }
+      } else if (eye) {
+        // Three brief arcs converge before the beam. The thunder sample is
+        // reserved for the impact, including after a live change of speed.
+        this.weaponWind(bus,.017/speed,.315/speed,780,3240,.238,.17);
+        for (let n=0;n<3;n++) {
+          this.weaponWind(bus,(.075+n*.082)/speed,.041/speed,4170,737,.23,n%2 ? -.31 : .29);
+        }
+        this.playJadeQingInto(1384,.261/speed,.056,.038/speed,bus,3200);
       } else if (air) {
         this.playSampleInto(air,bus,blade ? (basic ? .20 : .34) : (basic ? .39 : .52),
-          heavy ? .86 : soft ? 1.23 : 1,0,4600,(basic ? .228 : .31)/speed,blade ? (speed>1 ? .073 : .018) : .094);
+          heavy ? .86 : soft ? 1.23 : 1,0,4600,(basic ? .281 : .31)/speed,blade ? (speed>1 ? .073 : .018) : .094);
       }
       if (soft) this.playJadeQingInto(note, 0.23, 0.09, 0, bus);
     } else {
       const hit = this.buffers.get(profile.sample);
+      if (hound) {
+        if (hit) this.playSampleInto(hit,bus,last ? .29 : .16,last ? .84 : 1.23,0,3700,last ? .34 : .108);
+        this.playSolidImpactThumpInto(last ? .32 : .145,0,last ? 93 : 138,bus);
+        this.weaponWind(bus,.008,last ? .144 : .068,1475,245,last ? .29 : .175);
+        if (last) this.playJadeQingInto(648,.335,.088,.034,bus,2630);
+        return;
+      }
       if (volley) {
         // A dry point entering armor, a short metallic ring and the shaft
         // stopping. Keep the low body of the hit for the final arrow.
@@ -1830,6 +1856,42 @@ export class SoundEngine {
         if (!dense) this.playFamilyTailInto(profile, tier, 0.054, bus);
       }
     }
+  }
+
+  /** A short descending bark made from a pulsed glottal source and two
+   * moving vocal resonances. No recording, stream or external sample. */
+  private houndCry(bus:GainNode,speed:number) {
+    const ctx=this.ctx;
+    if (!ctx) return;
+    const start=ctx.currentTime+.015/speed, length=.287/speed, end=start+length;
+    const voice=ctx.createOscillator();
+    voice.type='sawtooth';
+    voice.frequency.setValueAtTime(83,start);
+    voice.frequency.exponentialRampToValueAtTime(164,start+length*.155);
+    voice.frequency.exponentialRampToValueAtTime(69,end);
+    const growl=ctx.createOscillator(), depth=ctx.createGain();
+    growl.type='triangle';
+    growl.frequency.setValueAtTime(41,start);
+    growl.frequency.exponentialRampToValueAtTime(24,end);
+    depth.gain.value=23;
+    growl.connect(depth).connect(voice.frequency);
+    for (const [from,peak,to,volume] of [[335,688,232,.46],[1795,1410,818,.29]]) {
+      const band=ctx.createBiquadFilter(), level=ctx.createGain();
+      band.type='bandpass';
+      band.Q.value=2.34;
+      band.frequency.setValueAtTime(from,start);
+      band.frequency.exponentialRampToValueAtTime(peak,start+length*.22);
+      band.frequency.exponentialRampToValueAtTime(to,end);
+      level.gain.setValueAtTime(.0006,start);
+      level.gain.linearRampToValueAtTime(volume,start+length*.086);
+      level.gain.linearRampToValueAtTime(volume*.66,start+length*.43);
+      level.gain.exponentialRampToValueAtTime(.0006,end);
+      voice.connect(band).connect(level).connect(bus);
+    }
+    voice.start(start);
+    growl.start(start);
+    voice.stop(end+.006);
+    growl.stop(end+.006);
   }
 
   private bowString(bus:GainNode,speed:number) {
