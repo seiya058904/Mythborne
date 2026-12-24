@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ALL_TREASURE_IDS } from '../../data/treasures';
 import { PLAYABLE_DEITY_IDS } from '../../data/deities';
 import { createFreshSave } from '../saveManager';
-import { availableGrowth, growthOptions, planGrowth } from '../growth';
+import { availableGrowth, forecastGrowth, growthOptions, growthSelection, planGrowth } from '../growth';
 import { propose } from '../loadout';
 
 describe('阵容编辑器', () => {
@@ -47,6 +47,27 @@ describe('成长费用和收益', () => {
     s.gold = 0;
     expect(availableGrowth(s,'deity','nezha')).toEqual([]);
     expect(planGrowth(s,'deity','nezha','five')).toBeNull();
+  });
+  it('keeps the button locked to its original action after spending the last batch',()=>{
+    const s=createFreshSave(0);
+    s.roster.nezha.level=8;
+    s.gold=s.elixir=5000;
+    const after=planGrowth(s,'deity','nezha','five')!.draft;
+    const options=growthOptions(after,'deity','nezha');
+    expect(growthSelection(options,'five')).toMatchObject({key:'five',reason:'先突破境界'});
+    expect(growthSelection(options,null).key).toBe('realm');
+    expect(planGrowth(after,'deity','nezha','five')).toBeNull();
+  });
+  it('forecasts an unaffordable upgrade without allowing its draft to be applied',()=>{
+    const s=createFreshSave(0);
+    s.gold=s.roster.nezha.shards=0;
+    const before=structuredClone(s);
+    const benefits=forecastGrowth(s,'deity','nezha','star');
+    expect(benefits.length).toBeGreaterThan(1);
+    expect(planGrowth(s,'deity','nezha','star')).toBeNull();
+    expect(s).toEqual(before);
+    s.gold=s.roster.nezha.shards=5000;
+    expect(planGrowth(s,'deity','nezha','star')!.gains).toEqual(benefits);
   });
   it('reconciles every enabled action with its actual debit across the catalogue', () => {
     const s = createFreshSave(0);

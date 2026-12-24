@@ -62,7 +62,11 @@ export function growthOptions(s: SaveSlotData, kind: Collection, id: string): Gr
     sum.gold += cost.gold;
     sum.elixir += cost.elixir;
   }
+  // Preserve the action and the position of every tab even when a purchase
+  // exhausts the budget. Another tap must never buy a different resource.
   if (steps > 1) result.push(quote('five', `升 ${steps} 级`, sum, `${n} → ${n+steps} 级`, '', steps));
+  else result.push(quote('five', '连升', {}, '', n >= cap ? result[0].reason :
+    cap-n===1 ? '距上限仅差 1 级，请选择升级' : '连升至少需要 2 级的丹药和金币'));
   const { reqLevel, ...price } = getBreakthroughCost(realm);
   result.push(
     realm === 4 ? quote('realm', '突破', {}, '', '已至化境') :
@@ -77,6 +81,12 @@ export function growthOptions(s: SaveSlotData, kind: Collection, id: string): Gr
 
 export function availableGrowth(s: SaveSlotData, kind: Collection, id: string): string[] {
   return growthOptions(s, kind, id).filter(o => !o.reason && o.key !== 'five').map(o => o.title);
+}
+
+/** Unknown actions fall back only on entering the screen. A chosen action,
+ * including a newly locked one, always stays visible after the inventory changes. */
+export function growthSelection(options:GrowthOption[],selected:GrowthAction|null) {
+  return options.find(o=>o.key===selected) ?? options.find(o=>!o.reason) ?? options[0];
 }
 
 function deityGains(a: OwnedDeity, b: OwnedDeity): Gain[] {
@@ -104,11 +114,8 @@ function treasureGains(a: OwnedTreasure, b: OwnedTreasure): Gain[] {
   return gains;
 }
 
-/** Use the gameplay functions on an isolated item for the preview and the receipt.
- * Re-price immediately before purchase; a preview is never an authorization. */
-export function planGrowth(s: SaveSlotData, kind: Collection, id: string, key: GrowthAction) {
-  const option = growthOptions(s, kind, id).find(o => o.key === key);
-  if (!option || option.reason) return null;
+function simulateGrowth(s:SaveSlotData, kind:Collection, id:string, option:GrowthOption) {
+  const {key}=option;
   const draft = { ...s };
   if (kind === 'deity') draft.roster = { ...s.roster, [id]: { ...s.roster[id] } };
   else draft.treasures = { ...s.treasures, [id]: { ...s.treasures[id] } };
@@ -119,4 +126,26 @@ export function planGrowth(s: SaveSlotData, kind: Collection, id: string, key: G
   const gains = (kind === 'deity' ? deityGains(s.roster[id], draft.roster[id]) :
     treasureGains(s.treasures[id], draft.treasures[id])).filter(g => g.before !== g.after);
   return { option, draft, gains };
+}
+
+export function forecastGrowth(s: SaveSlotData, kind: Collection, id: string, key: GrowthAction): Gain[] {
+  const option=growthOptions(s,kind,id).find(o=>o.key===key);
+  if (!option?.next) return [];
+  if (!option.reason) return simulateGrowth(s,kind,id,option)?.gains ?? [];
+  // Insufficient funds affect the estimate only. Never return this preview copy.
+  const preview={...s};
+  for (const c of option.costs) {
+    if (c.held>=c.total) continue;
+    if (c.currency!=='shards') preview[c.currency]=c.total;
+    else if(kind==='deity') preview.roster={...s.roster,[id]:{...s.roster[id],shards:c.total}};
+    else preview.treasures={...s.treasures,[id]:{...s.treasures[id],shards:c.total}};
+  }
+  return simulateGrowth(preview,kind,id,option)?.gains ?? [];
+}
+
+/** Re-price against the live slot. An earlier forecast cannot authorize a debit. */
+export function planGrowth(s: SaveSlotData, kind: Collection, id: string, key: GrowthAction) {
+  const option=growthOptions(s,kind,id).find(o=>o.key===key);
+  if (!option || option.reason) return null;
+  return simulateGrowth(s,kind,id,option);
 }
