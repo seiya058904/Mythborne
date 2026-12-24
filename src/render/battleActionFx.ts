@@ -6,6 +6,7 @@ import { drawSpell } from './battleSpellFx';
 
 /** A weapon is a rigid body. Pivot-to-head distance fixes both sprite scale and centre. */
 interface WeaponPose {
+  pivot: Point;
   center: Point;
   tip: Point;
   angle: number;
@@ -14,7 +15,7 @@ interface WeaponPose {
 
 function weapon(pivot: Point, angle: number, length: number, grip = 0.18, edge = 0.97): WeaponPose {
   const width = length / (edge - grip);
-  return { center: extend(pivot, angle, width * (0.5 - grip)), tip: extend(pivot, angle, length), angle, width };
+  return { pivot, center: extend(pivot, angle, width * (0.5 - grip)), tip: extend(pivot, angle, length), angle, width };
 }
 
 /** Registered against the fist at (69, 50) in the 96 × 112 avatar. */
@@ -56,7 +57,7 @@ export function cudgelPose(f: MotionFrame, k: number) {
   const length = Math.min(maxLength, span(pivot, target) * (0.18 + 0.82 * f.windup) * (1 - f.recover * 0.42));
   // Keep the rear cap clear of the monkey's eyes as he leans into the blow.
   const rod = weapon(pivot, angle, length, 12 / 96, 95 / 96);
-  return { ...rod, pivot, avatar, avatarWidth, roll };
+  return { ...rod, avatar, avatarWidth, roll };
 }
 
 function avatarStroke(b: Brush): void {
@@ -78,6 +79,25 @@ function avatarStroke(b: Brush): void {
   }
   b.quad(aura, w * 1.07, w * 1.07, GOLD, 0.30 * alpha, action.time * 0.32, 7, -1);
   b.quad(aura, w * 1.25, w * 1.25, GOLD, 0.31 * alpha, 0, 2, 3.5);
+  b.crest(aura, w * 1.65, GOLD, alpha);
+  if (action.grade >= 3) {
+    const crown = add(avatar, -side * w * .02, -w * .27);
+    const angle = reduced ? 0 : action.time * .53;
+    for (let i = -2; i <= 2; i++) {
+      const ray = -Math.PI / 2 + .38 * i + .21 * Math.sin(angle);
+      const end = extend(crown, ray, w * (.68 - .092 * Math.abs(i)));
+      b.beam(extend(crown, ray, w * .19), end, i % 2 ? RED : GOLD, alpha * .72, w * .09, 15);
+      b.star(end, w * .061, GOLD, alpha, ray + .57);
+    }
+  }
+  if (action.grade === 4 && !reduced && action.last) {
+    const sparks = smooth((launch - .14) / .56);
+    for (const sign of [-1, 1]) {
+      const echo = extend(avatar, Math.PI * (side > 0 ? 1 : 0) + sign * .31, w * (.29 + .17 * sparks));
+      b.sprite('prop_wukong_avatar', echo, w * .89, roll - sign * .14,
+        alpha * .27 * sparks, true, side < 0, sign < 0 ? RED : IVORY);
+    }
+  }
   if (ex && !reduced) {
     for (const sign of [-1, 1]) {
       const clone = add(avatar, -side * w * (0.36 + Math.sin(launch * Math.PI) * 0.15), sign * w * 0.24);
@@ -129,7 +149,8 @@ export function meleePose(f: MotionFrame, k: number): WeaponPose {
   }
   if (f.reduced && span(pivot, target) > 136 * scale) pivot = extend(target, base + Math.PI, 136 * scale);
   const draw = a.index ? 1 - Math.sin(k * Math.PI) * 0.13 : k ** 2.25;
-  const reach = mix((thrust ? 58 : heavy && a.strong ? 130 : 77) * scale, span(pivot, target), draw);
+  const axeLength = f.arena?.split ? Math.min(211 * scale, f.width * .182) : 130 * scale;
+  const reach = mix(heavy && a.strong ? axeLength : (thrust ? 58 : 77) * scale, span(pivot, target), draw);
   const angle = bearing(pivot, target) - side * swing;
   const length = reach * (1 - f.recover * 0.48);
   const point = prop === 'prop_jingu_bang' ? 95 : prop === 'prop_fire_spear' || prop === 'prop_tri_glaive' ? 94 : 93;
@@ -178,6 +199,7 @@ function meleeStroke(b: Brush): void {
   const { prop, color, motif } = action.technique;
   const alpha = smooth(windup * 1.35) * fade;
   const strike = meleePose(f, launch);
+  if (action.strong) b.crest(add(actor, 0, scale * 44), scale * 242, color, alpha, .39);
   if (action.technique.delivery === 'shield') {
     const shield = lerpPoint(actor, f.sweepTarget, action.index ? 1 : launch ** 2);
     const w = scale * (action.strong ? 101 : 72);
@@ -220,6 +242,20 @@ function meleeStroke(b: Brush): void {
     b.beam(actor, strike.tip, RED, alpha, 26, 14);
   }
   if (launch > 0.27 && !reduced) {
+    const blade = action.technique.delivery === 'cleave';
+    if (blade || action.technique.delivery === 'sweep') {
+      const old = meleePose(f, Math.max(0, launch - (blade ? .42 : .29)));
+      const end = bearing(strike.pivot, strike.tip);
+      const sweep = end - bearing(old.pivot, old.tip);
+      const delta = Math.atan2(Math.sin(sweep), Math.cos(sweep));
+      const reach = span(strike.pivot, strike.tip);
+      const opacity = alpha * (1 - smooth((action.time - action.contactAt) / .24));
+      if (blade) b.arc(strike.pivot, reach * 1.07, end, delta, INK, opacity, .31, false);
+      b.arc(strike.pivot, reach, end, delta, color, opacity, blade ? .18 : .1);
+      if (blade && action.strong && action.grade >= 2) {
+        b.arc(strike.pivot, reach * 1.13, end, delta * .71, IVORY, .77 * opacity, .049);
+      }
+    }
     for (let i = 1; i <= 3; i++) {
       const tail = meleePose(f, Math.max(0, launch - i * 0.054));
       b.sprite(prop, tail.center, tail.width, tail.angle, (0.31 - 0.07 * i) * alpha, true, false, color);
@@ -227,6 +263,21 @@ function meleeStroke(b: Brush): void {
   }
   b.sprite(prop, strike.center, strike.width, strike.angle, alpha, false, false, motif === 'bull' ? [0.86, 0.55, 0.69] : WHITE);
   b.star(strike.tip, scale * (11 + 18 * launch), IVORY, 0.88 * alpha);
+}
+
+/** A narrow inlay is drawn over the actual shaft, between the hilt
+ * and blade. Unlike a second weapon sprite it cannot change its reach. */
+export function drawChargedEdge(gl: GlEngine, f: MotionFrame): void {
+  const { action, fade, windup, reduced, launch } = f;
+  if (action.grade < 2 || reduced || !action.strong || fade * windup < .02) return;
+  const { delivery, color } = action.technique;
+  const staff = delivery === 'avatar';
+  if (!staff && (!action.close || delivery === 'shield')) return;
+  const { pivot, tip, width } = staff ? cudgelPose(f, launch) : meleePose(f, launch);
+  const axis = bearing(pivot, tip), size = span(pivot, tip);
+  const center = lerpPoint(pivot, tip, staff ? .54 : .4);
+  gl.pushFxQuad(center.x, center.y, size * (staff ? .96 : .67), width * (staff ? .209 : .165),
+    [...color, windup * fade * (.22 + action.grade * .135)], axis, 16, action.time, action.grade, true);
 }
 
 export function drawAction(gl: GlEngine, time: number, f: MotionFrame): void {

@@ -47,6 +47,8 @@ export interface FloatingCallout {
   label?: string;
   value?: string;
   emphasis?: 'minor' | 'normal' | 'major' | 'critical';
+  /** World-space formation point for a multi-target number. */
+  anchor?: { x: number; y: number };
   pairedWithHeal?: boolean;
 }
 
@@ -251,12 +253,22 @@ export class BattleChoreographer {
 
   private focusCameraOn(x: number, y: number, screenW: number, screenH: number, zoom: number, hold: number, reduced: boolean): void {
     if (reduced) return;
+    const field = this.arena;
+    const group = this.action && (this.action.damagedUids.size > 1 || this.action.groupSupport);
+    if (group) zoom = Math.min(zoom, field?.split ? 1.063 : 1.043);
     this.targetCamZoom = zoom;
-    const deltaX = (screenW * 0.5 - x) * 0.17;
-    const deltaY = (screenH * 0.45 - y) * 0.17;
+    const deltaX = (screenW * 0.5 - x) * (group ? .071 : .17);
+    const deltaY = (screenH * 0.45 - y) * (group ? .083 : .17);
     const limitX = horizontalPan(screenW), limitY = verticalPan(screenH);
     this.targetCamOffX = Math.max(-limitX, Math.min(limitX, deltaX));
     this.targetCamOffY = Math.max(-limitY, Math.min(limitY, deltaY));
+    if (field && field.top !== undefined) {
+      // Leave enough room for the engraved frame, even when the top rank
+      // sits just below the controls in a short portrait viewport.
+      const top = Math.min(field.coordinates('enemy', 0).y, field.coordinates('enemy', 3).y);
+      const edge = (top - field.unitH * .54 - screenH / 2) * zoom + screenH / 2;
+      this.targetCamOffY = Math.min(limitY, Math.max(this.targetCamOffY, field.top + 2 - edge));
+    }
     this.focusHoldTimer = hold;
   }
 
@@ -465,12 +477,15 @@ export class BattleChoreographer {
     const wing = mobile ? Math.min(66, this.screenW * 0.19) : 89;
     // Split reaction names and their eventual bonus onto opposite shoulders.
     // A whole-row attack stays close to each victim, away from the row behind.
-    const dx = group ? 0 : chain ? (space < wing + 31 ? side : -side) * wing :
+    const cluster = !!(group || area) && !minor && !chain;
+    const dx = cluster ? 0 : chain ? (space < wing + 31 ? side : -side) * wing :
       minor ? side * (area ? wing * 0.56 : wing) : [0, 16, -16][lane];
-    const dy = group ? (mobile ? 13 : 23) : chain ? (mobile ? 13 : 32) : minor ? 20 + lane * 20 :
-      area ? (mobile ? 9 : 17) : (mobile ? 42 : 54) + lane * (mobile ? 21 : 29);
+    const dy = cluster ? (this.arena?.unitH ?? 104) * .19 : chain ? (mobile ? 13 : 32) :
+      minor ? 20 + lane * 20 : (mobile ? 42 : 54) + lane * (mobile ? 21 : 29);
     const text = label && value ? label + ' ' + value : label || value;
-    this.callout(cb, { x: v.x + dx, y: v.y - dy, text, cls, targetUid, label, value, emphasis, pairedWithHeal });
+    const anchor = cluster ? { x: v.baseX, y: v.baseY - dy } : undefined;
+    this.callout(cb, { x: anchor?.x ?? v.x + dx, y: anchor?.y ?? v.y - dy,
+      text, cls, targetUid, label, value, emphasis, pairedWithHeal, anchor });
   }
 
   private damage(ev: Damage, visuals: Map<string, UnitVisualState>, fx: FxSystem, cb: ChoreoCallbacks): void {
@@ -775,7 +790,12 @@ export class BattleChoreographer {
           fx.spawnSparks(tv.x, tv.y, repeat ? 3 : 8, [0.35, 0.96, 0.62, 0.95], 95, 6, 0.45, -55, 'star');
           fx.spawnLight(tv.x, tv.y, 82, [0.32, 0.97, 0.6, repeat ? 0.24 : 0.47], 0.45);
         } else {
-          fx.spawnRing(tv.x, tv.y, 16, repeat ? 44 : 63, [0.46, 0.86, 1, repeat ? 0.52 : 0.81], repeat ? 0.29 : 0.42, 4, !repeat);
+          if (!turbo && !reducedMotion && !repeat) {
+            fx.impacts.guard(ev.targetUid, tv, this.arena?.unitH ?? 111,
+              a?.technique.delivery === 'ward' ? a.technique.color : undefined);
+          } else {
+            fx.spawnRing(tv.x, tv.y, 16, repeat ? 44 : 63, [0.46, 0.86, 1, repeat ? 0.52 : 0.81], repeat ? 0.29 : 0.42, 4, !repeat);
+          }
         }
         this.unitCallout(cb, tv, ev.targetUid, heal ? 'ft-heal' : 'ft-shield',
           heal ? '治疗' : '护盾', '+' + ev.amount, major ? 'major' : 'normal', paired || undefined);

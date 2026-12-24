@@ -2,7 +2,7 @@ import { DEITIES } from '../data/deities';
 import { calloutLifetime, calloutSpeed, type BattleChoreographer, type CinematicBanner, type FloatingCallout, type UnitVisualState } from '../render/choreographer';
 import { motionScale, smooth, type ArenaProjection, type Point } from '../render/battleMotion';
 import type { FxSystem } from '../render/fxSystem';
-import type { BattleLayout } from './battleLayout';
+import { battleLayout, type BattleLayout } from './battleLayout';
 import type { GlEngine } from '../render/glEngine';
 import type { ElementType, SettingsData } from '../types';
 import { astrolabe, cloud, escapeHtml, sprite } from './ornament';
@@ -82,6 +82,7 @@ export function arenaProjection(from: BattleLayout, to: BattleLayout): ArenaProj
 
 interface FloatingNumber {
   element: HTMLElement;
+  pin?: { world: Point; offsetX: number; offsetY: number; left: number; top: number };
   age: number;
   life: number;
   x: number;
@@ -92,6 +93,12 @@ interface FloatingNumber {
   minor: boolean;
   lift: number;
 }
+
+type Lens = Pick<BattleChoreographer, 'camZoom' | 'camOffX' | 'camOffY'>;
+const project = (p: Point, lens: Lens, width: number, height: number) => ({
+  x: (p.x - width / 2) * lens.camZoom + width / 2 + lens.camOffX,
+  y: (p.y - height / 2) * lens.camZoom + height / 2 + lens.camOffY,
+});
 
 // Cut-in animation progress comes entirely from the combat clock. Switching
 // speed, pausing, and returning from a hidden tab preserve the current pose.
@@ -109,22 +116,26 @@ export class BattlePresentation {
     if (previous.width === board.width && previous.height === board.height) return;
     const p = arenaProjection(previous, board);
     choreo.reflow(p, board.width, board.height, visuals, fx, settings.reducedMotion);
-    const project = (n: { x: number; y: number; element: HTMLElement }) => {
+    const reanchor = (n: { x: number; y: number; element: HTMLElement }) => {
       const v = visuals.get(n.element.dataset.target ?? '');
       Object.assign(n, p.point(n.x, n.y, v && { x: v.baseX, y: v.baseY }));
     };
-    for (const h of this.hits.values()) project(h);
+    for (const h of this.hits.values()) reanchor(h);
     const visible = [...this.numbers];
     this.numbers.clear();
     for (const n of visible) {
-      project(n);
+      const v = visuals.get(n.element.dataset.target ?? '');
+      if (n.pin && v) {
+        n.pin.world = { x: v.baseX, y: v.baseY - board.unitH * .19 };
+        Object.assign(n, project(n.pin.world, choreo, board.width, board.height));
+      } else reanchor(n);
       n.lift = 0;
       this.place(n, board.width, board.height);
       for (const h of this.hits.values()) {
         if (h.element === n.element) { h.x = n.x; h.y = n.y; }
       }
     }
-    this.sync(choreo.activeBanner, gl, settings, 0);
+    this.sync(choreo.activeBanner, gl, settings, 0, choreo);
   }
 
   clear(): void {
@@ -142,7 +153,7 @@ export class BattlePresentation {
     this.hits.clear();
   }
 
-  sync(b: CinematicBanner | null, gl: GlEngine, settings: SettingsData, dt: number): void {
+  sync(b: CinematicBanner | null, gl: GlEngine, settings: SettingsData, dt: number, lens?: Lens): void {
     if (this.banner !== b || (b && !this.host?.isConnected)) {
       this.banner = b;
       this.host = document.getElementById('cinematic-banner-host') ?? undefined;
@@ -169,13 +180,25 @@ export class BattlePresentation {
         this.numbers.delete(n);
         continue;
       }
-      const distance=gl.height<=520?(n.major?17:11):(n.major?46:26);
+      let dx = 0, dy = 0;
+      if (n.pin && lens) {
+        const p = project(n.pin.world, lens, gl.width, gl.height);
+        n.x = clamp(p.x + n.pin.offsetX, n.width / 2 + 5, gl.width - n.width / 2 - 5);
+        n.y = clamp(p.y + n.pin.offsetY, this.headerBottom + n.height / 2 + 5, gl.height - n.height / 2 - 5);
+        dx = n.x - n.pin.left;
+        dy = n.y - n.pin.top;
+      }
+      const distance=n.pin ? clamp(gl.height * .029, 8, 31) : gl.height<=520?(n.major?17:11):(n.major?46:26);
       const lift = n.lift = settings.reducedMotion ? 0 : Math.min(
         Math.max(0,n.y-this.headerBottom-n.height/2-5), distance*(1-(1-t)**2));
       const size = settings.reducedMotion ? 1 :
         t < 0.07 ? 0.64 + 8 * t : 1 + 0.2 * Math.exp(-(t - 0.07) * 14) * Math.cos((t - 0.07) * 23);
-      n.element.style.transform = `translate3d(-50%,calc(-50% - ${lift.toFixed(1)}px),0) scale(${size.toFixed(3)})`;
-      n.element.style.opacity = (cinematic ? 0 : Math.min(1, (1 - t) * 4)).toFixed(2);
+      // Earlier recipients settle quietly while the most recent number
+      // takes focus. Keep all amounts readable through the health sweep.
+      const settle = n.pin && n.major ? smooth((n.age - .15) / .33) : 0;
+      const scale = size * (settings.reducedMotion ? 1 : 1 - .18 * settle);
+      n.element.style.transform = `translate3d(calc(-50% + ${dx.toFixed(1)}px),calc(-50% + ${(dy-lift).toFixed(1)}px),0) scale(${scale.toFixed(3)})`;
+      n.element.style.opacity = (cinematic ? 0 : Math.min(1 - .10 * settle, (1 - t) * 4)).toFixed(2);
     }
   }
 
@@ -218,7 +241,8 @@ export class BattlePresentation {
     const text = document.createElement('b');
     text.textContent = aid&&previous?`+${total}`:c.value || c.text;
     el.append(text);
-    const number = { element: el, x: previous ? previous.x : c.x, y: previous ? previous.y : c.y,
+    const number: FloatingNumber = { element: el, x: previous && !c.anchor ? previous.x : c.x, y: previous && !c.anchor ? previous.y : c.y,
+      pin: c.anchor && { world: c.anchor, left: 0, top: 0, offsetX: 0, offsetY: 0 },
       width: 0, height: 0, age: 0, major, minor, lift: 0, life: calloutLifetime(major, minor) };
     this.place(number, width, height);
     layer.append(el);
@@ -231,9 +255,14 @@ export class BattlePresentation {
     const narrow = width<=height;
     // Repeated blows update one cluster at the same target, leaving room
     // for separate reaction, shield and status messages.
-    const px=height<=520 ? (major?clamp(.073*height,23,34):clamp(.054*height,17,25)):
+    let px=height<=520 ? (major?clamp(.073*height,23,34):clamp(.054*height,17,25)):
       narrow?(major?clamp(.08*width,24,40):clamp(.056*width,18,27)):
       (major?clamp(.048*width,39,84):clamp(.028*width,26,46));
+    if (number.pin) {
+      const { lane } = battleLayout(width, height, false);
+      px = Math.min(px, Math.max(17, Math.min(lane * .343, lane * 1.53 / text.length)));
+      el.style.setProperty('--number', px.toFixed(2) + 'px');
+    }
     const labelPx=clamp(.0116*width,13,20);
     const caption=el.querySelector('span')?.textContent||'';
     const w=Math.min(width-14,Math.max(44,caption.length*labelPx*.93+6,
@@ -249,6 +278,7 @@ export class BattlePresentation {
     const dx=Math.min(w+5,width*.18), dy=h+5;
     const sign=x0>width/2?-1:1;
     for(const [ox,oy] of [[0,0],[0,-1],[0,1],[1,0],[-1,0],[.65,.72],[-.65,.72],[.65,-.72],[-.65,-.72],[0,1.75],[0,-1.75]]) {
+      if (number.pin && (ox !== 0 || Math.abs(oy) > 1)) continue;
       const vx=clamp(x0+ox*dx*sign,w/2+6,width-w/2-6);
       const vy=clamp(y0+oy*dy,floor,height-h/2-5);
       let score=Math.hypot(vx-x0,(vy-y0)*(height<520?1.6:1.1));
@@ -263,6 +293,7 @@ export class BattlePresentation {
     }
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
+    if (number.pin) Object.assign(number.pin, { left: x, top: y, offsetX: x - number.x, offsetY: y - number.y });
     number.x = x;
     number.y = y;
     number.width = w;

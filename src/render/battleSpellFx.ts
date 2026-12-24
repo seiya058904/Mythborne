@@ -1,10 +1,17 @@
 import { lerpPoint, mix, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
 import { add, bearing, extend, GEMS, GOLD, INK, IVORY, RED, TAU, WHITE, type Brush } from './battleBrush';
 
-/** Start spells beside their card. A straight line through a stacked column hides the missile. */
+/** In a side-on battle strong spell props unfold in the open air between
+ * armies. The same emitter begins beside its owner in a compact column. */
 function shoulder(f: MotionFrame, lift = 19): Point {
   const { actor, width, scale, hand } = f;
-  return add(actor, hand * Math.min(87 * scale, width * 0.152), -lift * scale);
+  const start = add(actor, hand * Math.min(87 * scale, width * 0.152), -lift * scale);
+  if (!f.arena?.split || !f.action.strong) return start;
+  const center = {
+    x: width * .5 + (f.home.x - width * .5) * .026,
+    y: f.height * .497 - lift * scale,
+  };
+  return lerpPoint(start, center, f.reduced ? 1 : smooth(f.windup * 1.17));
 }
 
 function path(from: Point, to: Point, k: number, bow: number): Point {
@@ -41,7 +48,7 @@ function arrow(b: Brush): void {
   const alpha = windup * fade;
   const shot = action.index ? alpha * smooth(launch * 5) : alpha;
   const start = shoulder(b.frame);
-  const unit = (action.strong ? 103 : 76) * scale;
+  const unit = (action.strong ? b.frame.arena?.split ? 139 : 103 : 76) * scale;
   const angle = bearing(start, lerpPoint(b.frame.sweepTarget, target, smooth(launch * 3)));
   const drawn = windup * (1 - smooth(launch * 4));
   const notch = extend(start, angle, -unit * (0.28 + 0.49 * drawn));
@@ -103,7 +110,7 @@ function blades(b: Brush): void {
   if (motif === 'seven') return sevenArrows(b, center, alpha);
   const luya = motif === 'gourd';
   const twins = motif === 'twins';
-  const size = scale * (a.strong ? 116 : 78);
+  const size = scale * (a.strong ? f.arena?.split ? 131 : 116 : 78);
   const radius = a.strong ? size * 0.84 : size * 0.52;
   const count = luya ? 1 : twins ? 2 : a.strong ? 4 : 1;
   if (luya) b.sprite('prop_white_gourd', center, size * 0.66, 0.27, alpha);
@@ -133,12 +140,66 @@ function blades(b: Brush): void {
   }
 }
 
+/** Forked charge descends in broken segments through the lane beside a
+ * card, then bends in at the last joint. No branch precedes the live tip. */
+function divineThunder(b: Brush, origin: Point, sky: Point, size: number, alpha: number): void {
+  const f = b.frame;
+  const { action: a, launch, target, scale, side } = f;
+  const { color } = a.technique;
+  const first = !a.index;
+  const storm: RGB = [.37, .17, .89];
+  const point = add(origin, side * size * .11, -size * .58);
+  const crown = { x: origin.x + side * size * .18, y: sky.y - size * .06 };
+  const live = alpha * (.44 + .36 * launch);
+  b.beam(point, crown, color, live, size * .29, 4.7);
+  const stormShift = f.reduced ? 0 : .044 * Math.sin(a.time * 8);
+  let last = crown;
+  for (const [k, bend] of [[.22, -.105], [.32, .044], [.39, -.123], [.68, -.064], [.71, -.144], [1, 0]]) {
+    const next = add(lerpPoint(crown, sky, k), 0, size * (bend + Math.sin(k * Math.PI) * stormShift));
+    b.lightning(last, next, storm, live, size * (.08 + k * .055), .87);
+    last = next;
+  }
+  b.star(crown, size * .21, color, live, .57);
+  b.quad(sky, size * 1.76, size * .43, INK, alpha * .84, -.07, 5, .86, false);
+  b.quad(sky, size * 1.46, size * .33, color, alpha * .81, -.05, 2, 4);
+  b.star(sky, size * (.16 + launch * .11), IVORY, alpha, .62);
+  if (launch <= .01) return;
+  const offset = side * Math.min(size * .18, Math.abs(target.x - sky.x) * .29);
+  const height = target.y - sky.y;
+  const joints = [
+    sky, add(sky, offset * .76, height * .32),
+    add(sky, -offset * .43, height * .39),
+    add(sky, offset * .61, height * .66),
+    add(sky, offset * .17, height * .77), target,
+  ];
+  const progress = launch ** 1.32 * (joints.length - 1);
+  let tip = sky;
+  for (let i = 0; i < progress; i++) {
+    const z = joints[i];
+    const next = lerpPoint(z, joints[i + 1], Math.min(progress - i, 1));
+    b.lightning(z, next, storm, alpha, (first ? 53 : 38) * scale, 1.03 - .064 * i);
+    b.beam(z, next, color, alpha * .5, 26 * scale, first ? 4 : 2);
+    b.star(z, size * (first ? .095 : .072), IVORY, alpha, .53);
+    if ((i === 1 || i === 3) && (first || a.grade >= 2) && !f.reduced) {
+      const end = add(z, -side * size * (i === 1 ? .64 : .41), size * .29);
+      const bend = add(lerpPoint(z, end, .57), -side * size * .08, -size * .09);
+      b.lightning(z, bend, color, .82 * alpha, 22 * scale);
+      b.lightning(bend, end, storm, .78 * alpha, 16 * scale, .66);
+    }
+    tip = next;
+  }
+  const power = (first || a.last ? 1 : .67) * size;
+  b.quad(tip, power * 1.7, power * 1.15, storm, alpha * .85, 0, 1, 5);
+  b.quad(tip, power, power * .27, color, alpha * .86, -.08, 2, 4);
+  b.star(tip, power * .39, IVORY, alpha);
+}
+
 function storm(b: Brush): void {
   const { action: a, scale, target, sweepTarget, actor, windup, fade, launch, side, reduced } = b.frame;
   const { prop, color, motif } = a.technique;
   const origin = shoulder(b.frame);
   const alpha = windup * fade;
-  const size = (a.strong ? 104 : 53) * scale;
+  const size = (a.strong ? b.frame.arena?.split ? 137 : 104 : 53) * scale;
   if (motif === 'ruyi') {
     const angle = bearing(origin, target) - side * 0.61 * (1 - launch);
     const center = add(origin, 0, -9 * scale);
@@ -167,18 +228,24 @@ function storm(b: Brush): void {
     b.sprite(prop, add(actor, 0, -38 * scale), size * 1.73, -side * 0.16 * (1 - launch), alpha);
   } else {
     const sweep = a.index ? 1 - Math.sin(Math.PI * launch) * 0.39 : smooth(launch);
-    if (motif === 'edict') b.sprite('prop_array_liangyi', origin, size * 1.86, -a.time * 0.37, alpha * 0.78);
+    if (motif === 'edict' || motif === 'heaven') {
+      b.sprite(motif === 'edict' ? 'prop_array_liangyi' : 'prop_array_bagua', origin,
+        size * 1.71, -a.time * .37, alpha * .78);
+    }
     b.sprite(prop, origin, size, side * (0.32 - 0.56 * sweep), alpha);
   }
   // Keep the storm front over the previous contact until the next stroke
   // starts moving. It must not jump a column when targets change.
   // Route the descent through the gap between columns. A vertical bolt
   // through the rear card would read as a hit before the front victim.
-  const gap = Math.min(b.frame.width * 0.147, 123 * scale);
+  const split = b.frame.arena?.split;
+  const gap = split ? Math.min(b.frame.width * .058, b.frame.height * .11)
+    : Math.min(b.frame.width * 0.147, 123 * scale);
   const sky = {
     x: Math.max(17, Math.min(b.frame.width - 17, sweepTarget.x - side * gap)),
-    y: Math.max(b.frame.height < 520 ? 51 : 64, sweepTarget.y - 245 * scale),
+    y: split ? Math.max(b.frame.height * .177, 58) : Math.max(b.frame.height < 520 ? 51 : 64, sweepTarget.y - 245 * scale),
   };
+  if (motif === 'heaven' || motif === 'edict') return divineThunder(b, origin, sky, size, alpha);
   if (a.strong) {
     b.beam(origin, sky, color, alpha * 0.44, 35, 4.5);
     b.quad(sky, size * 1.51, size * 0.52, color, alpha * 0.68, -0.18, 5, 0.82);
@@ -187,21 +254,7 @@ function storm(b: Brush): void {
   const terminal = lerpPoint(source, target, launch ** 1.73);
   if (launch > 0) {
     b.beam(source, terminal, color, alpha * 0.81, 45 * scale, a.strong ? 7 : 4);
-    if (motif === 'heaven' || motif === 'edict') {
-      const prime = !a.index;
-      const length = (prime ? 1 : 0.56) * size;
-      b.beam(source, terminal, IVORY, alpha * (prime ? 0.9 : 0.68), length * 0.16, 12);
-      b.quad(terminal, length, length * 0.3, color, alpha * 0.82, 0, 2, 4);
-      if (prime && !reduced) {
-        for (const sign of [-1, 1]) {
-          const edge = add(source, sign * size * 0.93, 0);
-          const joint = add(lerpPoint(edge, terminal, 0.69), -sign * size * 0.23, 0);
-          b.beam(edge, joint, [0.6, 0.42, 1], alpha * 0.83, size * 0.22, 4);
-          b.beam(joint, terminal, color, alpha * 0.69, size * 0.11, 4);
-        }
-      }
-    }
-    if (a.strong && launch > 0.55) {
+    if (a.strong && launch > 0.55 && !reduced) {
       for (const offset of [-1, 1]) {
         b.beam(add(source, offset * 38 * scale, 7), terminal, color, 0.61 * alpha, 29 * scale, 3.9);
       }
@@ -553,7 +606,7 @@ function blessing(b: Brush): void {
   const center = shoulder(b.frame, 31);
   const alpha = windup * fade;
   if (motif === 'apricot' || motif === 'silver') return unfurlStandard(b, center, alpha);
-  const size = (a.strong ? 106 : 61) * scale;
+  const size = (a.strong ? b.frame.arena?.split ? 131 : 106 : 61) * scale;
   const time = a.time * (reduced ? 0.18 : 1);
   const ward = a.technique.delivery === 'ward';
   const stone = motif === 'stones';
@@ -592,7 +645,30 @@ function blessing(b: Brush): void {
 }
 
 export function drawSpell(b: Brush): void {
-  switch (b.frame.action.technique.delivery) {
+  const f = b.frame;
+  const { action: a, actor, windup, launch, fade, scale, reduced } = f;
+  const { delivery, color } = a.technique;
+  if (a.strong && !['seal', 'tower', 'chime'].includes(delivery)) {
+    const p = shoulder(f, a.support ? 31 : delivery === 'eye' || delivery === 'hound' ? 48 : 19);
+    const alpha = fade * windup;
+    const diameter = scale * (f.arena?.split ? 309 : 234);
+    if (a.grade) b.crest(p, diameter, color, alpha * .88);
+    if (!reduced && f.arena?.split && !a.index && launch < .91) {
+      // Carry the caster's colour out of its card before the attack is released.
+      const link = alpha * (1 - smooth(launch / .91));
+      const knee = add(lerpPoint(actor, p, .5), 0, -31 * scale);
+      b.beam(actor, knee, color, link * .56, 27 * scale, 23);
+      b.beam(knee, p, color, link * .68, 33 * scale, 24);
+      b.star(actor, scale * 32, color, link, .46);
+      if (a.grade >= 3) {
+        for (const s of [-1, 1]) {
+          const line = add(p, s * diameter * .274, 0);
+          b.beam(add(line, 0, -diameter * .67), line, IVORY, .43 * link, diameter * .06, 13);
+        }
+      }
+    }
+  }
+  switch (delivery) {
     case 'arrow': arrow(b); break;
     case 'blade': blades(b); break;
     case 'orb': sphere(b); break;

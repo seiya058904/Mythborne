@@ -11,6 +11,7 @@ export interface ArenaShape {
   height: number;
   unitW: number;
   unitH: number;
+  top?: number;
   pitch: number;
   coordinates(team: 'player' | 'enemy', slot: number): Point;
 }
@@ -358,7 +359,12 @@ export class SkillTrack {
 
     if (this.close) {
       // Sidestep a same-column ally; the gap is bridged by the blade, not the card.
-      const stride = Math.max(0, distance - (width < 700 ? 67 : 78));
+      // The great axe needs its own reach. Otherwise the short contact gap
+      // shrinks the haft just as its heavy head meets the foe.
+      const giant = arena?.split && this.strong && this.technique.delivery === 'cleave';
+      const reach = giant ? Math.min(width * .208, 257 * scale) :
+        arena?.split ? Math.max(38, Math.min(130 * scale, arena.unitW * 1.24)) : (width < 700 ? 67 : 78);
+      const stride = Math.max(0, distance - reach);
       const lunge = -17 * strength * anticipation + stride * travel;
       const sidestep = (Math.sin(Math.PI * travel) * Math.min(27, distance * 0.125) +
         Math.min(84, width * 0.12) * travel * Math.abs(uy)) * side * (uy < 0 ? 1 : -1);

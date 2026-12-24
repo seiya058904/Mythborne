@@ -22,15 +22,24 @@ interface Release extends Point {
   light: BattleSky;
 }
 
+interface Shell extends Point {
+  uid: string;
+  size: number;
+  age: number;
+  tone: RGB;
+}
+
 /** A hit is consumed once, even if the pose is re-sampled on resize.
  * All fragments run on the stopped effect clock. Only a confirmed final
  * casualty carries the current cast's light beyond the end of the pose. */
 export class BattleImpact {
   private marks: Print[] = [];
+  private shields: Shell[] = [];
   private release?: Release;
 
   clear(): void {
     this.marks.length = 0;
+    this.shields.length = 0;
     this.release = undefined;
   }
 
@@ -40,11 +49,20 @@ export class BattleImpact {
       mark.radius *= p.scale;
       mark.foot *= p.scale;
     }
+    for (const shield of this.shields) {
+      Object.assign(shield, p.point(shield.x, shield.y));
+      shield.size *= p.scale;
+    }
     const c = this.release;
     if (c) {
       Object.assign(c, p.point(c.x, c.y), { width, height });
       c.home = p.point(c.home.x, c.home.y);
     }
+  }
+
+  guard(uid: string, p: Point, size: number, tone?: RGB): void {
+    if (this.shields.some(s => s.uid === uid)) return;
+    this.shields.push({ uid, x: p.x, y: p.y, size, tone: tone ?? [.23, .74, 1], age: 0 });
   }
 
   land(f: MotionFrame): void {
@@ -77,6 +95,9 @@ export class BattleImpact {
   }
 
   update(dt: number): void {
+    for (let i = this.shields.length - 1; i >= 0; i--) {
+      if ((this.shields[i].age += dt) > .74) this.shields.splice(i, 1);
+    }
     for (let i = this.marks.length - 1; i >= 0; i--) {
       const m = this.marks[i];
       if ((m.age += dt) >= (m.body ? .77 : .26)) this.marks.splice(i, 1);
@@ -109,6 +130,12 @@ export class BattleImpact {
   }
 
   overlay(gl: GlEngine): void {
+    for (const s of this.shields) {
+      const q = s.age / .74;
+      const size = s.size * (1.08 + .23 * smooth(q * 4.7) - .08 * smooth((q - .3) * 2.8));
+      gl.pushFxQuad(s.x, s.y, size, size * 1.14, [...s.tone, .91 * (1 - smooth((q - .41) / .59))],
+        0, 13, q, 1, true);
+    }
     for (const m of this.marks) {
       const t = m.age / (m.body ? .25 : .19);
       if (t < 1) {

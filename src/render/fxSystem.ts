@@ -1,7 +1,7 @@
 import type { FxClipInstance, GlEngine, PropDrawItem, ShockwaveItem } from './glEngine';
 import type { ActiveGuardianState, ElementReactionKind, SignatureVfxId, TreasureTier } from '../types';
 import { DEITIES } from '../data/deities';
-import { drawAction, playImpact } from './battleActionFx';
+import { drawAction, drawChargedEdge, playImpact } from './battleActionFx';
 import { castSky } from './battleSky';
 import { BattleImpact } from './battleImpact';
 import { drawFormations, unfoldFormation, type FormationField } from './battleArrayFx';
@@ -893,6 +893,7 @@ export class FxSystem {
 
     // 4. Instanced Hard-Pixel VFX Batch (Rings, Beams, Ink Slashes, Blade Arcs, Flames, Shards, Stars)
     engine.beginFxBatch();
+    if (this.actionFrame && !this.turbo) drawChargedEdge(engine, this.actionFrame);
     this.impacts.overlay(engine);
 
     for (const sl of this.slashes) {

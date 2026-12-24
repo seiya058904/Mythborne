@@ -6,7 +6,7 @@ import { smooth, type MotionFrame, type RGB } from './battleMotion';
 export const BATTLE_STROKE_GLSL = `
   vec2 q = 2. * p / max(v_size, vec2(1.));
   float r = length(q);
-  if (r > 1.) discard;
+  if (r > 1. && mode < 14.5) discard;
   float theta = atan(q.y, q.x + .00001);
   if (mode < 9.5) {
     float fraction = -theta / (abs(seed) < .001 ? .001 : seed);
@@ -79,13 +79,76 @@ export const BATTLE_STROKE_GLSL = `
       rgb = mix(rgb, vec3(1.,1.,.9), .9);
     } else if (edge > spread * .45 && grit < .5) discard;
     a = v_color.a * smoothstep(-.02,.115,r - root);
-  } else {
+  } else if (mode < 12.5) {
     // Split shards have a hot cut edge and a charcoal face.
     float plane = abs(q.x + .23 * q.y) + abs(q.y) * .61;
     if (plane > .85 || q.y < -.84) discard;
     if (plane < .62 && q.y > -.61) rgb = vec3(.084,.033,.056);
     else rgb = mix(rgb,vec3(1.,.86,.46),.28);
     a = v_color.a;
+  } else if (mode < 13.5) {
+    // A translucent shell with a fine lattice near its rim. The lower edge
+    // curls under the victim to expose the health plate and number.
+    if (q.y > .54 + .23 * (1. - q.x * q.x)) discard;
+    float hem = .54 + .23 * (1. - q.x * q.x) - q.y;
+    float glint = abs(r - .86 - .032 * cos(theta * 8. + seed));
+    float halo = pow(r, 5.) * max(.15, .68 - q.y * .42);
+    vec2 diamond = abs(fract(vec2(q.x + q.y, q.x - q.y) * 4. + seed * .28) - .5);
+    float tile = smoothstep(.39,.5,max(diamond.x,diamond.y));
+    if (r > .964 || hem < .04 || glint < .021) {
+      rgb = mix(rgb,vec3(1.,.99,.77),.75);
+      a = v_color.a * (glint < .021 ? .63 : 1.);
+    } else {
+      a = v_color.a * (.043 + halo * (.42 + .46 * tile));
+    }
+  } else if (mode < 14.5) {
+    // Broken vermilion borders and paired cloud meanders. The inner
+    // register, four diamond terminals and outer plumes unlock in turn.
+    float a0 = theta + seed * .56;
+    float crest = abs(fract(a0 * .63661977 + .5) - .5);
+    float period = fract(a0 * 3.8197186 + .5) - .5;
+    float inner = abs(r - .727);
+    float outer = abs(r - .831);
+    float diamond = abs((r - .79) * 9.) + crest * 24.;
+    bool border = inner < .008 && abs(period) < .41;
+    bool trim = pW >= 2. && (outer < .009 || inner < .021 && abs(period) > .38);
+    bool knot = pW >= 3. && abs(diamond - .92) < .12;
+    float plume = .89 + .054 * abs(period * 2.);
+    bool feathers = pW >= 4. && abs(r - plume) < .012 && abs(period) > .12;
+    float fill = abs(r - .776);
+    bool jade = pW >= 2. && fill < .026 && abs(period) < .3 && abs(period) > .12;
+    if (diamond < .37 || knot || feathers) {
+      rgb = mix(rgb,vec3(1.,.89,.49),.69);
+      a = v_color.a;
+    } else if (border || trim || jade) {
+      a = v_color.a * (jade ? .46 : .75);
+    }
+  } else if (mode < 15.5) {
+    // A bolted joint retains a narrow white core and a dark blue sheath.
+    // The taper closes towards the branch tips; consecutive components meet.
+    float s = clamp(q.x * .5 + .5,0.,1.);
+    float d = abs(q.y + .044 * sin(s * 16. + seed) * (1. - q.x * q.x));
+    float w = pW * (.64 + .46 * (1. - s));
+    if (d > w) discard;
+    if (d < w * .25) {
+      rgb = vec3(.92,.98,1.);
+    } else if (d < w * .48) {
+      rgb = mix(rgb, vec3(.70,.75,1.),.51);
+    } else {
+      rgb *= vec3(.39,.32,.95);
+    }
+    a = v_color.a * (1. - smoothstep(w * .62,w,d));
+  } else {
+    // Thin coiling light rides a weapon's axis without concealing
+    // the engraving on the shaft or the hand holding it.
+    float f = q.x * 8. - seed * 6.1;
+    float stroke = sin(f) * .79;
+    float d = abs(q.y - stroke);
+    float gap = smoothstep(-.9,.17,cos(f));
+    if (pW >= 3.) d = min(d,abs(q.y + stroke) + .027);
+    if (d > .15) discard;
+    rgb = mix(rgb,vec3(1.,.97,.77),.68 * (1. - d / .15));
+    a = v_color.a * (.18 + gap * .82) * (1. - smoothstep(.74,1.,abs(q.x)));
   }
 `;
 
@@ -201,7 +264,7 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
   // A seal rises over the actual far plane. Its stepped penumbra and
   // cut-out spokes stay behind palace roofs, clouds and the battle floor.
   if (screen.y < .6 && groundAlpha < .995) {
-    vec2 zenith = vec2(.5, .204);
+    vec2 zenith = vec2(.5, mode == 4 ? .161 : .204);
     vec2 d = (floor(screen * ratio * 432.) + .5) / 432. - zenith * ratio;
     float r = length(d);
     float size = (.055 + .043 * up + .014 * grade + .02 * pulse) * min(1.,ratio.x * 1.42);
@@ -219,7 +282,15 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
       vec3 core = mode == 5 ? vec3(.028,.012,.06) : mix(wash,vec3(1.,.96,.62), .21 + .27 * up);
       // Carve the same scene texture back into the illuminated disc.
       core *= .76 + floor(light * 6.) * .066;
-      if (mode == 4) core *= .52 + .38 * abs(cos(phi * 4. + t * .4));
+      if (mode == 4) {
+        float curl = .5 + .5 * cos(phi * 8. - t * .54);
+        float petals = .54 + .38 * curl;
+        float sepals = .3 + .26 * (1. - curl);
+        float leaf = battleLine(arc - petals,.041) + battleLine(arc - sepals,.047);
+        float pearl = 1. - smoothstep(.12,.35,arc);
+        core = mix(vec3(.041,.11,.17),core,.18 + .55 * (1. - smoothstep(petals - .27,petals,arc)));
+        core += mix(tone,vec3(1.,.93,.53),.65) * (pearl + .73 * leaf);
+      }
       skyInk += rim * (.41 * cog + .21 * ray + .71 * battleLine(arc - 1., .054));
       if (grade > .43) {
         float ext = 1.57 + .07 * sin(t * 2.);
@@ -242,16 +313,27 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
   vec2 local = p - hit * ratio;
   vec2 floorPos = local * vec2(1., 2.55);
   float distanceToHit = length(floorPos);
-  if (mode == 1 || mode == 2) {
+  if (mode == 1) {
     float ramp = smoothstep(.14,.97,throwK);
     float heightK = max(-local.y,0.);
-    float path = mode == 1 ? .67 * local.y * sign(hit.x - start.x) :
-      min(.23,heightK) * sin(39. * p.y + 1.2 * sin(88. * p.y)) * .21;
+    float path = .67 * local.y * sign(hit.x - start.x);
     float delta = local.x - path;
     float h = smoothstep(-.03,.15, heightK) + (1. - smoothstep(.15,.33,abs(local.y))) * pulse;
     float opacity = min(1.,h) * ramp * (.24 + .74 * pulse);
     shade *= 1. - battleLine(delta,.089) * opacity * .82;
     shade += (tone * battleLine(delta,.036) * .61 + vec3(.96,.85,.71) * battleLine(delta,.006)) * opacity;
+  }
+  if (mode == 2) {
+    // The storm gathers on the horizon. Lightning descending onto a unit
+    // belongs to the physical spell, not the sky behind the other rank.
+    float u = p.x + .014 * floor(t * 6.);
+    float spine = abs(fract(u * 6.31) - .5) * .093 + abs(fract(u * 18.4 + .13) - .5) * .046;
+    float delta = p.y - .118 - .037 * cos(u * 8.) - spine;
+    float power = pulse + .23 * throwK + .24 * grade;
+    float extent = 1. - smoothstep(.12,.53 + grade * .16,abs(local.x));
+    vec3 bolt = tone * battleLine(delta,.051) * .38 + vec3(.91,.97,1.) * battleLine(delta,.0051);
+    shade += bolt * (.39 + .43 * power) * extent * (1. - groundAlpha);
+    shade += tone * battleLine(local.x,.073) * pulse * .37 * crown;
   }
   if (mode == 3 || mode == 4) {
     float lane = length((p-start*ratio)*vec2(1.,2.2));
@@ -268,9 +350,17 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
   shade += tone * field * field * (.044 + .095 * throwK + .45 * pulse);
   if (release > .001) {
     float echo = length(local);
-    float rim = battleLine(echo - .18 - release * .7,.025 + release * .044);
-    shade += (tone * .68 + .32) * rim * .43 * (1. - release);
-    shade += tone * battleLine(local.x,.14 + .18 * release) * crown * .34;
+    float rise = smoothstep(0.,.18,release) * (1. - smoothstep(.17,.65,release));
+    float phi = atan(local.y,local.x + .0001);
+    float sunburst = .38 + .44 * sin(phi * 57.) + .29 * cos(phi * 91.);
+    float rim = battleLine(echo - .18 - release * .7,.018 + release * .034);
+    float reach = smoothstep(.047,.17,echo) * (1. - smoothstep(.21,.52,echo));
+    float rays = (smoothstep(.53,1.,sunburst) + .48 * rim) * reach * rise;
+    float shaft = local.x / (.08 + .25 * echo);
+    float silk = max(0.,cos(shaft * 23.) * .61 + .31 * cos(shaft * 37.));
+    float veil = battleLine(shaft,.95) * smoothstep(-.04,.15,-local.y) * (.35 + silk);
+    vec3 gold = mix(tone,vec3(1.,.82,.32),.48);
+    shade += gold * (rays * .48 + rise * veil * .57 + .27 * rim * (1. - release));
   }
   return mix(col, max(vec3(0.),shade), weight);
 }

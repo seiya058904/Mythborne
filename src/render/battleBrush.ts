@@ -40,6 +40,20 @@ export class Brush {
     this.quad(p, size * 1.1, size, color, alpha, angle, 0, 2);
   }
 
+  crest(p: Point, diameter: number, color: RGB, alpha: number, aspect = 1): void {
+    const { grade, time } = this.frame.action;
+    if (!grade || alpha <= .02) return;
+    this.gl.pushFxQuad(p.x, p.y, diameter, diameter * aspect, [...color, clamp(alpha)],
+      0, 14, this.frame.reduced ? 0 : time, grade, true);
+  }
+
+  lightning(a: Point, b: Point, color: RGB, alpha: number, width: number, force = 1): void {
+    const l = span(a, b);
+    if (l < .01 || alpha < .01) return;
+    this.gl.pushFxQuad((a.x + b.x) / 2, (a.y + b.y) / 2, l + Math.min(7, .25 * l), width,
+      [...color, clamp(alpha)], bearing(a, b), 15, this.frame.action.time, force, false);
+  }
+
   /** Both directions terminate at the physical tip. */
   arc(pivot: Point, radius: number, angle: number, swept: number,
     color: RGB, alpha: number, width: number, additive = true): void {
