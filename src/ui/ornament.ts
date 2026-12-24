@@ -1,3 +1,4 @@
+import { assetUrl } from '../assets';
 import type { AtlasFrame } from '../render/glEngine';
 
 /** The art atlases carry normalized UVs, including the transparent gutters. */
@@ -5,7 +6,7 @@ export function sprite(frame: AtlasFrame | undefined, atlas = 'props'): string {
   if (!frame) return '';
   const width = Math.round(frame.w / (frame.u1 - frame.u0));
   const height = Math.round(frame.h / (frame.v1 - frame.v0));
-  return `background-image:url('./assets/${atlas}_atlas.png');background-size:${100 * width / frame.w}% ${100 * height / frame.h}%;background-position:${100 * frame.x / (width - frame.w)}% ${100 * frame.y / (height - frame.h)}%;aspect-ratio:${frame.w}/${frame.h};`;
+  return `background-image:url('${assetUrl(`./assets/${atlas}_atlas.png`)}');background-size:${100 * width / frame.w}% ${100 * height / frame.h}%;background-position:${100 * frame.x / (width - frame.w)}% ${100 * frame.y / (height - frame.h)}%;aspect-ratio:${frame.w}/${frame.h};`;
 }
 
 export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, c =>

@@ -1,3 +1,5 @@
+import { fetchAsset } from '../assets';
+import { SFX_KEYS, type SfxKey } from './samples';
 import type {
   CombatCardCategory,
   ElementReactionKind,
@@ -7,7 +9,7 @@ import type {
 } from '../types';
 
 /**
- * Mythborne V2 — Flagship Web Audio Sound Engine
+ * Mythborne V3 — Flagship Web Audio Sound Engine
  *
  * Architecture:
  *   [Real Local 8-bit BGM (gapless loop + 0.65s crossfade)] ──┐
@@ -26,41 +28,14 @@ import type {
  *    `playGuardianFlip`, `playElementReaction`) + multi-stage narrative choreography for `playSkillSfx`.
  */
 
-const SFX_KEYS = [
-  'ui_select',
-  'ui_hover',
-  'ui_tab',
-  'ui_swoosh',
-  'ui_error',
-  'your_turn',
-  'pack_hum',
-  'pack_explode',
-  'reveal_0',
-  'reveal_1',
-  'reveal_2',
-  'reveal_3',
-  'reveal_4',
-  'atk_swing',
-  'atk_impact',
-  'hit_heavy',
-  'skill_thunder',
-  'skill_fire',
-  'skill_blade',
-  'skill_shield',
-  'skill_heal',
-  'skill_cosmic',
-  'skill_void',
-  'skill_water',
-] as const;
-
-export type SfxKey = (typeof SFX_KEYS)[number];
+export type { SfxKey } from './samples';
 export type BgmMood = 'menu' | 'battle' | 'boss';
 export type SkillSfxTier = 'basic' | 'ultimate' | 'exclusive' | 'treasure';
 
 declare const __MYTHBORNE_PUBLIC_BUILD__: boolean | undefined;
 const IS_PUBLIC_BUILD = typeof __MYTHBORNE_PUBLIC_BUILD__ !== 'undefined' && !!__MYTHBORNE_PUBLIC_BUILD__;
 
-const BGM_URLS: Record<BgmMood, string> = {
+const BGM_URLS: Record<BgmMood, string> = IS_PUBLIC_BUILD ? { menu: '', battle: '', boss: '' } : {
   menu: './assets/bgm/bgm_menu.m4a',
   battle: './assets/bgm/bgm_battle.m4a',
   boss: './assets/bgm/bgm_battle.m4a',
@@ -566,8 +541,7 @@ export class SoundEngine {
       while (queue.length > 0) {
         const key = queue.shift()!;
         try {
-          const res = await fetch(`./assets/sfx/${key}.m4a`);
-          if (!res.ok) continue;
+          const res = await fetchAsset(`./assets/sfx/${key}.m4a`);
           const arr = await res.arrayBuffer();
           if (this.ctx) {
             const decoded = await this.ctx.decodeAudioData(arr);

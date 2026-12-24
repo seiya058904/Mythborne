@@ -1,3 +1,4 @@
+import { assetUrl } from '../assets';
 import { CHAPTER_INFO } from '../data/campaign';
 import { DEITIES, DEITY_PATH_INFO, ELEMENT_INFO, FACTION_INFO } from '../data/deities';
 import { PACK_TIERS } from '../data/packs';
@@ -27,7 +28,7 @@ export function prizeList(r: Record<keyof typeof prizeValues,number>) {
 }
 export function chapterBackdrop(stage: StageDef) {
   const base = `./assets/scenes/${stage.scene}`;
-  return `--vista:url('${base}_mid.png'),url('${base}_far.png')`;
+  return `--vista:url('${assetUrl(base+'_mid.png')}'),url('${assetUrl(base+'_far.png')}')`;
 }
 function actionButton(k: Collection, slot: number) {
   return `data-pick="${k}" data-pick-slot="${slot}"`;

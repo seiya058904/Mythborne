@@ -1,3 +1,4 @@
+import { assetUrl } from '../assets';
 import { DEITIES, DEITY_PATH_INFO, RARITY_INFO } from '../data/deities';
 import { PACK_TIERS } from '../data/packs';
 import { TREASURES, TREASURE_PACK_TIERS, TREASURE_TIER_INFO, TREASURE_TIER_ORDER } from '../data/treasures';
@@ -168,7 +169,7 @@ export class Vault {
       <div class="tiers" data-scroll="packs-${this.mode}">${levels.map((v,i)=>{
         const free='cardsPerPack' in v?s.freePacks[v.id]:s.freeTreasurePacks[v.id];
         return `<button data-select-${this.mode}-pack="${v.id}" style="--tone:${shades[i]}" aria-pressed="${v.id===pack.id}">
-          <img src="./assets/${this.cover(i)}.png" alt=""><div><b>${v.name}</b><p>${v.subtitle}</p>
+          <img src="${assetUrl(`./assets/${this.cover(i)}.png`)}" alt=""><div><b>${v.name}</b><p>${v.subtitle}</p>
             <span>${free?`免费 ×${free}`:v.costGold?token('gold')+v.costGold:token('jade')+v.costJade}</span></div></button>`;
       }).join('')}</div>
     </div>`;
