@@ -41,6 +41,7 @@ import build_investiture as investiture
 import build_thunderbird as thunderbird
 import build_blacktide as blacktide
 import build_canopy as canopy
+import build_pilgrims as pilgrims
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -3505,6 +3506,9 @@ ALL_CHARACTERS = [
 
 
 ILLUMINATED = {
+    "zhu_bajie_awakened": pilgrims.zhu_bajie_awakened,
+    "sha_wujing": pilgrims.sha_wujing,
+    "sha_wujing_awakened": pilgrims.sha_wujing_awakened,
     "ao_bing": canopy.ao_bing,
     "ao_bing_awakened": canopy.ao_bing_awakened,
     "shen_gongbao": blacktide.shen_gongbao,
