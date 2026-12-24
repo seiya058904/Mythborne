@@ -1,0 +1,189 @@
+import type { Collection } from '../engine/loadout';
+import type { GlEngine } from '../render/glEngine';
+import { kindLabel, portrait, wornLabel, type Entry } from './catalogue';
+import { alertDot, fmt, icon } from './insignia';
+import { escapeHtml as esc } from './ornament';
+import { powerMark } from './powerDisplay';
+import './bookShelf.css';
+
+const freshFilters = () => ({ status:'', group:'', tier:'', faction:'', element:'', role:'', order:'', query:'' });
+type Filters = ReturnType<typeof freshFilters>;
+type Facet = Exclude<keyof Filters,'query'|'order'>;
+const value = (o: Entry, key: Exclude<Facet,'status'>) => key==='element' ? o.tags[2] : o[key];
+const dimensions = ['tier','group','faction','role','element'] as const;
+
+export function findCards(items: Entry[], k: Collection, f: Filters) {
+  const query = f.query.trim().toLowerCase();
+  return items.filter(o => {
+    const status: Record<string,boolean> = { '':true, '已拥有':o.owned, ['已'+wornLabel[k]]:o.slot >= 0,
+      '未选用':o.owned && o.slot < 0, '可成长':!!o.upgrades.length, '未解锁':!o.owned };
+    return (status[f.status] ?? o.upgrades.includes(f.status.slice(1))) &&
+      dimensions.every(key=>!f[key] || value(o,key)===f[key]) &&
+      (!query || [o.name,...o.tags,...o.keywords].some(v => v.toLowerCase().includes(query)));
+  }).sort((a,b) => {
+    if (f.order==='战力') return b.power-a.power;
+    if (f.order==='等级') return b.level-a.level;
+    if (f.order==='灵力') return a.rank-b.rank;
+    if (f.order==='品阶') return b.rank-a.rank;
+    return Number(b.owned)-Number(a.owned) || Number(b.slot>=0)-Number(a.slot>=0) || b.rank-a.rank;
+  });
+}
+
+function specimen(o: Entry, gl: GlEngine, current: string, pin: string) {
+  const installed = o.slot>=0 ? esc(o.where) : !o.owned ? icon('lock')+'未解锁' : '';
+  const ready = o.upgrades[0];
+  const lv = o.level ? `${o.level}级` : o.kind==='scroll' ? o.tier.replace(' 灵力','') : '';
+  return `<button class="specimen ${o.owned?'':'unowned'} ${pin===o.id?'anchored':''}" style="--tier:${o.color}"
+      data-candidate="${o.id}" aria-pressed="${o.id===current}"
+      aria-label="${o.name} · ${o.where||(o.owned?'已拥有':'未解锁')} ${o.tier} ${o.level?lv:''}${ready?' 可'+ready:''} · 战力 ${fmt(o.power)}${pin===o.id?' · 已固定':''}">
+      <div class="mini-art"><div class="cameo">${portrait(gl,o.kind,o.id,'relic')}</div>
+        ${lv?`<span class="ordinal">${lv}</span>`:''}
+        ${installed?`<span class="installed">${installed}</span>`:''}
+        ${ready?`<span class="ready-actions ${ready==='突破'||ready==='进阶'?'ascend':''}" title="可${ready}">${alertDot('可'+ready)}<i>${ready}</i></span>`:''}
+        ${pin===o.id?'<span class="pin-mark">固定</span>':''}
+      </div><b>${o.name}</b>${powerMark(o.power)}
+    </button>`;
+}
+
+/** Filters and scrolling survive dossier redraws. Text input is never replaced mid-composition. */
+export class BookShelf {
+  private filters = freshFilters();
+  private expanded = false;
+  private top = 0;
+  private items: Entry[] = [];
+
+  reset() {
+    this.filters = freshFilters();
+    this.expanded = false;
+    this.top=0;
+  }
+
+  private controls(k: Collection) {
+    const f=this.filters;
+    const order = k==='scroll' ? ['排序','灵力','战力'] : ['排序','品阶','战力','等级'];
+    const equipped = '已'+wornLabel[k];
+    const quick = ['全部','已拥有',equipped,k==='scroll'?'未选用':'可成长','未解锁'];
+    const extended = ['全部','已拥有',equipped,'未选用',...(k==='scroll'?[]:['可成长',k==='deity'?'可突破':'可进阶']),'未解锁'];
+    const buttons = (key:Facet, labels:string[]) => labels.map((v,i) =>
+      `<button data-facet="${key}" data-pick="${i?esc(v):''}" aria-pressed="${(i?v:'')===f[key]}">${esc(v)}</button>`).join('');
+    const group = (key:Facet, title:string) => {
+      const labels=key==='status' ? extended : ['全部',...new Set(this.items.map(o=>value(o,key)))];
+      return `<section><h4>${title}</h4><div class="facets">${buttons(key,labels)}</div></section>`;
+    };
+    return `<div class="catalogue-filters">
+      <label class="query">${icon('search')}<input id="book-search" type="search" maxlength="50" aria-label="搜索名称或技能" placeholder="名称或效果" value="${esc(f.query)}"></label>
+      <select aria-label="排序方式" data-filter="order">${order.map((v,i)=>`<option value="${i?v:''}" ${v===f.order?'selected':''}>${v}</option>`).join('')}</select>
+      <button data-book="filters" aria-expanded="${this.expanded}" aria-controls="facet-list">${icon('filters')}筛选<i></i></button>
+    </div>
+    <div class="quick-picks facets" aria-label="常用状态" ${this.expanded?'hidden':''}>${buttons('status',quick)}</div>
+    <div class="fine-filters" id="facet-list" data-scroll="facets-${k}" ${this.expanded?'':'hidden'}>
+      ${group('status','状态')}${group('group',k==='scroll'?'类别':'道途')}${group('tier',k==='scroll'?'消耗':'品阶')}
+      ${k==='deity'?group('faction','阵营')+group('role','定位')+group('element','五行'):''}
+    </div>`;
+  }
+
+  private results(gl:GlEngine, k:Collection, id:string, pin:string, editing:boolean) {
+    const list=findCards(this.items,k,this.filters);
+    const active = Object.values(this.filters).some(Boolean);
+    const canGrow = this.items.filter(i=>i.upgrades.length).length;
+    const summary = this.expanded||active ? `匹配 ${list.length} / ${this.items.length}` :
+      k==='scroll' ? '至多入库 4 张' : canGrow ? alertDot('可成长')+` 可成长 ${canGrow}` : '暂无可成长';
+    const action=editing?'<button class="quiet" data-book="cancel">取消调整</button>':
+      `<button class="quiet" data-book="selected">${icon('target')} 定位已选</button>`;
+    return `<div class="shelf" aria-label="${kindLabel[k]}候选" ${this.expanded?'hidden':''}>
+      ${list.map(o => specimen(o,gl,id,pin)).join('')}
+      ${list.length?'':'<p class="empty-state">未找到符合条件的候选<br><button class="plain" data-book="reset">清空筛选</button></p>'}
+    </div><footer>
+      <span aria-live="polite">${summary}</span>
+      ${active?'<button class="quiet" data-book="reset">重置</button>':''}
+      ${this.expanded?'<button class="plain" data-book="apply">查看结果</button>':action}
+    </footer>`;
+  }
+
+  render(items: Entry[], gl: GlEngine, k: Collection, id: string, pin: string, position?:string) {
+    this.items=items;
+    return `<section class="catalogue" data-register="${k}">
+      <div class="shelf-head">
+        <h2>${position?'选择'+kindLabel[k]:kindLabel[k]+'图鉴'}</h2>
+        ${position?`<button class="editing-now" data-book="selected">${position} · 查看已选 ›</button>`:
+          `<span>已获 ${items.filter(i=>i.owned).length} / ${items.length}</span>`}
+      </div>
+      <div class="book-leaf">${this.controls(k)}${this.results(gl,k,id,pin,!!position)}</div>
+    </section>`;
+  }
+
+  collapse(root:HTMLElement) {
+    if(!this.expanded)return false;
+    root.querySelector<HTMLButtonElement>('[data-book=filters]')?.click();
+    return true;
+  }
+
+  bind(main: HTMLElement, gl:GlEngine, k:Collection, id:string, pin:string, editing:boolean, select:()=>void) {
+    const book=main.querySelector<HTMLElement>('.catalogue')!;
+    const toggle=book.querySelector<HTMLButtonElement>('[data-book=filters]')!;
+    const query=book.querySelector<HTMLInputElement>('#book-search')!;
+    const sort=book.querySelector<HTMLSelectElement>('[data-filter=order]')!;
+    const fine=book.querySelector<HTMLElement>('.fine-filters')!;
+    const quick=book.querySelector<HTMLElement>('.quick-picks')!;
+    const bindList=()=>{
+      const shelf=book.querySelector<HTMLElement>('.shelf')!;
+      shelf.scrollTop=this.top;
+      shelf.onscroll=()=>{ if(shelf.clientHeight) this.top=shelf.scrollTop; };
+      const n=dimensions.filter(key=>this.filters[key]).length+
+        Number(!!this.filters.status && ![...quick.querySelectorAll<HTMLElement>('[data-pick]')].some(b=>b.dataset.pick===this.filters.status));
+      toggle.querySelector('i')!.textContent=n?String(n):'';
+    };
+    const update=(clearScroll=true)=>{
+      if(clearScroll)this.top=0;
+      const area=document.createElement('template');
+      area.innerHTML=this.results(gl,k,id,pin,editing);
+      for(const part of ['.shelf','footer']) book.querySelector(part)!.replaceWith(area.content.querySelector(part)!);
+      fine.hidden=!this.expanded;
+      quick.hidden=this.expanded;
+      toggle.setAttribute('aria-expanded',String(this.expanded));
+      book.querySelectorAll<HTMLButtonElement>('[data-facet]').forEach(b=>{
+        b.setAttribute('aria-pressed',String(this.filters[b.dataset.facet as Facet]===b.dataset.pick));
+      });
+      bindList();
+    };
+    const clear=()=>{
+      this.filters=freshFilters();
+      query.value=sort.value='';
+      update();
+    };
+    const type=()=>{
+      if(this.filters.query===query.value)return;
+      this.filters.query=query.value;
+      update();
+    };
+    query.addEventListener('input',e=>{if(!(e as InputEvent).isComposing)type();});
+    query.addEventListener('compositionend',type);
+    sort.onchange=()=>{this.filters.order=sort.value; update();};
+    book.onclick=e=>{
+      const button=(e.target as Element).closest('button');
+      if(!button)return;
+      const b=button.dataset;
+      if(b.facet) {
+        this.filters[b.facet as Facet]=b.pick!;
+        update();
+      } else if(b.book==='reset') {
+        clear();
+        (this.expanded?toggle:query).focus({preventScroll:true});
+      } else if(b.book==='filters'||b.book==='apply') {
+        this.expanded=!this.expanded;
+        update(false);
+        if(!this.expanded)toggle.focus({preventScroll:true});
+      } else if(b.book==='selected') {
+        const lookup=()=>book.querySelector<HTMLButtonElement>(`[data-candidate="${id}"]`);
+        this.expanded=false;
+        if(!lookup())clear();
+        else update(false);
+        lookup()?.scrollIntoView({block:'nearest'});
+        this.top=book.querySelector<HTMLElement>('.shelf')!.scrollTop;
+        select();
+      } else return;
+      e.stopPropagation();
+    };
+    bindList();
+  }
+}

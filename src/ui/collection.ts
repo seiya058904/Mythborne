@@ -9,8 +9,9 @@ import type { SaveSlotData } from '../types';
 import { allIds, cardName, entry, kindLabel, lineupSummary, portrait, sheet, wornLabel, type Capability, type Entry } from './catalogue';
 import { growthPanel, cultivationButton, adjustGrowth } from './growthPanel';
 import { GrowthEffect } from './growthEffect';
-import { alertDot, corners, fmt, headline, icon, pedestal, seal } from './insignia';
-import { astrolabe, cloud, escapeHtml as esc } from './ornament';
+import { alertDot, fmt, icon, pedestal, seal } from './insignia';
+import { astrolabe, cloud } from './ornament';
+import { BookShelf } from './bookShelf';
 import './collection.css';
 
 interface Host {
@@ -26,13 +27,10 @@ interface Host {
   sound: { playPower(up:boolean,major:boolean,milestone:boolean):void; playGrowth(major: boolean): void; playCardLift(): void; playCardHover(): void };
 }
 type Page = 'detail' | 'grow' | 'compare';
-type Picker = { slot: number; from: 'campaign' | 'library'; remove: boolean };
-type Filter = 'status' | 'group' | 'tier' | 'faction' | 'role' | 'order';
-const blank = () => ({ status:'', group:'', tier:'', faction:'', role:'', order:'', query:'' });
+type Picker = { slot: number; from: 'campaign' | 'library'; remove: boolean; original?:string; previous?:string };
+const compact = () => matchMedia('(max-width: 900px), (max-height:555px) and (orientation:landscape)').matches;
 const removal = { deity:'下阵', treasure:'卸下', scroll:'移出' };
 const actions = { add:'选用', replace:'替换', swap:'互换', move:'移位', remove:'卸下' };
-const asOptions = (labels: string[], current: string) => labels.map((v,i) =>
-  `<option value="${i ? esc(v) : ''}" ${v === current ? 'selected' : ''}>${esc(v)}</option>`).join('');
 function ability(a: Capability) {
   return `<section class="capability"><h4><em>${a.title}</em>${a.name}<small>${a.extra || ''}</small></h4>
     <p>${a.desc}</p>${a.detail ? `<strong>${a.detail}</strong>` : ''}</section>`;
@@ -48,7 +46,7 @@ export class CollectionView {
   private page: Page = 'detail';
   private compactDetail = false;
   private pin = '';
-  private filter = blank();
+  private shelf = new BookShelf();
   private targetLevel=0;
   private last: Partial<Record<Collection,string>> = {};
 
@@ -57,7 +55,7 @@ export class CollectionView {
     this.pin = '';
     this.flipped = false;
     this.targetLevel=0;
-    this.filter = blank();
+    this.shelf.reset();
     const slot = options.slot;
     this.picker = slot == null ? null : { slot, from:'campaign', remove:false };
     const slots = slotsOf(save, kind);
@@ -65,58 +63,6 @@ export class CollectionView {
       allIds[kind].find(id => entry(save,kind,id).owned) || allIds[kind][0];
     this.compactDetail = !!options.focus;
     this.page = options.grow && kind!=='scroll' ? 'grow' : (slot!=null && slots[slot] && options.focus && this.id!==slots[slot] ? 'compare':'detail');
-  }
-
-  private list(items: Entry[], gl: GlEngine) {
-    const f = this.filter, k = this.kind, label = kindLabel[k];
-    const opts = (key: Filter, labels: string[]) => `<select aria-label="${labels[0]}" data-filter="${key}">${asOptions(labels,f[key])}</select>`;
-    const values = (key: 'tier'|'role'|'group'|'faction') => [...new Set(items.map(it => it[key]))];
-    const equipped = `已${wornLabel[k]}`;
-    const decisions = k==='scroll'?[]:k==='deity'?['突破']:['进阶'];
-    const states = ['全部状态','已拥有',equipped,'未选用',...(decisions.length?['可成长']:[]),
-      ...decisions.map(v=>`可${v}`),'未解锁'];
-    const query = f.query.trim().toLowerCase();
-    const filtered = items.filter(o => {
-      const status: Record<string,boolean> = { '':true, '已拥有':o.owned, [equipped]:o.slot >= 0,
-        '未选用':o.owned && o.slot < 0, '可成长':!!o.upgrades.length, '未解锁':!o.owned };
-      return (status[f.status] ?? o.upgrades.includes(f.status.slice(1))) &&
-        (!f.tier || o.tier===f.tier) && (!f.role || o.role===f.role) && (!f.group || o.group===f.group) && (!f.faction || o.faction===f.faction) &&
-        (!query || [o.name,...o.tags,...o.keywords].some(v => v.toLowerCase().includes(query)));
-    });
-    filtered.sort((a,b) => {
-      if (f.order==='战力') return b.power-a.power;
-      if (f.order==='等级') return b.level-a.level;
-      if (f.order==='灵力') return a.rank-b.rank;
-      if (f.order==='品阶') return b.rank-a.rank;
-      return Number(b.owned)-Number(a.owned) || Number(b.slot>=0)-Number(a.slot>=0) || b.rank-a.rank;
-    });
-    const options = k==='scroll' ? ['默认排序','灵力','战力'] : ['默认排序','品阶','战力','等级'];
-    const hasFilters = Object.values(f).some(Boolean);
-    return `<section class="lacquer catalogue">${corners}
-      <div class="shelf-head">${headline(this.picker ? `选择${label}` : `${label}图鉴`)}
-        ${this.picker ? `<button class="quiet editing-now" data-book="selected">${slotNames[k][this.picker.slot]} · 查看位置 ›</button>` :
-        `<span>已获 <b>${items.filter(i=>i.owned).length}</b> / ${items.length}</span>`}</div>
-      <div class="catalogue-filters">
-        <label class="query">${icon('search')}<input id="book-search" type="search" maxlength="50" aria-label="搜索名称或技能" placeholder="名称或效果" value="${esc(f.query)}"></label>
-        ${opts('status',states)}${opts('order',options)}
-        ${opts('group',[k==='scroll'?'全部类别':'全部道途',...values('group')])}
-        ${opts('tier',[k==='scroll'?'全部消耗':'全部品阶',...values('tier')])}
-        ${k==='deity'?opts('faction',['全部阵营',...values('faction')])+opts('role',['全部定位',...values('role')]):''}
-      </div>
-      <div class="shelf" data-scroll="shelf-${k}" aria-label="${label}候选">
-        ${filtered.map(o => `<button class="specimen ${o.owned?'':'unowned'}" style="--tier:${o.color}" data-candidate="${o.id}" aria-pressed="${o.id===this.id}" aria-label="${o.name} · ${o.where|| (o.owned?'已拥有':'未解锁')} ${o.upgrades.join('、')} · 战力 ${fmt(o.power)}">
-          <div class="mini-art">${portrait(gl,k,o.id)}${o.slot>=0 ? `<span class="installed">${o.where}</span>` :
-            !o.owned ? `<span class="installed">${icon('lock')}未解锁</span>` : ''}
-          ${o.upgrades.length ? alertDot(`可${o.upgrades.join('、')}`) : ''}</div>
-          <b>${o.name}</b>${powerMark(o.power)}<small>${o.level ? `${o.level}级 · ${o.grade}${k==='deity'?'星':'阶'}` : o.tier}</small>
-          ${o.upgrades.length?`<span class="ready-actions">${o.upgrades.join(' ')}</span>`:''}
-        </button>`).join('')}
-        ${filtered.length?'':'<p class="empty-state">未找到符合条件的候选<br><button class="plain" data-book="reset">清空筛选</button></p>'}
-      </div>
-      <footer><span>${hasFilters?`匹配 ${filtered.length}`: k==='scroll'?'至多四张':`${alertDot('可成长')} 可成长 ${items.filter(i=>i.upgrades.length).length}`}</span>
-        <button class="quiet" data-book="reset" ${hasFilters?'':'disabled'}>重置</button>
-        ${this.picker?'<button class="plain" data-book="cancel">取消调整</button>':`<button class="quiet" data-book="selected">查看已选</button>`}</footer>
-      </section>`;
   }
 
   private gallery(o: Entry, gl: GlEngine) {
@@ -138,9 +84,9 @@ export class CollectionView {
 
   private identity(o: Entry) {
     return `<div class="entry-title">
-      <div class="item-title"><h2>${o.name}</h2>${seal(o.owned ? (o.slot >= 0 ? wornLabel[this.kind] : '已获') : '未得')}
-        ${o.power ? `<span class="card-rating">${o.owned?'单卡':'初始'}战力 <b data-power>${fmt(o.power)}</b></span>` : ''}</div>
-      <div class="tokens"><strong style="color:${o.color}">${o.tags[0]}</strong>${o.tags.slice(1).map(v=>`<span>${v}</span>`).join('')}</div>
+      <div class="item-title ${o.name.length>5?'long-name':o.name.length>3?'mid-name':''}"><h2>${o.name}</h2>${seal(o.owned ? (o.slot >= 0 ? wornLabel[this.kind] : '已获') : '未得')}
+        </div>
+      <span class="card-rating"><span>${o.owned?'单卡':'初始'}战力</span><b data-power>${fmt(o.power)}</b></span>
       <div class="rank-line"><span>${o.caption}</span>${o.grade ? `<span class="stars" aria-label="${o.grade}${this.kind==='deity'?'星':'阶'}">${[1,2,3,4,5].map(n=>`<i class="${n<=o.grade?'lit':''}">${icon('star')}</i>`).join('')}</span>` : ''}</div>
     </div>`;
   }
@@ -149,7 +95,8 @@ export class CollectionView {
     const k = this.kind, d = sheet(s,k,o.id);
     const skills = d.skills.map(ability).join('');
     const lv = k==='deity' ? s.roster[o.id]?.skillLv : o.level;
-    return `<div class="stat-line">${d.stats.map(([name,v,formatted])=>`<span>${name}<b>${formatted || fmt(v)}</b></span>`).join('')}</div>
+    return `<div class="tokens"><strong style="color:${o.color}">${o.tags[0]}</strong>${o.tags.slice(1).map(v=>`<span>${v}</span>`).join('')}</div>
+      <div class="stat-line">${d.stats.map(([name,v,formatted])=>`<span>${name}<b>${formatted || fmt(v)}</b></span>`).join('')}</div>
       ${o.owned ? '' : `<div class="notice">未解锁 · ${d.source}</div>`}
       ${k==='scroll'?'':`<p class="caption">${k==='deity'?`道法 ${lv || 1} 级`:'宝术'} · 青字为当前数值</p>`}
       ${skills}${d.lore?`<blockquote>${d.lore}</blockquote>`:''}`;
@@ -162,14 +109,9 @@ export class CollectionView {
     const powerDelta=(v:number)=>v===0?'持平':`<b class="${v>0?'positive':'negative'}">${v>0?'+':''}${fmt(v)}</b>`;
     const left = sheet(s,k,a), right = sheet(s,k,b);
     const row = (l: string,r: string) => `<div class="duet"><div>${l}</div><div>${r}</div></div>`;
-    const hero = (id: string) => {
-      const o = entry(s,k,id);
-      return `${portrait(gl,k,id)}<div><strong>${o.name}</strong><p>${o.where || (o.owned?'已拥有':'未解锁')}</p></div>`;
-    };
-    const summary = (id: string) => {
-      const o = entry(s,k,id);
-      return `<p>${o.caption} · 战力 ${fmt(o.power)}</p>${o.tags.join(' · ')}`;
-    };
+    const hero = (o:Entry,side:string) => `<div class="duet-face" style="--tier:${o.color}">${portrait(gl,k,o.id,'relic')}</div>
+      <div class="face-label"><small>${side} · ${o.where || (o.owned?'已拥有':'未解锁')}</small><strong>${o.name}</strong>${powerMark(o.power)}</div>`;
+    const summary = (o:Entry) => `<p>${o.caption}</p>${o.tags.join(' · ')}`;
     const stats = right.stats.map(([label,n,formatted],i) => {
       const [,v,display] = left.stats[i];
       const inc = label==='灵力' ? v-n : n-v;
@@ -178,8 +120,8 @@ export class CollectionView {
     }).join('');
     const skills = Array.from({ length: Math.max(left.skills.length,right.skills.length) },(_,i) =>
       row(left.skills[i]?ability(left.skills[i]):'—', right.skills[i]?ability(right.skills[i]):'—')).join('');
-    return `<div class="compare-list"><div class="duet-header">${row(hero(a),hero(b))}</div>
-      ${row(summary(a),summary(b))}${row('单卡战力差值',powerDelta(rightCard.power-leftCard.power))}${stats}${skills}</div>`;
+    return `<div class="compare-list"><div class="duet-header">${row(hero(leftCard,this.picker?'当前':'固定'),hero(rightCard,'候选'))}</div>
+      ${row('单卡战力差值',powerDelta(rightCard.power-leftCard.power))}${row(summary(leftCard),summary(rightCard))}${stats}${skills}</div>`;
   }
 
   private editing(s: SaveSlotData, p: Picker) {
@@ -207,7 +149,7 @@ export class CollectionView {
     if (!p) return '';
     return `<div class="destinations" aria-label="调整位置">
       ${slotsOf(s,k).map((id,i) => `<button data-slot-to="${i}" aria-pressed="${p.slot===i}" aria-label="${slotNames[k][i]} ${cardName(k,id)}">
-        ${id?portrait(gl,k,id):icon('plus')}<span>${slotNames[k][i]}</span></button>`).join('')}</div>`;
+        ${id?portrait(gl,k,id,'relic'):icon('plus')}<span>${slotNames[k][i]}</span></button>`).join('')}</div>`;
   }
 
   public render(gl: GlEngine, s: SaveSlotData) {
@@ -222,14 +164,15 @@ export class CollectionView {
     const active=growth?forecastGrowth(s,k,o.id,this.targetLevel):null;
     const comparison = this.page==='compare' && canCompare;
     const assign = o.slot>=0 ? '调整位置' : k==='deity' ? '上阵' : k==='scroll'?'加入牌库':'装备';
-    return `<main class="workbench collection interactive ${this.compactDetail?'view-detail':''} ${p?'picking':''} ${growth?'growing':''}">
-      ${this.list(items,gl)}
-      ${this.gallery(o,gl)}
-      <section class="dossier lacquer">${corners}
+    return `<main class="workbench collection interactive ${this.compactDetail?'view-detail':''} ${p?'picking':''} ${growth?'growing':''} ${comparison?'comparing':''}">
+      ${this.shelf.render(items,gl,k,this.id,p?'':this.pin,p?slotNames[k][p.slot]:undefined)}
+      ${comparison?'':this.gallery(o,gl)}
+      <section class="dossier ${p||comparison?'':'unbound'}">
+        <div class="folio" data-scroll="folio-${k}-${o.id}-${this.page}-${p?.slot}${p?.remove?'x':''}">
         <div class="book-back"><button class="quiet" data-book="back">${icon('back')} 候选</button>
           <b>${p ? `调整${slotNames[k][p.slot]}` : `${kindLabel[k]}详情`}</b>
           ${p?'<button data-book="cancel" class="quiet">取消</button>':'<span></span>'}</div>
-        ${this.destinations(s,gl)}
+        ${this.destinations(s,gl)}${p||comparison?'':this.identity(o)}
         <div class="book-tabs">
           ${tab('detail','详情')}
           ${p?'':o.owned && k!=='scroll'?tab('grow',k==='deity'?'修行':'强化',o.upgrades.length?alertDot(`可${o.upgrades.join('、')}`):''):''}
@@ -239,7 +182,8 @@ export class CollectionView {
         <div class="reading" data-scroll="read-${k}-${o.id}-${this.page}-${p?.slot}${p?.remove?'x':''}" tabindex="0">
           ${edit?.info || ''}
           ${comparison?this.comparison(s,current!,o.id,gl):
-            this.identity(o)+(active?growthPanel(active,s.gold):this.details(o,s))}
+            (p?this.identity(o):'')+(active?growthPanel(active,s.gold):this.details(o,s))}
+        </div>
         </div>
         <footer class="ledger-buttons">
           ${edit ? edit.footer : active ?
@@ -252,10 +196,23 @@ export class CollectionView {
     </main>`;
   }
 
-  public back(host: Host): boolean {
+  private restoreCandidate(p:Picker, restore=true) {
+    if(p.remove && p.previous && restore) this.id=p.previous;
+    p.remove=false;
+    p.previous=undefined;
+  }
+
+  public back(host: Host, committed=false): boolean {
+    if (!committed && this.shelf.collapse(document.body)) return true;
     if (this.picker?.from==='campaign') { host.navigate('campaign'); return true; }
-    if (this.picker) { this.picker = null; this.page='detail'; }
-    else if (this.compactDetail && matchMedia('(max-width: 900px), (max-height:555px) and (orientation:landscape)').matches) this.compactDetail = false;
+    if (this.picker) {
+      if(!committed && this.picker.original) this.id=this.picker.original;
+      this.last[this.kind]=this.id;
+      this.picker = null;
+      this.page='detail';
+      this.compactDetail=true;
+    }
+    else if (this.compactDetail && compact()) this.compactDetail = false;
     else if (this.pin) { this.pin = ''; this.page='detail'; }
     else return false;
     host.renderUi();
@@ -273,21 +230,11 @@ export class CollectionView {
       this.targetLevel=adjustGrowth(main,s,base,level);
     };
     if(growth)growth.oninput=()=>choose(growth.valueAsNumber);
-    const refresh = () => {
-      const markup = this.list(allIds[k].map(id=>entry(s,k,id)),host.gl);
-      const el = document.createElement('template');
-      el.innerHTML = markup;
-      for (const name of ['.shelf','footer']) {
-        main.querySelector(`.catalogue ${name}`)!.replaceWith(el.content.querySelector(name)!);
-      }
-    };
-    main.querySelector<HTMLInputElement>('#book-search')!.oninput = e => {
-      this.filter.query = (e.target as HTMLInputElement).value;
-      refresh();
-    };
-    main.querySelectorAll<HTMLSelectElement>('[data-filter]').forEach(sel => sel.onchange=()=>{
-      this.filter[sel.dataset.filter as Filter] = sel.value;
-      refresh();
+    this.shelf.bind(main,host.gl,k,this.id,this.picker?'':this.pin,!!this.picker,()=>{
+      this.compactDetail=true;
+      host.renderUi();
+      const target = compact() ? '.book-tabs [aria-pressed=true]' : `[data-candidate="${this.id}"]`;
+      root.querySelector<HTMLButtonElement>(target)?.focus({preventScroll:true});
     });
     main.onclick = e => {
       const button = (e.target as Element).closest('button');
@@ -299,7 +246,7 @@ export class CollectionView {
         this.flipped=false;
         this.compactDetail=true;
         this.targetLevel=0;
-        if (p) p.remove=false;
+        if (p) this.restoreCandidate(p,false);
         const comparing = p?list[p.slot]:this.pin;
         if (comparing && comparing!==this.id) this.page='compare';
         else if (this.page!=='grow'|| !entry(s,k,this.id).owned) this.page='detail';
@@ -321,18 +268,18 @@ export class CollectionView {
         this.targetLevel=0;
         this.flipped=false;
         host.renderUi();
+        root.querySelector('.reading')?.scrollTo(0,0);
+        root.querySelector('.folio')?.scrollTo(0,0);
         const rank=k==='deity'?s.roster[this.id].stars:s.treasures[this.id].refine;
         host.sound.playGrowth(planned.major);
         this.growthEffect.play(planned,rank,planned.gains);
         host.power.change(host,planned.party.before,planned.party.after,cardName(k,this.id)+' · '+planned.title,planned);
         return;
       } else if (b.slotTo && p) {
+        this.restoreCandidate(p);
         p.slot=Number(b.slotTo);
-        p.remove=false;
         this.page=list[p.slot] && list[p.slot]!==this.id ? 'compare' : 'detail';
       } else switch(b.book) {
-        case 'reset': this.filter=blank(); break;
-        case 'selected': this.compactDetail=true; main.querySelector(`[data-candidate="${this.id}"]`)?.scrollIntoView({block:'nearest'}); break;
         case 'back': this.compactDetail=false; break;
         case 'cancel': this.back(host); return;
         case 'flip': this.flipped=!this.flipped; host.sound.playCardLift(); return;
@@ -349,12 +296,22 @@ export class CollectionView {
         case 'equip': {
           const current=list.indexOf(this.id), empty=list.indexOf(null);
           const slot=current>=0 ? current : k==='deity' && list.filter(Boolean).length>=5 ? 0 : Math.max(0,empty);
-          this.picker = { slot, from:'library', remove:false };
+          this.picker = { slot, from:'library', remove:false, original:this.id };
           this.page = list[slot] && list[slot]!==this.id ? 'compare' : 'detail';
           break;
         }
         case 'remove':
-          if (p) { p.remove=!p.remove; this.page='detail'; if (p.remove) this.id=list[p.slot]!; }
+          if(p && list[p.slot]) {
+            if(p.remove) {
+              this.restoreCandidate(p);
+              this.page=list[p.slot]!==this.id?'compare':'detail';
+            } else {
+              p.previous=this.id;
+              p.remove=true;
+              this.id=list[p.slot]!;
+              this.page='detail';
+            }
+          }
           break;
         case 'commit': {
           if (!p) return;
@@ -364,7 +321,7 @@ export class CollectionView {
           const before=formationPower(s).total;
           Object.assign(s,result.draft);
           saveSlot(s);
-          this.back(host);
+          this.back(host,true);
           host.power.change(host,before,formationPower(s).total,`${name} · ${p.remove?`已${removal[k]}`:slotNames[k][result.destination]}`);
           return;
         }
@@ -372,7 +329,11 @@ export class CollectionView {
       }
       host.sound.playCardHover();
       host.renderUi();
-      if (b.book==='reset') root.querySelector('.shelf')?.scrollTo(0,0);
+      if(compact()) {
+        const target=b.candidate ? '.book-tabs [aria-pressed=true]' :
+          b.book==='pin'||b.book==='back' ? `[data-candidate="${this.id}"]` : '';
+        if(target)root.querySelector<HTMLButtonElement>(target)?.focus({preventScroll:true});
+      }
     };
   }
 }

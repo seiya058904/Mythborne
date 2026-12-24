@@ -12,6 +12,8 @@ const relief = {
   settings: 'M9 1H15L16 4 19 3 22 7 20 10 23 11V15L20 16 20 19 16 22 14 20 12 23H9L8 20 5 21 2 17 4 14 1 13V9L4 8 3 6 7 3 9 4ZM12 7A5 5 0 1 0 12.01 7Z',
   slots: 'M2 4L5 1H19L22 4V20L19 23H5L2 20ZM5 6V18H19V6ZM7 8H17V11H7ZM7 13H13V16H7Z',
   back: 'M10 3 1 12 10 21H14L7 14H22V10H7L14 3Z',
+  filters:'M2 4H22V6H2ZM5 11H19V13H5ZM9 18H15V20H9Z',
+  target:'M11 0H13V3A9 9 0 0 1 21 11H24V13H21A9 9 0 0 1 13 21V24H11V21A9 9 0 0 1 3 13H0V11H3A9 9 0 0 1 11 3ZM12 5A7 7 0 1 0 12.01 5ZM12 9A3 3 0 1 0 12.01 9Z',
   search: 'M10 1A9 9 0 1 0 15 17L21 23 23 21 17 15A9 9 0 0 0 10 1ZM10 4A6 6 0 1 1 9.99 4Z',
   star: 'M12 1 15 8 23 9 17 15 19 23 12 18 5 23 7 15 1 9 9 8Z',
   lock: 'M5 10V6L9 2H15L19 6V10H21V21H3V10ZM8 10H16V7L14 5H10L8 7ZM11 13V18H13V13Z',
@@ -42,5 +44,6 @@ export const alertDot = (label: string) => `<i class="vermillion" role="img" ari
 export const pedestal = `<div class="altar" aria-hidden="true"><b></b><i></i>${cloud}${cloud}</div>`;
 export const seal = (text: string) => `<span class="seal">${text}</span>`;
 
-export const fmt = (n: number) => n.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+const digits = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
+export const fmt = (n: number) => digits.format(n);
 export const percent = (n: number) => `${fmt(n * 100)}%`;
