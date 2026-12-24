@@ -133,6 +133,11 @@ const STAGE_LIGHT: Record<SceneId, readonly [number, number, number, number]> = 
   sword_array: [1.00, 0.35, 0.48, 0.26],
   primordial_chaos: [0.68, 0.53, 1.00, 0.31],
 };
+// Upper (sky) and lower (ground) extinction behind occupied slots.
+const STAGE_SHADE: Record<SceneId, readonly [number, number]> = {
+  east_sea: [0.44, 0.16], flame_mountain: [0.48, 0.20], heaven_gate: [0.57, 0.25],
+  sword_array: [0.32, 0.16], primordial_chaos: [0.37, 0.17],
+};
 const HANGING_SWORDS = [
   ['prop_sword_luxian', 166, 88], ['prop_sword_zhuxian', 302, 84],
   ['prop_sword_juexian', 466, 84], ['prop_sword_xianxian', 602, 88],
@@ -1031,6 +1036,27 @@ export class GlEngine {
       const fr = frames[Math.max(0, Math.min(frames.length - 1, c.frameIndex))];
       this.drawSpriteTex(fxTex, c.x, c.y, c.w, c.h, c.rot, [fr.u0, fr.v0, fr.u1, fr.v1], c.tint, 0, c.additive, true);
     }
+  }
+
+  /** Draw after the painting, before the array, telegraphs and combatants. */
+  public shadeBattlefield(cards: CardRenderItem[], scene: SceneId, time: number): void {
+    if (!this.ready || !cards.length) return;
+    const [sky, floor] = STAGE_SHADE[scene];
+    this.beginFxBatch(false);
+    for (const card of cards) {
+      const a = (card.alpha ?? 1) * (1 - card.dissolve);
+      if (a < 0.01 || (card.alpha ?? 1) < 0.8) continue;
+      // Limit overlap between adjacent lanes on narrow phones. A lifted
+      // attacker crossing another slot should not double its extinction.
+      const width = Math.min(card.w * 3.85, this.width * 0.59);
+      const density = Math.min(1, width / (3.85 * card.w));
+      const y = Math.max(0, Math.min(1, (card.y / this.height - 0.23) / 0.34));
+      const strength = (sky + (floor - sky) * y) * a * (0.72 + 0.28 * density);
+      const lift = Math.min(1, Math.max(0, card.lift));
+      this.pushFxQuad(card.x, card.y, width, card.h * 2.95,
+        [0.025, 0.056, 0.092, strength * (1 - lift * 0.44)], 0, 0, 0, -4, false);
+    }
+    this.flushFxBatch(time, false);
   }
 
   // Reconstruct the bottom centre with the same Z/Y/X rotation and perspective

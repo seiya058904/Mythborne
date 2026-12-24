@@ -1121,7 +1121,7 @@ void main() {
 /**
  * 5. Instanced Hard-Pixel Mythic VFX Batch Shader (2,048 Effects in 1 Draw Call!)
  * Modes:
- *   0: Hard-pixel spark / 4-point star / card shadow (-1 book, -2 contact, -3 projected)
+ *   0: Hard-pixel spark / 4-point star / card shading (-1 book, -2 contact, -3 projected, -4 ambient)
  *   1: Stepped pixel radial ground light pool
  *   2: Hard-pixel Shock Ring / Bagua Rune Ring (seed>=10)
  *   3: Forked Lightning (<10) / Piercing Laser (10..19) / Flowing Silk Ribbon (20..29) / Dark Void Rift (>=30)
@@ -1197,6 +1197,9 @@ void main() {
         a = v_color.a * tw;
         if (length(ap) < 0.42) rgb = mix(rgb, vec3(1.0, 0.99, 0.94), 0.82);
       }
+    } else if (pW <= -3.5) {
+      float fade = max(0.0, 1.0 - 4.0 * dot(v_local, v_local));
+      a = v_color.a * fade * fade;
     } else if (pW <= -2.5) {
       // Soft projected rectangle, anchored to the base and spreading out
       // away from it. seed encodes signed shear as a fraction of width.

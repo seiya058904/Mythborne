@@ -69,8 +69,15 @@ CARDS = """() => {
   };
   const before=paint(), left=paint('east_sea'), right=paint('east_sea',true), fire=paint('flame_mountain');
   const plain=paint('east_sea',false,true), plainFire=paint('flame_mountain',false,true), after=paint();
+  e.beginScenePass();
+  gl.clearColor(1,1,1,1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  const slots=Array.from({length:6},(_,i)=>({x:540+(i%3)*100,y:86+Math.floor(i/3)*120,
+    w:80,h:100,dissolve:0,lift:0}));
+  e.shadeBattlefield([...slots,{...slots[1],x:120,alpha:.4}],'heaven_gate',0);
+  const shade={ghost:read(120,86)[0],centre:read(640,86)[0],overlap:read(590,146)[0],edge:read(590,420)[0]};
   gl.clearColor(...bg);
-  return {before,left,right,fire,plain,plainFire,after,error:gl.getError()};
+  return {before,left,right,fire,plain,plainFire,after,shade,error:gl.getError()};
 }"""
 
 RESTORE = """async () => {
@@ -192,6 +199,9 @@ def main() -> None:
         assert lit["rim"][0] < cards["before"]["rim"][0], (side, lit)
     assert cards["fire"]["hue"][0] > cards["left"]["hue"][0]
     assert cards["plain"]["portrait"] == cards["plainFire"]["portrait"]
+    shade = cards["shade"]
+    assert shade["ghost"] == shade["edge"] == 255
+    assert all(60 < shade[key] < 190 for key in ("centre", "overlap")), shade
     counters = results["counterFixture"]
     assert counters["adaptive"] == {"high":"medium", "medium":"low"}[counters["initial"]]
     assert counters["empty"] == [0, 600, 0, 0, 0, 0, 0]
