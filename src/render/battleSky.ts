@@ -138,7 +138,7 @@ export const BATTLE_STROKE_GLSL = `
       rgb *= vec3(.39,.32,.95);
     }
     a = v_color.a * (1. - smoothstep(w * .62,w,d));
-  } else {
+  } else if (mode < 16.5) {
     // Thin coiling light rides a weapon's axis without concealing
     // the engraving on the shaft or the hand holding it.
     float f = q.x * 8. - seed * 6.1;
@@ -149,6 +149,50 @@ export const BATTLE_STROKE_GLSL = `
     if (d > .15) discard;
     rgb = mix(rgb,vec3(1.,.97,.77),.68 * (1. - d / .15));
     a = v_color.a * (.18 + gap * .82) * (1. - smoothstep(.74,1.,abs(q.x)));
+  } else {
+    // A stream unrolled from the golden dipper. Local X follows the
+    // lip-to-target axis. A rounded front surface bends the nine coils
+    // around the funnel, with white crests on the near side only.
+    vec2 uv = (floor((v_local + .5) * v_size * .5) * 2. + 1.) / max(vec2(1.),v_size);
+    float t = uv.x;
+    bool funnel = abs(pW) > 1.5;
+    float bell = max(0.,4. * t * (1. - t));
+    float roll = t * 13. - seed * 6.4;
+    float bend = funnel ? .27 * sin(roll * .385 - 1.24) :
+      sign(pW) * (.435 * cos(3.14 * t - .32) + .079 * sin(roll));
+    float y = 2. * uv.y - 1. - bend * bell;
+    float width = funnel ? mix(.53,.106,t) + .214 * bell : mix(.133,.226,t) + .167 * bell;
+    width *= 1. + (.07 * sin(roll) + .043 * sin(roll * 2.7)) * bell;
+    float side = y / width;
+    float d = abs(side);
+    if (d > 1.67) discard;
+    float z = sqrt(max(0., 1. - min(1.,side * side)));
+    float coil = t * (funnel ? 9. : 4.) - seed * (funnel ? 1.16 : 1.68);
+    float rim = fract(coil - z * (funnel ? .41 : .19) + side * (funnel ? .41 : .041) +
+      .041 * sin(roll + side * 4.));
+    float current = side * 2.1 + sin(roll * .82) * .29 + sin(roll * 1.53) * .081;
+    float strand = fract(current - sin(coil * 2.) * .036);
+    float foam = sin(t * 91. - seed * 13. + y * 12.) + sin(t * 35. + y * 41. - seed * 8.);
+    float line = d - 1. - .07 * foam;
+    float strandWidth = funnel ? .037 : .131;
+    if (line > 0.) {
+      float ribbon = abs(line - .27 - .18 * sin(roll + side)) - .091;
+      if (ribbon > 0. || bell < .1 || rim > .76) discard;
+      rgb = mix(rgb,vec3(.92,1.,.99),.58);
+      a = v_color.a * bell * .86;
+    } else {
+      vec3 deep = vec3(.022,.115,.315);
+      vec3 jade = mix(rgb,vec3(.024,.86,.81),.53);
+      float light = .23 + .48 * z - side * .19;
+      if (strand < .4) light -= .12;
+      if (rim < .44 && funnel) light += .31;
+      rgb = mix(deep,jade,clamp(light,0.,1.));
+      if (strand < strandWidth || rim < .19 && funnel || line > -.24) rgb = vec3(.38,.89,1.);
+      if (line > -.10 || rim < .094 && funnel && foam > -.86 || (!funnel && strand < .075 && foam > -.16)) {
+        rgb = vec3(.91,1.,.97);
+      } else if (rim > .91 && funnel && line < -.26) rgb = deep;
+      a = v_color.a * (.71 + .19 * z);
+    }
   }
 `;
 

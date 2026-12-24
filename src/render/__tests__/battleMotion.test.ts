@@ -14,6 +14,7 @@ import { BattleChoreographer, calloutLifetime, calloutSpeed, type ChoreoCallback
 import { FxSystem } from '../fxSystem';
 import { formationCaption, SkillTrack, type Cast, type Damage } from '../battleMotion';
 import { cudgelPose, drawAction, meleePose, playImpact } from '../battleActionFx';
+import { dipperPose } from '../battleSpellFx';
 import type { GlEngine, PropDrawItem } from '../glEngine';
 
 function cast(id: string, tier: Cast['skillKind'] = 'ultimate'): Cast {
@@ -246,6 +247,36 @@ describe('Causal battle choreography', () => {
           expect(p.width).toBeGreaterThan(0);
           expect(p.center.x - Math.cos(p.angle) * p.width * 36 / 96).toBeCloseTo(p.pivot.x, 3);
           expect(p.center.y - Math.sin(p.angle) * p.width * 36 / 96).toBeCloseTo(p.pivot.y, 3);
+        }
+      }
+    }
+  });
+
+  it('pours one uninterrupted stream from the inverted dipper onto every subsequent target', () => {
+    for (const [w, h] of [[320, 568], [568, 320], [844, 390], [1280, 720]]) {
+      const board = battleLayout(w, h, false);
+      const home = board.coordinates('player', 1);
+      for (const kind of ['ultimate', 'exclusive'] as const) {
+        const slots = kind === 'ultimate' ? [4, 3, 5, 1, 0, 2] : [4, 1];
+        const action = new SkillTrack(cast('yunxiao', kind), slots.map(i => hit(String(i))), false);
+        let previous: ReturnType<typeof dipperPose> | undefined;
+        for (const slot of slots) {
+          const target = board.coordinates('enemy', slot);
+          if (previous) {
+            action.nextStroke(target);
+            const bridge = dipperPose(action.sample(home, target, w, h, false, board));
+            expect(bridge.center).toEqual(previous.center);
+            expect(bridge.angle).toBe(previous.angle);
+            expect(bridge.tip).toEqual(previous.tip);
+          }
+          action.advance(2);
+          const f = action.sample(home, target, w, h, false, board);
+          const pose = dipperPose(f);
+          expect(pose.tip).toEqual(target);
+          expect(pose.center.y - pose.size * .4).toBeGreaterThan(board.top);
+          if (previous) expect(pose.center.y).toBe(previous.center.y);
+          action.land(target, f.actor);
+          previous = pose;
         }
       }
     }

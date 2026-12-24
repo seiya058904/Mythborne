@@ -1,5 +1,5 @@
 import { lerpPoint, mix, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
-import { add, bearing, extend, GEMS, GOLD, INK, IVORY, RED, TAU, WHITE, type Brush } from './battleBrush';
+import { add, bearing, extend, GEMS, GOLD, INK, IVORY, RED, span, TAU, WHITE, type Brush } from './battleBrush';
 
 /** In a side-on battle strong spell props unfold in the open air between
  * armies. The same emitter begins beside its owner in a compact column. */
@@ -404,44 +404,69 @@ function sphere(b: Brush): void {
 
 /** Yunxiao inverts the dipper once, sweeping one continuous current from
  * victim to victim. The exclusive's nine ripples tighten into a waterspout. */
-function invertDipper(b: Brush): void {
-  const f = b.frame;
-  const { action: a, sweepTarget: target, scale, launch, windup, fade, reduced, width, height, hand } = f;
-  const { prop, color } = a.technique;
+export function dipperPose(f: MotionFrame) {
+  const { action: a, sweepTarget: target, scale, launch, width, height, hand } = f;
   const ex = a.cast.skillKind === 'exclusive';
-  const alpha = windup * fade;
-  const size = (ex ? 112 : 129) * scale;
+  const wide = !!f.arena?.split;
+  const size = scale * (wide ? ex ? 126 : 157 : ex ? 102 : 116);
   const origin = shoulder(f, 34);
-  const time = a.time * (reduced ? 0.22 : 1);
   const lift = a.index ? 1 : smooth(launch * 1.42);
-  const crown = {
-    x: width * 0.5 + hand * size * 0.64 + (target.x - width * 0.5) * 0.19,
-    y: Math.max(height < 520 ? 72 : 91, height * 0.137, target.y - size * 1.07),
+  // Redirect the stream across ranks instead of pulling the inverted
+  // vessel down onto the front row. A tall board leaves space for the
+  // emitter above the hand, beneath the allied front rank's HP plate.
+  const mid = width * .5;
+  const crown = wide ? {
+    x: ex ? mix(target.x, mid, .045) : mid + hand * size * .045,
+    y: Math.max((f.arena?.top ?? 50) + size * .58 + 7, height * (ex ? .214 : .312)),
+  } : {
+    x: mid + hand * Math.min(width * .311, size * 1.61),
+    y: f.arena ? f.arena.coordinates('player', 4).y - size * .12 : height * .599,
   };
   const center = lerpPoint(origin, crown, lift);
-  const angle = -hand * (0.22 + lift * 2.87);
+  if (!f.reduced) center.y -= Math.sin(lift * Math.PI) * size * (ex ? .52 : .19);
+  const angle = hand * mix(-.17, wide ? ex ? Math.PI : 2.52 : 4.18, lift);
   const lip = extend(center, angle - Math.PI * 0.5, size * 0.11);
-  const k = a.index ? 1 : smooth((launch - 0.28) / 0.72);
-  const tip = a.index ? target : path(lip, target, k, hand * size * 0.19);
-  b.quad(center, size * 1.53, size * 1.53, GOLD, alpha * 0.42, 0, 1, 6);
+  const k = a.index ? 1 : smooth((launch - .37) / .63);
+  const tip = a.index ? target : path(lip, target, k, hand * size * (ex ? .047 : .23));
+  return { center, angle, lip, tip, size, ex, k };
+}
+
+function invertDipper(b: Brush): void {
+  const f = b.frame;
+  const { action: a, hand, windup, fade, reduced } = f;
+  const { prop, color } = a.technique;
+  const { center, angle, lip, tip, size, ex, k } = dipperPose(f);
+  const alpha = windup * fade;
+  const time = reduced ? 0 : a.time;
+  const shell = size * (ex ? 1.52 : 1.64);
+  b.quad(center, shell, shell, INK, alpha * .56, 0, 1, 6, false);
+  b.crest(center, shell * 1.13, color, alpha * .89);
+  b.sprite('prop_array_jiuqu', center, shell * .89, -.47 * time, alpha * .78);
+  // The stream runs in front of the etched array but behind the lip.
+  b.gl.drawProps(b.sprites.splice(0));
+  b.quad(center, shell, shell, GOLD, alpha * .39, 0, 1, 6);
   b.sprite(prop, center, size, angle, alpha);
-  if (!k) return;
-  b.beam(lip, tip, [0.18, 0.56, 0.88], 0.79 * alpha, size * 0.46, 23.5);
-  const count = ex ? 9 : 5;
-  let left = lip, right = lip;
-  for (let i = 1; i <= count; i++) {
-    const t = i / count;
-    const p = lerpPoint(lip, tip, t);
-    const radius = size * (ex ? 0.43 - 0.21 * t : 0.16 + 0.075 * Math.sin(t * Math.PI)) * k;
-    const phase = t * TAU * 1.4 - time * 5;
-    const l = orbit(p, phase, radius, 0.32), r = orbit(p, phase + Math.PI, radius, 0.32);
-    b.beam(left, l, IVORY, alpha * 0.68, 8 * scale, 12);
-    b.beam(right, r, color, alpha * 0.81, 12 * scale, 12);
-    if (ex || i === count) b.quad(p, radius * 2.6, radius * 0.9, color, alpha * 0.71, phase * 0.08, 2, 3);
-    left = l;
-    right = r;
+  const length = span(lip, tip);
+  if (!k || length < 1 || alpha < .01) return;
+  const diameter = Math.min(size * (ex ? 1.58 : 1.04), length * (ex ? 1.72 : .78));
+  const heading = bearing(lip, tip);
+  b.gl.pushFxQuad((lip.x + tip.x) / 2, (lip.y + tip.y) / 2, length, diameter,
+    [...color, alpha], heading, 17, time, hand * (ex ? 2 : f.arena?.split ? 1 : -1), false);
+  if (!reduced) {
+    const rows = ex ? 9 : 5;
+    for (let i = 0; i < rows; i++) {
+      const t = ((i + time * 1.26) % rows) / rows;
+      const p = lerpPoint(lip, tip, t);
+      const radius = diameter * (ex ? .246 - .116 * t : .167);
+      const wave = Math.sin(t * Math.PI);
+      const direction = heading + Math.PI * .5 * (i % 2 ? 1 : -1);
+      const drop = extend(p, direction, radius * (1.36 + wave * .39));
+      b.star(drop, size * (.05 + .08 * wave), i % 2 ? WHITE : color, alpha * wave * k, time + i);
+    }
   }
-  b.star(tip, size * 0.36, IVORY, alpha);
+  const ring = size * (ex ? 1.23 : .77) * k;
+  b.quad(tip, ring, ring * .42, color, alpha * .67, 0, 2, 4);
+  b.star(tip, size * .36, IVORY, alpha);
 }
 
 /** Red Boy's five chariots form a shallow wedge. The leading horn at
@@ -652,7 +677,7 @@ export function drawSpell(b: Brush): void {
     const p = shoulder(f, a.support ? 31 : delivery === 'eye' || delivery === 'hound' ? 48 : 19);
     const alpha = fade * windup;
     const diameter = scale * (f.arena?.split ? 309 : 234);
-    if (a.grade) b.crest(p, diameter, color, alpha * .88);
+    if (a.grade && a.technique.motif !== 'dipper') b.crest(p, diameter, color, alpha * .88);
     if (!reduced && f.arena?.split && !a.index && launch < .91) {
       // Carry the caster's colour out of its card before the attack is released.
       const link = alpha * (1 - smooth(launch / .91));
