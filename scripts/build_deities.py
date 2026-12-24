@@ -30,6 +30,7 @@ import build_bestiary as beasts
 import build_marshals_jie as jie
 import build_bullking as bull
 import build_earthmother as earth
+import build_primordial as origin
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -3494,6 +3495,8 @@ ALL_CHARACTERS = [
 
 
 ILLUMINATED = {
+    "pangu": origin.pangu,
+    "pangu_awakened": origin.pangu_awakened,
     "nuwa": earth.nuwa,
     "nuwa_awakened": earth.nuwa_awakened,
     "guanyin": mercy.guanyin,
