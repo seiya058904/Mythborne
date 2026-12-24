@@ -34,7 +34,7 @@ const GOLD: RGB = [1, 0.82, 0.37];
 const TAU = Math.PI * 2;
 const diameter = (w: number, h: number) => Math.min(465, w * 0.71, h * 0.565);
 const aspect = (w: number, h: number) => w < 580 && h > w ? 0.57 : 0.46;
-const groundY = (field: FormationField, h: number) => field.cy + (field.isEnemy ? Math.min(28, h * 0.042) : 0);
+const groundY = (field: FormationField, h: number) => field.cy + (field.isEnemy ? Math.min(11, h * 0.017) : 0);
 
 /** Animate the seal at board scale. The bearer remains visible at both ends of the tether. */
 export function unfoldFormation(fx: FxSystem, field: FormationField, w: number, h: number, broken: boolean): void {

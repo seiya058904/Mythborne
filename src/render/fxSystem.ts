@@ -117,7 +117,7 @@ export interface ActivePropFx {
   tint: [number, number, number, number];
   additive?: boolean;
   flipX?: boolean;
-  turnover?: boolean;
+  turnover?: { face: string; targets: Point[]; color: RGB; rescue: boolean; revealed: boolean };
   orbitCenter?: { x: number; y: number; rx: number; ry: number; ang0: number; angSpeed: number };
   easeOut?: boolean;
 }
@@ -569,10 +569,12 @@ export class FxSystem {
     unfoldFormation(this, field, width, height, broken);
   }
 
-  public playGuardianFlip(cx: number, cy: number, targetX: number, targetY: number,
-    trigger?: ActiveGuardianState['trigger'], scale = 1): void {
+  public playGuardianFlip(cx: number, cy: number, guardian: Pick<ActiveGuardianState, 'trigger' | 'scrollId'>,
+    targets: Point[], scale = 1): void {
+    const { trigger, scrollId } = guardian;
     const rescue = trigger === 'on_fatal_hit' || trigger === 'on_enemy_debuff';
-    const color: RGB = rescue ? [0.45, 1, 0.73] : trigger === 'on_enemy_ult' ? [0.68, 0.62, 1] : [1, 0.84, 0.39];
+    const color: RGB = trigger === 'on_enemy_debuff' ? [0.37, 0.96, 1] : rescue ? [0.45, 1, 0.73] :
+      trigger === 'on_enemy_ult' ? [0.68, 0.62, 1] : trigger === 'on_backline_hit' ? [1, 0.42, 0.32] : [1, 0.84, 0.39];
     this.addShake(rescue ? 3 : 6);
     this.addShockwave(cx, cy, rescue ? 0.35 : 0.58);
     this.spawnProp({
@@ -588,15 +590,13 @@ export class FxSystem {
       h1: 96 * scale,
       rot0: -0.3,
       rotSpeed: 0.6,
-      turnover: true,
+      turnover: { face: 'prop_scroll_' + scrollId, targets, color, rescue, revealed: false },
       delay: 0,
       life: 0.95,
       tint: [1, 1, 1, 1],
       easeOut: true,
     });
     this.spawnRing(cx, cy, 18, 113 * scale, [...color, 0.91], 0.65, 6, true, true);
-    this.spawnBeam(cx, cy, targetX, targetY, 26, [...color, 0.83], 0.57, rescue ? 22 : 13, true);
-    this.spawnRing(targetX, targetY, 9, 65 * scale, [...color, 0.85], 0.59, 5, false, true, rescue ? 1.23 : 0.63);
     this.spawnSparks(cx, cy, 14, [...color, 0.95], 169 * scale, 7, 0.55, 40, 'star', true);
   }
 
@@ -700,6 +700,16 @@ export class FxSystem {
         continue;
       }
       pr.t += dt;
+      const flip = pr.turnover;
+      if (flip && !flip.revealed && (pr.t >= pr.life * 0.24 || this.reducedMotion || this.turbo)) {
+        flip.revealed = true;
+        const { targets, color, rescue } = flip;
+        for (const target of targets) {
+          this.spawnBeam(pr.x1, pr.y1, target.x, target.y, targets.length > 1 ? 14 : 26,
+            [...color, targets.length > 1 ? 0.59 : 0.83], 0.44, rescue ? 22 : 13, true);
+          this.spawnRing(target.x, target.y, 9, pr.w1 * 0.68, [...color, 0.85], 0.5, 5, false, true, rescue ? 1.23 : 0.63);
+        }
+      }
       if (pr.t >= pr.life) {
         this.props.splice(i, 1);
       }
@@ -804,7 +814,7 @@ export class FxSystem {
       const fadeOut = rawK > 0.72 ? 1 - (rawK - 0.72) / 0.28 : 1;
       const alpha = pr.tint[3] * fadeIn * fadeOut;
       propDraws.push({
-        propId: pr.propId,
+        propId: pr.turnover?.revealed && engine.propFrames[pr.turnover.face] ? pr.turnover.face : pr.propId,
         x,
         y,
         w,

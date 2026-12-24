@@ -271,7 +271,9 @@ export class BattleChoreographer {
     }
     if (fx.rebound) return;
     a.advance(dt);
-    if (a.done) {
+    // Slow frames, cleansing and stacked shields can outlive the actor's
+    // recovery. Preserve cue deduplication until this spell's last event.
+    if (a.done && !a.supportEvents?.has(this.queue[0])) {
       const v = visuals.get(a.cast.casterUid);
       if (v) {
         v.x = v.baseX + v.offsetX;
@@ -598,8 +600,26 @@ export class BattleChoreographer {
         const srcV = visuals.get(ev.savedUid ?? ev.triggerSourceUid);
         const gx = ev.guardian.team === 'player' ? screenW * 0.22 : screenW * 0.78;
         const gy = ev.guardian.team === 'player' ? screenH * 0.56 : screenH * 0.30;
-        const tx = srcV ? srcV.x : cx;
-        const ty = srcV ? srcV.y : cy;
+        const trigger = ev.guardian.trigger;
+        const recipients: string[] = [];
+        if (trigger === 'on_enemy_debuff' || trigger === 'on_enemy_aoe') {
+          // Team identity is stable. Alive/dead must be read from the presented
+          // pose because the simulation has already resolved the entire turn.
+          for (const u of state.units) {
+            if (u.team === ev.guardian.team && visuals.get(u.uid)?.dissolve === 0) recipients.push(u.uid);
+          }
+        } else if (trigger === 'on_backline_hit') {
+          const next = this.queue[0];
+          if (next?.type === 'damage' && next.isCounter) recipients.push(next.sourceUid);
+          else for (const e of this.queue) {
+            if (e.type !== 'shield' || e.sourceUid !== 'guardian') break;
+            recipients.push(e.targetUid);
+          }
+        } else recipients.push(ev.savedUid ?? ev.triggerSourceUid);
+        const targets = recipients.flatMap(id => {
+          const v = visuals.get(id);
+          return v ? [{ x: v.x, y: v.y }] : [];
+        });
         if (!turbo) {
           this.activeBanner = {
             kicker: ev.bossFallback ? '护法反制 · 首领绝技削弱' : ev.savedUid ? '护法现身 · 代受一劫' : '伏置护法 · 翻牌反制',
@@ -613,7 +633,7 @@ export class BattleChoreographer {
           this.hitstopTimer = reducedMotion ? 0 : 0.054;
         }
         cb.onAudioSfx('guardian');
-        fx.playGuardianFlip(gx, gy, tx, ty, ev.guardian.trigger, Math.min(1, screenW / 540, screenH / 630));
+        fx.playGuardianFlip(gx, gy, ev.guardian, targets, Math.min(1, screenW / 540, screenH / 630));
         if (ev.savedUid && ev.savedHp && srcV) {
           this.rescue(cb, srcV, ev.savedUid, '替死净化', ev.savedHp);
         } else {

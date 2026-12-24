@@ -164,7 +164,7 @@ describe('Causal battle choreography', () => {
   });
 
   it('keeps the raised staff in frame with a fixed grip in narrow and wide arenas', () => {
-    for (const [w, h] of [[390, 844], [320, 640], [1280, 720], [1440, 900], [1920, 1080]]) {
+    for (const [w, h] of [[390, 844], [320, 568], [844, 390], [568, 320], [1280, 720], [1440, 900], [1920, 1080]]) {
       for (const col of [0.22, 0.5, 0.78]) {
         const t = new SkillTrack(cast('sun_wukong'), [hit()], true);
         const target = { x: w * col, y: h * 0.35 };
@@ -175,7 +175,9 @@ describe('Causal battle choreography', () => {
           expect(p.tip.y).toBeGreaterThan(0.094 * h);
           expect(p.avatar.x - p.avatarWidth * 0.5).toBeGreaterThan(0);
           expect(p.avatar.x + p.avatarWidth * 0.5).toBeLessThan(w);
-          expect(p.center.x - Math.cos(p.angle) * p.width * 0.295).toBeCloseTo(p.pivot.x, 3);
+          expect(p.width).toBeGreaterThan(0);
+          expect(p.center.x - Math.cos(p.angle) * p.width * 36 / 96).toBeCloseTo(p.pivot.x, 3);
+          expect(p.center.y - Math.sin(p.angle) * p.width * 36 / 96).toBeCloseTo(p.pivot.y, 3);
         }
       }
     }
@@ -235,6 +237,27 @@ describe('Causal battle choreography', () => {
     expect(s.log.filter(c => c.name === 'heal').map(c => c.time)).toEqual(s.log.filter(c => c.name === 'shield').map(c => c.time));
   });
 
+  it('retains the five-person summary through cleanse delays and slow frames without consuming the next cast', () => {
+    const targets = ['actor', 'b', 'c', 'd', 'e'];
+    const ev: BattleEvent[] = [{ ...cast('xiwangmu', 'exclusive'), targetUids: targets }];
+    for (const targetUid of targets) {
+      ev.push({ type: 'heal', sourceUid: 'actor', targetUid, amount: 132 });
+      ev.push({ type: 'shield', sourceUid: 'actor', targetUid, amount: 85 });
+      ev.push({ type: 'status', targetUid, label: '净化', kind: 'burn', applied: false });
+      ev.push({ type: 'status', targetUid, label: '再生', kind: 'regen', applied: true });
+    }
+    ev.push({ type: 'rage', targetUid: 'actor', delta: -100, value: 0 }, cast('sun_wukong'), hit());
+    for (const speed of [1, 2, 3] as const) {
+      const s = timeline(ev);
+      targets.forEach((id, i) => s.visuals.set(id, visual(430 + i % 3 * 200, i < 3 ? 362 : 469)));
+      while (s.director.isBusy() && s.time() < 9) s.step(speed, false, false, 0.061);
+      expect(s.dispatched).toEqual(ev);
+      expect(s.callouts.filter(c => c.text.includes('再生')).map(c => c.text)).toEqual(['5 人 · 再生']);
+      expect(s.callouts.filter(c => c.text.includes('净化')).map(c => c.text)).toEqual(['5 人 · 净化']);
+      expect(s.log.filter(c => c.name === 'sfx:heal' || c.name === 'sfx:shield')).toHaveLength(2);
+    }
+  });
+
   it('plays all current deity, boss and enemy deliveries with atlas-backed props, finite geometry and visible impact', () => {
     const used = new Set<string>();
     let invalid = false;
@@ -272,9 +295,19 @@ describe('Causal battle choreography', () => {
         fx.clear();
       }
     }
-    fx.playGuardianFlip(312, 414, 634, 213);
-    fx.update(0.24);
-    fx.submitOverlayFx(renderer, 0.24);
+    for (const scroll of Object.values(SECRET_SCROLLS)) {
+      if (!scroll.guardianSpec) continue;
+      const face = 'prop_scroll_' + scroll.id;
+      fx.playGuardianFlip(312, 414, { trigger: scroll.guardianSpec.trigger, scrollId: scroll.id }, [{ x: 634, y: 213 }]);
+      fx.update(0.12);
+      fx.submitOverlayFx(renderer, 0.12);
+      expect(used.has(face)).toBe(false);
+      expect(used.has('prop_guardian_seal')).toBe(true);
+      fx.update(0.24);
+      fx.submitOverlayFx(renderer, 0.36);
+      expect(used.has(face)).toBe(true);
+      fx.clear();
+    }
     for (const scroll of Object.values(SECRET_SCROLLS)) {
       if (!scroll.arraySpec) continue;
       fx.submitGroundLayer(renderer, 1.2, [{
@@ -284,7 +317,10 @@ describe('Causal battle choreography', () => {
     }
     expect(invalid).toBe(false);
     expect(variants.size).toBe(Object.keys(DEITIES).length);
-    expect([...used].sort()).toEqual(Object.keys(atlas.frames).sort());
+    const props = Object.keys(atlas.frames);
+    expect([...used].sort()).toEqual(props.filter(id => !/^prop_scroll_(art|array)_/.test(id)).sort());
+    expect(props.filter(id => id.startsWith('prop_scroll_')).sort()).toEqual(
+      Object.keys(SECRET_SCROLLS).map(id => 'prop_scroll_' + id).sort());
   });
 
   it('keeps formation seals on the floor in portrait, landscape and desktop views, with distinct deployment and break art', () => {

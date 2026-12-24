@@ -182,8 +182,21 @@ PROBE = r"""async () => {
     ledger = []; markers = []; notes = [];
   };
 
-  // Pixel edge offsets registered to the rod cap and the two axe edges.
-  const edges = {prop_jingu_bang:[47/96,0],prop_pangu_axe:[42/96,-5/96],prop_xingtian_axe:[35/80,-9/80]};
+  // Independent pixel offsets from each sprite's centre, normalized by width.
+  const edges = {
+    prop_jingu_bang:[47/96,0],prop_pangu_axe:[42/96,-5/96],prop_xingtian_axe:[35/80,-9/80],
+    prop_tri_glaive:[46/96,0],prop_fire_spear:[46/96,0],prop_moon_spade:[45/96,0],
+    prop_feihu_lance:[45/96,0],prop_bajie_rake:[45/96,0],prop_sun_arrow:[45/96,0],
+    prop_luya_knife:[36/80,0],prop_feihu_mount:[61/128,-17/128],
+  };
+  function checkTip(weapon,v) {
+    if (!weapon) fail('missing weapon on contact');
+    result.tipSamples++;
+    const [x,y]=edges[weapon.propId], dx=weapon.flipX?-x:x;
+    const c=Math.cos(weapon.rot)*weapon.w, s=Math.sin(weapon.rot)*weapon.w;
+    result.maxTipError=Math.max(result.maxTipError,
+      Math.hypot(weapon.x+c*dx-s*y-v.x, weapon.y+s*dx+c*y-v.y));
+  }
   function inspectAction(f) {
     const m = f.action;
     if (!motion) {
@@ -191,7 +204,7 @@ PROBE = r"""async () => {
       if (m.cast.deityId!==profile.id || m.cast.skillKind!==profile.kind) fail('wrong action');
       result.expectedHits = m.hits.length;
     }
-    const weapon = props.find(p=>p.propId===m.technique.prop);
+    const weapon = props.findLast(p=>p.propId===m.technique.prop);
     const pos = {x:f.actor.x,y:f.actor.y,index:m.index,weapon};
     if (previous) {
       const distance = Math.hypot(pos.x-previous.x,pos.y-previous.y);
@@ -211,13 +224,12 @@ PROBE = r"""async () => {
     const target = a.battleState.units.find(u=>u.uid===hit.targetUid);
     result.contacts.push({frame,target:hit.targetUid,amount:hit.amount});
     result.maxHpError = Math.max(result.maxHpError,Math.abs(a.getDisplayUnit(target).hp-hit.hpAfter));
-    const edge = edges[m.technique.prop];
-    if (edge) {
-      if (!weapon) fail('missing weapon on contact');
-      result.tipSamples++;
-      const c=Math.cos(weapon.rot)*weapon.w, s=Math.sin(weapon.rot)*weapon.w;
-      result.maxTipError=Math.max(result.maxTipError,
-        Math.hypot(weapon.x + c*edge[0]-s*edge[1]-v.x,weapon.y+s*edge[0]+c*edge[1]-v.y));
+    if (edges[m.technique.prop] && (m.close || ['avatar','blade','arrow'].includes(m.technique.delivery))) checkTip(weapon,v);
+    if (m.technique.motif==='mount') checkTip(props.find(p=>p.propId==='prop_feihu_mount'),v);
+    if (m.technique.motif==='seven') {
+      const arrows=props.filter(p=>p.propId==='prop_sun_arrow');
+      if (arrows.length!==7) fail('broken seven-arrow volley');
+      for (const arrow of arrows) checkTip(arrow,v);
     }
   }
 
@@ -228,6 +240,7 @@ PROBE = r"""async () => {
       const before=ledger.length;
       a.time+=dt; a.updateState(dt); a.renderWebGL();
       const f=a.fx.actionFrame;
+      if (fixture?.startsWith('guard_') && props.some(p=>p.propId==='prop_scroll_'+fixture)) result.guardVisible=true;
       if (profile.reduced && (a.fx.screenFlash||a.fx.shakeAmp||k.hitstopTimer||k.camZoom!==1)) fail('reduced motion');
       if (profile.speed===3 && k.activeBanner) fail('turbo cut-in');
       if (!fixture) {
@@ -251,6 +264,7 @@ PROBE = r"""async () => {
         frame===peakFrame?'impact-'+strikeIndex:
         support?'support':
         b && b.timer/b.maxTimer<.6?'banner-'+b.tag:
+        f?.action.groupSupport && f.action.phase==='recovery' && !f.action.supportEvents.has(k.queue[0])?'group':
         f?.action.index===0 && f.launch>=.73 && f.launch<1?'attack':
         f?.action.index===0 && f.windup>=.87 && f.launch===0?'charge':
         f?.recover>.28?'recovery':null;
@@ -265,7 +279,7 @@ PROBE = r"""async () => {
     if (fixture) {
       if (ledger.length!==expected.length || ledger.some((ev,i)=>ev!==expected[i])) fail('out of order');
       if (fixture==='tail' && (a.battleResult?.winner!=='player'||ledger.at(-1)?.type!=='battle_end')) fail('no result');
-      if (fixture.startsWith('guard_') && !ledger.some(e=>e.type==='guardian_triggered')) fail('no guardian');
+      if (fixture.startsWith('guard_') && (!ledger.some(e=>e.type==='guardian_triggered') || !result.guardVisible)) fail('no guardian');
       if (fixture.startsWith('boss_') && !ledger.some(e=>e.type==='phase_transition')) fail('no phase change');
       if (fixture==='wukong_intercept' && !ledger.some(e=>e.type==='death_intercept')) fail('no intercept');
       if (fixture==='array_break' && !ledger.some(e=>e.type==='array_broken')) fail('no shatter');

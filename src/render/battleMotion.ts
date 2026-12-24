@@ -39,7 +39,7 @@ export function techniqueFor(cast: Cast): Technique {
     case 'pangu': return mode('cleave', 'pangu_axe', GOLD, 'genesis');
     case 'xingtian': return mode('cleave', 'xingtian_axe', SCARLET, 'bronze');
     case 'hou_yi': return mode('arrow', 'sun_arrow', GOLD, ex ? 'pierce' : 'sun');
-    case 'huang_feihu': return mode('thrust', 'feihu_lance', AMBER, 'cavalry');
+    case 'huang_feihu': return mode('thrust', 'feihu_lance', AMBER, strong && !ex ? 'mount' : 'cavalry');
     case 'jinling_shengmu': return cast.vfx === 'boss_pagoda' ? mode('tower', 'pagoda_tower', GOLD, 'stars') :
       mode('blade', 'sword_luxian', GOLD, 'twins');
     case 'zhu_bajie': return mode('sweep', 'bajie_rake', AMBER, 'river');
@@ -48,7 +48,8 @@ export function techniqueFor(cast: Cast): Technique {
 
     case 'tongtian': return mode('blade', 'sword_zhuxian', VIOLET, ex ? 'blades' : 'swords');
     case 'yuanshi': return mode('bolt', strong ? 'pangu_banner' : 'talisman_seal', ICE, ex ? 'edict' : 'heaven');
-    case 'luya': return mode(strong ? 'blade' : 'fire', strong ? 'luya_knife' : 'white_gourd', AMBER, ex ? 'seven' : 'gourd');
+    case 'luya': return ex ? mode('blade', 'seven_scroll', SCARLET, 'seven') :
+      mode(strong ? 'blade' : 'fire', strong ? 'luya_knife' : 'white_gourd', AMBER, 'gourd');
     case 'hong_haier': return mode('fire', 'samadhi_lotus', SCARLET, 'samadhi');
     case 'tieshan': return mode('wind', 'banana_fan', JADE, 'fan');
     case 'yunxiao': return mode('water', 'golden_dipper', AZURE, 'dipper');
@@ -64,8 +65,9 @@ export function techniqueFor(cast: Cast): Technique {
     case 'zhao_gongming': return mode(strong ? 'orb' : 'sweep', strong ? 'sea_pearl_orb' : 'thunder_whip', AZURE, ex ? 'lasso' : 'pearls');
     case 'guanyin': return mode('heal', 'willow_dew', AZURE, 'dew');
     case 'zhenyuan': return mode('void', 'cosmos_sleeve', JADE, 'sleeve');
-    case 'jiang_ziya': return mode(strong ? 'ward' : 'sweep', strong ? 'talisman_seal' : 'thunder_whip', GOLD, 'decree');
-    case 'xiwangmu': return mode('heal', 'peach', ROSE, 'peach');
+    case 'jiang_ziya': return ex ? mode('ward', 'apricot_banner', GOLD, 'apricot') :
+      mode(strong ? 'ward' : 'sweep', strong ? 'talisman_seal' : 'thunder_whip', GOLD, 'decree');
+    case 'xiwangmu': return ex ? mode('heal', 'silver_banner', ICE, 'silver') : mode('heal', 'peach', ROSE, 'peach');
     case 'sha_wujing': return mode(strong ? 'ward' : 'sweep', strong ? 'sea_pearl_orb' : 'moon_spade', AZURE, 'prayer');
     case 'baize': return mode('mirror', 'talisman_seal', JADE, 'insight');
 
@@ -141,20 +143,26 @@ function directHits(cast: Cast, queue: readonly BattleEvent[]): Damage[] {
 
 /** Show a shared buff only when the final recipient has received it. The HUD
  * still receives each underlying event, including removals without labels. */
-function summarizeSupport(cast: Cast, queue: readonly BattleEvent[], summary: Map<Status, number>): void {
+function summarizeSupport(cast: Cast, queue: readonly BattleEvent[], summary: Map<Status, number>): Set<BattleEvent> {
+  const pending = new Set<BattleEvent>();
   const groups = new Map<string, Status[]>();
   for (const ev of queue) {
     if (!['heal', 'shield', 'status', 'rage', 'card_sealed'].includes(ev.type)) break;
-    if (ev.type !== 'status' || !ev.applied || !ev.label || !cast.targetUids.includes(ev.targetUid)) continue;
-    const key = ev.kind + ':' + ev.label;
+    if (ev.type === 'rage' && ev.delta === -100) break;
+    pending.add(ev);
+    if (ev.type !== 'status' || !ev.label || !cast.targetUids.includes(ev.targetUid)) continue;
+    const key = ev.kind + ':' + ev.applied + ':' + ev.label;
     const row = groups.get(key);
     if (row) row.push(ev);
     else groups.set(key, [ev]);
   }
   for (const group of groups.values()) {
-    if (group.length < 2 || new Set(group.map(ev => ev.targetUid)).size !== group.length) continue;
+    // Keep a partial cleanse over its actual recipients. Only a whole-team
+    // effect is unambiguous when moved to a single summary.
+    if (group.length !== cast.targetUids.length || new Set(group.map(ev => ev.targetUid)).size !== group.length) continue;
     group.forEach((ev, i) => summary.set(ev, i === group.length - 1 ? group.length : 0));
   }
+  return pending;
 }
 
 export class SkillTrack {
@@ -164,6 +172,7 @@ export class SkillTrack {
   readonly support: boolean;
   readonly groupSupport: boolean;
   readonly statusSummary = new Map<Status, number>();
+  readonly supportEvents?: Set<BattleEvent>;
   readonly supportCues = new Set<'heal' | 'shield'>();
   readonly hits: Damage[];
   readonly recovery: number;
@@ -191,7 +200,7 @@ export class SkillTrack {
     this.close = ['thrust', 'cleave', 'sweep', 'shield'].includes(this.technique.delivery);
     this.support = this.technique.delivery === 'ward' || this.technique.delivery === 'heal';
     this.groupSupport = this.support && cast.targetUids.length > 1;
-    if (this.groupSupport) summarizeSupport(cast, queue, this.statusSummary);
+    if (this.groupSupport) this.supportEvents = summarizeSupport(cast, queue, this.statusSummary);
     this.hits = directHits(cast, queue);
     this.cutIn = showCut && this.strong ? 1.16 + Math.min(0.18, Math.max(0, cast.skillName.length - 6) * 0.036) : 0;
     this.windupAt = Math.max(0, this.cutIn - 0.19);
