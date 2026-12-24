@@ -496,7 +496,7 @@ export const BATTLE_STROKE_GLSL = `
     if (d > blade && !filament) discard;
     if (d < blade * .179) rgb = mix(rgb,vec3(1.,.971,.81),.833);
     a = v_color.a * (filament ? .396 : .42 + .486*u + .12*radius);
-  } else {
+  } else if (mode < 39.5) {
     // A cut basalt slab glowing along the fault on its shaded side.
     float u = q.x * .5 + .5;
     float layer = floor(u * 17.);
@@ -513,6 +513,21 @@ export const BATTLE_STROKE_GLSL = `
     if (edge > .919 || vein < .035) stone = vec3(1.,.908,.459);
     rgb = stone;
     a = v_color.a * smoothstep(.0,.24,u);
+  } else {
+    // Obsidian petals with a jagged split and magenta enamel inside.
+    float u = clamp(.5 + .5 * q.x,0.,1.);
+    float blade = sin(u * 3.14159265);
+    float full = sqrt(max(.0,blade)) * (1.16 - .81 * u);
+    float seam = q.y - (.47 - .71 * u) * blade;
+    float edge = abs(seam) / max(full,.001);
+    if (edge > 1.) discard;
+    float facet = floor(7. * edge - .41 * u);
+    vec3 voidInk = seam > .0 ? vec3(.053,.031,.106) : vec3(.152,.073,.251);
+    float d = abs(seam - .111 * cos(3.*u + pW) * blade);
+    rgb = voidInk * (1.26 - .082 * facet);
+    if (edge > .85 || d < .067) rgb = mix(vec3(.442,.096,.278),rgb,.24) + vec3(.547,.138,.417) * u;
+    if (edge > .943 || d < .021 || u > .938) rgb = vec3(1.,.649,.921);
+    a = v_color.a;
   }
 `;
 

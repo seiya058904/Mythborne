@@ -40,11 +40,15 @@ NEXT = r"""p => {
       if (m && m.cast.deityId!==p.id && !seen.death) break;
       if (seen.death) {
         const age=seen.frame-seen.death;
-        label=[0,6,15,27,43,62].includes(age)?'fall'+age:null;
+        label=[0,6,15,27,43,62,80,94].includes(age)?'fall'+age:null;
       }
       if (!label && m && m.cast.deityId===p.id) {
         const n=m.index+1, t=m.time-m.contactAt, banner=k.activeBanner;
-        if (!m.index && banner?.casterUid && banner.timer < .54*banner.maxTimer) label='banner';
+        if (!m.index && banner?.casterUid) {
+          const age=1-banner.timer/banner.maxTimer;
+          label=age>=.91?'depart':age>=.77?'turn':age>=.46?'banner':
+            age>=.31?'flare':age>=.18?'brandish':age>=.09?'intro':null;
+        }
         else if (m.phase==='approach' && f.windup>.9 && f.launch===0) label='gather';
         else if (m.phase==='approach') label=f.launch>.925?'swing'+n:f.launch>.72?'rush'+n:f.launch>.45?'wind'+n:null;
         else if (m.groupSupport && m.phase==='recovery' && !m.supportEvents.has(k.queue[0])) label='group';
@@ -59,7 +63,7 @@ NEXT = r"""p => {
     seen.labels.add(label);
     app.renderWebGL();
     return {frame:seen.frame,label,kind:last?.type,grade:m?.grade??fx.treasureManifests[0]?.refine,
-      stars:m?.stars,awakened:m?.awakened,
+      stars:m?.stars,awakened:m?.awakened,banner:k.activeBanner?1-k.activeBanner.timer/k.activeBanner.maxTimer:null,
       events:events.length,launch:f?.launch,glerror:app.gl.gl.getError()};
   }
   return null;
@@ -120,7 +124,8 @@ def main():
     parser.add_argument('--relics', default='', help='comma-separated relic ids, e.g. dinghai_pearls,chaos_bell')
     parser.add_argument('--refines', default='1,5')
     parser.add_argument('--revive', action='store_true', help='start revival skills with one fallen ally')
-    parser.add_argument('--beats', default='gather,rush1,impact1,impact3,group,fall15,charge,contact1,contact5')
+    parser.add_argument('--beats', default='gather,rush1,impact1,impact3,group,fall15,charge,contact1,contact5',
+                        help='comma-separated samples, e.g. intro,brandish,flare,banner,turn,depart for six cut-in phases')
     parser.add_argument('--css-ms', type=int, default=0,
                         help='optional real-time delay for CSS transitions while simulation is stopped')
     parser.add_argument('--check-overlap', action='store_true',

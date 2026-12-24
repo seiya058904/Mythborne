@@ -162,7 +162,7 @@ export class BattleChoreographer {
       return Math.max(base, .268 * f.windup * (1 - f.recover));
     }
     const delivery = f.action.technique.delivery;
-    const familiar = f.action.technique.motif === 'insight' || f.action.awakened &&
+    const familiar = ['insight','lotus'].includes(f.action.technique.motif) || f.action.awakened &&
       ['niu_mowang','wen_zhong','zhao_gongming','shen_gongbao','nuwa','laojun','pangu','tongtian','yuanshi'].includes(f.action.cast.deityId);
     const rite = f.action.support || delivery === 'music' || f.action.technique.motif === 'binding';
     if (delivery !== 'trinity' && delivery !== 'silk' && delivery !== 'arrow' && delivery !== 'avatar' &&
@@ -1001,7 +1001,7 @@ export class BattleChoreographer {
           const final = this.queue.at(-1)?.type === 'battle_end' &&
             !this.queue.some(step => step.type === 'damage' || step.type === 'death' || step.type === 'cast');
           if (final && !turbo && !reducedMotion) {
-            fx.impacts.finish(tv.x, tv.y, screenW, screenH, fx.actionFrame);
+            fx.impacts.finish(tv.x, tv.y, screenW, screenH, fx.actionFrame, this.settleTimer);
           }
           fx.playDeathShatter(tv.x, tv.y);
           this.unitCallout(cb, tv, ev.targetUid, 'ft-status', '陨落', '', 'minor');

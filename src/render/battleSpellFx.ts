@@ -19,7 +19,7 @@ export function shoulder(f: MotionFrame, lift = 19): Point {
     // A wide robe or star dial must open between the two ranks rather
     // than spill over the right edge when its owner is in slot three.
     if (!f.action.support && f.action.technique.delivery !== 'music' &&
-        f.action.technique.motif !== 'binding') return start;
+      f.action.technique.motif !== 'binding') return start;
     const ranks = lerpPoint(f.arena.coordinates('enemy', 4), f.arena.coordinates('player', 1), .5);
     const spot = { x: width * .5, y: ranks.y - lift * scale * .128 };
     return lerpPoint(start, spot, f.reduced ? 1 : smooth(f.windup * 1.21));
@@ -59,29 +59,56 @@ function orbit(center: Point, angle: number, radius: number, aspect = 1): Point 
 
 const STONES = ['prop_stone_red', 'prop_stone_gold', 'prop_stone_jade', 'prop_stone_azure', 'prop_stone_violet'];
 
+/** Three treasures of Yuqing. Roll the jade sceptre forward, then
+ * peel three sparks off its pearl. The last arc ends precisely at the
+ * victim. The straight white beam used to obscure that contact. */
+function pointRuyi(b: Brush, origin: Point, alpha: number): void {
+  const { action: a, target, windup, launch, scale, hand, reduced } = b.frame;
+  const time = reduced ? .32 : a.time;
+  const tilt = reduced ? 0 : hand * (.853 * (1 - smooth(launch * 2.49)) + .19 * (1 - windup));
+  const aim = bearing(origin, target);
+  const rotation = aim - tilt;
+  const width = Math.min(b.frame.width * .268, 151 * scale) * (.712 + .288 * windup);
+  const center = add(origin, 0, -14 * scale);
+  // Ruyi pearl in the texture sits at (61,19) in an 80 by 48 sprite.
+  const pearl = add(center, (21 * Math.cos(rotation) + 5 * Math.sin(rotation)) * width / 80,
+    (21 * Math.sin(rotation) - 5 * Math.cos(rotation)) * width / 80);
+  b.figure(a.technique.prop, center, width, rotation, alpha, false);
+  const reach = Math.min(span(pearl, target) * .189, width * .562);
+  const t = launch ** 1.26;
+  const travel = smooth(t * 4.7);
+  const charge = 1 - .742 * travel;
+  b.quad(pearl, width * 1.28, width * 1.28, GEMS[2], alpha * charge, 0, 1, 12);
+  b.quad(pearl, width * .736, width * .736, a.technique.color, alpha * charge, time, 2, 3);
+  const line = bearing(pearl, target);
+  const point = (k: number, i: number) => {
+    const arch = reduced ? 0 : Math.sin(k * Math.PI) * reach * .76 * hand;
+    const radius = width * (.333 + .168 * Math.sin(k * Math.PI)) * (1 - smooth((k - .624) * 2.66));
+    const ring = time * 6.437 + k * 6.593 + i * TAU / 3;
+    const head = extend(lerpPoint(pearl, target, k), line - Math.PI * .5, arch + Math.sin(ring) * radius);
+    return extend(head, line, Math.cos(ring) * radius * .649);
+  };
+  for (let i = 0; i < 3; i++) {
+    const tone = i === 0 ? IVORY : i === 1 ? GEMS[2] : GEMS[3];
+    const head = point(t, i);
+    if (!reduced && t > .01) {
+      const tail = point(Math.max(0, t - .33), i);
+      b.wisp(tail, head, tone, alpha * .64, width * .152);
+      b.lightning(tail, head, tone, alpha * .619, width * .131, .41);
+    }
+    const d = width * (i === 0 ? .121 : .098) * (1 - .662 * smooth((t - .869) * 7.7));
+    b.quad(head, d, d, tone, alpha, 0, 34, 0, false);
+    b.star(head, d * 2.82, tone, alpha, 0);
+  }
+}
+
 function storm(b: Brush): void {
   const { action: a, scale, target, sweepTarget, actor, windup, fade, launch, side, reduced } = b.frame;
   const { prop, color, motif } = a.technique;
   const origin = shoulder(b.frame);
   const alpha = windup * fade;
   const size = (a.strong ? b.frame.arena?.split ? 137 : 104 : 53) * scale;
-  if (motif === 'ruyi') {
-    const angle = bearing(origin, target) - side * 0.61 * (1 - launch);
-    const center = add(origin, 0, -9 * scale);
-    const length = 91 * scale;
-    // The jade pearl sits at (61,19) in the 80 by 48 sceptre.
-    const pearl = add(center, (21 * Math.cos(angle) + 5 * Math.sin(angle)) * length / 80,
-      (21 * Math.sin(angle) - 5 * Math.cos(angle)) * length / 80);
-    const tip = lerpPoint(pearl, target, launch ** 1.69);
-    b.sprite(prop, center, length, angle, alpha);
-    b.star(pearl, 28 * scale, color, alpha);
-    b.beam(pearl, tip, color, alpha, 28 * scale, 4);
-    for (let i = -1; i <= 1; i++) {
-      const bead = orbit(tip, i * TAU / 3 + a.time * 4, scale * 18 * (1 - launch));
-      b.star(bead, scale * 15, i ? color : IVORY, alpha);
-    }
-    return;
-  }
+  if (motif === 'ruyi') return pointRuyi(b, origin, alpha);
   if (motif === 'whips') {
     for (const sign of [-1, 1]) {
       const angle = sign * (0.88 + 0.54 * launch);
@@ -180,7 +207,7 @@ function sphere(b: Brush): void {
   const { prop, color, motif } = a.technique;
   const alpha = windup * fade;
   const origin = shoulder(f);
-  if (a.awakened && a.strong && a.cast.deityId === 'zhao_gongming') tigerMount(b,origin,alpha);
+  if (a.awakened && a.strong && a.cast.deityId === 'zhao_gongming') tigerMount(b, origin, alpha);
   if (motif === 'lasso') return dragonRope(b, origin, alpha);
   const count = 24;
   const clock = a.time * (reduced ? 0.2 : 2.45);
@@ -254,12 +281,42 @@ function invertDipper(b: Brush): void {
   b.gl.drawProps(b.sprites.splice(0));
   b.quad(center, shell, shell, GOLD, alpha * .39, 0, 1, 6);
   b.sprite(prop, center, size, angle, alpha);
+  if (a.awakened) {
+    // Each star stands at the mouth of a silver tributary. The body of
+    // the dipper can turn without detaching any of the nine sources.
+    const power = alpha * (.827 - .471 * k);
+    for (let i = 0; i < 9; i++) {
+      const phi = TAU * i / 9 + time * .61;
+      const ring = size * (.668 + .346 * windup);
+      const star = orbit(center, phi, ring, .753);
+      b.arc(center, ring * .878, phi, .496, [.577, .858, 1], power, .068);
+      b.wisp(star, lip, color, power * .677, size * .063);
+      b.star(star, size * (.087 + i % 3 * .049), IVORY, alpha);
+    }
+  }
   const length = span(lip, tip);
   if (!k || length < 1 || alpha < .01) return;
   const diameter = Math.min(size * (ex ? 1.58 : 1.04), length * (ex ? 1.72 : .78));
   const heading = bearing(lip, tip);
   b.gl.pushFxQuad((lip.x + tip.x) / 2, (lip.y + tip.y) / 2, length, diameter,
     [...color, alpha], heading, 17, time, hand * (ex ? 2 : f.arena?.split ? 1 : -1), false);
+  if (a.awakened) {
+    for (const dir of [-1, 1]) {
+      let last = lip;
+      const n = reduced ? 7 : 19;
+      for (let i = 1; i <= n; i++) {
+        const z = i / n;
+        const swell = Math.sin(z * Math.PI);
+        const cross = Math.sin(z * TAU * (ex ? 2.13 : 1.46) - time * 4.1);
+        const strand = extend(lerpPoint(lip, tip, z), heading + dir * Math.PI * .5, diameter * swell * (.219 + cross * .187));
+        const width = diameter * (.027 + .024 * swell);
+        b.quad(lerpPoint(last, strand, .5), span(last, strand) + 1, width, dir === 1 ? color : GOLD,
+          alpha * .768, bearing(last, strand), 24, 0, false);
+        if (i % 4 === 1) b.star(strand, diameter * .104, IVORY, alpha);
+        last = strand;
+      }
+    }
+  }
   if (!reduced) {
     const rows = ex ? 9 : 5;
     for (let i = 0; i < rows; i++) {
@@ -310,6 +367,64 @@ function fireChariots(b: Brush): void {
   b.star(tip, size * 0.28, GOLD, alpha);
 }
 
+/** A black lotus opens in the empty lane. Its own twelve petals, not
+ * twelve extra impacts, form the wheel. One thorn peels away per victim. */
+function blackLotus(b: Brush, start: Point, alpha: number): void {
+  const f = b.frame;
+  const { action: a, width, height, arena, side, scale, target, windup, launch, reduced } = f;
+  const time = reduced ? .25 : a.time - a.windupAt;
+  // In portrait, open over the caster's own front rank. A wheel in the
+  // middle of the screen would conceal the other army's front-row hits.
+  const lane = { x: width * .5, y: height * (f.home.y < height * .5 ? .306 : .581) };
+  const seat = a.strong && !arena?.split ? lerpPoint(start, lane, windup) : start;
+  const size = a.strong ? Math.min(width * (arena?.split ? .213 : .324),
+    height * (arena?.split ? .335 : .174)) : 94 * scale;
+  const w = size * (.568 + .432 * windup);
+  const timeWave = reduced ? 0 : Math.cos(time * 4.27);
+  const center = add(seat, 0, w * (.064 + .031 * timeWave));
+  const heart = add(center, 0, -w * 4 / 96);
+  const ray = bearing(heart, target);
+  const bloom = smooth(windup * 1.147);
+  const tone: RGB = [1, .193, .595];
+  if (a.strong) {
+    b.quad(heart, w * 2.974, w * 2.623, INK, alpha * .976, 0, 1, 16, false);
+    b.quad(heart, w * 2.626, w * 2.623, tone, alpha * .305, 0, 1, 13);
+    b.quad(heart, w * 1.713, w * 1.713, a.technique.color, alpha * .572, -time * .884, 2, 5);
+    const radius = w * (.301 + .219 * bloom);
+    for (let i = 0; i < 12; i++) {
+      const phi = i * TAU / 12 - time * .47;
+      const odd = i % 2;
+      const length = w * (.704 - .126 * odd + .063 * Math.cos(time * 3 + i));
+      const point = extend(heart, phi, radius);
+      const petalAngle = phi + side * (.144 + (1 - bloom) * .68);
+      b.quad(point, length, length * .42, tone, alpha, petalAngle, 40, i, false);
+      if (!odd) {
+        const tip = extend(point, petalAngle, length * .471);
+        b.star(tip, w * .16, tone, .877 * alpha, .331);
+      }
+    }
+  }
+  b.figure(a.technique.prop, center, w, 0, alpha, false);
+  const k = launch ** 1.341;
+  if (k <= .001) return;
+  // The point, head and violet vapour turn together, including strikes
+  // in the opposite direction in the portrait layout.
+  const arc = (a.index % 2 ? 1 : -1) * Math.min(span(heart, target) * .198, w * .425) * side;
+  const point = path(heart, target, k, reduced ? 0 : arc);
+  const tail = path(heart, target, Math.max(0, k - .42), reduced ? 0 : arc);
+  const angle = bearing(tail, point);
+  const length = Math.min(w * (a.strong ? .567 : .641), span(heart, point));
+  const stem = extend(point, angle, -length);
+  const split = Math.sin(k * Math.PI) * .261;
+  b.wisp(extend(heart, ray, w * .188), point, tone, .637 * alpha, w * .087);
+  b.lightning(tail, point, a.technique.color, alpha, w * .291, .71);
+  for (const dir of [-1, 1]) {
+    const edge = extend(stem, angle + dir * Math.PI * .5, length * split);
+    b.quad(lerpPoint(edge, point, .5), span(edge, point), length * .302, tone, alpha, bearing(edge, point), 40, dir, false);
+  }
+  b.star(point, w * .211, tone, alpha);
+}
+
 function elements(b: Brush): void {
   const f = b.frame;
   const { action: a, target, scale, side, launch, windup, fade, reduced } = f;
@@ -318,6 +433,7 @@ function elements(b: Brush): void {
   if (motif === 'convoy') return fireChariots(b);
   const start = shoulder(f);
   if (a.strong && motif === 'curse') return drawUndertow(b, start);
+  if (motif === 'lotus') return blackLotus(b, start, windup * fade);
   const size = scale * (a.strong ? 112 : 58);
   const alpha = windup * fade;
   const time = a.time * (reduced ? 0.32 : 1);
@@ -366,15 +482,8 @@ function elements(b: Brush): void {
       b.beam(source, dest, i % 2 ? GOLD : color, 0.41 * alpha, 8, 11);
     }
   } else if (delivery === 'void') {
-    const lotus = motif === 'lotus';
     const sizeNow = size * (1.4 - 0.76 * launch);
-    b.sprite(prop, start, size, lotus ? 0 : 0.2 * side, alpha);
-    if (lotus && a.strong) {
-      for (let i = 0; i < 12; i++) {
-        const phi = i * TAU / 12 - time;
-        b.quad(orbit(tip, phi, sizeNow * 0.41), 14 * scale, 28 * scale, color, 0.8 * alpha, phi, 8, 1);
-      }
-    }
+    b.sprite(prop, start, size, 0.2 * side, alpha);
     b.beam(start, tip, INK, alpha, 51 * scale, 37, false);
     b.quad(tip, sizeNow, sizeNow, INK, alpha * 0.9, 0, 1, 5, false);
     b.quad(tip, sizeNow, sizeNow * 0.58, color, 0.76 * alpha, time * 1.92, 2, 4.5);
@@ -404,10 +513,10 @@ function unfurlStandard(b: Brush, origin: Point, alpha: number): void {
   b.quad(center, size * 2.2, size * 2.2, color, 0.48 * alpha, 0, 1, 6);
   if (a.awakened) {
     for (const dir of [-1, 1]) {
-      const staff = add(planted,dir * size * (.386 + windup * .324),-size*.743);
-      b.sprite(prop,staff,size*.836,dir*.423,alpha*.923,false,dir<0);
-      const spot = add(staff, dir*size*.268, -size*.654);
-      b.star(spot,size*.283,IVORY,alpha);
+      const staff = add(planted, dir * size * (.386 + windup * .324), -size * .743);
+      b.sprite(prop, staff, size * .836, dir * .423, alpha * .923, false, dir < 0);
+      const spot = add(staff, dir * size * .268, -size * .654);
+      b.star(spot, size * .283, IVORY, alpha);
     }
   }
   b.figure(prop, center, size, angle, alpha, hand < 0);
@@ -421,7 +530,7 @@ function unfurlStandard(b: Brush, origin: Point, alpha: number): void {
     const radius = size * (0.16 + k * 0.51);
     b.quad(tip, radius, radius * 1.06, color, 0.89 * alpha, Math.PI / 4, 7, 1);
     b.star(tip, size * 0.29, IVORY, alpha);
-    if (a.awakened) b.sprite('prop_talisman_seal',tip,size*.33,-hand*.102,alpha*(1-.76*k));
+    if (a.awakened) b.sprite('prop_talisman_seal', tip, size * .33, -hand * .102, alpha * (1 - .76 * k));
   }
 }
 
@@ -482,7 +591,7 @@ export function drawSpell(b: Brush): void {
   const { action: a, actor, windup, launch, fade, scale, reduced } = f;
   const { delivery, color } = a.technique;
   if (a.technique.motif === 'dew') return drawDew(b);
-  if (a.strong && a.technique.motif === 'insight') return drawBook(b,shoulder(f,48));
+  if (a.strong && a.technique.motif === 'insight') return drawBook(b, shoulder(f, 48));
   if (delivery === 'eye' || delivery === 'hound') return drawErlang(b);
   if (delivery === 'blade') return drawSwords(b, shoulder(f));
   if (a.cast.deityId === 'tang_sanzang') return drawSutra(b, shoulder(f, 28));

@@ -1,6 +1,6 @@
 import { GOLD, IVORY, bearing } from './battleBrush';
 import { castSky, type BattleSky } from './battleSky';
-import { motionScale, smooth, type ArenaProjection, type MotionFrame, type Point, type RGB } from './battleMotion';
+import { smooth, type ArenaProjection, type MotionFrame, type Point, type RGB } from './battleMotion';
 import type { GlEngine } from './glEngine';
 
 interface Print extends Point {
@@ -16,6 +16,7 @@ interface Print extends Point {
 
 interface Release extends Point {
   age: number;
+  lifetime: number;
   width: number;
   height: number;
   home: Point;
@@ -90,9 +91,11 @@ export class BattleImpact {
     if (this.marks.length > 6) this.marks.shift();
   }
 
-  finish(x: number, y: number, width: number, height: number, f: MotionFrame | null): void {
+  finish(x: number, y: number, width: number, height: number, f: MotionFrame | null, remaining: number): void {
     this.release = {
       x, y, width, height, age: 0, home: f ? { ...f.home } : { x, y },
+      // Fade with the last number. Never delay the result to fit the light.
+      lifetime: Math.max(.797, remaining - .046),
       light: f && castSky(f, 1, 0, 0) || {
         mode: 0, grade: 0, tone: GOLD,
         time: 0, weight: 0, aspect: width / height, windup: 1, launch: 1,
@@ -113,19 +116,20 @@ export class BattleImpact {
       const m = this.marks[i];
       if ((m.age += dt) >= (m.body ? .77 : .26)) this.marks.splice(i, 1);
     }
-    if (this.release && (this.release.age += dt) >= 1.14) this.release = undefined;
+    if (this.release && (this.release.age += dt) >= this.release.lifetime) this.release = undefined;
   }
 
   sky(zoom: number, dx: number, dy: number): BattleSky | undefined {
     const c = this.release;
     if (!c) return;
     const { age, width, height, light } = c;
+    const t = age / c.lifetime;
     const x = (n: number) => (n / width - .5) * zoom + .5 + dx / width;
     const y = (n: number) => (n / height - .5) * zoom + .5 + dy / height;
     return {
       ...light, time: light.time + age, aspect: width / height,
-      weight: Math.max(light.weight, .78 * smooth(age / .19)) * (1 - smooth((age - .26) / .88)),
-      impact: light.impact * (1 - smooth(age / .43)), finish: age / 1.14,
+      weight: Math.max(light.weight, .78 * smooth(age / .19)) * (1 - smooth((t - .226) / .774)),
+      impact: light.impact * (1 - smooth(age / .43)), finish: t,
       startX: x(c.home.x), startY: y(c.home.y), endX: x(c.x), endY: y(c.y),
     };
   }
@@ -191,19 +195,30 @@ export class BattleImpact {
   }
 
   private ascend(gl: GlEngine, c: Release): void {
-    const unit = motionScale(c.width, c.height);
-    // Two helices lift gold off the dissolving card, then unravel into embers.
-    for (let i = 0; i < 30; i++) {
+    const unit = Math.min(c.width * .00178, c.height * .00154);
+    const progress = c.age / c.lifetime;
+    // Gold leaves peel off the corners of the last card. The larger
+    // shards turn edge-on, linger, then vanish through the light shaft.
+    const gate = smooth(progress * 3.48) * (1 - smooth((progress - .49) / .51));
+    const w = unit * (114 + 113 * progress);
+    const y = c.y + unit * 57;
+    gl.pushFxQuad(c.x, y, w, w * .33, [...GOLD, gate * .749], 0, 2, progress, 4, true);
+    gl.pushFxQuad(c.x, y, w * .853, w * .291, [...IVORY, gate * .74], 0, 7, progress, 1, true);
+    for (let i = 0; i < 24; i++) {
       const seed = (i * .618033 + .23) % 1;
-      const t = (c.age - .32 * seed) / .8;
+      const t = (progress - .42 * seed) / .58;
       if (t <= 0 || t >= 1) continue;
-      const phase = t * 4.7 + i * Math.PI + seed * 1.43;
-      const x = c.x + Math.sin(phase) * unit * (26 + seed * 35 + t * 46);
-      const y = c.y + (65 - 88 * seed) * unit - unit * (267 + seed * 133) * t * t;
-      const size = unit * (5 + 11 * seed) * (1 - t * .58);
-      const alpha = smooth(t / .19) * (1 - smooth((t - .54) / .46));
-      gl.pushFxQuad(x, y, size, size * (1 + t * 1.3), [...(i % 3 ? IVORY : c.light.tone), alpha],
-        .21 * Math.cos(phase), 0, seed, 2, true);
+      const phase = t * 4.83 + i * Math.PI + seed * 1.43;
+      const x = c.x + Math.sin(phase) * unit * (27 + seed * 37 + t * 56);
+      const py = y - unit * ((53 + seed * 36) * t + (174 + seed * 114) * t * t);
+      const size = unit * (12 + 23 * seed) * (1 - t * .42);
+      const alpha = smooth(t / .17) * (1 - smooth((t - .63) / .37));
+      const angle = Math.atan2(-63 - 563 * t, 245 * Math.cos(phase));
+      const turn = .3 + .7 * Math.abs(Math.cos(phase * 1.57 + i));
+      gl.pushFxQuad(x, py, size, size * .523 * turn, [...(i % 3 ? GOLD : c.light.tone), alpha],
+        angle, 28, seed, 2, false);
+      if (i % 2) gl.pushFxQuad(x, py, size * 1.29, size * 1.36, [...IVORY, alpha * turn],
+        angle + .26, 37, seed, 2, true);
     }
   }
 }

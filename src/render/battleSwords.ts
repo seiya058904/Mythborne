@@ -72,7 +72,6 @@ export function drawSwords(b: Brush, source: Point) {
       alpha * (ascended ? .554 : .822), false);
     if (ascended) {
       b.quad(brow, w * .944, w * .946, a.technique.color, alpha * .516, 0, 1, 8);
-      b.figure('prop_tongtian_avatar', center, w, roll, alpha, side < 0);
       for (const hand of hands) b.quad(hand, w * .433, w * .433, IVORY, alpha * .917, 0, 7, 1);
     }
     // The additional swords are a static aureole; no simulated impacts.
@@ -122,6 +121,10 @@ export function drawSwords(b: Brush, source: Point) {
     b.figure(id, p.center, p.length, p.angle, opacity, false);
     if (p.active) b.star(p.tip, p.length * .224, IVORY, alpha);
   }
+  // The four swords leave the ring *behind* the crown. A path crossing
+  // either eye or the mouth must stay occluded until it clears the cape.
+  // Only the seals on the hands and the short control thread pass in front.
+  if (ascended) b.figure('prop_tongtian_avatar', center, w, roll, alpha, side < 0);
 }
 
 /** Only the active blade receives a thread over the body. Keeping the

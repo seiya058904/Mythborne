@@ -30,7 +30,7 @@ export function diagonalAxe(pivot: Point, angle: number, length: number, pangu: 
  * then leans into the swing. A row sweep comes from the opposite side of
  * the waist. Consecutive contacts follow a continuous body path. */
 export function panguPose(f: MotionFrame, k = f.launch) {
-  const { action: a, side, windup, sweepTarget: target, arena, width, height, scale, reduced } = f;
+  const { action: a, side, windup, sweepTarget: target, arena, width, height, reduced } = f;
   const wide = arena?.split;
   const exclusive = a.cast.skillKind === 'exclusive';
   const w = Math.min(width * (wide ? .342 : .489), height * (wide ? .478 : .331)) * (.791 + .209 * windup);
@@ -39,19 +39,29 @@ export function panguPose(f: MotionFrame, k = f.launch) {
   const lean = Math.sin(k * Math.PI) * (a.index ? .217 : 1) * effort;
   const posture = side * ((charge - .682) * .247 - lean * .093) * effort;
   const rest = wide ? width * (.5 - side * .079) : width * (.5 - side * .162);
-  const chase = wide ? target.x - side * (Math.min(width * .237, scale * 315) + w * .184) : target.x - side * w * .661;
+  const chase = target.x - side * w * .661;
+  const guard = w * (exclusive ? .821 : .78);
   const center = {
-    x: Math.max(.433 * w, Math.min(width - .433 * w, mix(rest, chase, wide ? .434 : .16))) + side * w * (.072 * charge - .063 * lean),
+    x: mix(rest, chase, .16) + side * w * (.072 * charge - .063 * lean),
     y: Math.max(w * .627, Math.min(height - w * .694, mix(wide ? height * .469 : height * .576,
       target.y + (wide ? -.11 : .883) * w, wide ? .24 : .14))) + w * ((1 - windup) * .279 - .084 * lean + charge * .068),
   };
+  if (wide) {
+    // The shoulders follow a row sweep. Solve horizontal reach from the
+    // palm height so the axe stops stretching with every successive slot.
+    const hand = avatarJoint(center, w, posture, side, 192, 224, 137, 98);
+    const reach = Math.sqrt(Math.max((guard * .55) ** 2, guard ** 2 - (hand.y - target.y) ** 2));
+    const step = target.x - side * reach - (hand.x - center.x);
+    center.x = mix(rest, step, .782) + side * w * (.027 * charge - .041 * lean);
+  }
+  center.x = Math.max(.433 * w, Math.min(width - .433 * w, center.x));
   const pivot = avatarJoint(center, w, posture, side, 192, 224, 137, 98);
   const actual = bearing(pivot, target);
-  const angle = side > 0 ? (exclusive ? .409 : -1.226) : Math.PI - (exclusive ? .409 : -1.226);
+  const lift = exclusive ? (wide ? -.738 : .409) : -1.226;
+  const angle = side > 0 ? lift : Math.PI - lift;
   const delta = Math.atan2(Math.sin(angle - actual), Math.cos(angle - actual));
   const sweep = a.index ? side * (exclusive ? .19 : -.268) * Math.sin(Math.PI * k) :
     delta * (1 - k ** (exclusive ? 1.644 : 2.451));
-  const guard = w * (exclusive ? .916 : .78);
   const contact = span(pivot, target);
   const reach = mix(guard, contact, a.index ? 1 : smooth(k)) * (1 - .28 * f.recover);
   const axe = diagonalAxe(pivot, actual + sweep * effort, reach, true);

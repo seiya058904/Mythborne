@@ -323,10 +323,18 @@ describe('Causal battle choreography', () => {
       for (const kind of ['ultimate','exclusive'] as const) for (const slot of [0,1,2,3,4,5]) {
         const track = new SkillTrack(cast('pangu',kind),[hit()],false,[],4,5,true);
         const target = field.coordinates('enemy',slot);
+        let liftedWidth = 0;
         for (const k of [0,.21,.65,.9,1]) {
           track.time = track.launchAt + (track.contactAt-track.launchAt)*k;
           const f = track.sample(home,target,w,h,false,field);
           const { center, posture, width, axe } = panguPose(f,k);
+          liftedWidth ||= axe.width;
+          // Shoulder travel, rather than stretching the shaft, follows
+          // a sweep across three columns in a landscape battlefield.
+          if (field.split) {
+            expect(axe.width / liftedWidth).toBeGreaterThan(.717);
+            expect(axe.width / liftedWidth).toBeLessThan(1.315);
+          }
           const u = 41*width*f.side/192, v = -14*width/192;
           const dx = Math.cos(axe.angle)*axe.width/96, dy = Math.sin(axe.angle)*axe.width/96;
           expect(axe.center.x - 36*dx - 29*dy).toBeCloseTo(center.x+u*Math.cos(posture)-v*Math.sin(posture),5);
@@ -366,6 +374,41 @@ describe('Causal battle choreography', () => {
         track.land(target,contact.actor);
         if (i<hits.length-1) track.nextStroke();
       }
+    }
+  });
+
+  it('occludes swords behind Tongtian’s eyes and releases all three Yuqing pearls into one contact', () => {
+    const board = battleLayout(1280,720,false);
+    const home = board.coordinates('player',1);
+    const target = board.coordinates('enemy',1);
+    const props: string[] = [];
+    const pearls: { x: number, y: number }[] = [];
+    const gl = {
+      propFrames: atlas.frames, beginFxBatch() {}, flushFxBatch() {}, drawAureole() {},
+      pushFxQuad(x: number, y: number, _w: number, _h: number, _rgba: unknown, _rot: number, mode: number) {
+        if (mode === 34) pearls.push({x,y});
+      },
+      drawProps(items: PropDrawItem[]) { props.push(...items.map(p => p.propId)); },
+    } as unknown as GlEngine;
+    for (const kind of ['ultimate','exclusive'] as const) {
+      const track = new SkillTrack(cast('tongtian',kind),[hit()],false,[],4,5,true);
+      track.time = track.launchAt + .434 * (track.contactAt-track.launchAt);
+      drawAction(gl,track.time,track.sample(home,target,1280,720,false,board));
+      expect(props.some(id => id.startsWith('prop_sword_'))).toBe(true);
+      expect(props.at(-1)).toBe('prop_tongtian_avatar_awakened');
+      props.length = 0;
+    }
+    const track = new SkillTrack(cast('yuanshi','basic'),[hit()],false,[],4,5,true);
+    for (const k of [.5,1]) {
+      track.time = track.launchAt + k * (track.contactAt-track.launchAt);
+      drawAction(gl,track.time,track.sample(home,target,1280,720,false,board));
+      expect(pearls).toHaveLength(3);
+      if (k === .5) expect(new Set(pearls.map(p=>Math.round(p.y))).size).toBeGreaterThan(1);
+      else for (const p of pearls) {
+        expect(p.x).toBeCloseTo(target.x,5);
+        expect(p.y).toBeCloseTo(target.y,5);
+      }
+      pearls.length = 0;
     }
   });
 
@@ -1064,12 +1107,14 @@ describe('Causal battle choreography', () => {
       const s = timeline(ev, state);
       let dissolved = 0;
       let release = 0;
+      let faded = 0;
       let carry = false;
       while (s.director.isBusy() && s.time() < 9) {
         s.step(speed);
         const sky = s.FX.sky(1, 0, 0);
         if (sky?.finish) {
           release ||= s.time();
+          faded = s.time();
           carry ||= !s.FX.actionFrame;
         }
         if (!dissolved && [...s.visuals.values()].some(v => v.dissolve >= 0.95)) dissolved = s.time();
@@ -1084,6 +1129,7 @@ describe('Causal battle choreography', () => {
         expect(release).toBeGreaterThan(death);
         expect(release).toBeLessThan(dissolved);
         expect(carry).toBe(true);
+        expect(result - faded).toBeLessThanOrEqual(.118);
       } else expect(release).toBe(0);
       expect(s.FX.sky(1, 0, 0)).toBeUndefined();
       expect(dissolved - death).toBeGreaterThan(0.52 / calloutSpeed(speed));
