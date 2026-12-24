@@ -1730,9 +1730,12 @@ export class SoundEngine {
     const dense = this.settings.battleSpeed === 3;
     if (cue === 'charge' && basic && dense) return;
     const cudgel = !basic && vfx === 'wukong_cudgel';
-    const early = cudgel && cue === 'impact' && !last;
+    const spear = tier === 'exclusive' && vfx === 'nezha_windfire';
+    const silk = tier === 'ultimate' && vfx === 'nezha_silk';
+    const early = (cudgel || spear || silk) && cue === 'impact' && !last;
+    const quickStroke = (spear || silk) && cue === 'swing' && index>0;
     const voice = this.claimVoice(`pose:${cue}:${profile.family}`, dense ? 100 : 54,
-      basic ? 1 : cue === 'impact' ? 3 : 2, basic ? 0.29 : early ? 0.32 : cue === 'impact' ? 1.06 : 0.48);
+      basic ? 1 : cue === 'impact' ? 3 : 2, basic ? 0.29 : early || quickStroke ? 0.32 : cue === 'impact' ? 1.06 : 0.48);
     if (!voice) return;
     const { bus } = voice;
     const [root, third] = profile.tailNotes;
@@ -1755,15 +1758,41 @@ export class SoundEngine {
         const reverse=index>0 && !last;
         const lead=(!index ? .135 : reverse ? .012 : .081)/speed;
         const width=(reverse ? .22 : .29)/speed;
-        if(air) this.playSampleInto(air,bus,last?.37:.29,reverse?1.27:last?.72:.87,lead,4400,width,speed>1?.075:0);
-        this.staffWind(bus,lead,width,reverse,last);
+        if(air) this.playSampleInto(air,bus,last ? .37 : .29,reverse ? 1.27 : last ? .72 : .87,lead,4400,width,speed>1 ? .075 : 0);
+        this.weaponWind(bus,lead,width,reverse?260:1980,reverse?2820:last?156:320,last ? .22 : .148);
+      } else if (spear) {
+        // The crossed spear points trade sides on each thrust. Leave the
+        // last fraction of every stroke quiet before the contact transient.
+        const duration=(!index ? .44 : last ? .295 : index%2 ? .19 : .25)/speed;
+        const side=index%2 ? -.27 : .27;
+        this.weaponWind(bus,duration*.09,duration*.71,720,3710,.275,side);
+        this.weaponWind(bus,duration*.255,duration*.62,3970,1280,.19,-side);
+      } else if (silk) {
+        const duration=(index ? .31 : .44)/speed;
+        this.weaponWind(bus,0,duration*.81,index?2110:420,index?280:2350,.3,index ? -.26 : .26);
+        this.playPluckedGuzheng(PENTATONIC_HZ[index?2:5],duration*.73,.14,bus,.88,0);
       } else if (air) {
-        this.playSampleInto(air,bus,blade?(basic?.20:.34):(basic?.39:.52),
-          heavy?.86:soft?1.23:1,0,4600,(basic?.228:.31)/speed,blade?(speed>1?.073:.018):.094);
+        this.playSampleInto(air,bus,blade ? (basic ? .20 : .34) : (basic ? .39 : .52),
+          heavy ? .86 : soft ? 1.23 : 1,0,4600,(basic ? .228 : .31)/speed,blade ? (speed>1 ? .073 : .018) : .094);
       }
       if (soft) this.playJadeQingInto(note, 0.23, 0.09, 0, bus);
     } else {
       const hit = this.buffers.get(profile.sample);
+      if (early && spear) {
+        const edge=this.buffers.get('skill_blade');
+        if (edge) this.playSampleInto(edge,bus,.18,index%2 ? 1.22 : 1.06,0,4600,.113);
+        this.playSolidImpactThumpInto(.101,0,index%2 ? 137 : 112,bus);
+        return;
+      }
+      if (silk) {
+        if (hit) this.playSampleInto(hit,bus,last ? .31 : .18,last ? .91 : 1.16,0,3600,last ? .49 : .18);
+        if (last) {
+          this.weaponWind(bus,0,.175,1740,182,.178);
+          this.playSolidImpactThumpInto(.29,.028,91,bus);
+          this.playJadeQingInto(PENTATONIC_HZ[3],.43,.11,.071,bus,2800);
+        }
+        return;
+      }
       if (early) {
         // Hard ferrule, hollow shaft, then the full drum on the finishing blow.
         if (hit) this.playSampleInto(hit,bus,index ? .29 : .34,index ? 1.23 : 1.04,0,5100,.238);
@@ -1782,7 +1811,7 @@ export class SoundEngine {
     }
   }
 
-  private staffWind(bus:GainNode,lead:number,width:number,reverse:boolean,finisher:boolean) {
+  private weaponWind(bus:GainNode,lead:number,width:number,fromHz:number,toHz:number,gain:number,pan=0) {
     const ctx=this.ctx;
     if (!ctx) return;
     const start=ctx.currentTime+lead;
@@ -1792,13 +1821,19 @@ export class SoundEngine {
     const band=ctx.createBiquadFilter();
     band.type='bandpass';
     band.Q.value=.86;
-    band.frequency.setValueAtTime(reverse?260:1980,start);
-    band.frequency.exponentialRampToValueAtTime(reverse?2820:finisher?156:320,start+width);
+    band.frequency.setValueAtTime(fromHz,start);
+    band.frequency.exponentialRampToValueAtTime(toHz,start+width);
     const amplitude=ctx.createGain();
     amplitude.gain.setValueAtTime(.0006,start);
-    amplitude.gain.linearRampToValueAtTime(finisher?.22:.148,start+width*.67);
+    amplitude.gain.linearRampToValueAtTime(gain,start+width*.67);
     amplitude.gain.exponentialRampToValueAtTime(.0006,start+width);
-    wind.connect(band).connect(amplitude).connect(bus);
+    wind.connect(band).connect(amplitude);
+    if (pan && typeof ctx.createStereoPanner==='function') {
+      const stereo=ctx.createStereoPanner();
+      stereo.pan.setValueAtTime(pan,start);
+      stereo.pan.linearRampToValueAtTime(-pan,start+width);
+      amplitude.connect(stereo).connect(bus);
+    } else amplitude.connect(bus);
     wind.start(start);
     wind.stop(start+width+.009);
   }

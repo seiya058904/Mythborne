@@ -116,6 +116,14 @@ SYNTH=r"""async () => {
     returnWind:e=>e.playBattleCue('swing','wukong_cudgel','ultimate',1,false),
     openWind:e=>e.playBattleCue('swing','wukong_cudgel','ultimate',0,false),
     closeWind:e=>e.playBattleCue('swing','wukong_cudgel','ultimate',2,true),
+    thrust:e=>e.playBattleCue('swing','nezha_windfire','exclusive',1,false),
+    cross:e=>e.playBattleCue('swing','nezha_windfire','exclusive',2,false),
+    finalLance:e=>e.playBattleCue('swing','nezha_windfire','exclusive',5,true),
+    silkWind:e=>e.playBattleCue('swing','nezha_silk','ultimate',0,false),
+    silkWrap:e=>e.playBattleCue('swing','nezha_silk','ultimate',1,true),
+    silkBind:hits('nezha_silk','ultimate',1,true),
+    lanceHit:hits('nezha_windfire','exclusive',1,false),
+    lanceFinal:hits('nezha_windfire','exclusive',5,true),
     ward:e=>{ e.playBattleCue('impact','golden_bell','basic');e.play('skill_shield',.62) },
     scroll:e=>e.playCardFlight('art',undefined,{fromX:.08,toX:.92}),
     lance:e=>e.playCardFlight('martial',undefined,{fromX:.91,toX:.07}),
@@ -153,6 +161,9 @@ def inspect_audio():
     assert t['staff3']['lastMs']>t['staff1']['lastMs']
     assert t['pack']['firstMs']<50 and t['pack']['peakMs']<310
     assert t['returnWind2']['peakMs']<t['returnWind']['peakMs']<t['closeWind']['peakMs']<t['openWind']['peakMs']
+    assert t['thrust']['lastMs']<190 and t['cross']['lastMs']<250 and t['finalLance']['lastMs']<295
+    assert t['silkWrap']['lastMs']<310 and t['silkWind']['lastMs']<440
+    assert t['lanceFinal']['rmsDb']>t['lanceHit']['rmsDb']
     assert t['draw4x2']['lastMs']<t['draw4']['lastMs']
     for key,direction in [('lance',1),('scroll',-1)]:
         _,left,right=t[key]['bins'][17]
