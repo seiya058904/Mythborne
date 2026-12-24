@@ -382,7 +382,7 @@ export const DEITIES: Record<string, DeityDef> = {
     role: 'warrior',
     playable: true,
     artId: 'xingtian',
-    signatureProp: 'prop_pangu_axe',
+    signatureProp: 'prop_xingtian_axe',
     lore: '与天帝争神断首，乃以乳为目、以脐为口，操干戚以舞，猛志固常在！',
     baseStats: { hp: 2060, atk: 228, def: 132, spd: 106, crit: 0.22, critDmg: 1.75 },
     passive: {

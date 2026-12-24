@@ -267,6 +267,11 @@ describe('Turn economy, status lifetimes and reactions', () => {
 });
 
 describe('Displayed values and their combat sources', () => {
+  it('retains the distinct axe silhouettes on fallback portraits', () => {
+    expect(DEITIES.xingtian.signatureProp).toBe('prop_xingtian_axe');
+    expect(DEITIES.pangu.signatureProp).toBe('prop_pangu_axe');
+  });
+
   it('quotes each empowered guardian consistently on the card and in the armed slot, including caps', () => {
     for (const [id, expected] of [
       ['guard_dinghai', '51.3%'], ['guard_jinguang', '29.7%'], ['guard_qimen', '114.75%'],
