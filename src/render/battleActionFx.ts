@@ -1,8 +1,9 @@
 import { lerpPoint, mix, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
 import type { GlEngine } from './glEngine';
 import type { FxSystem } from './fxSystem';
-import { add, bearing, extend, span, Brush, GEMS, GOLD, INK, IVORY, RED, WHITE } from './battleBrush';
+import { add, bearing, extend, span, Brush, GOLD, INK, IVORY, RED, WHITE } from './battleBrush';
 import { drawSpell } from './battleSpellFx';
+import { drawAvalanche, drawTorrent } from './battleChampions';
 import { drawBinding, drawTrinity, drawWindWheels, trinityPose } from './battleNezha';
 
 /** A weapon is a rigid body. Pivot-to-head distance fixes both sprite scale and centre. */
@@ -164,7 +165,8 @@ export function meleePose(f: MotionFrame, k: number): WeaponPose {
   const reach = mix(heavy && a.strong ? axeLength : (thrust ? 58 : 77) * scale, span(pivot, target), draw);
   const angle = bearing(pivot, target) - side * swing;
   const length = reach * (1 - f.recover * 0.48);
-  const point = prop === 'prop_jingu_bang' ? 95 : prop === 'prop_fire_spear' || prop === 'prop_tri_glaive' ? 94 : 93;
+  const point = prop === 'prop_jingu_bang' ? 95 :
+    prop === 'prop_fire_spear' || prop === 'prop_tri_glaive' || prop === 'prop_dragon_lance' ? 94 : 93;
   const shape = weapon(pivot, angle, length, 0.1, point / 96);
   // The two axes are drawn diagonally on their canvas, unlike horizontal staves and blades.
   if (heavy) {
@@ -180,29 +182,7 @@ export function meleePose(f: MotionFrame, k: number): WeaponPose {
   return shape;
 }
 
-/** Keep the mount behind Feihu until the final rush and place the near horn
- * on the victim at contact. The hoof beat and shoulder roll stop with the hit. */
-function chargeMount(b: Brush, alpha: number): void {
-  const { action: a, actor, sweepTarget, scale, launch, side, width, reduced, windup } = b.frame;
-  const w = scale * (145 + 21 * windup);
-  const beat = reduced ? 0 : Math.sin(launch * Math.PI);
-  const roll = side * (0.085 - 0.24 * beat + (reduced ? 0 : 0.05 * Math.sin(launch * Math.PI * 3)));
-  const c = Math.cos(roll), s = Math.sin(roll);
-  const start = add(actor, -side * w * 0.088, w * 0.055);
-  const horn = a.index ? sweepTarget : lerpPoint(start, sweepTarget, launch ** 2.1);
-  const tip = add(horn, 0, -beat * 13 * scale);
-  const size = Math.max(22, Math.min(w, (side < 0 ? width - tip.x : tip.x) - 13));
-  const center = add(tip, (-side * 61 * c - 17 * s) * size / 128, (-side * 61 * s + 17 * c) * size / 128);
-  const ground = add(center, 0, size * 0.34 + beat * 18 * scale);
-  b.quad(ground, size * 1.27, size * 0.2, INK, alpha * 0.87, 0, 1, 2, false);
-  for (let i = -2; i <= 2; i++) {
-    const end = add(ground, size * (0.08 + i * 0.09), size * i * 0.018);
-    const tail = add(end, -side * size * (0.55 + 0.13 * Math.abs(i)), size * (i * 0.04 - 0.06));
-    b.beam(tail, end, GEMS[i + 2], 0.8 * alpha, 9 * scale, 12);
-  }
-  b.sprite('prop_feihu_mount', center, size, roll, alpha, false, side < 0);
-  b.star(tip, size * 0.19, IVORY, alpha);
-}
+
 
 function meleeStroke(b: Brush): void {
   const f = b.frame;
@@ -220,16 +200,12 @@ function meleeStroke(b: Brush): void {
   }
   if (motif === 'windfire') {
     drawWindWheels(b, alpha);
-  } else if (motif === 'mount') {
-    chargeMount(b, alpha);
+  } else if (motif === 'frost' || motif === 'torrent') {
+    drawTorrent(b, strike.pivot, strike.tip, alpha);
+  } else if (motif === 'avalanche' || motif === 'stampede') {
+    drawAvalanche(b, strike.pivot, strike.tip, alpha);
   } else if (motif === 'bronze') {
     b.sprite('prop_xingtian_shield', add(actor, 28 * side * scale, 12), 62 * scale, -side * 0.12, alpha);
-  } else if (action.strong && (motif === 'cavalry' || motif === 'vajra')) {
-    for (const sign of [-1, 1]) {
-      const offset = sign * 25 * scale;
-      b.beam(add(f.home, offset * 1.8, 20), add(strike.tip, offset, 0), GOLD, 0.87 * alpha, 18, 13);
-      b.quad(add(actor, offset, 32), 79 * scale, 35 * scale, GOLD, 0.76 * alpha, 0, 7, 1);
-    }
   } else if (action.strong && (motif === 'river' || motif === 'prayer' || motif === 'fork')) {
     b.beam(f.home, strike.tip, [0.39, 0.74, 1], 0.73 * alpha, 57 * scale, 25);
   } else if (motif === 'bull' || motif === 'ember') {
@@ -286,9 +262,9 @@ export function drawChargedEdge(gl: GlEngine, f: MotionFrame): void {
     [...color, windup * fade * (.22 + action.grade * .135)], axis, 16, action.time, action.grade, true);
 }
 
-export function drawAction(gl: GlEngine, time: number, f: MotionFrame): void {
+export function drawAction(gl: GlEngine, time: number, f: MotionFrame, quiet = false): void {
   if (f.windup <= 0 || f.fade <= 0) return;
-  const b = new Brush(gl, f);
+  const b = new Brush(gl, f, quiet);
   gl.beginFxBatch();
   switch (f.action.technique.delivery) {
     case 'avatar': avatarStroke(b); break;
@@ -350,7 +326,6 @@ export function playImpact(fx: FxSystem, f: MotionFrame): void {
       case 'water': clip('water_splash', 206, 149, 0.77); break;
       case 'fire':
         if (motif === 'samadhi') clip('lotus_flame', 177, 177, 0.75);
-        else if (motif === 'furnace') clip('fire_tornado', 134, 149, 0.72);
         else clip('fire_impact', 143, 125, 0.73);
         break;
       case 'tower': case 'arrow': case 'music': case 'mirror':

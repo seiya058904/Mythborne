@@ -279,7 +279,7 @@ export const BATTLE_STROKE_GLSL = `
     float stripe = abs(v_local.y);
     rgb = stripe > .412 ? vec3(.033,.217,.289) : stripe < .14 ? vec3(.845,1.,.932) : rgb;
     a = v_color.a;
-  } else {
+  } else if (mode < 25.5) {
     // A lotus unfolds from the base of a healed card. Index each petal
     // by angle and trace its midrib and two edges without overdraw.
     vec2 bud = vec2(abs(q.x), (.83 - q.y) * .5);
@@ -298,6 +298,29 @@ export const BATTLE_STROKE_GLSL = `
     if (v > .79 || t > .82 || (v < .137 && t > .31)) rgb = mix(rgb, light, .84);
     if (v > .94 || t < .14) rgb = dark;
     a = v_color.a;
+  } else if (mode < 26.5) {
+    // Paired dragon whips. Bamboo joints stay fixed to each moving rod.
+    float t = v_local.x + .5;
+    float d = abs(v_local.y);
+    float joint = abs(fract(t * 8.) - .5);
+    float width = mix(.164,.097,t) + (joint < .118 ? .096 : 0.);
+    if (t < .104) width = t < .054 ? .281 : .122;
+    if (t > .906) width = .413 * (1. - t) * 10.27;
+    if (d > width) discard;
+    vec3 ink = pW < 0. ? vec3(.361,.121,.021) : vec3(.071,.093,.261);
+    if (d > width * .76 || t < .103) rgb = ink;
+    else if (joint < .118) rgb = pW < 0. ? vec3(.91,.317,.073) : vec3(.497,.418,.844);
+    else if (v_local.y < -.024) rgb = vec3(1.,.988,.837);
+    else if (d > width * .3) rgb = mix(ink,rgb,.51);
+    a = v_color.a;
+  } else {
+    vec2 uv = q * vec2(4.,4.78);
+    uv.x += .5 * mod(floor(uv.y),2.);
+    float edge = length(vec2(fract(uv.x) - .5, fract(uv.y) * .714)) - .525;
+    float width = smoothstep(.39,.884,seed);
+    if (r > width || abs(edge) > .08) discard;
+    rgb = mix(rgb,vec3(.96,1.,1.),step(.92,r));
+    a = v_color.a * (.25 + r * .596);
   }
 `;
 
@@ -341,6 +364,9 @@ export function bindBattleSky(gl: WebGL2RenderingContext, u: BattleSkyUniforms, 
 const SUN = 0, RIFT = 1, STORM = 2, TIDE = 3, LOTUS = 4, ECLIPSE = 5, FLAME = 6, SAMADHI = 7, DUSK = 8;
 
 function aspectOf(f: MotionFrame): number {
+  if (f.action.cast.deityId === 'ao_bing') return TIDE;
+  if (f.action.cast.deityId === 'niu_mowang') return RIFT;
+  if (f.action.cast.deityId === 'tang_sanzang') return LOTUS;
   switch (f.action.technique.delivery) {
     case 'avatar': return SUN;
     case 'arrow': return DUSK;

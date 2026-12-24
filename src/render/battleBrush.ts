@@ -1,4 +1,6 @@
-import { clamp, lerpPoint, type MotionFrame, type Point, type RGB } from './battleMotion';
+import { clamp, lerpPoint, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
+import { DEITIES } from '../data/deities';
+import type { PathType } from '../types';
 import type { GlEngine, PropDrawItem } from './glEngine';
 
 export const IVORY: RGB = [1, 0.93, 0.65];
@@ -12,13 +14,41 @@ export const extend = (p: Point, angle: number, distance: number) => add(p, Math
 export const bearing = (a: Point, b: Point) => Math.atan2(b.y - a.y, b.x - a.x);
 export const span = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
 
+type Aureole = Parameters<GlEngine['drawAureole']>[0];
+export const PATH_CREST: Record<PathType, Aureole> = {
+  martial: 'dragon', immortal: 'sky', mystic: 'lotus',
+};
+
+/** Shared weapons stay in their owner's form, e.g. Baize borrows the
+ * celestial eye without borrowing Erlang's ascended artwork. */
+export function battlePropId(owner: string, awakened: boolean, prop: string, atlas: GlEngine['propFrames']): string {
+  if (!awakened || (owner !== 'sun_wukong' && owner !== 'nezha' && owner !== 'yang_jian')) return prop;
+  const variant = prop + '_awakened';
+  return atlas[variant] ? variant : prop;
+}
+
+/** A hand-painted ring follows the weapon source. Its light withdraws
+ * ahead of the action so that gold numbers never compete with gold trim. */
+export function drawCrest(gl: GlEngine, kind: Aureole, center: Point, size: number,
+  opacity: number, travel: number, highest: boolean): void {
+  if (opacity <= .014 || size < 26) return;
+  const angle = kind === 'dragon' ? -.12 + travel * .35 : kind === 'lotus' ? -.24 - travel * .39 : travel * .26;
+  gl.drawAureole(kind, center.x, center.y, size, angle, opacity, false, true);
+  if (highest) {
+    const shine = 1 - Math.abs(travel - .5) * 1.76;
+    gl.drawAureole(kind, center.x, center.y, size, angle, opacity * (.092 + .21 * shine), true, true);
+  }
+}
+
 /** Transient strokes render underneath the sharp atlas sprites, in world coordinates. */
 export class Brush {
   readonly sprites: PropDrawItem[] = [];
-  constructor(readonly gl: GlEngine, readonly frame: MotionFrame) {}
+  constructor(readonly gl: GlEngine, readonly frame: MotionFrame, readonly quiet = false) {}
 
   sprite(id: string, p: Point, width: number, rot = 0, alpha = 1, additive = false, flipX = false, color: RGB = WHITE): void {
     if (alpha < 0.008 || width < 1) return;
+    const action = this.frame.action;
+    id = battlePropId(action.cast.deityId, action.awakened, id, this.gl.propFrames);
     const atlas = this.gl.propFrames[id];
     if (!atlas) return;
     this.sprites.push({
@@ -41,9 +71,25 @@ export class Brush {
   }
 
   crest(p: Point, diameter: number, color: RGB, alpha: number, aspect = 1): void {
-    const { grade, time } = this.frame.action;
-    if (!grade || alpha <= .02) return;
-    this.gl.pushFxQuad(p.x, p.y, diameter, diameter * aspect, [...color, clamp(alpha)],
+    const { action, windup, launch, reduced, height, width } = this.frame;
+    const { grade, stars, time } = action;
+    if (alpha <= .02) return;
+    const painted = !this.quiet && !reduced && stars >= 3 && action.strong;
+    if (painted) {
+      const hero = DEITIES[action.cast.deityId];
+      const kind = hero.id === 'nezha' || action.awakened && hero.id === 'sun_wukong' ? 'lotus' :
+        hero.element === 'water' ? 'tide' : PATH_CREST[hero.path];
+      const full = stars === 5;
+      const linger = action.index ? .176 : 1 - .87 * smooth((launch - .16) * 1.38);
+      const ceiling = height * (width > height ? .681 : .49);
+      const size = Math.min(width * .688, ceiling, diameter * (aspect < .8 ? .88 : 1.06)) *
+        (.81 + .19 * windup) * (full ? 1.069 : 1);
+      const center = aspect < .8 ? add(p, 0, -size * .206) : p;
+      drawCrest(this.gl, kind, center, size, clamp(alpha * (full ? .926 : .69) * linger),
+        clamp((time - action.windupAt) / (action.firstContact - action.windupAt)), full);
+    }
+    if (!grade) return;
+    this.gl.pushFxQuad(p.x, p.y, diameter, diameter * aspect, [...color, clamp(alpha * (painted ? .38 : 1))],
       0, 14, this.frame.reduced ? 0 : time, grade, true);
   }
 

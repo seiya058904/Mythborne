@@ -1,4 +1,6 @@
 import { DEITIES } from '../data/deities';
+import { deityAspect } from '../data/apotheosis';
+import { battlePropId, PATH_CREST } from '../render/battleBrush';
 import { calloutLifetime, calloutSpeed, type BattleChoreographer, type CinematicBanner, type FloatingCallout, type UnitVisualState } from '../render/choreographer';
 import { formationCaption, motionScale, smooth, type ArenaProjection, type Point } from '../render/battleMotion';
 import type { FxSystem } from '../render/fxSystem';
@@ -21,19 +23,23 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
     </div>`;
   }
   const enemy = b.team === 'enemy';
-  const propId = b.propId || d.signatureProp;
-  const weapon = gl.propFrames[propId ?? ''];
+  const ascended = !enemy && !!b.awakened;
+  const aspect = deityAspect(d.id, ascended);
+  const prop = (id: string) => gl.propFrames[battlePropId(d.id, ascended, id, gl.propFrames)];
+  const weapon = prop(b.propId || d.signatureProp || '');
   const trinity = d.id === 'nezha' && b.tag === 'exclusive';
-  const avatar = trinity ? gl.propFrames.prop_nezha_avatar : d.id === 'sun_wukong' && gl.propFrames.prop_wukong_avatar;
-  const grip = avatar && weapon && gl.propFrames[trinity ? 'prop_nezha_grip' : 'prop_wukong_grip'];
-  const ring = avatar && trinity && gl.propFrames.prop_universe_ring;
-  const hero = avatar ? sprite(avatar) : sprite(gl.cardFrames[d.artId], 'cards');
+  const avatar = trinity ? prop('prop_nezha_avatar') : d.id === 'sun_wukong' && prop('prop_wukong_avatar');
+  const grip = avatar && weapon && prop(trinity ? 'prop_nezha_grip' : 'prop_wukong_grip');
+  const ring = avatar && trinity && prop('prop_universe_ring');
+  const hero = avatar ? sprite(avatar) : sprite(gl.cardFrames[aspect.artId] ?? gl.cardFrames[d.artId], 'cards');
+  const crest = d.id === 'sun_wukong' || d.id === 'nezha' ? 'lotus' : PATH_CREST[d.path];
   const title = b.title.replace(/[【】]/g, '').trim();
   const chars = [...title].map((c, i) => `<span style="--i:${i}" data-glyph="${escapeHtml(c)}">${escapeHtml(c)}</span>`).join('');
   const sweep = weapon && weapon.w > weapon.h * 1.45;
   const upright = weapon && weapon.h > weapon.w * 1.25;
-  return `<div class="cut-in ${enemy ? 'from-east' : ''} ${avatar ? 'is-avatar' : ''} ${trinity ? 'is-trinity' : ''}"
-    data-caster="${d.id}" data-element="${d.element}" style="--ink:${pigments[d.element]};--accent:${b.accentHex};--count:${Math.max(5, title.length)}">
+  return `<div class="cut-in ${enemy ? 'from-east' : ''} ${avatar ? 'is-avatar' : ''} ${trinity ? 'is-trinity' : ''} ${ascended ? 'is-awakened' : ''}"
+    data-caster="${d.id}" data-element="${d.element}" data-finish="${aspect.finish}" data-crest="${crest}"
+    style="--ink:${pigments[d.element]};--accent:${b.accentHex};--prism:${aspect.color};--count:${Math.max(5, title.length)}">
     <div class="cut-shadow"></div>
     <div class="cut-angle">
       <div class="cut-paper"><b></b></div>
@@ -45,9 +51,9 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
         ${grip ? `<i class="cut-staff" style="${sprite(weapon)}"></i><i class="cut-grip" style="${sprite(grip)}"></i>` : ''}
       </div>
       <div class="cut-name">
-        <div class="cut-credit">${cloud}<span>${escapeHtml(d.title)}　<b>${escapeHtml(d.name)}</b></span></div>
+        <div class="cut-credit">${cloud}<span>${escapeHtml(aspect.title)}　<b>${escapeHtml(d.name)}</b></span></div>
         <div class="cut-title">${chars}<i>${b.tag === 'ultimate' ? '绝技' : '专属'}</i></div>
-        <div class="cut-rule">${cloud}</div>
+        <div class="cut-rule">${cloud}${ascended && b.awakening ? `<b>${escapeHtml(b.awakening)}</b>` : ''}</div>
       </div>
       ${weapon && !grip ? `<div class="cut-relic ${sweep ? 'long-arm' : upright ? 'upright' : ''}"><div style="${sprite(weapon)}"></div></div>` : ''}
       <div class="cut-flare"></div>
@@ -295,6 +301,8 @@ export class BattlePresentation {
     const hit = c.targetUid && (aid || c.value?.startsWith('-') && !['ft-chain', 'ft-dot'].includes(c.cls)
       && !c.label?.startsWith('反震')) ? `${aid?c.cls:'hit'}-${c.targetUid}` : undefined;
     const previous = hit && this.hits.get(hit);
+    const revived = c.revive || previous && previous.element.dataset.revive;
+    if (revived) el.dataset.revive = '1';
     const count = previous ? previous.count + 1 : 1;
     const total = (previous ? previous.total : 0) + Math.abs(Number(c.value || 0));
     let follow: HTMLElement | undefined;
@@ -310,9 +318,9 @@ export class BattlePresentation {
     }
     if ((c.label || previous) && c.value) {
       const label = document.createElement('span');
-      label.textContent = previous ? aid ? `${c.cls==='ft-shield'?'护盾':'治疗'} ×${count}` :
+      label.textContent = revived ? '复活归阵' : previous ? aid ? `${c.cls==='ft-shield'?'护盾':'治疗'} ×${count}` :
         `${count} 连击 · 共 ${total}${c.label ? ' ' + c.label : ''}` : c.label!;
-      if (previous && c.anchor && !aid) {
+      if (previous && !aid) {
         label.dataset.full = label.textContent;
         label.dataset.brief = `${count}击共${total}`;
         label.dataset.accent = c.cls === 'ft-crit' ? '暴击' : c.label?.slice(0, 2) || '';

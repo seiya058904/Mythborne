@@ -1,6 +1,6 @@
 import type { BattleEvent, TreasureTier } from '../types';
 import type { GlEngine } from './glEngine';
-import { GOLD, IVORY, TAU, add, bearing, span } from './battleBrush';
+import { GOLD, IVORY, TAU, PATH_CREST, add, bearing, drawCrest, span } from './battleBrush';
 import { clamp, lerpPoint, smooth, summarizeHarm, summarizeSupport,
   type ArenaProjection, type Point, type RGB } from './battleMotion';
 
@@ -139,6 +139,13 @@ export class RelicCast {
     const flash = quiet ? 0 : .45 * (1 - smooth(k * 5));
     const transfer = this.compact ? quiet ? 1 : smooth((k - .56) / .33) : 0;
     const w = pop * this.size * (1 - .51 * transfer);
+    if (!quiet && this.refine >= 4) {
+      const full = this.refine === 5;
+      const kind = this.cast.treasureId === 'dinghai_pearls' ? 'tide' : PATH_CREST[this.cast.path];
+      const light = smooth(k * 4.6) * (1 - smooth((k - .51) / .44));
+      drawCrest(gl, kind, { x: this.x, y }, w * (full ? 2.24 : 2.029),
+        (full ? .91 : .714) * light * this.fade, k, full);
+    }
     if (transfer < 1) {
       gl.drawTreasureManifest(this.cast.treasureId, this.x, y, w, w * 112 / 96,
         quiet ? 0 : -.16 * (1 - smooth(k * 3.8)),

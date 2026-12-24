@@ -1,6 +1,7 @@
 import { lerpPoint, mix, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
 import { drawSunBow } from './battleHouyi';
 import { drawDew } from './battleDew';
+import { drawScales, drawSutra, drawThunderCourt } from './battleChampions';
 import { add, bearing, extend, GEMS, GOLD, INK, IVORY, RED, span, TAU, WHITE, type Brush } from './battleBrush';
 
 /** In a side-on battle strong spell props unfold in the open air between
@@ -45,46 +46,16 @@ function orbit(center: Point, angle: number, radius: number, aspect = 1): Point 
 const SWORDS = ['prop_sword_zhuxian', 'prop_sword_luxian', 'prop_sword_xianxian', 'prop_sword_juexian'];
 const STONES = ['prop_stone_red', 'prop_stone_gold', 'prop_stone_jade', 'prop_stone_azure', 'prop_stone_violet'];
 
-/** Seven arrows converge on a single legal hit. A bow-shaped launch front
- * keeps the arrowheads readable even against a target in the caster's column. */
-function sevenArrows(b: Brush, center: Point, alpha: number): void {
-  const { target, width, scale, windup, launch, reduced, hand } = b.frame;
-  const size = 112 * scale;
-  const radius = Math.min(width * 0.205, size * 1.05) * (0.54 + 0.46 * windup);
-  const aim = bearing(center, target);
-  b.quad(center, size * 1.8, size * 1.8, RED, 0.58 * alpha, 0, 7, 1);
-  b.sprite('prop_seven_scroll', center, size * 1.29, -hand * 0.08, alpha);
-  const k = launch ** 1.48;
-  const arrows = alpha * smooth(windup * 2 - 0.72);
-  for (let i = -3; i <= 3; i++) {
-    const initial = extend(center, aim + 0.41 * i, radius);
-    const start = { ...initial, x: Math.max(12, Math.min(width - 12, initial.x)) };
-    const bow = -(reduced ? 4 : 14) * i * scale;
-    const tip = path(start, target, k, bow);
-    const tail = path(start, target, Math.max(k - 0.26, 0), bow);
-    const dir = bearing(path(start, target, Math.max(0, k - 0.09), bow), path(start, target, Math.min(1, k + 0.1), bow));
-    const length = size * (0.5 + 0.18 * k);
-    b.beam(tail, tip, i % 2 ? GOLD : RED, arrows * 0.91, 12 * scale, 12);
-    b.sprite('prop_sun_arrow', extend(tip, dir, -length * 45 / 96), length, dir, arrows, false, false,
-      i % 2 ? WHITE : [1, 0.58, 0.41]);
-    b.star(tip, size * 0.15, IVORY, arrows);
-  }
-}
-
 function blades(b: Brush): void {
   const f = b.frame;
   const { action: a, windup, fade, launch, scale, target, reduced } = f;
-  const { motif, color, prop } = a.technique;
+  const { color, prop } = a.technique;
   const alpha = windup * fade;
   const center = shoulder(f);
-  if (motif === 'seven') return sevenArrows(b, center, alpha);
-  const luya = motif === 'gourd';
-  const twins = motif === 'twins';
   const size = scale * (a.strong ? f.arena?.split ? 131 : 116 : 78);
   const radius = a.strong ? size * 0.84 : size * 0.52;
-  const count = luya ? 1 : twins ? 2 : a.strong ? 4 : 1;
-  if (luya) b.sprite('prop_white_gourd', center, size * 0.66, 0.27, alpha);
-  else if (a.strong) {
+  const count = a.strong ? 4 : 1;
+  if (a.strong) {
     b.sprite('prop_array_sword', center, size * 1.81, a.time * (reduced ? 0.1 : 0.61), alpha * 0.78, true);
     b.quad(center, size * 2.4, size * 2.4, color, alpha * 0.31, 0, 1, 6);
   }
@@ -95,7 +66,7 @@ function blades(b: Brush): void {
     const returning = count > 1 && a.index > 0 && i === (a.index - 1) % count;
     const dest = returning ? a.previousPoint ?? target : target;
     const k = active ? launch ** 1.5 : returning ? 1 - smooth(launch) : 0;
-    const curvature = (i % 2 ? -1 : 1) * scale * (twins ? 58 : 23);
+    const curvature = (i % 2 ? -1 : 1) * scale * 23;
     const point = active ? stream(b, start, dest, k, curvature, color, alpha)
       : returning ? path(start, dest, k, curvature) : start;
     if (returning) b.beam(point, path(start, dest, Math.min(1, k + 0.18), curvature), color, alpha * 0.5, 11);
@@ -103,8 +74,8 @@ function blades(b: Brush): void {
       active ? lerpPoint(f.sweepTarget, dest, smooth(launch * 3)) : f.sweepTarget;
     const direction = bearing(path(start, aim, Math.max(k - 0.12, 0), curvature), aim);
     const length = size * (count === 1 ? 1.03 : 0.72 + 0.31 * smooth(k * 2.5));
-    const head = extend(point, direction, -length * (luya ? 36 / 80 : 45 / 96) * k);
-    const blade = twins || luya || !a.strong ? prop : SWORDS[i];
+    const head = extend(point, direction, -length * 45 / 96 * k);
+    const blade = a.strong ? SWORDS[i] : prop;
     b.sprite(blade, head, length, direction, alpha * (active ? 1 : 0.78 + 0.22 * k));
     if (active) b.star(point, size * 0.27, IVORY, alpha);
   }
@@ -272,8 +243,8 @@ function pursuit(b: Brush): void {
 }
 
 function fallingSeal(b: Brush): void {
-  const { action: a, target, launch, scale, windup, fade, reduced, side } = b.frame;
-  const { color, delivery, motif, prop } = a.technique;
+  const { action: a, target, launch, scale, windup, fade, side } = b.frame;
+  const { color, prop } = a.technique;
   const alpha = windup * fade;
   const size = (a.strong ? 129 : 74) * scale;
   const drop = Math.min(size * 1.08, Math.max(36, target.y - size * 0.62 - 58));
@@ -281,30 +252,13 @@ function fallingSeal(b: Brush): void {
     ? add(b.frame.sweepTarget, 0, -drop * Math.sin(Math.PI * launch))
     : add(target, -20 * side * (1 - launch), -drop * (1 - launch ** 2.75));
   const base = add(target, 0, 24 * scale);
+  if (a.stars >= 3 && a.strong) b.crest(center, size * 1.91, color, alpha);
   b.quad(base, size * 1.62, size * 0.72, color, 0.68 * alpha, 0, 7, -1);
-  if (delivery === 'tower') {
-    for (const sign of [-1, 1]) {
-      const offset = sign * size * 0.33;
-      b.beam(add(center, offset, 0), add(base, offset, 0), color, 0.59 * alpha, 17, 12);
-    }
-    b.sprite(prop, center, size * (a.index ? 0.94 : 0.63 + 0.31 * launch), 0, alpha);
-    if (motif === 'stars') for (let i = 0; i < 4; i++) {
-      b.star(orbit(center, i * TAU / 4 + a.time, size * 0.59, 0.74), size * 0.25, IVORY, alpha);
-    }
-  } else if (delivery === 'chime') {
-    b.sprite(prop, center, size * 0.86, Math.sin(a.time * 8) * (reduced ? 0.06 : 0.36), alpha);
-    for (let i = 0; i < 3; i++) {
-      const d = size * (0.95 + i * 0.32);
-      b.quad(add(center, 0, i * 13 + 36), d, d * 0.33, color, (0.82 - 0.19 * i) * alpha, 0, 2, 4);
-    }
-  } else {
-    b.sprite(prop, center, size * 0.88, a.time * 0.47, alpha);
-    b.sprite('prop_stone_violet', center, size * 0.34, -a.time, alpha);
-    for (let i = 0; i < 6; i++) {
-      const p = orbit(target, i * TAU / 6 + a.time, size * (0.39 + 0.41 * (1 - launch)), 0.54);
-      b.quad(p, size * 0.24, size * 0.58, color, alpha, i * 0.35, 8, 1);
-    }
+  for (const sign of [-1, 1]) {
+    const offset = sign * size * 0.33;
+    b.beam(add(center, offset, 0), add(base, offset, 0), color, 0.59 * alpha, 17, 12);
   }
+  b.sprite(prop, center, size * (a.index ? 0.94 : 0.63 + 0.31 * launch), 0, alpha);
 }
 
 function dragonRope(b: Brush, origin: Point, alpha: number): void {
@@ -343,14 +297,13 @@ function sphere(b: Brush): void {
   const alpha = windup * fade;
   const origin = shoulder(f);
   if (motif === 'lasso') return dragonRope(b, origin, alpha);
-  const stone = motif === 'slingshot';
-  const count = stone ? 5 : 24;
+  const count = 24;
   const clock = a.time * (reduced ? 0.2 : 2.45);
   const idx = a.index % count;
   const radius = scale * (a.strong ? 83 : 37);
   const activeAngle = idx * TAU / count + clock;
   const active = orbit(origin, activeAngle, radius, 0.7);
-  const restingSize = (angle: number) => scale * (stone ? 28 : 19) * (1 + 0.23 * Math.sin(angle));
+  const restingSize = (angle: number) => scale * 19 * (1 + 0.23 * Math.sin(angle));
   const launchedSize = scale * (a.strong ? 54 : 33);
   const released = smooth(launch * 2);
   if (a.strong) {
@@ -362,13 +315,13 @@ function sphere(b: Brush): void {
       const returning = a.index && i === (a.index - 1) % count && a.previousPoint;
       const center = returning ? path(returning, home, smooth(launch), (i % 2 ? -1 : 1) * scale * 49) : home;
       const size = returning ? mix(launchedSize, restingSize(angle), released) : restingSize(angle);
-      b.sprite(stone ? STONES[i] : prop, center, size, angle, alpha);
+      b.sprite(prop, center, size, angle, alpha);
     }
   }
   const curve = scale * (idx % 2 ? -57 : 57);
-  const tip = stream(b, a.strong ? active : origin, target, launch ** 1.47, curve, stone ? GEMS[idx] : color, alpha);
+  const tip = stream(b, a.strong ? active : origin, target, launch ** 1.47, curve, color, alpha);
   const activeSize = a.index ? mix(restingSize(activeAngle), launchedSize, released) : launchedSize;
-  b.sprite(stone ? STONES[idx] : prop, tip, activeSize, activeAngle, alpha);
+  b.sprite(prop, tip, activeSize, activeAngle, alpha);
   b.star(tip, 21 * scale, IVORY, alpha * 0.7);
 }
 
@@ -484,31 +437,26 @@ function elements(b: Brush): void {
   const time = a.time * (reduced ? 0.32 : 1);
   const k = launch ** 1.52;
   const curve = side * scale * (a.strong ? 71 : 29);
-  const travelingFurnace = motif === 'furnace' && a.index > 0;
-  const tip = travelingFurnace ? f.sweepTarget : stream(b, start, target, k, curve, color, alpha);
+  const tip = stream(b, start, target, k, curve, color, alpha);
   const angle = bearing(start, target);
   b.quad(start, size * 1.9, size * 1.7, color, 0.43 * alpha, 0, 1, 4);
   if (delivery === 'fire') {
-    const furnace = motif === 'furnace';
-    const center = furnace ? tip : start;
-    if (travelingFurnace) b.beam(start, tip, color, alpha * 0.65, 32, 14);
-    b.sprite(prop, center, size * 0.85, Math.sin(time * 5) * 0.17, alpha);
-    const count = a.strong ? (furnace ? 9 : 3) : 1;
+    b.sprite(prop, start, size * 0.85, Math.sin(time * 5) * 0.17, alpha);
+    const count = a.strong ? 3 : 1;
     for (let i = 0; i < count; i++) {
-      const fire = orbit(tip, i * TAU / count + time * 5, count > 1 ? size * (furnace ? 0.42 : 0.22) : 0);
-      const flameSize = size * (furnace && a.strong ? 0.31 : 0.56);
+      const fire = orbit(tip, i * TAU / count + time * 5, count > 1 ? size * 0.22 : 0);
+      const flameSize = size * 0.56;
       b.quad(fire, flameSize, flameSize, color, alpha * 0.91, -0.11, 4, 0.15);
       b.star(fire, flameSize * 0.45, IVORY, alpha);
     }
   } else if (delivery === 'water') {
-    const spray = motif === 'mist' || motif === 'net';
     b.sprite(prop, start, size * (motif === 'curse' ? 0.65 : 0.86), motif === 'tide' ? angle : -side * (0.18 + 0.56 * launch), alpha);
-    const count = a.strong ? (spray ? 5 : 3) : 1;
+    const count = a.strong ? 3 : 1;
     for (let i = 0; i < count; i++) {
       const offset = i - (count - 1) * 0.5;
       const source = add(start, offset * 18 * scale, -offset * 11 * scale);
       const destination = add(tip, offset * 28 * scale * (1 - launch), 0);
-      b.beam(source, destination, color, 0.68 * alpha, size * (spray ? 0.29 : 0.51), spray ? 12 : 23.5);
+      b.beam(source, destination, color, 0.68 * alpha, size * 0.51, 23.5);
     }
     if (motif === 'dipper' || motif === 'curse') {
       const ring = size * (1.48 - 0.53 * launch);
@@ -541,8 +489,7 @@ function elements(b: Brush): void {
         b.quad(orbit(tip, phi, sizeNow * 0.41), 14 * scale, 28 * scale, color, 0.8 * alpha, phi, 8, 1);
       }
     }
-    if (motif === 'sleeve') b.beam(tip, start, color, alpha * 0.84, 68 * scale, 27, false);
-    else b.beam(start, tip, INK, alpha, 51 * scale, 37, false);
+    b.beam(start, tip, INK, alpha, 51 * scale, 37, false);
     b.quad(tip, sizeNow, sizeNow, INK, alpha * 0.9, 0, 1, 5, false);
     b.quad(tip, sizeNow, sizeNow * 0.58, color, 0.76 * alpha, time * 1.92, 2, 4.5);
   } else {
@@ -553,15 +500,12 @@ function elements(b: Brush): void {
   }
 }
 
-/** The base of the staff is registered to (13,107) in both banner atlases.
- * The apricot flag plants and radiates wards. The silver flag lifts a cloud
- * canopy, then sends a separate rain of dew to each receiver. */
+/** The apricot flag plants at the base of its staff, pixel (13,107). */
 function unfurlStandard(b: Brush, origin: Point, alpha: number): void {
   const { action: a, scale, windup, launch, reduced, receivers, hand } = b.frame;
-  const { motif, prop, color } = a.technique;
-  const silver = motif === 'silver';
+  const { prop, color } = a.technique;
   const time = reduced ? 0 : a.time;
-  const rise = reduced ? 0 : silver ? -22 * launch : 18 * smooth(launch * 3);
+  const rise = reduced ? 0 : 18 * smooth(launch * 3);
   const planted = add(origin, -hand * 22 * scale, (52 + rise) * scale);
   const angle = hand * (0.47 * (1 - windup) + 0.075 * Math.sin(time * 6) - launch * 0.1);
   const size = (76 + 22 * windup) * scale;
@@ -576,22 +520,13 @@ function unfurlStandard(b: Brush, origin: Point, alpha: number): void {
   b.star(finial, size * 0.24, IVORY, alpha, time);
   if (launch <= 0) return;
   for (const dest of receivers) {
-    const start = silver ? finial : planted;
     const k = smooth(launch);
-    const sweep = lerpPoint(start, dest, k);
-    const tip = add(sweep, 0, -(silver ? 54 : 14) * scale * Math.sin(launch * Math.PI));
-    b.beam(start, tip, color, 0.46 * alpha, 20 * scale, silver ? 22 : 12);
-    if (silver) {
-      b.quad(tip, size * 0.79, size * 0.23, color, 0.63 * alpha, 0, 1, 5);
-      for (let i = -1; i <= 1; i++) {
-        const drop = add(tip, i * size * 0.28, size * (0.13 + 0.11 * Math.sin(time * 8 + 3 * i)));
-        b.star(drop, size * 0.2, i ? color : IVORY, 0.9 * alpha);
-      }
-    } else {
-      const radius = size * (0.16 + k * 0.51);
-      b.quad(tip, radius, radius * 1.06, color, 0.89 * alpha, Math.PI / 4, 7, 1);
-      b.star(tip, size * 0.29, IVORY, alpha);
-    }
+    const sweep = lerpPoint(planted, dest, k);
+    const tip = add(sweep, 0, -14 * scale * Math.sin(launch * Math.PI));
+    b.beam(planted, tip, color, 0.46 * alpha, 20 * scale, 12);
+    const radius = size * (0.16 + k * 0.51);
+    b.quad(tip, radius, radius * 1.06, color, 0.89 * alpha, Math.PI / 4, 7, 1);
+    b.star(tip, size * 0.29, IVORY, alpha);
   }
 }
 
@@ -600,7 +535,7 @@ function blessing(b: Brush): void {
   const { color, prop, motif } = a.technique;
   const center = shoulder(b.frame, 31);
   const alpha = windup * fade;
-  if (motif === 'apricot' || motif === 'silver') return unfurlStandard(b, center, alpha);
+  if (motif === 'apricot') return unfurlStandard(b, center, alpha);
   const size = (a.strong ? b.frame.arena?.split ? 131 : 106 : 61) * scale;
   const time = a.time * (reduced ? 0.18 : 1);
   const ward = a.technique.delivery === 'ward';
@@ -614,7 +549,7 @@ function blessing(b: Brush): void {
     if (motif === 'decree') b.sprite('prop_taiji_scroll', center, size * 1.56, 0, alpha);
   }
   b.sprite(prop, center, size * (ward ? 0.67 : 0.87), Math.sin(time * 2.3) * 0.1, alpha);
-  const count = motif === 'prayer' ? 9 : stone || motif === 'peach' ? 5 : tao ? 2 : 3;
+  const count = motif === 'prayer' ? 9 : stone ? 5 : tao ? 2 : 3;
   for (let i = 0; i < count; i++) {
     const angle = i * TAU / count + time * 2.55;
     const start = orbit(center, angle, size * 0.73, ward ? 0.74 : 1);
@@ -623,7 +558,6 @@ function blessing(b: Brush): void {
     const pos = add(lerpPoint(start, end, k), 0, -Math.sin(launch * Math.PI) * size * 0.52);
     if (stone) b.sprite(STONES[i], pos, 22 * scale, angle, alpha);
     else if (motif === 'prayer') b.sprite(prop, pos, 19 * scale, angle, alpha);
-    else if (motif === 'peach') b.quad(pos, 13 * scale, 24 * scale, color, alpha, angle, 8, 0);
     else if (tao) b.quad(pos, 29 * scale, 29 * scale, i ? IVORY : INK, alpha, 0, 1, 5, !!i);
     else b.star(pos, 26 * scale, IVORY, alpha);
     if (launch > 0) b.beam(start, pos, stone ? GEMS[i] : color, 0.53 * alpha, 14, 11);
@@ -644,11 +578,14 @@ export function drawSpell(b: Brush): void {
   const { action: a, actor, windup, launch, fade, scale, reduced } = f;
   const { delivery, color } = a.technique;
   if (a.technique.motif === 'dew') return drawDew(b);
-  if (a.strong && !['seal', 'tower', 'chime'].includes(delivery)) {
+  if (a.cast.deityId === 'tang_sanzang') return drawSutra(b, shoulder(f, 28));
+  if (a.cast.deityId === 'wen_zhong') return drawThunderCourt(b, shoulder(f, 35));
+  if (a.technique.motif === 'scales') return drawScales(b, shoulder(f, 24));
+  if (a.strong && !['seal', 'tower'].includes(delivery)) {
     const p = shoulder(f, a.support ? 31 : delivery === 'eye' || delivery === 'hound' ? 48 : 19);
     const alpha = fade * windup;
     const diameter = scale * (f.arena?.split ? 309 : 234);
-    if (a.grade && a.technique.motif !== 'dipper' && delivery !== 'arrow') b.crest(p, diameter, color, alpha * .88);
+    if (a.technique.motif !== 'dipper' && delivery !== 'arrow') b.crest(p, diameter, color, alpha * .88);
     if (!reduced && f.arena?.split && !a.index && launch < .91) {
       // Carry the caster's colour out of its card before the attack is released.
       const link = alpha * (1 - smooth(launch / .91));
@@ -671,8 +608,6 @@ export function drawSpell(b: Brush): void {
     case 'bolt': storm(b); break;
     case 'eye':
     case 'hound': pursuit(b); break;
-    case 'chime':
-    case 'seal':
     case 'tower': fallingSeal(b); break;
     case 'heal':
     case 'ward': blessing(b); break;

@@ -849,7 +849,7 @@ export class FxSystem {
     if (this.actionFrame) {
       // Weapon shaders follow the same stopped clock as the physical pose.
       const clock = this.actionFrame.action.time * (this.reducedMotion ? 0.28 : 1);
-      drawAction(engine, clock, this.actionFrame);
+      drawAction(engine, clock, this.actionFrame, this.turbo);
     }
 
     for (const tm of this.treasureManifests) tm.body(engine, this.turbo || this.reducedMotion);

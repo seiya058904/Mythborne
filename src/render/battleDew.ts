@@ -67,7 +67,7 @@ export function drawDew(b: Brush): void {
   const since = action.time - action.contactAt;
   for (let i = 0; i < points.length; i++) {
     const uid = action.recipientUids[i];
-    const revival = uid && uid === action.revival?.targetUid;
+    const revival = action.revivalTargets.has(uid);
     const reached = action.responded.has(uid);
     const tint = revival ? GOLD : WATER;
     const height = Math.min(w * (1.04 + i * .12), f.height * .256);

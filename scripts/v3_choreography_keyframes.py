@@ -59,6 +59,7 @@ NEXT = r"""p => {
     seen.labels.add(label);
     app.renderWebGL();
     return {frame:seen.frame,label,kind:last?.type,grade:m?.grade??fx.treasureManifests[0]?.refine,
+      stars:m?.stars,awakened:m?.awakened,
       events:events.length,launch:f?.launch,glerror:app.gl.gl.getError()};
   }
   return null;
@@ -114,6 +115,8 @@ def main():
     parser.add_argument('--casts', default='tail,yuanshi-exclusive,nuwa-ultimate',
                         help='comma-separated deity-action names, or tail for a last-hit fixture')
     parser.add_argument('--realms', default='0,4', help='realm indices, 0..4')
+    parser.add_argument('--progression', action='store_true', help='start with matching levels and stars from the roster')
+    parser.add_argument('--awakened', action='store_true', help='start in the alternate form, requires --progression')
     parser.add_argument('--relics', default='', help='comma-separated relic ids, e.g. dinghai_pearls,chaos_bell')
     parser.add_argument('--refines', default='1,5')
     parser.add_argument('--revive', action='store_true', help='start revival skills with one fallen ally')
@@ -124,6 +127,8 @@ def main():
                         help='fail on >2px intersections between amount/caption text boxes and associated HP bars')
     parser.add_argument('--tag', default='stills')
     options = parser.parse_args()
+    if options.awakened and not options.progression:
+        parser.error('--awakened requires --progression')
     if not re.fullmatch('[a-zA-Z0-9_-]+', options.tag):
         parser.error('use a plain folder name for --tag')
     width, height = map(int, options.size.split('x'))
@@ -136,9 +141,13 @@ def main():
         for grade in map(int, options.realms.split(',')):
             if not 0 <= grade <= 4:
                 parser.error('realm must be between 0 and 4')
-            revive = options.revive and kind == 'exclusive' and actor in ('guanyin', 'nuwa')
+            revive = options.revive and (kind == 'exclusive' and actor in ('guanyin', 'nuwa') or
+                                         kind == 'ultimate' and actor == 'nuwa' and options.awakened)
+            if revive and options.awakened and kind == 'exclusive' and actor == 'nuwa':
+                revive = 3
             profiles.append(dict(id=actor, kind=kind, fixture='tail' if route == 'tail' else None,
-                                 realm=grade, revive=revive, name=f'{route}-{grade}'))
+                                 realm=grade, revive=revive, progression=options.progression,
+                                 awakened=options.awakened, name=f'{route}-{grade}'))
     for relic in filter(None, options.relics.split(',')):
         for refine in map(int, options.refines.split(',')):
             if not 1 <= refine <= 5:

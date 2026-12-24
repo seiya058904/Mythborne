@@ -39,7 +39,7 @@ export const motionScale = (w: number, h: number) => Math.max(0.55, Math.min(1.2
 export type RGB = [number, number, number];
 export type Delivery = 'sweep' | 'thrust' | 'cleave' | 'avatar' | 'trinity' | 'silk' | 'arrow' | 'blade' | 'orb'
   | 'fire' | 'water' | 'bolt' | 'wind' | 'seal' | 'ward' | 'heal' | 'hound' | 'eye' | 'void'
-  | 'chime' | 'tower' | 'music' | 'mirror' | 'shield';
+  | 'tower' | 'music' | 'mirror' | 'shield';
 export interface Technique {
   delivery: Delivery;
   prop: string;
@@ -54,7 +54,6 @@ const AZURE: RGB = [0.29, 0.8, 1];
 const VIOLET: RGB = [0.74, 0.5, 1];
 const ICE: RGB = [0.61, 0.77, 1];
 const AMBER: RGB = [1, 0.55, 0.25];
-const ROSE: RGB = [1, 0.48, 0.64];
 const INDIGO: RGB = [0.42, 0.44, 1];
 
 /** Skill identifiers are shared by unrelated deities. Choose by the performer first. */
@@ -71,26 +70,19 @@ export function techniqueFor(cast: Cast): Technique {
     case 'pangu': return mode('cleave', 'pangu_axe', GOLD, 'genesis');
     case 'xingtian': return mode('cleave', 'xingtian_axe', SCARLET, 'bronze');
     case 'hou_yi': return mode('arrow', 'sun_arrow', GOLD, ex ? 'pierce' : 'sun');
-    case 'huang_feihu': return mode('thrust', 'feihu_lance', AMBER, strong && !ex ? 'mount' : 'cavalry');
-    case 'jinling_shengmu': return cast.vfx === 'boss_pagoda' ? mode('tower', 'pagoda_tower', GOLD, 'stars') :
-      mode('blade', 'sword_luxian', GOLD, 'twins');
+    case 'ao_bing': return mode(ex ? 'ward' : 'thrust', 'dragon_lance', AZURE, ex ? 'scales' : strong ? 'torrent' : 'frost');
+    case 'niu_mowang': return mode(ex ? 'thrust' : 'sweep', 'iron_staff', AMBER, ex ? 'stampede' : 'avalanche');
     case 'zhu_bajie': return mode('sweep', 'bajie_rake', AMBER, 'river');
-    case 'weihu': return mode(strong && !ex ? 'chime' : 'thrust', strong && !ex ? 'golden_bell' : 'vajra', GOLD, 'vajra');
-    case 'deng_chanyu': return mode('orb', 'stone_jade', ROSE, 'slingshot');
 
     case 'tongtian': return mode('blade', 'sword_zhuxian', VIOLET, ex ? 'blades' : 'swords');
     case 'yuanshi': return mode('bolt', strong ? 'pangu_banner' : 'jade_ruyi', ICE, ex ? 'edict' : strong ? 'heaven' : 'ruyi');
-    case 'luya': return ex ? mode('blade', 'seven_scroll', SCARLET, 'seven') :
-      mode(strong ? 'blade' : 'fire', strong ? 'luya_knife' : 'white_gourd', AMBER, 'gourd');
+    case 'wen_zhong': return mode('bolt', 'thunder_whip', ICE, ex ? 'twin_drakes' : strong ? 'thunder_court' : 'whiplash');
     case 'hong_haier': return ex ? mode('fire', 'fire_chariot', SCARLET, 'convoy') :
       mode('fire', 'samadhi_lotus', SCARLET, 'samadhi');
     case 'tieshan': return mode('wind', 'banana_fan', JADE, 'fan');
     case 'yunxiao': return mode('water', 'golden_dipper', AZURE, 'dipper');
     case 'leizhenzi': return mode('bolt', 'wind_thunder_wing', ICE, 'wings');
-    case 'taiyi': return mode('fire', 'fire_hood', AMBER, 'furnace');
-    case 'shiji': return mode('seal', 'array_bagua', VIOLET, 'crystal');
     case 'shen_gongbao': return mode('water', 'sea_pearl_orb', INDIGO, 'curse');
-    case 'longji': return mode('water', 'willow_dew', AZURE, ex ? 'net' : 'mist');
 
     case 'nuwa': return mode('heal', 'five_stones', JADE, 'stones');
     case 'laojun': return mode(strong ? 'heal' : 'mirror', 'taiji_scroll', GOLD, 'taiji');
@@ -98,10 +90,10 @@ export function techniqueFor(cast: Cast): Technique {
     case 'zhao_gongming': return ex ? mode('orb', 'dragon_rope', GOLD, 'lasso') :
       mode(strong ? 'orb' : 'sweep', strong ? 'sea_pearl_orb' : 'thunder_whip', AZURE, 'pearls');
     case 'guanyin': return mode('heal', 'willow_dew', AZURE, 'dew');
-    case 'zhenyuan': return mode('void', 'cosmos_sleeve', JADE, 'sleeve');
     case 'jiang_ziya': return ex ? mode('ward', 'apricot_banner', GOLD, 'apricot') :
       mode(strong ? 'ward' : 'sweep', strong ? 'talisman_seal' : 'thunder_whip', GOLD, 'decree');
-    case 'xiwangmu': return ex ? mode('heal', 'silver_banner', ICE, 'silver') : mode('heal', 'peach', ROSE, 'peach');
+    case 'tang_sanzang': return ex ? mode('seal', 'golden_bowl', GOLD, 'binding') :
+      mode('heal', strong ? 'khakkhara' : 'golden_bowl', GOLD, strong ? 'sutra' : 'bowl');
     case 'sha_wujing': return mode(strong ? 'ward' : 'sweep', strong ? 'sea_pearl_orb' : 'moon_spade', AZURE, 'prayer');
     case 'baize': return mode('mirror', 'talisman_seal', JADE, 'insight');
 
@@ -236,8 +228,8 @@ export class SkillTrack {
   readonly groupSupport: boolean;
   readonly recipientUids: readonly string[];
   /** A resurrection is emitted before the original list of living allies is healed. */
-  readonly revival?: Extract<BattleEvent, { type: 'heal' }>;
-  readonly revivalStatus?: Status;
+  readonly revivalTargets = new Set<string>();
+  readonly revivalStatuses = new Set<Status>();
   readonly statusSummary = new Map<Status, number>();
   readonly selfBoosts = new Set<Status['kind']>();
   readonly supportEvents?: Set<BattleEvent>;
@@ -266,7 +258,7 @@ export class SkillTrack {
   phase: 'approach' | 'between' | 'recovery' = 'approach';
 
   constructor(readonly cast: Cast, queue: readonly BattleEvent[], showCut: boolean, allies: readonly string[] = [],
-    readonly grade = 0) {
+    readonly grade = 0, readonly stars = 1, readonly awakened = false) {
     this.technique = techniqueFor(cast);
     this.strong = cast.skillKind !== 'basic';
     this.close = ['thrust', 'cleave', 'sweep', 'shield'].includes(this.technique.delivery);
@@ -275,15 +267,14 @@ export class SkillTrack {
     this.damagedUids = new Set(this.hits.map(hit => hit.targetUid));
     if (this.damagedUids.size >= 3) summarizeHarm(queue, this.damagedUids, this.statusSummary);
     const recipients = this.support ? cast.targetUids : allies;
-    if (this.support && cast.skillKind === 'exclusive') {
-      for (let i = 0; i + 1 < queue.length; i++) {
-        const ev = queue[i], next = queue[i + 1];
-        if (ev.type === 'cast' || ev.type === 'battle_end' || ev.type === 'round_start') break;
-        if (ev.type === 'status' && ev.kind === 'regen' && ev.applied && !recipients.includes(ev.targetUid) &&
-            next.type === 'heal' && next.targetUid === ev.targetUid && next.sourceUid === cast.casterUid) {
-          this.revival = next;
-          this.revivalStatus = ev;
-          break;
+    if (this.support && this.strong) {
+      for (let i = 0; i < queue.length; i++) {
+        const ev = queue[i], before = queue[i - 1];
+        if (ev.type === 'cast' || ev.type === 'battle_end' || ev.type === 'round_start' || ev.type === 'action_cancelled') break;
+        if (ev.type !== 'heal' || !ev.revive || ev.sourceUid !== cast.casterUid) continue;
+        this.revivalTargets.add(ev.targetUid);
+        if (before?.type === 'status' && before.targetUid === ev.targetUid && before.kind === 'regen' && before.applied) {
+          this.revivalStatuses.add(before);
         }
       }
     }
@@ -293,7 +284,7 @@ export class SkillTrack {
       this.supportEvents = summarizeSupport(recipients, queue, start, this.statusSummary);
     }
     this.groupSupport = !!this.supportEvents;
-    this.recipientUids = this.revival ? [this.revival.targetUid, ...recipients] :
+    this.recipientUids = this.revivalTargets.size ? [...new Set([...this.revivalTargets, ...recipients])] :
       this.support || this.groupSupport ? recipients : [];
     this.cutIn = showCut && this.strong ? 1.16 + Math.min(0.18, Math.max(0, cast.skillName.length - 6) * 0.036) : 0;
     this.windupAt = Math.max(0, this.cutIn - 0.19);
@@ -313,7 +304,8 @@ export class SkillTrack {
   get last(): boolean { return this.index + 1 >= this.hits.length; }
   get done(): boolean { return this.phase === 'recovery' && this.time >= this.contactAt + this.recovery; }
   get targetUid(): string {
-    return this.hits[this.index]?.targetUid ?? this.revival?.targetUid ?? this.cast.targetUids[0] ?? this.cast.casterUid;
+    return this.hits[this.index]?.targetUid ?? (this.support ? this.recipientUids[0] : undefined) ??
+      this.cast.targetUids[0] ?? this.cast.casterUid;
   }
 
   advance(dt: number): void {
@@ -355,7 +347,7 @@ export class SkillTrack {
     const repeat = this.hits[this.index].targetUid === this.hits[this.index - 1].targetUid;
     const delivery = this.technique.delivery;
     if (delivery === 'arrow' && !repeat && this.previousPoint) this.piercedPoint = { ...this.previousPoint };
-    const moving = !repeat && (this.close || ['tower', 'chime', 'seal'].includes(delivery));
+    const moving = !repeat && (this.close || ['tower', 'seal'].includes(delivery));
     const distance = moving && this.previousPoint && next
       ? Math.hypot(next.x - this.previousPoint.x, next.y - this.previousPoint.y) : 0;
     const duration = delivery === 'avatar'

@@ -18,6 +18,7 @@ import { dipperPose } from '../battleSpellFx';
 import { sashPose, trinityPose } from '../battleNezha';
 import { sunBowPose } from '../battleHouyi';
 import { dewPose, dewStream } from '../battleDew';
+import { RelicCast } from '../battleRelic';
 import type { GlEngine, PropDrawItem } from '../glEngine';
 
 function cast(id: string, tier: Cast['skillKind'] = 'ultimate'): Cast {
@@ -429,7 +430,7 @@ describe('Causal battle choreography', () => {
     const events: BattleEvent[] = [
       { ...cast('guanyin', 'exclusive'), targetUids: ['actor', 'friend'] },
       { type: 'status', targetUid: 'fallen', kind: 'regen', label: '归阵', applied: true },
-      { type: 'heal', targetUid: 'fallen', sourceUid: 'actor', amount: 2906 },
+      { type: 'heal', targetUid: 'fallen', sourceUid: 'actor', amount: 2906, revive: true },
     ];
     for (const id of ['actor', 'friend']) {
       events.push({ type: 'heal', targetUid: id, sourceUid: 'actor', amount: 961 });
@@ -464,6 +465,27 @@ describe('Causal battle choreography', () => {
     expect(s.dispatched).toEqual(events);
     expect(s.callouts.filter(n => n.targetUid === 'fallen').map(n => n.text)).toEqual(['复活归阵 +2906']);
     expect(s.callouts.filter(n => n.captionTeam).map(n => n.text)).toEqual(['2 人 · 护体']);
+  });
+
+  it('signals each resurrection once and keeps its recipient active through the following heal', () => {
+    const fallen = ['left','middle','right'];
+    const recipients = [...fallen, 'actor', 'friend'];
+    const events: BattleEvent[] = [{ ...cast('nuwa', 'exclusive'), targetUids: recipients }];
+    for (const targetUid of fallen) {
+      events.push({ type:'status', targetUid, kind:'regen', label:'归阵', applied:true });
+      events.push({ type:'heal', targetUid, sourceUid:'actor', amount:900, revive:true });
+    }
+    for (const targetUid of recipients) events.push({ type:'heal', targetUid, sourceUid:'actor', amount:271 });
+    const s = timeline(events);
+    s.director.arena = battleLayout(1280, 720, false);
+    recipients.forEach((uid,i) => s.visuals.set(uid, visual(70 + i * 73, i < 3 ? 470 : 292)));
+    const blooms: string[] = [];
+    s.FX.impacts.bloom = (id, _p, _size, revived) => { if (revived) blooms.push(id); };
+    while (s.director.isBusy() && s.time() < 5) s.step();
+    expect(s.dispatched).toEqual(events);
+    expect(blooms).toEqual(fallen);
+    expect(s.callouts.filter(n => n.revive).map(n => n.targetUid)).toEqual(fallen);
+    expect(s.callouts.filter(n => n.value === '+271').map(n => n.targetUid)).toEqual(recipients);
   });
 
   it('bridges column changes from the previous contact without mirroring or moving the handle across the board', () => {
@@ -522,7 +544,7 @@ describe('Causal battle choreography', () => {
 
   it('retains the five-person summary through cleanse delays and slow frames without consuming the next cast', () => {
     const targets = ['actor', 'b', 'c', 'd', 'e'];
-    const ev: BattleEvent[] = [{ ...cast('xiwangmu', 'exclusive'), targetUids: targets }];
+    const ev: BattleEvent[] = [{ ...cast('guanyin', 'exclusive'), targetUids: targets }];
     for (const targetUid of targets) {
       ev.push({ type: 'heal', sourceUid: 'actor', targetUid, amount: 132 });
       ev.push({ type: 'shield', sourceUid: 'actor', targetUid, amount: 85 });
@@ -605,30 +627,62 @@ describe('Causal battle choreography', () => {
     }
   });
 
-  it('preserves stone identity when a three-stone volley passes to the next projectile', () => {
-    const t = new SkillTrack(cast('deng_chanyu'), [hit(), hit(), hit()], false);
+  it('preserves the returning pearl when a volley passes to the next projectile', () => {
+    const t = new SkillTrack(cast('zhao_gongming'), [hit(), hit(), hit()], false);
     const points: PropDrawItem[] = [];
     const renderer = {
       propFrames: atlas.frames, beginFxBatch() {}, flushFxBatch() {}, pushFxQuad() {},
       drawProps(items: PropDrawItem[]) { points.push(...items); },
     } as unknown as GlEngine;
     const home = { x: 640, y: 383 }, target = { x: 876, y: 137 };
-    for (const id of ['prop_stone_red', 'prop_stone_gold']) {
+    const landed = () => points.find(p => p.propId === 'prop_sea_pearl_orb'
+      && Math.hypot(p.x - target.x, p.y - target.y) < .01)!;
+    for (let index = 0; index < 2; index++) {
       t.time = t.contactAt;
       const f = t.sample(home, target, 1280, 720, false);
       t.land(target, f.actor);
       drawAction(renderer, t.time, f);
-      const stone = points.find(p => p.propId === id)!;
-      expect(stone.x).toBeCloseTo(target.x);
-      expect(stone.y).toBeCloseTo(target.y);
+      const pearl = landed();
+      expect(pearl.x).toBeCloseTo(target.x);
+      expect(pearl.y).toBeCloseTo(target.y);
       points.length = 0;
       t.nextStroke(target, f.actor);
       drawAction(renderer, t.time, t.sample(home, target, 1280, 720, false));
-      const bridged = points.find(p => p.propId === id)!;
-      expect(bridged.x).toBeCloseTo(stone.x);
-      expect(bridged.y).toBeCloseTo(stone.y);
-      expect(bridged.w).toBeCloseTo(stone.w);
+      const bridged = landed();
+      expect(bridged.x).toBeCloseTo(pearl.x);
+      expect(bridged.y).toBeCloseTo(pearl.y);
+      expect(bridged.w).toBeCloseTo(pearl.w);
       points.length = 0;
+    }
+  });
+
+  it('shows rank-specific rings on strong casts and relics only when allowed, without changing contact time', () => {
+    const lit: boolean[] = [];
+    const props = new Set<string>();
+    const gl = {
+      width:1280, height:720, propFrames:atlas.frames, beginFxBatch() {}, flushFxBatch() {}, pushFxQuad() {},
+      drawProps(items:PropDrawItem[]) { items.forEach(p => props.add(p.propId)); },
+      drawTreasureManifest() {},
+      drawAureole(...args:Parameters<GlEngine['drawAureole']>) {
+        expect(args[7]).toBe(true);
+        lit.push(!!args[6]);
+      },
+    } as unknown as GlEngine;
+    const base = new SkillTrack(cast('sun_wukong'), [hit()], true);
+    for (const stars of [1,2,3,4,5]) for (const quiet of [false,true]) {
+      const a = new SkillTrack(base.cast, [hit()], true, [], stars-1, stars, stars === 5);
+      expect(a.contactAt).toBe(base.contactAt);
+      a.time = a.launchAt;
+      props.clear();
+      drawAction(gl, a.time, a.sample({x:185,y:421}, {x:942,y:363}, 1280, 720, false), quiet);
+      expect(lit.splice(0)).toEqual(quiet || stars < 3 ? [] : stars === 5 ? [false,true] : [false]);
+      expect(props.has('prop_wukong_avatar_awakened')).toBe(stars === 5);
+      const relic = new RelicCast({ type:'treasure_cast', treasureId:'dinghai_pearls', treasureName:'定海神珠',
+        tier:'innate', path:'mystic', targetUids:['target'], vfx:base.cast.vfx, summary:'' }, [],
+        new Map(), 1280, 720, stars, false);
+      relic.t = relic.contact * .4;
+      relic.body(gl, quiet);
+      expect(lit.splice(0)).toEqual(quiet || stars < 4 ? [] : stars === 5 ? [false,true] : [false]);
     }
   });
 
@@ -643,7 +697,7 @@ describe('Causal battle choreography', () => {
     };
     const renderer = {
       width: 1280, height: 720, propFrames: atlas.frames, fxClips: fxAtlas.clips,
-      beginFxBatch() {}, flushFxBatch() {}, drawFxClips() {},
+      beginFxBatch() {}, flushFxBatch() {}, drawFxClips() {}, drawAureole() {},
       pushFxQuad(...args: unknown[]) { if (args.flat().some(v => typeof v === 'number' && !Number.isFinite(v))) invalid = true; },
       drawProps(items: PropDrawItem[]) {
         for (const p of items) {
@@ -653,10 +707,10 @@ describe('Causal battle choreography', () => {
       },
     } as unknown as GlEngine;
     const variants = new Set<string>();
-    for (const id of Object.keys(DEITIES)) {
+    for (const id of Object.keys(DEITIES)) for (const grown of [false, true]) {
       for (const kind of ['basic', 'ultimate', 'exclusive'] as const) {
         const ev = cast(id, kind);
-        const t = new SkillTrack(ev, [hit()], true);
+        const t = new SkillTrack(ev, [hit()], true, [], grown ? 4 : 0, grown ? 5 : 1, grown);
         if (kind === 'ultimate') variants.add(t.technique.motif);
         expect(t.technique.prop in atlas.frames, id + ' ' + kind).toBe(true);
         for (const k of [0.2, 0.72, 1]) {

@@ -170,7 +170,12 @@ PROBE = r"""async () => {
     const enemy = !ally ? id : boss ? fixture : fixture === 'guard_qimen' ? 'enemy_thunder_warden' :
       fixture === 'guard_dinghai' ? 'boss_lijing' : fixture === 'guard_jinguang' ? 'boss_luohou' :
       fixture === 'guard_qingxin' ? 'enemy_fire_demon' : 'enemy_yaksha';
-    const others = ['zhu_bajie','baize','jiang_ziya','deng_chanyu','leizhenzi'].filter(x => x !== leading);
+    const others = ['zhu_bajie','baize','jiang_ziya','sha_wujing','leizhenzi'].filter(x => x !== leading);
+    if (p.progression && ally) {
+      const stars = p.realm + 1;
+      Object.assign(a.save.roster[leading], {level: Math.max(1, p.realm * 10), stars,
+        skillLv: stars, realm: p.realm, awakened: !!p.awakened});
+    }
     a.save.formation = fixture ? [null,leading,null,null,fixture==='guard_qimen'?'baize':null,null] :
       [others[0],leading,others[1],others[2],others[3],null];
     a.save.deckScrolls = guard ? [fixture] : [];
@@ -193,7 +198,7 @@ PROBE = r"""async () => {
     a.battleAutoPlay = false;
     const st = a.battleState;
     // Only the visual realm is varied here. Hero combat stats stay fixed.
-    if (p.realm !== undefined) for (const u of st.units) if (u.team==='player') u.realm = p.realm;
+    if (p.realm !== undefined && !p.progression) for (const u of st.units) if (u.team==='player') u.realm = p.realm;
     if (p.relic) {
       for (const u of st.units) if (u.team==='player') u.hp = Math.ceil(u.maxHp*.54);
       a.syncBattleHud();
@@ -201,6 +206,8 @@ PROBE = r"""async () => {
       return;
     }
     actor = st.units.find(u => u.team===(ally?'player':'enemy') && u.slot===(ally?1:4));
+    if (p.progression && (actor.stars !== p.realm + 1 || actor.realm !== p.realm ||
+            !!actor.awakened !== !!p.awakened)) fail('progression not copied from roster');
     const foe = st.units.find(u=>u.team==='enemy');
     if (fixture==='array_break') playCard('pangu');
     if (guard) playCard(fixture);
@@ -212,9 +219,10 @@ PROBE = r"""async () => {
       if (kind==='exclusive') playCard(id);
       for (const u of st.units.filter(u=>u.team===actor.team)) u.hp = Math.ceil(u.maxHp*.54);
       if (p.revive) {
-        const fallen=st.units.find(u=>u.team===actor.team && u!==actor);
-        Object.assign(fallen, {hp:0, alive:false});
-        a.battleVisuals.get(fallen.uid).dissolve=1;
+        for (const fallen of st.units.filter(u=>u.team===actor.team && u!==actor).slice(0, Number(p.revive))) {
+          Object.assign(fallen, {hp:0, alive:false});
+          a.battleVisuals.get(fallen.uid).dissolve=1;
+        }
       }
     } else if (react) {
       Object.assign(actor,{crit:0,spd:600,rage:0,plannedAction:'basic',hp:Math.ceil(actor.maxHp*.54)});
@@ -254,14 +262,14 @@ PROBE = r"""async () => {
   const edges = {
     prop_jingu_bang:[47/96,0],prop_pangu_axe:[42/96,-5/96],prop_xingtian_axe:[35/80,-9/80],
     prop_tri_glaive:[46/96,0],prop_fire_spear:[46/96,0],prop_moon_spade:[45/96,0],
-    prop_feihu_lance:[45/96,0],prop_bajie_rake:[45/96,0],prop_sun_arrow:[45/96,0],
-    prop_luya_knife:[36/80,0],prop_feihu_mount:[61/128,-17/128],prop_vajra:[45/96,0],
+    prop_iron_staff:[45/96,0],prop_bajie_rake:[45/96,0],prop_sun_arrow:[45/96,0],
+    prop_dragon_lance:[46/96,0],prop_khakkhara:[46/96,0],prop_vajra:[45/96,0],
     prop_xiaotian_hound:[37/80,-11/80],prop_fire_chariot:[37/80,-8/80],
   };
   function checkTip(weapon,v) {
     if (!weapon) fail('missing weapon on contact');
     result.tipSamples++;
-    const [x,y]=edges[weapon.propId], dx=weapon.flipX?-x:x;
+    const [x,y]=edges[weapon.propId.replace(/_awakened$/, '')], dx=weapon.flipX?-x:x;
     const c=Math.cos(weapon.rot)*weapon.w, s=Math.sin(weapon.rot)*weapon.w;
     result.maxTipError=Math.max(result.maxTipError,
       Math.hypot(weapon.x+c*dx-s*y-v.x, weapon.y+s*dx+c*y-v.y));
@@ -273,7 +281,7 @@ PROBE = r"""async () => {
       if (m.cast.deityId!==profile.id || m.cast.skillKind!==profile.kind) fail('wrong action');
       result.expectedHits = m.hits.length;
     }
-    const weapon = props.findLast(p=>p.propId===m.technique.prop);
+    const weapon = props.findLast(p=>p.propId.replace(/_awakened$/, '')===m.technique.prop);
     const pos = {x:f.actor.x,y:f.actor.y,index:m.index,weapon};
     if (previous) {
       const distance = Math.hypot(pos.x-previous.x,pos.y-previous.y);
@@ -322,15 +330,9 @@ PROBE = r"""async () => {
       const ring=props.findLast(p=>p.propId==='prop_universe_ring');
       if (!ring || Math.hypot(ring.x-v.x,ring.y-v.y)>.01) fail('sash ring missed the receiver');
     }
-    if (m.technique.motif==='mount') checkTip(props.find(p=>p.propId==='prop_feihu_mount'),v);
     if (m.technique.motif==='convoy') {
       if (props.filter(p=>p.propId==='prop_fire_chariot').length!==5) fail('incomplete fire convoy');
       checkTip(weapon,v);
-    }
-    if (m.technique.motif==='seven') {
-      const arrows=props.filter(p=>p.propId==='prop_sun_arrow');
-      if (arrows.length!==7) fail('broken seven-arrow volley');
-      for (const arrow of arrows) checkTip(arrow,v);
     }
   }
 

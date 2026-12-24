@@ -35,6 +35,8 @@ export interface CinematicBanner {
   deityId?: string;
   casterUid?: string;
   team?: 'player' | 'enemy';
+  awakened?: boolean;
+  awakening?: string;
   motif?: string;
   propId?: string;
 }
@@ -53,6 +55,7 @@ export interface FloatingCallout {
   captionTeam?: 'player' | 'enemy';
   raiseOverWeapon?: 'trinity' | 'arrow';
   pairedWithHeal?: boolean;
+  revive?: boolean;
 }
 
 // Fast-forward still leaves enough time to read the number on the final hit.
@@ -312,7 +315,9 @@ export class BattleChoreographer {
     const team = caster?.team;
     const allies = state.units.filter(u => u.team === team && visuals.get(u.uid)?.dissolve === 0).map(u => u.uid);
     const grade = caster?.team === 'player' ? Math.max(0, Math.min(4, caster.realm || 0)) : caster?.isBoss ? 2 : 0;
-    const a = this.action = new SkillTrack(ev, this.queue, !fx.turbo && !skip, allies, grade);
+    const stars = team === 'player' ? Math.max(1, Math.min(5, caster?.stars || 1)) : 1;
+    const awakened = team === 'player' && !!caster?.awakened;
+    const a = this.action = new SkillTrack(ev, this.queue, !fx.turbo && !skip, allies, grade, stars, awakened);
     const v = visuals.get(ev.casterUid);
     const def = DEITIES[ev.deityId];
     this.trailTime = this.elapsed;
@@ -323,7 +328,8 @@ export class BattleChoreographer {
         tag: ev.skillKind === 'exclusive' ? 'exclusive' : 'ultimate',
         accentHex: ev.skillKind === 'exclusive' ? '#FFD166' : def ? ELEMENT_INFO[def.element].color : '#7CE8FF',
         timer: a.cutIn, maxTimer: a.cutIn, deityId: ev.deityId, casterUid: ev.casterUid,
-        team, motif: a.technique.motif, propId: a.technique.prop,
+        team, motif: a.technique.motif, propId: a.technique.prop, awakened,
+        awakening: awakened ? ev.awakening : undefined,
       };
       if (!reduced) this.spotlightUid = ev.casterUid;
     } else this.activeBanner = null;
@@ -490,7 +496,7 @@ export class BattleChoreographer {
   }
 
   private unitCallout(cb: ChoreoCallbacks, v: UnitVisualState, targetUid: string, cls: string,
-    label: string, value: string, emphasis: FloatingCallout['emphasis'], pairedWithHeal?: boolean): void {
+    label: string, value: string, emphasis: FloatingCallout['emphasis'], pairedWithHeal?: boolean, revive?: boolean): void {
     const minor = emphasis === 'minor';
     const chain = cls === 'ft-chain' && !!value;
     const key = targetUid + (minor ? ':status' : chain ? ':chain' : '');
@@ -518,7 +524,7 @@ export class BattleChoreographer {
     const raiseOverWeapon = (delivery === 'trinity' || delivery === 'arrow') && !chain && value.startsWith('-')
       ? delivery : undefined;
     this.callout(cb, { x: anchor?.x ?? v.x + dx, y: anchor?.y ?? v.y - dy,
-      text, cls, targetUid, label, value, emphasis, pairedWithHeal, anchor, raiseOverWeapon });
+      text, cls, targetUid, label, value, emphasis, pairedWithHeal, anchor, raiseOverWeapon, revive });
   }
 
   private damage(ev: Damage, visuals: Map<string, UnitVisualState>, fx: FxSystem, cb: ChoreoCallbacks): void {
@@ -825,7 +831,7 @@ export class BattleChoreographer {
           ev.sourceUid === 'treasure' ? this.relic?.cues : undefined;
         const key = ev.type + ':' + ev.targetUid;
         const repeat = cues?.has(key);
-        const revival = ev === a?.revival;
+        const revival = heal && !!ev.revive;
         const major = revival || a?.support && a.strong && !paired && !group;
         if (heal) {
           if (!turbo && !reducedMotion && !repeat && (revival || a?.technique.motif === 'dew')) {
@@ -842,7 +848,8 @@ export class BattleChoreographer {
           }
         }
         this.unitCallout(cb, tv, ev.targetUid, heal ? 'ft-heal' : 'ft-shield',
-          revival ? '复活归阵' : heal ? '治疗' : '护盾', '+' + ev.amount, major ? 'major' : 'normal', paired || undefined);
+          revival ? '复活归阵' : heal ? '治疗' : '护盾', '+' + ev.amount, major ? 'major' : 'normal',
+          paired || undefined, revival || undefined);
         // Charges from a repeated rage siphon and team wards share a single
         // cue, while the actual granted amounts remain individual events.
         if (!cues?.has(ev.type)) cb.onAudioSfx(ev.type);
@@ -859,7 +866,7 @@ export class BattleChoreographer {
         const tv = visuals.get(ev.targetUid);
         if (tv && ev.label) {
           const a = this.action;
-          if (ev === a?.revivalStatus) return; // The heal displays the joint caption and actual restored amount.
+          if (a?.revivalStatuses.has(ev)) return; // The heal displays the joint caption and actual restored amount.
           if (a && a.cast.deityId === 'nezha' && a.cast.casterUid === ev.targetUid && ev.applied &&
               (ev.kind === 'atk_up' || ev.kind === 'spd_up')) {
             // A critical strike refreshes two boons, sometimes six times in
