@@ -29,6 +29,7 @@ import build_sunbow as sunbow
 import build_bestiary as beasts
 import build_marshals_jie as jie
 import build_bullking as bull
+import build_earthmother as earth
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -3493,6 +3494,8 @@ ALL_CHARACTERS = [
 
 
 ILLUMINATED = {
+    "nuwa": earth.nuwa,
+    "nuwa_awakened": earth.nuwa_awakened,
     "guanyin": mercy.guanyin,
     "guanyin_awakened": mercy.guanyin_awakened,
     "hou_yi": sunbow.hou_yi,
