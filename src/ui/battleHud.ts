@@ -81,6 +81,7 @@ export function battleScreen(stage:StageDef,st:BattleState,l:BattleLayout) {
     <button class="war-wing theirs" id="battle-flank-right" data-open-modal="orders" title="查看敌方行动"></button>
     <div id="battle-units-layer"></div>
     <div id="battle-intent-layer" aria-hidden="true"></div>
+    <div id="action-scroll" aria-hidden="true" hidden></div>
     <div id="cinematic-banner-host"></div>
     <div id="card-preview-callout-host"></div>
     <div class="battle-hand-dock">
@@ -158,7 +159,7 @@ export function updateBoss(st:BattleState,visible:VisibleUnit[]) {
       row.style.setProperty('--hp',String(pct));
       row.classList.toggle('gone',!u.alive);
       markup(row.querySelector('em'),u.alive?(u.bossPhase===1?'Ⅰ':'Ⅱ'):'');
-      markup(row.querySelector('strong'),u.alive?Math.ceil(pct*100)+'%':'已破');
+      markup(row.querySelector('strong'),u.alive?(pct>=1?100:Math.min(99,Math.max(1,Math.round(pct*100))))+'%':'已破');
       row.title=`${DEITIES[st.units[i].deityId].name} · ${fmt(u.hp)} / ${fmt(u.maxHp)}`;
     }
     return;

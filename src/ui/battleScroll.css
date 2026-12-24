@@ -1,0 +1,130 @@
+/* The scroll lives in the space released by the fan. It is drawn by the
+   choreography clock, including the trail and the small impact overshoot. */
+#action-scroll {
+  --wash:#75edd7; --ink:#f7d58e;
+  --tall:min(108px,calc(var(--dock-h)*.56));
+  --text:clamp(14px,min(1.36vw,2.44vh),23px);
+  --paper:min(92vw,max(534px,63vw),1010px);
+  pointer-events:none; position:absolute; bottom:calc(var(--dock-h)*.18); left:50%;
+  width:var(--paper); height:var(--tall); z-index:14;
+  transform:translate(-50%,calc((1 - var(--rise))*16%)); opacity:var(--rise);
+  color:#fff1d1; white-space:nowrap; text-shadow:0 2px 2px #050b10;
+  font:500 var(--text)/1.25 var(--font-display);
+}
+#action-scroll.rival { --wash:#ffa387; --glint:20.24%; --trail:59.92%; }
+#action-scroll[hidden] { display:none; }
+.action-spool {
+  display:grid; position:absolute; inset:0 9%;
+  grid-template-columns:auto minmax(11em,1fr) minmax(6%,22%) auto 5.4em;
+  align-items:center; justify-content:center; column-gap:.62em;
+}
+.action-spool::before {
+  content:""; position:absolute; z-index:-1; inset:-22% -11%;
+  background:var(--writ) center 84.8% / 100% 320% no-repeat;
+}
+.action-spool::after {
+  content:""; position:absolute; left:30%; right:12%; top:50%; height:82%;
+  transform:translateY(-50%); z-index:-1;
+  opacity:calc(.06 + var(--strike)*.19);
+  background:var(--inks) var(--glint,.4%) .4% / 625% 625% no-repeat;
+}
+.action-face {
+  display:block; position:relative; border-radius:50%; overflow:hidden;
+  width:calc(var(--tall)*.76); aspect-ratio:1; flex:none; border:2px solid #f9c85f;
+  background:#282321; box-shadow:0 0 0 2px #543219,0 0 0 3px #bc8d42,0 3px 8px #0009;
+}
+.action-face .artwork { width:136%; margin:-13% -18%; }
+.action-caster {
+  position:relative; transform:rotate(calc((1 - var(--rise))*-8deg)) scale(calc(.88 + .12*var(--rise)));
+}
+.action-caster::before {
+  content:""; position:absolute; inset:-16%;
+  background:var(--aureoles) 100% 0 / 201.9% 206.2% no-repeat;
+  transform:rotate(calc(35deg * var(--reach))); opacity:.9;
+}
+.action-word { display:grid; gap:.12em; min-width:0; padding-left:.58em; }
+.action-word>div { display:flex; align-items:center; gap:.55em; color:var(--wash); line-height:1.2; }
+.action-word b { letter-spacing:.06em; }
+.action-word em {
+  font:700 .83em/1.22 var(--font-display); letter-spacing:0; color:#a8ffdf;
+  background:#125045; border:1px solid; padding:0 .16em;
+}
+.rival .action-word em { background:#842820; color:#ffce94; }
+.action-word span { color:#eed9af; font-size:max(12px,.82em); }
+.action-word strong {
+  font:400 min(2em,calc(10.2em / var(--length)))/1.2 var(--brush);
+  transform:translateX(calc(-.32em*(1 - var(--rise))));
+}
+.major .action-word strong { color:#ffdb77; text-shadow:0 2px #6e2208,0 0 8px #ff7c2059; }
+.action-path {
+  display:block; height:1px; position:relative; color:var(--wash);
+  background:#e5c67747;
+}
+.action-path::before,.action-path::after,.action-path i {
+  content:""; position:absolute; top:50%; transform:translateY(-50%); left:0;
+}
+.action-path::before {
+  height:2px; width:100%; transform-origin:left;
+  background:var(--inks) var(--trail,40.08%) .4% / 625% 625% no-repeat;
+  transform:translateY(-50%) scaleX(var(--reach));
+}
+.action-path::after {
+  width:.41em; height:.41em; border:solid #ffdea3; left:auto; right:0;
+  border-width:1px 1px 0 0; transform:translateY(-50%) rotate(45deg);
+}
+.action-path i {
+  width:.5em; height:.5em; left:calc(var(--reach) * 100%); background:#fff1c2;
+  transform:translate(-50%,-50%) rotate(45deg) scale(calc(.64 + var(--strike)*.81));
+  box-shadow:0 0 8px 2px currentColor;
+}
+.action-outcome, .action-victims {
+  display:flex; flex-direction:column; justify-content:center; align-items:center; gap:.14em;
+}
+.action-outcome { min-width:6.4em; }
+.action-outcome[data-hue="jade"] { color:#7dffaf; }
+.action-outcome[data-hue="gold"] { color:#ffcf69; }
+.action-outcome[data-hue="blood"] { color:#ffb293; }
+.action-outcome[data-hue="ice"] { color:#82eaff; }
+.action-outcome strong {
+  font:900 1.67em/1.04 var(--font-ui); font-variant-numeric:tabular-nums;
+  transform:scale(calc(1 + var(--strike)*.23));
+  -webkit-text-stroke:.025em currentColor;
+}
+.action-outcome b, .action-victims b { font-size:max(12px,.84em); letter-spacing:.05em; }
+.action-outcome b { color:#fff1ce; }
+.action-outcome small { font:500 max(12px,.72em)/1.24 var(--font-ui); color:#a9eaf7; }
+.action-victims>div { display:flex; }
+.action-victims .action-face { width:calc(var(--tall)*.475); border-width:1px; }
+.action-victims .action-face+.action-face { margin-left:calc(var(--tall)*-.251); }
+.action-victims b { font-weight:600; color:#f8e1b5; }
+@media(width<860px),(height<530px) {
+  #action-scroll { --text:clamp(13px,1.9vw,16px); --paper:min(96vw,624px); --tall:min(82px,calc(var(--dock-h)*.705)); bottom:calc(var(--dock-h)*.126); }
+  .action-spool { inset:0 8%; grid-template-columns:auto minmax(9em,1fr) minmax(3%,16%) auto 4.2em; gap:.43em; }
+  .action-outcome { min-width:6em; }
+  .action-word strong { font-size:min(1.84em,calc(10em / var(--length))); }
+  .action-outcome small { display:none; }
+}
+@media(width<560px) {
+  #action-scroll { --tall:clamp(62px,19vw,95px); --text:clamp(13px,3.52vw,18px); bottom:calc(var(--dock-h)*.245); --paper:100vw; }
+  .action-spool { inset:0 6%; grid-template-columns:auto minmax(0,1fr) 4% auto 4em; gap:.18em; }
+  .action-spool::before { inset:-23% -8.3%; }
+  .action-word { padding-left:.46em; gap:.28em; }
+  .action-word>div { gap:.28em; }
+  .action-word b { letter-spacing:0; }
+  .action-word strong { font-size:min(1.75em,calc(9.5em / var(--length))); }
+  .action-outcome { min-width:5em; }
+  .action-outcome strong { font-size:1.28em; }
+  .action-outcome b,.action-victims b { letter-spacing:0; }
+  .action-caster .action-face { width:calc(var(--tall)*.63); }
+  .action-victims .action-face { width:calc(var(--tall)*.384); }
+  .action-victims .action-face+.action-face { margin-left:calc(var(--tall)*-.235); }
+}
+@media(width<370px) {
+  .action-path,.action-caster { display:none; }
+  .action-spool { grid-template-columns:minmax(0,1fr) auto 4em; inset:0 7%; }
+  .action-word { padding-left:0; }
+}
+@media(height<420px) {
+  #action-scroll { --text:12px; --tall:clamp(46px,15vh,64px); bottom:3vh; }
+  .action-spool::before { inset:-15% -9%; }
+}

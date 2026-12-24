@@ -17,6 +17,7 @@ import { tacticPower } from '../engine/power';
 import { availableGrowth } from '../engine/growth';
 import { accessibleStages, stagePrizes } from '../engine/campaignPlan';
 import { BattlePresentation } from './battlePresentation';
+import { BattleScroll } from './battleScroll';
 import { SoundEngine, type SkillSfxTier } from '../audio/soundEngine';
 import { CAMPAIGN_STAGES } from '../data/campaign';
 import { deityAspect } from '../data/apotheosis';
@@ -209,6 +210,7 @@ export class MythborneApp {
   public coldStartMs = 0;
   private bootT0 = performance.now();
   private presentation = new BattlePresentation();
+  private scroll = new BattleScroll();
   private cardSearch: ReturnType<typeof autoPlanSteps> | null = null;
 
   public async init(onRecovery?: ConstructorParameters<typeof GlEngine>[2]): Promise<void> {
@@ -450,6 +452,10 @@ export class MythborneApp {
     this.power.clear();
     this.rite=undefined;
     this.screen = next;
+    if (next === 'campaign') {
+      const stage = this.campaign.current(this.save);
+      this.presentation.prepare([...this.save.formation.map(id => id ?? ''), ...stage.enemies.map(e => e.deityId)], this.settings);
+    }
     this.modal = 'none';
     this.inspectedBattleUid = null;
     this.hoveredCardPreview = null;
@@ -514,6 +520,7 @@ export class MythborneApp {
 
     const { state, events } = createBattleState(stage, this.save, seed);
     this.battleState = state;
+    this.presentation.prepare(state.units.map(u => u.deityId), this.settings);
     this.save.totalBattles += 1;
     saveSlot(this.save);
 
@@ -1058,6 +1065,8 @@ export class MythborneApp {
       const dockEl = document.querySelector<HTMLElement>('.battle-hand-dock');
       if (dockEl) {
         const busyNow = this.choreo.isBusy();
+        this.scroll.sync(this.gl, this.battleState.units, this.choreo.brief,
+          busyNow && this.playingRound && !this.choreo.activeBanner, this.settings.reducedMotion);
         dockEl.classList.toggle('arena-executing',busyNow&&(this.playingRound||!!this.choreo.activeBanner));
         const wasExec = dockEl.inert;
         if (!busyNow && this.presentationSnap) {
@@ -1507,6 +1516,7 @@ export class MythborneApp {
       } else if(b.resultHero) {
         const id=b.resultHero;
         this.navigate('roster',{focus:id,grow:true});
+        if(b.resultRite!==undefined) this.showDestiny(id);
       } else if(b.resultGift==='deity' && reward?.bonusPack) {
         this.packSession.deityTierId=reward.bonusPack;
         this.seek('deity');
