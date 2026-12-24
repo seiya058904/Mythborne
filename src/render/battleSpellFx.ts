@@ -1,5 +1,6 @@
 import { lerpPoint, mix, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
 import { drawSunBow } from './battleHouyi';
+import { drawTaiyin, drawThunderWings } from './battleTempest';
 import { drawSwords } from './battleSwords';
 import { drawMandate } from './battleMandate';
 import { drawDew } from './battleDew';
@@ -116,8 +117,6 @@ function storm(b: Brush): void {
       b.sprite(prop, whip, size, angle, alpha);
       b.beam(whip, origin, color, 0.78 * alpha, 29, 4);
     }
-  } else if (motif === 'wings') {
-    b.sprite(prop, add(actor, 0, -38 * scale), size * 1.73, -side * 0.16 * (1 - launch), alpha);
   } else if (motif !== 'edict' && motif !== 'heaven') {
     const sweep = a.index ? 1 - Math.sin(Math.PI * launch) * 0.39 : smooth(launch);
     b.sprite(prop, origin, size, side * (0.32 - 0.56 * sweep), alpha);
@@ -465,14 +464,6 @@ function elements(b: Brush): void {
       b.quad(tip, ring, ring * 0.56, color, 0.64 * alpha, 0.22 * Math.sin(time), 7, -1);
     }
     b.star(tip, size * 0.31, IVORY, alpha);
-  } else if (delivery === 'wind') {
-    b.sprite(prop, start, size, angle + 0.63 * side * (1 - 2 * launch), alpha);
-    if (launch > 0) {
-      for (let i = 0; i < (a.strong ? 4 : 2); i++) {
-        const pos = path(start, target, Math.max(0, k - 0.1 * i), curve);
-        b.quad(pos, size * 0.63, size * (1.4 - i * 0.16), color, alpha * (0.92 - i * 0.17), angle, 6, 1);
-      }
-    }
   } else if (delivery === 'music') {
     b.sprite(prop, start, size * 1.3, -0.21, alpha);
     if (a.strong) b.sprite('prop_array_bagua', start, size * 1.57, time * 0.48, 0.57 * alpha, true);
@@ -591,6 +582,8 @@ export function drawSpell(b: Brush): void {
   const { action: a, actor, windup, launch, fade, scale, reduced } = f;
   const { delivery, color } = a.technique;
   if (a.technique.motif === 'dew') return drawDew(b);
+  if (a.technique.motif === 'wings') return drawThunderWings(b,shoulder(f,22));
+  if (a.technique.motif === 'fan') return drawTaiyin(b,shoulder(f,23));
   if (a.strong && a.technique.motif === 'insight') return drawBook(b, shoulder(f, 48));
   if (delivery === 'eye' || delivery === 'hound') return drawErlang(b);
   if (delivery === 'blade') return drawSwords(b, shoulder(f));

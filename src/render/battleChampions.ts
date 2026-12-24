@@ -1,5 +1,5 @@
-import { clamp, lerpPoint, smooth, type MotionFrame, type Point } from './battleMotion';
-import { add, bearing, extend, GOLD, INK, IVORY, RED, span, TAU, type Brush } from './battleBrush';
+import { clamp, lerpPoint, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
+import { add, bearing, extend, GOLD, INK, IVORY, RED, span, TAU, type Brush, type WeaponPose } from './battleBrush';
 import { thunderMount, whiteBull } from './battleFamiliars';
 
 const ICE: [number, number, number] = [.5, .964, 1];
@@ -12,6 +12,69 @@ function orbit(p: Point, angle: number, r: number, flat: number): Point {
 function emblemSize(f: MotionFrame) {
   return f.action.strong ? Math.min(f.width * .34, f.height * (f.arena?.split ? .234 : .194))
     : Math.min(f.width * .21, 78 * f.scale);
+}
+
+/** The tide folds back toward Tianpeng on a row swipe. His single
+ * guard strike plants nine teeth upright before the hammer falls.
+ * The rosary only closes after the self-guard actually resolves. */
+export function drawRiverGuard(b: Brush, strike: WeaponPose, alpha: number): void {
+  const { action: a, actor, home, side, arena, launch, windup, height, width, reduced, scale } = b.frame;
+  const exclusive = a.cast.skillKind === 'exclusive';
+  const angle = bearing(strike.pivot, strike.tip);
+  const size = Math.min((arena?.unitH ?? 137 * scale) * 1.187, width * .365, height * .306);
+  const time = reduced ? .277 : a.time - a.windupAt;
+  const hub = extend(strike.tip, angle, -strike.width * .255);
+  const bank = add(actor, 0, size * .359);
+  const tide: RGB = [.113, .677, .812];
+  if (exclusive) {
+    for (let j = -4; j <= 4; j++) {
+      const swell = smooth(windup * 1.281 - Math.abs(j) * .061);
+      const foot = add(bank, j * size * .149, -size * j * j * .007);
+      const top = add(foot, j * size * .063, -size * (1.096 - .023 * j * j) * swell);
+      const tone = Math.abs(j) % 2 ? GOLD : IVORY;
+      const clearance = alpha * (.124 + .861 * smooth((Math.abs(j) - .131) * .348));
+      b.quad(lerpPoint(foot, top, .5), span(foot, top), size * .149, tone, clearance,
+        bearing(foot, top), 41, 0, false);
+      b.wisp(foot, top, tide, .238 * clearance, size * .15);
+      b.star(top, size * .127, tone, alpha);
+    }
+    b.quad(bank, size * 1.671, size * .312, GOLD, alpha, 0, 2, 3);
+  } else {
+    const l = span(home, bank);
+    if (l > 4) {
+      const c = lerpPoint(home, bank, .5);
+      b.gl.pushFxQuad(c.x, c.y, l, size * .569, [...tide, .857 * alpha], bearing(home, bank), 17, time, side, false);
+    }
+    for (let j = -4; j <= 4; j++) {
+      const edge = extend(strike.tip, angle + Math.PI * .5, j * strike.width * .049);
+      const source = extend(hub, angle + side * (.591 + j * .128), -size * (.361 + .45 * launch));
+      b.wisp(source, edge, j % 2 ? tide : IVORY, alpha * .736, strike.width * .044);
+    }
+  }
+  if (!a.awakened) return;
+  const resolved = a.responded.has(a.cast.casterUid);
+  const strikeK = a.index ? .739 * Math.sin(launch * Math.PI) : 1 - smooth(launch);
+  const shrine = resolved ? lerpPoint(actor,home,smooth((a.time-a.contactAt)*2.18)) : actor;
+  const count = 18;
+  const r = size * (.536 + .137 * strikeK);
+  const beads: Point[] = [];
+  for (let j = 0; j < count; j++) {
+    const phi = j * TAU / count + time * (exclusive ? .326 : -.594);
+    const p = add(shrine, r * Math.cos(phi), r * Math.sin(phi) * .767 - size * .087);
+    beads.push(p);
+    const d = size * (.071 + .02 * Math.sin(phi) + (j % 3 ? 0 : .023));
+    b.quad(p, d, d, j % 3 ? [.566, .171, .073] : GOLD, alpha, phi, 34, 1, false);
+  }
+  for (let j = 0; j < count; j++) b.wisp(beads[j], beads[(j + 1) % count], GOLD, .641 * alpha, size * .016);
+  for (const dir of [-1, 1]) {
+    const phi = dir * (.921 + .657 * strikeK);
+    const p = extend(shrine, -Math.PI * .5 + phi, r * .95);
+    const d = size * (.346 + .128 * windup);
+    const q = add(p, dir * d * .121, -d * .131);
+    b.quad(p, d, d, GOLD, alpha, phi + time, 34, 2, false);
+    b.quad(q, d * .573, d * .561, IVORY, .287 * alpha, 0, 1, 12);
+    b.star(q, d * .238, IVORY, alpha, phi);
+  }
 }
 
 /** Ao Bing's star canopy opens from the lance. Its seven hanging jewels

@@ -162,9 +162,9 @@ export class BattleChoreographer {
       return Math.max(base, .268 * f.windup * (1 - f.recover));
     }
     const delivery = f.action.technique.delivery;
-    const familiar = ['insight','lotus'].includes(f.action.technique.motif) || f.action.awakened &&
+    const familiar = ['insight','lotus','wings','fan'].includes(f.action.technique.motif) || f.action.awakened &&
       ['niu_mowang','wen_zhong','zhao_gongming','shen_gongbao','nuwa','laojun','pangu','tongtian','yuanshi'].includes(f.action.cast.deityId);
-    const rite = f.action.support || delivery === 'music' || f.action.technique.motif === 'binding';
+    const rite = f.action.support || delivery === 'music' || ['binding', 'river'].includes(f.action.technique.motif);
     if (delivery !== 'trinity' && delivery !== 'silk' && delivery !== 'arrow' && delivery !== 'avatar' &&
         delivery !== 'eye' && delivery !== 'hound' && delivery !== 'cleave' && !familiar && !rite) return base;
     const a = f.action;

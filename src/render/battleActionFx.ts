@@ -5,7 +5,7 @@ import { add, bearing, extend, span, Brush, GOLD, INK, IVORY, RED, WHITE, weapon
 import { drawSpell, shoulder } from './battleSpellFx';
 import { drawSwordThread } from './battleSwords';
 import { drawJadePearl } from './battleMandate';
-import { drawAvalanche, drawTorrent } from './battleChampions';
+import { drawAvalanche, drawRiverGuard, drawTorrent } from './battleChampions';
 import { drawBinding, drawTrinity, drawWindWheels, trinityPose } from './battleNezha';
 import { drawGaze } from './battleErlang';
 import { avatarStroke, cudgelPose, palmSeal } from './battleWukong';
@@ -20,7 +20,10 @@ export function meleePose(f: MotionFrame, k: number): WeaponPose {
   const base = bearing(actor, target);
   const crosscut = heavy && a.strong &&
     (a.technique.motif === 'genesis' ? a.cast.skillKind === 'exclusive' : a.cast.skillKind === 'ultimate');
-  const arc = thrust ? 0.18 : heavy ? crosscut ? -.613 : 1.76 : 1.4;
+  const rake = a.strong && a.technique.motif === 'river';
+  const returnSwing = rake && a.cast.skillKind === 'ultimate';
+  const arc = rake ? returnSwing ? a.index ? -.492 : -1.018 : 1.811 :
+    thrust ? 0.18 : heavy ? crosscut ? -.613 : 1.76 : 1.4;
   const swing = (a.index === 0 ? 1 - k ** 2.3 : Math.sin(k * Math.PI)) * arc * (f.reduced ? 0.26 : 1);
   let pivot = extend(actor, base - side * 0.6, 12 * scale);
   if (a.strong && heavy) {
@@ -33,7 +36,7 @@ export function meleePose(f: MotionFrame, k: number): WeaponPose {
   const axeLength = f.arena?.split ? Math.min(211 * scale, f.width * .182) : 130 * scale;
   // Hold a readable blade length during the rush. Interpolating the first
   // few frames against the entire battlefield would inflate a short spear.
-  const held = heavy && a.strong ? axeLength : (thrust ? 87 : heavy ? 118 : 94) * scale;
+  const held = heavy && a.strong ? axeLength : (rake ? 148 : thrust ? 87 : heavy ? 118 : 94) * scale;
   const distance = span(pivot,target);
   const reach = mix(held, Math.min(distance, held * 1.54), draw) +
     Math.max(0,distance - held * 1.54) * smooth((draw - .39) / .61);
@@ -135,7 +138,9 @@ function meleeStroke(b: Brush): void {
     drawTitan(b,alpha,strike);
   } else if (motif === 'bronze') {
     b.sprite('prop_xingtian_shield', add(actor, 28 * side * scale, 12), 62 * scale, -side * 0.12, alpha);
-  } else if (action.strong && (motif === 'river' || motif === 'prayer' || motif === 'fork')) {
+  } else if (action.strong && motif === 'river') {
+    drawRiverGuard(b, strike, alpha);
+  } else if (action.strong && (motif === 'prayer' || motif === 'fork')) {
     b.beam(f.home, strike.tip, [0.39, 0.74, 1], 0.73 * alpha, 57 * scale, 25);
   } else if (motif === 'bull' || motif === 'ember') {
     b.quad(strike.tip, 59 * scale, 78 * scale, RED, 0.77 * alpha, 0, 4, 0.1);

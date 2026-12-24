@@ -24,6 +24,7 @@ import { sunBowPose } from '../battleHouyi';
 import { dewPose, dewStream } from '../battleDew';
 import { panguPose } from '../battleTitans';
 import { swordPose } from '../battleSwords';
+import { fanPose, stormPose } from '../battleTempest';
 import { RelicCast } from '../battleRelic';
 import type { GlEngine, PropDrawItem } from '../glEngine';
 
@@ -409,6 +410,49 @@ describe('Causal battle choreography', () => {
         expect(p.y).toBeCloseTo(target.y,5);
       }
       pearls.length = 0;
+    }
+  });
+
+  it('pivots the fan by its handle and changes the thunder source only after a confirmed contact', () => {
+    for (const [w,h] of [[320,568],[844,390],[1280,720]]) for (const team of ['enemy','player'] as const) {
+      const board = battleLayout(w,h,false);
+      const home = board.coordinates(team,1);
+      const targets = [0,1,2].map(i=>board.coordinates(team==='player'?'enemy':'player',i));
+      for (const kind of ['ultimate','exclusive'] as const) {
+        const fan = new SkillTrack(cast('tieshan',kind),[hit()],false,[],4,5,true);
+        for (const k of [0,.342,.821,1]) {
+          fan.time = fan.launchAt + k*(fan.contactAt-fan.launchAt);
+          const f = fan.sample(home,targets[1],w,h,false,board);
+          const p = fanPose(f,shoulder(f,23));
+          const u = p.w/80;
+          const co = Math.cos(p.roll), si = Math.sin(p.roll);
+          expect(p.body.x+(-29*f.side*co-24*si)*u).toBeCloseTo(p.pivot.x,4);
+          expect(p.body.y+(-29*f.side*si+24*co)*u).toBeCloseTo(p.pivot.y,4);
+          expect(p.body.x+(31*f.side*co+20*si)*u).toBeCloseTo(p.leaf.x,4);
+          expect(p.body.y+(31*f.side*si-20*co)*u).toBeCloseTo(p.leaf.y,4);
+          if (!board.split) expect(Math.abs(p.center.y-targets[1].y)).toBeGreaterThan(board.unitH);
+        }
+        const wing = new SkillTrack(cast('leizhenzi',kind),targets.map((_,i)=>hit('slot'+i)),false,[],4,5,true);
+        let lastRoll=0;
+        for (const [i,target] of targets.entries()) {
+          wing.time=wing.launchAt;
+          const first=wing.sample(home,target,w,h,false,board);
+          const firstPose=stormPose(first,shoulder(first,22));
+          if (i) {
+            expect(firstPose.roll).toBeCloseTo(lastRoll,5);
+            if (kind==='exclusive') expect(firstPose.bolt).toEqual(targets[i-1]);
+          }
+          wing.time=wing.contactAt;
+          const last=wing.sample(home,target,w,h,false,board);
+          const p=stormPose(last,shoulder(last,22));
+          expect(p.tip.x).toBeCloseTo(target.x,5);
+          expect(p.tip.y).toBeCloseTo(target.y,5);
+          if (kind==='ultimate') expect(p.bolt).toBe(p.wings[(i%2?-1:1)*last.side<0?0:1]);
+          lastRoll=p.roll;
+          wing.land(target,last.actor);
+          if (i<2) wing.nextStroke();
+        }
+      }
     }
   });
 

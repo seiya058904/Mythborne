@@ -5,6 +5,8 @@ import { smooth, type MotionFrame, type RGB } from './battleMotion';
  * The edge, split gold filaments and trailing ink share one fragment pass. */
 export const BATTLE_STROKE_GLSL = `
   vec2 q = 2. * p / max(v_size, vec2(1.));
+  // Thin brass inlays need a finer grid than the broad slash brush.
+  if (mode > 39.5) q = 2. * (floor((v_local + .5) * v_size) + .5) / max(v_size, vec2(1.)) - 1.;
   float r = length(q);
   if (r > 1. && mode < 14.5) discard;
   float theta = atan(q.y, q.x + .00001);
@@ -513,7 +515,7 @@ export const BATTLE_STROKE_GLSL = `
     if (edge > .919 || vein < .035) stone = vec3(1.,.908,.459);
     rgb = stone;
     a = v_color.a * smoothstep(.0,.24,u);
-  } else {
+  } else if (mode < 40.5) {
     // Obsidian petals with a jagged split and magenta enamel inside.
     float u = clamp(.5 + .5 * q.x,0.,1.);
     float blade = sin(u * 3.14159265);
@@ -527,6 +529,70 @@ export const BATTLE_STROKE_GLSL = `
     rgb = voidInk * (1.26 - .082 * facet);
     if (edge > .85 || d < .067) rgb = mix(vec3(.442,.096,.278),rgb,.24) + vec3(.547,.138,.417) * u;
     if (edge > .943 || d < .021 || u > .938) rgb = vec3(1.,.649,.921);
+    a = v_color.a;
+  } else if (mode < 41.5) {
+    // Layered bronze guard tines. A silver bevel wraps the top and
+    // recessed channels, leaving the central jade inlay much darker.
+    float u = .5 + q.x * .5;
+    float taper = 1. - smoothstep(.861,1.,u);
+    float edge = abs(q.y) / max(.01,taper);
+    if (edge > .998) discard;
+    float ledge = abs(fract(u * 6.) - .5);
+    vec3 bronze = vec3(.306,.104,.073);
+    vec3 jade = vec3(.065,.344,.331);
+    vec3 metal = q.y > .0 ? bronze : jade;
+    if (edge > .687 || (u > .82 && edge > .25)) metal = rgb;
+    if (edge > .838) metal = mix(rgb,vec3(.955,.958,.791),.55);
+    if (u < .287 && ledge < .156) metal = bronze;
+    if (abs(q.y) < .122 && abs(u-.524) < .256) metal = vec3(.196,.777,.663);
+    if (abs(ledge-.237) < .056 && u > .809) metal = rgb;
+    if (u > .961) metal = vec3(1.,.933,.649);
+    rgb = metal;
+    a = v_color.a;
+  } else if (mode < 42.5) {
+    // Taiyin disk, seen through a cold lacquer veil. The crescent and
+    // outer brass rule share one circular mask. Nine studs chase its rim.
+    if (r > 1.) discard;
+    float shadow = length(q - vec2(.327,-.216));
+    float lug = floor(theta * 1.43239449 + .5);
+    float off = theta - lug * .6981317;
+    float jewel = length(vec2(r - .923, off));
+    float rib = abs(fract((theta + .074)*8.594367)-.5);
+    bool tick = rib < .054 && r > .881 && r < .969;
+    float clouds = sin(floor(q.y*42.)*.34) * cos(floor(q.x*42.)*.51);
+    vec3 pearl = mix(vec3(.574,.842,.826),vec3(.982,.983,.717),.51 + .22*clouds);
+    vec3 dusk = mix(vec3(.012,.036,.094),vec3(.081,.308,.319),.37+.49*r+.08*clouds);
+    bool copper = (r>.862 && r<.879) || (r>.967 && r<.985) || tick;
+    bool moon = r < .816 && shadow > .782;
+    rgb = moon ? pearl : dusk;
+    if (copper) rgb = vec3(.89,.61,.24);
+    if (jewel < .037) rgb = jewel > .024 ? vec3(.43,.232,.108) : vec3(1.,.911,.613);
+    if (moon && (r>.785 || shadow<.81)) rgb = vec3(.988,1.,.95);
+    a = v_color.a * (copper || moon || jewel < .037 ? 1. : .81);
+  } else if (mode < 43.5) {
+    // A metal feather. The vane has comb cuts on both sides and a
+    // brighter leading barb, drawn without additive white-out.
+    float u = .5 + q.x * .5;
+    float bend = sin(u * 3.14159265);
+    float ridge = q.y - pW * .271 * bend;
+    float vane = abs(ridge) / max(.001,pow(max(.0,bend),.65));
+    float barb = fract(u*10. - .846*vane);
+    if (vane > .737 || (barb < .11 && vane > .37)) discard;
+    rgb *= ridge > 0. ? .496 : .924;
+    if (vane < .081 || vane > .641 || u > .923) rgb = vec3(1.,.873,.468);
+    else if (barb < .237) rgb = mix(rgb,vec3(.854,.93,.941),.46);
+    a = v_color.a;
+  } else {
+    // Leizhenzi's gilded thunder rod discharges through the outer cap.
+    float d = abs(q.x);
+    float lathe = abs(q.y);
+    float edge = d > .966 ? .651 : (d > .914 || abs(d - .639)<.061) ? .939 : d > .58 ? .706 : .499;
+    if (lathe > edge) discard;
+    float ridge = abs(fract(q.x * 12. + q.y * .52) - .5);
+    vec3 band = d < .58 && ridge>.32 ? vec3(.281,.126,.13):rgb;
+    if (d > .691 && d < .884) band = vec3(.12,.737,.848);
+    if (lathe > edge - .132) band = vec3(.204,.063,.072);
+    rgb = abs(q.y + .248) < .121 ? vec3(1.,.957,.684) : band * (.809 - q.y * .31);
     a = v_color.a;
   }
 `;
