@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Interactive hand capture on a disposable public game build. No personal storage."""
+"""Interactive hand capture on a disposable public game build.
+
+Four cards are dealt on entry. --full-hand reaches seven by playing no cards
+in the opening round. --dense injects eight only as an out-of-rules UI stress
+fixture. The eight plays allowed to the auto-player are a separate limit.
+"""
 import argparse
 import base64
 import json
@@ -32,6 +37,14 @@ def fixture_page(browser,url,width,height,errors,seed=2719,auto=False,touch=Fals
     page.wait_for_function("document.querySelectorAll('.hand-card').length>0")
     page.wait_for_timeout(1000)
     return page
+
+
+def reach_hand_limit(page):
+    assert page.evaluate('game.battleState.round===1 && game.battleState.hand.length===4 && !game.battleAutoPlay')
+    page.locator('#btn-execute-arena').click()
+    page.wait_for_function("game.battleState.round===2 && document.querySelectorAll('.hand-card').length===7 && !game.choreo.isBusy()",timeout=32000)
+    assert page.evaluate("game.battleState.totalCardsPlayed===0 && game.battleState.hand.length===7")
+    page.wait_for_timeout(860)
 
 
 def start_contact_sheet(page,film):
@@ -205,14 +218,17 @@ if __name__ == '__main__':
     cli.add_argument('--name',required=True)
     cli.add_argument('--seed',type=int,default=2719)
     cli.add_argument('--interactive',action='store_true')
-    cli.add_argument('--dense',action='store_true')
+    limits=cli.add_mutually_exclusive_group()
+    limits.add_argument('--dense',action='store_true',help='Eight-card over-cap layout stress, not a legal hand')
+    limits.add_argument('--full-hand',action='store_true',help='End round one without playing to reach the legal seven-card cap')
     args=cli.parse_args()
     if not args.name.replace('-','').isalnum():
         raise ValueError('Invalid output folder')
     out=DEST/args.name
     out.mkdir(parents=True,exist_ok=False)
     errors=[]
-    results={}
+    results={'manual':('over-cap-8-synthetic' if args.dense else 'legal-7-round-2' if args.full_hand else 'legal-4-round-1'),
+             'seed':args.seed,'legalHandLimit':7}
     with source_browser() as (browser,url):
         page=fixture_page(browser,url,*SIZES[0],errors,seed=args.seed)
         if args.dense:
@@ -220,7 +236,10 @@ if __name__ == '__main__':
               const s=game.battleState;
               s.hand.push(...s.drawPile.splice(0,8-s.hand.length));game.syncBattleHud();
             }""")
+        elif args.full_hand:
+            reach_hand_limit(page)
         results['sizes']=checks(page,out)
+        assert all(len(row['cards'])==(8 if args.dense else 7 if args.full_hand else 4) for row in results['sizes'])
         if args.interactive:
             page.set_default_timeout(3400)
             results['desktop']=inspect_desktop(page,out)
@@ -229,6 +248,8 @@ if __name__ == '__main__':
         if args.interactive:
             for w,h in [(393,852),(844,390)]:
                 page=fixture_page(browser,url,w,h,errors,seed=args.seed,touch=True)
+                if args.full_hand:
+                    reach_hand_limit(page)
                 page.set_default_timeout(3400)
                 results['touch'+str(w)]=inspect_touch(page,out)
                 print('touch',w,'ok',flush=True)
@@ -239,6 +260,7 @@ if __name__ == '__main__':
             page.wait_for_timeout(560)
             page.stop_sheet()
             results['auto']=export_contact_sheet(film,out,'auto')
+            results['auto']['openingHand']=4
             page.close()
     (out/'hand.json').write_text(json.dumps({**results,'errors':errors},ensure_ascii=False,indent=1),'utf-8')
     if errors:
