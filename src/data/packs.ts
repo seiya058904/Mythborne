@@ -9,8 +9,8 @@ export function duplicateGrowth(shards: number, essence = 0) {
 export const PACK_TIERS: Record<'bronze' | 'epic' | 'primordial', PackTierDef> = {
   bronze: {
     id: 'bronze',
-    name: '玄黄灵囊',
-    subtitle: '基础召神 · 3张神将卡',
+    name: '玄鹤灵卷',
+    subtitle: '内含 3 张神将',
     costJade: 100,
     cardsPerPack: 3,
     artKey: 'pack_bronze',
@@ -18,8 +18,8 @@ export const PACK_TIERS: Record<'bronze' | 'epic' | 'primordial', PackTierDef> =
   },
   epic: {
     id: 'epic',
-    name: '紫霄仙匣',
-    subtitle: '必出神品及以上 · 4张神将卡',
+    name: '紫霄仙卷',
+    subtitle: '4 张 · 必有神品以上',
     costJade: 200,
     cardsPerPack: 4,
     artKey: 'pack_epic',
@@ -29,7 +29,7 @@ export const PACK_TIERS: Record<'bronze' | 'epic' | 'primordial', PackTierDef> =
   primordial: {
     id: 'primordial',
     name: '洪荒圣卷',
-    subtitle: '必出神品及以上 · 洪荒概率提升 · 5张神将卡',
+    subtitle: '5 张 · 必有神品以上',
     costJade: 420,
     cardsPerPack: 5,
     artKey: 'pack_primordial',

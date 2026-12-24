@@ -16,7 +16,7 @@ function gameAssets(): Plugin {
     generateBundle() {
       const root = path.resolve(__dirname, 'public', 'assets');
       const files = [
-        'ui/regalia.png', 'ui/waves.png', 'ui/icons.png', 'ui/scroll.png', 'ui/washes.png', 'ui/dais.png', 'ui/omens.png', 'ui/jewels.png', 'ui/register.png', 'ui/dragoncase.png', 'ui/aureoles.png', 'ui/ascension.png', 'ui/cirrus.png', 'ui/ming.png', 'ui/portal.png', 'ui/lacquer.png', 'ui/medallions.png',
+        'ui/regalia.png', 'ui/waves.png', 'ui/icons.png', 'ui/scroll.png', 'ui/washes.png', 'ui/dais.png', 'ui/omens.png', 'ui/jewels.png', 'ui/register.png', 'ui/dragoncase.png', 'ui/aureoles.png', 'ui/ascension.png', 'ui/cirrus.png', 'ui/ming.png', 'ui/portal.png', 'ui/lacquer.png', 'ui/medallions.png', 'ui/skyarchive.png', 'ui/invocations.png', 'ui/caskets.png', 'ui/oracle.png', 'ui/clasps.png',
         'card_back.png', 'card_back_mask.png', 'cards_mask_atlas.png', 'treasures_mask_atlas.png',
         'scenes/altar.png', 'scenes/life.png', 'type/ma-shan-zheng.woff2', 'type/ma-shan-zheng-extended.woff2', 'type/OFL.txt',
       ];

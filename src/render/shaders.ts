@@ -231,7 +231,6 @@ uniform vec4 u_stageLight; // reflected RGB, source x in screen pixels. Black of
 uniform float u_dissolve;
 uniform float u_noLight;
 uniform float u_alpha;
-uniform bool u_vault;
 flat out vec2 v_extrude;
 out vec2 v_localUv;     // 0..1 across full card
 out float v_facing;     // >0 front, <0 back
@@ -242,8 +241,6 @@ void main() {
   // Extend only the silhouette away from the light. The original 108x136
   // image occupies the same physical area; the slab needs no extra draw.
   vec2 quad = a_quad;
-  // Spare space above a treasure case keeps its entire lid in view at full lift.
-  if (u_vault && a_quad.y < 0.0) quad.y -= 7.0 / 92.0;
   v_extrude = vec2(0.0);
   if (u_stageLight.r > 0.0 && u_noLight < 0.5 && u_alpha >= 0.8) {
     float away = clamp((u_pos.x - u_stageLight.w) * 2.5 / u_res.x + u_tilt.x * 1.5, -1.0, 1.0);
@@ -993,131 +990,6 @@ void main() {
   if (u_dim > 0.01) col *= (1.0 - 0.52 * u_dim);
 
   fragColor = vec4(min(col, vec3(1.0)), cardAlpha);
-}
-`;
-
-/** 4. Foil Booster Pack / Treasure Reliquary 3-Stage Tear Shader */
-export const PACK_FS = `#version 300 es
-precision highp float;
-in vec2 v_localUv;
-in float v_facing;
-in float v_spinEdge;
-
-uniform sampler2D u_packTex;
-uniform sampler2D u_packMaskTex;
-uniform float u_time;
-uniform float u_tier;
-uniform bool u_vault;
-uniform bool u_reducedMotion;
-uniform float u_rip;
-uniform float u_dissolve;
-uniform vec2 u_tilt;
-uniform vec3 u_glowCol;
-out vec4 fragColor;
-
-float hash(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float vnoiseP(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-    mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
-    f.y
-  );
-}
-
-vec3 hueRot(vec3 c, float a) {
-  const vec3 k = vec3(0.57735);
-  float ca = cos(a);
-  return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca);
-}
-
-void main() {
-  vec2 grid = vec2(64.0, 92.0);
-  vec2 px = floor(v_localUv * grid);
-  vec2 uv = (px + 0.5) / grid;
-
-  float tearY = u_vault ? 14.5 : 14.5 + sin(px.x * 0.45) * 1.1;
-  // Carry the last 24-pixel curl beyond the right edge on release.
-  float ripX = u_rip * 72.0 + 17.0 * smoothstep(0.72, 1.0, u_rip);
-  vec2 sampleUv = uv;
-  bool gap = false;
-  if (u_vault && px.y < tearY) {
-    // Unlock the braid, then lift the rigid lid as one solid piece.
-    float lift = smoothstep(0.46, 0.97, u_rip);
-    sampleUv.y += floor(lift * (u_reducedMotion ? 2.0 : 7.0)) / grid.y;
-    if (sampleUv.y < 0.0) discard;
-    gap = sampleUv.y > 15.0 / grid.y;
-    if (gap && (px.x < 4.0 || px.x > 60.0)) discard;
-  } else if (!u_vault && px.y < tearY && px.x < ripX) {
-    float peel = clamp((ripX - px.x) / 28.0, 0.0, 1.0);
-    sampleUv.y += peel * 0.14;
-    sampleUv.x -= peel * 0.05;
-    if (sampleUv.y > tearY / grid.y || peel > 0.85) discard;
-  }
-
-  vec4 c = texture(u_packTex, sampleUv);
-  if (gap) c = vec4(u_glowCol * (0.2 + 0.7 * smoothstep(7.0,14.0,px.y)), 1.0);
-  if (c.a < 0.05) discard;
-  vec4 m = texture(u_packMaskTex, sampleUv);
-
-  float t = u_reducedMotion ? 0.0 : u_time;
-  float lum = dot(c.rgb, vec3(0.299, 0.587, 0.114));
-  if (!u_reducedMotion) {
-    vec2 L = u_tilt / 0.35;
-    float period = 4.6 - u_tier * 0.8;
-    float sweepPos = mod(t, period) / period * 164.0 - 26.0 + L.x * 27.0 - L.y * 12.0;
-    float dist = abs(px.x + px.y * 0.55 - sweepPos);
-    float glint = 1.0 - smoothstep(0.4, 2.3 + u_tier * 0.5, dist);
-    float band = 1.0 - smoothstep(0.0, 10.0, dist);
-    float spec = (glint * 0.33 + band * 0.25) * (0.08 + 0.92 * m.r + 0.52 * m.g);
-    c.rgb = mix(c.rgb, vec3(1.0, 0.98, 0.9), spec);
-    if (m.g > 0.28) {
-      float angle = (px.x + px.y) * 0.09 + t * 1.45 + L.x * 3.0;
-      vec3 prism = hueRot(c.rgb, angle);
-      c.rgb = mix(c.rgb, prism, (0.1 + u_tier * 0.15) * m.g * smoothstep(0.25, 0.75, lum));
-      c.rgb += m.g * vec3(0.17, 0.11, 0.08) * max(0.0, sin(angle * 1.7));
-    }
-    if (u_tier >= 1.5) {
-      float seed = hash(px);
-      if (seed > 0.979 && (m.r > 0.4 || m.g > 0.4)) {
-        float tw = pow(max(0.0,sin(t * 3.2 + 700.0 * seed)), 9.0);
-        c.rgb = mix(c.rgb, vec3(1.0, 0.98, 0.86), tw);
-      }
-    }
-    c.rgb += vec3(0.28, 0.22, 0.1) * m.b * max(0.0, sin(t * 2.14 - px.x * 0.17));
-  }
-
-  float seamDist = abs(px.y - tearY);
-  if (u_rip > 0.02 && px.x < ripX + 6.0 && seamDist < 3.5 + u_rip * 6.0) {
-    float k = 1.0 - seamDist / (3.5 + u_rip * 6.0);
-    float open = clamp(k * (0.65 + u_rip * 0.55), 0.0, 1.0);
-    if (u_vault) open *= 0.75 + 0.25 * max(0.0, 1.0 - abs(px.x-32.0)/25.0);
-    c.rgb = mix(c.rgb, mix(u_glowCol, vec3(1.0), k * 0.7), open * (u_reducedMotion ? 0.42 : 1.0));
-  }
-
-  if (u_rip > 0.55) {
-    float burst = (u_rip - 0.55) / 0.45;
-    float dCenter = length((uv - vec2(0.5, u_vault ? 0.5 : 0.42)) * vec2(1.0, 1.3));
-    float crack = 1.0 - smoothstep(0.0, max(0.001, 0.45 * burst), dCenter);
-    c.rgb = mix(c.rgb, vec3(1.0, 0.96, 0.8), crack * (u_reducedMotion ? 0.25 : 0.78));
-  }
-
-  if (u_dissolve > 0.01) {
-    float n = vnoiseP(uv * 3.8 + vec2(u_tier * 3.1, 1.7));
-    float radial = length((uv - vec2(0.5, 0.42)) * vec2(1.0, 1.25));
-    float field = radial * 0.65 + n * 0.35;
-    float cut = u_dissolve * 1.12 - 0.04;
-    if (field < cut) discard;
-    if (field < cut + 0.055) c.rgb = vec3(1.0, 0.96, 0.78);
-    else if (field < cut + 0.115) c.rgb = mix(u_glowCol, vec3(1.0, 0.65, 0.25), 0.5);
-  }
-
-  fragColor = vec4(c.rgb, c.a * (1.0 - 0.0 * v_spinEdge));
 }
 `;
 

@@ -247,7 +247,7 @@ export class CampaignView {
   private enemy(gl:GlEngine,s:SaveSlotData,stage:StageDef) {
     const prizes=stagePrizes(s,stage);
     const companion=prizes.companion;
-    const extra=[companion && DEITIES[companion].name+(prizes.duplicate?' · 重复已折修为':'入阵'),prizes.bonusPack && PACK_TIERS[prizes.bonusPack].name,prizes.bonusTreasurePack && TREASURE_PACK_TIERS[prizes.bonusTreasurePack].name,
+    const extra=[companion && DEITIES[companion].name+(prizes.duplicate?' · 重复转修为':'入册'),prizes.bonusPack && PACK_TIERS[prizes.bonusPack].name,prizes.bonusTreasurePack && TREASURE_PACK_TIERS[prizes.bonusTreasurePack].name,
       ...prizes.unlocks.map(v=>v.name)].filter(Boolean).join(' · ');
     const target=stage.enemies.find(v=>v.slot===this.scout);
     const detail=target && DEITIES[target.deityId];

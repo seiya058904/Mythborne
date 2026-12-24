@@ -6,11 +6,11 @@ import {
   FULLSCREEN_VS,
   FX_BATCH_FS,
   FX_BATCH_VS,
-  PACK_FS,
   POST_PROCESS_FS,
   SPRITE_FS,
   SPRITE_VS,
 } from './shaders';
+import { CASE_VERTICES, PACK_FS, PACK_VS } from './reliquary';
 import { assetUrl, fetchAsset } from '../assets';
 import { bindBattleSky, type BattleSky, type BattleSkyUniforms } from './battleSky';
 import type { ElementType, SceneId, SettingsData } from '../types';
@@ -226,11 +226,9 @@ interface PackUniforms {
   u_res: WebGLUniformLocation | null;
   u_time: WebGLUniformLocation | null;
   u_packTex: WebGLUniformLocation | null;
-  u_packMaskTex: WebGLUniformLocation | null;
   u_pos: WebGLUniformLocation | null;
   u_size: WebGLUniformLocation | null;
   u_tilt: WebGLUniformLocation | null;
-  u_flip: WebGLUniformLocation | null;
   u_roll: WebGLUniformLocation | null;
   u_lift: WebGLUniformLocation | null;
   u_tier: WebGLUniformLocation | null;
@@ -448,7 +446,7 @@ export class GlEngine {
     this.progBackdrop = this.linkProgram(FULLSCREEN_VS, BACKDROP_FS);
     this.progSprite = this.linkProgram(SPRITE_VS, SPRITE_FS);
     this.progCard = this.linkProgram(CARD_VS, CARD_FS);
-    this.progPack = this.linkProgram(CARD_VS, PACK_FS);
+    this.progPack = this.linkProgram(PACK_VS, PACK_FS);
     this.progFxBatch = this.linkProgram(FX_BATCH_VS, FX_BATCH_FS);
     this.progReflection = this.linkProgram(FX_BATCH_VS, CARD_REFLECTION_FS);
     this.progPost = this.linkProgram(FULLSCREEN_VS, POST_PROCESS_FS);
@@ -524,11 +522,9 @@ export class GlEngine {
       u_res: gl.getUniformLocation(this.progPack, 'u_res'),
       u_time: gl.getUniformLocation(this.progPack, 'u_time'),
       u_packTex: gl.getUniformLocation(this.progPack, 'u_packTex'),
-      u_packMaskTex: gl.getUniformLocation(this.progPack, 'u_packMaskTex'),
       u_pos: gl.getUniformLocation(this.progPack, 'u_pos'),
       u_size: gl.getUniformLocation(this.progPack, 'u_size'),
       u_tilt: gl.getUniformLocation(this.progPack, 'u_tilt'),
-      u_flip: gl.getUniformLocation(this.progPack, 'u_flip'),
       u_roll: gl.getUniformLocation(this.progPack, 'u_roll'),
       u_lift: gl.getUniformLocation(this.progPack, 'u_lift'),
       u_tier: gl.getUniformLocation(this.progPack, 'u_tier'),
@@ -670,7 +666,7 @@ export class GlEngine {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
     // The deity shader decides the reconstruction footprint. Magnified
     // colour uses texelFetch. All relief masks remain nearest at any size.
-    const filter = key === 'cards_atlas' || key === 'aureoles' || key === 'ascension' || key === 'portal' ? gl.LINEAR : gl.NEAREST;
+    const filter = key === 'cards_atlas' || key === 'aureoles' || key === 'ascension' || key === 'portal' || key === 'caskets' || key === 'invocations' || key === 'skyarchive' ? gl.LINEAR : gl.NEAREST;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -717,12 +713,8 @@ export class GlEngine {
       this.loadTexture('treasures_mask_atlas', './assets/treasures_mask_atlas.png'),
       this.loadTexture('props_atlas', './assets/props_atlas.png'),
     ];
-    for (const prefix of ['pack', 'vault']) {
-      for (const tier of ['bronze', 'epic', 'primordial']) {
-        const key = `${prefix}_${tier}`;
-        texJobs.push(this.loadTexture(key, `./assets/${key}.png`),
-          this.loadTexture(`${key}_mask`, `./assets/${key}_mask.png`));
-      }
+    for(const key of ['skyarchive','caskets','invocations']){
+      texJobs.push(this.loadTexture(key, `./assets/ui/${key}.png`));
     }
     for (const realm of Object.keys(REALM)) {
       for (const layer of ['far', 'mid', 'fg', 'ink']) {
@@ -1073,10 +1065,10 @@ export class GlEngine {
       [right ? .501 : 0, lower ? .488 : 0, right ? 1 : .498, lower ? 1 : .484],[1,1,1,opacity],0,light,worldSpace);
   }
 
-  public drawPanel(key:'ascension',x:number,y:number,w:number,h:number,opacity:number):void {
+  public drawPanel(key:'ascension'|'skyarchive',x:number,y:number,w:number,h:number,opacity:number,exposure=1):void {
     const tex=this.textures.get(key);
     if (!this.ready || !tex || opacity<=0 || w<=0 || h<=0) return;
-    this.drawSpriteTex(tex,x,y,w,h,0,[0,0,1,1],[1,1,1,Math.min(1,opacity)],0,false);
+    this.drawSpriteTex(tex,x,y,w,h,0,[0,0,1,1],[exposure,exposure,exposure,Math.min(1,opacity)],0,false);
   }
 
   /** Back and lip meet at v=.808. Split the gilt frame so the arms can
@@ -1241,6 +1233,16 @@ export class GlEngine {
     }
   }
 
+  /** Confine the moving foil to the scroll port at the current FBO scale. */
+  public drawCardRow(cards:CardRenderItem[],time:number,port:DOMRect):void {
+    const gl=this.gl, dx=this.fboW/this.width, dy=this.fboH/this.height;
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(Math.round(port.left*dx),Math.round((this.height-port.bottom)*dy),
+      Math.round(port.width*dx),Math.round(port.height*dy));
+    try { this.drawCards(cards,time); }
+    finally { gl.disable(gl.SCISSOR_TEST); }
+  }
+
   public drawCards(cards: CardRenderItem[], time: number, scene?: SceneId): void {
     if (!this.ready || cards.length === 0) return;
     const gl = this.gl;
@@ -1381,34 +1383,29 @@ export class GlEngine {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(this.progPack);
-    gl.bindVertexArray(this.quadVao);
+    gl.bindVertexArray(null);
     gl.uniform2f(u.u_res, this.width, this.height);
     gl.uniform1f(u.u_time, time);
     gl.uniform1i(u.u_reducedMotion, this.settings.reducedMotion ? 1 : 0);
 
     for (const p of packs) {
-      const tex = this.textures.get(p.tierKey);
-      const msk = this.textures.get(`${p.tierKey}_mask`);
-      if (!tex || !msk) continue;
+      const vault=p.tierKey.startsWith('vault_');
+      const tex=this.textures.get(vault?'caskets':'invocations');
+      if(!tex) continue;
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.uniform1i(u.u_packTex, 0);
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, msk);
-      gl.uniform1i(u.u_packMaskTex, 1);
-
+      gl.bindTexture(gl.TEXTURE_2D,tex);
+      gl.uniform1i(u.u_packTex,0);
       gl.uniform2f(u.u_pos, p.x, p.y);
       gl.uniform2f(u.u_size, p.w, p.h);
       gl.uniform2f(u.u_tilt, p.tiltX, p.tiltY);
-      gl.uniform1f(u.u_flip, 0.0);
       gl.uniform1f(u.u_roll, p.roll);
       gl.uniform1f(u.u_lift, p.lift);
       gl.uniform1f(u.u_tier, p.tierNum);
-      gl.uniform1i(u.u_vault, p.tierKey.startsWith('vault_') ? 1 : 0);
+      gl.uniform1i(u.u_vault,vault?1:0);
       gl.uniform1f(u.u_rip, p.rip);
       gl.uniform1f(u.u_dissolve, p.dissolve);
       gl.uniform3fv(u.u_glowCol, p.glowCol);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      gl.drawArrays(gl.TRIANGLES,0,CASE_VERTICES);
     }
   }
 

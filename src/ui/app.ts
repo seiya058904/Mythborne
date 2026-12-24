@@ -9,8 +9,9 @@ import { Vault } from './vault';
 import { CampaignView } from './campaign';
 import { sanctum, showcaseLabel, type Showcase } from './sanctum';
 import { bindShowpiece, drawShowpiece } from './showpiece';
+import { drawVault } from './vaultScene';
 import { CollectionView } from './collection';
-import { alertDot, fmt, jewel, seal, token } from './insignia';
+import { alertDot, fmt, jewel, token } from './insignia';
 import { PowerDisplay, squadSeal } from './powerDisplay';
 import { tacticPower } from '../engine/power';
 import { availableGrowth } from '../engine/growth';
@@ -50,7 +51,7 @@ import {
 } from '../engine/saveManager';
 import { BattleChoreographer, calloutSpeed, type FloatingCallout, type UnitVisualState } from '../render/choreographer';
 import { FxSystem } from '../render/fxSystem';
-import { GlEngine, type CardRenderItem, type PackRenderItem, type PerfSnapshot } from '../render/glEngine';
+import { GlEngine, type CardRenderItem, type PerfSnapshot } from '../render/glEngine';
 import {
   getCardAccentHex,
   getCardTierLabel,
@@ -1286,7 +1287,7 @@ export class MythborneApp {
         const scene = this.campaign.backdrop;
         gl.drawParallaxBattlefield(scene,this.time,0,0,this.normPtrX*.66,this.normPtrY*.66);
         gl.drawParallaxForeground(scene,this.time,0,0,this.normPtrX*.66,this.normPtrY*.66);
-      } else gl.drawSanctum(this.time, this.normPtrX, this.normPtrY, this.screen);
+      } else if(this.screen!=='packs') gl.drawSanctum(this.time, this.normPtrX, this.normPtrY, this.screen);
 
       if (this.screen === 'title') {
         const show = this.titleShowcaseList[this.titleShowcaseIdx];
@@ -1319,40 +1320,8 @@ export class MythborneApp {
           this.book.present(gl,card,this.time,this.settings.reducedMotion);
         }
       } else if (this.screen === 'packs') {
-        const ps = this.packSession;
-        const rect=this.showcaseBox;
-        const cx=rect?rect.left+rect.width/2:gl.width/2;
-        const cy=rect?rect.top+rect.height/2:gl.height/2;
-        const tilt=this.settings.reducedMotion ? 0:1;
-        if (rect?.height && (ps.phase==='idle'||ps.phase==='ripping')) {
-          const packH = Math.min(rect.height,rect.width*92/64);
-          const packW = packH * (64 / 92);
-          const tierNum = ps.tierNum;
-          const packItem: PackRenderItem = {
-            tierKey: ps.cover(),
-            tierNum,
-            x: cx,
-            y: cy,
-            w: packW,
-            h: packH,
-            tiltX: this.normPtrX * 0.22 * tilt,
-            tiltY: -this.normPtrY * 0.16 * tilt,
-            roll: ps.ripProgress * 0.08,
-            lift: 0.35 + ps.ripProgress * 0.4,
-            rip: ps.ripProgress,
-            dissolve: ps.dissolve,
-            glowCol: tierNum === 0 ? [0.62, 0.80, 0.76] : tierNum === 1 ? [0.76, 0.50, 1.0] : [1.0, 0.82, 0.36],
-          };
-          gl.drawPacks([packItem], this.time);
-        } else if (rect?.height && ps.phase === 'revealing' && ps.items[ps.revealIdx]) {
-          const it = ps.items[ps.revealIdx];
-          const cardH = Math.min(rect.height,rect.width*(it.kind==='treasure'?112/96:136/108));
-          const cardW = cardH * (it.kind === 'treasure' ? 96 / 112 : 108 / 136);
-          gl.drawCards(
-            [this.makeShowcaseCardItem(it.kind, it.id, cx, cy, cardW, cardH, this.normPtrX * 0.24 * tilt, -this.normPtrY * 0.18 * tilt, ps.cardFlip, false)],
-            this.time,
-          );
-        }
+        drawVault(gl,this.packSession,this.showcaseBox,this.time,this.normPtrX,this.normPtrY,
+          this.settings.reducedMotion,this.makeShowcaseCardItem.bind(this));
       }
 
       this.fx.submitOverlayFx(gl, this.time);
@@ -1493,7 +1462,7 @@ export class MythborneApp {
     };
     const active = this.screen==='scrolls'?'campaign':this.screen;
     return `<header class="court interactive">
-      <button class="wordmark" data-nav="title" aria-label="返回首页">封神录${seal('洪荒')}</button>
+      <button class="wordmark" data-nav="title" aria-label="封神录 · 返回首页"></button>
       <nav aria-label="主导航">${tabs.map(([id,name])=>`<button class="nav-tab ${active===id?'active':''}" data-nav="${id}" ${active===id?'aria-current="page"':''}>
         ${jewel(id)}${name}${id==='packs'&&total?`<span class="free-badge">${total}</span>`:growth[id]?alertDot('可成长'):''}</button>`).join('')}</nav>
       ${squadSeal(s)}
@@ -1516,6 +1485,10 @@ export class MythborneApp {
       const b=btn.dataset,reward=this.battleResult?.reward;
       if(b.measure) {
         selectMetric(frame,b.measure);
+        this.sound.playCardHover();
+      } else if(b.resultJump!==undefined) {
+        frame.querySelector<HTMLElement>('.war-ledger')?.scrollIntoView({block:'start',behavior:this.settings.reducedMotion?'instant':'smooth'});
+        frame.querySelector<HTMLElement>('.metric-selector [aria-pressed=true]')?.focus({preventScroll:true});
         this.sound.playCardHover();
       } else if(b.resultTab||b.resultNext) {
         this.campaign.prepare(b.resultNext||this.battleStage!.id,b.resultTab==='deck'?'deck':'formation');

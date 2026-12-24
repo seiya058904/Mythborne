@@ -1,15 +1,12 @@
 import { cardPower } from '../engine/power';
 import { powerMark } from './powerDisplay';
-import { assetUrl } from '../assets';
 import { DEITIES, DEITY_PATH_INFO, RARITY_INFO } from '../data/deities';
 import { HERO_PITY, PACK_TIERS } from '../data/packs';
 import { TREASURES, TREASURE_PACK_TIERS, TREASURE_TIER_INFO, TREASURE_TIER_ORDER } from '../data/treasures';
 import { openBoosterPack, openTreasureVault } from '../engine/saveManager';
 import type { SaveSlotData } from '../types';
 import type { MythborneApp } from './app';
-import { portrait } from './catalogue';
-import { alertDot, corners, fmt, headline, pedestal, seal, token } from './insignia';
-import { astrolabe } from './ornament';
+import { alertDot, fmt, headline, pedestal, seal, token } from './insignia';
 import './vault.css';
 
 type GodPack = keyof typeof PACK_TIERS;
@@ -41,9 +38,13 @@ export class Vault {
   private confirm=false;
   private rules=false;
   private releasing=false;
+  displayTime=0;
+  gallery?:{port:HTMLElement; places:HTMLElement[]; focus:number};
+  get shown(){return this.announced;}
+  get turnAge(){return this.flipped?Math.max(0,this.timer-this.turnAt):0;}
 
   reset() {
-    this.phase='idle';
+    this.phase='idle'; this.displayTime=0;
     this.ripProgress=this.dissolve=0;
     this.rules=this.confirm=this.releasing=false;
   }
@@ -81,7 +82,7 @@ export class Vault {
       if (!r.ok || !r.pulls) { host.showToast(r.msg||'无法启匣'); return; }
       for (const p of r.pulls) {
         const t=TREASURES[p.treasureId], tier=TREASURE_TIER_INFO[t.tier];
-        items.push({ kind:'treasure',id:t.id,name:t.name,rank:tier.rank,color:tier.accentColor,newCard:p.isNew,
+        items.push({ kind:'treasure',id:t.id,name:t.name,rank:tier.rank+1,color:tier.accentColor,newCard:p.isNew,
           growth:p.growthGained,subtitle:`${tier.name} · ${DEITY_PATH_INFO[t.path].name}${t.isMerit?' · 功德':''}` });
       }
     }
@@ -108,6 +109,7 @@ export class Vault {
   }
 
   private reveal(host:MythborneApp, idx:number) {
+    this.displayTime=0;
     this.revealIdx=idx; this.timer=0; this.flipped=this.announced=false;
     this.turnAt=0; this.charge=0;
     this.phase=idx>=this.items.length?'summary':'revealing';
@@ -119,12 +121,13 @@ export class Vault {
     if (!this.flipped) {
       this.flipped=true;
       this.turnAt=this.timer;
-    } else if (this.timer-this.turnAt>.28) this.reveal(host,this.revealIdx+1);
+    } else if (this.announced && this.timer-this.turnAt>.32) this.reveal(host,this.revealIdx+1);
   }
   update(dt:number,host:MythborneApp) {
+    this.displayTime+=dt;
     if (this.phase==='ripping') {
       if (this.ripProgress<1) {
-        this.ripProgress=Math.min(1,this.ripProgress+dt*(host.settings.reducedMotion?12:4.1));
+        this.ripProgress=Math.min(1,this.ripProgress+dt*(host.settings.reducedMotion?12:2.29));
         host.sound.playRipScratch(this.ripProgress);
         return;
       }
@@ -132,7 +135,7 @@ export class Vault {
         host.sound.play('pack_explode',.66);
         this.burst(host,'#ffdb8b',false);
       }
-      this.dissolve+=dt*(host.settings.reducedMotion?5:2.1);
+      this.dissolve+=dt*(host.settings.reducedMotion?5:1.81);
       if (this.dissolve>=1) this.reveal(host,0);
     } else if (this.phase==='revealing') {
       this.timer+=dt;
@@ -143,7 +146,7 @@ export class Vault {
         return;
       }
       const elapsed=this.timer-this.turnAt;
-      const t=Math.min(1,elapsed/(host.settings.reducedMotion ? .1 : .39));
+      const t=Math.min(1,elapsed/(host.settings.reducedMotion ? .1 : item.rank>=4 ? .57 : .426));
       this.cardFlip=Math.PI*(.5+.5*Math.cos(Math.PI*t));
       if (!this.announced && t>=.5) {
         this.announced=true;
@@ -152,7 +155,7 @@ export class Vault {
         this.burst(host,item.color,item.rank>=3);
         host.renderUi();
       }
-      if (host.settings.fastReveal && elapsed>(item.rank>=3?1.12:.87)) this.reveal(host,this.revealIdx+1);
+      if (host.settings.fastReveal && elapsed>(item.rank>=4?1.51:item.rank>=3?1.24:.96)) this.reveal(host,this.revealIdx+1);
     }
     if (this.releasing) {
       this.ripProgress*=Math.exp(-dt*18);
@@ -163,7 +166,7 @@ export class Vault {
   private choices(s:SaveSlotData) {
     const {hero,pack}=this.choice(s);
     const levels=hero?Object.values(PACK_TIERS):Object.values(TREASURE_PACK_TIERS);
-    return `<div class="offerings lacquer">${corners}
+    return `<div class="offerings">
       <div class="book-tabs">${(['deity','treasure'] as const).map(k=>{
         const hasGift=Object.values(k==='deity'?s.freePacks:s.freeTreasurePacks).some(n=>n>0);
         return `<button data-pack-mode="${k}" aria-pressed="${k===this.mode}">${k==='deity'?'寻神将':'启灵宝'}${hasGift?alertDot('可免费开启'):''}</button>`;
@@ -171,7 +174,7 @@ export class Vault {
       <div class="tiers" data-scroll="packs-${this.mode}">${levels.map((v,i)=>{
         const free='cardsPerPack' in v?s.freePacks[v.id]:s.freeTreasurePacks[v.id];
         return `<button data-select-${this.mode}-pack="${v.id}" style="--tone:${shades[i]}" aria-pressed="${v.id===pack.id}">
-          <img src="${assetUrl(`./assets/${this.cover(i)}.png`)}" alt=""><div><b>${v.name}</b><p>${v.subtitle}</p>
+          <i class="small-vessel ${hero?'compact-scroll':'compact-box'} item-${i}" aria-hidden="true"></i><div><b>${v.name}</b><p>${v.subtitle}</p>
             <span>${free?`免费 ×${free}`:token('jade')+v.costJade}</span></div></button>`;
       }).join('')}</div>
     </div>`;
@@ -183,35 +186,37 @@ export class Vault {
       TREASURE_TIER_ORDER.map(t=>[TREASURE_TIER_INFO[t].name,pack.weights[t],TREASURE_TIER_INFO[t].accentColor] as const);
     const pity=hero?[['神品及以上',s.pityEpic,HERO_PITY.gold],['洪荒',s.pityLegend,HERO_PITY.red]] as const:
       [['先天至宝以上',s.treasurePitySupreme,6],['混沌至宝',s.treasurePityChaos,20]] as const;
-    return `<aside class="vault-odds lacquer">${corners}
+    return `<aside class="vault-odds">
       <div data-scroll="rates-${this.mode}">
-        ${headline(pack.name)}
+        ${headline(hero?'召神机缘':'寻宝机缘')}
         <h4>基础概率</h4>
         ${rates.filter(([,rate])=>rate>0).map(([name,rate,color])=>`<div class="odds-line"><span style="color:${color}">${name}</span>
-          <i style="--amount:${rate}%;--tone:${color}"></i><b>${rate}%</b></div>`).join('')}
+          <i style="--amount:${rate}%;--tone:${color}"><em></em></i><b>${rate}%</b></div>`).join('')}
         <h4>保底进度</h4>
         ${pity.map(([name,n,goal])=>`<div class="pity"><p>${name}<strong>${n} / ${goal}</strong></p>
-          <span>最多再获 ${Math.max(1,goal-n)} ${hero?'张':'件'}必得</span></div>`).join('')}
-        <small>同类各档共享进度，抽中相应品阶或更高品阶后重计。保底会改变实际概率，优先抽取尚未收录的藏品。</small>
-        <p class="caption">重复获得的卡牌将转为修为，可用于所有神将与灵宝。</p>
+          <span>距保底至多 <b>${Math.max(1,goal-n)}</b> ${hero?'张':'件'}</span>
+          <i style="--filled:${100*n/goal}%;--steps:${goal}"></i></div>`).join('')}
+        <small>同类共享进度，获得对应或更高品阶后重计。保底会改变实际概率。</small>
+        <p class="caption">优先收录新品，重复转为通用修为。</p>
       </div>
       <button class="plain" data-rules>返回启封</button>
     </aside>`;
   }
 
   render(host:MythborneApp) {
-    const {save:s,gl}=host;
+    const s=host.save;
     const {pack,hero,free,count,currency,cost,missing,currencyName}=this.choice(s);
     if (this.phase==='summary') {
       const total=this.items.filter(o=>o.newCard).length;
-      return `<main class="workbench harvest interactive">
-        <div class="sum-heading">${headline(hero?'群英入卷':'宝光归藏')}<p>新收录 ${total} · 重复 ${this.items.length-total}　已收入图鉴</p></div>
+      const growth=this.items.reduce((sum,o)=>sum+o.growth,0);
+      return `<main class="workbench harvest interactive" data-count="${this.items.length}">
+        <div class="sum-heading">${headline(hero?'群英入卷':'宝光归藏')}<p>新收录 ${total}　${growth?'修为 +'+fmt(growth):'已收入图鉴'}</p></div>
         <div class="prizes" data-scroll="prizes" tabindex="0">${this.items.map((item,i)=>`<button data-reward="${item.id}"
-          style="--tone:${item.color};--delay:${i*.09}s" class="prize-card">
+          style="--tone:${item.color};--delay:${i*.09}s" class="prize-card ${item.rank===4?'keystone':''}">
           ${item.newCard?seal('新获'):''}
-          ${portrait(gl,item.kind,item.id)}
-          <strong>${item.name}</strong>${powerMark(cardPower(s,item.kind,item.id).total)}<small>${item.subtitle}</small>
-          <span>${gain(item)}</span></button>`).join('')}</div>
+          <i aria-hidden="true" class="prize-slot ${item.kind}"></i>
+          <div class="prize-note"><strong>${item.name}</strong>${powerMark(cardPower(s,item.kind,item.id).total)}<small>${item.subtitle}</small></div>
+          ${item.newCard?'':`<span class="duplicate">${gain(item)}</span>`}</button>`).join('')}</div>
         <div class="pair"><button class="plain" id="btn-pack-again">返回启匣</button>
           <button class="imperial" data-nav="${hero?'roster':'treasures'}">前往${hero?'神将':'灵宝'}图鉴</button></div>
       </main>`;
@@ -221,12 +226,14 @@ export class Vault {
     const current=it && this.announced;
     const next=this.revealIdx===this.items.length-1;
     const costText=free?`免费 × ${free}`:`${token(currency)} ${fmt(cost)}`;
-    return `<main class="workbench vault interactive ${idle?'sealed-vault':'revealing'} ${this.rules?'view-odds':''}"
+    return `<main data-box="${hero?'scroll':'vault'}" class="workbench vault interactive ${idle?'sealed-vault':'revealing'} ${this.rules?'view-odds':''}"
         style="--tone:${it&&current?it.color:shades[this.tierNum]}">
+      ${current&&it.rank===4?`<aside class="reveal-proclamation" aria-hidden="true">
+        <div><i>${it.kind==='deity'?'洪荒':'混沌'}</i><b>${it.name}</b></div><strong>${it.kind==='deity'?'天命昭昭':'鸿蒙初开'}</strong>
+      </aside>`:''}
       ${idle?this.choices(s):''}
-      <section class="vessel">
+      <section class="vessel" data-revealed="${current?it.rank:-1}">
         <div class="exhibit">
-          <div class="halo">${astrolabe}</div>
           <button id="showpiece-slot" class="${idle?'rip-target':''}" aria-label="${idle?'向右划开封印':'翻牌'}"
             ${this.phase==='ripping'?'disabled':''}></button>
           ${pedestal}
@@ -235,18 +242,18 @@ export class Vault {
           ${it ? `<div class="reveal-title ${current?'spirit-born':''}">
             <h2>${current?it.name:'静候显形'}</h2>
             <p>${current?it.subtitle:`${this.revealIdx+1} / ${this.items.length}`}</p>
-            <span>${current?powerMark(cardPower(s,it.kind,it.id).total)+' '+gain(it):''}</span></div>` : `<h2>${pack.name}</h2><span>${idle?'向右划开封印 ››':'封印已开'}</span>`}
+            <span>${current?powerMark(cardPower(s,it.kind,it.id).total)+' '+gain(it):''}</span></div>` : `<h2>${pack.name}</h2><span class="seal-gesture">${this.confirm?'确认后启封':idle?'向右划开封印 ››':'封印已开'}</span>`}
         </div>
       </section>
       ${idle?this.odds(s):''}
       <footer class="open-controls">
-        ${idle? `<div class="price-caption">
+        ${idle? `<div class="price-caption ${free?'gift':''}">
           <b>${!free&&missing?`还差 ${fmt(missing)} ${currencyName}` : free ? `每次获得 ${count} ${hero?'张神将':'件灵宝'}` : `持有 ${token(currency)} ${fmt(s[currency])}`}</b>
           <button class="quiet" data-rules>概率与保底</button></div>
           <div class="open-pair">
           ${this.confirm?'<button class="plain" data-vault-cancel>取消</button>':''}
-          <button class="imperial" id="btn-rip-pack" ${missing&&!free?'disabled':''}>
-            ${this.confirm?'确认消耗':hero?'召神启卷':'开匣寻宝'} <span>${costText}</span></button></div>` :
+          <button class="summon" id="btn-rip-pack" ${missing&&!free?'disabled':''}>
+            <b>${this.confirm?'确认消耗':hero?'召神启卷':'开匣寻宝'}</b> <span>${costText}</span></button></div>` :
           it ? `<div class="progress-beads" aria-label="第 ${this.revealIdx+1} 件，共 ${this.items.length} 件">
              ${this.items.map((o,i)=>`<i style="--hue:${i<this.revealIdx||i===this.revealIdx&&current?o.color:'#66736b'}" class="${i===this.revealIdx?'now':''}"></i>`).join('')}</div>
             <div class="open-pair"><button class="plain" id="btn-reveal-skip">全部翻开</button>
@@ -258,6 +265,15 @@ export class Vault {
   bind(host: MythborneApp) {
     const root=document.querySelector<HTMLElement>('.vault, .harvest');
     if (!root) return;
+    this.gallery=undefined;
+    const port=root.querySelector<HTMLElement>('.prizes');
+    if(port){
+      const gallery=this.gallery={port,places:[...port.querySelectorAll<HTMLElement>('.prize-slot')],focus:-1};
+      port.querySelectorAll<HTMLButtonElement>('.prize-card').forEach((b,i)=>{
+        b.onpointerenter=b.onfocus=()=>{gallery.focus=i;};
+        b.onpointerleave=b.onblur=()=>{if(gallery.focus===i)gallery.focus=-1;};
+      });
+    }
     root.onclick=e=>{
       const btn=(e.target as Element).closest('button');
       if (!btn || btn.disabled) return;
@@ -282,7 +298,7 @@ export class Vault {
           if (this.phase==='revealing') this.advance(host);
           else if (e.detail===0 && !this.confirm) this.open(host);
           return;
-        case 'btn-reveal-skip': this.phase='summary'; break;
+        case 'btn-reveal-skip': this.phase='summary'; this.displayTime=0; break;
         case 'btn-pack-again': this.reset(); break;
         default:return;
       }
