@@ -5,7 +5,9 @@ declare global {
 }
 export function assetUrl(path:string):string {
   const bundled=typeof window==='undefined'?undefined:window.__MYTHBORNE_ASSETS__;
-  if(!bundled) return path;
+  // A URL held in a CSS custom property is resolved relative to the stylesheet
+  // that consumes it. Use the document base even for nested public deployments.
+  if(!bundled) return typeof document==='undefined' ? path : new URL(path, document.baseURI).href;
   if(!Object.hasOwn(bundled,path)) throw new Error(`Missing packaged asset ${path}`);
   return bundled[path];
 }
