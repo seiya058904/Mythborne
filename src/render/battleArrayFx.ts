@@ -25,7 +25,7 @@ const INSCRIPTIONS: Record<string, Inscription> = {
   array_bagua: { plate: 'prop_array_bagua', crest: 'prop_xingtian_shield', color: [1, 0.75, 0.36], ratio: 72 / 64 },
   array_liangyi: { plate: 'prop_array_liangyi', crest: 'prop_taiji_scroll', color: [0.53, 0.91, 1], ratio: 64 / 96 },
   array_wuxing: { plate: 'prop_array_five_elem', crest: 'prop_five_stones', color: [0.42, 1, 0.77], ratio: 1 },
-  array_jiuqu: { plate: 'prop_array_jiuqu', crest: 'prop_golden_dipper', color: [1, 0.73, 0.28], ratio: 64 / 80 },
+  array_jiuqu: { plate: 'prop_array_jiuqu', crest: 'prop_golden_dipper', color: [1, 0.73, 0.28], ratio: 64 / 72 },
 };
 const SWORDS = ['prop_sword_zhuxian', 'prop_sword_luxian', 'prop_sword_xianxian', 'prop_sword_juexian'];
 const STONES = ['prop_stone_red', 'prop_stone_gold', 'prop_stone_jade', 'prop_stone_azure', 'prop_stone_violet'];

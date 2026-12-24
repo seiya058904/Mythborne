@@ -298,6 +298,33 @@ describe('Causal battle choreography', () => {
     expect(s.callouts.filter(c => c.text === '破甲').map(c => c.targetUid)).toEqual(['left', 'right']);
   });
 
+  it('preserves stone identity when a three-stone volley passes to the next projectile', () => {
+    const t = new SkillTrack(cast('deng_chanyu'), [hit(), hit(), hit()], false);
+    const points: PropDrawItem[] = [];
+    const renderer = {
+      propFrames: atlas.frames, beginFxBatch() {}, flushFxBatch() {}, pushFxQuad() {},
+      drawProps(items: PropDrawItem[]) { points.push(...items); },
+    } as unknown as GlEngine;
+    const home = { x: 640, y: 383 }, target = { x: 876, y: 137 };
+    for (const id of ['prop_stone_red', 'prop_stone_gold']) {
+      t.time = t.contactAt;
+      const f = t.sample(home, target, 1280, 720, false);
+      t.land(target, f.actor);
+      drawAction(renderer, t.time, f);
+      const stone = points.find(p => p.propId === id)!;
+      expect(stone.x).toBeCloseTo(target.x);
+      expect(stone.y).toBeCloseTo(target.y);
+      points.length = 0;
+      t.nextStroke(target, f.actor);
+      drawAction(renderer, t.time, t.sample(home, target, 1280, 720, false));
+      const bridged = points.find(p => p.propId === id)!;
+      expect(bridged.x).toBeCloseTo(stone.x);
+      expect(bridged.y).toBeCloseTo(stone.y);
+      expect(bridged.w).toBeCloseTo(stone.w);
+      points.length = 0;
+    }
+  });
+
   it('plays all current deity, boss and enemy deliveries with atlas-backed props, finite geometry and visible impact', () => {
     const used = new Set<string>();
     let invalid = false;
@@ -428,12 +455,19 @@ describe('Causal battle choreography', () => {
     const original = JSON.stringify([state, ev]);
     for (const speed of [1, 2, 3] as const) {
       const s = timeline(ev, state);
-      while (s.director.isBusy() && s.time() < 9) s.step(speed);
+      let dissolved = 0;
+      while (s.director.isBusy() && s.time() < 9) {
+        s.step(speed);
+        if (!dissolved && [...s.visuals.values()].some(v => v.dissolve >= 0.95)) dissolved = s.time();
+      }
       expect(s.director.isBusy()).toBe(false);
       expect(s.dispatched).toEqual(ev);
       expect(s.log.filter(x => x.name === 'result')).toHaveLength(1);
       const hit = s.log.find(x => x.name === 'damage')!.time;
       const result = s.log.find(x => x.name === 'result')!.time;
+      const death = s.log.find(x => x.name === 'death')!.time;
+      expect(dissolved - death).toBeGreaterThan(0.52 / calloutSpeed(speed));
+      expect(dissolved).toBeLessThan(result);
       const expected = calloutLifetime(true, false) * 0.9 / calloutSpeed(speed);
       expect(result - hit).toBeGreaterThanOrEqual(expected - 1e-6);
       expect(result - hit).toBeLessThan(expected + 0.03);

@@ -54,6 +54,7 @@ export interface FloatingCallout {
 // Keep the renderer's fade and the result gate on this same clock.
 export const calloutLifetime = (major: boolean, minor: boolean) => major ? 1.95 : minor ? 1.05 : 1.46;
 export const calloutSpeed = (speed: number) => speed === 3 ? 2.45 : speed;
+const TURBO_ACTION_SPEED = 4.8;
 
 export interface ChoreoCallbacks {
   onFloatingText: (callout: FloatingCallout) => void;
@@ -162,6 +163,9 @@ export class BattleChoreographer {
     const ease = 1 - Math.exp(-21 * dt);
     const recoil = Math.exp(-8 * dt);
     const settle = Math.exp(-8.6 * dt);
+    // At turbo the action advances faster than HP echoes and floating text.
+    // Leave a defeated card on their clock until the last sliver has drained.
+    const dissolveDt = this.effects?.turbo && this.isBusy() ? dt * calloutSpeed(3) / TURBO_ACTION_SPEED : dt;
     const frame = this.effects?.actionFrame;
     for (const [uid, v] of visuals) {
       if (frame && this.actingUid === uid) {
@@ -191,7 +195,7 @@ export class BattleChoreographer {
       v.offsetX *= recoil;
       v.offsetY *= recoil;
       v.hitFlash = Math.max(0, v.hitFlash - dt * 4.7);
-      v.dissolve = alive(uid) ? Math.max(0, v.dissolve - dt * 2.5) : Math.min(1, v.dissolve + dt * 1.65);
+      v.dissolve = alive(uid) ? Math.max(0, v.dissolve - dt * 2.5) : Math.min(1, v.dissolve + dissolveDt * 1.65);
       for (let i = v.ghosts.length - 1; i >= 0; i--) {
         v.ghosts[i].alpha -= dt * 2.35;
         if (v.ghosts[i].alpha <= 0.02) v.ghosts.splice(i, 1);
@@ -322,7 +326,7 @@ export class BattleChoreographer {
     this.effects = fx;
     fx.reducedMotion = reducedMotion;
     fx.turbo = speed === 3;
-    const dt = rawDt * (fx.turbo ? 4.8 : speed);
+    const dt = rawDt * (fx.turbo ? TURBO_ACTION_SPEED : speed);
     this.frameDt = 0;
     this.settleTimer = Math.max(0, this.settleTimer - rawDt * calloutSpeed(speed));
     if (this.hitstopTimer > 0 && !reducedMotion && !fx.turbo) {
@@ -404,7 +408,8 @@ export class BattleChoreographer {
     const lane = previous && this.elapsed - previous.last < 0.79 ? (previous.idx + 1) % 3 : 0;
     this.floatLanes.set(key, { idx: lane, last: this.elapsed });
     const mobile = this.screenW < 700 || this.screenH < 520;
-    const group = this.action?.groupSupport && this.action.recipientUids.includes(targetUid) && value.startsWith('+');
+    const group = this.action && value.startsWith('+') &&
+      (this.action.hits.length > 1 || this.action.groupSupport && this.action.recipientUids.includes(targetUid));
     const area = this.action && this.action.damagedUids.size > 1 && this.action.damagedUids.has(targetUid);
     const side = v.x > this.screenW * 0.5 ? -1 : 1;
     const space = Math.min(v.x, this.screenW - v.x);
@@ -711,23 +716,26 @@ export class BattleChoreographer {
         const paired = !heal && previousHeal?.targetUid === ev.targetUid &&
           (previousHeal.sourceUid === ev.sourceUid || ev.sourceUid === 'treasure');
         const group = a && a.supportEvents?.has(ev) && a.recipientUids.includes(ev.targetUid);
+        const cues = a && (group || ev.sourceUid === a.cast.casterUid) ? a.supportCues : undefined;
+        const key = ev.type + ':' + ev.targetUid;
+        const repeat = cues?.has(key);
         const major = a?.support && a.strong && !paired && !group;
         if (heal) {
-          fx.spawnSparks(tv.x, tv.y, 8, [0.35, 0.96, 0.62, 0.95], 95, 6, 0.45, -55, 'star');
-          fx.spawnLight(tv.x, tv.y, 82, [0.32, 0.97, 0.6, 0.47], 0.45);
+          fx.spawnSparks(tv.x, tv.y, repeat ? 3 : 8, [0.35, 0.96, 0.62, 0.95], 95, 6, 0.45, -55, 'star');
+          fx.spawnLight(tv.x, tv.y, 82, [0.32, 0.97, 0.6, repeat ? 0.24 : 0.47], 0.45);
         } else {
-          fx.spawnRing(tv.x, tv.y, 16, 63, [0.46, 0.86, 1, 0.81], 0.42, 4, true);
+          fx.spawnRing(tv.x, tv.y, 16, repeat ? 44 : 63, [0.46, 0.86, 1, repeat ? 0.52 : 0.81], repeat ? 0.29 : 0.42, 4, !repeat);
         }
         this.unitCallout(cb, tv, ev.targetUid, heal ? 'ft-heal' : 'ft-shield',
           heal ? '治疗' : '护盾', '+' + ev.amount, major ? 'major' : 'normal', paired || undefined);
-        // One cue per layer for a team spell. Apply a paired heal and shield on the same frame.
-        if (!group || !a.supportCues.has(ev.type)) {
-          cb.onAudioSfx(ev.type);
-          if (group) a.supportCues.add(ev.type);
-        }
+        // Charges from a repeated rage siphon and team wards share a single
+        // cue, while the actual granted amounts remain individual events.
+        if (!cues?.has(ev.type)) cb.onAudioSfx(ev.type);
+        cues?.add(ev.type);
+        cues?.add(key);
         const next = this.queue[0];
         if (!heal || next?.type !== 'shield' || next.targetUid !== ev.targetUid) {
-          this.waitTimer = turbo ? 0.012 : group ? 0.068 : 0.054;
+          this.waitTimer = turbo ? 0.012 : repeat ? 0.018 : group ? 0.068 : 0.054;
         }
         return;
       }

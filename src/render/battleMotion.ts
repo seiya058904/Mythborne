@@ -47,10 +47,11 @@ export function techniqueFor(cast: Cast): Technique {
     case 'deng_chanyu': return mode('orb', 'stone_jade', ROSE, 'slingshot');
 
     case 'tongtian': return mode('blade', 'sword_zhuxian', VIOLET, ex ? 'blades' : 'swords');
-    case 'yuanshi': return mode('bolt', strong ? 'pangu_banner' : 'talisman_seal', ICE, ex ? 'edict' : 'heaven');
+    case 'yuanshi': return mode('bolt', strong ? 'pangu_banner' : 'jade_ruyi', ICE, ex ? 'edict' : strong ? 'heaven' : 'ruyi');
     case 'luya': return ex ? mode('blade', 'seven_scroll', SCARLET, 'seven') :
       mode(strong ? 'blade' : 'fire', strong ? 'luya_knife' : 'white_gourd', AMBER, 'gourd');
-    case 'hong_haier': return mode('fire', 'samadhi_lotus', SCARLET, 'samadhi');
+    case 'hong_haier': return ex ? mode('fire', 'fire_chariot', SCARLET, 'convoy') :
+      mode('fire', 'samadhi_lotus', SCARLET, 'samadhi');
     case 'tieshan': return mode('wind', 'banana_fan', JADE, 'fan');
     case 'yunxiao': return mode('water', 'golden_dipper', AZURE, 'dipper');
     case 'leizhenzi': return mode('bolt', 'wind_thunder_wing', ICE, 'wings');
@@ -62,7 +63,8 @@ export function techniqueFor(cast: Cast): Technique {
     case 'nuwa': return mode('heal', 'five_stones', JADE, 'stones');
     case 'laojun': return mode(strong ? 'heal' : 'mirror', 'taiji_scroll', GOLD, 'taiji');
     case 'fuxi': return mode('music', 'fuxi_guqin', ICE, 'strings');
-    case 'zhao_gongming': return mode(strong ? 'orb' : 'sweep', strong ? 'sea_pearl_orb' : 'thunder_whip', AZURE, ex ? 'lasso' : 'pearls');
+    case 'zhao_gongming': return ex ? mode('orb', 'dragon_rope', GOLD, 'lasso') :
+      mode(strong ? 'orb' : 'sweep', strong ? 'sea_pearl_orb' : 'thunder_whip', AZURE, 'pearls');
     case 'guanyin': return mode('heal', 'willow_dew', AZURE, 'dew');
     case 'zhenyuan': return mode('void', 'cosmos_sleeve', JADE, 'sleeve');
     case 'jiang_ziya': return ex ? mode('ward', 'apricot_banner', GOLD, 'apricot') :
@@ -202,7 +204,7 @@ export class SkillTrack {
   readonly recipientUids: readonly string[];
   readonly statusSummary = new Map<Status, number>();
   readonly supportEvents?: Set<BattleEvent>;
-  readonly supportCues = new Set<'heal' | 'shield'>();
+  readonly supportCues = new Set<string>();
   readonly hits: Damage[];
   readonly damagedUids: Set<string>;
   readonly recovery: number;

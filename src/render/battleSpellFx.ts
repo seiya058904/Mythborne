@@ -1,4 +1,4 @@
-import { lerpPoint, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
+import { lerpPoint, mix, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
 import { add, bearing, extend, GEMS, GOLD, INK, IVORY, RED, TAU, WHITE, type Brush } from './battleBrush';
 
 /** Start spells beside their card. A straight line through a stacked column hides the missile. */
@@ -134,11 +134,28 @@ function blades(b: Brush): void {
 }
 
 function storm(b: Brush): void {
-  const { action: a, scale, target, actor, windup, fade, launch, side } = b.frame;
+  const { action: a, scale, target, sweepTarget, actor, windup, fade, launch, side, reduced } = b.frame;
   const { prop, color, motif } = a.technique;
   const origin = shoulder(b.frame);
   const alpha = windup * fade;
   const size = (a.strong ? 104 : 53) * scale;
+  if (motif === 'ruyi') {
+    const angle = bearing(origin, target) - side * 0.61 * (1 - launch);
+    const center = add(origin, 0, -9 * scale);
+    const length = 91 * scale;
+    // The jade pearl sits at (61,19) in the 80 by 48 sceptre.
+    const pearl = add(center, (21 * Math.cos(angle) + 5 * Math.sin(angle)) * length / 80,
+      (21 * Math.sin(angle) - 5 * Math.cos(angle)) * length / 80);
+    const tip = lerpPoint(pearl, target, launch ** 1.69);
+    b.sprite(prop, center, length, angle, alpha);
+    b.star(pearl, 28 * scale, color, alpha);
+    b.beam(pearl, tip, color, alpha, 28 * scale, 4);
+    for (let i = -1; i <= 1; i++) {
+      const bead = orbit(tip, i * TAU / 3 + a.time * 4, scale * 18 * (1 - launch));
+      b.star(bead, scale * 15, i ? color : IVORY, alpha);
+    }
+    return;
+  }
   if (motif === 'whips') {
     for (const sign of [-1, 1]) {
       const angle = sign * (0.88 + 0.54 * launch);
@@ -149,10 +166,19 @@ function storm(b: Brush): void {
   } else if (motif === 'wings') {
     b.sprite(prop, add(actor, 0, -38 * scale), size * 1.73, -side * 0.16 * (1 - launch), alpha);
   } else {
-    b.sprite(prop, origin, size, side * (0.24 - 0.38 * launch), alpha);
-    if (motif === 'edict') b.sprite('prop_array_bagua', origin, size * 1.68, -a.time * 0.37, alpha * 0.63, true);
+    const sweep = a.index ? 1 - Math.sin(Math.PI * launch) * 0.39 : smooth(launch);
+    if (motif === 'edict') b.sprite('prop_array_liangyi', origin, size * 1.86, -a.time * 0.37, alpha * 0.78);
+    b.sprite(prop, origin, size, side * (0.32 - 0.56 * sweep), alpha);
   }
-  const sky = add(target, -side * Math.min(target.x * 0.4, 54 * scale), -Math.min(268 * scale, target.y * 0.89));
+  // Keep the storm front over the previous contact until the next stroke
+  // starts moving. It must not jump a column when targets change.
+  // Route the descent through the gap between columns. A vertical bolt
+  // through the rear card would read as a hit before the front victim.
+  const gap = Math.min(b.frame.width * 0.147, 123 * scale);
+  const sky = {
+    x: Math.max(17, Math.min(b.frame.width - 17, sweepTarget.x - side * gap)),
+    y: Math.max(b.frame.height < 520 ? 51 : 64, sweepTarget.y - 245 * scale),
+  };
   if (a.strong) {
     b.beam(origin, sky, color, alpha * 0.44, 35, 4.5);
     b.quad(sky, size * 1.51, size * 0.52, color, alpha * 0.68, -0.18, 5, 0.82);
@@ -160,13 +186,27 @@ function storm(b: Brush): void {
   const source = a.strong ? sky : origin;
   const terminal = lerpPoint(source, target, launch ** 1.73);
   if (launch > 0) {
-    b.beam(source, terminal, color, alpha, 59 * scale, a.strong ? 7 : 4);
-    if (a.strong && launch > 0.55) {
-      for (const offset of [-1, 1]) {
-        b.beam(add(source, offset * 49 * scale, 7), terminal, color, 0.76 * alpha, 38 * scale, 3.9);
+    b.beam(source, terminal, color, alpha * 0.81, 45 * scale, a.strong ? 7 : 4);
+    if (motif === 'heaven' || motif === 'edict') {
+      const prime = !a.index;
+      const length = (prime ? 1 : 0.56) * size;
+      b.beam(source, terminal, IVORY, alpha * (prime ? 0.9 : 0.68), length * 0.16, 12);
+      b.quad(terminal, length, length * 0.3, color, alpha * 0.82, 0, 2, 4);
+      if (prime && !reduced) {
+        for (const sign of [-1, 1]) {
+          const edge = add(source, sign * size * 0.93, 0);
+          const joint = add(lerpPoint(edge, terminal, 0.69), -sign * size * 0.23, 0);
+          b.beam(edge, joint, [0.6, 0.42, 1], alpha * 0.83, size * 0.22, 4);
+          b.beam(joint, terminal, color, alpha * 0.69, size * 0.11, 4);
+        }
       }
     }
-    b.star(terminal, size * 0.54, color, alpha);
+    if (a.strong && launch > 0.55) {
+      for (const offset of [-1, 1]) {
+        b.beam(add(source, offset * 38 * scale, 7), terminal, color, 0.61 * alpha, 29 * scale, 3.9);
+      }
+    }
+    b.star(terminal, size * 0.4, color, alpha);
   }
 }
 
@@ -183,7 +223,7 @@ function pursuit(b: Brush): void {
     const flip = b.frame.hand < 0;
     const side = flip ? -1 : 1;
     const horizontal = flip ? Math.PI : 0;
-    const aim = bearing(actor, target) - horizontal;
+    const aim = bearing(actor, b.frame.sweepTarget) - horizontal;
     // Keep the spine readable during a same-column pounce.
     const pitch = Math.max(-0.81, Math.min(0.81, Math.atan2(Math.sin(aim), Math.cos(aim)) * 0.65));
     for (let i = 2; i >= 0; i--) {
@@ -191,7 +231,8 @@ function pursuit(b: Brush): void {
       const turn = a.index ? Math.sin(Math.PI * k) * (b.frame.reduced ? 0.31 : 1) : 0;
       const angle = horizontal + pitch + side * turn * 0.57;
       const size = width * (a.index ? 1.43 - turn * 0.22 : 0.87 + k * 0.56);
-      const p = a.index ? extend(target, angle + Math.PI, turn * width * 0.63)
+      const victim = lerpPoint(a.previousPoint ?? target, target, smooth(k));
+      const p = a.index ? extend(victim, angle + Math.PI, turn * width * 0.63)
         : path(actor, target, k, side * 55 * scale);
       // Lead with the muzzle at (77,21) in the 80 × 64 sprite. The second
       // bite springs back locally rather than teleporting home to launch again.
@@ -243,38 +284,152 @@ function fallingSeal(b: Brush): void {
   }
 }
 
+function dragonRope(b: Brush, origin: Point, alpha: number): void {
+  const { action: a, launch, target, scale, reduced, side } = b.frame;
+  const time = a.time * (reduced ? 1.1 : 6.2);
+  const length = 89 * scale;
+  const k = launch ** 1.31;
+  const tip = path(origin, target, k, side * scale * 46);
+  const angle = bearing(origin, target);
+  const segments = reduced ? 7 : 15;
+  let prev = origin;
+  for (let i = 1; i <= segments; i++) {
+    const t = i / segments;
+    const p = path(origin, target, k * t, side * scale * 46);
+    const curl = Math.sin(t * TAU * 2 - time) * Math.sin(t * Math.PI) * length * (0.26 - k * 0.16);
+    const next = extend(p, angle + Math.PI / 2, k * curl);
+    b.beam(prev, next, INK, alpha, 14 * scale, 12, false);
+    b.beam(prev, next, i % 2 ? IVORY : GOLD, alpha, 8 * scale, 12);
+    prev = next;
+  }
+  b.sprite(a.technique.prop, tip, length * (0.78 + k * 0.48), side * (k - 1) * 1.9, alpha);
+  if (k > 0.6) {
+    const close = smooth((k - 0.6) / 0.4);
+    for (let i = -1; i <= 1; i++) {
+      const d = length * (1.49 - 0.32 * close);
+      b.quad(add(tip, 0, i * length * 0.17), d, d * 0.41, GOLD, close * alpha, -0.18, 2, 5);
+    }
+  }
+  b.star(tip, 27 * scale, GOLD, alpha);
+}
+
 function sphere(b: Brush): void {
   const f = b.frame;
   const { action: a, scale, target, windup, fade, launch, reduced } = f;
   const { prop, color, motif } = a.technique;
   const alpha = windup * fade;
   const origin = shoulder(f);
+  if (motif === 'lasso') return dragonRope(b, origin, alpha);
   const stone = motif === 'slingshot';
-  const count = stone ? 5 : motif === 'pearls' ? 24 : 9;
+  const count = stone ? 5 : 24;
   const clock = a.time * (reduced ? 0.2 : 2.45);
   const idx = a.index % count;
   const radius = scale * (a.strong ? 83 : 37);
-  const active = orbit(origin, idx * TAU / count + clock, radius, 0.7);
+  const activeAngle = idx * TAU / count + clock;
+  const active = orbit(origin, activeAngle, radius, 0.7);
+  const restingSize = (angle: number) => scale * (stone ? 28 : 19) * (1 + 0.23 * Math.sin(angle));
+  const launchedSize = scale * (a.strong ? 54 : 33);
+  const released = smooth(launch * 2);
   if (a.strong) {
     b.quad(origin, radius * 2.2, radius * 1.51, color, 0.53 * alpha, 0, 2, 3);
     for (let i = 0; i < count; i++) {
       if (i === idx) continue;
       const angle = i * TAU / count + clock;
-      const pos = orbit(origin, angle, radius, 0.7);
-      b.sprite(stone ? STONES[i] : prop, pos, scale * (stone ? 28 : 19) * (1 + 0.23 * Math.sin(angle)), angle, alpha);
+      const home = orbit(origin, angle, radius, 0.7);
+      const returning = a.index && i === (a.index - 1) % count && a.previousPoint;
+      const center = returning ? path(returning, home, smooth(launch), (i % 2 ? -1 : 1) * scale * 49) : home;
+      const size = returning ? mix(launchedSize, restingSize(angle), released) : restingSize(angle);
+      b.sprite(stone ? STONES[i] : prop, center, size, angle, alpha);
     }
   }
   const curve = scale * (idx % 2 ? -57 : 57);
   const tip = stream(b, a.strong ? active : origin, target, launch ** 1.47, curve, stone ? GEMS[idx] : color, alpha);
-  if (motif === 'lasso') b.beam(origin, tip, GOLD, alpha, 57, 24.5, false);
-  b.sprite(stone ? STONES[idx] : prop, tip, scale * (a.strong ? 54 : 33), clock, alpha);
+  const activeSize = a.index ? mix(restingSize(activeAngle), launchedSize, released) : launchedSize;
+  b.sprite(stone ? STONES[idx] : prop, tip, activeSize, activeAngle, alpha);
   b.star(tip, 21 * scale, IVORY, alpha * 0.7);
+}
+
+/** Yunxiao inverts the dipper once, sweeping one continuous current from
+ * victim to victim. The exclusive's nine ripples tighten into a waterspout. */
+function invertDipper(b: Brush): void {
+  const f = b.frame;
+  const { action: a, sweepTarget: target, scale, launch, windup, fade, reduced, width, height, hand } = f;
+  const { prop, color } = a.technique;
+  const ex = a.cast.skillKind === 'exclusive';
+  const alpha = windup * fade;
+  const size = (ex ? 112 : 129) * scale;
+  const origin = shoulder(f, 34);
+  const time = a.time * (reduced ? 0.22 : 1);
+  const lift = a.index ? 1 : smooth(launch * 1.42);
+  const crown = {
+    x: width * 0.5 + hand * size * 0.64 + (target.x - width * 0.5) * 0.19,
+    y: Math.max(height < 520 ? 72 : 91, height * 0.137, target.y - size * 1.07),
+  };
+  const center = lerpPoint(origin, crown, lift);
+  const angle = -hand * (0.22 + lift * 2.87);
+  const lip = extend(center, angle - Math.PI * 0.5, size * 0.11);
+  const k = a.index ? 1 : smooth((launch - 0.28) / 0.72);
+  const tip = a.index ? target : path(lip, target, k, hand * size * 0.19);
+  b.quad(center, size * 1.53, size * 1.53, GOLD, alpha * 0.42, 0, 1, 6);
+  b.sprite(prop, center, size, angle, alpha);
+  if (!k) return;
+  b.beam(lip, tip, [0.18, 0.56, 0.88], 0.79 * alpha, size * 0.46, 23.5);
+  const count = ex ? 9 : 5;
+  let left = lip, right = lip;
+  for (let i = 1; i <= count; i++) {
+    const t = i / count;
+    const p = lerpPoint(lip, tip, t);
+    const radius = size * (ex ? 0.43 - 0.21 * t : 0.16 + 0.075 * Math.sin(t * Math.PI)) * k;
+    const phase = t * TAU * 1.4 - time * 5;
+    const l = orbit(p, phase, radius, 0.32), r = orbit(p, phase + Math.PI, radius, 0.32);
+    b.beam(left, l, IVORY, alpha * 0.68, 8 * scale, 12);
+    b.beam(right, r, color, alpha * 0.81, 12 * scale, 12);
+    if (ex || i === count) b.quad(p, radius * 2.6, radius * 0.9, color, alpha * 0.71, phase * 0.08, 2, 3);
+    left = l;
+    right = r;
+  }
+  b.star(tip, size * 0.36, IVORY, alpha);
+}
+
+/** Red Boy's five chariots form a shallow wedge. The leading horn at
+ * (77,24) on an 80 by 64 canvas stays attached to the physical contact. */
+function fireChariots(b: Brush): void {
+  const { action: a, scale, windup, fade, launch, side, sweepTarget, width, reduced } = b.frame;
+  const start = add(b.frame.actor, -side * Math.min(scale * 91, width * 0.17), -27 * scale);
+  const tip = a.index ? sweepTarget : path(start, sweepTarget, launch ** 1.58, side * scale * 42);
+  const alpha = fade * windup;
+  const bounce = reduced ? 0 : Math.sin(launch * Math.PI);
+  const roll = -side * (0.27 + 0.22 * bounce);
+  const size = scale * (58 + 16 * windup);
+  const c = Math.cos(roll), s = Math.sin(roll);
+  const center = add(tip, (-side * 37 * c - 8 * s) * size / 80, (-side * 37 * s + 8 * c) * size / 80);
+  for (const i of [-2, 2, -1, 1, 0]) {
+    const rank = Math.abs(i);
+    const w = size * (1 - 0.16 * rank);
+    const rawX = center.x + i * size * (0.83 + 0.16 * bounce);
+    const x = rank ? Math.max(w * 0.48, Math.min(width - w * 0.48, rawX)) : center.x;
+    const y = center.y + rank * size * 0.43 + Math.abs(x - rawX) * 0.76;
+    const p = { x, y };
+    const rear = add(p, -side * w * 0.31, w * 0.09);
+    const tail = add(p, -side * w * (0.96 + 0.22 * bounce), w * 0.49);
+    b.beam(tail, rear, RED, alpha * 0.8, w * 0.53, 23.5);
+    for (let j = 0; j < (reduced ? 1 : 3); j++) {
+      const size = w * (0.68 - j * 0.14);
+      const ember = lerpPoint(rear, tail, (j + 0.3) / 3);
+      const flick = reduced ? 0 : Math.sin(a.time * 21 + i * 3 + j) * 0.11;
+      b.quad(ember, size * 0.8, size * 1.25, j ? RED : GOLD, 0.78 * alpha, -side * (1.98 + flick), 4, 0.09);
+    }
+    b.sprite(a.technique.prop, p, w, roll + i * 0.08, alpha, false, side < 0);
+  }
+  b.star(tip, size * 0.28, GOLD, alpha);
 }
 
 function elements(b: Brush): void {
   const f = b.frame;
   const { action: a, target, scale, side, launch, windup, fade, reduced } = f;
   const { color, motif, prop, delivery } = a.technique;
+  if (motif === 'dipper' && a.strong) return invertDipper(b);
+  if (motif === 'convoy') return fireChariots(b);
   const start = shoulder(f);
   const size = scale * (a.strong ? 112 : 58);
   const alpha = windup * fade;
