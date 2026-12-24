@@ -45,9 +45,25 @@
 .scroll-rack .rating { justify-content:start; }
 .workbench .card-rating b { font-size:1.85em; font-family:Georgia,serif; font-style:italic; color:#ffdb7e; }
 .workbench .power-compare {
-  display:flex; align-items:center; justify-content:space-between; gap:3px; padding:.36em .55em;
+  display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap;
+  gap:2px .5em; padding:.36em .55em; white-space:nowrap; font-variant-numeric:tabular-nums;
   font:700 1.07em/1.4 Georgia,var(--font-display); color:#ffeab0;
   background:linear-gradient(90deg,#f196361a,#d36c072d,#f196361a); border-block:1px solid var(--hair);
+}
+.power-pair { display:flex; flex:auto; gap:.46em; align-items:baseline; justify-content:space-evenly; }
+.workbench .power-compare em { margin-left:auto; font-variant-numeric:tabular-nums; }
+@container ledger (max-width:365px) {
+  .workbench .power-compare {
+    font:700 clamp(14px,5.06cqw,16px)/1.32 var(--font-ui);
+    padding:.27em .36em; gap:.1em .41em;
+  }
+  .workbench .power-compare em { flex-basis:100%; text-align:end; }
+  .workbench .power-compare .power-pair { gap:.21em; justify-content:space-between; }
+}
+@container ledger (max-width:242px) {
+  .workbench .power-compare { gap:.1em .25em; }
+  .workbench .power-compare span { font-size:12px; }
+  .workbench .power-compare .power-pair { gap:.2em; font-size:13px; }
 }
 .power-compare span { font:600 .9em var(--font-ui); }
 .power-compare del { text-decoration:none; color:var(--pale); }

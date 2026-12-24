@@ -251,9 +251,11 @@ export class CampaignView {
       ...prizes.unlocks.map(v=>v.name)].filter(Boolean).join(' · ');
     const target=stage.enemies.find(v=>v.slot===this.scout);
     const detail=target && DEITIES[target.deityId];
+    const [place, encounter] = stage.name.split(' · ');
     return `<aside class="scouting lacquer">${corners}
       <div data-scroll="enemy-${stage.id}" class="scout-content">
-        <div class="scout-banner"><div class="omen" style="--omen-x:${(stage.chapter-1)%2*100}%;--omen-y:${Math.floor((stage.chapter-1)/2)*50}%" aria-hidden="true"></div><h3>${stage.name}</h3>
+        <div class="scout-banner"><div class="omen" style="--omen-x:${(stage.chapter-1)%2*100}%;--omen-y:${Math.floor((stage.chapter-1)/2)*50}%" aria-hidden="true"></div>
+          <h3>${esc(place)}${encounter?`<em>${esc(encounter)}</em>`:''}</h3>
           <small>${mapLevel(stage)}${stage.enemies.some(e=>e.isBoss)?' · 首领战':''}</small></div>
         <h4>敌方站位 <small>点选查看招式</small></h4>
         <div class="enemy-grid">${Array.from({length:6},(_,i)=>{
@@ -384,9 +386,16 @@ export class CampaignView {
 
   /** A drag between two formation slots opens the same review as a tap. */
   private bindDragPreview(page: HTMLElement, host: MythborneApp) {
-    page.querySelectorAll<HTMLButtonElement>('[data-form-slot]:enabled').forEach(el=>{
+    const field = page.querySelector<HTMLElement>('.squad-field:not(.draft)');
+    const scroller = field?.closest<HTMLElement>('.squad-content');
+    if (!scroller || !field) return;
+    // With no vertical overflow the entire card can lift. Otherwise keep
+    // native scrolling on names and stats, with a two-axis portrait grip.
+    field.classList.toggle('free-drag',scroller.scrollHeight<=scroller.clientHeight+1);
+    field.querySelectorAll<HTMLButtonElement>('[data-form-slot]:enabled').forEach(el=>{
+      el.oncontextmenu=e=>{if((e as PointerEvent).pointerType==='touch') e.preventDefault();};
       el.onpointerdown=e=>{
-        if (!e.isPrimary || e.button!==0) return;
+        if (!e.isPrimary || e.button!==0 || page.querySelector('.moving-card')) return;
         const id=host.save.formation[Number(el.dataset.formSlot)];
         if (!id) return;
         const x=e.clientX,y=e.clientY;
@@ -398,7 +407,7 @@ export class CampaignView {
         };
         el.setPointerCapture(e.pointerId);
         el.onpointermove=v=>{
-          if (!ghost && Math.hypot(v.clientX-x,v.clientY-y)<10) return;
+          if (v.pointerId!==e.pointerId || !ghost && Math.hypot(v.clientX-x,v.clientY-y)<10) return;
           if (!ghost) {
             ghost=document.createElement('div'); ghost.className='moving-card';
             ghost.innerHTML=portrait(host.gl,'deity',id,'card',host.save.roster[id]?.awakened); page.appendChild(ghost);

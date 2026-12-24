@@ -28,7 +28,7 @@ export function squadSeal(s:SaveSlotData) {
 export function powerCompare(before:number,after:number,unchanged='持平') {
   const delta=after-before;
   return `<div class="power-compare">
-    <span>全阵</span><del>${fmt(before)}</del><i>→</i><b>${fmt(after)}</b>
+    <span>全阵</span><div class="power-pair"><del>${fmt(before)}</del><i>→</i><b>${fmt(after)}</b></div>
     <em class="${delta===0?'':delta>0?'positive':'negative'}">${delta?signed(delta):unchanged}</em>
   </div>`;
 }

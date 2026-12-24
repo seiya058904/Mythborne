@@ -262,6 +262,12 @@
   .dossier .ledger-buttons button.imperial { font-size:19px; letter-spacing:0; }
 }
 @container ledger (max-width:285px) {
+  .dossier .folio .destinations { gap:3px; }
+  .dossier .folio .destinations button { min-width:0; padding:2px 0; white-space:nowrap; }
+  .dossier .folio .destinations .artwork { width:min(100%,32px); }
+  .dossier .book-back { padding-left:30px; gap:2px; }
+  .dossier .book-back button.quiet { font-size:12px; white-space:nowrap; padding-inline:3px; }
+  .dossier .book-back b { font-size:14px; }
   .dossier .folio .book-tabs button[data-book=pin] { font-size:15px; }
   .dossier .ledger-buttons button.imperial:not(.invest) { padding-inline:4%; font-size:18px; }
   .dossier .item-title h2 { font-size:25px; }
