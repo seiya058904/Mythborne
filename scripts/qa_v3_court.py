@@ -22,14 +22,18 @@ INSTRUMENT = """
     tasks.push([t.startTime,t.duration]);
   })).observe({type:'longtask'});
   addEventListener('click',e=>{
-    const key=e.target.closest('[data-nav]');
-    if (key) changes.push([performance.now(),key.dataset.nav]);
+    const key=e.target.closest('button');
+    if (key) changes.push([performance.now(),key.dataset.nav || window.desired]);
   },true);
 """
 SEQUENCE = ['roster','treasures','campaign','packs','roster','campaign']
+TRAIN = [('roster','[data-nav=roster]'),('grow','[data-book-tab=grow]'),
+         ('advance','[data-step-to="10"]'),('rank','[data-purchase="10"]'),
+         ('settings','[data-open-modal=settings]'),('close','[data-close-modal]'),
+         ('campaign','[data-nav=campaign]'),('launch','#btn-launch-battle')]
 
 
-def visit(pw,origin):
+def visit(pw,origin,growth):
     browser=pw.chromium.launch(channel='chrome',headless=True,args=['--enable-webgl','--ignore-gpu-blocklist'])
     try:
         page=browser.new_page(viewport={'width':1920,'height':1080},locale='zh-CN',
@@ -44,16 +48,23 @@ def visit(pw,origin):
         page.evaluate("window.t0=performance.now();void 0")
         assert page.locator('.court-primer').count()==0
         page.wait_for_timeout(1777)
-        for target in SEQUENCE:
-            page.locator(f'[data-nav={target}]:visible').first.click()
+        path=TRAIN if growth else [(x,f'[data-nav={x}]') for x in SEQUENCE]
+        for target,selector in path:
+            page.evaluate('x=>{window.desired=x}',target)
+            page.locator(selector+':visible').first.click()
             page.wait_for_timeout(840)
-            assert page.evaluate('window.__MYTHBORNE__.screen')==target
+            if target in SEQUENCE:
+                assert page.evaluate('window.__MYTHBORNE__.screen')==target
+            if target=='rank':
+                assert page.evaluate('window.__MYTHBORNE__.save.roster.nezha.level===10')
+            if target=='launch':
+                assert page.evaluate('window.__MYTHBORNE__.battleStage.id==="1-1"')
         data=page.evaluate("""()=>({
            ready:t0,cold:window.__MYTHBORNE__.coldStartMs,frames:samples,clicks:changes,tasks,
            resources:performance.getEntriesByType('resource').map(r=>[r.name.split('/').at(-1),
              r.startTime,r.duration,r.transferSize])
         })""")
-        assert [screen for _,screen in data['clicks']]==SEQUENCE
+        assert [screen for _,screen in data['clicks']]==[screen for screen,_ in path]
         assert not errors,errors
         data['browser']=browser.version
         return data
@@ -77,7 +88,7 @@ def run(args):
     out.mkdir(parents=True,exist_ok=False)
     with local_web(web) as origin,sync_playwright() as pw:
         for n in range(args.trials):
-            data=visit(pw,origin)
+            data=visit(pw,origin,args.growth)
             write(out/('round'+str(n)+'.json'),data)
             row=intervals(data)
             report['trials'].append(row)
@@ -90,6 +101,7 @@ if __name__=='__main__':
     cli.add_argument('--web',required=True)
     cli.add_argument('--name',required=True)
     cli.add_argument('--trials',type=int,default=3)
+    cli.add_argument('--growth',action='store_true',help='Measure the first training, settings and departure instead')
     options=cli.parse_args()
     if not re.fullmatch('[a-zA-Z0-9_-]+',options.name) or options.trials<1:
         cli.error('Choose a fresh directory and a positive trial count')

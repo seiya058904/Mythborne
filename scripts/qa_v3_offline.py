@@ -2,17 +2,19 @@
 import argparse
 import json
 from pathlib import Path
+from time import monotonic
 from playwright.sync_api import sync_playwright
 
 
-def run(folder: Path, browser: str):
+def run(folder: Path, browser: str, executable: Path | None = None):
     origin=(folder/'offline/index.html').resolve().as_uri()
     out=folder/f'check-{browser}'
     out.mkdir(exist_ok=True)
     issues=[]
     requests=[]
     with sync_playwright() as pw:
-        engine=pw.chromium.launch(channel=browser,headless=True,args=['--enable-webgl','--ignore-gpu-blocklist'])
+        engine=pw.chromium.launch(channel=None if browser=='chromium' else browser, headless=True,
+                                  executable_path=executable, args=['--enable-webgl','--ignore-gpu-blocklist'])
         ctx=engine.new_context(offline=True,viewport={'width':1366,'height':768})
         p=ctx.new_page()
         p.set_default_timeout(12000)
@@ -23,8 +25,17 @@ def run(folder: Path, browser: str):
         def click(selector):
             p.locator(selector+':visible').first.click()
 
+        # Playwright's wait_for_function uses eval inside the page. The
+        # standalone edition does not enable that in its content policy.
+        def observe(expr):
+            end=monotonic()+25
+            while not p.evaluate(expr):
+                if monotonic()>end:
+                    raise TimeoutError(expr)
+                p.wait_for_timeout(75)
+
         def ready():
-            p.wait_for_function("window.__MYTHBORNE__?.gl?.isReady() && !document.querySelector('#opening').open")
+            observe("window.__MYTHBORNE__?.gl?.isReady() && !document.querySelector('#opening').open")
             p.evaluate("window.a=window.__MYTHBORNE__;void 0")
 
         try:
@@ -34,7 +45,7 @@ def run(folder: Path, browser: str):
             click('[data-open-modal=settings]')
             click('[data-pref-speed="3"]')
             click('[data-close-modal]')
-            p.wait_for_function("a.sound.getBgmMode()==='fallback'&&a.sound.buffers.size===24")
+            observe("a.sound.getBgmMode()==='fallback'&&a.sound.buffers.size===24")
             click('[data-nav=campaign]')
             p.wait_for_timeout(450)
             p.screenshot(path=out/'formation.png')
@@ -72,6 +83,9 @@ def run(folder: Path, browser: str):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory',type=Path,help='directory created by package_offline.py')
-    parser.add_argument('--browser',choices=('chrome','msedge'),default='chrome')
+    parser.add_argument('--browser',choices=('chrome','msedge','chromium'),default='chrome')
+    parser.add_argument('--executable',type=Path,help='Optional installed Chromium binary for --browser chromium')
     args=parser.parse_args()
-    run(args.directory,args.browser)
+    if args.executable and (args.browser!='chromium' or not args.executable.is_file()):
+        parser.error('Use --browser chromium with a Chromium executable')
+    run(args.directory,args.browser,args.executable)
