@@ -17,7 +17,7 @@ export function isForecast(state: BattleState): boolean {
   return forecast in state;
 }
 
-export function isAdverse(state: BattleState): boolean {
+function isAdverse(state: BattleState): boolean {
   return (state as Projection)[forecast] === 'adverse';
 }
 
@@ -85,7 +85,12 @@ function unitValue(u: BattleUnit): number {
       case 'regen': value += Math.min(1 - hp, s.value) * 0.75; break;
       case 'stun': value -= 0.4; break;
       case 'seal': value -= u.rage >= 95 ? 0.22 : 0.025; break;
-      case 'burn': value -= 0.05 * s.stacks * (boss ? 3 : 1); break;
+      case 'burn': {
+        const fraction = s.burnLayers?.reduce((damage, layer) =>
+          damage + Math.min(0.055, layer.cap / u.maxHp), 0) ?? 0.055 * s.stacks;
+        value -= Math.min(hp, fraction) * (boss ? 3 : 1);
+        break;
+      }
       case 'atk_up': case 'def_up': case 'crit_up': value += s.value * 0.32; break;
       case 'weak_spot': case 'atk_down': case 'def_down': value -= s.value * (boss ? 0.72 : 0.32); break;
       case 'sword_mark': value -= s.stacks * 0.055; break;
@@ -153,6 +158,7 @@ export function* searchTurn(
   const empty: AutoPlan = { sequence: [], explored: 0, passValue: 0, value: 0 };
   if (state.phase !== 'player_planning' || !state.hand.some((c) => c.cost <= state.spirit && !c.sealed)) return empty;
   const available = state.drawPile.length + state.discardPile.length;
+  const ifHeld = Math.min(3, available, 7 - state.hand.length);
   // Add a safety margin when a declared ultimate or damaged ally makes a high roll lethal.
   const risk = state.units.some((u) => u.alive && (u.team === 'player' ? u.hp < u.maxHp * 0.35 : u.intent?.actionKind === 'ultimate'));
   const initial = publicPosition(state, risk);
@@ -182,7 +188,10 @@ export function* searchTurn(
         const requested = art?.kind === 'spirit_draw' ? art.secondaryValue ?? 1 : TREASURES[card.sourceId]?.active.drawCards ?? 0;
         const draw = Math.min(available, 7 - position.hand.length, branch.draw + requested);
         const board = evaluate(position);
-        const drawBonus = draw * (position.spirit ? 0.085 : 0.02);
+        // Holding too many cards can block next round's draws. Only use the visible
+        // number of cards and available slots. The identities of draws remain unknown.
+        const nextDraw = Math.min(3, available - draw, 7 - position.hand.length - draw);
+        const drawBonus = draw * (position.spirit ? 0.085 : 0.02) + (nextDraw - ifHeld) * 0.055;
         const value = board - cost + (board < 1000 ? drawBonus : 0);
         if (value > plan.value + 1e-6) {
           plan.value = value;

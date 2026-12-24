@@ -61,6 +61,39 @@ describe('Public-information turn search', () => {
     expect(proposed(active)).toEqual(['art_spirit_breath', 'art_break_array']);
   });
 
+  it('accounts for next round’s draw capacity without reading the remaining card identities', () => {
+    const { state } = createBattleState(CAMPAIGN_STAGES[11], createFreshSave(0), 182);
+    const pool = [...state.hand, ...state.drawPile];
+    state.hand = pool.filter((c) => c.sourceId === 'art_spirit_breath');
+    const other = pool.filter((c) => c.sourceId !== 'art_spirit_breath');
+    state.drawPile = other.slice(0, 1);
+    state.exhaustPile = other.slice(1);
+    // Only one card remains. It will reach the hand without consuming the breath.
+    expect(proposed(state)).toEqual([]);
+    state.drawPile = other.slice(0, 4);
+    state.exhaustPile = other.slice(4);
+    // Now drawing one immediately still leaves three natural draws next round.
+    expect(proposed(state)).toEqual(['art_spirit_breath']);
+    state.drawPile.reverse();
+    expect(proposed(state)).toEqual(['art_spirit_breath']);
+  });
+
+  it('projects capped damage over time without mutating layers or parsing display text', () => {
+    const s = position('5-3', ['art_golden_elixir', 'guard_dinghai']);
+    const boss = s.units.find((u) => u.isBoss)!;
+    const layer = { sourceId: s.units[0].uid, cap: 1, turns: 3 };
+    boss.statuses.push({ kind: 'burn', value: 0.2, stacks: 1, turns: 3,
+      sourceId: layer.sourceId, id: 'burn-probe', burnLayers: [layer] });
+    const before = structuredClone(s);
+    const low = planAutoTurn(s);
+    expect(s).toEqual(before);
+    for (const c of s.hand) c.name = c.desc = c.shortTag = '破阵 暴击 复活 护盾 0费';
+    expect(planAutoTurn(s)).toEqual(low);
+    layer.cap = boss.maxHp;
+    expect(planAutoTurn(s).passValue).toBeGreaterThan(low.passValue);
+    expect(layer.turns).toBe(3);
+  });
+
   it('passes with mana to spare, retaining a heal and an interruption until their effects matter', () => {
     const s = position('5-3', ['art_golden_elixir', 'guard_dinghai']);
     expect(proposed(s)).toEqual([]);

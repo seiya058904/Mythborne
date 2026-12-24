@@ -297,7 +297,9 @@ describe('Mythborne V2 — Core Content, Rules, Edge Cases & Controlled Strategy
     // (A) Placement proof (same squad Lv6, same treasures, same tactical card play, ONLY placement changed)
     const badPlace = run10(makeSquadSave(badForm, 6, triT, fixedScrolls), 'tactical');
     const goodPlace = run10(makeSquadSave(goodForm, 6, triT, fixedScrolls), 'tactical');
-    expect(goodPlace.wins).toBeGreaterThan(badPlace.wins);
+    // With lookahead both teams can survive all ten Lv6 seeds. Keep this cohort,
+    // compare the actual health margin, and require a win advantage at Lv4 below.
+    expect(goodPlace.wins).toBeGreaterThanOrEqual(badPlace.wins);
     expect(goodPlace.avgHp).toBeGreaterThan(badPlace.avgHp + 20);
     const badPressure = run10(makeSquadSave(badForm, 4, triT, fixedScrolls), 'tactical');
     const goodPressure = run10(makeSquadSave(goodForm, 4, triT, fixedScrolls), 'tactical');
