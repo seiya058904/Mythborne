@@ -20,6 +20,8 @@ the reservation above. See `THIRD_PARTY_LICENSES.md` for full provenance:
 - OpenDuelyst (https://github.com/open-duelyst/duelyst) — CC0-1.0 Universal
   (selected shader math concepts, repacked pixel-art VFX atlas, and curated
   SFX base samples).
+- Ma Shan Zheng display type, Copyright 2018 The Ma Shan Zheng Project Authors,
+  supplied under the SIL Open Font License 1.1 (OFL.txt).
 
 Local personal-use BGM tracks are strictly excluded from Git and from all
 public builds (`MYTHBORNE_PUBLIC_BUILD=1`); public builds use Mythborne's

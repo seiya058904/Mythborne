@@ -1,0 +1,185 @@
+"""Verify a public Vite build, then make a self-contained double-clickable edition.
+
+Only the Python standard library is required. Never package a development tree.
+Both public and offline builds use the same production JS, CSS and decoded assets.
+"""
+from __future__ import annotations
+
+import argparse
+from base64 import b64encode
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+ROOT = Path(__file__).resolve().parents[1]
+SOUNDS = json.loads((ROOT / 'scripts/sfx_sha256.json').read_text(encoding='utf8'))
+SCENES = 'east_sea flame_mountain heaven_gate primordial_chaos sanctum sword_array'.split()
+MIME = {'.png':'image/png', '.json':'application/json', '.m4a':'audio/mp4', '.woff2':'font/woff2'}
+VERSION = json.loads((ROOT / 'package.json').read_text(encoding='utf8'))['version']
+
+
+def approved_assets() -> set[str]:
+    """Check the package independently of the build plugin, including unexpected files."""
+    files = {'card_back.png', 'card_back_mask.png', 'cards_mask_atlas.png', 'treasures_mask_atlas.png',
+             'scenes/altar.png', 'scenes/life.png', 'type/ma-shan-zheng.woff2', 'type/OFL.txt'}
+    files.update(f'{atlas}_atlas.{suffix}' for atlas in ['cards','treasures','fx','props']
+                 for suffix in ('png', 'json'))
+    files.update(f'scenes/{scene}_{layer}.png' for scene in SCENES for layer in ('far','mid','fg','ink'))
+    files.update(f'{cover}_{tier}{mask}.png' for cover in ['pack','vault']
+                 for tier in ('bronze','epic','primordial') for mask in ('','_mask'))
+    files.update(f'sfx/{key}' for key in SOUNDS)
+    return {'assets/'+item for item in files}
+
+
+def verify(src: Path) -> dict[str, bytes]:
+    if not src.is_dir() or src.is_symlink():
+        raise ValueError('Use a real directory containing a public production build')
+    files = {}
+    for disk in sorted(src.rglob('*')):
+        if disk.is_symlink() or disk.resolve() != disk.absolute():
+            raise ValueError(f'Linked file or directory: {disk}')
+        if disk.is_file():
+            files[disk.relative_to(src).as_posix()] = disk
+    expected = approved_assets() | {'index.html'}
+    for ext in ('js','css'):
+        matching = [key for key in files if re.fullmatch(r'assets/index-[\w-]+\.'+ext, key)]
+        if len(matching) != 1:
+            raise ValueError(f'Expected one bundled {ext} file, found {len(matching)}')
+        expected.add(matching[0])
+    if set(files) != expected:
+        raise ValueError(f'Unexpected or missing files: {sorted(set(files) ^ expected)}')
+    payload = {name:disk.read_bytes() for name,disk in files.items()}
+    for name, data in payload.items():
+        if name.endswith(('.js','.css','.html')):
+            if re.search(rb'assets[/\\]+bgm|bgm_(menu|battle)\.m4a', data, re.I):
+                raise ValueError('Local soundtrack code found. Use MYTHBORNE_PUBLIC_BUILD=1.')
+        elif name.endswith('.m4a'):
+            if sha256(data).hexdigest() != SOUNDS[Path(name).name]:
+                raise ValueError('Unapproved sample: '+name)
+        elif data != (ROOT/'public'/name).read_bytes():
+            raise ValueError('Stale or changed art, font or metadata: '+name)
+    return payload
+
+
+# Use standard Blob URLs for fetch and HTML image loaders, without replacing
+# fetch(), patching browser security or requiring local HTTP server permissions.
+LOADER = """
+{
+  const urls=Object.create(null);
+  for (const [name, type, data] of __ASSETS__) {
+    const raw=atob(data);
+    const bytes=new Uint8Array(raw.length);
+    for(let i=0;i<raw.length;i++) bytes[i]=raw.charCodeAt(i);
+    urls['./'+name]=URL.createObjectURL(new Blob([bytes],{type}));
+  }
+  window.__MYTHBORNE_ASSETS__=Object.freeze(urls);
+}
+"""
+
+
+def standalone(files: dict[str,bytes]) -> bytes:
+    page = files['index.html'].decode('utf8')
+    script = next(path for path in files if path.endswith('.js'))
+    style = next(path for path in files if path.endswith('.css'))
+    code = files[script].decode('utf8')
+    css = files[style].decode('utf8')
+
+    def uri(name: str) -> str:
+        return f'data:{MIME[Path(name).suffix]};base64,'+b64encode(files[name]).decode('ascii')
+
+    def replace_once(needle: str, value: str):
+        nonlocal page
+        if page.count(needle) != 1:
+            raise ValueError('Unexpected Vite HTML: '+needle)
+        page = page.replace(needle, value)
+
+    icon = 'assets/pack_primordial.png'
+    replace_once(f'href="./{icon}"', f'href="{uri(icon)}"')
+    css = re.sub(r'url\(\.\./(assets/[\w./-]+)\)', lambda m:'url('+uri(m[1])+')', css)
+    if re.search(r'url\((?!data:|#)', css) or '</style' in css.lower():
+        raise ValueError('Unresolved CSS dependency')
+    replace_once(f'<link rel="stylesheet" crossorigin href="./{style}">', f'<style>{css}</style>')
+    assets = [(k, MIME[Path(k).suffix], b64encode(data).decode('ascii')) for k,data in files.items()
+              if Path(k).suffix in ('.png','.json','.m4a') and k!='assets/scenes/altar.png']
+    loader = LOADER.replace('__ASSETS__', json.dumps(assets, separators=(',',':')))
+    code = re.sub('</script', lambda _:r'<\/script', code, flags=re.I)
+    replace_once(f'<script type="module" crossorigin src="./{script}"></script>',
+                 '<script type="module">'+loader+code+'</script>')
+    policy = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+              "connect-src blob:; img-src blob: data:; media-src blob:; font-src data:; base-uri 'none'")
+    replace_once('<head>', f'<head>\n    <meta http-equiv="Content-Security-Policy" content="{policy}">')
+    return page.encode('utf8')
+
+
+INTRO = f"""洪荒神话 · 封神录  V{VERSION}
+
+解压后用新版 Chrome 或 Edge 打开 index.html，启用硬件加速以体验 WebGL 2 战场。
+无需安装软件或连接网络。首次点击后开始播放音乐与音效。
+
+点「出征」查看敌情与奖励，调整神将、灵宝与秘卷，进入战场后默认智能出牌。
+点战况按钮暂停并查看各方详情。在设置中可以改用手动出牌、跳过特写或减少动态与闪光。
+
+进度保存在当前浏览器。离线版与网页版的存档相互独立。移动文件、更新游戏、换设备或清除浏览数据前，
+请从首页打开「本地存档」，导出备份。在新位置打开游戏后，把备份导入空白存档即可继续。
+浏览器无痕模式或禁用存储时，请在关页前手动导出备份。
+"""
+
+CREDITS = """# Third-party components of this offline edition
+
+- OpenDuelyst, CC0 1.0 Universal. Selected shader math, repacked VFX atlas and 24 processed sound samples.
+  https://github.com/open-duelyst/duelyst/tree/df697549cad25dae6f7a2a863989e2e380841a5b
+- Ma Shan Zheng, Copyright 2018 The Ma Shan Zheng Project Authors. Local Chinese display subset.
+  https://github.com/googlefonts/mashanzheng (SIL Open Font License 1.1, included as OFL.txt)
+
+The accompanying original soundtrack is synthesized in the browser using Web Audio.
+All other rights are reserved as stated in LICENSE.
+"""
+
+
+def package(src: Path, destination: Path):
+    files = verify(src)
+    members = {
+        'index.html': standalone(files), 'LICENSE':(ROOT/'LICENSE').read_bytes(),
+        'OFL.txt':files['assets/type/OFL.txt'], 'THIRD_PARTY_LICENSES.md':CREDITS.encode('utf8'),
+        '打开说明.txt':INTRO.encode('utf-8-sig'),
+    }
+    destination.mkdir(parents=True, exist_ok=False)
+    offline = destination / f'Mythborne-{VERSION}-offline.zip'
+    with ZipFile(offline, 'x') as archive:
+        for name,data in members.items():
+            entry = ZipInfo(name,(2026,1,1,0,0,0))
+            entry.create_system = 3
+            entry.external_attr = 0o100644 << 16
+            archive.writestr(entry, data, compress_type=ZIP_DEFLATED, compresslevel=9)
+    with ZipFile(offline, 'r') as archive:
+        if archive.testzip() or set(archive.namelist()) != set(members):
+            raise ValueError('Failed archive readback')
+        extracted = destination / 'offline'
+        extracted.mkdir()
+        for name,expected in members.items():
+            member = archive.read(name)
+            if member != expected:
+                raise ValueError('Incorrect archive contents: '+name)
+            (extracted / name).write_bytes(member)
+    metadata = {
+        'package': offline.name, 'sha256': sha256(offline.read_bytes()).hexdigest(),
+        'size': offline.stat().st_size,
+        'embedded': {name:sha256(data).hexdigest() for name,data in members.items()},
+        'source': {key:sha256(value).hexdigest() for key,value in files.items()},
+    }
+    (destination / 'manifest.json').write_text(json.dumps(metadata, indent=2, ensure_ascii=False)+'\n',encoding='utf8')
+    print(f"Verified {len(files)} production files and {len(SOUNDS)} approved samples")
+    print(f"{offline}  {metadata['size']} bytes  {metadata['sha256']}")
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('build', type=Path, help='public Vite output directory')
+    parser.add_argument('destination', nargs='?', type=Path, help='new directory for archive and verification copy')
+    args = parser.parse_args()
+    if args.destination:
+        package(args.build, args.destination)
+    else:
+        print(f'Verified {len(verify(args.build))} public files')

@@ -1,7 +1,7 @@
 # Third-Party Licenses, Audio Isolation & Upstream Provenance
 
 Mythborne (`《洪荒神话 · 封神录》`) is an original web game built in TypeScript + WebGL2 + Web Audio.
-All 43 character portraits (32 playable deities, 5 Bosses, 6 enemies), 24 4-tier Spiritual Treasures, 44 battle weapon/avatar/array pixel props, 5 Xuan-Mo HD-2D 3-layer battlefields, booster packs, card back, WebGL2 shaders (except CC0 algorithms listed below), battle engine, choreographer, continuous card-flight UI, and procedural audio synthesis are authored originally for this project.
+All 43 character portraits (32 playable deities, 5 Bosses, 6 enemies), 24 4-tier Spiritual Treasures, battle weapons, avatars, arrays, scroll insignia, five layered battlefields plus the sanctum, booster packs and treasure vaults, card back, WebGL2 shaders (except CC0 algorithms listed below), battle engine, choreographer, continuous card-flight UI, and procedural audio synthesis are authored originally for this project.
 
 ---
 
@@ -12,7 +12,9 @@ For local personal builds & demonstration playback only, two user-supplied local
 - `public/assets/bgm/bgm_battle.m4a`: Battle/Boss BGM transcoded from local file `自制8bit音乐：云宫迅音（波形同步）_音频.mp4`.
 - *(Evaluated & rejected)*: Local file `关大洲 《象王行（特别版）》` was tested via `scripts/try_xiangwang_8bit.py`; because dense orchestral polyphony degraded under 8-bit resynthesis (`tonal_concentration 0.7805` vs native 8-bit `0.9362`), its temporary output was deleted and NOT shipped.
 
-**Public Build Isolation**: Because public redistribution rights for these local music tracks are unverified, `vite.config.ts` implements `isolateLocalBgmForPublicBuild()` and injects `__MYTHBORNE_PUBLIC_BUILD__`: running with `MYTHBORNE_PUBLIC_BUILD=1` strips `dist/assets/bgm/` completely, and `SoundEngine` directly initializes Mythborne's 100% original procedural Chinese pentatonic guzheng & temple drone soundtrack with zero HTTP 404 requests and zero errors.
+**Distribution isolation**
+
+With `MYTHBORNE_PUBLIC_BUILD=1` the build emits only the reviewed art, data, type and 24 sound effects. The two private music files never enter the output tree. The sound engine instead plays the original procedural pentatonic score without requesting private audio. `scripts/sfx_sha256.json` pins the processed CC0 samples. `python scripts/package_offline.py dist` separately checks all public file names, content and music references. The offline packager accepts only a verified public build.
 
 ---
 
