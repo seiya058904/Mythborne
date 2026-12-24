@@ -116,6 +116,7 @@ export function arenaProjection(from: BattleLayout, to: BattleLayout): ArenaProj
 interface FloatingNumber {
   element: HTMLElement;
   follow?: HTMLElement;
+  turboSlot?: FloatingCallout['turboSlot'];
   captionTeam?: FloatingCallout['captionTeam'];
   compact?: boolean;
   raiseOverWeapon?: FloatingCallout['raiseOverWeapon'];
@@ -199,6 +200,10 @@ export class BattlePresentation {
     this.numbers.clear();
     for (const n of visible) {
       const v = visuals.get(n.element.dataset.target ?? '');
+      if (n.turboSlot && v) n.turboSlot = {
+        x:v.baseX, y:v.baseY, midline:board.split ? undefined :
+          .5*(board.coordinates('enemy',4).y+board.coordinates('player',1).y),
+      };
       if (n.pin && n.captionTeam) {
         n.pin.world = formationCaption(board, n.captionTeam, !!n.raiseOverWeapon);
         Object.assign(n, project(n.pin.world, choreo, board.width, board.height));
@@ -272,7 +277,8 @@ export class BattlePresentation {
         dx = n.x - n.pin.left;
         dy = n.y - n.pin.top;
       }
-      const distance=n.pin ? n.pin.maxLift * (n.follow ? .28 : 1) : gl.height<=520?(n.major?17:11):(n.major?46:26);
+      const distance=n.pin ? n.pin.maxLift * (n.follow ? .28 : 1) : n.turboSlot ? gl.height <= 520 ? 8 : 14 :
+        gl.height<=520?(n.major?17:11):(n.major?46:26);
       const rise = n.rise ? n.rise * (.76 + .24 * smooth(n.age / .15)) : 0;
       const lift = n.lift = settings.reducedMotion ? 0 : Math.min(
         Math.max(0,n.y-this.headerBottom-n.height/2-5), rise + distance*(1-(1-t)**2));
@@ -283,7 +289,7 @@ export class BattlePresentation {
       // takes focus. Keep all amounts readable through the health sweep.
       const settle = n.pin && n.major ? smooth((n.age - .15) / .33) : 0;
       const quiet = n.compact ? .09 : .18;
-      const scale = Math.min(n.compact ? 1.065 : 1.2, size) * (settings.reducedMotion ? 1 : 1 - quiet * settle);
+      const scale = Math.min(n.compact || n.turboSlot ? 1.065 : 1.2, size) * (settings.reducedMotion ? 1 : 1 - quiet * settle);
       n.element.style.transform = `translate3d(calc(-50% + ${dx.toFixed(1)}px),calc(-50% + ${(dy-lift).toFixed(1)}px),0) scale(${scale.toFixed(3)})`;
       n.element.style.opacity = (cinematic ? 0 : Math.min(1 - .10 * settle, (1 - t) * 4)).toFixed(2);
     }
@@ -291,6 +297,23 @@ export class BattlePresentation {
 
   callout(layer: HTMLElement, c: FloatingCallout, width: number, height: number): void {
     const caption = c.captionTeam;
+    if (c.turboSlot && c.targetUid) {
+      // Adjacent attackers can strike the same card before the last number
+      // fades. Preserve their individual amounts. Never total across casts.
+      for (const n of this.numbers) {
+        if (n.pin || n.element.dataset.target !== c.targetUid) continue;
+        const title = n.element.querySelector('span');
+        if (n.minor && !c.value && n.element.textContent === c.text) {
+          n.age = Math.min(n.age, .13);
+          return;
+        }
+        if (!c.value || !c.label || !title || title.textContent !== c.label) continue;
+        if (['克制','暴击','护盾吸收','护盾','治疗'].includes(c.label)) {
+          title.remove();
+          if (n.age > .27) n.life = Math.min(n.life,n.age+.461);
+        }
+      }
+    }
     const existing = caption && this.captions.get(caption);
     if (existing && this.numbers.has(existing) && existing.age < .45) {
       const body = existing.element.querySelector('b')!;
@@ -309,10 +332,10 @@ export class BattlePresentation {
     // Keep the bonus on the card that actually received it. The subtotal
     // above the main number always refers to weapon hits alone.
     const condition = c.cls === 'ft-status' && !c.value && c.label !== '陨落' ? c.label : undefined;
-    if (c.targetUid && (condition || c.anchor && c.cls === 'ft-chain')) {
+    if (c.targetUid && (condition || (c.anchor || c.turboSlot) && c.cls === 'ft-chain')) {
       const cluster = this.hits.get('hit-' + c.targetUid);
       if (cluster) for (const number of this.numbers) {
-        if (number.element !== cluster.element || !number.pin) continue;
+        if (number.element !== cluster.element || (!number.pin && !c.turboSlot)) continue;
         const row = number.follow ?? document.createElement('small');
         if (condition && (row.dataset.effect || (row.textContent?.length ?? 0) + condition.length > 5)) break;
         if (!condition && row.textContent && !row.dataset.effect) {
@@ -324,11 +347,12 @@ export class BattlePresentation {
           number.follow = row;
           row.className = 'ft-follow';
           number.element.append(row);
-          number.height += 14;
+          number.height += c.turboSlot ? 21 : 14;
         }
         if (condition) {
           if (!row.textContent?.split('·').includes(condition)) row.append((row.textContent ? '·' : '') + condition);
           number.age = Math.min(number.age, .35);
+          this.fitFollow(number, width, height);
           return;
         }
         const before = Number(row.dataset.amount || 0);
@@ -338,6 +362,7 @@ export class BattlePresentation {
         row.dataset.amount = String(amount);
         row.textContent = row.dataset.effect + (amount ? ' -' + amount : '');
         number.age = Math.min(number.age, .35);
+        this.fitFollow(number, width, height);
         return;
       }
     }
@@ -407,7 +432,7 @@ export class BattlePresentation {
     el.append(text);
     if (follow) el.append(follow);
     const number: FloatingNumber = { element: el, x: previous && !c.anchor ? previous.x : c.x, y: previous && !c.anchor ? previous.y : c.y,
-      captionTeam: c.captionTeam, follow, raiseOverWeapon: c.raiseOverWeapon,
+      captionTeam: c.captionTeam, follow, raiseOverWeapon: c.raiseOverWeapon, turboSlot: c.turboSlot,
       pin: c.anchor && { world: c.anchor, left: 0, top: 0, offsetX: 0, offsetY: 0, maxLift: 0 },
       width: 0, height: 0, age: 0, major, minor, lift: 0, life: calloutLifetime(major, minor) };
     this.place(number, width, height);
@@ -415,6 +440,12 @@ export class BattlePresentation {
     if (caption) this.captions.set(caption, number);
     layer.append(el);
     if (hit) this.hits.set(hit, { count, total, x: number.x, y: number.y, element: el });
+  }
+
+  private fitFollow(n: FloatingNumber, width: number, height: number) {
+    if (!n.turboSlot) return;
+    this.numbers.delete(n);
+    this.place(n, width, height);
   }
 
   private place(number: FloatingNumber, width: number, height: number): void {
@@ -451,30 +482,51 @@ export class BattlePresentation {
       px = Math.min(px, Math.max(17, Math.min(lane * .343, room * 1.53 / text.length)));
       el.style.setProperty('--number', px.toFixed(2) + 'px');
     }
+    const slot=number.turboSlot;
+    const cover=slot && battleLayout(width,height,false);
     const labelPx=clamp(.0116*width,13,20);
     const caption=el.querySelector('span')?.textContent||'';
-    const w=Math.min(number.pin&&!number.captionTeam ? lane : width-14,Math.max(44,caption.length*labelPx*.93+6,
+    const detail=slot && number.follow ? (number.follow.textContent?.length ?? 0)*labelPx*.931+17 : 0;
+    const w=Math.min(number.pin&&!number.captionTeam ? lane : width-14,Math.max(44,detail,caption.length*labelPx*.93+6,
       text.length*(minor?labelPx:px*.61)+9));
-    const ward = el.querySelector('small') ? (width <= 470 || height <= 415 ? 3 : width < 700 ? 19 : 26) : 0;
+    const ward = detail ? 22 : el.querySelector('small') ? (width <= 470 || height <= 415 ? 3 : width < 700 ? 19 : 26) : 0;
     const h=minor?labelPx*1.3:px+(caption?labelPx*1.2:0)+3+ward;
-    const floor=this.headerBottom+h/2+5;
+    const line=slot?.midline;
+    const floor=Math.max(this.headerBottom+h/2+5,line&&slot.y>=line ? line+h/2+10 : 0);
+    const bottom=Math.max(floor,line ? (slot.y<line?line:height*.804)-h/2-6 : height-h/2-5);
     const x0=clamp(number.x,w/2+6,width-w/2-6);
-    const y0=clamp(number.y,floor,height-h/2-5);
+    const y0=clamp(number.y,floor,bottom);
     let x=x0,y=y0,best=Infinity;
     // Score short horizontal as well as vertical moves against where the
     // other labels are now. Crossing a rank to avoid a tiny tag is costly.
     const dx=Math.min(w+5,width*.18), dy=h+5;
     const sign=x0>width/2?-1:1;
-    for(const [ox,oy] of [[0,0],[0,-1],[0,1],[1,0],[-1,0],[.65,.72],[-.65,.72],[.65,-.72],[-.65,-.72],[0,1.75],[0,-1.75]]) {
+    const choices=[[0,0],[0,-1],[0,1],[1,0],[-1,0],[.65,.72],[-.65,.72],[.65,-.72],[-.65,-.72],[0,1.75],[0,-1.75]];
+    if (slot) {
+      choices.push([1.5,-.05],[-1.5,-.05],[1.6,-1.09],[-1.6,-1.09],[0,-2.35],[2.1,0],[-2.1,0]);
+      for (const offset of [1.14,1.97]) {
+        for (const shift of [-1.28,1.28,-2.17,2.17]) choices.push([offset, shift],[-offset, shift]);
+      }
+    }
+    for(const [ox,oy] of choices) {
       if (number.pin && (ox || oy)) break;
       const vx=clamp(x0+ox*dx*sign,w/2+6,width-w/2-6);
-      const vy=clamp(y0+oy*dy,floor,height-h/2-5);
+      const vy=clamp(y0+oy*dy,floor,bottom);
       let score=Math.hypot(vx-x0,(vy-y0)*(height<520?1.6:1.1));
+      if (slot && cover) {
+        // Reserve the actual side strip and HP plate geometrically. Reading
+        // DOM dimensions here forces layout during mass strikes.
+        const side=slot.x+cover.unitW*.49;
+        const beside=vx+w*.59>side-14 && vx-w*.59<side+(width<700?37:52);
+        if (beside && Math.abs(vy-slot.y)<cover.unitH*.492+h*.677) score+=211;
+        const overBar=Math.abs(vx-slot.x)<(cover.unitW+w)*.6;
+        if (overBar && Math.abs(vy-slot.y-cover.unitH*.421)<h*.61+19) score+=296;
+      }
       for (const n of this.numbers) {
         if(n.age>n.life*.88) continue;
-        const ix=(n.width+w)*.51-Math.abs(n.x-vx);
-        const iy=(n.height+h)*.52-Math.abs(n.y-n.lift-vy);
-        if(ix>0&&iy>0) score+=(Math.min(ix,iy)+7)*(n.minor&&major?1.15:5);
+        const ix=(n.width+w)*(slot ? .598 : .51)-Math.abs(n.x-vx);
+        const iy=(n.height+h)*(slot ? .687 : .52)-Math.abs(n.y-n.lift-vy);
+        if(ix>0&&iy>0) score+=slot ? 245 + 7*Math.min(ix,iy) : (Math.min(ix,iy)+7)*(n.minor&&major?1.15:5);
       }
       if(score<best){best=score;x=vx;y=vy;}
       if(best===0)break;

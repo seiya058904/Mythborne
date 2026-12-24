@@ -69,6 +69,9 @@ export interface FloatingCallout {
   emphasis?: 'minor' | 'normal' | 'major' | 'critical';
   /** World-space formation point for a multi-target number. */
   anchor?: { x: number; y: number };
+  /** At maximum playback speed the last attack may still be visible.
+   * The card centre gives other text a way around its attached badges. */
+  turboSlot?: { x: number; y: number; midline?: number };
   captionTeam?: 'player' | 'enemy';
   raiseOverWeapon?: 'trinity' | 'arrow' | 'cleave';
   pairedWithHeal?: boolean;
@@ -590,6 +593,10 @@ export class BattleChoreographer {
       && !chain && value.startsWith('-')
       ? delivery : undefined;
     this.callout(cb, { x: anchor?.x ?? v.x + dx, y: anchor?.y ?? v.y - dy,
+      turboSlot: this.effects?.turbo && !anchor ? {
+        x:v.baseX, y:v.baseY, midline:this.arena && !this.arena.split ?
+          .5*(this.arena.coordinates('enemy',4).y+this.arena.coordinates('player',1).y) : undefined,
+      } : undefined,
       text, cls, targetUid, label, value, emphasis, pairedWithHeal, anchor, raiseOverWeapon, revive });
   }
 
