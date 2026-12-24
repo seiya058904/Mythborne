@@ -19,6 +19,7 @@ import { accessibleStages, stagePrizes } from '../engine/campaignPlan';
 import { BattlePresentation } from './battlePresentation';
 import { BattleScroll } from './battleScroll';
 import { touchSeal } from './sealRipple';
+import { astrolabe } from './ornament';
 import { SoundEngine, type SkillSfxTier } from '../audio/soundEngine';
 import { CAMPAIGN_STAGES } from '../data/campaign';
 import { deityAspect } from '../data/apotheosis';
@@ -266,12 +267,30 @@ export class MythborneApp {
 
   /** Chrome builds the paint programs for bronze trim, relief and lacquer on
    * first raster. Give the real court surfaces a paint pass under the opening
-   * veil, in parallel with the WebGL pipeline and without an extra timer. */
+   * veil, in parallel with the WebGL pipeline and without an extra timer.
+   * The swatches share the CSS for the slider, dials and stamped reward.
+   * Paint them inertly without ever constructing a purchase or a dialog. */
   private prepareCourt(preview: HTMLElement) {
     preview.className = 'court-primer';
     preview.inert = true;
     preview.setAttribute('aria-hidden','true');
-    preview.innerHTML = this.renderTopNav() + this.campaign.render(this) + this.book.render(this.gl,this.save);
+    preview.innerHTML = this.renderTopNav() + this.campaign.render(this) + this.book.render(this.gl,this.save)
+      + `<div class="court-glaze">
+        <div class="training"><div class="progression"><span>1</span><strong>10</strong></div>
+          <input type="range" class="level-range" style="--progress:20%">
+          <div class="checkpoints"><button class="lit"><i>1</i></button><button aria-pressed="true"><i>2</i></button><button><i>3</i></button></div>
+        </div>
+        <div class="growth-receipt ascended rite-realm">
+          <div class="realm-gate">${astrolabe}</div><div class="reward-banner"><p>1</p></div>
+          <div class="power-rise up high" style="--land:0ms"><div class="power-veil">
+            <div class="power-digits"><strong class="counting"><span style="--notch:0">8</span></strong></div>
+          </div></div>
+        </div>
+        <div class="setting-check"><input type="checkbox" checked></div>
+        <div class="sound-slider"><input type="range" style="--filled:70%"></div>
+        <div class="power-wheel" style="--segments:#b83 0 18%,#e52 18% 53%,#a52 53% 70%,#da4 70% 96%,#5f2 96% 100%"></div>
+        <div class="scroll-relic"><div class="mandala"></div></div>
+      </div>`;
     for (const el of preview.querySelectorAll('[id]')) el.removeAttribute('id');
     document.getElementById('opening')!.append(preview);
   }

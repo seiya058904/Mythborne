@@ -122,7 +122,11 @@
 .empty-state { grid-column:1/-1; text-align:center; padding:12% 6px; color:var(--pale); }
 .empty-state button { margin-top:16px; }
 @media(hover:hover) {
-  .shelf button.specimen:hover { filter:brightness(1.16); transform:translateY(-2px); }
+  /* Move the art inside a stationary bezel. Moving both layers forces
+     the first hover over a desaturated portrait through a second filter. */
+  .shelf button.specimen:hover { color:var(--silk); }
+  .shelf button.specimen:hover .mini-art { border-color:#fff4c0; }
+  .shelf button.specimen:hover b { color:var(--silk); }
   .shelf button.specimen:hover .artwork { transform:scale(1.07); }
 }
 

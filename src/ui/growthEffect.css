@@ -45,18 +45,8 @@
   animation:crown-star 2.32s calc(.08s*var(--ordinal)) both;
 }
 .rising-rank i:last-child { color:white; filter:drop-shadow(0 0 .22em var(--nectar)); }
-.rising-rank i .sigil {
-  height:1em; width:1em; filter:drop-shadow(0 -1px 1px #fff7c7); visibility:hidden;
-}
-.rite-realm .rising-rank i::before,.rite-realm .rising-rank i::after {
-  content:""; position:absolute; inset:0; background:linear-gradient(155deg,#fffde5 20%,#ffe894 46%,#a4460a 68%,#fbc139);
-  clip-path:polygon(50% 0,62% 33%,99% 36%,71% 61%,80% 96%,50% 76%,19% 96%,28% 61%,1% 36%,37% 33%);
-}
-.rite-realm .rising-rank i { position:relative; }
-.rite-realm .rising-rank i::after {
-  inset:13%; background:conic-gradient(from 0deg,#f5871f,#fff095 10%,#b2440b 20%,#ffdc45 37%,#aa4d11 42%,#ffda41 55%,#f99116 61%,#fff8cb 79%,#ffbc0a 88%,#fff7b6);
-}
-.rite-realm .rising-rank i:last-child::after { background:radial-gradient(circle,#fff 13%,#fff198 50%,#ff951b); }
+.rising-rank .minted { display:block; width:1em; height:1em; overflow:visible; }
+.rising-rank i:last-child .minted { filter:brightness(1.26) saturate(.72); }
 .rising-rank b { display:block; width:.62em; height:.62em; background:currentColor; transform:rotate(45deg); border:3px double var(--rim); }
 .growth-receipt>i {
   position:absolute; left:49%; top:39%; width:5px; aspect-ratio:1; background:var(--nectar);

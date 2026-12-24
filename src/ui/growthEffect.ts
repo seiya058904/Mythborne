@@ -1,7 +1,7 @@
 import type { Gain } from '../engine/growth';
 import type { GrowthRun } from './growthRun';
 import type { CardRenderItem } from '../render/glEngine';
-import { fmt, headline, icon, percent } from './insignia';
+import { fmt, headline, percent } from './insignia';
 import { astrolabe } from './ornament';
 import './growthEffect.css';
 
@@ -12,11 +12,22 @@ export function gainList(gains: Gain[]) {
   }).join('')}</div>`;
 }
 
+// A struck five-point star. Each facet catches the light from a different
+// direction, including the fine rim on the darker, lower edges.
+const star = `<svg class="minted" viewBox="0 0 100 100" fill="none">
+  <path d="M50 3 63 35 97 37 70 59 79 94 50 75 21 94 30 59 3 37 37 35Z" fill="#ee871b" stroke="#743009" stroke-width="5" stroke-linejoin="round"/>
+  <path fill="#ffdb57" d="M50 53 3 37 37 35ZM50 53 50 3 63 35ZM50 53 97 37 70 59ZM50 53 79 94 50 75ZM50 53 21 94 30 59Z"/>
+  <path fill="#fff8b1" d="M50 53 37 35 50 3ZM50 53 63 35 97 37Z"/>
+  <path fill="#b9510c" d="M50 53 50 75 21 94ZM50 53 70 59 79 94Z"/>
+  <path d="M50 5 62 36 95 38 69 59 77 91 50 74 23 91 31 59 5 38 38 36Z" stroke="#ffe780" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M50 32 55 47 72 51 55 55 50 72 45 55 28 51 45 47Z" fill="#fffde4"/>
+</svg>`;
+
 function celestialMarks(option:GrowthRun,rank:number) {
   if (!option.major) return '';
   const gate=option.kind==='deity'?`<div class="realm-gate">${astrolabe}${astrolabe}</div>`:'';
   return `${gate}<div class="rising-rank" aria-hidden="true">${Array.from({length:rank},(_,i)=>
-    `<i style="--ordinal:${i};--arc:${Math.abs(i-(rank-1)/2)}">${option.kind==='deity'?icon('star'):'<b></b>'}</i>`).join('')}</div>`;
+    `<i style="--ordinal:${i};--arc:${Math.abs(i-(rank-1)/2)}">${option.kind==='deity'?star:'<b></b>'}</i>`).join('')}</div>`;
 }
 
 // Feedback is tied to the specific rendered transaction. Switching items, rerendering

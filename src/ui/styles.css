@@ -124,6 +124,10 @@ body {
 .court-primer>* { grid-area:1/1; width:100%; opacity:.8; }
 .court-primer>.workbench { height:calc(100% - var(--court-h)); margin-top:var(--court-h); }
 .court-primer>.campaign { z-index:1; }
+.court-primer .court-glaze { width:270px; height:350px; position:relative; justify-self:center; align-self:center; z-index:3; }
+.court-primer .court-glaze .power-rise { position:absolute; inset:35%; }
+.court-primer .court-glaze .setting-check { width:120px; }
+.court-primer .court-glaze .scroll-relic { height:128px; }
 .court-primer * { animation:none!important; transition:none!important; }
 #opening[open] { display:flex; flex-direction:column; align-items:center; justify-content:safe center; }
 #opening::backdrop { background:#081c24; }
