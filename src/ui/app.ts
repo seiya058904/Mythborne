@@ -251,12 +251,29 @@ export class MythborneApp {
     this.bindGlobalEvents();
     this.renderUi();
 
-    await this.gl.loadAllAssets();
+    const preview = document.createElement('div');
+    try {
+      await this.gl.loadAllAssets(() => this.prepareCourt(preview));
+    } finally {
+      preview.remove();
+    }
     this.coldStartMs = Math.round(performance.now() - this.bootT0);
     this.renderUi();
 
     this.lastRaf = performance.now();
     requestAnimationFrame((now) => this.loop(now));
+  }
+
+  /** Chrome builds the paint programs for bronze trim, relief and lacquer on
+   * first raster. Give the real court surfaces a paint pass under the opening
+   * veil, in parallel with the WebGL pipeline and without an extra timer. */
+  private prepareCourt(preview: HTMLElement) {
+    preview.className = 'court-primer';
+    preview.inert = true;
+    preview.setAttribute('aria-hidden','true');
+    preview.innerHTML = this.renderTopNav() + this.campaign.render(this) + this.book.render(this.gl,this.save);
+    for (const el of preview.querySelectorAll('[id]')) el.removeAttribute('id');
+    document.getElementById('opening')!.append(preview);
   }
 
   private bindGlobalEvents(): void {

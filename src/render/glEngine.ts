@@ -381,7 +381,6 @@ export class GlEngine {
       this.sceneFbo = null;
       this.textures.clear();
       void (async () => {
-        this.initPrograms();
         this.initGeometry();
         this.resize();
         await this.loadAllAssets();
@@ -399,7 +398,6 @@ export class GlEngine {
     this.initialTier = /swiftshader|llvmpipe|software/i.test(this.gpuRenderer) ? 'medium' : 'high';
     this.qualityTier = settings.quality === 'auto' ? this.initialTier : settings.quality;
 
-    this.initPrograms();
     this.initGeometry();
     this.resize();
   }
@@ -418,15 +416,10 @@ export class GlEngine {
     const sh = gl.createShader(type)!;
     gl.shaderSource(sh, src);
     gl.compileShader(sh);
-    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-      const log = gl.getShaderInfoLog(sh);
-      gl.deleteShader(sh);
-      throw new Error(`GLSL compile failed: ${log}`);
-    }
     return sh;
   }
 
-  public linkProgram(vsSrc: string, fsSrc: string): WebGLProgram {
+  private submit(vsSrc: string, fsSrc: string): WebGLProgram {
     const gl = this.gl;
     const vs = this.compileShader(gl.VERTEX_SHADER, vsSrc);
     const fs = this.compileShader(gl.FRAGMENT_SHADER, fsSrc);
@@ -436,21 +429,46 @@ export class GlEngine {
     gl.linkProgram(prog);
     gl.deleteShader(vs);
     gl.deleteShader(fs);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      throw new Error(`GLSL link failed: ${gl.getProgramInfoLog(prog)}`);
-    }
     return prog;
   }
 
-  private initPrograms(): void {
+  private checked(program: WebGLProgram): WebGLProgram {
+    const gl=this.gl;
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      const details=(gl.getAttachedShaders(program) ?? []).map(s=>gl.getShaderInfoLog(s)).filter(Boolean);
+      const reason=[gl.getProgramInfoLog(program),...details].join('\n');
+      gl.deleteProgram(program);
+      throw new Error(`GLSL build failed: ${reason}`);
+    }
+    return program;
+  }
+
+  public linkProgram(vsSrc: string, fsSrc: string): WebGLProgram {
+    return this.checked(this.submit(vsSrc, fsSrc));
+  }
+
+  private async initPrograms(): Promise<void> {
     const gl = this.gl;
-    this.progBackdrop = this.linkProgram(FULLSCREEN_VS, BACKDROP_FS);
-    this.progSprite = this.linkProgram(SPRITE_VS, SPRITE_FS);
-    this.progCard = this.linkProgram(CARD_VS, CARD_FS);
-    this.progPack = this.linkProgram(PACK_VS, PACK_FS);
-    this.progFxBatch = this.linkProgram(FX_BATCH_VS, FX_BATCH_FS);
-    this.progReflection = this.linkProgram(FX_BATCH_VS, CARD_REFLECTION_FS);
-    this.progPost = this.linkProgram(FULLSCREEN_VS, POST_PROCESS_FS);
+    // Submit every program before asking for status. On supported drivers this
+    // leaves the main thread free to paint the frontispiece while textures load.
+    const parallel = gl.getExtension('KHR_parallel_shader_compile');
+    const programs = [
+      this.submit(FULLSCREEN_VS, BACKDROP_FS), this.submit(SPRITE_VS, SPRITE_FS),
+      this.submit(CARD_VS, CARD_FS), this.submit(PACK_VS, PACK_FS),
+      this.submit(FX_BATCH_VS, FX_BATCH_FS), this.submit(FX_BATCH_VS, CARD_REFLECTION_FS),
+      this.submit(FULLSCREEN_VS, POST_PROCESS_FS),
+    ];
+    if (parallel) {
+      gl.flush();
+      const until = performance.now() + 8000;
+      while (performance.now() < until && programs.some(p=>!gl.getProgramParameter(p,parallel.COMPLETION_STATUS_KHR))) {
+        if (gl.isContextLost()) return;
+        await new Promise<void>(resolve=>setTimeout(resolve,15));
+      }
+    }
+    if (gl.isContextLost()) return;
+    [this.progBackdrop,this.progSprite,this.progCard,this.progPack,this.progFxBatch,this.progReflection,this.progPost]
+      = programs.map(p=>this.checked(p));
 
     this.uBackdrop = {
       u_farTex: gl.getUniformLocation(this.progBackdrop, 'u_farTex'),
@@ -677,7 +695,19 @@ export class GlEngine {
     this.textures.set(key, tex);
   }
 
-  public async loadAllAssets(): Promise<void> {
+  public async loadAllAssets(indexed?: () => void): Promise<void> {
+    await Promise.all([this.initPrograms(), this.loadAtlases(indexed)]);
+    if (this.contextLost) return;
+    this.ready = true;
+    try {
+      this.warmUpShaders();
+    } catch (error) {
+      this.ready = false;
+      throw error;
+    }
+  }
+
+  private async loadAtlases(indexed?: () => void): Promise<void> {
     const [cardsMeta, fxMeta, treasuresMeta, propsMeta] = await Promise.all([
       fetchAsset('./assets/cards_atlas.json').then((r) => r.json()),
       fetchAsset('./assets/fx_atlas.json').then((r) => r.json()),
@@ -725,9 +755,8 @@ export class GlEngine {
         texJobs.push(this.loadTexture(`scene_${key}`, `./assets/scenes/${key}.png`));
       }
     }
+    indexed?.();
     await Promise.all(texJobs);
-    this.ready = true;
-    this.warmUpShaders();
   }
 
   public warmUpShaders(): void {

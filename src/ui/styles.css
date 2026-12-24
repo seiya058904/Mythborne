@@ -111,18 +111,73 @@ body {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+/* An unhurried sunrise, including on machines without an accelerated renderer. */
 #opening {
-  color:#ffebbd;
-  padding:clamp(22px,5vw,44px);
-  width:min(430px,91vw);
-  max-height:90dvh;
-  text-align:center;
-  background:radial-gradient(ellipse at top,#1f4340,#0a1a1b);
-  border:3px double #bd9251;
-  box-shadow:inset 0 0 32px #032326,0 18px 60px #0006;
+  color:#ffecbb; margin:auto; padding:12px; width:100vw; height:100dvh; max-width:100%; max-height:100%;
+  text-align:center; background:#081c24; border:none; isolation:isolate;
 }
-#opening::backdrop { background:radial-gradient(circle,#17353b,#071218); }
-#opening h1 { margin:0; font:normal clamp(40px,10vw,70px)/1.3 var(--brush); }
-#opening p { font-size:16px; line-height:1.7; color:#eeebdb; margin:10px auto; }
-#opening button[hidden] { display:none; }
-#opening button { margin-top:12px; }
+#opening:focus { outline:none; }
+.court-primer {
+  position:absolute; inset:0; z-index:-2; display:grid; grid-template:100% / 100%;
+  overflow:clip; pointer-events:none; opacity:.008; contain:strict; text-align:start;
+}
+.court-primer>* { grid-area:1/1; width:100%; opacity:.8; }
+.court-primer>.workbench { height:calc(100% - var(--court-h)); margin-top:var(--court-h); }
+.court-primer>.campaign { z-index:1; }
+.court-primer * { animation:none!important; transition:none!important; }
+#opening[open] { display:flex; flex-direction:column; align-items:center; justify-content:safe center; }
+#opening::backdrop { background:#081c24; }
+#opening::before,#opening::after {
+  content:""; position:absolute; inset:0; pointer-events:none; z-index:-1; image-rendering:pixelated;
+}
+#opening::before {
+  background:var(--dawn-fg) center / cover,var(--dawn-mid) center / cover,var(--dawn-far) center / cover;
+  opacity:.5;
+}
+#opening::after {
+  background:
+    radial-gradient(ellipse at 50% 48%,#09161aeb 4%,#082022bb 26%,transparent 67%),
+    linear-gradient(180deg,#071521bf,transparent 27% 53%,#061820cf);
+}
+#opening .sunrise {
+  position:absolute; top:46%; left:50%; width:min(72vh,91vw,768px); transform:translate(-50%,-50%);
+  color:#edc57f; z-index:-1; opacity:.43; aspect-ratio:1;
+  mask-image:radial-gradient(circle,transparent 31%,black 62%);
+}
+#opening .sunrise .astrolabe { display:block; width:100%; }
+#opening h1 {
+  position:relative; margin:0; width:min(65vw,54vh,620px); aspect-ratio:2.18; flex:none;
+  font:normal min(18vw,14vh,120px)/1 var(--brush); display:grid; place-items:center;
+  text-shadow:0 4px 8px #260e05; white-space:nowrap;
+}
+#opening.inscribed h1 {
+  font-size:0;
+  background:var(--ming) center/contain no-repeat;
+  filter:drop-shadow(0 4px 1px #241407) drop-shadow(0 0 19px #ffc76d36);
+}
+#opening>p {
+  max-width:min(92vw,495px); font-size:clamp(15px,1.4vw,21px); font-weight:500; letter-spacing:.06em;
+  line-height:1.65; text-wrap:balance; color:#fff2cc; margin:0 auto; text-shadow:0 1px 4px #000,0 0 12px #051c22;
+}
+#opening .sun-staff {
+  height:2px; width:min(41vw,36vh,395px); border-radius:100%; margin:16px 0 21px; position:relative;
+  background:linear-gradient(90deg,transparent,#b58043 29%,#fff3be,#b58043 71%,transparent);
+}
+#opening .sun-staff i {
+  position:absolute; left:50%; top:50%; width:12px; height:12px; border:2px solid #ffe59c; transform:translate(-50%,-50%) rotate(45deg);
+  background:#c44913; box-shadow:0 0 14px #fa9d59,inset 0 0 3px #541c0e;
+}
+#opening:has(>button:not([hidden])) .sunrise { opacity:.17; }
+@media(prefers-reduced-motion:no-preference) {
+  body:not(.calm) #opening .sunrise .astrolabe { animation:turn-heavens 49s linear infinite; }
+  body:not(.calm) #opening .sun-staff::before {
+    content:""; position:absolute; inset:-4px 36%;
+    background:radial-gradient(ellipse,#ffffdf,#ffd873a8 26%,transparent 68%);
+    animation:dawn-rise 1.7s ease-in-out infinite;
+  }
+}
+@keyframes dawn-rise {
+  from { transform:translateX(-167%); opacity:0; } 50% { opacity:1; } to { transform:translateX(167%); opacity:0; }
+}
+#opening>button[hidden] { display:none; }
+#opening>button { margin-top:12px; }
