@@ -288,7 +288,9 @@ export function buildEndlessStage(floor: number): StageDef {
     name: `混沌无尽试炼 · 第${floor}重天`,
     scene: scenes[idx],
     recommendedLv: lv,
-    tacticalTip: '每重天的敌军自带主阵，首领半血时进入第二阶段。按阵眼与首领特点搭配破阵、护法和灵宝。',
+    tacticalTip: bosses[idx] === 'boss_lijing'
+      ? '李靖反复为全军加盾。先破敌阵，久战不下可试试五行造化阵和兵主加持。'
+      : '每重天的敌军自带主阵，首领半血时进入第二阶段。按阵眼与首领特点搭配破阵、护法和灵宝。',
     bossMechanicSummary: `第${floor}重天 · 敌方开场展开主阵，首领半血时进入第二阶段。`,
     enemyArrayId: arrays[idx],
     enemies: [
