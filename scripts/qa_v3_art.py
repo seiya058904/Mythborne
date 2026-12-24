@@ -125,6 +125,44 @@ TIDE = """() => {
   return {changed,hue,identity,current,plain,still,error:gl.getError()};
 }"""
 
+# Rerender the opaque scenery with its camera frozen. The normal public path
+# also pans and draws sprites, so frame differences alone cannot prove the
+# mural's material animation works.
+COURTS = """() => {
+  const e=window.__MYTHBORNE__.gl, gl=e.gl, settings=e.settings;
+  const regions={
+    flame_mountain:{eyes:[595,110,44,19],volcano:[894,52,70,38],
+      ash:[252,142,181,36],lake:[52,242,56,38],seams:[566,232,144,63]},
+  };
+  const render=(id,t)=>{
+    e.beginScenePass();
+    e.drawParallaxBattlefield(id,0,0,0,0,0);
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(null);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D,e.textures.get('scene_'+id+'_far'));
+    gl.useProgram(e.progBackdrop);
+    gl.uniform1f(e.uBackdrop.u_time,t);
+    gl.uniform4f(e.uBackdrop.u_midRect,0,0,1,1);
+    gl.uniform4f(e.uBackdrop.u_farRect,0,0,1,1);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    return Object.fromEntries(Object.entries(regions[id]).map(([key,[x,y,w,h]])=>{
+      const data=new Uint8Array(w*h*4);
+      gl.readPixels(x,e.canvas.height-y-h,w,h,gl.RGBA,gl.UNSIGNED_BYTE,data);
+      return [key,data];
+    }));
+  };
+  e.applySettings({...settings,quality:'high',reducedMotion:false});
+  const results={};
+  for (const id of Object.keys(regions)) {
+    const a=render(id,.13), b=render(id,1.78);
+    results[id]=Object.fromEntries(Object.keys(a).map(key=>[key,
+      b[key].reduce((n,v,i)=>n+(i%4!==3 && v!==a[key][i]),0)]));
+  }
+  e.applySettings(settings);
+  return {changed:results,error:gl.getError()};
+}"""
+
 PACKS = """() => {
   const e = window.__MYTHBORNE__.gl, gl = e.gl, settings=e.settings;
   const bg=gl.getParameter(gl.COLOR_CLEAR_VALUE);
@@ -382,6 +420,7 @@ def main() -> None:
         results["landscapes"] = page.evaluate(LANDSCAPES)
         results["cards"] = page.evaluate(CARDS)
         results["tide"] = page.evaluate(TIDE)
+        results["courts"] = page.evaluate(COURTS)
         results["packs"] = page.evaluate(PACKS)
         results["pixels"] = page.evaluate(PIXELS)
         results["relief"] = page.evaluate(RELIEF)
@@ -411,6 +450,9 @@ def main() -> None:
     assert tide["error"] == tide["plain"] == tide["still"] == 0, tide
     assert tide["hue"] > 0 and tide["identity"] > 100 and tide["current"] > 100, tide
     assert all(n > 0 for n in tide["changed"].values()), tide
+    assert results["courts"]["error"] == 0
+    for name, counts in results["courts"]["changed"].items():
+        assert all(n > 0 for n in counts.values()), (name, counts)
     assert results["packs"]["error"] == 0
     for seal in results["packs"]["wrappers"]:
         assert seal["previous"] and seal["twin"] and seal["animated"] and not seal["still"], seal

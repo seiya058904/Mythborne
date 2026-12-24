@@ -11,111 +11,7 @@
 
 import { BATTLE_SKY_GLSL, BATTLE_STROKE_GLSL } from './battleSky';
 
-/** Moon court: R and G on the sky, B and A on the stone quay.
- * Extra atlas rows hold a separate articulated dragon and drifting cloud. */
-const TIDE_COURT_GLSL = `
-const vec2 COURT_SIZE = vec2(1152.,648.);
-
-ivec2 courtPoint(vec2 uv) {
-  return ivec2(clamp(floor(uv*COURT_SIZE),vec2(0),COURT_SIZE-1.));
-}
-
-vec3 tidalSky(vec2 uv) {
-  ivec2 pixel = courtPoint(uv);
-  pixel.y = min(pixel.y,279);
-  vec2 p = vec2(pixel);
-  float t = u_dynamic ? u_time : 0.;
-  vec3 col = texelFetch(u_farTex, pixel, 0).rgb;
-  if (u_dynamic) {
-    vec2 mask = texelFetch(u_inkTex, pixel, 0).rg;
-    if (mask.r > .5) {
-      // Crossfade two advected samples before the flow cycles. The
-      // curling crest has inward velocity, the flanks break sideways.
-      vec2 q = (p - vec2(580.,174.)) / vec2(148.,35.);
-      float mid = 1.-smoothstep(.64,1.63,length(q));
-      vec2 current = mix(vec2(4.,1.), vec2(-6.7*q.x+3.4*q.y,1.7-1.3*q.x),mid);
-      current *= .54 + mask.x*.58;
-      float lane = p.y*.013+sin(p.x*.038)*.046;
-      float a = fract(t*.94+lane);
-      float b = fract(a+.5);
-      ivec2 pa = pixel-ivec2(round(current*(a-.5)*1.8));
-      ivec2 pb = pixel-ivec2(round(current*(b-.5)*1.8));
-      pa.x=clamp(pa.x,0,1151);
-      pb.x=clamp(pb.x,0,1151);
-      vec3 sea = mix(texelFetch(u_farTex,pa,0).rgb,texelFetch(u_farTex,pb,0).rgb,abs(a*2.-1.));
-      col = mix(col,sea,.78);
-      float glint = .5+.5*sin(t*4.8-p.y*.53 + 2.1*cos(p.x*.12+t));
-      col += vec3(.24,.31,.31)*smoothstep(.3,.84,col.b)*glint*mask.r;
-    } else if (mask.r>.0) {
-      float lane = fract(p.x*.619);
-      float phase = fract(p.y*.062-t*(1.+lane)+lane*7.);
-      col += vec3(.58,.75,.96)*mask.r*max(0.,1.-abs(phase-.5)*4.6);
-    }
-    if (mask.g>0.) {
-      float glow=.5+.3*sin(.097*p.x+t*1.67)+.2*cos(p.y*.12+t*3.63);
-      col += (p.y<71. ? vec3(.36,.36,.41) : vec3(.32,.21,.098))*glow*mask.g;
-    }
-  }
-  if (p.x>345. && p.x<915. && p.y<191.) {
-    vec2 dragon = p - vec2(444.,13.);
-    if (u_dynamic) {
-      // Keep the muzzle and both antlers rigid; send a travelling wave
-      // from the tail to the neck. The lower coil dives behind the cloud.
-      float section = clamp(dragon.x,0.,247.);
-      float tail = 1. - smoothstep(155.,247.,section);
-      dragon.x -= 7.*sin(t*.48)+tail*3.3*sin(t*1.1-section*.034);
-      dragon.y -= 3.*sin(t*.74) + (2.+tail*5.)*sin(t*1.27-section*.026);
-    }
-    if (all(greaterThanEqual(dragon,vec2(0))) && dragon.x<352. && dragon.y<138.) {
-      vec4 beast=texelFetch(u_inkTex,ivec2(dragon)+ivec2(0,540),0);
-      col=mix(col,beast.rgb,beast.a);
-    }
-    vec2 mist = p - vec2(376.,82.);
-    if (u_dynamic) mist -= vec2(18.*sin(t*.23),3.6*sin(t*.47+p.x*.013));
-    if (all(greaterThanEqual(mist,vec2(0))) && mist.x<512. && mist.y<93.) {
-      vec4 fog=texelFetch(u_inkTex,ivec2(mist)+ivec2(352,540),0);
-      col=mix(col,fog.rgb,fog.a);
-    }
-  }
-  return col;
-}
-
-vec4 tidalStage(vec2 uv) {
-  ivec2 pixel=courtPoint(uv);
-  vec2 p=vec2(pixel);
-  float t=u_time;
-  if (u_dynamic && p.y>117. && p.y<183. && abs(abs(p.x-575.5)-354.5)<17.) {
-    float drape=clamp((p.y-117.)/57.,0.,1.);
-    float wind=1.93*sin(drape*4.7-t*2.31+sign(p.x-576.)) + .55*cos(t*4.6-drape*7.1);
-    pixel.x+=int(round(wind*drape));
-  }
-  vec4 stage=texelFetch(u_midTex,pixel,0);
-  if (!u_dynamic || stage.a<=0. || p.y>=540.) return stage;
-  vec2 mask=texelFetch(u_inkTex,pixel,0).ba;
-  if (mask.x>.75) {
-    float pulse=.61+.29*sin(t*3.67+p.x*.021)+.1*cos(t*8.12);
-    stage.rgb+=vec3(.26,.21,.098)*pulse;
-  } else if (mask.x>0.) {
-    float channel=fract(p.x*.618);
-    float water=fract(p.y*.029-t*(1.57+channel*.76)+channel*7.);
-    float crest=max(0.,1.-abs(water-.5)*4.);
-    stage.rgb+=vec3(.55,.83,.92)*mask.x*crest;
-  } else if (p.y>187. && p.y<528.) {
-    // Animated reflected light follows the roughness of each inlaid tile.
-    float z=p.y-187.;
-    float dist=abs(p.x-575.5);
-    float a=abs(dist-390.-z*.16);
-    float b=abs(dist-418.-z*.19);
-    float glint=(1.-smoothstep(1.,33.,min(a,b)))*(1.-smoothstep(67.,271.,z));
-    float speck=.5+.5*sin(t*1.26+p.y*.075+cos(p.x*.21+t*1.78));
-    float sheen=smoothstep(.72,.97,mask.y);
-    stage.rgb+=vec3(.19,.134,.049)*speck*glint*sheen;
-    float path=1.-smoothstep(17.,129.,abs(78.-(p.x-576.)-z*.121));
-    stage.rgb+=vec3(.034,.062,.102)*sheen*speck*path*(1.-smoothstep(0.,325.,z));
-  }
-  return stage;
-}
-`;
+import { BATTLE_REALMS_GLSL } from './realmShaders';
 
 export const FULLSCREEN_VS = `#version 300 es
 precision highp float;
@@ -148,17 +44,13 @@ uniform int u_realm;
 out vec4 fragColor;
 
 ${BATTLE_SKY_GLSL}
-${TIDE_COURT_GLSL}
+${BATTLE_REALMS_GLSL}
 
 vec3 illuminate(vec3 col, vec2 uv) {
   vec3 ink = texture(u_inkTex, uv).rgb;
   vec2 p = floor(uv * vec2(textureSize(u_farTex, 0)));
   float t = u_time;
-  if (u_realm == 2 && ink.r > 0.0) {
-    float run = sin(p.y * .31 - t * 5.7 + cos(p.x * .63 + t * 2.2));
-    float core = smoothstep(-.9, .94, run);
-    col += vec3(.27,.35,.067) * ink.r * core;
-  } else if (u_realm == 5 && ink.r > 0.0) {
+  if (u_realm == 5 && ink.r > 0.0) {
     vec2 d = p - vec2(384.,85.);
     float tangle = sin(length(d)*.16 - t*1.85 + d.y*.097);
     float run = .48 + .32*cos(d.x*.116 + d.y*.22 - t*2.7) + .2*tangle;
@@ -183,23 +75,9 @@ vec3 illuminate(vec3 col, vec2 uv) {
   if (ink.b > 0.0) {
     float ray = .56 + .25 * cos(p.x * .032 + t * .63) + .19 * sin((p.x + p.y * .12) * .083 - t);
     vec3 tint = u_realm == 1 ? vec3(.14,.34,.32) : vec3(.32,.24,.13);
-    if (u_realm == 2) tint = vec3(.53,.18,.033);
     if (u_realm == 4) tint = vec3(.42,.076,.18);
     if (u_realm == 5) tint = vec3(.13,.073,.26);
     col += tint * ink.b * ray;
-  }
-  if (u_realm == 2 && p.y < 189.) {
-    // Cinders in a crosswind, fixed to the native pixel grid. Different
-    // columns rise at different rates so adjacent trails do not march.
-    float lane = p.x + floor(p.y*.33 + 3.*sin(t*.94 + p.y*.041));
-    float rate = 17. + 19.*fract(floor(lane/43.)*.618);
-    vec2 air = vec2(lane, p.y + floor(t * rate));
-    vec2 id = floor(air / 43.);
-    vec2 rnd = fract(id * vec2(.3231,.436) + id.yx * vec2(.4271,.7983));
-    vec2 d = mod(air,43.) - floor(4. + rnd * 35.);
-    if (abs(d.x)<.5 && abs(d.y)<2.) {
-      col += vec3(.64,.35,.054) * (1. - abs(d.y)*.49) * rnd.y;
-    }
   }
   return col;
 }
@@ -214,6 +92,14 @@ void main() {
     if (quay.a<1.) ocean=tidalSky(sky);
     vec3 lit=battleSky(mix(ocean,quay.rgb,quay.a),screen,sky,ground,quay.a);
     fragColor=vec4(lit*u_exposure,1.);
+    return;
+  }
+  if (u_realm == 2) {
+    vec4 rim=furnaceStage(ground);
+    vec3 ash=vec3(0.);
+    if (rim.a<1.) ash=furnaceSky(sky);
+    vec3 base=cinders(mix(ash,rim.rgb,rim.a),ground);
+    fragColor=vec4(battleSky(base,screen,sky,ground,rim.a)*u_exposure,1.);
     return;
   }
   if (u_dynamic && u_realm == 3 && ground.y < .41) {
@@ -237,11 +123,7 @@ void main() {
     col = texture(u_farTex, sky).rgb;
     if (u_dynamic) col = illuminate(col, sky);
   }
-  if (u_dynamic && u_realm == 2 && stage.r > stage.b * 1.7) {
-    vec2 p = floor(ground * vec2(768.,432.));
-    float pulse = .48 + .29*sin(p.x*.081 - u_time*1.52) + .23*cos(p.y*.114 - u_time*2.8);
-    stage.rgb += vec3(.32,.14,.04) * pulse * smoothstep(.23,.67,stage.r);
-  } else if (u_dynamic && u_realm == 4 && stage.r > stage.b * 1.25) {
+  if (u_dynamic && u_realm == 4 && stage.r > stage.b * 1.25) {
     vec2 d = floor(ground * vec2(768.,432.)) - vec2(384.,251.);
     float focus = sin(length(d*vec2(1.,3.25)) * .057 + u_time * 3.5);
     stage.rgb += vec3(.36,.13,.14) * smoothstep(.25,1.,focus) * stage.r;
@@ -302,6 +184,11 @@ void main() {
     float dx=swing*(a*p.y+tassel*.056*sin(t*2.8-tassel*.031));
     uv.x+=round(dx)/1152.;
     flame=swing*(.064*sin(t*2.09+lamp*.04)+.028*cos(t*4.19));
+  } else if (u_weather.x==2. && uv.y<.25 && uv.x>.91) {
+    float height=max(0.,floor(uv.y*648.)-91.);
+    float wind=sin(u_weather.y*2.86-height*.086);
+    uv.x+=round(height*.14*wind)/1152.;
+    flame=wind*.073;
   }
   vec4 c = texture(u_tex, uv);
   if (c.a < 0.01) discard;

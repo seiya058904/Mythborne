@@ -9,6 +9,7 @@ from pathlib import Path
 from PIL import Image
 
 import build_battlefields as battlefields
+import build_forge as forge
 import build_landscapes as landscapes
 import build_tidecourt as tidecourt
 import build_wrappers
@@ -84,14 +85,15 @@ def build_all() -> None:
     sw, sh = landscapes.W, landscapes.H
     overview = Image.new("RGBA", (sw*2+30, sh*3+40), (10,11,16,255))
     builders = (
-        tidecourt.east_sea, battlefields.flame_mountain, battlefields.heaven_gate,
-        battlefields.sword_array, battlefields.primordial_chaos, landscapes.sanctum,
+        (tidecourt.east_sea, tidecourt.preview), (forge.flame_mountain, forge.preview),
+        (battlefields.heaven_gate, None), (battlefields.sword_array, None),
+        (battlefields.primordial_chaos, None), (landscapes.sanctum, None),
     )
-    for i, build in enumerate(builders):
+    for i, (build, preview) in enumerate(builders):
         # Contact sheet of stationary layers. Moving wildlife, petals and the
         # four suspended swords are drawn from the sprite atlases at runtime.
         layers = build()
-        still = tidecourt.preview(*layers) if build == tidecourt.east_sea else None
+        still = preview(*layers) if preview else None
         composite = landscapes.save(build.__name__, layers, still)
         if composite.size != (sw,sh):
             composite = composite.resize((sw,sh), Image.Resampling.NEAREST)

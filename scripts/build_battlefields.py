@@ -51,7 +51,6 @@ def stage_grid(seed: int, palette: Palette, *, y0: int = 151, rear: int = 205,
 
 
 
-BASALT = colors("100f18 211727 2c1d2a 4c2630 822f31 d84a29")
 FURNACE = colors("130e19 2e1824 6c2326 291826 603039 a2432a f98d39 ffc662")
 PIT = colors("731724 c72b1a f96318 ffad32 fff6a3")
 IRON = colors("0d0c16 2d1a2a 5a2732 a9422b f98738")
@@ -154,37 +153,6 @@ def shackle(layer: Image.Image, x: int, y: int, r: int) -> None:
     d.polygon([(x,y+r+4),(x-4,y+r+11),(x,y+r+19),(x+4,y+r+11)],IRON[1],outline=IRON[3])
     d.line((x,y+r+8,x,y+r+13),FLAME[1])
     d.point((x,y+r+11),FLAME[-1])
-
-
-def fractured_stone(seed: int, palette: Palette, y0: int, cell: int = 29) -> tuple[np.ndarray,np.ndarray]:
-    """Jittered basalt joints projected into a tilted plane. The two nearest
-    stone distances yield a continuous fissure map for molten or astral light.
-    """
-    z = np.maximum(0,Y-y0)
-    falloff = 1+z/200
-    u = (X-384)/(cell*falloff) + (FINE-.5)*.045
-    v = z/(cell*falloff*.48) + (COARSE-.5)*.086
-    x0,y1 = np.floor(u).astype(int), np.floor(v).astype(int)
-    rng = np.random.default_rng(seed)
-    centers = rng.random((64,64,3), dtype=np.float32)
-    d0 = np.full_like(X,10)
-    d1 = np.full_like(X,10)
-    value = np.zeros_like(X)
-    for row in range(-1,2):
-        for col in range(-1,2):
-            ix,iy = x0+col, y1+row
-            pt = centers[iy%64,ix%64]
-            a,b = ix+pt[:,:,0]*.76+.12-u, iy+pt[:,:,1]*.76+.12-v
-            d = a*a + b*b
-            value = np.where(d<d0,pt[:,:,2]+b*.23+a*.07,value)
-            d1 = np.minimum(d1,np.maximum(d,d0))
-            d0 = np.minimum(d0,d)
-    dist = (np.sqrt(d1)-np.sqrt(d0))*cell*.52
-    face = .32 + .103*value + .13*COARSE + .053*FINE + .027*STREAKS
-    face += .075*np.maximum(0,1-np.abs(X-384)/275) - z/1100
-    face -= .23*(dist < .74)
-    face += .097*((dist > .74)&(dist < 1.35))
-    return paint(face,palette,34),dist
 
 
 def bull_gate(layer: Image.Image, lamps: Image.Image) -> None:
@@ -306,156 +274,6 @@ def magma(delta: Image.Image, flow: Image.Image, path: list[tuple[int,int]], w: 
         d.line((tx,y,tx,y+rng.randint(1,3)),PIT[rng.choice((1,2,3,4))])
         d.point((tx-1,y+1),PIT[2])
         m.point((tx,y),250)
-
-
-def lava_floor() -> Image.Image:
-    stone = colors("0f0e1a 1b1723 26202b 3a2933 523139 8a4339")
-    rgb,dist = fractured_stone(155,stone,152)
-    z = np.maximum(0,Y-151)
-    border = 194 + np.minimum(82,z)*1.47 + np.maximum(0,z-82)*.61 - np.abs(X-384)
-    footprint = (border > 7*COARSE) & (Y>=151+2*FINE)
-    cooled = stepped(1-border/173) * stepped(1-(z-93)/298)
-    crest = stepped(noise(123,44,20)*1.19-.34 + cooled*.63)
-    rgb = mix(rgb,PIT[0],stepped(1-dist/3)*.5*crest)
-    rgb = mix(rgb,PIT[1],stepped(1-dist/.87)*.74*crest)
-    rgb = mix(rgb,PIT[2],stepped(1-dist/.46)*cooled*crest)
-    rgb = mix(rgb,FLAME[0],stepped(1-border/64)*.4)
-    rgb = mix(rgb,FLAME[2],stepped(1-border/14)*.49)
-    rgb = mix(rgb,FLAME[1],stepped(1-z/31)*.29)
-    rgba = np.dstack((rgb,footprint.astype(np.uint8)*255))
-    rgba[~footprint,:] = 0
-    stage = Image.fromarray(rgba)
-    # A wheel of cast bronze inlaid with eight tongues of fire.
-    wheel = blank()
-    d = ImageDraw.Draw(wheel)
-    dark, shadow, metal, _, _ = IRON
-    cx,cy = 384,224
-    def polar(r: float, a: float) -> tuple[int,int]:
-        return round(cx+r*math.cos(a)),round(cy+.365*r*math.sin(a))
-
-    for r,col in ((28,metal),(47,dark),(50,metal),(126,shadow),(130,metal),(140,dark),(143,metal)):
-        b = round(r*.365)
-        d.ellipse((cx-r,cy-b,cx+r,cy+b),outline=(*col,139),width=2 if col==dark else 1)
-    for i in range(8):
-        a = math.pi*i/4
-        d.line([polar(124,a-.03),polar(111,a-.04),polar(98,a+.05),polar(80,a+.09),
-                polar(61,a+.19),polar(52,a+.32),polar(56,a+.43),polar(71,a+.49),
-                polar(89,a+.43),polar(97,a+.31),polar(110,a+.26),polar(91,a+.24),
-                polar(73,a+.29),polar(86,a+.2),polar(102,a+.18),polar(124,a-.03)],
-               (*IRON[3],114))
-        d.line([polar(114,a),polar(103,a+.025),polar(93,a+.14),polar(79,a+.14),
-                polar(64,a+.22),polar(60,a+.36)],(*IRON[3],86))
-        d.polygon([polar(131,a),polar(136,a+.12),polar(150,a),
-                   polar(136,a-.12)],(*IRON[3],134))
-        d.line([polar(137,a+.14),polar(137,a+.49),polar(132,a+.49),
-                polar(132,a+.24),polar(134,a+.25)],(*IRON[3],74))
-        d.line([polar(20,a),polar(37,a),polar(47,a-.15)],(*IRON[3],144))
-    stage.alpha_composite(wheel)
-    for sign in (-1,1):
-        def pos(r: int, y: int) -> tuple[int,int]:
-            return 384+sign*r,y
-        chain(stage,pos(187,150),pos(278,202),18,6)
-        chain(stage,pos(278,202),pos(339,286),13,8)
-        for r,y,s in ((181,163,9),(272,219,12),(330,311,15)):
-            brazier(stage,*pos(r,y),s)
-    glow(stage,384,154,100,19,FLAME[1],.31)
-    return stage
-
-
-def flame_mountain() -> Layers:
-    """火焰妖山. Wind carries cinders past a horned bronze furnace."""
-    rng = Random(166)
-    smoke = .47*noise(948,65,24) + .31*noise(181,27,11) + .13*FINE + .09*STREAKS
-    heart = np.exp(-((X-375)/241)**2-((Y-63)/73)**2)
-    luma = .076 + smoke*.29 + .51*heart + .12*np.sin(X*.03-Y*.07)
-    sky = colors("1a1020 3f1625 7a202a b33525 e9581e fe9231 ffd25a fff5bc")
-    far = Image.fromarray(paint(luma,sky)).convert("RGBA")
-    flow,lamps = mask(),mask()
-    d = ImageDraw.Draw(far)
-    for i in range(12):
-        x = rng.randint(0,766)
-        y = rng.randrange(-1,37)
-        if 266 < x < 527:
-            continue
-        cloud(far,x,y,rng.randint(52,128),rng.randint(7,15),sky[1:6],i*51,flat=True)
-    glow(far,384,61,227,109,hex_rgb("ffae3f"),.76)
-    # Streamers of incandescent ejecta and slow pillars of furnace smoke.
-    for x,y,h in ((375,76,49),(393,68,42),(358,88,37),(418,95,41)):
-        fire(far,None,x,y,h//2,x+5)
-    for x,y,r,h in ((298,14,89,21),(451,17,94,26),(382,6,114,30),(321,28,53,8),
-                    (485,29,67,7),(370,26,24,11),(437,32,28,6)):
-        cloud(far,x,y,r,h,colors("e75420 b63321 761e23 481825 291324"),x,flat=True)
-    glow(far,384,44,86,62,hex_rgb("ffec87"),.62)
-    mountain_sea(far,colors("461426 61202d 7f2429 9e3026 da5020 fba440"),184,384,141,132)
-    haze(far,33,155,hex_rgb("f45a25"),.64)
-    for x,y,w,h in ((23,53,146,213),(143,89,73,123),(216,83,126,130),(501,76,96,143),
-                    (614,57,113,133),(725,47,197,204)):
-        crag(far,x,y,w,h,BASALT,x,flat=.28,light=1 if x<384 else -1,drift=.04)
-    for x,b,r in ((136,94,25),(241,105,22),(493,87,15),(609,64,23),(683,114,29)):
-        crag(far,x,b,r*2,86,BASALT,b,flat=.46,light=1 if x<384 else -1)
-        pavilion(far,x,b,r,3,FURNACE,x,lamps)
-    for x,y in ((155,96),(269,106),(555,99),(589,73),(694,109)):
-        magma(far,flow,[(x,y),(x+2,y+8),(x-8,y+15),(x-7,y+24),(x+1,y+34),(x-1,y+67)],3,x)
-    haze(far,56,138,hex_rgb("af3525"),.57)
-    # Near basalt walls split around hot channels that pool below the board.
-    for x,y,w,h,side,drift in (
-        (266,124,167,152,1,-.23),(496,126,186,165,-1,.19),(384,85,160,213,-1,0),
-        (106,127,137,154,1,-.15),(665,118,153,165,-1,.1),
-        (43,64,115,223,1,-.07),(741,39,139,253,-1,.06),
-    ):
-        crag(far,x,y,w,h,BASALT,x,light=side,flat=.33,drift=drift)
-    for x,y,w in ((88,122,4),(157,129,7),(172,128,4),(298,121,7),
-                  (469,120,8),(597,126,9),(611,125,4),(692,113,5)):
-        side = -1 if x<384 else 1
-        magma(far,flow,[(x,y),(x+6*side,y+5),(x+5*side,y+16),(x+11*side,y+21),
-                         (x+12*side,y+31),(x+17*side,y+38),(x+15*side,y+97)],w,x)
-        glow(far,x+10*side,y+38,46,96,FLAME[0],.43)
-    bull_gate(far, lamps)
-    fire(far,lamps,384,153,10,371)
-    for x in (350,418):
-        fire(far,lamps,x,154,7,x)
-    for x in (154,614):
-        fire(far,lamps,x,121,7,x)
-        glow(far,x,121,66,51,FLAME[0],.47)
-    for x in (53,715):
-        glow(far,x,175,104,104,FLAME[1],.2)
-    # The bottom of the gorge is a sheet of slowly cooling magma.
-    cooled = .07 + .2*COARSE + .39*STREAKS + .13*FINE + .23*noise(534,57,9)
-    pool = paint(cooled,colors("100b1a 4a1724 982023 bf2919 ed4316 ff8d24 fffe94"),19)
-    alpha = stepped((Y-201+9*COARSE)/9)
-    rgb = mix(np.asarray(far)[:,:,:3],pool,alpha)
-    far = Image.fromarray(rgb).convert("RGBA")
-    for i in range(156):
-        x = rng.randrange(W)
-        y = rng.randrange(194)
-        if abs(x-384) > 70:
-            d = ImageDraw.Draw(far)
-            d.line((x,y,x+1,y-rng.randrange(3)),rng.choice(PIT[1:]))
-    haze(far,169,365,hex_rgb("100c18"),.79)
-    haze(far,138,181,hex_rgb("431527"),.14)
-    # Haze shares the geometry of the pit and large columns of smoke.
-    shimmer = stepped((Y-153)/39)*stepped((318-Y)/70)*(.23+STREAKS*.43)
-    shimmer += stepped((148-Y)/50)*heart*stepped((smoke-.2)*1.15)*.63
-
-    stage = lava_floor()
-    fg = blank()
-    for x,side in ((0,1),(W-1,-1)):
-        def pos(u: int, y: int) -> tuple[int,int]:
-            return x+side*u,y
-        crag(fg,*pos(77,170),51,170,BASALT,x+33,light=side,drift=-side*.49)
-        crag(fg,*pos(89,162),19,91,BASALT,x+297,light=side,drift=-side*.33)
-        chain(fg,pos(5,-15),pos(91,180),33,10)
-        chain(fg,pos(91,180),pos(-28,268),32,10)
-        shackle(fg,*pos(91,180),8)
-        crag(fg,*pos(12,161),123,327,BASALT,x+189,light=side,drift=-side*.09)
-        crag(fg,*pos(57,286),109,198,BASALT,x+713,light=side)
-        brazier(fg,*pos(58,297),19)
-        chain(fg,pos(18,244),pos(135,440),47,17)
-        crag(fg,*pos(92,350),145,131,BASALT,x+87,light=side,flat=.18)
-        chain(fg,pos(-6,302),pos(125,371),16,13)
-        glow(fg,*pos(55,282),69,81,PIT[1],.26)
-    haze(fg,254,431,hex_rgb("0c0a14"),.55)
-    return far,stage,fg,materials(flow,lamps,shimmer)
 
 
 IVORY = colors("233246 465778 829ba8 c6d2b6 ffda83")
