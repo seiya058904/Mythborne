@@ -143,23 +143,33 @@ function directHits(cast: Cast, queue: readonly BattleEvent[]): Damage[] {
 
 /** Show a shared buff only when the final recipient has received it. The HUD
  * still receives each underlying event, including removals without labels. */
-function summarizeSupport(cast: Cast, queue: readonly BattleEvent[], summary: Map<Status, number>): Set<BattleEvent> {
+function summarizeSupport(recipients: readonly string[], queue: readonly BattleEvent[], start: number,
+  summary: Map<Status, number>): Set<BattleEvent> | undefined {
   const pending = new Set<BattleEvent>();
+  const affected = new Set<string>();
   const groups = new Map<string, Status[]>();
-  for (const ev of queue) {
+  for (let i = start; i < queue.length; i++) {
+    const ev = queue[i];
+    // A damaging cast can finish with a ward or boon for the caster's team.
+    // Never let that group swallow an enemy's debuff or the next action.
+    if (ev.type === 'death' || ev.type === 'element_reaction') continue;
     if (!['heal', 'shield', 'status', 'rage', 'card_sealed'].includes(ev.type)) break;
     if (ev.type === 'rage' && ev.delta === -100) break;
     pending.add(ev);
-    if (ev.type !== 'status' || !ev.label || !cast.targetUids.includes(ev.targetUid)) continue;
+    if (ev.type !== 'heal' && ev.type !== 'shield' && ev.type !== 'status') continue;
+    if (!recipients.includes(ev.targetUid)) continue;
+    affected.add(ev.targetUid);
+    if (ev.type !== 'status' || !ev.label) continue;
     const key = ev.kind + ':' + ev.applied + ':' + ev.label;
     const row = groups.get(key);
     if (row) row.push(ev);
     else groups.set(key, [ev]);
   }
+  if (affected.size < 2) return undefined;
   for (const group of groups.values()) {
     // Keep a partial cleanse over its actual recipients. Only a whole-team
     // effect is unambiguous when moved to a single summary.
-    if (group.length !== cast.targetUids.length || new Set(group.map(ev => ev.targetUid)).size !== group.length) continue;
+    if (group.length !== recipients.length || new Set(group.map(ev => ev.targetUid)).size !== group.length) continue;
     group.forEach((ev, i) => summary.set(ev, i === group.length - 1 ? group.length : 0));
   }
   return pending;
@@ -171,6 +181,7 @@ export class SkillTrack {
   readonly close: boolean;
   readonly support: boolean;
   readonly groupSupport: boolean;
+  readonly recipientUids: readonly string[];
   readonly statusSummary = new Map<Status, number>();
   readonly supportEvents?: Set<BattleEvent>;
   readonly supportCues = new Set<'heal' | 'shield'>();
@@ -194,14 +205,20 @@ export class SkillTrack {
   swung = false;
   phase: 'approach' | 'between' | 'recovery' = 'approach';
 
-  constructor(readonly cast: Cast, queue: readonly BattleEvent[], showCut: boolean) {
+  constructor(readonly cast: Cast, queue: readonly BattleEvent[], showCut: boolean, allies: readonly string[] = []) {
     this.technique = techniqueFor(cast);
     this.strong = cast.skillKind !== 'basic';
     this.close = ['thrust', 'cleave', 'sweep', 'shield'].includes(this.technique.delivery);
     this.support = this.technique.delivery === 'ward' || this.technique.delivery === 'heal';
-    this.groupSupport = this.support && cast.targetUids.length > 1;
-    if (this.groupSupport) this.supportEvents = summarizeSupport(cast, queue, this.statusSummary);
     this.hits = directHits(cast, queue);
+    const recipients = this.support ? cast.targetUids : allies;
+    if (recipients.length > 1) {
+      const finalHit = this.hits.at(-1);
+      const start = finalHit ? queue.indexOf(finalHit) + 1 : 0;
+      this.supportEvents = summarizeSupport(recipients, queue, start, this.statusSummary);
+    }
+    this.groupSupport = !!this.supportEvents;
+    this.recipientUids = this.support || this.groupSupport ? recipients : [];
     this.cutIn = showCut && this.strong ? 1.16 + Math.min(0.18, Math.max(0, cast.skillName.length - 6) * 0.036) : 0;
     this.windupAt = Math.max(0, this.cutIn - 0.19);
     const heavy = this.technique.delivery === 'cleave' || this.technique.delivery === 'avatar';

@@ -24,6 +24,7 @@ CASES = [
     'tail', 'wukong_intercept', 'thorns', 'array_break', 'guard_tishen', 'guard_dinghai',
     'guard_jinguang', 'guard_qimen', 'guard_qingxin', 'boss_aobing', 'boss_niumowang',
     'boss_lijing', 'boss_wenzhong', 'boss_luohou',
+    'react_electro_charge', 'react_verdant_bloom', 'react_melt_armor', 'react_earth_shatter',
 ]
 SERVER = """
 import {createServer} from 'vite';
@@ -81,7 +82,8 @@ PROBE = r"""async () => {
     cb.onEventDispatched = e => {
       dispatch(e);
       ledger.push(e);
-      if (['damage','cast','guardian_triggered','array_broken','death_intercept','phase_transition','death','battle_end'].includes(e.type)) {
+      if (['damage','cast','heal','shield','status','element_reaction','guardian_triggered','array_broken',
+           'death_intercept','phase_transition','death','battle_end'].includes(e.type)) {
         markers.push([frame,e.type,e.targetUid || e.casterUid || e.uid || '']);
       }
       if (e.type === 'damage' && e.hpAfter !== undefined) {
@@ -126,8 +128,12 @@ PROBE = r"""async () => {
               maxHpError:0, contacts:[], tipSamples:0, drawSamples:0, bannerFrames:0};
     const {id,kind,fixture,speed,skip,reduced} = p;
     const guard = fixture?.startsWith('guard_'), boss = fixture?.startsWith('boss_');
+    const react = {
+      react_electro_charge:['yuanshi','wet'], react_verdant_bloom:['tieshan','wet'],
+      react_melt_armor:['hou_yi','burn'], react_earth_shatter:['pangu','shock'],
+    }[fixture];
     const ally = !!fixture || deployed(id);
-    const leading = fixture === 'array_break' ? 'pangu' : fixture === 'guard_qimen' ? 'zhu_bajie' :
+    const leading = react ? react[0] : fixture === 'array_break' ? 'pangu' : fixture === 'guard_qimen' ? 'zhu_bajie' :
       fixture || !ally ? 'sun_wukong' : id;
     const enemy = !ally ? id : boss ? fixture : fixture === 'guard_qimen' ? 'enemy_thunder_warden' :
       fixture === 'guard_dinghai' ? 'boss_lijing' : fixture === 'guard_jinguang' ? 'boss_luohou' :
@@ -158,6 +164,9 @@ PROBE = r"""async () => {
       actor.plannedAction = kind;
       if (kind==='exclusive') playCard(id);
       for (const u of st.units.filter(u=>u.team===actor.team)) u.hp = Math.ceil(u.maxHp*.54);
+    } else if (react) {
+      Object.assign(actor,{crit:0,spd:600,rage:0,plannedAction:'basic',hp:Math.ceil(actor.maxHp*.54)});
+      foe.statuses.push({kind:react[1],value:.04,turns:2,stacks:1,sourceId:actor.uid});
     } else if (fixture!=='array_break') {
       actor.crit = 0;
       actor.rage = 100;
@@ -260,6 +269,8 @@ PROBE = r"""async () => {
       }
       const label=fresh.some(e=>e.type==='battle_end')?'result':
         fresh.some(e=>e.type==='death')?'death':
+        fresh.some(e=>e.type==='element_reaction')?'reaction':
+        fresh.some(e=>e.type==='damage'&&e.isReaction)?'bonus':
         direct?'contact':
         frame===peakFrame?'impact-'+strikeIndex:
         support?'support':
@@ -284,6 +295,15 @@ PROBE = r"""async () => {
       if (fixture==='wukong_intercept' && !ledger.some(e=>e.type==='death_intercept')) fail('no intercept');
       if (fixture==='array_break' && !ledger.some(e=>e.type==='array_broken')) fail('no shatter');
       if (fixture==='thorns' && !ledger.some(e=>e.isCounter)) fail('no counter');
+      if (fixture.startsWith('react_')) {
+        const hit = ledger.findIndex(e=>e.type==='damage' && e.sourceUid===actor.uid && !e.isReaction);
+        const label = ledger.findIndex(e=>e.type==='element_reaction' && e.kind===fixture.slice(6));
+        const bonus = ledger.findIndex(e=>e.type==='damage' && e.isReaction);
+        if (!(hit>=0 && hit<label && label<bonus)) fail('wrong reaction order');
+        const between = ledger.slice(label+1,bonus);
+        if (fixture==='react_melt_armor' && !between.some(e=>e.type==='status' && e.kind==='def_down')) fail('no armor reduction');
+        if (fixture==='react_verdant_bloom' && !between.some(e=>e.type==='heal' && e.targetUid===actor.uid)) fail('no bloom healing');
+      }
       return {frames:frame,ledger,markers,notes};
     }
     if (!motion || !result.drawSamples || !result.frames) fail('no visual delivery');

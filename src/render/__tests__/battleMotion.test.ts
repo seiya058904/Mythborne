@@ -258,6 +258,28 @@ describe('Causal battle choreography', () => {
     }
   });
 
+  it('separates enemy debuffs from the party ward and summary after a damaging attack', () => {
+    const st = { units: [
+      { uid: 'actor', team: 'player', slot: 0 }, { uid: 'ally', team: 'player', slot: 1 },
+      { uid: 'target', team: 'enemy', slot: 4 },
+    ] } as BattleState;
+    const ev: BattleEvent[] = [
+      cast('zhao_gongming', 'exclusive'), hit(),
+      { type: 'status', targetUid: 'target', kind: 'stun', label: '眩晕', applied: true },
+    ];
+    for (const targetUid of ['actor', 'ally']) {
+      ev.push({ type: 'shield', targetUid, sourceUid: 'actor', amount: 612 });
+      ev.push({ type: 'status', targetUid, kind: 'atk_up', label: '攻+', applied: true });
+    }
+    const s = timeline(ev, st);
+    while (s.director.isBusy() && s.time() < 5) s.step();
+    expect(s.dispatched).toEqual(ev);
+    expect(s.callouts.find(c => c.text === '眩晕')?.targetUid).toBe('target');
+    expect(s.callouts.filter(c => c.text === '2 人 · 攻击提升')).toHaveLength(1);
+    expect(s.callouts.filter(c => c.value === '+612').map(c => c.targetUid)).toEqual(['actor', 'ally']);
+    expect(s.log.filter(c => c.name === 'sfx:shield')).toHaveLength(1);
+  });
+
   it('plays all current deity, boss and enemy deliveries with atlas-backed props, finite geometry and visible impact', () => {
     const used = new Set<string>();
     let invalid = false;

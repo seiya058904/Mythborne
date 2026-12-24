@@ -225,7 +225,9 @@ export class BattleChoreographer {
 
   private beginCast(ev: Cast, state: BattleState, visuals: Map<string, UnitVisualState>, fx: FxSystem,
     cb: ChoreoCallbacks, speed: number, reduced: boolean, skip: boolean): void {
-    const a = this.action = new SkillTrack(ev, this.queue, !fx.turbo && !skip);
+    const team = state.units.find(u => u.uid === ev.casterUid)?.team;
+    const allies = state.units.filter(u => u.team === team && visuals.get(u.uid)?.dissolve === 0).map(u => u.uid);
+    const a = this.action = new SkillTrack(ev, this.queue, !fx.turbo && !skip, allies);
     const v = visuals.get(ev.casterUid);
     const def = DEITIES[ev.deityId];
     this.trailTime = this.elapsed;
@@ -236,7 +238,7 @@ export class BattleChoreographer {
         tag: ev.skillKind === 'exclusive' ? 'exclusive' : 'ultimate',
         accentHex: ev.skillKind === 'exclusive' ? '#FFD166' : def ? ELEMENT_INFO[def.element].color : '#7CE8FF',
         timer: a.cutIn, maxTimer: a.cutIn, deityId: ev.deityId, casterUid: ev.casterUid,
-        team: state.units.find(u => u.uid === ev.casterUid)?.team, motif: a.technique.motif, propId: a.technique.prop,
+        team, motif: a.technique.motif, propId: a.technique.prop,
       };
       if (!reduced) this.spotlightUid = ev.casterUid;
     } else this.activeBanner = null;
@@ -254,11 +256,9 @@ export class BattleChoreographer {
     const t = visuals.get(a.targetUid);
     const target = a.impactPoint ?? (t && t !== v ? { x: t.x, y: t.y } : home);
     fx.actionFrame = a.sample(home, target, this.screenW, this.screenH, reduced);
-    if (a.support) {
-      for (const uid of a.cast.targetUids) {
-        const receiver = visuals.get(uid);
-        if (receiver) fx.actionFrame.receivers.push(receiver);
-      }
+    for (const uid of a.recipientUids) {
+      const receiver = visuals.get(uid);
+      if (receiver) fx.actionFrame.receivers.push(receiver);
     }
   }
 
@@ -403,7 +403,7 @@ export class BattleChoreographer {
     const lane = previous && this.elapsed - previous.last < 0.79 ? (previous.idx + 1) % 3 : 0;
     this.floatLanes.set(key, { idx: lane, last: this.elapsed });
     const mobile = this.screenW < 700 || this.screenH < 520;
-    const group = this.action?.groupSupport && value.startsWith('+');
+    const group = this.action?.groupSupport && this.action.recipientUids.includes(targetUid) && value.startsWith('+');
     const dx = group ? 0 : minor ? (v.x > this.screenW * 0.5 ? -1 : 1) * (mobile ? 31 : 57) : [0, 16, -16][lane];
     const dy = group ? (mobile ? 13 : 23) : minor ? 29 + lane * 20 : (mobile ? 42 : 54) + lane * (mobile ? 21 : 29);
     const text = label && value ? label + ' ' + value : label || value;
@@ -701,7 +701,7 @@ export class BattleChoreographer {
         const a = this.action;
         const paired = !heal && previousHeal?.targetUid === ev.targetUid &&
           (previousHeal.sourceUid === ev.sourceUid || ev.sourceUid === 'treasure');
-        const group = a?.groupSupport && a.cast.targetUids.includes(ev.targetUid);
+        const group = a && a.supportEvents?.has(ev) && a.recipientUids.includes(ev.targetUid);
         const major = a?.support && a.strong && !paired && !group;
         if (heal) {
           fx.spawnSparks(tv.x, tv.y, 8, [0.35, 0.96, 0.62, 0.95], 95, 6, 0.45, -55, 'star');
@@ -732,7 +732,8 @@ export class BattleChoreographer {
           if (groupSize) {
             const receivers = fx.actionFrame?.receivers ?? [];
             const y = Math.min(screenH * 0.82, Math.max(tv.baseY, ...receivers.map(r => r.y)) + (screenH < 520 ? 35 : 51));
-            const label = ev.label === '攻+' ? '攻击提升' : ev.label === '防+' ? '防御提升' : ev.label;
+            const label = ev.label === '攻+' ? '攻击提升' : ev.label === '防+' ? '防御提升' :
+              ev.label === '速+' ? '速度提升' : ev.label;
             this.callout(cb, { text: groupSize + ' 人 · ' + label, x: cx, y,
               cls: buff ? 'ft-buff' : 'ft-status', emphasis: 'minor' });
           } else {
