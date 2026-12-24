@@ -24,6 +24,8 @@ import build_adversaries as foes
 import build_greatsage as sage
 import build_lotus as lotus
 import build_celestialeye as erlang
+import build_mercy as mercy
+import build_sunbow as sunbow
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -3488,6 +3490,10 @@ ALL_CHARACTERS = [
 
 
 ILLUMINATED = {
+    "guanyin": mercy.guanyin,
+    "guanyin_awakened": mercy.guanyin_awakened,
+    "hou_yi": sunbow.hou_yi,
+    "hou_yi_awakened": sunbow.hou_yi_awakened,
     "sun_wukong": sage.sun_wukong,
     "sun_wukong_awakened": sage.sun_wukong_awakened,
     "nezha": gongbi.nezha,
