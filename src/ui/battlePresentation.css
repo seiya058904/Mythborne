@@ -94,6 +94,18 @@
     radial-gradient(closest-side,#fffdec,#ffad37a8 20%,transparent 93%);
 }
 .is-avatar .cut-flare { display: none; }
+[data-caster="pangu"].is-avatar { --side: 21%; }
+[data-caster="pangu"].is-avatar .cut-staff {
+  left: 71.35417%; top: 43.75%; width: 81%; transform-origin: 12.5% 86.25%;
+  transform: translate(-12.5%,-86.25%) rotate(calc(-27deg - var(--progress)*8deg + var(--swing)*52deg))
+    perspective(min(73vw,129vh)) rotateY(-18deg) scale(calc(1 - var(--swing) * .534));
+  filter: drop-shadow(0 0 4px #90efff) drop-shadow(0 3px 5px #140c1c);
+}
+[data-caster="pangu"] .cut-staff::before { top: 34%; }
+[data-caster="yuanshi"].is-avatar .cut-staff {
+  left: 73.80952%; top: 60.63830%; width: 56%; transform-origin: 50% 79.46429%;
+  transform: translate(-50%,-79.46429%) rotate(calc(24deg - var(--progress)*9deg + var(--swing)*51deg));
+}
 .is-trinity .cut-hero { top: 50%; width: min(41vw,76vh); }
 .is-trinity .cut-staff {
   left: 72.91667%; top: 64.88095%; width: 108%;
@@ -323,6 +335,8 @@
   .cut-hero { width: min(62vw,44vh); top: 40%; }
   .is-avatar .cut-hero { top: 39%; }
   .cut-staff { width: 72%; }
+  [data-caster="pangu"].is-avatar { --side: 36%; }
+  [data-caster="pangu"].is-avatar .cut-staff { width: 74%; }
   [data-caster="yang_jian"] .cut-staff {
     width: 87%;
     transform: translate(-16.66667%,-50%) rotate(calc(-38deg - var(--progress) * 11deg + var(--swing) * 63deg))

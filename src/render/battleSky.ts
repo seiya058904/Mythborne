@@ -484,7 +484,7 @@ export const BATTLE_STROKE_GLSL = `
     if (d < .191) rgb = vec3(1.,.981,.842);
     else if (y < ray * .366) rgb = mix(rgb,vec3(1.,.977,.83),.65);
     a = v_color.a * (1. - .32 * x);
-  } else {
+  } else if (mode < 38.5) {
     // Silk tail: its root vanishes into separate strands as the head
     // concentrates around the arrival point. No blunt rectangular ends.
     float u = clamp(v_local.x + .5,0.,1.);
@@ -496,6 +496,23 @@ export const BATTLE_STROKE_GLSL = `
     if (d > blade && !filament) discard;
     if (d < blade * .179) rgb = mix(rgb,vec3(1.,.971,.81),.833);
     a = v_color.a * (filament ? .396 : .42 + .486*u + .12*radius);
+  } else {
+    // A cut basalt slab glowing along the fault on its shaded side.
+    float u = q.x * .5 + .5;
+    float layer = floor(u * 17.);
+    float stagger = .15 * sin(layer * 1.27 + pW);
+    float rise = smoothstep(.49,.987,u);
+    float width = .786 - .657 * rise;
+    float x = q.y - stagger - .17 * rise;
+    if (abs(x) > width) discard;
+    float edge = abs(x)/width;
+    float vein = abs(x - .116 - .194 * cos(layer * .827 + pW));
+    vec3 stone = x > .05 ? vec3(.127,.058,.093) : vec3(.261,.128,.139);
+    if (layer < 12. && fract(u * 17.) < .133) stone *= .463;
+    if (vein < .082 || edge > .774) stone = mix(rgb,vec3(1.,.641,.13),rise);
+    if (edge > .919 || vein < .035) stone = vec3(1.,.908,.459);
+    rgb = stone;
+    a = v_color.a * smoothstep(.0,.24,u);
   }
 `;
 
@@ -543,6 +560,8 @@ function aspectOf(f: MotionFrame): number {
     if (f.action.cast.deityId === 'sun_wukong') return 9;
     if (f.action.cast.deityId === 'nezha') return 10;
     if (f.action.cast.deityId === 'yang_jian') return 11;
+    if (f.action.cast.deityId === 'pangu') return 12;
+    if (f.action.cast.deityId === 'xingtian') return 13;
   }
   if (f.action.cast.deityId === 'ao_bing') return TIDE;
   if (f.action.cast.deityId === 'niu_mowang') return RIFT;
@@ -618,6 +637,8 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
   else if (mode == 9) wash = vec3(.11,.33,.34);
   else if (mode == 10) wash = vec3(.18,.62,.55);
   else if (mode == 11) wash = vec3(.19,.22,.55);
+  else if (mode == 12) wash = vec3(.128,.543,.523);
+  else if (mode == 13) wash = vec3(.807,.171,.081);
   vec3 shade = col * (.36 - .28 * limb) + light * (.18 + wash * (.52 + .21 * crown));
   shade += wash * (.035 + .085 * crown) * (1. - groundAlpha * .6);
 
@@ -766,6 +787,28 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
     float under = length(local * vec2(1.,2.49));
     float wave = battleLine(under - .085 - (1. - pulse) * .267,.019);
     shade += top * wave * pulse * (.393 + .186 * up) * groundAlpha;
+  }
+  if (mode == 12 || mode == 13) {
+    // Split the sky behind the performer. The seam meets this strike's
+    // actual contact; secondary impacts drag it across the existing sky.
+    bool genesis = mode == 12;
+    vec2 grid = floor(local * 283.) / 283.;
+    float band = floor(grid.y * 49.);
+    float bend = sin(band * 1.57) * .013 + sin(band * .89) * .014;
+    float axis = grid.x + .368 * grid.y + bend;
+    float aperture = .037 * pulse + .074 * throwK * abs(grid.y);
+    float seam = abs(axis) - aperture;
+    float face = 1. - smoothstep(.0,.018,seam);
+    float edge = battleLine(seam,.016);
+    float reach = smoothstep(-.09,.013,up * .662+grid.y) * (1. - smoothstep(.084,.294,grid.y));
+    float web = battleLine(axis + .277*abs(sin(grid.y*3.)),.005);
+    vec3 amber = vec3(1.,.561,.122), pearl = vec3(.431,1.,.934);
+    vec3 border = genesis ? pearl : amber;
+    vec3 gap = genesis ? vec3(.097,.049,.134) : vec3(.497,.077,.032);
+    shade *= .646 + .227 * crown;
+    shade = mix(shade,gap,reach * face * .841);
+    shade += reach * border * (.684 * edge + .417 * web) * (.473+.527*throwK);
+    shade += reach * amber * battleLine(seam,.047) * (.417 + .491 * pulse);
   }
   float field = 1. - smoothstep(.03,.43 + .12*grade,distanceToHit);
   shade += tone * field * field * (.044 + .095 * throwK + .45 * pulse);

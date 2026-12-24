@@ -1,10 +1,27 @@
 import { DEITIES, ELEMENT_INFO } from '../data/deities';
 import type { BattleEvent, BattleState, BattleSummaryReport, SignatureVfxId, TreasureTier } from '../types';
 import type { FxSystem } from './fxSystem';
-import { formationCaption, SkillTrack, smooth, type ArenaProjection, type ArenaShape, type Cast, type Damage, type RGB } from './battleMotion';
+import { clamp, formationCaption, SkillTrack, smooth, type ArenaProjection, type ArenaShape, type Cast, type Damage, type RGB } from './battleMotion';
 import { playImpact } from './battleActionFx';
 import { playBossPhase } from './battleResponseFx';
 import { RelicCast } from './battleRelic';
+
+type ActionFeedback = Extract<BattleEvent, { type: 'damage' | 'heal' | 'shield' | 'status' | 'rage' }>;
+
+/** Public action ribbon. No queued events, future target list, final HP
+ * or planned hit count can leak from a resolved simulation into this view. */
+export interface ActionBrief {
+  id: number;
+  cast: Readonly<Omit<Cast, 'targetUids'>>;
+  strong: boolean;
+  awakened: boolean;
+  currentTargetUid: string;
+  index: number;
+  count: number;
+  phase: 'cut' | 'windup' | 'swing' | 'between' | 'recovery';
+  progress: number;
+  delivered: readonly ActionFeedback[];
+}
 
 export interface UnitVisualState {
   x: number;
@@ -53,7 +70,7 @@ export interface FloatingCallout {
   /** World-space formation point for a multi-target number. */
   anchor?: { x: number; y: number };
   captionTeam?: 'player' | 'enemy';
-  raiseOverWeapon?: 'trinity' | 'arrow';
+  raiseOverWeapon?: 'trinity' | 'arrow' | 'cleave';
   pairedWithHeal?: boolean;
   revive?: boolean;
 }
@@ -92,6 +109,24 @@ const TIER_LABEL: Record<TreasureTier, { name: string; hex: string }> = {
 export class BattleChoreographer {
   private queue: BattleEvent[] = [];
   private action: SkillTrack | null = null;
+  private castingId = 0;
+  private castHeader?: ActionBrief['cast'];
+  private delivered: ActionFeedback[] = [];
+  public get brief(): ActionBrief | null {
+    const a = this.action;
+    if (!a || !this.castHeader) return null;
+    const phase: ActionBrief['phase'] = a.phase !== 'approach' ? a.phase :
+      a.time < a.windupAt ? 'cut' : a.time < a.launchAt && !a.index ? 'windup' : 'swing';
+    const progress = phase === 'cut' ? a.time / a.windupAt :
+      phase === 'windup' ? (a.time - a.windupAt) / (a.launchAt - a.windupAt) :
+      phase === 'swing' ? (a.time - a.launchAt) / (a.contactAt - a.launchAt) :
+      phase === 'recovery' ? (a.time - a.contactAt) / a.recovery : 1;
+    return {
+      id: this.castingId, cast: this.castHeader, strong: a.strong, awakened: a.awakened,
+      phase, progress: clamp(progress), currentTargetUid: a.targetUid, index: a.index,
+      count: a.index + (a.phase === 'approach' ? 0 : 1), delivered: this.delivered,
+    };
+  }
   private relic?: RelicCast;
   private effects: FxSystem | null = null;
   private waitTimer = 0;
@@ -128,10 +163,10 @@ export class BattleChoreographer {
     }
     const delivery = f.action.technique.delivery;
     const familiar = f.action.technique.motif === 'insight' || f.action.awakened &&
-      ['niu_mowang','wen_zhong','zhao_gongming','shen_gongbao','nuwa','laojun'].includes(f.action.cast.deityId);
+      ['niu_mowang','wen_zhong','zhao_gongming','shen_gongbao','nuwa','laojun','pangu','tongtian','yuanshi'].includes(f.action.cast.deityId);
     const rite = f.action.support || delivery === 'music' || f.action.technique.motif === 'binding';
     if (delivery !== 'trinity' && delivery !== 'silk' && delivery !== 'arrow' && delivery !== 'avatar' &&
-        delivery !== 'eye' && delivery !== 'hound' && !familiar && !rite) return base;
+        delivery !== 'eye' && delivery !== 'hound' && delivery !== 'cleave' && !familiar && !rite) return base;
     const a = f.action;
     const manifested = familiar || delivery === 'trinity' || delivery === 'avatar' || delivery === 'eye' || delivery === 'hound';
     const caster = manifested ? .12 + .814 * smooth((f.windup - .52) / .46) : .23;
@@ -160,6 +195,8 @@ export class BattleChoreographer {
   public clear(): void {
     this.queue.length = 0;
     this.action = null;
+    this.castHeader = undefined;
+    this.delivered = [];
     this.relic = undefined;
     if (this.effects) {
       this.effects.actionFrame = null;
@@ -335,6 +372,10 @@ export class BattleChoreographer {
     const stars = team === 'player' ? Math.max(1, Math.min(5, caster?.stars || 1)) : 1;
     const awakened = team === 'player' && !!caster?.awakened;
     const a = this.action = new SkillTrack(ev, this.queue, !fx.turbo && !skip, allies, grade, stars, awakened);
+    const { targetUids: _targets, ...header } = ev;
+    this.castHeader = header;
+    this.castingId++;
+    this.delivered = [];
     const v = visuals.get(ev.casterUid);
     const def = DEITIES[ev.deityId];
     this.trailTime = this.elapsed;
@@ -545,7 +586,8 @@ export class BattleChoreographer {
     const text = label && value ? label + ' ' + value : label || value;
     const anchor = cluster ? { x: v.baseX, y: v.baseY - dy } : undefined;
     const delivery = this.action?.technique.delivery;
-    const raiseOverWeapon = (delivery === 'trinity' || delivery === 'arrow') && !chain && value.startsWith('-')
+    const raiseOverWeapon = (delivery === 'trinity' || delivery === 'arrow' || delivery === 'cleave' && this.action?.strong)
+      && !chain && value.startsWith('-')
       ? delivery : undefined;
     this.callout(cb, { x: anchor?.x ?? v.x + dx, y: anchor?.y ?? v.y - dy,
       text, cls, targetUid, label, value, emphasis, pairedWithHeal, anchor, raiseOverWeapon, revive });
@@ -618,6 +660,17 @@ export class BattleChoreographer {
     const cy = screenH * 0.44;
     const previousHeal = this.recentHeal;
     this.recentHeal = ev.type === 'heal' && ev.amount > 0 ? ev : undefined;
+    const action = this.action;
+    if (action) {
+      if (ev.type === 'damage' || ev.type === 'heal' || ev.type === 'shield') {
+        if (ev.sourceUid === action.cast.casterUid && (ev.type !== 'damage' || !ev.isDot && !ev.isCounter)) {
+          this.delivered = [...this.delivered, ev];
+        }
+      } else if ((ev.type === 'rage' || ev.type === 'status' && ev.label) &&
+          (action.phase !== 'approach' || action.responded.has(ev.targetUid))) {
+        this.delivered = [...this.delivered, ev];
+      }
+    }
     if (ev.type === 'card_played' || ev.type === 'cast' || ev.type === 'round_start' || ev.type === 'battle_end') {
       this.relic = undefined;
     }
@@ -910,7 +963,8 @@ export class BattleChoreographer {
           if (groupSize === 0) return;
           if (groupSize) {
             const team = state.units.find(u => u.uid === ev.targetUid)?.team ?? 'player';
-            const raiseOverWeapon = a?.technique.delivery === 'trinity' ? 'trinity' : undefined;
+            const delivery = a?.technique.delivery;
+            const raiseOverWeapon = delivery === 'trinity' || delivery === 'cleave' ? delivery : undefined;
             const anchor = this.arena ? formationCaption(this.arena, team, !!raiseOverWeapon) : { x: cx, y: tv.baseY + 51 };
             const label = ev.label === '攻+' ? '攻击提升' : ev.label === '防+' ? '防御提升' :
               ev.label === '速+' ? '速度提升' : ev.label === '攻-' ? '攻击降低' :

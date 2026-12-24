@@ -21,6 +21,7 @@ import { dipperPose } from '../battleSpellFx';
 import { sashPose, trinityPose } from '../battleNezha';
 import { sunBowPose } from '../battleHouyi';
 import { dewPose, dewStream } from '../battleDew';
+import { panguPose } from '../battleTitans';
 import { RelicCast } from '../battleRelic';
 import type { GlEngine, PropDrawItem } from '../glEngine';
 
@@ -72,6 +73,40 @@ function timeline(events: BattleEvent[], state?: BattleState) {
 }
 
 describe('Causal battle choreography', () => {
+  it('shows only landed results in action briefs and separates consecutive identical casts', () => {
+    const move = cast('sun_wukong');
+    const direct = hit(), second = { ...hit(), crit:true }, follow = { ...hit(), isReaction:true };
+    const defense = { type:'shield', targetUid:'actor', sourceUid:'actor', amount:91 } as const;
+    const events = [move,direct,follow,second,defense,move,hit()];
+    for (const speed of [1,2,3] as const) {
+      const s = timeline(events);
+      expect(s.director.brief).toBeNull();
+      s.step(speed);
+      const first = s.director.brief!;
+      expect(first.index).toBe(0);
+      expect(first.count).toBe(0);
+      expect(first.cast).not.toHaveProperty('targetUids');
+      expect(first.delivered).toEqual([]);
+      expect(first.phase).toBe(speed === 3 ? 'windup' : 'cut');
+      const ids = new Set<number>();
+      while (s.director.isBusy() && s.time() < 8) {
+        s.step(speed);
+        const brief = s.director.brief;
+        if (!brief) continue;
+        ids.add(brief.id);
+        const current = s.dispatched.slice(s.dispatched.lastIndexOf(move)+1);
+        expect(brief.delivered).toEqual(current);
+        expect(brief.count).toBe(current.filter(e => e.type === 'damage' && !e.isReaction).length);
+        expect(brief.progress).toBeGreaterThanOrEqual(0);
+        expect(brief.progress).toBeLessThanOrEqual(1);
+      }
+      expect(first.delivered).toEqual([]);
+      expect(ids.size).toBe(2);
+      expect(s.director.brief).toBeNull();
+      expect(s.dispatched).toEqual(events);
+    }
+  });
+
   it('keeps a team caption between its HP track and the next row across both field orientations', () => {
     for (const [w, h] of [[320, 568], [568, 320], [667, 375], [844, 390], [1280, 720], [2560, 1440]]) {
       for (const boss of [true, false]) for (const team of ['enemy', 'player'] as const) {
@@ -274,6 +309,30 @@ describe('Causal battle choreography', () => {
           const p = meleePose(t.sample(actor,target,w,h,false,board),1);
           expect(p.tip.x).toBeCloseTo(target.x,4);
           expect(p.tip.y).toBeCloseTo(target.y,4);
+        }
+      }
+    }
+  });
+
+  it('projects Pangu’s fist and cutting edge from two independent atlas anchors through every sweep', () => {
+    for (const [w,h] of [[320,568],[844,390],[1280,720],[1920,1080]]) {
+      const field = battleLayout(w,h,false);
+      const home = field.coordinates('player',5);
+      for (const kind of ['ultimate','exclusive'] as const) for (const slot of [0,1,2,3,4,5]) {
+        const track = new SkillTrack(cast('pangu',kind),[hit()],false,[],4,5,true);
+        const target = field.coordinates('enemy',slot);
+        for (const k of [0,.21,.65,.9,1]) {
+          track.time = track.launchAt + (track.contactAt-track.launchAt)*k;
+          const f = track.sample(home,target,w,h,false,field);
+          const { center, posture, width, axe } = panguPose(f,k);
+          const u = 41*width*f.side/192, v = -14*width/192;
+          const dx = Math.cos(axe.angle)*axe.width/96, dy = Math.sin(axe.angle)*axe.width/96;
+          expect(axe.center.x - 36*dx - 29*dy).toBeCloseTo(center.x+u*Math.cos(posture)-v*Math.sin(posture),5);
+          expect(axe.center.y - 36*dy + 29*dx).toBeCloseTo(center.y+u*Math.sin(posture)+v*Math.cos(posture),5);
+          if (k === 1) {
+            expect(axe.center.x + 42*dx + 5*dy).toBeCloseTo(target.x,5);
+            expect(axe.center.y + 42*dy - 5*dx).toBeCloseTo(target.y,5);
+          }
         }
       }
     }

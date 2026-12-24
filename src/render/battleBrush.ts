@@ -36,7 +36,7 @@ export const PATH_CREST: Record<PathType, Aureole> = {
 /** Shared weapons stay in their owner's form, e.g. Baize borrows the
  * celestial eye without borrowing Erlang's ascended artwork. */
 export function battlePropId(owner: string, awakened: boolean, prop: string, atlas: GlEngine['propFrames']): string {
-  if (!awakened || (owner !== 'sun_wukong' && owner !== 'nezha' && owner !== 'yang_jian')) return prop;
+  if (!awakened || !['sun_wukong','nezha','yang_jian','pangu','tongtian','yuanshi'].includes(owner)) return prop;
   const variant = prop + '_awakened';
   return atlas[variant] ? variant : prop;
 }

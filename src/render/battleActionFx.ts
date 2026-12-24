@@ -7,14 +7,18 @@ import { drawAvalanche, drawTorrent } from './battleChampions';
 import { drawBinding, drawTrinity, drawWindWheels, trinityPose } from './battleNezha';
 import { drawGaze } from './battleErlang';
 import { avatarStroke, cudgelPose, palmSeal } from './battleWukong';
+import { diagonalAxe, drawTitan, drawTitanGrip, panguPose } from './battleTitans';
 
 export function meleePose(f: MotionFrame, k: number): WeaponPose {
   const { action: a, actor, sweepTarget: target, side, scale } = f;
   const { delivery, prop } = a.technique;
+  if (a.strong && a.awakened && a.technique.motif === 'genesis') return panguPose(f, k).axe;
   const thrust = delivery === 'thrust';
   const heavy = delivery === 'cleave';
   const base = bearing(actor, target);
-  const arc = thrust ? 0.18 : (heavy ? 1.76 : 1.4);
+  const crosscut = heavy && a.strong &&
+    (a.technique.motif === 'genesis' ? a.cast.skillKind === 'exclusive' : a.cast.skillKind === 'ultimate');
+  const arc = thrust ? 0.18 : heavy ? crosscut ? -.613 : 1.76 : 1.4;
   const swing = (a.index === 0 ? 1 - k ** 2.3 : Math.sin(k * Math.PI)) * arc * (f.reduced ? 0.26 : 1);
   let pivot = extend(actor, base - side * 0.6, 12 * scale);
   if (a.strong && heavy) {
@@ -35,19 +39,8 @@ export function meleePose(f: MotionFrame, k: number): WeaponPose {
   const length = reach * (1 - f.recover * 0.48);
   const point = prop === 'prop_jingu_bang' ? 95 :
     prop === 'prop_fire_spear' || prop === 'prop_tri_glaive' || prop === 'prop_dragon_lance' ? 94 : 93;
-  const shape = weapon(pivot, angle, length, 0.1, point / 96);
-  // The two axes are drawn diagonally on their canvas, unlike horizontal staves and blades.
-  if (heavy) {
-    const pangu = prop === 'prop_pangu_axe';
-    const edge = pangu ? { x: 42 / 96, y: -5 / 96 } : { x: 35 / 80, y: -9 / 80 };
-    const handle = pangu ? { x: 78 / 96, y: -34 / 96 } : { x: 65 / 80, y: -34 / 80 };
-    shape.width = length / Math.hypot(handle.x, handle.y);
-    shape.angle -= Math.atan2(handle.y, handle.x);
-    shape.center = add(shape.tip,
-      shape.width * (-edge.x * Math.cos(shape.angle) + edge.y * Math.sin(shape.angle)),
-      shape.width * (-edge.x * Math.sin(shape.angle) - edge.y * Math.cos(shape.angle)));
-  }
-  return shape;
+  return heavy ? diagonalAxe(pivot, angle, length, prop === 'prop_pangu_axe') :
+    weapon(pivot, angle, length, 0.1, point / 96);
 }
 
 /** The four portions of the wake share deterministic time samples. The
@@ -119,7 +112,8 @@ function meleeStroke(b: Brush): void {
   const { prop, color, motif } = action.technique;
   const alpha = smooth(windup * 1.35) * fade;
   const strike = meleePose(f, launch);
-  if (action.strong) b.crest(add(actor, 0, scale * 44), scale * 242, color, alpha, .39);
+  const giant = action.strong && action.awakened && motif === 'genesis';
+  if (action.strong && !giant) b.crest(add(actor, 0, scale * 44), scale * 242, color, alpha, .39);
   if (action.technique.delivery === 'shield') {
     const shield = lerpPoint(actor, f.sweepTarget, action.index ? 1 : launch ** 2);
     const w = scale * (action.strong ? 101 : 72);
@@ -135,6 +129,8 @@ function meleeStroke(b: Brush): void {
     drawTorrent(b, strike.pivot, strike.tip, alpha);
   } else if (motif === 'avalanche' || motif === 'stampede') {
     drawAvalanche(b, strike.pivot, strike.tip, alpha);
+  } else if (action.strong && (motif === 'genesis' || motif === 'bronze')) {
+    drawTitan(b,alpha,strike);
   } else if (motif === 'bronze') {
     b.sprite('prop_xingtian_shield', add(actor, 28 * side * scale, 12), 62 * scale, -side * 0.12, alpha);
   } else if (action.strong && (motif === 'river' || motif === 'prayer' || motif === 'fork')) {
@@ -166,6 +162,7 @@ function meleeStroke(b: Brush): void {
     }
   }
   b.figure(prop, strike.center, strike.width, strike.angle, alpha, false, motif === 'bull' ? [0.86, 0.55, 0.69] : WHITE);
+  if (giant) drawTitanGrip(b,alpha);
   b.star(strike.tip, scale * (11 + 18 * launch), IVORY, 0.88 * alpha);
 }
 

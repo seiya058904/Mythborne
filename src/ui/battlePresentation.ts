@@ -29,7 +29,8 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
   const weapon = prop(b.propId || d.signatureProp || '');
   const trinity = d.id === 'nezha' && b.tag === 'exclusive';
   const erlang = d.id === 'yang_jian';
-  const owner = trinity ? 'nezha' : erlang ? 'yangjian' : d.id === 'sun_wukong' ? 'wukong' : '';
+  const origin = ascended && ['pangu','tongtian','yuanshi'].includes(d.id) ? d.id : '';
+  const owner = trinity ? 'nezha' : erlang ? 'yangjian' : d.id === 'sun_wukong' ? 'wukong' : origin;
   const avatar = owner && prop('prop_' + owner + '_avatar');
   const arm = erlang ? prop('prop_tri_glaive') : weapon;
   const grip = avatar && arm && prop('prop_' + owner + '_grip');
@@ -382,7 +383,8 @@ export class BattlePresentation {
       lane = board.lane;
       number.pin.maxLift = number.captionTeam ? 0 : Math.min(31, board.unitH * .105);
       const spear = number.raiseOverWeapon === 'trinity';
-      const rise = board.split ? (spear ? .46 : .21) : (spear ? .18 : .08);
+      const axe = number.raiseOverWeapon === 'cleave';
+      const rise = board.split ? (spear ? .46 : axe ? .39 : .21) : (spear || axe ? .18 : .08);
       number.rise = number.raiseOverWeapon && !number.captionTeam ? board.unitH * rise : 0;
       number.compact = lane < 101;
       el.classList.toggle('ft-compact', number.compact);
