@@ -50,7 +50,7 @@ def verify_web(web):
         rel = path.relative_to(web).as_posix()
         if rel != 'index.html' and not rel.startswith('assets/'):
             raise ValueError('Unexpected distribution layout: '+rel)
-        if path.suffix.lower() not in {'.css','.html','.js','.woff2','.txt','.json','.png','.m4a'}:
+        if path.suffix not in {'.css','.html','.js','.woff2','.txt','.json','.png','.m4a'}:
             raise ValueError('Unknown public asset type: '+rel)
         if path.suffix == '.m4a' and (rel != 'assets/sfx/'+path.name or path.name not in allowed):
             raise ValueError('Unapproved audio path')
@@ -141,10 +141,10 @@ def analyze(movie, log):
 def setup(page, origin, options, cast):
     if not options.fresh:
         profile = cast['save']
-        if options.draft_v2:
-            profile = {**profile,'version':2}
-        init = f"if(location.origin==={json.dumps(origin)}) localStorage.setItem('mythborne_save_v1_slot_0',{json.dumps(json.dumps(profile))});"
-        page.add_init_script(init)
+        for slot in range(2 if options.rehearse or options.warm else 1):
+            data=json.dumps({**profile,'slotIndex':slot})
+            init = f"if(location.origin==={json.dumps(origin)}) localStorage.setItem('mythborne_save_v1_slot_{slot}',{json.dumps(data)});"
+            page.add_init_script(init)
     page.goto(origin,wait_until='domcontentloaded')
     page.wait_for_function("window.__MYTHBORNE__?.gl?.isReady() && !document.querySelector('#opening')?.open")
     init = (ROOT/'scripts/v3_film_capture.js').read_text(encoding='utf-8')
@@ -163,15 +163,17 @@ def setup(page, origin, options, cast):
 
 
 def select_stage(page, stage):
-    chapter = stage.split('-')[0]
+    chapter = '6' if stage.startswith('endless-') else stage.split('-')[0]
     page.locator(f'[data-select-ch="{chapter}"]').click()
     page.locator(f'[data-select-stage="{stage}"]').click()
     page.locator('#btn-launch-battle').wait_for(state='visible')
 
 
 def run(options):
-    CAST = OUTPUT/'cast.json'
-    cast = {'seed':2719,'stage':'1-1'} if options.fresh else json.loads(CAST.read_text(encoding='utf-8'))
+    if not options.cast or any(not(c.isalnum() or c in '-_') for c in options.cast):
+        raise ValueError('Invalid cast folder name')
+    fixture=OUTPUT/options.cast/'cast.json'
+    cast = {'seed':2719,'stage':'1-1'} if options.fresh else json.loads(fixture.read_text(encoding='utf-8'))
     name = options.name or time.strftime('%Y%m%d-%H%M%S')
     if not name or any(not(c.isalnum() or c in '-_') for c in name):
         raise ValueError('Invalid capture name')
@@ -203,8 +205,23 @@ def run(options):
                     page.wait_for_timeout(options.warm*1000)
                     page.locator('#btn-retreat').click()
                     page.locator('[data-retreat]').click()
+                # Rehearsal occupies slot 1 only. Use the in-game slot switch
+                # so that the take starts on an untouched profile even after
+                # warming the GPU paths for the victory scene.
+                page.locator('[data-nav=title]').first.click()
+                page.locator('[data-open-modal=slots]').first.click()
+                page.locator('[data-switch-slot="1"]').click()
+                page.wait_for_function("window.__MYTHBORNE__.save.slotIndex===1")
+                page.locator('[data-nav=campaign]').first.click()
                 select_stage(page,cast['stage'])
                 page.wait_for_timeout(1000)
+            initial=page.evaluate("""()=>{const s=window.__MYTHBORNE__.save;
+              return {slot:s.slotIndex,battles:s.totalBattles,formation:s.formation,cleared:s.clearedStages,
+                awakened:s.formation.filter(id=>id&&s.roster[id].awakened)}}""")
+            if initial['battles']!=(0 if options.fresh else cast['save']['totalBattles']) or cast['stage'] in initial['cleared']:
+                raise RuntimeError('Take must start before the first clear')
+            if not options.fresh and (set(initial['awakened'])!={'sun_wukong','nezha','yang_jian'} or initial['formation']!=cast['save']['formation']):
+                raise RuntimeError('Cast does not match the declared ascensions')
             if len(context.pages) != 1 or page.url != origin+'/' or errors:
                 raise RuntimeError('Unexpected game page or console errors '+str(errors))
             capture = page.evaluate("() => film.acquire()")
@@ -227,7 +244,7 @@ def run(options):
             if download.suggested_filename != movie.name or not download.url.startswith('blob:'+origin+'/'):
                 raise RuntimeError('Unexpected capture download')
             download.save_as(movie)
-            log.update(browser=browser.version,options=vars(options),buildSha256=fingerprint)
+            log.update(browser=browser.version,options=vars(options),buildSha256=fingerprint,initial=initial)
             log['errors'].extend(errors)
             (out/'timeline.json').write_text(json.dumps(log,ensure_ascii=False),encoding='utf-8')
             (out/'fixture.json').write_text(json.dumps(cast,ensure_ascii=False,indent=2),encoding='utf-8')
@@ -242,6 +259,11 @@ def run(options):
         raise RuntimeError('Review captured errors')
     if not options.seconds and not log['battle']['settled']:
         raise RuntimeError('Missing settlement')
+    if not options.seconds and not options.fresh:
+        hits=[e[4:7] for e in summary['contacts'] if e[1:3]==['sun_wukong','ultimate']]
+        expected=[[amount,crit,target] for take in cast['expect']['ultHits'] for amount,target,crit in take]
+        if hits!=expected or log['battle']['round']!=cast['expect']['rounds']:
+            raise RuntimeError(f'Staff contacts differ from the selected game: {hits} vs {expected}')
 
 
 if __name__ == '__main__':
@@ -249,7 +271,7 @@ if __name__ == '__main__':
     parser.add_argument('--web',required=True,help='Public distribution directory only')
     parser.add_argument('--name',help='New folder under output/v3/films')
     parser.add_argument('--fresh',action='store_true',help='Unmodified new account, 1-1')
-    parser.add_argument('--draft-v2',action='store_true',help='Temporary pre-unification draft only')
+    parser.add_argument('--cast',default='casting-v3',help='Directory under output/v3/films produced by v3_film_cast.js')
     parser.add_argument('--warm',type=float,default=0,help='Rehearsal seconds before retreat')
     parser.add_argument('--rehearse',action='store_true',help='Complete a separate warmup battle before recording')
     parser.add_argument('--prebuffer',type=float,default=4,help='Tab capture warmup before MediaRecorder starts')
