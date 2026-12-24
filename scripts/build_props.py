@@ -23,6 +23,7 @@ import build_celestialeye as erlang
 import build_bestiary as beasts
 import build_earthmother as earth
 import build_primordial as origin
+import build_sectmaster as sect
 import build_reliquary as relic
 import build_seals as seals
 from pixel_lib import (
@@ -1014,6 +1015,8 @@ ALL_PROPS = [
     ("prop_sword_luxian", lambda: armory.immortal_blade("luxian")),
     ("prop_sword_xianxian", lambda: armory.immortal_blade("xianxian")),
     ("prop_sword_juexian", lambda: armory.immortal_blade("juexian")),
+    ("prop_sword_qingping", sect.qingping),
+    ("prop_tongtian_avatar_awakened", sect.tongtian_avatar_awakened),
     ("prop_jingu_bang", armory.jingu_bang),
     ("prop_wukong_avatar", sage.wukong_avatar),
     ("prop_wukong_grip", sage.wukong_grip),
@@ -1079,9 +1082,10 @@ def build_all() -> None:
 
     rendered: list[tuple[str, Image.Image]] = [(pid, fn()) for pid, fn in ALL_PROPS]
 
-    # Simple clean shelf-packing into a power-friendly rectangular atlas (max width 640)
+    # Let five 192-pixel apparitions share a shelf within the 2048 budget.
     pad = 2
-    max_w = 640
+    max_w = 1024
+    assert len(dict(rendered)) == len(rendered), "Duplicate battle prop ID"
     # Sort descending by height for compact shelf packing
     sorted_items = sorted(rendered, key=lambda kv: (-kv[1].height, -kv[1].width))
     placements: dict[str, tuple[int, int, Image.Image]] = {}
@@ -1099,6 +1103,7 @@ def build_all() -> None:
         shelf_h = max(shelf_h, h)
     atlas_w = used_w
     atlas_h = cur_y + shelf_h + pad
+    assert max(atlas_w, atlas_h) <= 2048, (atlas_w, atlas_h)
 
     atlas = Image.new("RGBA", (atlas_w, atlas_h), (0, 0, 0, 0))
     frames: dict[str, dict] = {}
