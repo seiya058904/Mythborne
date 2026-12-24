@@ -4,7 +4,8 @@ import { weaponMount } from '../ceremonialWeapons';
 describe('gilded armoury', () => {
   it('uses finite source windows, even when the item occupies a complete row or column', () => {
     for (const prop of ['jingu_bang','jingu_bang_awakened','pangu_axe','xingtian_axe','houyi_bow',
-      'sun_arrow','banana_fan','wind_thunder_wing','tri_glaive','fire_spear','tri_glaive_awakened','fire_spear_awakened']) {
+      'sun_arrow','pangu_banner','chaos_lotus','sword_zhuxian','sword_luxian','sword_xianxian','sword_juexian',
+      'banana_fan','wind_thunder_wing','tri_glaive','fire_spear','tri_glaive_awakened','fire_spear_awakened']) {
       const skin = weaponMount('prop_'+prop)!;
       expect(skin.style, prop).not.toMatch(/NaN|Infinity/);
       expect(skin.uv.every(u => u>=0 && u<=1)).toBe(true);
@@ -20,6 +21,8 @@ describe('gilded armoury', () => {
       ['jingu_bang',[96,32],[2081,221,2098,749],[95,16]],
       ['jingu_bang_awakened',[96,32],[2081,538,2098,749],[95,16]],
       ['tri_glaive_awakened',[96,48],[1613,789,1672,941],[94,24]],
+      ['pangu_banner',[72,112],[345,44,1536,1024],[36,8]],
+      ['pangu_banner',[72,112],[345,903,1536,1024],[36,96]],
       ['pangu_axe',[96,80],[885,292,1774,887],[90,35]],
       ['pangu_axe',[96,80],[132,705,1774,887],[12,69]],
       ['houyi_bow',[64,80],[427,111,1254,1254],[18,11]],

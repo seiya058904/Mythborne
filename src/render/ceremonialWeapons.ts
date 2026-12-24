@@ -5,7 +5,7 @@ type Axis = [number, number, number, number];
 type UV = [number, number, number, number];
 type Size = [number, number];
 
-export const armourySheets = ['pillars','axes','dawn','glaives','tempest'] as const;
+export const armourySheets = ['pillars','axes','dawn','glaives','tempest','edicts','swords'] as const;
 type Sheet = typeof armourySheets[number];
 
 function mount(key: Sheet, [sw, sh]: Size, [x, y, w, h]: Axis, [a, b, c, d]: Axis,
@@ -25,6 +25,12 @@ function mount(key: Sheet, [sw, sh]: Size, [x, y, w, h]: Axis, [a, b, c, d]: Axi
 }
 
 const mounts: Partial<Record<string, ReturnType<typeof mount>>> = {
+  prop_pangu_banner: mount('edicts', [1536,1024], [24,0,620,1024], [345,903,345,44], [72,112], [36,96,36,8]),
+  prop_chaos_lotus: mount('edicts', [1536,1024], [646,126,890,720], [1089,445,1520,445], [96,80], [48,40,93,40], 1.08),
+  prop_sword_zhuxian: mount('swords', [1672,941], [2,2,1668,265], [249,139,1648,139], [96,32], [15,16,93,16], 1.34),
+  prop_sword_luxian: mount('swords', [1672,941], [2,270,1668,205], [249,368,1656,368], [96,32], [15,16,93,16], 1.48),
+  prop_sword_xianxian: mount('swords', [1672,941], [2,478,1668,234], [249,596,1655,596], [96,32], [15,16,93,16], 1.46),
+  prop_sword_juexian: mount('swords', [1672,941], [2,716,1668,216], [249,819,1655,819], [96,32], [15,16,93,16], 1.48),
   prop_banana_fan: mount('tempest', [1752,897], [0,0,748,897], [72,769,723,63], [80,64], [11,56,71,12], .83),
   prop_wind_thunder_wing: mount('tempest', [1752,897], [768,0,984,897], [1265,477,1664,16], [96,64], [48,35,85,6], .68),
   prop_fire_spear: mount('glaives', [1672,941], [39,53,1594,171], [307,131,1613,131], [96,48], [16,24,94,24], 2.65),
