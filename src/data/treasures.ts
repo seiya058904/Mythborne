@@ -786,7 +786,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'annihilation_mill',
     lore: '混沌归墟深处的毁灭奇宝，磨盘缓转便将护身罡气与法力尽数碾作虚无，专克高盾与高怒强敌。',
     passiveName: '归墟重压',
-    passiveDesc: '自第2轮起，每轮开始时剥离敌方20%当前护盾，削减10点怒气。对无盾敌人的直接伤害提高18%。',
+    passiveDesc: '自第2轮起，轮初剥离敌方20%当前护盾，削减未满怒敌人10点怒气。已满怒者不受这次削怒影响。对无盾敌人的直接伤害提高18%。',
     passiveKey: 'chaos_domination',
     passiveVal: 0.18,
     activeName: '万法归墟碾',

@@ -1666,7 +1666,9 @@ function beginRound(state: BattleState, events: BattleEvent[]): void {
         if (sh.value <= 0) e.statuses = e.statuses.filter((s) => s !== sh);
         emitStatus(e, events, 'shield');
       }
-      addRage(e, -10, events);
+      // Intents are declared immediately below. Draining an already charged
+      // enemy here would keep every ultimate permanently below the threshold.
+      if (e.rage < 100) addRage(e, -10, events);
     }
   }
   const cycleT = getTeamTreasurePassive(state, 'primordial_cycle');

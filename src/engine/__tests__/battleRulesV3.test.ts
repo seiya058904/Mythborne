@@ -150,6 +150,24 @@ describe('Impact order and actual battle contribution', () => {
 });
 
 describe('Turn economy, status lifetimes and reactions', () => {
+  it('lets a charged enemy declare an ultimate through the mill, but keeps its active drain tactical', () => {
+    const { state, foes: [boss, normal] } = fixture(['nezha'], { relics: ['annihilation_mill'], enemies: 2 });
+    boss.isBoss = true;
+    boss.rage = 100;
+    normal.rage = 99;
+    for (const u of state.units) mark(u, 'stun', 1, 1);
+    mark(boss, 'shield', 100, 3);
+    executeArenaRound(state);
+    expect(getShieldTotal(boss)).toBe(80);
+    expect(normal.rage).toBe(89);
+    expect(boss.rage).toBe(100);
+    expect(boss.intent?.actionKind).toBe('ultimate');
+    expect(TREASURES.annihilation_mill.passiveDesc).toContain('未满怒');
+    state.spirit = 3;
+    arm(state, 'annihilation_mill');
+    expect(boss.rage).toBe(65);
+  });
+
   it('carries a killing exclusive refund into the next planning phase instead of a spent phase', () => {
     const { state, allies: [hero], foes } = fixture(['yang_jian'], { enemies: 2 });
     foes[0].hp = 1;
