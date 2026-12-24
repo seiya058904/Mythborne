@@ -9,6 +9,8 @@
  *   4-channel physical Material Masks + 4-Tier Treasure Material System + Mythic Ink/Blade/Array FX).
  */
 
+import { BATTLE_SKY_GLSL } from './battleSky';
+
 export const FULLSCREEN_VS = `#version 300 es
 precision highp float;
 const vec2 POS[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
@@ -38,6 +40,8 @@ uniform float u_exposure;
 uniform bool u_dynamic;
 uniform int u_realm;
 out vec4 fragColor;
+
+${BATTLE_SKY_GLSL}
 
 vec3 illuminate(vec3 col, vec2 uv) {
   vec3 ink = texture(u_inkTex, uv).rgb;
@@ -142,7 +146,8 @@ void main() {
     float arc = sin(u_time*.84 + d.x*.018 + d.y*.036);
     stage.rgb += vec3(.33,.21,.085)*stage.r*smoothstep(.35,1.,arc);
   }
-  fragColor = vec4(mix(col, stage.rgb, stage.a) * u_exposure, 1.0);
+  vec3 lit = battleSky(mix(col, stage.rgb, stage.a), screen, sky, ground, stage.a);
+  fragColor = vec4(lit * u_exposure, 1.0);
 }
 `;
 

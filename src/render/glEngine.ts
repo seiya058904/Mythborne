@@ -11,6 +11,7 @@ import {
   SPRITE_VS,
 } from './shaders';
 import { assetUrl, fetchAsset } from '../assets';
+import { bindBattleSky, type BattleSky, type BattleSkyUniforms } from './battleSky';
 import type { SceneId, SettingsData } from '../types';
 
 export interface AtlasFrame {
@@ -146,7 +147,7 @@ const HANGING_SWORDS = [
   ['prop_sword_juexian', 466, 84], ['prop_sword_xianxian', 602, 88],
 ] as const;
 
-interface BackdropUniforms {
+interface BackdropUniforms extends BattleSkyUniforms {
   u_farTex: WebGLUniformLocation | null;
   u_midTex: WebGLUniformLocation | null;
   u_inkTex: WebGLUniformLocation | null;
@@ -432,6 +433,10 @@ export class GlEngine {
       u_exposure: gl.getUniformLocation(this.progBackdrop, 'u_exposure'),
       u_dynamic: gl.getUniformLocation(this.progBackdrop, 'u_dynamic'),
       u_realm: gl.getUniformLocation(this.progBackdrop, 'u_realm'),
+      u_battleTone: gl.getUniformLocation(this.progBackdrop, 'u_battleTone'),
+      u_battleCue: gl.getUniformLocation(this.progBackdrop, 'u_battleCue'),
+      u_battleStrike: gl.getUniformLocation(this.progBackdrop, 'u_battleStrike'),
+      u_battleSigil: gl.getUniformLocation(this.progBackdrop, 'u_battleSigil'),
     };
 
     this.uSprite = {
@@ -773,6 +778,7 @@ export class GlEngine {
   private drawLandscape(
     scene: SceneId | 'sanctum', time: number, pointerX: number, pointerY: number,
     zoom: number, dx: number, dy: number, exposure: number,
+    sky?: BattleSky,
   ): void {
     const far = this.textures.get(`scene_${scene}_far`);
     const mid = this.textures.get(`scene_${scene}_mid`);
@@ -811,6 +817,7 @@ export class GlEngine {
     gl.uniform1f(u.u_exposure, exposure);
     gl.uniform1i(u.u_dynamic, dynamic ? 1 : 0);
     gl.uniform1i(u.u_realm, REALM[scene]);
+    bindBattleSky(gl, u, this.settings.reducedMotion ? undefined : sky);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     const px = sw / 768, py = sh / 432;
@@ -923,12 +930,13 @@ export class GlEngine {
     zoom = 1.0,
     camOffX = 0,
     camOffY = 0,
+    sky?: BattleSky,
   ): void {
     this.worldScale = zoom;
     this.worldX = (1 - zoom) * this.width * 0.5 + camOffX + camShakeX;
     this.worldY = (1 - zoom) * this.height * 0.5 + camOffY + camShakeY;
     this.drawLandscape(scene, time, pointerX, pointerY, zoom,
-      camOffX + camShakeX, camOffY + camShakeY, 1);
+      camOffX + camShakeX, camOffY + camShakeY, 1, sky);
     if (this.width < this.height * 1.4) {
       this.drawParallaxForeground(scene, time, camShakeX, camShakeY, pointerX, pointerY, zoom, camOffX, camOffY, true);
     }
