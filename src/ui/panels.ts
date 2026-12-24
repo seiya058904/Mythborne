@@ -229,7 +229,7 @@ export class GamePanel {
       <button class="plain" data-close-modal="1">${tab==='settings'?'完成':tab==='orders'||tab==='inspect'?'继续演武':'返回'}</button>`;
     if (tab==='slots' && !this.intent) this.slots=listAllSlots();
     const inside=tab==='settings'?settingsPanel(app.settings,app.showPerfHud,app.gl.qualityTier):tab==='slots'?slotsPanel(app,this.slots,this.intent):
-      tab==='power'?powerLedger(app.save):tab==='piles'?pileContent(app.battleState!,app.save):tab==='orders'||tab==='inspect'?app.readBattle():
+      tab==='power'?powerLedger(app.save,app.gl):tab==='piles'?pileContent(app.battleState!,app.save):tab==='orders'||tab==='inspect'?app.readBattle():
       '<p>撤退将结束本次演武，无法领取本场奖励。</p>';
     d.innerHTML=`<div class="lacquer paper-card sheet-${tab}">${corners}
         <header>${headline(titles[tab])}<button data-close-modal="1" class="quiet" aria-label="关闭">${icon('close')}</button></header>

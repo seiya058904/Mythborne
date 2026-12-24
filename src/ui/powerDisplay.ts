@@ -1,11 +1,14 @@
 import { PowerDigits } from './powerDigits';
 import { DEITIES } from '../data/deities';
-import { SECRET_SCROLLS } from '../data/scrolls';
-import { TREASURES } from '../data/treasures';
+import { SECRET_SCROLLS, SCROLL_CATEGORY_INFO } from '../data/scrolls';
+import { computeSynergies } from '../engine/battleEngine';
+import { cardName, portrait } from './catalogue';
+import type { GlEngine } from '../render/glEngine';
+import { computeResonance, TREASURES } from '../data/treasures';
 import type { GrowthOption } from '../engine/growth';
 import { cardPower, formationPower } from '../engine/power';
 import type { SaveSlotData } from '../types';
-import { fmt, icon } from './insignia';
+import { fmt, jewel } from './insignia';
 import { astrolabe, escapeHtml } from './ornament';
 import './powerDisplay.css';
 
@@ -33,7 +36,7 @@ export function partyPreview(current:SaveSlotData,draft:SaveSlotData) {
   return powerCompare(formationPower(current).total,formationPower(draft).total);
 }
 
-export function powerLedger(s:SaveSlotData) {
+export function powerLedger(s:SaveSlotData,gl:GlEngine) {
   const p=formationPower(s);
   const contributions:[string,number][]=[
     ['神将本体',p.deities],['灵宝被动',p.treasures],['战术牌库',p.deck],['阵营羁绊',p.bonds],['道统共鸣',p.resonance],
@@ -50,15 +53,43 @@ export function powerLedger(s:SaveSlotData) {
     return group && !s.deckScrolls.some(sc=>SECRET_SCROLLS[sc].category===group)
       ? [`${def.name} · 未携带${group==='array'?'阵法':'护法'}，被动未计入。`]:[];
   });
+  const tags=computeSynergies(s.formation.filter((c):c is string=>!!c)).filter(v=>v.tier);
+  const columns=['#eaaa3b','#69dfc3','#c792e8','#fe7864','#66b5fc'];
+  const parts=contributions.map(([name,v],i)=>({
+    name,v,color:columns[i],share:(100*v/(p.total||1)),
+  }));
+  let start=0;
+  const segments=!p.total?'#907a4d 0% 100%':parts.map(({share,color})=>{
+    const previous=start;
+    start+=share;
+    return `${color} ${previous}% ${start}%`;
+  }).join(',');
+  const resonance=computeResonance(s.equippedTreasures);
   return `<div class="power-ledger">
-    <div class="power-overview"><div class="dragon-gem"></div><strong>${fmt(p.total)}</strong></div>
-    <div class="rating-parts">${contributions.map(([name,value],i)=>`<div style="--share:${100*value/(p.total||1)}%">
-      ${icon((['roster','treasures','scroll','spark','star'] as const)[i])}${name}<b>${fmt(value)}</b><i></i></div>`).join('')}</div>
-    <h3>战术牌库 · ${deck.length} 张 <b>${fmt(p.deck)}</b></h3>
-    <div class="power-deck">${deck.map(c=>`<div><small>${{deity:'专属',treasure:'宝术',scroll:'秘卷'}[c.category]}</small>${c.name}<b>${fmt(cardPower(s,c.category,c.id).tactic)}</b></div>`).join('')}</div>
-    ${idle.map(v=>`<p class="notice">${v}</p>`).join('')}
-    <p>神将与灵宝的单卡战力含随身牌。全阵按本体、被动与牌库分开计入，每张牌只算一次。</p>
-    <p>战力供构筑参考。站位、克制与出牌时机都能扭转战局。</p></div>`;
+    <section class="power-source">
+      <div class="power-overview">
+        <div class="power-wheel" style="--segments:${segments}"><i class="dragon-gem"></i></div>
+        <div><small>全阵预估</small><strong>${fmt(p.total)}</strong></div>
+      </div>
+      <div class="rating-parts">${parts.map(({name,v,color,share},i)=>`<div style="--share:${share}%;--key:${color}">
+        ${i<3?jewel((['roster','treasures','scroll'] as const)[i]):'<i class="miniature"></i>'}
+        <span>${name}</span><b>${fmt(v)}</b><i class="balance-line"></i></div>`).join('')}</div>
+      <div class="graces"><p>${tags.map(v=>`<b>${v.name} · ${v.count} 人</b>`).join('')||'尚未结成羁绊'}</p>
+        <p>${resonance.summary}</p></div>
+      ${idle.map(v=>`<p class="notice">${v}</p>`).join('')}
+    </section>
+    <section class="tactics-account">
+      <h3>战术牌库 <small>${deck.length} 张</small> <b>${fmt(p.deck)}</b></h3>
+      <div class="power-deck">${deck.map(({id,name,category})=>{
+        const owner=category==='scroll'?SCROLL_CATEGORY_INFO[SECRET_SCROLLS[id].category].name:cardName(category,id);
+        return `<div class="from-${category}">
+          <span class="source-face">${portrait(gl,category,id,'relic',category==='deity'&&s.roster[id]?.awakened)}</span>
+          <span><small>${owner}${category==='deity'?' · 专属':category==='treasure'?' · 宝术':''}</small>${name}</span>
+          <b>${fmt(cardPower(s,category,id).tactic)}</b></div>`;
+      }).join('')}</div>
+      <p>神将与灵宝的单卡战力含随身牌。汇总时，随身牌只计入牌库一次。</p>
+    </section>
+  </div>`;
 }
 
 type Track={key:string;at:number;value:number;target:number;origin:number;end:number};
