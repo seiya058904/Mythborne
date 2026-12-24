@@ -134,7 +134,7 @@ PROBE = r"""async () => {
     draw(items);
   };
 
-  function playCard(sourceId) {
+  function playCard(sourceId, retainEffects = false) {
     const st = a.battleState;
     // Force a reproducible opening hand while retaining a legal card and hand size.
     const i = st.drawPile.findIndex(c => c.sourceId === sourceId);
@@ -144,10 +144,12 @@ PROBE = r"""async () => {
     st.spirit = 6;
     a.handlePlayCard(card.uid);
     if (!k.isBusy()) fail('card rejected ' + sourceId);
+    if (retainEffects) return;
     k.flushRemaining(a.battleVisuals,st,a.makeChoreoCallbacks());
     a.presentationSnap = null;
   }
 
+  window.motionEvents = () => ledger;
   window.prepare = p => {
     profile = p;
     ledger = []; markers = []; props = []; notes = []; frame = 0;
@@ -173,17 +175,31 @@ PROBE = r"""async () => {
       [others[0],leading,others[1],others[2],others[3],null];
     a.save.deckScrolls = guard ? [fixture] : [];
     Object.assign(a.settings,{battleSpeed:speed,skipUltCutscene:skip,reducedMotion:reduced});
-    const source = CAMPAIGN_STAGES.find(s => s.enemies.some(e=>e.deityId===enemy)) || CAMPAIGN_STAGES[0];
+    const source = (p.scene ? CAMPAIGN_STAGES.find(s=>s.scene===p.scene) :
+      CAMPAIGN_STAGES.find(s => s.enemies.some(e=>e.deityId===enemy))) || CAMPAIGN_STAGES[0];
     const enemies = fixture==='ward_cap' ? Array(6).fill(enemy) :
       fixture ? [enemy] : [enemy,'enemy_fire_demon','enemy_thunder_warden','enemy_fox_spirit','enemy_yaksha','enemy_sky_guard'];
-    const stage = {...source,id:'1-1',enemyArrayId:fixture==='array_break'?'array_jiuqu':undefined,
+    const stage = {...source,id:p.scene?source.id:'1-1',enemyArrayId:fixture==='array_break'?'array_jiuqu':undefined,
       enemies:enemies.map((deityId,i) => ({
         deityId,slot:[4,3,5,1,0,2][i],level:fixture?17:15,hpMult:4,atkMult:.8,
         isBoss:deityId.startsWith('boss_'),bossPhases:fixture&&deityId.startsWith('boss_')?2:1,
       }))};
+    if (p.relic) {
+      const tier = p.refine ?? 1;
+      a.save.treasures[p.relic] = {id:p.relic,level:Math.max(1,(tier-1)*5),refine:tier,shards:0};
+    }
+    a.save.equippedTreasures = [p.relic ?? null,null,null];
     a.startBattle(stage,2719);
     a.battleAutoPlay = false;
     const st = a.battleState;
+    // Only the visual realm is varied here. Hero combat stats stay fixed.
+    if (p.realm !== undefined) for (const u of st.units) if (u.team==='player') u.realm = p.realm;
+    if (p.relic) {
+      for (const u of st.units) if (u.team==='player') u.hp = Math.ceil(u.maxHp*.54);
+      a.syncBattleHud();
+      playCard(p.relic, true);
+      return;
+    }
     actor = st.units.find(u => u.team===(ally?'player':'enemy') && u.slot===(ally?1:4));
     const foe = st.units.find(u=>u.team==='enemy');
     if (fixture==='array_break') playCard('pangu');
