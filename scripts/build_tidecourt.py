@@ -809,7 +809,7 @@ def eaves() -> Image.Image:
     d=ImageDraw.Draw(fg)
     for side in (-1,1):
         x=lambda i:i if side<0 else W-1-i
-        extra=0 if side<0 else 48
+        extra=-5 if side<0 else -20
         flowering_twigs(fg,(x(-4),661),(x(112),573-extra),bark,plum,124+side,10)
         flowering_twigs(fg,(x(2),592),(x(80),548-extra),bark,plum,312+side,7)
         # A few long, dark leaves create near silhouettes against the spray.
@@ -845,18 +845,22 @@ def east_sea() -> tuple[Image.Image, Image.Image, Image.Image, Image.Image]:
     fg=eaves()
     # Upper material map in source coordinates. This atlas keeps the same
     # three texture bindings as the other realms, even with animated cutouts.
-    ink=Image.new("RGBA",(W,H+144))
-    ink.paste(Image.merge("RGBA",(flow,lights,local,glaze)),(0,0))
-    ink.paste(moon_dragon(),(0,H))
-    ink.paste(cloud_veil(),(352,H))
-    return far,stage,fg,ink
+    # The quay and spillways cover everything below row 260. Store an
+    # overscanned sea and only the material rows the renderer addresses.
+    assert stage.getchannel("A").crop((0,261,W,H)).getextrema()==(255,255)
+    ink=Image.new("RGBA",(W,684))
+    ink.paste(Image.merge("RGBA",(flow,lights,local,glaze)).crop((0,0,W,540)),(0,0))
+    ink.paste(moon_dragon(),(0,540))
+    ink.paste(cloud_veil(),(352,540))
+    return far.crop((0,0,W,282)),stage,fg,ink
 
 
 def preview(far: Image.Image, stage: Image.Image, fg: Image.Image,
             ink: Image.Image) -> Image.Image:
-    comp=far.copy()
-    comp.alpha_composite(ink.crop((0,H,352,H+138)),(444,13))
-    comp.alpha_composite(ink.crop((352,H,864,H+93)),(376,82))
+    comp=blank()
+    comp.paste(far,(0,0))
+    comp.alpha_composite(ink.crop((0,540,352,678)),(444,13))
+    comp.alpha_composite(ink.crop((352,540,864,633)),(376,82))
     comp.alpha_composite(stage)
     comp.alpha_composite(fg)
     return comp

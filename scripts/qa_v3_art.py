@@ -80,6 +80,51 @@ CARDS = """() => {
   return {before,left,right,fire,plain,plainFire,after,shade,error:gl.getError()};
 }"""
 
+# Keep the camera fixed to isolate animated regions and the reflected card.
+TIDE = """() => {
+  const e=window.__MYTHBORNE__.gl, gl=e.gl, settings=e.settings;
+  const read=(x,y,w,h)=>{
+    const data=new Uint8Array(w*h*4);
+    gl.readPixels(x,e.canvas.height-y-h,w,h,gl.RGBA,gl.UNSIGNED_BYTE,data);
+    return data;
+  };
+  const count=(a,b)=>a.reduce((n,v,i)=>n+(i%4!==3&&v!==b[i]),0);
+  const redBlue=(a,b)=>a.reduce((n,v,i)=>n+((i%4===0?1:i%4===2?-1:0)*(v-b[i])),0);
+  const regions={dragon:[716,23,116,56],clouds:[515,107,200,36],
+                 surf:[535,166,172,37],cascade:[1,325,52,56],lamp:[149,211,19,17]};
+  const paint=(t)=>{
+    e.beginScenePass();
+    e.drawParallaxBattlefield("east_sea",0,0,0,0,0);
+    gl.useProgram(e.progBackdrop);
+    gl.uniform1f(e.uBackdrop.u_time,t);
+    gl.uniform4f(e.uBackdrop.u_midRect,0,0,1,1);
+    gl.uniform4f(e.uBackdrop.u_farRect,0,0,1,1);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    return Object.fromEntries(Object.entries(regions).map(([k,v])=>[k,read(...v)]));
+  };
+  const mirror=(t,battleTeam,artId='sun_wukong',disableLighting=false)=>{
+    e.beginScenePass();
+    e.drawParallaxBattlefield("east_sea",0,0,0,0,0);
+    e.drawCards([{id:'still',battleTeam,artId,x:452,y:340,w:108,h:136,rarity:4,
+      tiltX:0,tiltY:0,flip:0,roll:0,lift:0,hover:0,seed:1,hitFlash:0,
+      activeGlow:0,telegraph:0,dim:0,dissolve:0,frameColor:[1,.8,.2],
+      elemColor:[1,.2,.1],disableLighting}],t,'east_sea');
+    return read(418,424,68,38);
+  };
+  e.applySettings({...settings,quality:'high',reducedMotion:false});
+  const a=paint(.1), b=paint(2.34);
+  const changed=Object.fromEntries(Object.keys(regions).map(k=>[k,count(a[k],b[k])]));
+  const ally=mirror(.4,'player'), foe=mirror(.4,'enemy');
+  const hue=redBlue(foe,ally);
+  const identity=count(ally,mirror(.4,'player','yang_jian'));
+  const current=count(ally,mirror(2.3,'player'));
+  const plain=count(mirror(.4,'player','yang_jian',true),mirror(.4,'enemy','yang_jian',true));
+  e.applySettings({...settings,quality:'high',reducedMotion:true});
+  const still=count(mirror(.4,'player'),mirror(2.3,'player'));
+  e.applySettings(settings);
+  return {changed,hue,identity,current,plain,still,error:gl.getError()};
+}"""
+
 PACKS = """() => {
   const e = window.__MYTHBORNE__.gl, gl = e.gl, settings=e.settings;
   const bg=gl.getParameter(gl.COLOR_CLEAR_VALUE);
@@ -336,6 +381,7 @@ def main() -> None:
         results["counterFixture"] = page.evaluate(COUNTERS)
         results["landscapes"] = page.evaluate(LANDSCAPES)
         results["cards"] = page.evaluate(CARDS)
+        results["tide"] = page.evaluate(TIDE)
         results["packs"] = page.evaluate(PACKS)
         results["pixels"] = page.evaluate(PIXELS)
         results["relief"] = page.evaluate(RELIEF)
@@ -361,6 +407,10 @@ def main() -> None:
     shade = cards["shade"]
     assert shade["ghost"] == shade["edge"] == 255
     assert all(60 < shade[key] < 190 for key in ("centre", "overlap")), shade
+    tide = results["tide"]
+    assert tide["error"] == tide["plain"] == tide["still"] == 0, tide
+    assert tide["hue"] > 0 and tide["identity"] > 100 and tide["current"] > 100, tide
+    assert all(n > 0 for n in tide["changed"].values()), tide
     assert results["packs"]["error"] == 0
     for seal in results["packs"]["wrappers"]:
         assert seal["previous"] and seal["twin"] and seal["animated"] and not seal["still"], seal

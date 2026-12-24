@@ -607,9 +607,10 @@ def save(name: str, layers: tuple[Image.Image, Image.Image, Image.Image, Image.I
     PROOF.mkdir(parents=True, exist_ok=True)
     far, mid, fg, ink = layers
     assert far.getchannel("A").getextrema() == (255,255)
+    assert mid.size == fg.size
+    assert far.width == mid.width == ink.width and far.height <= mid.height
+    assert composite is not None or mid.size == far.size == ink.size
     for img, key in zip((far.convert("RGB"),mid,fg,ink), ("far", "mid", "fg", "ink")):
-        assert img.width == far.width and (img.height == far.height or
-                                          key == "ink" and img.height > far.height)
         img.save(OUT / f"{name}_{key}.png", optimize=True)
     comp = composite
     if comp is None:

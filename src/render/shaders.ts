@@ -22,6 +22,7 @@ ivec2 courtPoint(vec2 uv) {
 
 vec3 tidalSky(vec2 uv) {
   ivec2 pixel = courtPoint(uv);
+  pixel.y = min(pixel.y,279);
   vec2 p = vec2(pixel);
   float t = u_dynamic ? u_time : 0.;
   vec3 col = texelFetch(u_farTex, pixel, 0).rgb;
@@ -66,13 +67,13 @@ vec3 tidalSky(vec2 uv) {
       dragon.y -= 3.*sin(t*.74) + (2.+tail*5.)*sin(t*1.27-section*.026);
     }
     if (all(greaterThanEqual(dragon,vec2(0))) && dragon.x<352. && dragon.y<138.) {
-      vec4 beast=texelFetch(u_inkTex,ivec2(dragon)+ivec2(0,648),0);
+      vec4 beast=texelFetch(u_inkTex,ivec2(dragon)+ivec2(0,540),0);
       col=mix(col,beast.rgb,beast.a);
     }
     vec2 mist = p - vec2(376.,82.);
     if (u_dynamic) mist -= vec2(18.*sin(t*.23),3.6*sin(t*.47+p.x*.013));
     if (all(greaterThanEqual(mist,vec2(0))) && mist.x<512. && mist.y<93.) {
-      vec4 fog=texelFetch(u_inkTex,ivec2(mist)+ivec2(352,648),0);
+      vec4 fog=texelFetch(u_inkTex,ivec2(mist)+ivec2(352,540),0);
       col=mix(col,fog.rgb,fog.a);
     }
   }
@@ -89,7 +90,7 @@ vec4 tidalStage(vec2 uv) {
     pixel.x+=int(round(wind*drape));
   }
   vec4 stage=texelFetch(u_midTex,pixel,0);
-  if (!u_dynamic || stage.a<=0.) return stage;
+  if (!u_dynamic || stage.a<=0. || p.y>=540.) return stage;
   vec2 mask=texelFetch(u_inkTex,pixel,0).ba;
   if (mask.x>.75) {
     float pulse=.61+.29*sin(t*3.67+p.x*.021)+.1*cos(t*8.12);
@@ -285,11 +286,26 @@ in vec2 v_uv;
 uniform sampler2D u_tex;
 uniform vec4 u_tint;
 uniform float u_flash;
+uniform vec2 u_weather;
 out vec4 fragColor;
 
 void main() {
-  vec4 c = texture(u_tex, v_uv);
+  vec2 uv = v_uv;
+  float flame=0.;
+  if (u_weather.x==1. && uv.y<.33 && uv.x<.23) {
+    vec2 p = floor(uv*vec2(1152.,648.));
+    float lamp=p.x<128. ? 75. : p.x<205. ? 176. : 238.;
+    float t=u_weather.y;
+    float a=sin(t*1.27+lamp*.11)*.048 + .013*sin(t*2.69-lamp*.05);
+    float swing=1.-smoothstep(lamp==75. ? 31. : 14.,lamp==75. ? 43. : 22.,abs(p.x-lamp));
+    float tassel=max(0.,p.y-(lamp==75. ? 97. : 72.));
+    float dx=swing*(a*p.y+tassel*.056*sin(t*2.8-tassel*.031));
+    uv.x+=round(dx)/1152.;
+    flame=swing*(.064*sin(t*2.09+lamp*.04)+.028*cos(t*4.19));
+  }
+  vec4 c = texture(u_tex, uv);
   if (c.a < 0.01) discard;
+  c.rgb *= 1. + flame;
   c *= u_tint;
   c.rgb = mix(c.rgb, vec3(1.0, 0.98, 0.9), u_flash);
   fragColor = c;
@@ -1337,6 +1353,60 @@ void main() {
   v_color = a_instColor;
   v_params = a_instParams;
   gl_Position = vec4(ndc, 0.0, 1.0);
+}
+`;
+
+/**
+ * Short reflected card silhouettes. They share the quad instance buffer
+ * with contact shadows; the colour atlas is sampled upside down and the
+ * reflection is broken at the actual stone joints in the ground material.
+ */
+export const CARD_REFLECTION_FS = `#version 300 es
+precision highp float;
+in vec2 v_local;
+in vec2 v_size;
+in vec4 v_color;
+in vec4 v_params;
+uniform sampler2D u_portraits;
+uniform sampler2D u_surface;
+uniform vec4 u_groundRect;
+uniform vec2 u_fbo;
+uniform float u_time;
+out vec4 fragColor;
+
+void main() {
+  vec2 screen=gl_FragCoord.xy/u_fbo;
+  screen.y=1.-screen.y;
+  ivec2 ground=ivec2(floor((u_groundRect.xy+screen*u_groundRect.zw)*vec2(1152.,648.)));
+  if (ground.x<0 || ground.x>=1152 || ground.y<187 || ground.y>=532) discard;
+  vec4 stone=texelFetch(u_surface,ground,0);
+  float gloss=clamp(stone.a*2.-1.,0.,1.);
+  if (gloss<.025 || stone.b>.012) discard;
+  vec2 uv=v_local+.5;
+  vec2 p=vec2(ground);
+  vec3 noise=fract(p.xyx*vec3(.1031,.11369,.13787));
+  noise+=dot(noise,noise.yzx+19.19);
+  float grain=fract((noise.x+noise.y)*noise.z);
+  float line=sin(p.y*1.61+u_time*1.32+sin(p.x*.13+u_time*.86));
+  float warp=(line+grain*.85-.42)*(.49+uv.y*1.83);
+  uv.x+=warp/max(28.,v_size.x)+v_params.y*uv.y*.05;
+  float distance=abs(uv.x-.5);
+  if (distance>.5) discard;
+  float fade=(1.-uv.y)*(1.-uv.y*.51)*(1.-smoothstep(.43,.5,distance));
+  // The foot blocks light right at the contact. Preserve a dark sliver
+  // between the card slab and its first bright reflected pixels.
+  fade*=smoothstep(.035,.137,uv.y);
+  float y=clamp(1.-uv.y*.88+(grain-.5)*.14,.0,.99);
+  ivec2 origin=ivec2(v_params.zw+.5);
+  ivec2 sampleAt=ivec2(floor(vec2(uv.x,y)*vec2(96.,112.)));
+  vec3 portrait=texelFetch(u_portraits,origin+sampleAt,0).rgb;
+  float edge=smoothstep(.415,.475,distance);
+  float core=1.-smoothstep(.12,.26,uv.y);
+  float fleck=smoothstep(.78,1.,grain)*smoothstep(.66,.85,gloss);
+  float strength=fade*v_color.a*gloss*(.78+grain*.43+.15*line);
+  vec3 tint=v_color.rgb*(.57+.57*edge+core*.15)+portrait*.81;
+  tint+=mix(v_color.rgb,vec3(1.),.38)*fleck*.8;
+  fragColor=vec4(tint*strength,strength*.24);
 }
 `;
 

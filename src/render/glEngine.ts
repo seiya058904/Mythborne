@@ -1,6 +1,7 @@
 import {
   BACKDROP_FS,
   CARD_FS,
+  CARD_REFLECTION_FS,
   CARD_VS,
   FULLSCREEN_VS,
   FX_BATCH_FS,
@@ -170,6 +171,7 @@ interface SpriteUniforms {
   u_uvRect: WebGLUniformLocation | null;
   u_tint: WebGLUniformLocation | null;
   u_flash: WebGLUniformLocation | null;
+  u_weather: WebGLUniformLocation | null;
 }
 
 interface CardUniforms {
@@ -231,6 +233,13 @@ interface FxBatchUniforms {
   u_time: WebGLUniformLocation | null;
 }
 
+interface ReflectionUniforms extends FxBatchUniforms {
+  u_portraits: WebGLUniformLocation | null;
+  u_surface: WebGLUniformLocation | null;
+  u_groundRect: WebGLUniformLocation | null;
+  u_fbo: WebGLUniformLocation | null;
+}
+
 interface PostUniforms {
   u_sceneTex: WebGLUniformLocation | null;
   u_res: WebGLUniformLocation | null;
@@ -256,12 +265,15 @@ export class GlEngine {
   private progCard!: WebGLProgram;
   private progPack!: WebGLProgram;
   private progFxBatch!: WebGLProgram;
+  private progReflection!: WebGLProgram;
   private progPost!: WebGLProgram;
   private uBackdrop!: BackdropUniforms;
   private uSprite!: SpriteUniforms;
   private uCard!: CardUniforms;
   private uPack!: PackUniforms;
   private uFxBatch!: FxBatchUniforms;
+  private uReflection!: ReflectionUniforms;
+  private groundRect = new Float32Array(4);
   private uPost!: PostUniforms;
   private waveVecs = new Float32Array(16);
   // Combat VFX are authored in the same unprojected CSS-pixel space as the
@@ -423,6 +435,7 @@ export class GlEngine {
     this.progCard = this.linkProgram(CARD_VS, CARD_FS);
     this.progPack = this.linkProgram(CARD_VS, PACK_FS);
     this.progFxBatch = this.linkProgram(FX_BATCH_VS, FX_BATCH_FS);
+    this.progReflection = this.linkProgram(FX_BATCH_VS, CARD_REFLECTION_FS);
     this.progPost = this.linkProgram(FULLSCREEN_VS, POST_PROCESS_FS);
 
     this.uBackdrop = {
@@ -450,6 +463,7 @@ export class GlEngine {
       u_uvRect: gl.getUniformLocation(this.progSprite, 'u_uvRect'),
       u_tint: gl.getUniformLocation(this.progSprite, 'u_tint'),
       u_flash: gl.getUniformLocation(this.progSprite, 'u_flash'),
+      u_weather: gl.getUniformLocation(this.progSprite, 'u_weather'),
     };
 
     this.uCard = {
@@ -509,6 +523,14 @@ export class GlEngine {
     this.uFxBatch = {
       u_res: gl.getUniformLocation(this.progFxBatch, 'u_res'),
       u_time: gl.getUniformLocation(this.progFxBatch, 'u_time'),
+    };
+    this.uReflection = {
+      u_res: gl.getUniformLocation(this.progReflection, 'u_res'),
+      u_time: gl.getUniformLocation(this.progReflection, 'u_time'),
+      u_portraits: gl.getUniformLocation(this.progReflection, 'u_portraits'),
+      u_surface: gl.getUniformLocation(this.progReflection, 'u_surface'),
+      u_groundRect: gl.getUniformLocation(this.progReflection, 'u_groundRect'),
+      u_fbo: gl.getUniformLocation(this.progReflection, 'u_fbo'),
     };
 
     this.uPost = {
@@ -721,6 +743,7 @@ export class GlEngine {
         elemColor: [1, 0.5, 0.2],
       }));
       this.drawCards(dummyCards, 0.1);
+      this.drawCards([dummyCards[0]], 0.1, 'east_sea');
     }
     this.drawPacks(
       [
@@ -815,7 +838,11 @@ export class GlEngine {
     gl.bindTexture(gl.TEXTURE_2D, ink);
     gl.uniform1i(u.u_inkTex, 2);
     gl.uniform4f(u.u_farRect, ((sw-w)*.5 - x)/sw, ((sh-h)*.5 - y)/sh, w/sw, h/sh);
-    gl.uniform4f(u.u_midRect, ((sw-w)*.5 - mx)/sw, ((sh-h)*.5 - my)/sh, w/sw, h/sh);
+    this.groundRect[0]=((sw-w)*.5 - mx)/sw;
+    this.groundRect[1]=((sh-h)*.5 - my)/sh;
+    this.groundRect[2]=w/sw;
+    this.groundRect[3]=h/sh;
+    gl.uniform4fv(u.u_midRect, this.groundRect);
     gl.uniform1f(u.u_time, time);
     gl.uniform1f(u.u_exposure, exposure);
     gl.uniform1i(u.u_dynamic, dynamic ? 1 : 0);
@@ -967,7 +994,7 @@ export class GlEngine {
         // Split at the transparent gap and keep the eaves joined to the sky.
         const eave = Math.min(this.width*.42, drawW*.27);
         this.drawSpriteTex(fgTex, eave*.39 + dx*.36, eave*.23 + dy*.32, eave, eave*.63, 0,
-          [0,0,.32,.3584], [.94,.94,.94,1], 0, false);
+          [0,0,.32,.3584], [.94,.94,.94,1], 0, false, false, REALM[scene], time);
         this.drawSpriteTex(fgTex, left, base+drawH*scale*.21, size, drawH*scale*.58,
           0, [0,.42,.24,1], [.76,.76,.76,1], 0, false);
       } else {
@@ -975,7 +1002,8 @@ export class GlEngine {
       }
       this.drawSpriteTex(fgTex, right, base, size, drawH*scale, 0, [.76,0,1,1], [.76,.76,.76,1], 0, false);
     } else {
-      this.drawSpriteTex(fgTex, Math.round(this.width*.5+dx), cy, drawW, drawH, 0, [0,0,1,1], [1,1,1,1], 0, false);
+      this.drawSpriteTex(fgTex, Math.round(this.width*.5+dx), cy, drawW, drawH, 0,
+        [0,0,1,1], [1,1,1,1], 0, false, false, REALM[scene], time);
     }
   }
 
@@ -991,6 +1019,8 @@ export class GlEngine {
     flash: number,
     additive: boolean,
     worldSpace = false,
+    weather = 0,
+    weatherTime = 0,
   ): void {
     if (worldSpace) {
       x = x * this.worldScale + this.worldX;
@@ -1016,7 +1046,9 @@ export class GlEngine {
     gl.uniform4fv(u.u_uvRect, uvRect);
     gl.uniform4fv(u.u_tint, tint);
     gl.uniform1f(u.u_flash, flash);
+    if (weatherTime > 0) gl.uniform2f(u.u_weather, weather, weatherTime);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
+    if (weatherTime > 0) gl.uniform2f(u.u_weather, 0, 0);
   }
 
   /** Renders real crisp pixel-art battle weapons, avatars, array sigils, and treasure relics! */
@@ -1111,6 +1143,17 @@ export class GlEngine {
     if (!card.disableLighting) {
       this.pushFxQuad(x, y + card.h * 0.02, w * 1.23, card.h * 0.08,
         [r, g, b, Math.max(0, 0.18 - lift * 0.11) * fade], 0, 0, 0, -2, false);
+      if (scene === 'east_sea' && card.atlasSource !== 'treasure') {
+        const fr = this.cardFrames[card.artId];
+        if (!fr || Math.cos(yaw) < .1) return;
+        const side = card.battleTeam === 'enemy' ? 1 : card.battleTeam === 'player' ? -1 : 0;
+        const power = .67 * fade * Math.max(0, 1 - lift * .65) * (1 - card.dim * .81);
+        const reflectionH = card.h * .54;
+        const tint: [number,number,number,number] = side > 0 ? [1,.29,.27,power]
+          : side < 0 ? [.13,.91,1,power] : [r,g,b,power];
+        this.pushFxQuad(x, y + reflectionH * .5, w*1.05, reflectionH, tint,
+          card.roll*.53, ray, fr.x, fr.y, true);
+      }
     }
   }
 
@@ -1151,6 +1194,27 @@ export class GlEngine {
       this.pushFxQuad(sx, sy, sw * 0.97, sh * 0.97, [0.01, 0.015, 0.04, umbraA], card.roll, 0, 0, -1, false);
     }
     this.flushFxBatch(time, false);
+
+    // All reflected portraits share one draw call. The unused additive
+    // buffer in the shadow pass already contains their projected geometry.
+    if (scene && this.fxCountAdd > 0) {
+      const ground = this.textures.get(`scene_${scene}_ink`);
+      if (ground) {
+        const u = this.uReflection;
+        gl.useProgram(this.progReflection);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, deityAtlas);
+        gl.uniform1i(u.u_portraits, 0);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, ground);
+        gl.uniform1i(u.u_surface, 1);
+        gl.uniform4fv(u.u_groundRect, this.groundRect);
+        gl.uniform2f(u.u_fbo, this.fboW, this.fboH);
+        const still = this.settings.reducedMotion || this.qualityTier === 'low';
+        this.submitInstances(still ? 0 : time, true, u);
+      }
+      this.fxCountAdd = 0;
+    }
 
     const u = this.uCard;
     gl.enable(gl.BLEND);
@@ -1321,15 +1385,19 @@ export class GlEngine {
   }
 
   public flushFxBatch(time: number, additive: boolean): void {
-    const count = additive ? this.fxCountAdd : this.fxCountMix;
-    if (count === 0) return;
+    if ((additive ? this.fxCountAdd : this.fxCountMix) === 0) return;
     const gl = this.gl;
-    const u = this.uFxBatch;
     gl.enable(gl.BLEND);
     if (additive) gl.blendFunc(gl.ONE, gl.ONE);
     else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
     gl.useProgram(this.progFxBatch);
+    this.submitInstances(time, additive, this.uFxBatch);
+  }
+
+  private submitInstances(time: number, additive: boolean, u: FxBatchUniforms): void {
+    const gl = this.gl;
+    const count = additive ? this.fxCountAdd : this.fxCountMix;
     gl.bindVertexArray(this.fxVao);
     gl.uniform2f(u.u_res, this.width, this.height);
     gl.uniform1f(u.u_time, time);
