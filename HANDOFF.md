@@ -1,5 +1,7 @@
 # Mythborne V3 · 工作交接
 
+**最终入口请看文末恢复点 25 和 [V3 实机报告](VERIFICATION_REPORT.md)。** 本机 `output/v3/edition/offline/index.html` 可直接游戏，`output/v3/index.html` 可看原录、同局双屏、二十六将及新旧对照。中间记录按时间保留，早期构建、旧档计划和临时验收结论已被后续记录取代。
+
 ## 恢复点 0 · 2026-12-24 20:56 JST
 
 - 本地 main 起点及 git ls-remote 实测 origin/main 均为 1dac05db，父提交 7d15e0b。起点工作区无改动，V2 交接可用 `git show 1dac05db:HANDOFF.md`。不得推送、发布、部署、加依赖，MythRip 只读，音乐不得进入公开产物、Git 或公开影像。
@@ -164,3 +166,11 @@
 - 使用 1f67cb8 重拍完成 `dawn`（52.058 s）和 `agate`（75.343 s）。两条均未剪，音视频原包、时间戳一致，战力重载分别为 22,343 与 264,741。同路静帧 `films/morning-stills` 与 `films/agate-stills`，另有 `screens` 16 张桌面、18 张窄屏全视窗。`edge-swipe` 五尺寸十五次触控，`startup` 断图重试与 WebGL 丢失恢复均通过。最终同种子对照与每次演出查证见 `docs/v3-films.md`、`docs/v3-strategy-live.md` 和 `docs/v3-choreography.md`。
 - `art/goldProofs/index.html` 正式画册 44 页 88 张回读，另见 `docs/v3-art.md` 及 `art/goldTextures/textures.json`，主纹理按 RGBA8 约 191.34 MiB。美术独立复核指出换将对比滚到底有一行技能名恰好经过固定行边界，可向上滚看全。其余专项已结束，录制时不并发启动其他渲染。
 - 追加四支应劫阵容。`scripts/v3_film_realms.js` 在满藏试演档中预置关卡、修为和选队，使用培养、实战模拟、试炼与发奖规则完成形态，再筛选可见强技的种子。`realms-storm`、`realms-flame`、`realms-west`、`realms-stars` 记录输入，`storm` 和 `flame` 已在 1× 以正常出征完整重现，另两局在录制。下一步是四队断网导入、合集离线验收、竖屏同局、全片解码与复盘。产品代码仍冻结，未推送。
+
+## 恢复点 25 · 2026-12-25 05:01 JST · 本机交付
+
+- 产品源码停在 `1f67cb8`，此后只增加取证、文档与本机放映工具。最终目录见恢复点 23。`final-check-web` 与 `final-check-edition` 独立验证了正式构建和离线包可逐字节复现。TypeScript、Vite、23 组 249 项通过，主脚本有体积警告。未改依赖，未推送、发布或部署。MythRip 提交为 `5422c46` 且跟踪文件无改动。禁止整目录分发。两首个人音乐只在个人版，实机证据集保留本地。
+- `a3f34e2` 建立离线放映页。每条原录、索引、同程轨迹、统计、逐包与解码证明分别为 `films/<片名>/` 下的 `master.webm`、`view.webm`、`timeline.json`、`summary.json`、`projection.json`、`decode.json`。11 条 888.818 秒，52,439 帧。最终 8 条用 crown-web。来自 gold-web 的 3 条见恢复点 23。横竖第十七重 30 招、43 次直击相同。手动和智能首战各两轮三张牌，九招九次直击一致。四支阵容与三份试演均通过离线导入、取消、重载与导出检查。
+- `032ef39` 接入二十六将，每位从同一招取三张完整帧，`casting/index.html` 可以打开原录。`viewing-e/report.json` 为末版离线回看，8 个尺寸、47 个链接、118 处章节、26 处点将、10 处双屏均检查。初版 file 协议下 JSON 直接导航会替换放映页，改从已校验内容下载，逐份核验。`check-casting-touch` 另含 7 个尺寸的触控、键盘、图片与 26 招实播。完整复验命令见报告。复建放映页依次先运行 `v3_screening.py`、`qa_v3_screening.py`，用合格记录生成 `casting` 后再运行前两项，最后 `qa_v3_cast_sheet.py`。复验应使用新目录，勿覆盖母带。
+- 四路分工及先后取证见上。美术复核确认满宽对比页标题有时正跨过固定行，演出复核确认悟空三击、通天末击与两路首战，策略复核按同场对照保留败例。甲乙对照 P99.9 间隔下降，私有内存峰值均值升至 1,919.7 MiB。后续先查场景驻留、解码副本和首进页面停顿，再看真实较低配置手机。窄屏极端速度有一次文字相交，白泽卷轴、敖丙鳞片与少数相近的圆环构图仍有精修空间。
+- 本次按用户最新要求不验证旧版迁移。试演档预置成熟进度，使用实机战斗演出，不代表正常到达终相所需的时间。后续使用 `git diff 1f67cb8..HEAD -- src public package.json package-lock.json index.html vite.config.ts` 核对产品是否变化。更换产品后切勿复用旧取证数值。

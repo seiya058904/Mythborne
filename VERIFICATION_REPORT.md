@@ -1,122 +1,199 @@
-# Mythborne (`《洪荒神话 · 封神录》`) V2 — Flagship Production Verification Report
+# 洪荒神话 · 封神录 V3 实机验收
 
-> **Target Build**: Mythborne V2 (`dist/`, Vite 6.4.6 + TypeScript 5.8.3 strict build, `0` TS errors, built in `376 ms`)
-> **Baseline Compared Against**: Commit `7c65110` (Round-1 Milestone 2, measured on the exact same machine, GPU, browser, and viewport)
-> **Verification Date**: 2026-12-24
-> **Automated Harnesses**: `src/engine/__tests__/battleEngine.test.ts` (Vitest 3.2.7), `scripts/qa_v2_acceptance.py` (Playwright Chromium + live master-bus Web Audio capture), `ffprobe`/`ffmpeg` loudness & silence verification, plus **3 Independent Specialist Cross-Auditors (Unanimous Sign-Off: `0 P0 / 0 P1`)**.
-> **Read-Only External Reference Integrity**: `D:\xia zai\AI project\Project in Iteration\MythRip` verified unmodified (`0` tracked changes via `git status --short`).
+2026 年 12 月 25 日 · Windows 11 本地公开素材版 · 产品源码 `1f67cb8`
 
----
+![无尽演武中的神将与兵器](docs/media/v3-monkey.jpg)
 
-## 1. Test Environment, Measurement Methodology & Transparency Disclosure
+先看实机。双击项目里的 `output/v3/index.html`，点「无尽十七重」的「擎天一棒」。可以看完这场约 76 秒的自动演武，或在「命中」里点 54.370 秒，检查第三棒如何转向牛魔王。选「同局双屏」可以把这一下与另一次竖屏录制并排看。选「玉册择将」可直接看成长、连点、换装损益和长描述。
 
-| Parameter | Desktop Production Run (`1280×720`) | Simulated Mobile Viewport (`390×844`) |
+**直接玩**用 `output/v3/edition/offline/index.html`。放映页的「试演存档」提供三份隔离样本，四部群像实录另可下载当场阵容。在山门点左上角头像，选空白存档导入。先确认名字与战力，导入到非空槽会覆盖原有进度。录制用的指定种子不会写入玩家档，实际重玩会重新抽牌。
+
+**本轮的主要限制**是内存、首屏等待、窄屏高速战斗的可读性。最高速极端阵容仍有一次文字相交记录。对照用台式机 Chrome，手机尺寸来自浏览器模拟。所有局的完整录制都留在本机。报告内的图片和[项目说明](README.md)可直接在仓库查看，录像、样本、商业游戏研究图及概念稿不随 Git 或游戏包分发。
+
+## 一　核心任务与比较起点
+
+- 起点为本地 `main` 和公开 `origin/main` 的 `1dac05db`，父提交 `7d15e0b`。用 Git 导出的公开源码在隔离目录重建基准。V2 当时的报告可由 `git show 1dac05db:VERIFICATION_REPORT.md` 查阅。未沿用旧报告会丢弃长间隔的帧率口径。
+- 产品版本升为 3.0.0。图鉴、寻仙、五人六位、灵宝、牌库、演武、证道和结算是同一条可玩的路线。默认智能出牌，手动出牌可在开战前或战中切换。没有逐个角色的点名攻击。
+- 用户取消了旧档迁移验收。只对本版新档和成熟样本做导入、导出、重载、连续游玩和错误恢复。没有用个人档做试验。高成长样本预设战役进度、收藏与修为，不能从它们推断自然养成耗时。
+- 除下文给出的相对路径外，本机产物均从项目的 `output/v3/` 开始查找。`crown-web` 是可公开分发的游戏构建。`edition` 是相应离线包。`crown-pc` 含个人音乐，仅限本机。其余为工作文件，请勿将整个工作目录作为对外包。
+
+## 二　艺术品质与整体视觉
+
+### 看画面时检查什么
+
+1. **山门、图鉴、出征。**在「两版对照」中选同一路径，先并排看布局，再点「滑动对照」。V2 有 10 张桌面和 9 张手机图，缺手机结算图，明确留空。V3 以正式构建重新走完整路径，`screens/index.json` 对应 16 张 1440×810 与 18 张 390×844 整幅截图，记录动作、阶段、视窗、页面横向溢出和图形错误。换将后的读数取当时的档。两版战斗图各自在运行，动作相位、牌序与伤害可能不同。
+2. **概念与成品。**「由画入景」把七个方向与实机画面放在一起，另有布阵与法身的备选方案。对照天门人物的重心、东海台面的明度、长文本可用宽度、特写中脸和兵器的留白。美术研究、商业游戏实拍与典故的具体来源见[设计与二十六将](docs/v3-design.md)。画面没有达到所有概念稿的细密程度。实机人物保留像素轮廓，器物、飘带、光轮、天气和镜头分层运动。
+3. **关闭特效。**打开 `art/goldProofs/index.html`。44 页 88 张图由正式版着色器读取，可对照原色、材质、初相与法身。校样主动固定了镜头和时刻。63 张人物与 24 件灵宝的 2,772,000 个原色抽检像素与底稿一致。另对无框剪影的保留区与挖空区分别比对。73 个程序化资产可以在独立目录逐字节重建。见[画稿、纹理与边界](docs/v3-art.md)。
+4. **场景。**「东海初战」「无尽十七重」「星火问天」「雷部双雄」「太虚劫火」依次展示东海、火焰山、南天门、诛仙古阵、混沌太虚。可回看落地、普通攻击、绝技和清场时的前后景关系。天宫另做山门背景，六境静稿和实战有不同用途。
+
+### 角色与进化
+
+保留原 32 位中的 22 位，新增敖丙、牛魔王、闻仲、唐僧，合计 26 位。10 仙品、10 神品、6 洪荒。敖丙、牛魔王、闻仲各有独立首领形态。在「雷部双雄」中，可培养闻仲与首领闻仲同场交手。每人均有初相、证道相、个人试炼和机制变化。仙品到神品、仙品或神品到彩色天曜、洪荒到太初与三位传说关分别有不同的进度要求。彩色不保证全场景强于原生洪荒。
+
+「点将观战」从实录中逐人定位至少一招专属或绝技，金菱表示在该场已证道。选人规则优先已证道形态，再取绝技。这些镜头不能证明每种被动和每场应劫剧情都完整触发。26 人双形态的 104 组进攻姿态、握点、兵器与法相另在受控场景中核对，范围见[演出复核](docs/v3-choreography.md)。
+
+## 三　旗舰级战斗演出
+
+### 从动作到末击
+
+| 回看位置 | 真实事件与可见结果 |
+|---|---|
+| 东海初战 06.574–07.199 | 杨戬推进、挥动三尖两刃刀，首次接触造成 330。云霄在 15.833 秒末击，17.594 秒进结算 |
+| 无尽十七重 04.957、28.038、45.607 | 哪吒六臂、悟空分身和杨戬天眼。先认角色和招式，再看各自的连击、追敌与受击反馈 |
+| 无尽十七重 51.310–54.370 | 斗战胜佛显棒。53.360、53.744 秒两次暴击各 5,259，南天金甲卫倒下，54.370 秒转向牛魔王再暴击 3,654。合计 14,172 |
+| 同局双屏 · 转锁 | 同样的三次接触在竖屏发生于 53.040、53.424、54.049 秒。30 招和 43 个直击的顺序、双方身份、伤害值、暴击与结算摘要逐项一致。两次录制独立推进时钟 |
+| 无尽十七重 72.207 | 闻仲打出 7,695。等到 73.968 秒才结算，允许末击与死亡退场完成 |
+| 斗战胜佛 82.3、178.15、184.091 | 齐天大圣挑战双首领。先看合计 10,193 的三棒，再看三次 4,081 暴击。第 12 轮通天教主以诛仙四剑暴击敌方闻仲 3,357，完成末击。185.848 秒进入证道结算 |
+| 雷部双雄 42.897–57.112 | 雷震子、云霄、赵公明、闻仲、敖丙连用强技，从雷暴、金斗和神珠过渡到双鞭与鳞阵 |
+| 太虚劫火 39.70–69.33 | 红孩儿的三昧真火、罗睺的黑莲、铁扇的风、女娲补天与牛魔王裂岳。可比较敌我特写朝向及攻守招式 |
+| 西行渡海 25.39–32.85 | 慈航、唐僧、沙悟净、八戒接续施术，可看净化、治疗与护卫的受益对象 |
+| 星火问天 55.89–61.61 | 后羿九乌落日箭、姜子牙敕封、老君一气化三清依次展开 |
+
+秒数相对标签页录制开始。章节通常略提前切入，便于观察起势。按命中查看会定格在接触后约 0.1 秒附近的编码帧。命中数只数动作轨迹中的主要直击，伤害值已扣除护盾吸收量，包含溢伤。持续伤害、反击、元素反应和治疗各有表现，不加进这一列。录像时间戳受捕获和编码的延迟影响，不作为逐毫秒音画对齐的证明。
+
+动画由战斗事件推进。动作按近战、抛射、施法、治疗和防御等性质选择，强技横幅末段接回蓄势，主伤害在接触点才推进血条、计数、镜头、声音和受击。一般数字保留约 1.46 秒，重点数字 1.95 秒。降低动态和极速有独立规则。极端压力局的 320 像素宽回放在 613 个含文字样本里还看到一次相交，详见[失败样本与改动](docs/v3-choreography.md)。
+
+## 四　界面、构筑与成长
+
+![从战役地图调整五人阵型](docs/media/v3-campaign.png)
+
+### 新档实走
+
+`films/dawn` 在本版空档中以种子 3336 进入 1-1。沿着首胜招募提示进入悟空图鉴，切换初相和斗战胜佛，选 10 级一次修行。未上阵时悟空从 2,716 提升到 6,463，全阵保留 18,200。确认悟空替换前左的哪吒后，整万提示和阵容计数一起落在 22,343。继续手势启卷、逐张翻开、快速收下、从结果进入新卡、检查设置，再回到 1-2 前。初始 1,800 修为，首战 +440，修行 −540，这次开卷重复转化 +140，最终 1,840。灵玉 620 → 810。
+
+停止录制后刷新页面，再回出征。前后神将、等级、灵宝、编队、牌库、资源、关卡及战力一致，见 `journey.json` 的 `placed` 与 `loaded`。`morning-stills` 独立完成同一路线，抽卡使用实际随机结果，截图与电影不要求抽到同一批人。
+
+### 满收藏换将、换宝与养成实走
+
+![同一装备位的当前与候选](docs/media/v3-treasure.jpg)
+
+`films/agate` 全程从 26 位神将、24 件灵宝、18 张秘卷开始。每次按确认前先读预览值，操作后读取战力数字与存档。取消检查整个采样状态，包含阵型、牌组、资源与关卡进度。下表用录制脚本点击后写入的标记定位，播放器跳转点会提前约 0.12 秒。
+
+| 秒 | 操作 | 观察 |
 |---|---|---|
-| **Browser** | Google Chrome `159.0.8154.113` (Headless ANGLE) | Google Chrome `159.0.8154.113` (Playwright emulation) |
-| **GPU / WebGL2 Backend** | `ANGLE (AMD, AMD Radeon RX 7900 XT Direct3D11 vs_5_0 ps_5_0, D3D11)` | Same host GPU via Playwright mobile emulation (**NOT a physical handset**) |
-| **Logical Viewport / DPR** | `1280 × 720` (`DPR 1`) | `390 × 844` (`DPR 2`, `is_mobile=True`, `has_touch=True`) |
-| **Actual Canvas Backing Size** | `1280 × 720` px | `780 × 1688` px |
-| **Runtime** | Windows (PowerShell 5.1), Node `v24.15.0`, Python `3.12.10` | Same |
+| 07.28–12.09 | 对比白泽、云霄仙子，读到末行，取消 | 回到原阵 297,982，资源和阵位不变 |
+| 15.38 | 确认更换后右 | −20,654，落定 277,328 |
+| 18.80–27.70 | 选混沌，比较番天印与造化玉碟，滚到最下，单独查看，再取消 | 仍为番天印，战力、资源和卡组不变 |
+| 30.87 | 确认更换第一件灵宝 | 单卡 +720，三才共鸣改变，全阵 −17,343，到 259,985 |
+| 37.89–38.67 | 云霄 19 → 20 级 | 费用 130，单卡 +3,060，全阵 +3,511 到 263,496 |
+| 40.95 | 连升 21、22、23 级 | 共消耗 420，连续反馈合计 +1,187，落定 264,683 |
+| 48.71–49.40 | 玉碟 14 → 15 级 | 消耗 280，战力 +58 到 264,741，余 16,670 修为 |
+| 52.34–61.28 | 转动鉴赏、原色、全息、背面、战力明细 | 神将 202,703，宝物 1,751，牌库 36,130，羁绊 21,081，共鸣 3,076，合计相符 |
+| 65.51–73.61 | 从调息聚灵追到九曲黄河阵、定海镇魂印，取消后查共鸣、回阵容 | 秘卷各有独立估值与替换差额。没有改写原牌库，重载仍为 264,741 |
 
-### Metric Separation & Disclaimers
-1. **Engine Loop FPS vs. Presentation rAF FPS vs. Video Capture FPS**:
-   - **Engine Loop** (`engine.*`): Measured inside `GlEngine` / `PerfGuard` per-tick `requestAnimationFrame` delta (`>250 ms` background tab pauses filtered cleanly to prevent sleep-spike distortion).
-   - **Presentation rAF** (`presentation.*`): Independently sampled in Playwright via a separate browser-side `requestAnimationFrame` observer over the exact same window.
-   - **Recorded Gameplay Video** (`output/boss_battle_1x_full_audio.mp4`): Encoded at a fixed `30/1` H.264 stream rate (`1280×720`, `44.76 s`, `24.81 MB`) purely for crisp playback & archival; it is strictly distinct from the ~320 Hz engine/presentation render loop.
-2. **Simulated Mobile Viewport ≠ Physical Phone**:
-   - Mobile metrics (`390×844 DPR 2`, `780×1688` canvas) verify responsive layout, zero horizontal overflow, touch ergonomics, and shader scaling on desktop GPU hardware, **not** physical Android/iOS thermal/SoC performance. Runtime `PerfGuard` auto-scales quality tiers (`high → medium → low`) alongside manual quality & Reduced Motion toggles.
+神将只操作修行，灵宝只操作强化，共用修为。神将等级上限 50，10、20、30、40 级同步获得星级、境界与技能进展。灵宝等级上限 20，每五级自动进阶。灵玉用于寻仙。证道保留单独的应劫战。悟空应劫后单卡 44,405 → 61,604，全阵 258,237 → 277,765。卡牌自身包含随身牌的估值，全阵汇总时仅在牌库中计入一次。纯换位可能不改战力，估值没有胜负裁决权。详见[计算与动画节拍](docs/v3-design.md#四让变化落在看得见的地方)。
 
----
+### 触控与中断
 
-## 2. Same-Machine Performance Comparison: Baseline `7c65110` vs. Mythborne V2
+- `films/edge-swipe` 通过 Chrome 触控事件覆盖 393×852、320×568、844×390、768×1024、1366×768。每个尺寸做三种拖动，先预览再取消。另在 320 与 1366 宽确认换人并刷新，观察 297,569 → 230,325 → 297,569。滚动手势与提起换位区分。
+- 满宽窗口对比长说明时，列头固定。滚到最底有时会让前面一条技能的标题只剩半行。可以回滚读全，最后的属性可达。没有证明所有语言、无限文本、字体替换和系统放大倍率都适配。
+- `startup` 在 320 与 568 宽模拟兵器图集 404，重试后返回游戏。在 1440 宽主动丢失 WebGL 上下文，恢复后回到神将页，核对存档未改。还关闭并行着色器编译扩展复测 1440 与 320 宽。六轮图形错误均为零。
 
-All benchmarks run on identical hardware (`AMD Radeon RX 7900 XT`, `ANGLE D3D11`, `1280×720 DPR 1`, production `dist/` builds served over local HTTP).
+## 五　以构筑为核心的自动演武
 
-| Benchmark Scenario | Build | Engine FPS | Presentation FPS | Avg Frame | P95 | P99 | Frames >33ms | Frames >50ms | JS Heap | Notes |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| **Cold Start** | `7c65110` (V1) | — | — | — | — | — | — | — | 3.2 MB | `703 ms` |
-| **Cold Start** | **V2 Flagship** | — | — | — | — | — | — | — | 5.0 MB | `908 ms` (+205 ms loading 43 V4 deities, 24 treasures, 44 props, 15 HD-2D scene layers) |
-| **Title Idle** | `7c65110` (V1) | 320.0 | 320.0 (450s) | 3.13 ms | 3.2 ms | 3.2 ms | 0 | 0 | 3.2 MB | — |
-| **Title Idle** | **V2 Flagship** | **320.0** | **320.0** (450s) | **3.13 ms** | **3.2 ms** | **3.2 ms** | **0** | **0** | 5.0 MB | Identical frame pacing |
-| **First Highlight Cast** | `7c65110` (V1) | 308.7 | 309.0 (649s) | 3.24 ms | 3.2 ms | 3.3 ms | 1 | 1 | 4.2 MB | Nezha Ult |
-| **First Highlight Cast** | **V2 Flagship** | **319.5** | **319.5** (675s) | **3.13 ms** | **3.2 ms** | **3.2 ms** | **0** | **0** | 8.2 MB | Zhuxian Array + Nezha Exclusive (`>33ms: 1→0`, `>50ms: 1→0`) |
-| **5-Ult Chain Stress** | `7c65110` (V1) | 319.5 | 319.6 (833s) | 3.13 ms | 3.2 ms | 3.2 ms | 0 | 0 | 4.6 MB | V1 5-hero chain |
-| **5-Ult Chain Stress** | **V2 Flagship** | **311.7** | **313.9** (818s) | **3.21 ms** | **3.2 ms** | **3.2 ms** | 1 | 1 | 9.0 MB | Verified `5/5` alive heroes spent 100 rage + Chaos Bell + Zhuxian Array (`five_ult_chain_verified: true`) |
-| **3× Battle Stability** | `7c65110` (V1) | 320.0 | 320.0 (448s) | 3.13 ms | 3.2 ms | 3.2 ms | 0 | 0 | 5.9 MB | 3 consecutive battles |
-| **3× Battle Stability** | **V2 Flagship** | **319.3** | **319.3** (450s) | **3.13 ms** | **3.2 ms** | **3.2 ms** | **0** | **0** | 13.3 MB | 3 Turbo battles, 0 leaks/jank |
-| **Simulated Mobile Battle** (`390×844 DPR 2`) | **V2 Flagship** | **319.3** | **319.3** (479s) | **3.13 ms** | **3.2 ms** | **3.2 ms** | **0** | **0** | 6.5 MB | `780×1688` canvas, `0` horizontal overflow (simulated, not physical phone) |
+按可见意图、资源、护盾、控制、能量、阵眼、反击、专属与一次性牌的后续价值预演候选。计入主动结束出牌，每次实打后重算。最多向前五张、每层四个候选、总访问上限 48。搜索与真实牌序、对局随机流分离。既能给治疗、解控和爆发让出顺序，也可能把机会留得过久。
 
----
+[正式 26 将同条件对照](docs/v3-strategy-live.md)中，八组阵容各 48 个种子，原固定评分 201 胜，新多卡策略 219 胜。29 场反转为胜，11 场反转为负。双方共同获胜的 190 对，平均用牌 12.11 → 9.58 张。多卡策略有 635 次后来打出之前主动保留的那一张。只向前看一张的预演策略赢 221 场，停牌时再补旧评分赢 220 场，均略高于默认。六组样本四种策略全胜或全败，差距主要来自 2-3 与无尽第四重。不能据此推算一般玩家的胜率。
 
-## 3. Controlled-Variable Strategy Proof & 3-Path Resonance Balance Matrix
+- 2-3 · 种子 3486376。首轮先玉净瓶再九转还魂丹胜，逆序的单步预演负。
+- 2-3 · 种子 3531244。第五轮留下金蛟剪，下轮再打，最终胜。停牌补旧评分的对照负。
+- 2-3 · 种子 3501332。第五轮留移形换影，最后拖至轮次上限失利。愿意立即打出的对照胜。
 
-### A. Single-Variable Controlled Strategy Proofs (Identical Squad, Level, Opponent & 10 Fixed Seeds)
-Verified identically in both `npm test` (`src/engine/__tests__/battleEngine.test.ts`) and live inside the built `dist/` bundle (`window.__MYTHBORNE__.runStrategyProof()` on Boss Stage `2-3 · 魔山绝顶 · 牛魔王`):
+同种子只约束初态。不同操作也会改变后续抽牌与结算顺序，不能把整局胜负都归到第一次分歧。
 
-| Controlled Experiment (Only 1 Variable Changed) | Baseline Variant | Optimal Tactical Variant | Win Rate Delta | Avg Surviving HP Delta |
-|---|---|---|---:|---:|
-| **1. Formation Placement Only** (same cards, same treasures, same 10 seeds) | Squishies front / Tank back (`80%` WR, `40.7%` HP) | Tank front / Backline protected (`100%` WR, `75.8%` HP) | **+20% WR** | **+35.1% HP** |
-| **2. Tactical Hand-Card Play Only** (same formation, same treasures, same 10 seeds) | Zero cards played (`30%` WR, `12.7%` HP) | Active Exclusives, Arrays, Guardians & Scrolls (`100%` WR, `75.8%` HP) | **+70% WR** | **+63.1% HP** |
-| **3. Treasure & 3-Path Resonance Only** (same formation, same cards, same 10 seeds) | No Treasures (`20%` WR) | `1-1-1` Tri-Path (`100%` WR) / `3-0-0` Pure Martial (`100%` WR) | **+80% WR** | Full survivability swing |
+## 六　力量幻想与基础稳定性
 
-### B. 3-Path Resonance Empirical Matrix (`3-0-0` Pure Martial / Immortal / Mystic vs. `2-1-0` vs. `1-1-1`)
-Executed across 10 fixed seeds on Boss `2-3` (`Lv.9` squads vs. `Lv.12` Bull Demon King), with strict programmatic path assertions verifying 100% authentic path membership (`DEITIES[id].path`) and valid `SECRET_SCROLLS` IDs:
+同养成的四位法师各做 64 种子首绝对照。元始天尊保留主目标 210%，次目标 165%。单目标首绝均值与 V2 一样为 1,195.75，五目标从 5,859.83 到 4,758.31，潮湿五目标从 8,459.83 到 6,333.31，其中元素反应从 2,600 到 1,575。战役 4-3 同队替换中元始仍有 57/64 胜，首绝平均实际扣血 12,004。强度保留在擅长的局面。5-3 不出牌、无灵宝的压力组四人均未带队过关。完整口径与实战替换见[首绝实验](docs/v3-strategy-live.md#同养成首个绝技)。
 
-| Build Archetype | Resonance Tier | Win Rate | Avg Clear Rounds | Avg Surviving HP | Distinct Tactical Identity |
-|---|---|---:|---:|---:|---|
-| **3-0-0 Pure Martial** (`nezha/sun_wukong/yang_jian/zhu_bajie/julingshen`) | 武道极意 (3-0-0) | **100%** | **6.1 R** | 59.5% | Fastest physical crit/pursuit burst |
-| **3-0-0 Pure Immortal** (`shiji/yunxiao/leizhenzi/jiang_ziya/tiefan`) | 仙法通玄 (3-0-0) | **100%** | **6.6 R** | 43.8% | High-tempo spell/elemental shatter |
-| **3-0-0 Pure Mystic** (`sha_wujing/zhenyuan/zhao_gongming/fuxi/nuwa`) | 玄道太一 (3-0-0) | **100%** | **12.3 R** | **100.0%** | Impenetrable healing/shield fortress |
-| **2-1-0 Hybrid** (2 Martial + 1 Mystic) | 主辅双修 (2-1-0) | **100%** | **6.9 R** | 75.2% | Fast clear with reliable front/back cushion |
-| **1-1-1 Tri-Path** (Martial + Immortal + Mystic) | 三才混元 (1-1-1) | **100%** | **7.7 R** | **87.7%** | All-around stability + extra elemental reaction synergy |
+优先处理可见的动作顺序、错误叠层与结算问题。没有追求等胜率，也没有穷举所有神将、秘卷、站位与灵宝排列。新手首战、首胜、资源预览、卡池与重复转化、不同成长阶段的实测可以复跑。长期经济与彩色终相的稀缺程度仍需长线玩家数据。
 
-### C. Low-Rarity Accessibility Proof (No Paywall / No UR Lock)
-- Accessible `N / R / SR` roster (`zhu_bajie`, `sha_wujing`, `hou_yi`, `yunxiao`, `baize`) with non-Chaos Treasures clears **Final Boss `5-3 · 鸿蒙归墟 · 罗睺`** cleanly under standard progression (`Test #10 PASS`).
+## 七　实录、性能与本地交付
 
----
+### 十一条连续原录
 
-## 4. Exhaustive Rules, Edge Cases, Save Migration & Public Build Verification
+影片取自本机 Chrome 159 的独立游戏标签页，包括游戏主混音，VP9 与 Opus，目标采集 60 帧。10 条横屏 1920×1080，1 条竖屏为 390×844 触控视窗以 DPR 2 录制成 780×1688。1×、完整特写、正常动效。实战由正常按钮发起。为复验指定了开战种子，未预写未来牌序、改怒气、补血、指定胜负或改播放时钟。四组满藏样本按可见强技数量等条件挑选展示局，选择记录见 `films/realms-*/auditions.json`。这些展示局不参加胜率统计。
 
-### Deterministic Unit Test Suite (`npm test` — `11 / 11 PASS`, `85 ms`)
-1. **32 Playable Deities + 5 Bosses + 6 Enemies, 24 Four-Tier Treasures (with 5 Merit tags), 18 Secret Scrolls, 44 Bespoke Pixel Props** — 100% atlas/registry cross-integrity verified (`0` missing, `0` orphaned).
-2. **100% Seeded Determinism** (`createBattleState` + Mulberry32 PRNG) and **Speed-Decoupled Settlement Parity** (`1×` / `2×` / `3×` Turbo produce bit-identical combat logs, HP, and outcomes).
-3. **Strict Front-Row Protection & Downgraded/Swapped Intent Integrity** — standard single-target attacks and downgraded/re-targeted `lock_unit` melee intents always respect living front-row protectors before backline units.
-4. **Exclusive Skill Slot Override, Rage Preservation & Dead-Caster Sealing** — Exclusive card replaces regular/ultimate slot without double-granting energy, preserves accumulated Ultimate rage, seals dead caster's exclusive card cleanly, and unseals on resurrection.
-5. **Array Anchor Persistence & Break Backlash** — Anchor moves across slots without breaking Array; Anchor death or explicit Array-Break skill triggers defined negative backlash; natural expiry or voluntary array swap does not backlash.
-6. **Guardian Pre-Set Counter & Boss CC Resilience** — Armed Guardian flips automatically once when trigger condition meets; Bosses display transparent immunity/damage-reduction fallback rules.
-7. **Deck Exhaustion, Reusable Card Anti-Infinite Loop & Tuck Reshuffle** — Consumable cards exhaust for the battle (restored next battle); reusable cards (`luo_shu_hetu`, `jade_disc_fate`) enforce once-per-round deferred discard (`reusablePlayedUidsThisRound`) preventing infinite loops; `tuckCard` cleanly reshuffles discard pile when draw pile is empty; combat continues smoothly even after deck exhaustion.
-8. **Legacy V1 → V2 Save Migration (`schemaVersion 1 → 2`)** — Preserves owned deities, levels, stars, cleared stages, and currencies while auto-seeding starter V2 Treasures, Secret Scrolls, and 12-card tactical deck.
-9. **Idempotent Victory Rewards & Endless Trial Scroll Unlocks** — Duplicate `claimBattleVictory` tokens never double-grant rewards; Endless Trial floor unlocks evaluate `stageNum >= unlockFloor` with no skip deadlock.
-10. **Low-Rarity `N/R/SR` Final Boss `5-3` Clear**.
-11. **All 24/24 Treasure Passives & Actives + All 32 Deity Passives Live Smoke + 3-Path Resonance Balance Matrix**.
+| 本机 `films/` 子目录 | 片名 | 输入 | 索引时长（秒） | 视频帧 | 编码间隔 P95 / P99 / 最大（ms） | 音频峰值（dBFS） |
+|---|---|---|---:|---:|---|---:|
+| `final-trio` | 无尽十七重 | 无尽 17 · 15041 | 76.474 | 4,505 | 27 / 34 / 55 | −2.89 |
+| `wukong-legend` | 斗战胜佛 | 双首领应劫 · 2719 | 205.137 | 12,070 | 27 / 34 / 131 | −4.30 |
+| `dawn` | 初入洪荒 | 新档 1-1 · 3336 | 52.058 | 3,099 | 19 / 34 / 159 | −6.15 |
+| `agate` | 玉册择将 | 满收藏管理 | 75.343 | 4,505 | 19 / 28 / 178 | −10.40 |
+| `final-fresh` | 东海初战 | 新档 1-1 · 2719 | 20.122 | 1,205 | 19 / 20 / 35 | −7.17 |
+| `storm` | 雷部双雄 | 无尽 14 · 15041 | 67.342 | 3,969 | 26 / 34 / 188 | −3.61 |
+| `flame` | 太虚劫火 | 无尽 15 · 2719 | 82.533 | 4,853 | 28 / 34 / 143 | −5.13 |
+| `west` | 西行渡海 | 无尽 11 · 65179 | 110.486 | 6,484 | 28 / 34 / 169 | −4.48 |
+| `stars` | 星火问天 | 无尽 13 · 482 | 90.228 | 5,289 | 28 / 34 / 122 | −3.73 |
+| `manual-plus` | 指间行云 | 新档 1-1 · 2719 | 32.979 | 1,976 | 19 / 20 / 97 | −6.48 |
+| `portrait` | 同局双屏 · 竖屏 | 无尽 17 · 15041 | 76.116 | 4,484 | 25 / 34 / 141 | −3.03 |
 
-### End-to-End Browser Acceptance (`scripts/qa_v2_acceptance.py` on `dist/`)
-- **Console Errors**: `0` | **Uncaught Page Errors**: `0` | **Failed Network Requests**: `0`
-- **Automated Checks (`10 / 10 PASS`)**: `legacy_v1_migration`, `deity_and_treasure_packs`, `roster_growth_and_skill_up`, `treasure_vault_upgrade`, `preset_and_reload_persistence`, `sts2_drag_bezier_and_flight`, `five_ult_chain_verified` (`5/5` alive heroes spent Ultimate rage), `three_battle_stability_pass`, `strategy_proof_verified`, `mobile_zero_horizontal_overflow`.
+手动片从出征中切到手动，4.99 秒悬停番天印，8.42 秒试拖回撤，四张牌的标识、4 点灵力和回合没有改变。10.82 秒再次拖动后松开，12.193 秒出现番天印横幅，消耗该牌与 1 点灵力。14.30 秒开始切回智能，共用三张牌，28.083 秒云霄完成末击，29.845 秒进入首胜结算。与同种子的「东海初战」对照，九招、九个直击和两轮战报摘要相同。该片第一次拖动时编码间隔有一次 97 ms 峰值，页面帧回调峰值 83.1 ms，后面仍有优化空间。
 
-### Public Build Rights Isolation (`MYTHBORNE_PUBLIC_BUILD=1`)
-- Verified `public/assets/bgm/` is excluded from Git via `.gitignore`.
-- Verified `MYTHBORNE_PUBLIC_BUILD=1 npm run build` strips `dist/assets/bgm/` completely and injects `__MYTHBORNE_PUBLIC_BUILD__ = true` so `SoundEngine` switches seamlessly to procedural pentatonic fallback BGM (`bgmMode: "fallback"`) with **0 HTTP 404s, 0 console errors, 0 failed requests** and dynamic Settings UI label (`五声古筝原声配乐（公开构建安全模式）`).
-- Verified `Mythborne-web-build.zip` contains **zero** `bgm` files, while local workspace `dist/` retains full local 8-bit BGM (`bgm_menu.m4a` *Littleroot Town 8-bit*, `bgm_battle.m4a` *Yungong Xunyin 8-bit*).
+**母带与回看。**每个目录的 `master.webm` 为浏览器直出。为支持拖动，`view.webm` 用 FFmpeg 复制压缩音视频流并前置索引，未剪辑、转码或替换声音。合计时长 888.818 秒，母带 2,901,665,782 字节。`projection.json` 比对每条音视频轨的载荷摘要与顺序，逐包时间戳差均为 0 ms。`decode.json` 对索引版另做整片解码，52,439 帧时间戳全部对应，每声道累计 42,644,160 个音频采样。母带解码没有达到或超过满幅的样本。这无法代替不同音箱和耳机的主观听感。
 
----
+`summary.json` 包含实际编码时间戳分布、主要命中、音频电平及页面回调间隔。`timeline.json` 保留同次运行的原始记录。播放器支持慢放，逗号和句号逐帧，逐招定位，命中后定格。「同局双屏」按各自的出手和落点时间对齐到对应帧。连续播放时两个时钟独立运行，默认只保留桌面原声。选择时间轴不会改母带。
 
-## 5. Audio Craft & Uncut 1× Full-Audio Boss Battle Video
+**构建边界。**`final-trio`、`wukong-legend`、`final-fresh` 来自 `93e0d2b` 的 `gold-web`，其余八条来自 `1f67cb8` 的 `crown-web`。前者没有出现本次改字的两处培养说明。`captions.json` 对照了 117 个文件，115 个逐字节相同，其余为两句中文常量及 HTML 引用的哈希文件名变化。凡实际操作修行和灵宝强化的两条影片，均已在改字后重录。`final-trio`、`final-fresh` 和手动片先在独立槽位完成热身，应劫片提前进入过神将页。录像时长包含操作、停留与结算，和独立性能采样的计时范围不同。
 
-- **Deliverable**: `output/boss_battle_1x_full_audio.mp4`
-- **Specs (`ffprobe`)**: H.264 `1280×720` @ `30/1` fps, Stereo AAC `44100 Hz` (`160 kb/s`), **`44.76 s`** uncut continuous 1× gameplay (`44.80 s` wall-clock capture, `24.81 MB`).
-- **Master Audio Mix (`ffmpeg volumedetect` & `silencedetect`)**:
-  - `mean_volume`: **`-20.9 dB`**
-  - `max_volume`: **`-3.6 dB`** (`3.6 dB` headroom — zero clipping)
-  - Silence gaps (`-45 dB`, `>= 2.0 s`): **`0`** (all 10s segments consistently `-23.0 dB` to `-19.2 dB`)
-- **Audio Systems Verified**: 6-voice priority SFX pool, `DynamicsCompressorNode`, BGM ducking on highlight casts, `<0.28s` crisp basic skills vs. 4-stage charge-pause-impact-tail highlight skills, `maxSampleDur = 1.55s` long-sample fade gate, pitch-stepped pentatonic STS2 hand hover/lift/cast-ready/flight SFX, and 4-Tier differentiated Treasure reveal SFX.
+### 同机呈现与资源成本
 
----
+Windows 11 22631，Ryzen 7 9700X，Radeon RX 7900 XT，ANGLE D3D11，Chrome 159.0.8154.113，无头硬件合成，1920×1080，DPR 1。每版四轮，顺序 AB、BA、AB、BA。每局一个新浏览器，统一起始阵、种子、画质与智能出牌。出征前字体和声音已就绪。记录从出征到结算后 1.5 秒左右，保留长间隔，未同时录屏。下表是 Chrome 合成呈现反馈，单位为毫秒。虚拟显示时钟不代表物理面板刷新率。
 
-## 6. Multi-Agent Unanimous Final Sign-Off Ledger (Round 3)
+| 新档首战 | 间隔数 | P95 | P99 | P99.9 | 最长 | >50 ms | >100 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| V2 | 16,900 | 3.138 | 3.146 | 56.243 | 253.113 | 20 | 12 |
+| V3 | 23,468 | 3.137 | 3.147 | 21.869 | 71.850 | 3 | 0 |
 
-| Independent Cross-Auditor | Scope Audited (Strictly Read-Only) | Round-2 Findings Raised | Round-3 Re-Audit Verdict |
-|---|---|---|---|
-| **Cross-Auditor #1** (`b0e366bf-...`) | Code architecture, all 6 P0 & 10 P1 regressions, `presentationSnap`, flight races, Test #11, `tsc`, `vitest` | 3 P1 (`presentationSnap` full HUD/WebGL sync, flight race guards, Test #11 pure Mystic) | **`FINAL VERDICT: APPROVED`** (`0 P0 / 0 P1`) |
-| **Cross-Auditor #2** (`c91c5e19-...`) | All 4 V4 pixel atlases, 4-Tier Treasure palettes, pure-pixel mode, 19 live screenshots & 10 Boss video keyframes (`kf_01..10`) | 1 P0 (`.battle-hud` scroll desync) + 4 P1 (callout overlap, truncation/mobile `09b`/`09c`, float lanes, toast/Merit badge & parallax edge guard) | **`FINAL VERDICT: APPROVED`** (`0 P0 / 0 P1`; Art 9.5/10, Pure Pixel 9.5/10, STS2/1x 9.3/10, UI 9.2/10) |
-| **Cross-Auditor #3** (`3ecd08af-...`) | STS2 card feel, `five_ult_chain_stress` telemetry vs `7c65110`, audio mix/loudness/silence, Boss MP4 & `MYTHBORNE_PUBLIC_BUILD=1` | 2 P1 (`five_ult_chain_stress` Chaos Bell flush + flight race lock) | **`FINAL VERDICT: APPROVED`** (`0 P0 / 0 P1`) |
+V3 常见间隔几乎不变，首战最慢一段的卡顿减轻。四局有三局在点击出征后仍有超过 50 ms 的间隔，结算窗口的最大值从约 3.2 增至 28.2 ms。V2 是一轮四牌，V3 是两轮三牌，内容与时长均变化。对照测的是同一入口的体验，不能分解到单一特效。
+
+| 每个浏览器进程组 | V2 | V3 |
+|---|---:|---:|
+| 每场测量时长（秒） | 14.00 | 18.70 |
+| CPU 秒 | 9.58 | 19.65 |
+| 平均占用核数 | 0.68 | 1.05 |
+| 私有内存采样峰值均值（MiB） | 813.6 | 1,919.7 |
+| 工作集采样峰值均值（MiB） | 762.6 | 1,410.2 |
+| 主纹理按 RGBA8 含缩小层估计（MiB） | 22.546 | 191.340 |
+
+内存每 0.5 秒取样，GPU 进程工作集不能直接折算成显存。主纹理估算还不包括 3.516 MiB 的场景目标以及驱动额外成本。最大纹理边长 2,172，本机上限 16,384。低端设备容量是主要风险。首个优化方向是场景切换后的图像驻留和解码副本，复测时需并列检查首帧和重复进入延迟。
+
+另用九个新浏览器测首屏与首次点击。`films/crown-court` 与 `films/crown-growth` 实际均为普通导览，各三次，`films/crown-cultivate` 才是三次带修炼的导览。在本机回环服务上首屏就绪 3.180–3.364 秒。取点击后 680 毫秒窗口，首次打开神将的最大页面回调间隔为 56.0–59.8 ms，首次进入出征页 78.0–90.1 ms，首次升至十级 44.5–48.6 ms。六次普通导览再进神将时降到 8.3–9.3 ms。这个窗口只能帮忙找出冷启动卡顿。竖屏录影最长 141 ms 的编码间隔始于第 0.555 秒，该局页面回调最大间隔为 68.7 ms。录像帧间隔和页面回调都不能替代合成呈现反馈。
+
+### 一致性与离线
+
+- 独立序列化整个战斗状态和结算结果，含随机状态、手牌、气血、奖励与解锁。新档 1-1 七次摘要一致。无尽十七重在 1×、2×、极速、1× 跳过特写、1× 减少动态分别为 73.511、37.873、10.505、64.021、66.739 秒，均四轮九张牌，完整摘要一致。见[同机方法与逐次证据](docs/v3-films.md)。
+- 公开构建 117 个文件，共 87,429,230 字节。TypeScript 与 Vite 6.4.6 正式构建通过。Vite 对 867.35 kB 的主脚本报告分块体积警告，gzip 后 306.46 kB。Vitest 23 组 249 项通过。版本号统一到 3.0.0，未更改依赖版本。
+- `edition/Mythborne-3.0.0-offline.zip` 为 88,867,820 字节。SHA-256 为 `6d6e17accd810917fcb4855894ab758c52bd7871b4cc2f9fc07fa1300dae525b`。用独立的 `final-check-web` 和 `final-check-edition` 再构建，逐项核对 117 个公开文件、包内五个文件和 ZIP 全文，摘要相同。单文件入口摘要为 `e729e5efc6f898f2593681220f80cac50d47794a6250cc0c849aabdbedc8b125`。`edition/manifest.json` 含源文件及包内文件摘要。
+- Chrome 159 与 Chromium 158 分别从 `file://` 断网启动，加载两套字体与 24 个音效，设置极速、首胜、再进 1-2、重载均完成，无外部请求。两个自然首关均在一轮内结束，与指定种子 2719 的两轮场次分开。见 `edition/check-chrome` 和 `edition/check-chromium`。
+- `rehearsals/report.json` 和 `ensembles/report.json` 分别记录三份试演和四份群像样本的断网导入。每次都先取消，再确认导入空槽，重新导出并重载，原槽数据保持不变。没有触碰用户实际存档。
+- 本机个人构建保留两首自用音乐。打包脚本对它主动拒绝，见 `crown-rejection.log`。公开包与录像只使用合成配乐和校验过的 24 个许可音效。MythRip 只读。未推送、发布或部署。
+
+### 二十六将 · 神通留影
+
+在「点将观战」右侧进入，或直接打开 `casting/index.html`。每人选一招，敖丙为专属技，其余 25 位为绝技。每行三张 1920×1080 整帧，取自同一次出手。点击「从此招看」从特写前约 0.16 秒起播放原记录，后续战斗继续正常播放。按方向键或在大图上滑动，左右翻帧、上下换将。`casting/report.json` 保留片名、编码时间戳、招式和每张 JPEG 的摘要。
+
+- 取出手后约 0.67 秒的特写，再取首个主要直击前约 0.19 秒与之后约 0.15 秒。辅助招式没有直击标志，取出手后约 1.59 与 1.93 秒。选取达到目标时间的第一张编码帧。建议连着观察施招方向与实际受益者。
+- 悟空 53.168 秒棒头仍在右上，53.527 秒砸至右下，第一笔 5,259 落在南天金甲卫身上。通天教主 59.750 秒可见蓝字护盾吸收 1,642。唐僧 48.993 秒金线已连向同伴。三者在同一排版下可以分辨攻击、护盾吸收和护持。
+- 白泽在 55.733 秒露出双眼，卷轴挡住部分下颌。敖丙在 59.052 秒铺开鳞阵，五个友方头像短暂被鳞片覆盖，护盾值仍清楚。部分法身复用了圆环与中心构图。优先改进局部遮挡和不同角色的起势构图，保留真实原片作为比较依据。
+- Chrome 断网从放映页进入，七个尺寸检查整图、展开、键盘翻帧与换将，在 390 与 320 宽分别实测四方向触控模拟和短滑不触发。逐一实播 26 次，退出后播放器停止，记录见 `check-casting-touch/report.json` 与 `check-casting-final/report.json`。三张静帧不能代替对完整动作节奏的判断。
+
+### 放映页与复验
+
+`viewing-e/report.json` 记录 Chrome 断网检查。视窗宽 1600、1440、1366、1024、768、390、320、568。十部横屏原录共 118 个章节，逐个跳转并读取解码帧。每部都有慢放与前后逐帧检查，有战斗的九部另取逐招和命中样本。核对 26 个点将入口、十个横竖同场定位、两版滑动对照和七组设计稿。七份样本和 ZIP 都通过下载复核，共检查 47 个本地链接。竖屏录像在同局双屏中，不重复计入章节数。
+
+以下从项目根目录执行。保留正式原件，为每次复验另取空目录名。构建与单测依赖锁定的开发环境。录像与离线复验还用到本机 Chrome、Python Playwright、PyAV、Pillow 和 FFmpeg。放映页依赖原机的双版本实录、前后截图、研究图稿与试演样本，不属于游戏运行依赖。
+
+```powershell
+$env:MYTHBORNE_PUBLIC_BUILD='1'
+npm run build -- --outDir output/v3/recheck-web --emptyOutDir false
+npm test
+python -X utf8 scripts/package_offline.py output/v3/recheck-web output/v3/recheck-edition
+python -X utf8 scripts/qa_v3_offline.py output/v3/recheck-edition --browser chrome
+python -X utf8 scripts/v3_film_manual.py --web output/v3/recheck-web --name recheck-hand
+python -X utf8 scripts/v3_projection.py --web output/v3/recheck-web --decode recheck-hand
+python -X utf8 scripts/qa_v3_screening.py --name viewing-second-pass
+python -X utf8 scripts/v3_cast_sheet.py --review viewing-second-pass --name casting-second-pass
+python -X utf8 scripts/qa_v3_cast_sheet.py --name check-casting-second-pass
+```
+
+原录、性能和多速度的其余命令见[录制条件与复验方法](docs/v3-films.md)。战术与首绝的输入见[同条件实验](docs/v3-strategy-live.md#复验)。版本、取舍、分工和失败尝试见[交接记录](HANDOFF.md)。
