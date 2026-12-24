@@ -926,21 +926,26 @@ export class FxSystem {
         h,
         rot: pr.rot0 + pr.t * pr.rotSpeed,
         tint: [pr.tint[0], pr.tint[1], pr.tint[2], alpha],
-        flash: rawK < 0.14 ? (1 - rawK / 0.14) * 0.65 : 0,
+        flash: !this.reducedMotion && !this.turbo && rawK < 0.14 ? (1 - rawK / 0.14) * 0.65 : 0,
         additive: pr.additive,
         flipX: pr.flipX,
       });
     }
     if (propDraws.length > 0) engine.drawProps(propDraws);
-    if (this.actionFrame) drawAction(engine, time, this.actionFrame);
+    if (this.actionFrame) {
+      // Weapon shaders follow the same stopped clock as the physical pose.
+      const clock = this.actionFrame.action.time * (this.reducedMotion ? 0.28 : 1);
+      drawAction(engine, clock, this.actionFrame);
+    }
 
     // 3. Treasure relic manifestations!
     for (const tm of this.treasureManifests) {
       const k = tm.t / tm.life;
-      const pop = k < 0.22 ? 0.5 + (k / 0.22) * 0.65 : k < 0.75 ? 1.15 - (k - 0.22) * 0.15 : 1.07 + (k - 0.75) * 0.4;
+      const pop = this.reducedMotion ? 1 : k < 0.22 ? 0.5 + (k / 0.22) * 0.65 : k < 0.75 ? 1.15 - (k - 0.22) * 0.15 : 1.07 + (k - 0.75) * 0.4;
       const alpha = k < 0.15 ? k / 0.15 : k > 0.76 ? 1 - (k - 0.76) / 0.24 : 1;
-      const hoverY = Math.sin(tm.t * 5.0) * 5;
-      engine.drawTreasureManifest(tm.treasureArtId, tm.x, tm.y + hoverY, 96 * pop, 112 * pop, 0, [1, 1, 1, alpha], k < 0.16 ? 0.72 * (1 - k / 0.16) : 0);
+      const hoverY = this.reducedMotion ? 0 : Math.sin(tm.t * 5.0) * 5;
+      const flash = !this.reducedMotion && !this.turbo && k < 0.16 ? 0.72 * (1 - k / 0.16) : 0;
+      engine.drawTreasureManifest(tm.treasureArtId, tm.x, tm.y + hoverY, 96 * pop, 112 * pop, 0, [1, 1, 1, alpha], flash);
     }
 
     // 4. Instanced Hard-Pixel VFX Batch (Rings, Beams, Ink Slashes, Blade Arcs, Flames, Shards, Stars)

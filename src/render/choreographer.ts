@@ -25,7 +25,7 @@ export interface UnitVisualState {
 
 export interface CinematicBanner {
   kicker: string;     // e.g. "三坛海会大神 · 哪吒" or "混沌至宝 · 显形破印"
-  title: string;      // e.g. "【三头六臂 · 风火燎原】"
+  title: string;      // e.g. "三头六臂 · 风火燎原"
   tag: 'ultimate' | 'exclusive' | 'treasure' | 'array' | 'array_break' | 'guardian' | 'phase';
   accentHex: string;
   timer: number;
@@ -46,7 +46,13 @@ export interface FloatingCallout {
   label?: string;
   value?: string;
   emphasis?: 'minor' | 'normal' | 'major' | 'critical';
+  pairedWithHeal?: boolean;
 }
+
+// Fast-forward still leaves enough time to read the number on the final hit.
+// Keep the renderer's fade and the result gate on this same clock.
+export const calloutLifetime = (major: boolean, minor: boolean) => major ? 1.95 : minor ? 1.05 : 1.46;
+export const calloutSpeed = (speed: number) => speed === 3 ? 2.45 : speed;
 
 export interface ChoreoCallbacks {
   onFloatingText: (callout: FloatingCallout) => void;
@@ -82,6 +88,7 @@ export class BattleChoreographer {
   private screenW = 0;
   private screenH = 0;
   private floatLanes = new Map<string, { idx: number; last: number }>();
+  private recentHeal?: Extract<BattleEvent, { type: 'heal' }>;
   public activeBanner: CinematicBanner | null = null;
   public get actingUid(): string | null { return this.action?.cast.casterUid ?? null; }
   public get focusTargetUid(): string | null { return this.action?.targetUid ?? null; }
@@ -111,6 +118,7 @@ export class BattleChoreographer {
     this.camOffX = this.targetCamOffX = 0;
     this.camOffY = this.targetCamOffY = 0;
     this.focusHoldTimer = 0;
+    this.recentHeal = undefined;
     this.floatLanes.clear();
   }
 
@@ -241,9 +249,7 @@ export class BattleChoreographer {
     const home = { x: v?.baseX ?? this.screenW * 0.5, y: v?.baseY ?? this.screenH * 0.5 };
     const t = visuals.get(a.targetUid);
     const target = a.impactPoint ?? (t && t !== v ? { x: t.x, y: t.y } : home);
-    const prev = a.index > 0 ? visuals.get(a.hits[a.index - 1].targetUid) : undefined;
-    const from = prev ? { x: prev.baseX, y: prev.baseY } : target;
-    fx.actionFrame = a.sample(home, target, this.screenW, this.screenH, reduced, from);
+    fx.actionFrame = a.sample(home, target, this.screenW, this.screenH, reduced);
     if (a.support) {
       for (const uid of a.cast.targetUids) {
         const receiver = visuals.get(uid);
@@ -261,6 +267,12 @@ export class BattleChoreographer {
     }
     a.advance(dt);
     if (a.done) {
+      const v = visuals.get(a.cast.casterUid);
+      if (v) {
+        v.x = v.baseX + v.offsetX;
+        v.y = v.baseY + v.offsetY;
+        v.roll = v.lift = v.tiltX = v.tiltY = v.scalePulse = 0;
+      }
       this.action = null;
       fx.actionFrame = null;
       this.spotlightUid = null;
@@ -291,7 +303,7 @@ export class BattleChoreographer {
         playImpact(fx, f);
         if (!fx.turbo) cb.onAudioCue?.('impact', a.cast.vfx, a.cast.skillKind);
       }
-      a.land(f.target);
+      a.land(f.target, f.actor);
     }
   }
 
@@ -305,6 +317,7 @@ export class BattleChoreographer {
     fx.turbo = speed === 3;
     const dt = rawDt * (fx.turbo ? 4.8 : speed);
     this.frameDt = 0;
+    this.settleTimer = Math.max(0, this.settleTimer - rawDt * calloutSpeed(speed));
     if (this.hitstopTimer > 0 && !reducedMotion && !fx.turbo) {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
       return;
@@ -312,7 +325,6 @@ export class BattleChoreographer {
     this.hitstopTimer = 0;
     this.frameDt = this.isBusy() ? dt : rawDt;
     this.elapsed += dt;
-    this.settleTimer = Math.max(0, this.settleTimer - dt);
     this.waitTimer = Math.max(0, this.waitTimer - dt);
     fx.update(this.frameDt);
     if (this.activeBanner) {
@@ -330,11 +342,15 @@ export class BattleChoreographer {
       if (a) {
         if (a.phase === 'approach' && !a.atContact) break;
         if (a.phase === 'between' && ev === a.hits[a.index + 1]) {
-          a.nextStroke();
+          a.nextStroke(visuals.get(ev.targetUid));
           this.samplePose(a, visuals, fx, reducedMotion);
           break;
         }
-        if (ev.type === 'rage' && ev.delta === -100 && this.queue[1]?.type === 'cast') break;
+        if (a.phase === 'recovery') {
+          if (ev.type === 'rage' && ev.delta === -100 && ['cast', 'guardian_triggered', 'action_cancelled'].includes(this.queue[1]?.type)) break;
+          if (ev.type === 'guardian_triggered' && !ev.savedUid && ev.triggerSourceUid !== a.cast.casterUid) break;
+          if (ev.type === 'damage' && ev.isDot) break;
+        }
         if (ev.type === 'cast' || ev.type === 'round_start' || ev.type === 'battle_end' || ev.type === 'action_cancelled') break;
       }
       if (ev.type === 'battle_end' && this.settleTimer > 0) break;
@@ -353,17 +369,18 @@ export class BattleChoreographer {
   }
 
   private unitCallout(cb: ChoreoCallbacks, v: UnitVisualState, targetUid: string, cls: string,
-    label: string, value: string, emphasis: FloatingCallout['emphasis']): void {
+    label: string, value: string, emphasis: FloatingCallout['emphasis'], pairedWithHeal?: boolean): void {
     const minor = emphasis === 'minor';
     const key = targetUid + (minor ? ':status' : '');
     const previous = this.floatLanes.get(key);
     const lane = previous && this.elapsed - previous.last < 0.79 ? (previous.idx + 1) % 3 : 0;
     this.floatLanes.set(key, { idx: lane, last: this.elapsed });
-    const mobile = this.screenW < 700;
-    const dx = minor ? (v.x > this.screenW * 0.5 ? -1 : 1) * (mobile ? 31 : 57) : [0, 16, -16][lane];
-    const dy = minor ? 29 + lane * 20 : (mobile ? 42 : 54) + lane * (mobile ? 21 : 29);
+    const mobile = this.screenW < 700 || this.screenH < 520;
+    const group = this.action?.groupSupport && value.startsWith('+');
+    const dx = group ? 0 : minor ? (v.x > this.screenW * 0.5 ? -1 : 1) * (mobile ? 31 : 57) : [0, 16, -16][lane];
+    const dy = group ? (mobile ? 13 : 23) : minor ? 29 + lane * 20 : (mobile ? 42 : 54) + lane * (mobile ? 21 : 29);
     const text = label && value ? label + ' ' + value : label || value;
-    this.callout(cb, { x: v.x + dx, y: v.y - dy, text, cls, targetUid, label, value, emphasis });
+    this.callout(cb, { x: v.x + dx, y: v.y - dy, text, cls, targetUid, label, value, emphasis, pairedWithHeal });
   }
 
   private damage(ev: Damage, visuals: Map<string, UnitVisualState>, fx: FxSystem, cb: ChoreoCallbacks): void {
@@ -377,7 +394,7 @@ export class BattleChoreographer {
     if (a && direct && fx.actionFrame) {
       playImpact(fx, fx.actionFrame);
       if (!fx.turbo && (!a.index || a.technique.delivery === 'avatar')) cb.onAudioCue?.('impact', a.cast.vfx, a.cast.skillKind);
-      a.land(fx.actionFrame.target);
+      a.land(fx.actionFrame.target, fx.actionFrame.actor);
       this.frameDt = 0;
     }
     if (!fx.turbo && !fx.reducedMotion && !secondary) {
@@ -385,7 +402,7 @@ export class BattleChoreographer {
       this.hitstopTimer = heavy ? (a?.last ? 0.097 : 0.067) : ev.crit ? 0.051 : strong ? 0.022 : 0.029;
       this.frameDt = 0;
     }
-    this.settleTimer = Math.max(this.settleTimer, major ? 1.57 : 1.33);
+    this.settleTimer = Math.max(this.settleTimer, calloutLifetime(major, false) * 0.9);
     if (!tv) return;
     const src = visuals.get(ev.sourceUid);
     const dx = src ? tv.x - src.x : 0;
@@ -427,6 +444,8 @@ export class BattleChoreographer {
     const screenH = this.screenH;
     const cx = screenW * 0.5;
     const cy = screenH * 0.44;
+    const previousHeal = this.recentHeal;
+    this.recentHeal = ev.type === 'heal' && ev.amount > 0 ? ev : undefined;
     switch (ev.type) {
       case 'round_start':
       case 'enemy_intents_declared':
@@ -563,7 +582,7 @@ export class BattleChoreographer {
       }
 
       case 'guardian_triggered': {
-        const srcV = visuals.get(ev.triggerSourceUid);
+        const srcV = visuals.get(ev.savedUid ?? ev.triggerSourceUid);
         const gx = ev.guardian.team === 'player' ? screenW * 0.22 : screenW * 0.78;
         const gy = ev.guardian.team === 'player' ? screenH * 0.56 : screenH * 0.30;
         const tx = srcV ? srcV.x : cx;
@@ -582,7 +601,11 @@ export class BattleChoreographer {
         }
         cb.onAudioSfx('guardian');
         fx.playGuardianFlip(gx, gy, tx, ty);
-        this.callout(cb, { text: ev.effectText, x: cx, y: cy - 30, cls: 'ft-crit' });
+        if (ev.savedUid && ev.savedHp && srcV) {
+          this.unitCallout(cb, srcV, ev.savedUid, 'ft-heal', '替死净化', '+' + ev.savedHp, 'major');
+        } else {
+          this.callout(cb, { text: ev.effectText, x: cx, y: cy - 30, cls: 'ft-buff', emphasis: 'minor' });
+        }
         this.waitTimer = turbo ? 0.3 : 0.72;
         return;
       }
@@ -643,7 +666,11 @@ export class BattleChoreographer {
         const tv = visuals.get(ev.targetUid);
         if (!tv || ev.amount <= 0) return;
         const heal = ev.type === 'heal';
-        const major = this.action?.support && this.action.strong;
+        const a = this.action;
+        const paired = !heal && previousHeal?.targetUid === ev.targetUid &&
+          (previousHeal.sourceUid === ev.sourceUid || ev.sourceUid === 'treasure');
+        const group = a?.groupSupport && a.cast.targetUids.includes(ev.targetUid);
+        const major = a?.support && a.strong && !paired && !group;
         if (heal) {
           fx.spawnSparks(tv.x, tv.y, 8, [0.35, 0.96, 0.62, 0.95], 95, 6, 0.45, -55, 'star');
           fx.spawnLight(tv.x, tv.y, 82, [0.32, 0.97, 0.6, 0.47], 0.45);
@@ -651,9 +678,16 @@ export class BattleChoreographer {
           fx.spawnRing(tv.x, tv.y, 16, 63, [0.46, 0.86, 1, 0.81], 0.42, 4, true);
         }
         this.unitCallout(cb, tv, ev.targetUid, heal ? 'ft-heal' : 'ft-shield',
-          heal ? '治疗' : '护盾', '+' + ev.amount, major ? 'major' : 'normal');
-        cb.onAudioSfx(heal ? 'heal' : 'shield');
-        this.waitTimer = turbo ? 0.012 : 0.054;
+          heal ? '治疗' : '护盾', '+' + ev.amount, major ? 'major' : 'normal', paired || undefined);
+        // One cue per layer for a team spell. Apply a paired heal and shield on the same frame.
+        if (!group || !a.supportCues.has(ev.type)) {
+          cb.onAudioSfx(ev.type);
+          if (group) a.supportCues.add(ev.type);
+        }
+        const next = this.queue[0];
+        if (!heal || next?.type !== 'shield' || next.targetUid !== ev.targetUid) {
+          this.waitTimer = turbo ? 0.012 : group ? 0.068 : 0.054;
+        }
         return;
       }
 
@@ -661,7 +695,17 @@ export class BattleChoreographer {
         const tv = visuals.get(ev.targetUid);
         if (tv && ev.label) {
           const buff = ['atk_up', 'def_up', 'spd_up', 'crit_up', 'undying', 'regen', 'thorns', 'taunt'].includes(ev.kind);
-          this.unitCallout(cb, tv, ev.targetUid, buff ? 'ft-buff' : 'ft-status', ev.label, '', 'minor');
+          const groupSize = this.action?.statusSummary.get(ev);
+          if (groupSize === 0) return;
+          if (groupSize) {
+            const receivers = fx.actionFrame?.receivers ?? [];
+            const y = Math.min(screenH * 0.82, Math.max(tv.baseY, ...receivers.map(r => r.y)) + (screenH < 520 ? 35 : 51));
+            const label = ev.label === '攻+' ? '攻击提升' : ev.label === '防+' ? '防御提升' : ev.label;
+            this.callout(cb, { text: groupSize + ' 人 · ' + label, x: cx, y,
+              cls: buff ? 'ft-buff' : 'ft-status', emphasis: 'minor' });
+          } else {
+            this.unitCallout(cb, tv, ev.targetUid, buff ? 'ft-buff' : 'ft-status', ev.label, '', 'minor');
+          }
           this.waitTimer = turbo ? 0 : 0.034;
         }
         return;

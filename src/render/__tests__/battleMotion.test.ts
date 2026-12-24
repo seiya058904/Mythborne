@@ -6,7 +6,7 @@ import { CAMPAIGN_STAGES } from '../../data/campaign';
 import { createFreshSave } from '../../engine/saveManager';
 import { createBattleState, executeArenaRound } from '../../engine/battleEngine';
 import type { BattleEvent, BattleState } from '../../types';
-import { BattleChoreographer, type ChoreoCallbacks, type UnitVisualState } from '../choreographer';
+import { BattleChoreographer, calloutLifetime, calloutSpeed, type ChoreoCallbacks, type FloatingCallout, type UnitVisualState } from '../choreographer';
 import { FxSystem } from '../fxSystem';
 import { SkillTrack, type Cast, type Damage } from '../battleMotion';
 import { cudgelPose, drawAction, meleePose, playImpact } from '../battleActionFx';
@@ -35,12 +35,13 @@ function timeline(events: BattleEvent[], state?: BattleState) {
   const FX = new FxSystem();
   const director = new BattleChoreographer();
   const dispatched: BattleEvent[] = [];
+  const callouts: FloatingCallout[] = [];
   const log: Array<{ name: string; time: number }> = [];
   const alive = new Set(visuals.keys());
   let t = 0;
   const write = (name: string) => { log.push({ name, time: t }); };
   const callbacks: ChoreoCallbacks = {
-    onAudioSfx: s => write(s), onFloatingText: c => write(c.cls), onStateVisualDirty() {}, onAudioSkill() {}, onDuckBgm() {},
+    onAudioSfx: s => write('sfx:' + s), onFloatingText: c => { callouts.push(c); write(c.cls); }, onStateVisualDirty() {}, onAudioSkill() {}, onDuckBgm() {},
     onAudioCue: cue => write(cue), onBattleEnded: () => write('result'),
     onEventDispatched: ev => {
       dispatched.push(ev);
@@ -55,7 +56,7 @@ function timeline(events: BattleEvent[], state?: BattleState) {
     director.update(dt, speed, reduced, skip, 1280, 720, st, visuals, FX, callbacks);
     director.advanceUnits(visuals, uid => alive.has(uid));
   };
-  return { director, FX, dispatched, callbacks, log, visuals, step, state: st, time: () => t };
+  return { director, FX, dispatched, callbacks, log, callouts, visuals, step, state: st, time: () => t };
 }
 
 describe('Causal battle choreography', () => {
@@ -138,13 +139,72 @@ describe('Causal battle choreography', () => {
     }
   });
 
+  it('bridges column changes from the previous contact without mirroring or moving the handle across the board', () => {
+    const targets = ['target', 'left', 'right'];
+    const ev = [{ ...cast('pangu'), targetUids: targets }, ...targets.map(hit)];
+    const s = timeline(ev);
+    s.visuals.set('left', visual(408, 243));
+    s.visuals.set('right', visual(872, 243));
+    let previous: { x: number; y: number; index: number; handle: { x: number; y: number } } | undefined;
+    let changes = 0;
+    while (s.director.isBusy() && s.time() < 8) {
+      s.step();
+      const frame = s.FX.actionFrame;
+      if (!frame) continue;
+      const { actor, action, launch } = frame;
+      const axe = meleePose(frame, launch);
+      const handle = axe.center;
+      if (previous) {
+        const travel = Math.hypot(previous.x - actor.x, previous.y - actor.y);
+        expect(travel).toBeLessThan(50);
+        if (previous.index !== action.index) {
+          expect(travel).toBeCloseTo(0, 4);
+          expect(Math.hypot(handle.x - previous.handle.x, handle.y - previous.handle.y)).toBeLessThan(1);
+          changes++;
+        }
+      }
+      if (launch === 1 && !frame.recover) {
+        const c = Math.cos(axe.angle) * axe.width / 96, d = Math.sin(axe.angle) * axe.width / 96;
+        expect(handle.x + 42 * c + 5 * d).toBeCloseTo(frame.target.x, 4);
+        expect(handle.y + 42 * d - 5 * c).toBeCloseTo(frame.target.y, 4);
+      }
+      previous = { x: actor.x, y: actor.y, index: action.index, handle };
+    }
+    expect(changes).toBe(2);
+    expect(s.dispatched).toEqual(ev);
+    expect(s.director.isBusy()).toBe(false);
+  });
+
+  it('keeps every heal and shield snapshot while pairing the amounts and summarizing a shared buff once', () => {
+    const targets = ['actor', 'b', 'c', 'd', 'e'];
+    const ev: BattleEvent[] = [{ ...cast('nuwa'), targetUids: targets }];
+    for (const targetUid of targets) {
+      ev.push({ type: 'heal', sourceUid: 'actor', targetUid, amount: 375 });
+      ev.push({ type: 'shield', sourceUid: 'actor', targetUid, amount: 228 });
+      ev.push({ type: 'status', targetUid, label: '免死', kind: 'undying', applied: true });
+    }
+    const s = timeline(ev);
+    targets.forEach((id, i) => s.visuals.set(id, visual(430 + i % 3 * 200, i < 3 ? 362 : 469)));
+    while (s.director.isBusy() && s.time() < 5) s.step();
+    expect(s.dispatched).toEqual(ev);
+    expect(s.callouts.filter(c => c.pairedWithHeal).map(c => c.targetUid)).toEqual(targets);
+    expect(s.callouts.filter(c => c.text.includes('免死')).map(c => c.text)).toEqual(['5 人 · 免死']);
+    expect(s.log.filter(c => c.name === 'sfx:heal' || c.name === 'sfx:shield')).toHaveLength(2);
+    expect(s.log.filter(c => c.name === 'heal').map(c => c.time)).toEqual(s.log.filter(c => c.name === 'shield').map(c => c.time));
+  });
+
   it('plays all current deity, boss and enemy deliveries with atlas-backed props, finite geometry and visible impact', () => {
     const used = new Set<string>();
     let invalid = false;
     const fx = new FxSystem();
+    const spawn = fx.spawnClip.bind(fx);
+    fx.spawnClip = (id, ...args) => {
+      expect(id in fxAtlas.clips, id).toBe(true);
+      spawn(id, ...args);
+    };
     const renderer = {
       propFrames: atlas.frames, fxClips: fxAtlas.clips,
-      beginFxBatch() {}, flushFxBatch() {},
+      beginFxBatch() {}, flushFxBatch() {}, drawFxClips() {},
       pushFxQuad(...args: unknown[]) { if (args.flat().some(v => typeof v === 'number' && !Number.isFinite(v))) invalid = true; },
       drawProps(items: PropDrawItem[]) {
         for (const p of items) {
@@ -170,11 +230,12 @@ describe('Causal battle choreography', () => {
         fx.clear();
       }
     }
+    fx.playGuardianFlip(312, 414, 634, 213);
+    fx.update(0.24);
+    fx.submitOverlayFx(renderer, 0.24);
     expect(invalid).toBe(false);
     expect(variants.size).toBe(Object.keys(DEITIES).length);
-    expect(used.has('prop_wukong_grip')).toBe(true);
-    expect(used.has('prop_pangu_banner')).toBe(true);
-    expect(used.has('prop_bajie_rake')).toBe(true);
+    expect([...used].sort()).toEqual(Object.keys(atlas.frames).sort());
   });
 
   it('shows a complete final impact before the result at all speeds, with identical unmutated engine events', () => {
@@ -195,7 +256,9 @@ describe('Causal battle choreography', () => {
       expect(s.log.filter(x => x.name === 'result')).toHaveLength(1);
       const hit = s.log.find(x => x.name === 'damage')!.time;
       const result = s.log.find(x => x.name === 'result')!.time;
-      expect(result - hit).toBeGreaterThan(speed === 1 ? 1.26 : speed === 2 ? 0.62 : 0.25);
+      const expected = calloutLifetime(true, false) * 0.9 / calloutSpeed(speed);
+      expect(result - hit).toBeGreaterThanOrEqual(expected - 1e-6);
+      expect(result - hit).toBeLessThan(expected + 0.03);
       expect(JSON.stringify([state, ev])).toBe(original);
     }
   });

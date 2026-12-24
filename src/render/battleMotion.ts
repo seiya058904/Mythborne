@@ -3,6 +3,7 @@ import { DEITIES } from '../data/deities';
 
 export type Cast = Extract<BattleEvent, { type: 'cast' }>;
 export type Damage = Extract<BattleEvent, { type: 'damage' }>;
+type Status = Extract<BattleEvent, { type: 'status' }>;
 export type Point = { x: number; y: number };
 export type RGB = [number, number, number];
 export type Delivery = 'sweep' | 'thrust' | 'cleave' | 'avatar' | 'arrow' | 'blade' | 'orb'
@@ -108,6 +109,7 @@ export interface MotionFrame {
   action: SkillTrack;
   actor: ActorPose;
   target: Point;
+  sweepTarget: Point;
   home: Point;
   receivers: Point[];
   // Distinct clocks for anticipation, the current strike, and the final recovery.
@@ -120,6 +122,7 @@ export interface MotionFrame {
   height: number;
   scale: number;
   side: number;
+  hand: number;
   reduced: boolean;
 }
 
@@ -136,11 +139,32 @@ function directHits(cast: Cast, queue: readonly BattleEvent[]): Damage[] {
   return hits;
 }
 
+/** Show a shared buff only when the final recipient has received it. The HUD
+ * still receives each underlying event, including removals without labels. */
+function summarizeSupport(cast: Cast, queue: readonly BattleEvent[], summary: Map<Status, number>): void {
+  const groups = new Map<string, Status[]>();
+  for (const ev of queue) {
+    if (!['heal', 'shield', 'status', 'rage', 'card_sealed'].includes(ev.type)) break;
+    if (ev.type !== 'status' || !ev.applied || !ev.label || !cast.targetUids.includes(ev.targetUid)) continue;
+    const key = ev.kind + ':' + ev.label;
+    const row = groups.get(key);
+    if (row) row.push(ev);
+    else groups.set(key, [ev]);
+  }
+  for (const group of groups.values()) {
+    if (group.length < 2 || new Set(group.map(ev => ev.targetUid)).size !== group.length) continue;
+    group.forEach((ev, i) => summary.set(ev, i === group.length - 1 ? group.length : 0));
+  }
+}
+
 export class SkillTrack {
   readonly technique: Technique;
   readonly strong: boolean;
   readonly close: boolean;
   readonly support: boolean;
+  readonly groupSupport: boolean;
+  readonly statusSummary = new Map<Status, number>();
+  readonly supportCues = new Set<'heal' | 'shield'>();
   readonly hits: Damage[];
   readonly recovery: number;
   readonly cutIn: number;
@@ -151,6 +175,10 @@ export class SkillTrack {
   launchAt: number;
   contactAt: number;
   impactPoint?: Point;
+  previousPoint?: Point;
+  private previousPose?: ActorPose;
+  private side?: number;
+  private hand?: number;
   started = false;
   swung = false;
   phase: 'approach' | 'between' | 'recovery' = 'approach';
@@ -160,6 +188,8 @@ export class SkillTrack {
     this.strong = cast.skillKind !== 'basic';
     this.close = ['thrust', 'cleave', 'sweep', 'shield'].includes(this.technique.delivery);
     this.support = this.technique.delivery === 'ward' || this.technique.delivery === 'heal';
+    this.groupSupport = this.support && cast.targetUids.length > 1;
+    if (this.groupSupport) summarizeSupport(cast, queue, this.statusSummary);
     this.hits = directHits(cast, queue);
     this.cutIn = showCut && this.strong ? 1.16 + Math.min(0.18, Math.max(0, cast.skillName.length - 6) * 0.036) : 0;
     this.windupAt = Math.max(0, this.cutIn - 0.19);
@@ -185,18 +215,25 @@ export class SkillTrack {
     if (this.time < this.windupAt) this.time = this.windupAt;
   }
 
-  land(point: Point): void {
+  land(point: Point, actor: ActorPose): void {
     this.impactPoint = point;
+    this.previousPose = actor;
     this.phase = this.last ? 'recovery' : 'between';
   }
 
   /** Begin the next stroke only after all consequences of the previous one. */
-  nextStroke(): void {
+  nextStroke(next?: Point): void {
     this.index++;
+    this.previousPoint = this.impactPoint;
     this.impactPoint = undefined;
     const repeat = this.hits[this.index].targetUid === this.hits[this.index - 1].targetUid;
-    const duration = this.technique.delivery === 'avatar'
+    const delivery = this.technique.delivery;
+    const moving = !repeat && (this.close || ['tower', 'chime', 'seal'].includes(delivery));
+    const distance = moving && this.previousPoint && next
+      ? Math.hypot(next.x - this.previousPoint.x, next.y - this.previousPoint.y) : 0;
+    const duration = delivery === 'avatar'
       ? (this.last ? 0.38 : 0.29)
+      : moving ? Math.min(0.3, Math.max(0.196, distance / 1680))
       : this.hits.length > 8 ? (repeat ? 0.106 : 0.13)
         : this.hits.length > 4 ? 0.143 : (repeat ? 0.192 : 0.178);
     this.launchAt = this.time;
@@ -205,17 +242,21 @@ export class SkillTrack {
     this.phase = 'approach';
   }
 
-  sample(home: Point, target: Point, width: number, height: number, reduced: boolean, from: Point = target): MotionFrame {
+  sample(home: Point, target: Point, width: number, height: number, reduced: boolean): MotionFrame {
     const scale = Math.max(0.55, Math.min(1.23, width / 570, height / 705));
-    const side = target.x >= width * 0.5 - Math.min(22, width * 0.06) ? 1 : -1;
+    // Keep the same weapon hand for the whole action. Choosing it again on a
+    // column change would mirror the performer through the target in one frame.
+    const side = this.side ??= target.x >= width * 0.5 - Math.min(22, width * 0.06) ? 1 : -1;
+    const hand = this.hand ??= Math.abs(target.x - home.x) > 94 ? Math.sign(target.x - home.x) : home.x > width * 0.5 ? -1 : 1;
     const windup = smooth((this.time - this.windupAt) / (this.firstContact - this.windupAt) * 2.2);
     const launch = clamp((this.time - this.launchAt) / (this.contactAt - this.launchAt));
-    const travel = this.index > 0 ? 1 - Math.sin(Math.PI * launch) * 0.08 : smooth(launch * 1.16);
+    const travel = this.index > 0 ? 1 : smooth(launch * 1.16);
     const recover = this.phase === 'recovery' ? smooth((this.time - this.contactAt - 0.05) / (this.recovery - 0.055)) : 0;
-    const fade = 1 - smooth((this.time - this.contactAt - 0.07) / (this.strong ? 0.32 : 0.19));
-    const destination = this.close && this.index > 0 ? lerpPoint(from, target, smooth(launch)) : target;
-    const dx = destination.x - home.x;
-    const dy = destination.y - home.y;
+    const fadeStart = this.phase === 'between' ? 0.38 : 0.07;
+    const fade = 1 - smooth((this.time - this.contactAt - fadeStart) / (this.strong ? 0.32 : 0.19));
+    const sweepTarget = this.previousPoint ? lerpPoint(this.previousPoint, target, smooth(launch)) : target;
+    const dx = target.x - home.x;
+    const dy = target.y - home.y;
     const distance = Math.max(1, Math.hypot(dx, dy));
     const ux = dx / distance;
     const uy = dy / distance;
@@ -256,6 +297,14 @@ export class SkillTrack {
       actor.tiltY = -0.17 * windup * intensity;
       actor.pulse = (0.12 * windup - 0.08 * travel) * intensity;
     }
-    return { action: this, actor, target, home, receivers: [], windup, launch, travel, recover, fade, width, height, scale, side, reduced };
+    if (this.index && this.previousPose && launch < 1) {
+      const shift = smooth(launch);
+      const hop = Math.sin(launch * Math.PI) * intensity;
+      actor.x = mix(this.previousPose.x, actor.x, shift);
+      actor.y = mix(this.previousPose.y, actor.y, shift) - hop * (this.close ? 17 : 3) * scale;
+      actor.lift += hop * (this.close ? 0.95 : 0.18);
+      actor.roll -= hop * (this.close ? 0.16 : 0.036) * side;
+    }
+    return { action: this, actor, target, sweepTarget, home, receivers: [], windup, launch, travel, recover, fade, width, height, scale, side, hand, reduced };
   }
 }

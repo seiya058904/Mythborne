@@ -57,7 +57,7 @@ function weapon(pivot: Point, angle: number, length: number, grip = 0.18, edge =
 
 /** Registered against the fist at (69, 50) in the 96 × 112 avatar. */
 export function cudgelPose(f: MotionFrame, k: number) {
-  const { action: a, target, side, scale, reduced, width, height } = f;
+  const { action: a, sweepTarget: target, side, scale, reduced, width, height } = f;
   const turn = a.index > 0 ? Math.sin(k * Math.PI) : 1 - k;
   const final = a.last && a.index > 0;
   const rise = reduced ? 0.28 : 1;
@@ -129,7 +129,7 @@ function avatarStroke(b: Brush): void {
 }
 
 export function meleePose(f: MotionFrame, k: number): WeaponPose {
-  const { action: a, actor, target, side, scale } = f;
+  const { action: a, actor, sweepTarget: target, side, scale } = f;
   const { delivery, prop } = a.technique;
   const thrust = delivery === 'thrust';
   const heavy = delivery === 'cleave';
@@ -137,16 +137,24 @@ export function meleePose(f: MotionFrame, k: number): WeaponPose {
   const arc = thrust ? 0.18 : (heavy ? 1.76 : 1.4);
   const swing = (a.index === 0 ? 1 - k ** 2.3 : Math.sin(k * Math.PI)) * arc * (f.reduced ? 0.26 : 1);
   let pivot = extend(actor, base - side * 0.6, 12 * scale);
-  if (a.strong && heavy) pivot = add(target, -side * 115 * scale, 88 * scale);
+  if (a.strong && heavy) {
+    // Anchor the long handle at the advancing actor, even in the windup.
+    const reverse = Math.max(0, Math.min(36 * scale, 140 * scale - span(actor, target)));
+    pivot = extend(actor, base + Math.PI, reverse);
+  }
   if (f.reduced && span(pivot, target) > 136 * scale) pivot = extend(target, base + Math.PI, 136 * scale);
-  const reach = mix((thrust ? 58 : heavy && a.strong ? 130 : 77) * scale, span(pivot, target), k ** 2.25);
+  const draw = a.index ? 1 - Math.sin(k * Math.PI) * 0.13 : k ** 2.25;
+  const reach = mix((thrust ? 58 : heavy && a.strong ? 130 : 77) * scale, span(pivot, target), draw);
   const angle = bearing(pivot, target) - side * swing;
-  const shape = weapon(pivot, angle, reach * (1 - f.recover * 0.48), 0.1, prop === 'prop_jingu_bang' ? 95 / 96 : 93 / 96);
+  const length = reach * (1 - f.recover * 0.48);
+  const shape = weapon(pivot, angle, length, 0.1, prop === 'prop_jingu_bang' ? 95 / 96 : 93 / 96);
   // The two axes are drawn diagonally on their canvas, unlike horizontal staves and blades.
   if (heavy) {
     const pangu = prop === 'prop_pangu_axe';
     const edge = pangu ? { x: 42 / 96, y: -5 / 96 } : { x: 35 / 80, y: -9 / 80 };
-    shape.angle += pangu ? 0.39 : 0.54;
+    const handle = pangu ? { x: 78 / 96, y: -34 / 96 } : { x: 65 / 80, y: -34 / 80 };
+    shape.width = length / Math.hypot(handle.x, handle.y);
+    shape.angle -= Math.atan2(handle.y, handle.x);
     shape.center = add(shape.tip,
       shape.width * (-edge.x * Math.cos(shape.angle) + edge.y * Math.sin(shape.angle)),
       shape.width * (-edge.x * Math.sin(shape.angle) - edge.y * Math.cos(shape.angle)));
@@ -161,7 +169,7 @@ function meleeStroke(b: Brush): void {
   const alpha = smooth(windup * 1.35) * fade;
   const strike = meleePose(f, launch);
   if (action.technique.delivery === 'shield') {
-    const shield = lerpPoint(actor, f.target, launch ** 2);
+    const shield = lerpPoint(actor, f.sweepTarget, action.index ? 1 : launch ** 2);
     const w = scale * (action.strong ? 101 : 72);
     b.quad(shield, w * 1.4, w * 1.4, GOLD, 0.54 * alpha, action.time, 7, 1);
     b.sprite(prop, shield, w, side * (0.16 - launch * 0.24), alpha);
@@ -211,9 +219,8 @@ function meleeStroke(b: Brush): void {
 
 /** Start spells beside their card. A straight line through a stacked column hides the missile. */
 function shoulder(f: MotionFrame, lift = 19): Point {
-  const { actor, width, scale, target } = f;
-  const side = Math.abs(target.x - actor.x) > 94 ? Math.sign(target.x - actor.x) : actor.x > width * 0.5 ? -1 : 1;
-  return add(actor, side * Math.min(87 * scale, width * 0.152), -lift * scale);
+  const { actor, width, scale, hand } = f;
+  return add(actor, hand * Math.min(87 * scale, width * 0.152), -lift * scale);
 }
 
 function path(from: Point, to: Point, k: number, bow: number): Point {
@@ -249,9 +256,10 @@ const GEMS: RGB[] = [[1, 0.32, 0.28], GOLD, [0.31, 1, 0.65], [0.38, 0.75, 1], [0
 function arrow(b: Brush): void {
   const { action, scale, windup, fade, launch, target, reduced } = b.frame;
   const alpha = windup * fade;
+  const shot = action.index ? alpha * smooth(launch * 5) : alpha;
   const start = shoulder(b.frame);
   const unit = (action.strong ? 103 : 76) * scale;
-  const angle = bearing(start, target);
+  const angle = bearing(start, lerpPoint(b.frame.sweepTarget, target, smooth(launch * 3)));
   const drawn = windup * (1 - smooth(launch * 4));
   const notch = extend(start, angle, -unit * (0.28 + 0.49 * drawn));
   const tip = stream(b, start, target, launch ** 1.28, 0, GOLD, alpha);
@@ -273,8 +281,8 @@ function arrow(b: Brush): void {
   }
   b.sprite('prop_houyi_bow', start, unit, angle, alpha);
   const length = unit * (0.91 + 0.16 * (1 - drawn));
-  b.sprite('prop_sun_arrow', extend(arrowHead, angle, -length * 0.46), length, angle, alpha);
-  b.star(arrowHead, scale * (20 + launch * 14), IVORY, alpha);
+  b.sprite('prop_sun_arrow', extend(arrowHead, angle, -length * 0.46), length, angle, shot);
+  b.star(arrowHead, scale * (20 + launch * 14), IVORY, shot);
 }
 
 function blades(b: Brush): void {
@@ -297,14 +305,20 @@ function blades(b: Brush): void {
     const angle = i * TAU / count + a.time * (reduced ? 0.1 : 1);
     const start = orbit(center, angle, count === 1 ? 0 : radius, 0.72);
     const active = i === a.index % count;
-    const k = active ? launch ** 1.5 : 0;
+    const returning = count > 1 && a.index > 0 && i === (a.index - 1) % count;
+    const dest = returning ? a.previousPoint ?? target : target;
+    const k = active ? launch ** 1.5 : returning ? 1 - smooth(launch) : 0;
     const curvature = (i % 2 ? -1 : 1) * scale * (twins ? 58 : 23);
-    const point = active ? stream(b, start, target, k, curvature, color, alpha) : start;
-    const direction = bearing(path(start, target, Math.max(k - 0.12, 0), curvature), target);
-    const length = size * (active ? 1.03 : 0.68);
+    const point = active ? stream(b, start, dest, k, curvature, color, alpha)
+      : returning ? path(start, dest, k, curvature) : start;
+    if (returning) b.beam(point, path(start, dest, Math.min(1, k + 0.18), curvature), color, alpha * 0.5, 11);
+    const aim = returning ? lerpPoint(dest, target, smooth(launch * 2 - 1)) :
+      active ? lerpPoint(f.sweepTarget, dest, smooth(launch * 3)) : f.sweepTarget;
+    const direction = bearing(path(start, aim, Math.max(k - 0.12, 0), curvature), aim);
+    const length = size * (count === 1 ? 1.03 : 0.72 + 0.31 * smooth(k * 2.5));
     const head = extend(point, direction, -length * (luya ? 0.41 : 0.47) * k);
     const blade = twins || luya || !a.strong ? prop : SWORDS[i];
-    b.sprite(blade, head, length, direction, alpha * (active ? 1 : 0.78));
+    b.sprite(blade, head, length, direction, alpha * (active ? 1 : 0.78 + 0.22 * k));
     if (active) b.star(point, size * 0.27, IVORY, alpha);
   }
 }
@@ -356,12 +370,21 @@ function pursuit(b: Brush): void {
   b.quad(start, width * 1.7, width * 0.8, GOLD, alpha * 0.7, 0, 1, 6);
   b.beam(start, lerpPoint(start, target, launch ** 1.62), GOLD, alpha, 45, 17);
   if (delivery === 'hound') {
-    const angle = bearing(actor, target);
-    const flip = target.x < actor.x;
+    const flip = b.frame.hand < 0;
+    const side = flip ? -1 : 1;
     for (let i = 2; i >= 0; i--) {
       const k = Math.max(0, launch - i * 0.077);
-      const p = path(actor, target, k, (flip ? -1 : 1) * 55 * scale);
-      b.sprite('prop_xiaotian_hound', p, width * (0.87 + k * 0.56), angle + (flip ? Math.PI : 0), alpha * (i ? 0.24 : 1), !!i, flip, i ? color : WHITE);
+      const turn = a.index ? Math.sin(Math.PI * k) * (b.frame.reduced ? 0.31 : 1) : 0;
+      const angle = bearing(actor, target) + side * turn * 0.57;
+      const size = width * (a.index ? 1.43 - turn * 0.22 : 0.87 + k * 0.56);
+      const p = a.index ? extend(target, angle + Math.PI, turn * width * 0.63)
+        : path(actor, target, k, side * 55 * scale);
+      // Lead with the muzzle at (77,21) in the 80 × 64 sprite. The second
+      // bite springs back locally rather than teleporting home to launch again.
+      const grip = size * (a.index ? 1 : k);
+      const body = add(p, -grip * (37 * Math.cos(angle) + side * 11 * Math.sin(angle)) / 80,
+        -grip * (37 * Math.sin(angle) - side * 11 * Math.cos(angle)) / 80);
+      b.sprite('prop_xiaotian_hound', body, size, angle + (flip ? Math.PI : 0), alpha * (i ? 0.24 : 1), !!i, flip, i ? color : WHITE);
     }
   } else {
     const pos = lerpPoint(start, target, launch ** 1.62);
@@ -376,7 +399,9 @@ function fallingSeal(b: Brush): void {
   const alpha = windup * fade;
   const size = (a.strong ? 129 : 74) * scale;
   const drop = Math.min(size * 1.08, Math.max(36, target.y - size * 0.62 - 58));
-  const center = add(target, -20 * side * (1 - launch), -drop * (1 - launch ** 2.75));
+  const center = a.index
+    ? add(b.frame.sweepTarget, 0, -drop * Math.sin(Math.PI * launch))
+    : add(target, -20 * side * (1 - launch), -drop * (1 - launch ** 2.75));
   const base = add(target, 0, 24 * scale);
   b.quad(base, size * 1.62, size * 0.72, color, 0.68 * alpha, 0, 7, -1);
   if (delivery === 'tower') {
@@ -384,7 +409,7 @@ function fallingSeal(b: Brush): void {
       const offset = sign * size * 0.33;
       b.beam(add(center, offset, 0), add(base, offset, 0), color, 0.59 * alpha, 17, 12);
     }
-    b.sprite(prop, center, size * (0.63 + 0.31 * launch), 0, alpha);
+    b.sprite(prop, center, size * (a.index ? 0.94 : 0.63 + 0.31 * launch), 0, alpha);
     if (motif === 'stars') for (let i = 0; i < 4; i++) {
       b.star(orbit(center, i * TAU / 4 + a.time, size * 0.59, 0.74), size * 0.25, IVORY, alpha);
     }
@@ -395,7 +420,8 @@ function fallingSeal(b: Brush): void {
       b.quad(add(center, 0, i * 13 + 36), d, d * 0.33, color, (0.82 - 0.19 * i) * alpha, 0, 2, 4);
     }
   } else {
-    b.sprite(prop, center, size * 0.88, a.time * 0.47, alpha, true);
+    b.sprite(prop, center, size * 0.88, a.time * 0.47, alpha);
+    b.sprite('prop_stone_violet', center, size * 0.34, -a.time, alpha);
     for (let i = 0; i < 6; i++) {
       const p = orbit(target, i * TAU / 6 + a.time, size * (0.39 + 0.41 * (1 - launch)), 0.54);
       b.quad(p, size * 0.24, size * 0.58, color, alpha, i * 0.35, 8, 1);
@@ -441,12 +467,14 @@ function elements(b: Brush): void {
   const time = a.time * (reduced ? 0.32 : 1);
   const k = launch ** 1.52;
   const curve = side * scale * (a.strong ? 71 : 29);
-  const tip = stream(b, start, target, k, curve, color, alpha);
+  const travelingFurnace = motif === 'furnace' && a.index > 0;
+  const tip = travelingFurnace ? f.sweepTarget : stream(b, start, target, k, curve, color, alpha);
   const angle = bearing(start, target);
   b.quad(start, size * 1.9, size * 1.7, color, 0.43 * alpha, 0, 1, 4);
   if (delivery === 'fire') {
     const furnace = motif === 'furnace';
     const center = furnace ? tip : start;
+    if (travelingFurnace) b.beam(start, tip, color, alpha * 0.65, 32, 14);
     b.sprite(prop, center, size * 0.85, Math.sin(time * 5) * 0.17, alpha);
     const count = a.strong ? (furnace ? 9 : 3) : 1;
     for (let i = 0; i < count; i++) {
