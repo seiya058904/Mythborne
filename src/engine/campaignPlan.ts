@@ -1,5 +1,6 @@
 import { buildEndlessStage, CAMPAIGN_STAGES } from '../data/campaign';
-import { DEITIES } from '../data/deities';
+import { DEITIES, RARITY_INFO, STAGE_COMPANIONS } from '../data/deities';
+import { duplicateGrowth } from '../data/packs';
 import { SECRET_SCROLLS } from '../data/scrolls';
 import type { SaveSlotData, StageDef } from '../types';
 import { deityPower } from './power';
@@ -22,7 +23,10 @@ export function stagePrizes(save: SaveSlotData, stage: StageDef) {
   const unlocks = Object.values(SECRET_SCROLLS).filter(sc => !save.unlockedScrolls.includes(sc.id) && (
     sc.unlockSource === `stage:${stage.id}` || (stage.chapter===6 && sc.unlockSource.startsWith('endless:') &&
       stage.stageNum >= Number(sc.unlockSource.slice(8))) || (firstClear && r.firstClearScrollId === sc.id)));
-  return { gold:r.gold, jade:r.jade + (firstClear ? r.firstClearJade : 0),
+  const companion = firstClear ? STAGE_COMPANIONS[stage.id] : undefined;
+  const duplicate = companion && save.roster[companion] ?
+    duplicateGrowth(RARITY_INFO[DEITIES[companion].rarity].shardValue) : 0;
+  return { companion, duplicate, gold:r.gold + duplicate, jade:r.jade + (firstClear ? r.firstClearJade : 0),
     firstClear, bonusPack:firstClear ? r.firstClearPack : undefined,
     bonusTreasurePack:firstClear ? r.firstClearTreasurePack : undefined, unlocks };
 }

@@ -220,7 +220,7 @@ describe('寻仙与重复收藏', () => {
 });
 
 describe('战利品', () => {
-  it('credits only shared rewards without upgrading the deployed team, once per token across reloads', () => {
+  it('credits first-clear companions without upgrading the deployed team, once per token across reloads', () => {
     const s = loadOrCreateSlot(0);
     const st = CAMPAIGN_STAGES[0];
     const before = structuredClone(s);
@@ -229,7 +229,8 @@ describe('战利品', () => {
     expect(s.gold - before.gold).toBe(receipt.gold);
     expect(s.jade - before.jade).toBe(receipt.jade);
     expect(s.freePacks.bronze).toBe(before.freePacks.bronze + 1);
-    expect(s.roster).toEqual(before.roster);
+    expect(receipt.companion).toBe('sun_wukong');
+    expect(s.roster).toEqual({ ...before.roster, sun_wukong: { id:'sun_wukong', level:1, stars:1, realm:0, skillLv:1 } });
     expect(s.treasures).toEqual(before.treasures);
     for (const k of ['experience','leveledUpIds','elixir','spiritStone','scroll','essence']) {
       expect(receipt).not.toHaveProperty(k);

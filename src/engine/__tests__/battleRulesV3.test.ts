@@ -130,8 +130,9 @@ describe('Impact order and actual battle contribution', () => {
   });
 
   it('stops multi-hit damage when a counter kills the attacker', () => {
-    const { state, allies: [hero] } = fixture(['jinling_shengmu'], { enemyId: 'zhu_bajie' });
+    const { state, allies: [hero] } = fixture(['hou_yi'], { enemyId: 'zhu_bajie' });
     hero.hp = 1;
+    hero.rage = 100;
     const events = executeArenaRound(state);
     const hits = events.filter((e) => e.type === 'damage');
     expect(hits).toHaveLength(2);
@@ -370,7 +371,7 @@ describe('Displayed values and their combat sources', () => {
   });
 
   it('uses each actual level-scaled ATK ratio for party healing/shielding and maximum HP for personal effects', () => {
-    const { state, allies: [hero, ally] } = fixture(['pangu', 'weihu'], { skill: 4 });
+    const { state, allies: [hero, ally] } = fixture(['pangu', 'zhu_bajie'], { skill: 4 });
     hero.rage = 100;
     const before = getShieldTotal(hero);
     const expected = Math.round(getEffectiveAtk(state, hero) * 0.9 * getSkillMultiplier(4));

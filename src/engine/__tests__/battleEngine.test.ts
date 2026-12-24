@@ -11,7 +11,7 @@ import {
   simulateFullBattle,
   tuckCard,
 } from '../battleEngine';
-import { advanceGrowth } from '../progression';
+import { advanceGrowth, applyGrowthRank } from '../progression';
 import { claimBattleVictory, createFreshSave, migrateSaveSlot } from '../saveManager';
 import type { SaveSlotData, StageDef } from '../../types';
 
@@ -37,9 +37,9 @@ function makeSquadSave(
   return s;
 }
 
-describe('Mythborne V2 — Core Content, Rules, Edge Cases & Controlled Strategy Proofs', () => {
-  it('1. Roster & Content Integrity: 32+ Playable Deities across 3 Paths, 24 4-Tier Treasures, 18 Scrolls', () => {
-    expect(PLAYABLE_DEITY_IDS.length).toBeGreaterThanOrEqual(32);
+describe('Mythborne V3 — Core Content, Rules, Edge Cases & Controlled Strategy Proofs', () => {
+  it('1. Roster & Content Integrity: 26 Playable Deities across 3 Paths, 24 4-Tier Treasures, 18 Scrolls', () => {
+    expect(PLAYABLE_DEITY_IDS).toHaveLength(26);
     const paths = { martial: 0, immortal: 0, mystic: 0 };
     for (const id of PLAYABLE_DEITY_IDS) {
       const d = DEITIES[id];
@@ -48,9 +48,7 @@ describe('Mythborne V2 — Core Content, Rules, Edge Cases & Controlled Strategy
       expect(d.ultimate).toBeDefined();
       expect(d.exclusive).toBeDefined();
     }
-    expect(paths.martial).toBeGreaterThanOrEqual(10);
-    expect(paths.immortal).toBeGreaterThanOrEqual(10);
-    expect(paths.mystic).toBeGreaterThanOrEqual(10);
+    expect(paths).toEqual({ martial: 9, immortal: 8, mystic: 9 });
 
     expect(ALL_TREASURE_IDS.length).toBe(24);
     expect(ALL_SCROLL_IDS.length).toBe(18);
@@ -317,9 +315,9 @@ describe('Mythborne V2 — Core Content, Rules, Edge Cases & Controlled Strategy
     expect(goodPlace.wins).toBeGreaterThan(noTreas.wins + 5);
     expect(pureRes.wins).toBeGreaterThan(noTreas.wins + 5);
 
-    // (D) Accessible Low-Rarity (N/R/SR ONLY, ZERO UR/SSR!) clear of Final Boss 5-3!
+    // (D) An all-仙品 team's clear of Final Boss 5-3!
     const stage53 = CAMPAIGN_STAGES.find((s) => s.id === '5-3')!;
-    const lowRaritySquad = ['zhu_bajie', 'weihu', null, 'hou_yi', 'yunxiao', 'baize'];
+    const lowRaritySquad = ['zhu_bajie', 'ao_bing', null, 'hou_yi', 'yunxiao', 'baize'];
     for (const id of lowRaritySquad) {
       if (id) expect(DEITIES[id].rarity).toBeLessThanOrEqual(2);
     }
@@ -344,11 +342,11 @@ describe('Mythborne V2 — Core Content, Rules, Edge Cases & Controlled Strategy
     for (const [id, level] of [['3-3', 12], ['4-2', 14]] as const) {
       const stage = CAMPAIGN_STAGES.find((s) => s.id === id)!;
       const s = makeSquadSave(
-        ['zhu_bajie', 'weihu', null, 'hou_yi', 'yunxiao', 'baize'], level,
+        ['zhu_bajie', 'ao_bing', null, 'hou_yi', 'yunxiao', 'baize'], level,
         ['fantian_yin', 'yu_jing_bottle', 'dinghai_pearls'],
         ['art_spirit_breath', 'art_break_array', 'array_bagua', 'guard_jinguang'],
       );
-      for (const u of Object.values(s.roster)) u.skillLv = 2;
+      for (const u of Object.values(s.roster)) applyGrowthRank(u);
       const runs = [2026, 2855, 3684, 4513, 5342, 6171].map((seed) => simulateFullBattle(stage, s, seed, 'tactical'));
       expect(runs.every((r) => r.winner === 'player' && r.rounds < 25)).toBe(true);
       if (id === '4-2') {
@@ -482,7 +480,7 @@ describe('Mythborne V2 — Core Content, Rules, Edge Cases & Controlled Strategy
         ALL_TREASURE_IDS[(i + 1) % 24],
         ALL_TREASURE_IDS[(i + 2) % 24],
       ];
-      const s = makeSquadSave(['nezha', 'shiji', null, 'tongtian', 'yang_jian', 'nuwa'], 12, trio, [
+      const s = makeSquadSave(['nezha', 'wen_zhong', null, 'tongtian', 'yang_jian', 'nuwa'], 12, trio, [
         'art_spirit_breath',
         'array_zhuxian',
         'guard_dinghai',
@@ -511,10 +509,10 @@ describe('Mythborne V2 — Core Content, Rules, Edge Cases & Controlled Strategy
     };
 
     const scrolls = ['art_spirit_breath', 'art_aegis_bell', 'array_bagua', 'guard_dinghai'];
-    // Compare Pure Martial 3-0-0, Pure Immortal 3-0-0 (with Tank Shiji!), Pure Mystic 3-0-0 (100% authentic Mystic deities!), 2-1-0 Hybrid, and 1-1-1 Tri-Path
+    // Compare Pure Martial 3-0-0, Pure Immortal 3-0-0, Pure Mystic 3-0-0 (100% authentic Mystic deities!), 2-1-0 Hybrid, and 1-1-1 Tri-Path
     const pureMartialSquad = ['nezha', 'zhu_bajie', null, 'sun_wukong', 'yang_jian', 'hou_yi'];
-    const pureImmortalSquad = ['shiji', 'hong_haier', null, 'tongtian', 'yunxiao', 'leizhenzi'];
-    const pureMysticSquad = ['sha_wujing', 'zhenyuan', null, 'zhao_gongming', 'fuxi', 'nuwa'];
+    const pureImmortalSquad = ['wen_zhong', 'hong_haier', null, 'tongtian', 'yunxiao', 'leizhenzi'];
+    const pureMysticSquad = ['sha_wujing', 'tang_sanzang', null, 'zhao_gongming', 'fuxi', 'nuwa'];
     for (const id of pureMartialSquad) if (id) expect(DEITIES[id].path).toBe('martial');
     for (const id of pureImmortalSquad) if (id) expect(DEITIES[id].path).toBe('immortal');
     for (const id of pureMysticSquad) if (id) expect(DEITIES[id].path).toBe('mystic');

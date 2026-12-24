@@ -2,7 +2,7 @@ import { cardPower } from '../engine/power';
 import { powerMark } from './powerDisplay';
 import { assetUrl } from '../assets';
 import { DEITIES, DEITY_PATH_INFO, RARITY_INFO } from '../data/deities';
-import { PACK_TIERS } from '../data/packs';
+import { HERO_PITY, PACK_TIERS } from '../data/packs';
 import { TREASURES, TREASURE_PACK_TIERS, TREASURE_TIER_INFO, TREASURE_TIER_ORDER } from '../data/treasures';
 import { openBoosterPack, openTreasureVault } from '../engine/saveManager';
 import type { SaveSlotData } from '../types';
@@ -181,13 +181,13 @@ export class Vault {
     const {hero,pack}=this.choice(s);
     const rates='cardsPerPack' in pack ? pack.weights.map((v,i)=>[Object.values(RARITY_INFO)[i].name,v,Object.values(RARITY_INFO)[i].color] as const):
       TREASURE_TIER_ORDER.map(t=>[TREASURE_TIER_INFO[t].name,pack.weights[t],TREASURE_TIER_INFO[t].accentColor] as const);
-    const pity=hero?[['仙品以上',s.pityEpic,5],['神品以上',s.pityLegend,15]] as const:
+    const pity=hero?[['神品及以上',s.pityEpic,HERO_PITY.gold],['洪荒',s.pityLegend,HERO_PITY.red]] as const:
       [['先天至宝以上',s.treasurePitySupreme,6],['混沌至宝',s.treasurePityChaos,20]] as const;
     return `<aside class="vault-odds lacquer">${corners}
       <div data-scroll="rates-${this.mode}">
         ${headline(pack.name)}
         <h4>基础概率</h4>
-        ${rates.map(([name,rate,color])=>`<div class="odds-line"><span style="color:${color}">${name}</span>
+        ${rates.filter(([,rate])=>rate>0).map(([name,rate,color])=>`<div class="odds-line"><span style="color:${color}">${name}</span>
           <i style="--amount:${rate}%;--tone:${color}"></i><b>${rate}%</b></div>`).join('')}
         <h4>保底进度</h4>
         ${pity.map(([name,n,goal])=>`<div class="pity"><p>${name}<strong>${n} / ${goal}</strong></p>

@@ -1,5 +1,5 @@
 import type { PackTierDef, Rarity } from '../types';
-import { DEITIES, PLAYABLE_DEITY_IDS, RARITY_INFO } from './deities';
+import { DEITIES, SUMMON_DEITY_IDS, RARITY_INFO } from './deities';
 
 /** Match the value credited when migrating existing player inventories. */
 export function duplicateGrowth(shards: number, essence = 0) {
@@ -14,34 +14,36 @@ export const PACK_TIERS: Record<'bronze' | 'epic' | 'primordial', PackTierDef> =
     costJade: 100,
     cardsPerPack: 3,
     artKey: 'pack_bronze',
-    weights: [25, 45, 22, 6.5, 1.5],
+    weights: [0, 0, 82, 17, 1],
   },
   epic: {
     id: 'epic',
     name: '紫霄仙匣',
-    subtitle: '必出仙品及以上 · 4张神将卡',
+    subtitle: '必出神品及以上 · 4张神将卡',
     costJade: 200,
     cardsPerPack: 4,
     artKey: 'pack_epic',
-    weights: [8, 30, 40, 17, 5],
-    guaranteeMinRarity: 2,
+    weights: [0, 0, 64, 33, 3],
+    guaranteeMinRarity: 3,
   },
   primordial: {
     id: 'primordial',
     name: '洪荒圣卷',
-    subtitle: '高概率神品/洪荒古神 · 5张神将卡',
+    subtitle: '必出神品及以上 · 洪荒概率提升 · 5张神将卡',
     costJade: 420,
     cardsPerPack: 5,
     artKey: 'pack_primordial',
-    weights: [0, 14, 42, 30, 14],
+    weights: [0, 0, 46, 48, 6],
     guaranteeMinRarity: 3,
   },
 };
 
 const POOL_BY_RARITY: Record<Rarity, string[]> = { 0: [], 1: [], 2: [], 3: [], 4: [] };
-for (const id of PLAYABLE_DEITY_IDS) {
+for (const id of SUMMON_DEITY_IDS) {
   POOL_BY_RARITY[DEITIES[id].rarity].push(id);
 }
+
+export const HERO_PITY = { gold: 5, red: 35 } as const;
 
 export interface PullOutcome {
   deityId: string;
@@ -66,39 +68,22 @@ export function rollPackCards(
   for (let i = 0; i < tier.cardsPerPack; i++) {
     pE += 1;
     pL += 1;
-    let rar: Rarity = 0;
-
-    // Last card honors pack guarantee or pity
-    const isLast = i === tier.cardsPerPack - 1;
-    if (pL >= 15) {
-      rar = rng() < 0.38 ? 4 : 3;
-      pL = 0;
-      pE = 0;
-    } else if (isLast && tier.guaranteeMinRarity !== undefined && maxRarInPack < tier.guaranteeMinRarity) {
-      rar = tier.guaranteeMinRarity;
-      if (rar >= 3 && rng() < 0.34) rar = 4;
-    } else if (pE >= 5) {
-      rar = rng() < 0.25 ? 3 : 2;
-      pE = 0;
-    } else {
-      const total = tier.weights.reduce((a, b) => a + b, 0);
-      let roll = rng() * total;
-      for (let r = 0; r <= 4; r++) {
-        roll -= tier.weights[r];
-        if (roll < 0) {
-          rar = r as Rarity;
-          break;
-        }
-      }
+    // A guarantee raises the floor without displacing a naturally rarer roll.
+    let roll = rng() * 100;
+    let rar: Rarity = 4;
+    for (let r = 2; r <= 4; r++) {
+      roll -= tier.weights[r];
+      if (roll < 0) { rar = r as Rarity; break; }
     }
-
-    if (rar >= 2) pE = 0;
-    if (rar >= 3) pL = 0;
+    if (i === tier.cardsPerPack - 1 && tier.guaranteeMinRarity && maxRarInPack < tier.guaranteeMinRarity)
+      rar = Math.max(rar, tier.guaranteeMinRarity) as Rarity;
+    if (pL >= HERO_PITY.red) rar = 4;
+    else if (pE >= HERO_PITY.gold && rar < 3) rar = 3;
+    if (rar >= 3) pE = 0;
+    if (rar === 4) pL = 0;
     if (rar > maxRarInPack) maxRarInPack = rar;
 
-    // Pick deity from pool (fallback upward/downward if empty)
-    let pool = POOL_BY_RARITY[rar];
-    if (!pool.length) pool = POOL_BY_RARITY[1];
+    const pool = POOL_BY_RARITY[rar];
     // Slight preference for unowned deities at high rarity for joyful collection progress
     const unowned = pool.filter((id) => !ownedIds.has(id));
     const chosenPool = unowned.length > 0 && rng() < 0.65 ? unowned : pool;

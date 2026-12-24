@@ -160,7 +160,7 @@ export function migrateSaveSlot(raw: ProfileInput): SaveSlotData {
     converted += count(v.xp) + duplicateGrowth(count(v.shards));
     migrated.roster[id] = { id, level: Math.max(1, count(v.level, 1, 50)),
       realm: count(v.realm, 0, 4), stars: Math.max(1, count(v.stars, 1, 5)),
-      skillLv: Math.max(1, count(v.skillLv, 1, 5)) };
+      skillLv: Math.max(1, count(v.skillLv, 1, 5)), ...(v.awakened === true ? { awakened: true } : {}) };
     applyGrowthRank(migrated.roster[id]);
   }
   migrated.treasures = {};
@@ -523,6 +523,8 @@ export interface ClaimedRewardSummary {
   firstClear: boolean;
   bonusPack?: 'bronze' | 'epic' | 'primordial';
   bonusTreasurePack?: 'postnatal' | 'innate' | 'chaos_vault';
+  companion?: string;
+  duplicate?: number;
   unlockedScrollNames?: string[];
   unlockedScrollIds?: string[];
   alreadyClaimed?: boolean;
@@ -545,8 +547,9 @@ export function claimBattleVictory(
   if (save.claimedRewards.length > 120) save.claimedRewards.splice(0, save.claimedRewards.length - 120);
 
   const { gold, jade, bonusPack, bonusTreasurePack,
-    firstClear: isFirst, unlocks } = stagePrizes(save, stage);
+    firstClear: isFirst, companion, duplicate, unlocks } = stagePrizes(save, stage);
   if (isFirst) save.clearedStages.push(stage.id);
+  if (companion && !duplicate) save.roster[companion] = makeOwned(companion);
   if (stage.id.startsWith('endless-')) {
     const fl = Number(stage.id.replace('endless-', '')) || 1;
     if (fl >= save.endlessFloor) save.endlessFloor = fl + 1;
@@ -563,5 +566,5 @@ export function claimBattleVictory(
   save.unlockedScrolls.push(...unlockedScrollIds);
 
   saveSlot(save);
-  return { gold, jade, firstClear: isFirst, bonusPack, bonusTreasurePack, unlockedScrollNames, unlockedScrollIds };
+  return { gold, jade, firstClear: isFirst, companion, duplicate, bonusPack, bonusTreasurePack, unlockedScrollNames, unlockedScrollIds };
 }

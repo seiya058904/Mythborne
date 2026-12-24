@@ -1463,6 +1463,8 @@ export class MythborneApp {
       } else if(b.resultScroll && this.save.unlockedScrolls.includes(b.resultScroll)) {
         this.campaign.prepare(this.battleStage!.id,'deck');
         this.navigate('scrolls',{focus:b.resultScroll});
+      } else if(b.resultCompanion && b.resultCompanion===reward?.companion) {
+        this.navigate('roster',{focus:b.resultCompanion});
       } else if(b.resultHero) {
         const id=b.resultHero;
         this.navigate('roster',{focus:id,grow:true});

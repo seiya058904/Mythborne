@@ -26,13 +26,17 @@ describe('出征 → 奖励 → 养成', () => {
         for (const k of ['gold','jade'] as const) {
           expect(s[k]-before[k]).toBe(reward[k]);
         }
-        expect(s.roster).toEqual(before.roster);
+        const id = reward.companion;
+        const joined = id ? { [id]: { id, level:1, stars:1, realm:0, skillLv:1 } } : {};
+        expect(s.roster).toEqual({ ...before.roster, ...joined });
         expect(s.treasures).toEqual(before.treasures);
         for (const k of ['elixir','spiritStone','scroll','essence','experience']) expect(reward).not.toHaveProperty(k);
         expect(s.unlockedScrolls).toEqual([...before.unlockedScrolls,...unlocks.map(v=>v.id)]);
       }
     }
     expect(s.unlockedScrolls).toHaveLength(18);
+    expect(Object.keys(s.roster)).toContain('wen_zhong');
+    expect(Object.keys(s.roster)).toHaveLength(10);
   });
   it('leaves all five presets intact until a specific replacement is requested', () => {
     const s=createFreshSave(0);

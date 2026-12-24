@@ -1,3 +1,4 @@
+import { ASCENSIONS } from '../data/apotheosis';
 import { DEITIES } from '../data/deities';
 import { TREASURES } from '../data/treasures';
 import type { OwnedDeity, OwnedTreasure, SaveSlotData } from '../types';
@@ -71,11 +72,13 @@ export function computeDeityStats(owned: OwnedDeity): ComputedStats {
   const lvScale = 1 + (owned.level - 1) * 0.088;
   const starScale = 1 + (owned.stars - 1) * 0.14;
   const realmScale = 1 + owned.realm * 0.16;
-  const mult = lvScale * starScale * realmScale;
+  const path = owned.awakened && ASCENSIONS[owned.id];
+  const ascent = path ? { gold: 1.27, prism: 1.32, legend: 1.39, origin: 1.29 }[path.rank] : 1;
+  const mult = lvScale * starScale * realmScale * ascent;
 
   const hp = Math.round(def.baseStats.hp * mult);
   const atk = Math.round(def.baseStats.atk * mult);
-  const armor = Math.round(def.baseStats.def * (1 + (owned.level - 1) * 0.068) * starScale * realmScale);
+  const armor = Math.round(def.baseStats.def * (1 + (owned.level - 1) * 0.068) * starScale * realmScale * ascent);
   const spd = Math.round(def.baseStats.spd + owned.realm * 3 + (owned.stars - 1) * 2);
   const crit = Math.min(0.85, def.baseStats.crit + (owned.stars - 1) * 0.025 + owned.realm * 0.015);
   const critDmg = def.baseStats.critDmg + (owned.stars - 1) * 0.06 + (owned.skillLv - 1) * 0.04;

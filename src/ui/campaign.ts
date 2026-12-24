@@ -246,7 +246,8 @@ export class CampaignView {
 
   private enemy(gl:GlEngine,s:SaveSlotData,stage:StageDef) {
     const prizes=stagePrizes(s,stage);
-    const extra=[prizes.bonusPack && PACK_TIERS[prizes.bonusPack].name,prizes.bonusTreasurePack && TREASURE_PACK_TIERS[prizes.bonusTreasurePack].name,
+    const companion=prizes.companion;
+    const extra=[companion && DEITIES[companion].name+(prizes.duplicate?' · 重复已折修为':'入阵'),prizes.bonusPack && PACK_TIERS[prizes.bonusPack].name,prizes.bonusTreasurePack && TREASURE_PACK_TIERS[prizes.bonusTreasurePack].name,
       ...prizes.unlocks.map(v=>v.name)].filter(Boolean).join(' · ');
     const target=stage.enemies.find(v=>v.slot===this.scout);
     const detail=target && DEITIES[target.deityId];
@@ -270,6 +271,7 @@ export class CampaignView {
         ${stage.enemyArrayId?`<p class="negative">敌方阵法 · ${SECRET_SCROLLS[stage.enemyArrayId].name}</p>`:''}
         <h4>${prizes.firstClear?'首通所得':'重挑战利品'} <small>胜利后自动领取</small></h4>
         ${prizeList(prizes)}${extra?`<div class="first-prizes">
+          ${companion?portrait(gl,'deity',companion):''}
           ${prizes.bonusPack?`<img alt="" src="${assetUrl(`./assets/pack_${prizes.bonusPack}.png`)}">`:''}
           ${prizes.bonusTreasurePack?`<img alt="" src="${assetUrl(`./assets/${vaultCover(prizes.bonusTreasurePack)}.png`)}">`:''}
           ${prizes.unlocks.map(u=>portrait(gl,'scroll',u.id)).join('')}<p>${extra}</p></div>`:''}

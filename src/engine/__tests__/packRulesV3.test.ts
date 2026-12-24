@@ -19,15 +19,15 @@ describe('Pack guarantees and displayed duplicate rewards', () => {
     const relics = rollTreasurePack('chaos_vault', 0, 0, new Set(), () => 0);
     expect(heroes.pulls.every((p) => PACK_TIERS.primordial.weights[p.rarity] > 0)).toBe(true);
     expect(relics.pulls.every((p) => TREASURE_PACK_TIERS.chaos_vault.weights[p.tier] > 0)).toBe(true);
-    expect(heroes.pulls[0].rarity).toBe(1);
+    expect(heroes.pulls[0].rarity).toBe(2);
     expect(relics.pulls[0].tier).toBe('innate');
   });
 
-  it('honors exact fifth and fifteenth thresholds and converts duplicates consistently at every rarity', () => {
-    const both = rollPackCards('bronze', 2, 12, new Set(), () => 0);
-    expect(both.pulls[2].rarity).toBeGreaterThanOrEqual(3);
+  it('honors exact fifth and thirty-fifth thresholds and converts duplicates consistently at every rarity', () => {
+    const both = rollPackCards('bronze', 2, 32, new Set(), () => 0);
+    expect(both.pulls[2].rarity).toBe(4);
     expect([both.nextPityEpic, both.nextPityLegend]).toEqual([0, 0]);
-    expect(rollPackCards('bronze', 2, 0, new Set(), () => 0).pulls[2].rarity).toBeGreaterThanOrEqual(2);
+    expect(rollPackCards('bronze', 2, 0, new Set(), () => 0).pulls[2].rarity).toBeGreaterThanOrEqual(3);
     const heroTiers = new Set<number>();
     const treasureTiers = new Set<string>();
     for (const roll of [0, 0.35, 0.71, 0.85, 0.94, 0.96, 0.9999]) {
@@ -42,7 +42,7 @@ describe('Pack guarantees and displayed duplicate rewards', () => {
         treasureTiers.add(p.tier);
       }
     }
-    expect(heroTiers.size).toBe(5);
+    expect(heroTiers).toEqual(new Set([2, 3, 4]));
     expect(treasureTiers.size).toBe(4);
   });
 });

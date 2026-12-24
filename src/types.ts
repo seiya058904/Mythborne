@@ -454,6 +454,7 @@ export interface StageEnemySpawn {
 }
 
 export interface StageDef {
+  trialHero?: string;
   id: string;
   chapter: number;
   stageNum: number;
@@ -724,7 +725,7 @@ export type BattleEvent =
       targetUid: string;
       bonusValue: number;
     }
-  | { type: 'heal'; sourceUid: string; targetUid: string; amount: number }
+  | { type: 'heal'; sourceUid: string; targetUid: string; amount: number; revive?: boolean }
   | { type: 'shield'; sourceUid: string; targetUid: string; amount: number; shieldAfter?: number }
   | { type: 'status'; targetUid: string; kind: StatusKind; applied: boolean; label: string; statusesAfter?: StatusEffect[] }
   | { type: 'rage'; targetUid: string; delta: number; value: number }
