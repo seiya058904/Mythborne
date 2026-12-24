@@ -1,0 +1,361 @@
+#!/usr/bin/env python3
+"""Submit controlled 60 Hz battle frames to Chrome WebGL2 and audit their events.
+
+Run from the project root with Python Playwright, Chrome and the locked node
+dependencies. The temporary localhost server uses Vite's source modules so the
+probe can instrument the existing app. This test does not measure display FPS,
+latency or audio, and must not be presented as real-time gameplay footage.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+from contextlib import contextmanager
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+CASES = [
+    'tail', 'wukong_intercept', 'thorns', 'array_break', 'guard_tishen', 'guard_dinghai',
+    'guard_jinguang', 'guard_qimen', 'guard_qingxin', 'boss_aobing', 'boss_niumowang',
+    'boss_lijing', 'boss_wenzhong', 'boss_luohou',
+]
+SERVER = """
+import {createServer} from 'vite';
+const s = await createServer({
+  configFile: false, logLevel: 'error', define: { __MYTHBORNE_PUBLIC_BUILD__: 'true' },
+  server: {host: '127.0.0.1', port: 0, watch: null, hmr: false},
+});
+await s.listen();
+console.log(s.resolvedUrls.local[0]);
+process.stdin.once('data', async () => { await s.close(); process.exit(0); });
+"""
+
+
+@contextmanager
+def source_server():
+    with subprocess.Popen(
+        ['node', '--input-type=module', '-e', SERVER], cwd=ROOT, text=True,
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+    ) as proc:
+        try:
+            url = proc.stdout.readline().strip()
+            if not url.startswith('http://127.0.0.1:'):
+                raise RuntimeError(f'Failed to start the isolated Vite server ({url})')
+            yield url
+        finally:
+            if proc.poll() is None:
+                try:
+                    proc.communicate('stop\n', timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.terminate()
+                    proc.wait()
+
+
+PROBE = r"""async () => {
+  const {DEITIES, PLAYABLE_DEITY_IDS} = await import('/src/data/deities.ts');
+  const {CAMPAIGN_STAGES} = await import('/src/data/campaign.ts');
+  const a = window.__MYTHBORNE__, k = a.choreo, gl = a.gl;
+  // The real update and GL submission are called manually, once per sampled frame.
+  a.loop = () => {};
+  a.settings.autoPlayCards = false;
+  a.save.equippedTreasures = [null, null, null];
+  for (const id of PLAYABLE_DEITY_IDS) {
+    a.save.roster[id] = {id, level: 14, xp: 0, stars: 2, shards: 0, realm: 1, skillLv: 2};
+  }
+  const deployed = id => PLAYABLE_DEITY_IDS.includes(id);
+  const routes = Object.keys(DEITIES).flatMap(id =>
+    (deployed(id) ? ['basic','ultimate','exclusive'] : ['basic','ultimate']).map(kind => ({id,kind})));
+
+  let frame, actor, ledger, props, notes, markers, shots, profile, done, previous, result, expected, motion;
+  let peakFrame, strikeIndex;
+  const fail = reason => { throw Error(profile.name + ' frame ' + frame + ' ' + reason); };
+  const make = a.makeChoreoCallbacks.bind(a);
+  a.makeChoreoCallbacks = () => {
+    const cb = make(), dispatch = cb.onEventDispatched, print = cb.onFloatingText;
+    cb.onEventDispatched = e => {
+      dispatch(e);
+      ledger.push(e);
+      if (['damage','cast','guardian_triggered','array_broken','death_intercept','phase_transition','death','battle_end'].includes(e.type)) {
+        markers.push([frame,e.type,e.targetUid || e.casterUid || e.uid || '']);
+      }
+      if (e.type === 'damage' && e.hpAfter !== undefined) {
+        const target = a.battleState.units.find(u => u.uid === e.targetUid);
+        if (target && a.presentationSnap && a.presentationSnap.units.get(target.uid)?.hp !== e.hpAfter) {
+          fail('health diverged at ' + e.targetUid);
+        }
+      }
+    };
+    cb.onFloatingText = c => {
+      notes.push([frame,c.text]);
+      print(c);
+    };
+    return cb;
+  };
+  const draw = gl.drawProps.bind(gl);
+  gl.drawProps = items => {
+    props.push(...items.filter(p => !p.additive && p.tint[3] > .14));
+    draw(items);
+  };
+
+  function playCard(sourceId) {
+    const st = a.battleState;
+    // Force a reproducible opening hand while retaining a legal card and hand size.
+    const i = st.drawPile.findIndex(c => c.sourceId === sourceId);
+    if (i >= 0) [st.hand[0], st.drawPile[i]] = [st.drawPile[i], st.hand[0]];
+    const card = st.hand.find(c => c.sourceId === sourceId);
+    if (!card) fail('missing card ' + sourceId);
+    st.spirit = 6;
+    a.handlePlayCard(card.uid);
+    if (!k.isBusy()) fail('card rejected ' + sourceId);
+    k.flushRemaining(a.battleVisuals,st,a.makeChoreoCallbacks());
+    a.presentationSnap = null;
+  }
+
+  window.prepare = p => {
+    profile = p;
+    ledger = []; markers = []; props = []; notes = []; frame = 0;
+    peakFrame = -1; strikeIndex = 0;
+    done = false; shots = new Set(); previous = null; motion = null;
+    result = {name:p.name, frames:0, maxActorStep:0, maxPropStep:0, maxStrokeGap:0, maxTipError:0,
+              maxHpError:0, contacts:[], tipSamples:0, drawSamples:0, bannerFrames:0};
+    const {id,kind,fixture,speed,skip,reduced} = p;
+    const guard = fixture?.startsWith('guard_'), boss = fixture?.startsWith('boss_');
+    const ally = !!fixture || deployed(id);
+    const leading = fixture === 'array_break' ? 'pangu' : fixture === 'guard_qimen' ? 'zhu_bajie' :
+      fixture || !ally ? 'sun_wukong' : id;
+    const enemy = !ally ? id : boss ? fixture : fixture === 'guard_qimen' ? 'enemy_thunder_warden' :
+      fixture === 'guard_dinghai' ? 'boss_lijing' : fixture === 'guard_jinguang' ? 'boss_luohou' :
+      fixture === 'guard_qingxin' ? 'enemy_fire_demon' : 'enemy_yaksha';
+    const others = ['zhu_bajie','baize','jiang_ziya','deng_chanyu','leizhenzi'].filter(x => x !== leading);
+    a.save.formation = fixture ? [null,leading,null,null,fixture==='guard_qimen'?'baize':null,null] :
+      [others[0],leading,others[1],others[2],others[3],null];
+    a.save.deckScrolls = guard ? [fixture] : [];
+    Object.assign(a.settings,{battleSpeed:speed,skipUltCutscene:skip,reducedMotion:reduced});
+    const source = CAMPAIGN_STAGES.find(s => s.enemies.some(e=>e.deityId===enemy)) || CAMPAIGN_STAGES[0];
+    const enemies = fixture ? [enemy] : [enemy,'enemy_fire_demon','enemy_thunder_warden','enemy_fox_spirit','enemy_yaksha','enemy_sky_guard'];
+    const stage = {...source,id:'1-1',enemyArrayId:fixture==='array_break'?'array_jiuqu':undefined,
+      enemies:enemies.map((deityId,i) => ({
+        deityId,slot:[4,3,5,1,0,2][i],level:fixture?17:15,hpMult:4,atkMult:.8,
+        isBoss:deityId.startsWith('boss_'),bossPhases:fixture&&deityId.startsWith('boss_')?2:1,
+      }))};
+    a.startBattle(stage,2719);
+    a.battleAutoPlay = false;
+    const st = a.battleState;
+    actor = st.units.find(u => u.team===(ally?'player':'enemy') && u.slot===(ally?1:4));
+    const foe = st.units.find(u=>u.team==='enemy');
+    if (fixture==='array_break') playCard('pangu');
+    if (guard) playCard(fixture);
+    if (!fixture) {
+      if (actor.deityId !== id) fail('unexpected actor');
+      actor.spd = 600;
+      actor.rage = kind==='ultimate'?100:0;
+      actor.plannedAction = kind;
+      if (kind==='exclusive') playCard(id);
+      for (const u of st.units.filter(u=>u.team===actor.team)) u.hp = Math.ceil(u.maxHp*.54);
+    } else if (fixture!=='array_break') {
+      actor.crit = 0;
+      actor.rage = 100;
+      actor.plannedAction = 'ultimate';
+      if (boss) foe.hp = Math.ceil(foe.maxHp*.5)+10;
+      if (fixture==='tail') foe.hp = 615;
+    }
+    if (!ally || guard || fixture==='thorns' || fixture==='wukong_intercept') {
+      // Enemy inspection occurs after a fully skipped player turn. Use public intent.
+      for (const u of st.units.filter(u=>u.team==='player')) {
+        u.statuses.push({kind:'stun',value:1,turns:1,stacks:1,sourceId:foe.uid});
+      }
+      if (fixture==='guard_tishen' || fixture==='wukong_intercept') actor.hp = 1;
+      if (fixture==='thorns') actor.statuses.push({kind:'thorns',value:.3,turns:2,stacks:1,sourceId:foe.uid});
+      if (guard && !['guard_tishen','guard_qimen'].includes(fixture)) foe.rage=100;
+      foe.intent = {...foe.intent,actionKind:foe.rage===100?'ultimate':'basic',lockType:'auto'};
+    }
+    a.syncBattleHud();
+    a.handleExecuteArena();
+    expected = [...k.queue];
+    if (!expected.length) fail('empty turn');
+    ledger = []; markers = []; notes = [];
+  };
+
+  // Pixel edge offsets registered to the rod cap and the two axe edges.
+  const edges = {prop_jingu_bang:[47/96,0],prop_pangu_axe:[42/96,-5/96],prop_xingtian_axe:[35/80,-9/80]};
+  function inspectAction(f) {
+    const m = f.action;
+    if (!motion) {
+      motion = m;
+      if (m.cast.deityId!==profile.id || m.cast.skillKind!==profile.kind) fail('wrong action');
+      result.expectedHits = m.hits.length;
+    }
+    const weapon = props.find(p=>p.propId===m.technique.prop);
+    const pos = {x:f.actor.x,y:f.actor.y,index:m.index,weapon};
+    if (previous) {
+      const distance = Math.hypot(pos.x-previous.x,pos.y-previous.y);
+      result.maxActorStep = Math.max(result.maxActorStep, distance);
+      if (pos.index!==previous.index) result.maxStrokeGap = Math.max(result.maxStrokeGap,distance);
+      if (weapon && previous.weapon) result.maxPropStep = Math.max(result.maxPropStep,Math.hypot(
+        weapon.x-previous.weapon.x,weapon.y-previous.weapon.y));
+    }
+    previous = pos;
+    if (props.length) result.drawSamples++;
+    if (k.activeBanner?.casterUid===actor.uid) result.bannerFrames++;
+    const hit = m.hits[m.index];
+    if (hit && ledger.at(-1)===hit && result.contacts.length===m.index+1) return;
+    if (!hit || ledger.at(-1)!==hit) return;
+    if (f.launch!==1 || m.index!==result.contacts.length) fail('damage without contact');
+    const v = a.battleVisuals.get(hit.targetUid);
+    const target = a.battleState.units.find(u=>u.uid===hit.targetUid);
+    result.contacts.push({frame,target:hit.targetUid,amount:hit.amount});
+    result.maxHpError = Math.max(result.maxHpError,Math.abs(a.getDisplayUnit(target).hp-hit.hpAfter));
+    const edge = edges[m.technique.prop];
+    if (edge) {
+      if (!weapon) fail('missing weapon on contact');
+      result.tipSamples++;
+      const c=Math.cos(weapon.rot)*weapon.w, s=Math.sin(weapon.rot)*weapon.w;
+      result.maxTipError=Math.max(result.maxTipError,
+        Math.hypot(weapon.x + c*edge[0]-s*edge[1]-v.x,weapon.y+s*edge[0]+c*edge[1]-v.y));
+    }
+  }
+
+  window.advanceProbe = () => {
+    const dt=1/60, {fixture,capture,kind} = profile;
+    while (k.isBusy() && frame<1800 && !done) {
+      frame++; props=[];
+      const before=ledger.length;
+      a.time+=dt; a.updateState(dt); a.renderWebGL();
+      const f=a.fx.actionFrame;
+      if (profile.reduced && (a.fx.screenFlash||a.fx.shakeAmp||k.hitstopTimer||k.camZoom!==1)) fail('reduced motion');
+      if (profile.speed===3 && k.activeBanner) fail('turbo cut-in');
+      if (!fixture) {
+        if (f && k.actingUid===actor.uid) {
+          result.frames++;
+          inspectAction(f);
+        } else if (motion) done=true;
+      }
+      if (!capture) continue;
+      const fresh=ledger.slice(before);
+      const b=k.activeBanner;
+      const direct=fresh.some(e=>e.type==='damage'&&!e.isCounter&&!e.isReaction);
+      const support=fresh.some(e=>e.type==='heal'||e.type==='shield');
+      if (direct) {
+        strikeIndex++;
+        peakFrame=frame+Math.ceil(9/profile.speed);
+      }
+      const label=fresh.some(e=>e.type==='battle_end')?'result':
+        fresh.some(e=>e.type==='death')?'death':
+        direct?'contact':
+        frame===peakFrame?'impact-'+strikeIndex:
+        support?'support':
+        b && b.timer/b.maxTimer<.6?'banner-'+b.tag:
+        f?.action.index===0 && f.launch>=.73 && f.launch<1?'attack':
+        f?.action.index===0 && f.windup>=.87 && f.launch===0?'charge':
+        f?.recover>.28?'recovery':null;
+      if (label && !shots.has(label)) {
+        shots.add(label);
+        return {shot:label,frame};
+      }
+    }
+    if (frame>=1800) fail('timed out');
+    result.glError = gl.gl.getError();
+    if (result.glError) fail('WebGL error ' + result.glError);
+    if (fixture) {
+      if (ledger.length!==expected.length || ledger.some((ev,i)=>ev!==expected[i])) fail('out of order');
+      if (fixture==='tail' && (a.battleResult?.winner!=='player'||ledger.at(-1)?.type!=='battle_end')) fail('no result');
+      if (fixture.startsWith('guard_') && !ledger.some(e=>e.type==='guardian_triggered')) fail('no guardian');
+      if (fixture.startsWith('boss_') && !ledger.some(e=>e.type==='phase_transition')) fail('no phase change');
+      if (fixture==='wukong_intercept' && !ledger.some(e=>e.type==='death_intercept')) fail('no intercept');
+      if (fixture==='array_break' && !ledger.some(e=>e.type==='array_broken')) fail('no shatter');
+      if (fixture==='thorns' && !ledger.some(e=>e.isCounter)) fail('no counter');
+      return {frames:frame,ledger,markers,notes};
+    }
+    if (!motion || !result.drawSamples || !result.frames) fail('no visual delivery');
+    if (result.expectedHits!==result.contacts.length || result.maxHpError!==0) fail('missing damage');
+    if (result.maxTipError>0.01 || result.maxStrokeGap>0.01) fail('broken trajectory ' + JSON.stringify(result));
+    if ((kind==='basic') !== !result.bannerFrames) fail('incorrect cut-in');
+    return result;
+  };
+  return routes;
+}"""
+
+
+def advance(page, out: Path, profile: dict, selected: set[str]):
+    key = profile['name']
+    profile['capture'] = key in selected
+    page.evaluate('window.prepare', profile)
+    while True:
+        row = page.evaluate('window.advanceProbe()')
+        if 'shot' not in row:
+            return row
+        page.screenshot(path=str(out / f"{key}-{row['frame']:03d}-{row['shot']}.png"))
+
+
+def run(page, out: Path, selected: set[str]) -> dict:
+    routes = page.evaluate(PROBE)
+    cast_results, fixtures = [], {}
+    normal = dict(speed=1, skip=False, reduced=False)
+    modes = [normal, dict(normal, speed=2), dict(normal, speed=3), dict(normal, skip=True), dict(normal, reduced=True)]
+    suffixes = ['1', '2', '3', 'skip', 'reduced']
+    names = {p['id'] + '-' + p['kind'] for p in routes} | {f'{name}-{s}' for name in CASES for s in suffixes}
+    if selected - names:
+        raise ValueError(f"Unknown capture names: {sorted(selected - names)}")
+    for route in routes:
+        key = route['id'] + '-' + route['kind']
+        cast_results.append(advance(page, out, dict(name=key, **normal, **route), selected))
+    for name in CASES:
+        hashes = set()
+        for suffix, mode in zip(suffixes, modes):
+            key = f'{name}-{suffix}'
+            row = advance(page, out, dict(name=key, fixture=name, **mode), selected)
+            encoded = json.dumps(row.pop('ledger'), sort_keys=True, ensure_ascii=False).encode()
+            row['eventsDigest'] = hashlib.sha256(encoded).hexdigest()
+            hashes.add(row['eventsDigest'])
+            fixtures[key] = row
+        if len(hashes) != 1:
+            raise AssertionError(f'{name}: event order or results differ between playback modes')
+    return dict(
+        method='Vite source modules, isolated controlled app turns, 60 Hz simulation with actual WebGL2 submissions',
+        routeCount=len(cast_results), routeFrames=sum(item['frames'] for item in cast_results),
+        maxPoseStep=max(item['maxActorStep'] for item in cast_results),
+        maxStrokeGap=max(item['maxStrokeGap'] for item in cast_results),
+        maxTipError=max(item['maxTipError'] for item in cast_results),
+        tipSamples=sum(item['tipSamples'] for item in cast_results),
+        fixtureRuns=len(fixtures), routes=cast_results, fixtures=fixtures,
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--size', default='1280x720', help='viewport in CSS pixels')
+    parser.add_argument('--capture', default='', help='comma-separated names, e.g. sun_wukong-ultimate,tail-1,boss_luohou-1')
+    parser.add_argument('--chrome', help='local Chrome executable, default system Chrome or Playwright Chromium')
+    options = parser.parse_args()
+    width, height = map(int, options.size.split('x'))
+    out = ROOT / 'output' / 'v3' / 'choreo' / f'suite-{width}x{height}'
+    out.mkdir(parents=True, exist_ok=True)
+    chrome = Path(os.environ.get('ProgramFiles', 'C:/Program Files')) / 'Google/Chrome/Application/chrome.exe'
+    executable = options.chrome or (str(chrome) if chrome.is_file() else shutil.which('google-chrome'))
+    errors = []
+    with source_server() as url, sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=executable, headless=True,
+            args=['--enable-webgl', '--ignore-gpu-blocklist', '--use-gl=angle', '--mute-audio'])
+        page = browser.new_page(viewport={'width':width,'height':height}, device_scale_factor=1)
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.on('console', lambda msg: errors.append(msg.text) if msg.type == 'error' else None)
+        page.goto(url, wait_until='networkidle')
+        page.wait_for_function('window.__MYTHBORNE__?.gl?.isReady()')
+        result = run(page, out, {key.strip() for key in options.capture.split(',') if key.strip()})
+        result.update(size=options.size, chrome=browser.version, errors=errors)
+        browser.close()
+    (out / 'report.json').write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
+    print(json.dumps({k:v for k,v in result.items() if k not in ('routes','fixtures')}, indent=2))
+    print(out / 'report.json')
+    if errors:
+        raise SystemExit(1)
+
+
+if __name__ == '__main__':
+    main()
