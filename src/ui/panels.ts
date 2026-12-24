@@ -79,7 +79,7 @@ function saveSummary(s:SaveSlotData,gl:MythborneApp['gl']) {
     <time>${at}</time>
     <div class="profile-cast">
       <div class="profile-crew" role="img" aria-label="上阵神将 ${crew.map(id=>cardName('deity',id)).join('、')||'无'}">
-        ${crew.map(id=>`<span title="${cardName('deity',id)}">${portrait(gl,'deity',id)}</span>`).join('')||'尚未上阵神将'}</div>
+        ${crew.map(id=>`<span title="${cardName('deity',id)}">${portrait(gl,'deity',id,'card',s.roster[id]?.awakened)}</span>`).join('')||'尚未上阵神将'}</div>
       <div class="profile-relics" role="img" aria-label="装备灵宝 ${relics.map(id=>cardName('treasure',id)).join('、')||'无'}">
         ${relics.map(id=>`<span title="${cardName('treasure',id)}">${portrait(gl,'treasure',id,'relic')}</span>`).join('')||'尚未装备灵宝'}</div>
     </div>

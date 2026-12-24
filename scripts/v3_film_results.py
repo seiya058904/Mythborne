@@ -15,7 +15,7 @@ def resize(page,w,h):
     page.wait_for_timeout(260)
 
 
-def start(browser,url,speed,seed,errors,boss=False,calm=False,skip=False):
+def start(browser,url,speed,seed,errors,boss=False,calm=False,skip=False,duplicate=False):
     page=browser.new_page(viewport={'width':1280,'height':720},device_scale_factor=1,
                           has_touch=True,locale='zh-CN')
     page.on('console',lambda m:errors.append(m.text[:240]) if m.type=='error' else None)
@@ -24,17 +24,20 @@ def start(browser,url,speed,seed,errors,boss=False,calm=False,skip=False):
     page.add_init_script(f"localStorage.setItem('mythborne_settings_v1',{json.dumps(settings)})")
     page.goto(url,wait_until='domcontentloaded')
     page.wait_for_function(READY)
-    if boss:
+    if boss or duplicate:
         # The training budget is a labelled fixture. Level, skill and realm use ordinary growth.
-        page.evaluate("""async ()=>{
+        page.evaluate("""async ([boss,duplicate])=>{
           const {advanceGrowth}=await import('/src/engine/progression.ts');
           const {createFreshSave}=await import('/src/engine/saveManager.ts');
           const s=createFreshSave(0);
-          s.gold+=50000;
-          for (const id of s.formation) if(id&&!advanceGrowth(s,'deity',id,12-s.roster[id].level))
-            throw Error('Fixture training failed');
+          if (boss) {
+            s.gold+=50000;
+            for (const id of s.formation) if(id&&!advanceGrowth(s,'deity',id,12-s.roster[id].level))
+              throw Error('Fixture training failed');
+          }
+          if (duplicate) s.roster.sun_wukong={id:'sun_wukong',level:1,stars:1,realm:0,skillLv:1};
           localStorage.setItem('mythborne_save_v1_slot_0',JSON.stringify(s));
-        }""")
+        }""",[boss,duplicate])
         page.reload(wait_until='domcontentloaded')
         page.wait_for_function(READY)
     page.evaluate("""seed=>{
@@ -77,6 +80,9 @@ def inspect(page,key,out,sheet=False):
     assert result['report']['winner']==('enemy' if key=='loss' else 'player')
     assert result['stage']=={'loss':'5-3','boss':'1-3'}.get(key,'1-1')
     reward=result.get('reward') or {}
+    companion={'first':'sun_wukong','boss':'ao_bing'}.get(key)
+    assert reward.get('companion')==companion
+    assert page.locator('[data-result-companion]').count()==int(bool(companion))
     assert [a-b for a,b in zip(result['after'],before)]==[reward.get('gold',0),reward.get('jade',0)]
     if key!='loss':
         assert reward['firstClear']==(key!='repeat')
@@ -161,12 +167,35 @@ def inspect_scroll(page,out,evidence):
     evidence['scrollRoute']={'before':original,'cancel':original,'commit':after,'reload':after}
 
 
+def inspect_companion(page,out,reward,evidence,duplicate=False):
+    hero=reward['companion']
+    btn=page.locator(f'[data-result-companion={hero}]')
+    assert bool(reward.get('duplicate'))==duplicate
+    if duplicate:
+        assert f"{reward['duplicate']:,} 修为已计入" in btn.inner_text()
+    before=page.evaluate('id=>[game.save.roster[id],game.save.gold,game.save.jade]',hero)
+    assert before[0]['id']==hero
+    btn.tap()
+    page.wait_for_selector(f'[data-candidate={hero}][aria-pressed=true]',state='attached')
+    page.wait_for_selector('.book-tabs [data-book-tab=detail][aria-pressed=true]',state='attached')
+    page.wait_for_timeout(560)
+    page.screenshot(path=out/f'route-{hero}.png')
+    page.reload(wait_until='domcontentloaded')
+    page.wait_for_function(READY)
+    after=page.evaluate('id=>{const s=window.__MYTHBORNE__.save;return [s.roster[id],s.gold,s.jade]}',hero)
+    assert before==after
+    evidence['companion']={'detail':hero,'before':before,'afterReload':after}
+
+
 def run(page,args,out,evidence):
     if args.boss:
         evidence['boss']=inspect(page,'boss',out,args.sheet)
         reward=evidence['boss']['result']['reward']
         assert reward.get('bonusPack') and reward.get('bonusTreasurePack') and reward.get('unlockedScrollNames')
         resize(page,393,852)
+        if args.boss=='companion':
+            inspect_companion(page,out,reward,evidence)
+            return
         if args.boss=='scroll':
             inspect_scroll(page,out,evidence)
             return
@@ -184,6 +213,9 @@ def run(page,args,out,evidence):
         page.screenshot(path=out/f'route-{args.boss}.png')
         return
     evidence['first']=inspect(page,'first',out,args.sheet)
+    if args.companion or args.duplicate:
+        inspect_companion(page,out,evidence['first']['result']['reward'],evidence,args.duplicate)
+        return
     resize(page,393,852)
     evidence['repeat']=inspect(page,'repeat',out)
     assert evidence['first']['result']['report']==evidence['repeat']['result']['report']
@@ -212,7 +244,10 @@ if __name__=='__main__':
     parser.add_argument('--calm',action='store_true')
     parser.add_argument('--skip',action='store_true')
     parser.add_argument('--sheet',action='store_true',help='Inspect sampled transition frames, never a master')
-    parser.add_argument('--boss',choices=['deity','treasure','scroll','formation'],
+    routes=parser.add_mutually_exclusive_group()
+    routes.add_argument('--companion',action='store_true',help='Open the first victory hero and check persistence')
+    routes.add_argument('--duplicate',action='store_true',help='Fixture with a pre-owned Wukong')
+    routes.add_argument('--boss',choices=['deity','treasure','scroll','formation','companion'],
                         help='Use a level 12 fixture against 1-3 and verify the chosen result action')
     args=parser.parse_args()
     if not re.fullmatch('[a-zA-Z0-9_-]+',args.name):raise ValueError('Unsafe run name')
@@ -221,7 +256,7 @@ if __name__=='__main__':
     evidence={'seed':args.seed,'speed':3 if args.fast else args.speed,'errors':[],'bossFixture':args.boss,
               'calm':args.calm,'skip':args.skip}
     with source_browser() as (browser,url):
-        page=start(browser,url,evidence['speed'],args.seed,evidence['errors'],bool(args.boss),args.calm,args.skip)
+        page=start(browser,url,evidence['speed'],args.seed,evidence['errors'],bool(args.boss),args.calm,args.skip,args.duplicate)
         try:
             run(page,args,out,evidence)
             assert not evidence['errors'],evidence['errors']

@@ -42,8 +42,9 @@ function atlas(path:string) {
 function cardPainting(c:CombatCardInstance,gl:GlEngine,compact:boolean) {
   const hero=c.category==='deity', relic=c.category==='treasure';
   const source=atlas(hero?'cards_atlas':relic?'treasures_atlas':'props_atlas');
-  const frame=hero?gl.cardFrames[c.artId]:relic?gl.treasureFrames[c.artId+'_icon']:gl.propFrames['prop_scroll_'+c.sourceId];
-  const palette=hero?c.path==='martial'?['#501517','#ff972d']:['#12335c','#70c5ff']:
+  const frame=hero?gl.cardFrames[c.artId]??gl.cardFrames[DEITIES[c.sourceId].artId]:
+    relic?gl.treasureFrames[c.artId+'_icon']:gl.propFrames['prop_scroll_'+c.sourceId];
+  const palette=hero?c.awakened?['#271730',getCardAccentHex(c)]:c.path==='martial'?['#501517','#ff972d']:['#12335c','#70c5ff']:
     c.category==='guardian'?['#34255c','#d4a1ff']:c.category==='array'?['#482329','#ffba50']:
     relic?['#29323e',getCardAccentHex(c)]:['#052f48','#81eaf6'];
   const surface=document.createElement('canvas');
@@ -172,7 +173,7 @@ function cardPainting(c:CombatCardInstance,gl:GlEngine,compact:boolean) {
 
 function cardFace(c:CombatCardInstance,gl:GlEngine,compact:boolean) {
   const kind=c.category;
-  const label=kind==='treasure'?getCardTierLabel(c):kind==='deity'?'专属':kind==='array'?'阵法':kind==='guardian'?'护法':'神通';
+  const label=kind==='treasure'?getCardTierLabel(c):kind==='deity'?(c.awakened?'证道':'专属'):kind==='array'?'阵法':kind==='guardian'?'护法':'神通';
   const owner=kind==='deity'?DEITIES[c.sourceId].name:kind==='treasure'?TREASURES[c.sourceId].name:label;
   const skill=kind==='deity'?DEITIES[c.sourceId].exclusive.skill.name.split('·')[0]:c.name;
   const face=document.createElement('span');

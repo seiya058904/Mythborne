@@ -1,4 +1,5 @@
 import { DEITY_PATH_INFO } from '../data/deities';
+import { deityAspect } from '../data/apotheosis';
 import { SCROLL_CATEGORY_INFO } from '../data/scrolls';
 import { TREASURE_TIER_INFO } from '../data/treasures';
 import type { CombatCardInstance } from '../types';
@@ -187,6 +188,7 @@ export function getCardAccentHex(card: CombatCardInstance): string {
     return TREASURE_TIER_INFO[card.treasureTier].accentColor;
   }
   if (card.category === 'deity') {
+    if (card.awakened) return deityAspect(card.sourceId,true).color;
     if (card.path) return DEITY_PATH_INFO[card.path].color;
     return GOLD_BRIGHT;
   }
@@ -198,7 +200,7 @@ export function getCardAccentHex(card: CombatCardInstance): string {
 /** Resolve crisp display tier/category label for a combat card. */
 export function getCardTierLabel(card: CombatCardInstance): string {
   if (card.treasureTier) return TREASURE_TIER_INFO[card.treasureTier].shortName;
-  if (card.category === 'deity') return '神将专属';
+  if (card.category === 'deity') return card.awakened?'证道专属':'神将专属';
   if (card.category === 'array') return '阵法秘卷';
   if (card.category === 'guardian') return '护法密令';
   if (card.category === 'treasure') return '灵宝主动';

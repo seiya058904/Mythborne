@@ -71,7 +71,14 @@ function prizeSummary(s:SaveSlotData,gl:GlEngine,r:ClaimedRewardSummary) {
   const warning=slotIssue(s.slotIndex);
   const coin=(id:'gold'|'jade',name:string)=>`<div class="bounty ${id}">
       ${jewel(id)}<span>${name}</span><strong>+${fmt(r[id])}</strong><small>现有 ${fmt(s[id])}</small></div>`;
-  return `<h3>${r.firstClear?'首通奖励':'战利品'}${!warning?`<small>${icon('check')}已入库</small>`:''}</h3>
+  const id=r.companion;
+  const heading=id?`<button data-result-companion="${id}">
+      ${portrait(gl,'deity',id,'card',s.roster[id]?.awakened)}
+      <span><strong>${cardName('deity',id)}</strong>
+        <small>${r.duplicate?`重复 · ${fmt(r.duplicate)} <span>修为已计入</span>`:'首通新获神将'}</small></span>
+      <b>详情 ›</b></button>`:
+    `<h3>${r.firstClear?'首通奖励':'战利品'}${!warning?`<small>${icon('check')}已入库</small>`:''}</h3>`;
+  return `${heading}
     <div class="spoils">${coin('gold','修为')}${coin('jade','灵玉')}</div>
     <div class="special-loot">
       ${r.bonusPack?`<button data-result-gift="deity">${jewel('packs')}<span>${PACK_TIERS[r.bonusPack].name} ×1</span><b>启封 ›</b></button>`:''}
@@ -101,7 +108,7 @@ function ledger(s:SaveSlotData,gl:GlEngine,r:BattleSummaryReport) {
           <span class="ledger-art">${jewel('scroll')}</span><span class="unit-outcome"><b>战术牌</b><small>灵宝与秘卷</small></span>${bars}</div>`;
         const health=u.alive?`余血 ${u.hpPct?u.hpPct+'%':'&lt;1%'}`:'离场';
         return `<button class="war-row" data-result-hero="${id}" title="${u.name} · ${hasAction?'可修行':'查看成长'}">
-          <span class="ledger-art">${portrait(gl,'deity',id)}${hasAction?alertDot('可修行'):''}</span>
+          <span class="ledger-art">${portrait(gl,'deity',id,'card',s.roster[id]?.awakened)}${hasAction?alertDot('可修行'):''}</span>
           <span class="unit-outcome"><b>${u.name}</b><small>${health}</small>${powerMark(cardPower(s,'deity',id).total)}</span>
           ${bars}<span class="row-chevron" aria-hidden="true">›</span></button>`;
       }).join('')}</div>
