@@ -12,7 +12,10 @@ export function cudgelPose(f: MotionFrame, k: number) {
   const rise = reduced ? 0.28 : 1;
   const backswing = a.index % 2 && !final;
   const force = a.index ? (k < 0.46 ? smooth(k / 0.46) : 1 - Math.pow((k - 0.46) / 0.54, 2.55)) : 1 - k ** 2.65;
-  const arc = (backswing ? -1.1 : final ? 1.92 : 1.48) * force * rise;
+  // The low parry has less room in front of the action scroll. Lift the
+  // fist, then turn the swing out towards the viewer at the lower rank.
+  const low = f.arena?.split ? smooth((target.y / height - .389) / .206) : 0;
+  const arc = (backswing ? mix(-1.1, -.602, low) : final ? 1.92 : 1.48) * force * rise;
   const anticipation = f.windup * turn;
   const punch = (1 - force) * rise;
   const available = side > 0 ? target.x : width - target.x;
@@ -30,8 +33,9 @@ export function cudgelPose(f: MotionFrame, k: number) {
   const portrait = f.arena != null && !f.arena.split && width <= height;
   const y = portrait ? height * (.426 + .039 * anticipation) : Math.min(height * 0.6,
     Math.max(height * .305, target.y - (28 - 54 * anticipation) * scale * rise));
-  const step = f.arena?.split ? (backswing ? 27 * force : final ? -21 * force : 0) : 0;
-  const pivot = add(target, -side * distance, y - target.y + (Math.sin(k * Math.PI) * 10 + step) * scale);
+  const step = !f.arena?.split ? 0 : backswing ? -height * (.026 + .068 * low) * force :
+    final ? -21 * scale * force : 0;
+  const pivot = add(target, -side * distance, y - target.y + Math.sin(k * Math.PI) * 10 * scale + step);
   const roll = side * mix(backswing ? 0.28 : final ? -0.26 : -0.14, 0.11 - 0.22 * rebound + 0.07 * slam, punch);
   const fistX = side * avatarWidth * (138 - 96) / 192;
   const fistY = avatarWidth * (100 - 112) / 192;
@@ -46,8 +50,9 @@ export function cudgelPose(f: MotionFrame, k: number) {
   const angle = bearing(pivot, target) - side * arc;
   // Foreshorten the raised end when it would leave the frame, especially on narrow screens.
   const ceiling = Math.min(target.y - 22, pivot.y - 8, Math.max(mobile ? 89 : 62, height * 0.128));
+  const floor = Math.max(pivot.y + 8, target.y + 6, height * .738);
   const maxLength = Math.min((pivot.y - ceiling) / Math.max(0.01, -Math.sin(angle)),
-    (height * 0.924 - pivot.y) / Math.max(0.01, Math.sin(angle)));
+    (floor - pivot.y) / Math.max(0.01, Math.sin(angle)));
   const edge = (Math.cos(angle) < 0 ? pivot.x : width - pivot.x) - width * .043;
   const maxReach = edge / Math.max(.01, Math.abs(Math.cos(angle)));
   const length = Math.min(maxLength, Math.max(24,maxReach), span(pivot, target) * (0.18 + 0.82 * f.windup) * (1 - f.recover * 0.42));
@@ -106,7 +111,10 @@ function hairDoubles(b: Brush, rod: ReturnType<typeof cudgelPose>, alpha: number
     const size = w * (.466 + .108 * advance);
     const x = avatar.x - side * w * (.476 + .235 * windup - .057 * advance);
     const y = avatar.y + sign * w * ((arena?.split ? .387 : .595) + .034 * Math.sin(action.time * 4.37));
-    const p = { x: Math.min(width - size * .628, Math.max(size * .628, x)), y: Math.min(height - size * .62, Math.max(size * .65,y)) };
+    const p = {
+      x: Math.min(width - size * .628, Math.max(size * .628, x)),
+      y: Math.min(height * .786 - size * .573, Math.max(size * .65, y)),
+    };
     const tint: RGB = action.awakened ? [.838,1,.887] : [1,.839,.614];
     const angle = roll * .57 - side * sign * .22;
     const power = alpha * (.924 + .073 * advance);
@@ -178,7 +186,8 @@ export function avatarStroke(b: Brush): void {
     const old = cudgelPose(f, Math.max(0, launch - (action.index ? 0.33 : 0.4)));
     const delta = rod.angle - old.angle;
     const sweep = Math.atan2(Math.sin(delta), Math.cos(delta));
-    const radius = span(pivot, rod.tip);
+    const radius = action.index % 2 && !action.last ?
+      Math.min(span(pivot, rod.tip), span(old.pivot, old.tip)) : span(pivot, rod.tip);
     const streak = alpha * smooth(Math.abs(sweep) / 0.6) *
       (1 - smooth((action.time - action.contactAt) / 0.23));
     const ink: RGB = ascended ? MOSS : action.index === 1 ? [0.27, 0.12, 0.47] : RED;

@@ -589,6 +589,30 @@ describe('Causal battle choreography', () => {
     }
   });
 
+  it('lifts the low return stroke clear of the action scroll without missing front-rank targets', () => {
+    for (const [w, h] of [[1920, 1080], [1280, 720], [844, 390], [568, 320], [320, 568]]) {
+      const board = battleLayout(w, h, true);
+      for (const slot of [3, 4, 5]) {
+        const home = board.coordinates('player', 1);
+        const target = board.coordinates('enemy', slot);
+        const track = new SkillTrack(cast('sun_wukong'), [hit(), hit(), hit()], false);
+        track.time = track.contactAt;
+        track.land(target, track.sample(home, target, w, h, false, board).actor);
+        track.nextStroke(target);
+        for (let step = 0; step <= 32; step++) {
+          track.time = track.launchAt + step / 32 * (track.contactAt - track.launchAt);
+          const f = track.sample(home, target, w, h, false, board);
+          const pose = cudgelPose(f, f.launch);
+          expect(pose.tip.y + pose.width * .048).toBeLessThan(h * .778);
+          if (step === 32) {
+            expect(pose.tip.x).toBeCloseTo(target.x, 4);
+            expect(pose.tip.y).toBeCloseTo(target.y, 4);
+          }
+        }
+      }
+    }
+  });
+
   it('keeps the awakened apparition in frame when a finishing blow retargets across the board', () => {
     for (const [w,h] of [[320,568],[390,844],[844,390],[1280,720]]) {
       const board = battleLayout(w,h,false);
