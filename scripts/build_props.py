@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw
 import build_armory as armory
 import build_gongbi as gongbi
 import build_greatsage as sage
+import build_lotus as lotus
 import build_reliquary as relic
 import build_seals as seals
 from pixel_lib import (
@@ -1014,6 +1015,10 @@ ALL_PROPS = [
     ("prop_golden_bowl", relic.golden_bowl),
     ("prop_nezha_avatar", gongbi.nezha_avatar),
     ("prop_nezha_grip", gongbi.nezha_grip),
+    ("prop_nezha_avatar_awakened", lotus.nezha_avatar_awakened),
+    ("prop_nezha_grip_awakened", lotus.nezha_grip_awakened),
+    ("prop_fire_spear_awakened", lotus.fire_spear_awakened),
+    ("prop_wind_fire_wheel_awakened", lotus.wind_fire_wheel_awakened),
     ("prop_pangu_banner", armory.pangu_banner),
     ("prop_apricot_banner", armory.apricot_banner),
     ("prop_bajie_rake", armory.bajie_rake),
