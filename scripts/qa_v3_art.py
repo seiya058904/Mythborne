@@ -31,7 +31,17 @@ PROJECT = """() => {
   e.drawParallaxBattlefield('east_sea', 2.1, shakeX, shakeY, 0, 0, zoom, offsetX, offsetY);
   const natural = read(target);
   e.drawProps([{propId:'prop_jingu_bang',x,y,w:96,h:32,rot:0,tint:[1,1,1,1]}]);
-  const prop = read(target), pos = uniform('u_pos'), size = uniform('u_size');
+  // The ceremonial shaft has asymmetric margins. Reconstruct the physical
+  // handle and tip from the actual GPU quad, independently of weaponMount.
+  const prop = read(target), center = uniform('u_pos'), extent = uniform('u_size');
+  const [u,v,r,b] = uniform('u_uvRect');
+  const point = (sx,sy) => [center[0] + ((sx / 2098-u)/(r-u)-.5)*extent[0],
+                           center[1] + ((sy / 749-v)/(b-v)-.5)*extent[1]];
+  const grip = point(274,221), tip = point(2081,221);
+  // Also test the unmounted pixel atlas, which always uses its native pivot.
+  const spear = {propId:'prop_godslayer',x,y,w:96,h:32,rot:0,tint:[1,1,1,1]};
+  e.drawProps([spear]);
+  const pos = uniform('u_pos'), size = uniform('u_size');
   e.beginFxBatch();
   e.pushFxQuad(x,y,6,6,[0,1,0,1],0,0,0,0,false);
   e.flushFxBatch(0,false);
@@ -40,8 +50,8 @@ PROJECT = """() => {
   const radial = uniform('u_radialOrigin'), shock = uniform('u_waves[0]');
   const metric = (p) => [p[0]*e.width,(1-p[1])*e.height];
   e.beginScenePass();
-  e.drawProps([{propId:'prop_jingu_bang',x,y,w:96,h:32,rot:0,tint:[1,1,1,1]}]);
-  return {target,natural,pos,size,prop,spark,radial:metric(radial),shock:metric(shock),
+  e.drawProps([spear]);
+  return {target,natural,pos,size,prop,grip,tip,spark,radial:metric(radial),shock:metric(shock),
           nextFrame:uniform('u_pos'),error:gl.getError()};
 }"""
 
@@ -648,6 +658,9 @@ def main() -> None:
         assert r["error"] == 0 and r["nextFrame"] == [300, 265]
         assert r["prop"] != r["natural"] and r["spark"] == [0, 255, 0, 255]
         assert all(abs(s - expected) < 0.01 for s, expected in zip(r["size"], (115.2, 38.4)))
+        for point, shift in (("grip", -36), ("tip", 47)):
+            assert abs(r[point][0] - r["target"][0] - 1.2 * shift) < .01, (point, r)
+            assert abs(r[point][1] - r["target"][1]) < .01, (point, r)
         for point in ("pos", "radial", "shock"):
             assert all(abs(s - t) < 0.01 for s, t in zip(r[point], r["target"])), point
 
