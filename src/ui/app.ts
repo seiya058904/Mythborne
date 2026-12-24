@@ -1588,9 +1588,11 @@ export class MythborneApp {
         continue;
       }
       el.style.display = 'block';
-      const sx = (v.x - w * 0.5) * zoom + w * 0.5 + this.choreo.camOffX + this.fx.shakeX;
-      const sy = (v.y - h * 0.5) * zoom + h * 0.5 + this.choreo.camOffY + this.fx.shakeY;
-      const mult=(u.isBoss?1.12:this.board.split && (u.team==='player'?disp.slot>=3:disp.slot<3)?.954:1)*zoom*(1+v.scalePulse);
+      // A lunging unit's drain numbers belong to its own formation slot.
+      const pin=this.choreo.pinSelfPlate(u.uid);
+      const sx = ((pin?v.baseX:v.x) - w * 0.5) * zoom + w * 0.5 + this.choreo.camOffX + this.fx.shakeX;
+      const sy = ((pin?v.baseY:v.y) - h * 0.5) * zoom + h * 0.5 + this.choreo.camOffY + this.fx.shakeY;
+      const mult=(u.isBoss?1.12:this.board.split && (u.team==='player'?disp.slot>=3:disp.slot<3)?.954:1)*zoom*(1+(pin?0:v.scalePulse));
       el.classList.toggle('in-action', u.uid === this.choreo.actingUid);
       el.classList.toggle('out-of-focus', this.choreo.highlighting && u.uid !== this.choreo.focusTargetUid);
       el.classList.toggle('contact-target', u.uid === this.choreo.focusTargetUid);
