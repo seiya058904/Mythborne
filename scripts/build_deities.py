@@ -38,6 +38,7 @@ import build_alchemy as alchemy
 import build_river as river
 import build_unbroken as unbroken
 import build_investiture as investiture
+import build_thunderbird as thunderbird
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -3502,6 +3503,9 @@ ALL_CHARACTERS = [
 
 
 ILLUMINATED = {
+    "leizhenzi": thunderbird.leizhenzi,
+    "leizhenzi_awakened": thunderbird.leizhenzi_awakened,
+    "enemy_thunder_warden": thunderbird.enemy_thunder_warden,
     "jiang_ziya": investiture.jiang_ziya,
     "jiang_ziya_awakened": investiture.jiang_ziya_awakened,
     "xingtian": unbroken.xingtian,
