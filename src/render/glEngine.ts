@@ -427,7 +427,7 @@ export class GlEngine {
     return sh;
   }
 
-  private linkProgram(vsSrc: string, fsSrc: string): WebGLProgram {
+  public linkProgram(vsSrc: string, fsSrc: string): WebGLProgram {
     const gl = this.gl;
     const vs = this.compileShader(gl.VERTEX_SHADER, vsSrc);
     const fs = this.compileShader(gl.FRAGMENT_SHADER, fsSrc);
@@ -670,7 +670,7 @@ export class GlEngine {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
     // The deity shader decides the reconstruction footprint. Magnified
     // colour uses texelFetch. All relief masks remain nearest at any size.
-    const filter = key === 'cards_atlas' || key === 'aureoles' || key === 'ascension' ? gl.LINEAR : gl.NEAREST;
+    const filter = key === 'cards_atlas' || key === 'aureoles' || key === 'ascension' || key === 'portal' ? gl.LINEAR : gl.NEAREST;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -708,6 +708,7 @@ export class GlEngine {
       this.loadTexture('cards_atlas', './assets/cards_atlas.png'),
       this.loadTexture('aureoles', './assets/ui/aureoles.png'),
       this.loadTexture('ascension', './assets/ui/ascension.png'),
+      this.loadTexture('portal', './assets/ui/portal.png'),
       this.loadTexture('cards_mask_atlas', './assets/cards_mask_atlas.png'),
       this.loadTexture('fx_atlas', './assets/fx_atlas.png'),
       this.loadTexture('card_back', './assets/card_back.png'),
@@ -961,7 +962,10 @@ export class GlEngine {
 
   public drawSanctum(time: number, pointerX: number, pointerY: number, screen = 'title'): void {
     const exposure = screen === 'title' ? 1 : screen === 'packs' ? .89 : .78;
-    this.drawLandscape('sanctum', time, pointerX, pointerY, 1, 0, 0, exposure);
+    // Reserve a sightline to the stair between the writing and the portrait.
+    const widescreen=screen==='title'&&this.width>this.height;
+    const stage=widescreen?Math.min(1,(this.width/this.height-1)*2.75):0;
+    this.drawLandscape('sanctum', time, pointerX, pointerY,1+.23*stage,-this.width*.137*stage,this.height*.177*stage,exposure);
     const fg = this.textures.get('scene_sanctum_fg');
     if (!fg) return;
     const w = Math.max(this.width, this.height * 1.18) * 1.09;
@@ -1073,6 +1077,17 @@ export class GlEngine {
     const tex=this.textures.get(key);
     if (!this.ready || !tex || opacity<=0 || w<=0 || h<=0) return;
     this.drawSpriteTex(tex,x,y,w,h,0,[0,0,1,1],[1,1,1,Math.min(1,opacity)],0,false);
+  }
+
+  /** Back and lip meet at v=.808. Split the gilt frame so the arms can
+   * reach in front while the portrait's foot stays behind the lotus. */
+  public drawPortal(x:number,y:number,w:number,h:number,turn:number,opacity:number,lip:boolean) {
+    const tex=this.textures.get('portal');
+    if(!tex||opacity<=0) return;
+    const v0=lip?.808:0, v1=lip?1:.808;
+    const shift=h*((v0+v1)*.5-.5);
+    this.drawSpriteTex(tex,x-Math.sin(turn)*shift,y+Math.cos(turn)*shift,w,h*(v1-v0),
+      turn,[0,v0,1,v1],[1,1,1,opacity],0,false);
   }
 
   public drawSpriteTex(

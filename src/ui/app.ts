@@ -7,7 +7,8 @@ import { battleScreen, battleOrders, battleDossier, resizeArena, syncWings, sync
 import { GamePanel, type PanelKind } from './panels';
 import { Vault } from './vault';
 import { CampaignView } from './campaign';
-import { sanctum, showcaseLabel } from './sanctum';
+import { sanctum, showcaseLabel, type Showcase } from './sanctum';
+import { bindShowpiece, drawShowpiece } from './showpiece';
 import { CollectionView } from './collection';
 import { alertDot, fmt, jewel, seal, token } from './insignia';
 import { PowerDisplay, squadSeal } from './powerDisplay';
@@ -130,7 +131,7 @@ export class MythborneApp {
   private normPtrY = 0;
 
   // Title Showcase
-  private titleShowcaseList: Array<{ kind: 'deity' | 'treasure'; id: string }> = [
+  private titleShowcaseList: Showcase[] = [
     { kind: 'deity', id: 'nezha' },
     { kind: 'treasure', id: 'chaos_bell' },
     { kind: 'deity', id: 'yang_jian' },
@@ -144,14 +145,19 @@ export class MythborneApp {
   private titleShowcaseIdx = 0;
   private titleTurn = 0;
   private titleDirection = 1;
+  private previousShowcase?:Showcase;
 
   private changeShowcase(direction: number) {
+    this.previousShowcase=this.titleShowcaseList[this.titleShowcaseIdx];
     this.titleDirection=direction;
     this.titleTimer=0;
     this.titleTurn=this.settings.reducedMotion?0:.48;
     this.titleShowcaseIdx=(this.titleShowcaseIdx+direction+this.titleShowcaseList.length)%this.titleShowcaseList.length;
     const label = document.getElementById('title-showcase-label');
-    if (label) label.innerHTML=showcaseLabel(this.titleShowcaseList[this.titleShowcaseIdx],this.save);
+    const show=this.titleShowcaseList[this.titleShowcaseIdx];
+    if(label) label.innerHTML=showcaseLabel(show,this.save);
+    const stage=this.uiLayer.querySelector<HTMLElement>('.home-relic');
+    if(stage) stage.dataset.kind=show.kind;
   }
 
   // Pack / Treasure Vault Altar
@@ -1286,16 +1292,21 @@ export class MythborneApp {
         const show = this.titleShowcaseList[this.titleShowcaseIdx];
         const box=this.showcaseBox;
         if (box && box.width>0) {
-          const ratio=show.kind==='treasure'?96/112:108/136;
-          const h=Math.min(box.height,box.width/ratio), idle=this.settings.reducedMotion?0:1;
-          const ease=(this.titleTurn/.48)**3;
-          const x=box.left+box.width/2+ease*h*this.titleDirection*.23;
-          const y=box.top+box.height/2+Math.sin(this.time*1.9)*h*.015*idle;
-          const card=this.makeShowcaseCardItem(show.kind,show.id,x,y,h*ratio,h,
-            (this.normPtrX*.26+Math.sin(this.time*.85)*.095)*idle,(-this.normPtrY*.2+Math.cos(this.time*.7)*.055)*idle,
-            this.titleDirection*ease*1.42,false);
-          card.lift+=ease*.15;
-          gl.drawCards([card],this.time);
+          const h=Math.min(box.height,box.width*7/6),idle=this.settings.reducedMotion?0:1;
+          const time=idle*this.time;
+          const phase=1-this.titleTurn/.48;
+          const draw=(piece:Showcase,slide:number)=>{
+            const relic=piece.kind==='treasure';
+            const x=box.left+box.width/2+h*slide*.374;
+            const y=box.top+box.height/2+Math.sin(time*1.71)*h*.012;
+            const card=this.makeShowcaseCardItem(piece.kind,piece.id,x,y,h*6/7,h,
+              (this.normPtrX*.196+Math.sin(time*.85)*.075)*idle*(relic?1:.48),
+              (-this.normPtrY*.186+Math.cos(time*.7)*.061)*idle*(relic?1:.34),
+              slide*1.24,false);
+            drawShowpiece(gl,piece,card,time,slide);
+          };
+          if(phase<.62&&this.previousShowcase)draw(this.previousShowcase,-this.titleDirection*phase/.62);
+          draw(show,this.titleDirection*(1-phase)**2.62);
         }
       } else if (this.screen === 'roster' || this.screen === 'treasures') {
         const box = this.showcaseBox, k = this.screen==='roster' ? 'deity' : 'treasure';
@@ -1430,7 +1441,7 @@ export class MythborneApp {
       parts.push(this.renderTopNav());
     }
     if(this.rite) parts.push(this.rite.render(this.gl,this.save));
-    else if (this.screen === 'title') parts.push(sanctum(this.save,this.campaign.current(this.save),this.titleShowcaseList[this.titleShowcaseIdx]));
+    else if (this.screen === 'title') parts.push(sanctum(this.gl,this.save,this.campaign.current(this.save),this.titleShowcaseList[this.titleShowcaseIdx]));
     else if (this.screen === 'packs') parts.push(this.packSession.render(this));
     else if (['roster','treasures','scrolls'].includes(this.screen)) parts.push(this.book.render(this.gl,this.save));
     else if (this.screen === 'campaign') parts.push(this.campaign.render(this));
@@ -1692,6 +1703,10 @@ export class MythborneApp {
       });
     });
 
+    if(this.screen==='title'){
+      const slot=document.getElementById('showpiece-slot');
+      if(slot) bindShowpiece(slot,delta=>{ this.changeShowcase(delta); this.sound.playCardLift(); });
+    }
     this.uiLayer.querySelectorAll<HTMLButtonElement>('[data-show]').forEach(el=>el.onclick=()=>{
       if (el.dataset.show==='open') {
         const o=this.titleShowcaseList[this.titleShowcaseIdx];

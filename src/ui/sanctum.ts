@@ -6,7 +6,9 @@ import type { SaveSlotData, StageDef } from '../types';
 import { cardPower } from '../engine/power';
 import { squadSeal } from './powerDisplay';
 import { fmt, jewel, icon, seal, alertDot, pedestal } from './insignia';
-import { astrolabe, cloud, escapeHtml } from './ornament';
+import type { GlEngine } from '../render/glEngine';
+import { portrait } from './catalogue';
+import { cloud, escapeHtml } from './ornament';
 import './sanctum.css';
 
 export type Showcase = { kind: 'deity' | 'treasure'; id: string };
@@ -14,31 +16,33 @@ export type Showcase = { kind: 'deity' | 'treasure'; id: string };
 export function showcaseLabel(show: Showcase,s:SaveSlotData) {
   const obj=show.kind==='treasure'?TREASURES[show.id]:DEITIES[show.id];
   const type='tier' in obj?TREASURE_TIER_INFO[obj.tier].name:deityAspect(obj.id,s.roster[obj.id]?.awakened).tier+'神将';
-  return `<span>${type} · 战力 ${fmt(cardPower(s,show.kind,show.id).total)}</span><strong>${obj.name}</strong>`;
+  const title='tier' in obj||!s.roster[obj.id]?.awakened?obj.name:deityAspect(obj.id,true).title;
+  return `<strong>${title}</strong><span>${type} <em>·</em> 战力 ${fmt(cardPower(s,show.kind,show.id).total)}</span>`;
 }
 
-export function sanctum(s: SaveSlotData, stage: StageDef, show: Showcase) {
+export function sanctum(gl:GlEngine,s: SaveSlotData, stage: StageDef, show: Showcase) {
   const free=[...Object.values(s.freePacks),...Object.values(s.freeTreasurePacks)].reduce((a,b)=>a+b,0);
   const gods=Object.keys(s.roster);
   const treasures=Object.keys(s.treasures);
   const canGrow=gods.some(id=>availableGrowth(s,'deity',id).length);
   const canForge=treasures.some(id=>availableGrowth(s,'treasure',id).length);
   const first=s.totalBattles===0;
+  const chief=s.formation.find(id=>id&&s.roster[id])??gods[0];
   return `<main class="title-stage interactive">
     <header>
-      <button class="player-sign" data-open-modal="slots" aria-label="切换存档"><i>${icon('slots')}</i>
+      <button class="player-sign" data-open-modal="slots" aria-label="切换存档"><i class="commander-seal">${chief?portrait(gl,'deity',chief,'card',s.roster[chief]?.awakened):icon('slots')}</i>
         <span>${escapeHtml(s.playerName)}<small>本地存档 ${s.slotIndex+1}</small></span></button>
       ${squadSeal(s)}
-      <button class="quiet" data-open-modal="settings">${jewel('settings')}设置</button>
+      <button class="quiet" data-open-modal="settings" aria-label="设置">${jewel('settings')}<span>设置</span></button>
     </header>
     <section class="home-column">
       <div class="inscription">
         <div>${cloud}<span>洪荒神话</span>${cloud}</div>
-        <h1 aria-label="封神录"><span>封</span><span>神</span><span>录</span>${seal('天命')}</h1>
+        <h1 aria-label="封神录"><i aria-hidden="true"></i>${seal('天命')}</h1>
       </div>
       <div class="home-commands">
-        <button class="imperial enter-world" data-nav="campaign">
-          <span>${icon('campaign')}${first?'踏入洪荒':'继续征战'}</span>
+        <button class="enter-world" data-nav="campaign">
+          <span>${first?'踏入洪荒':'继续征战'}</span>
           <small>${stage.chapter===6?`无尽 · 第 ${stage.stageNum} 重`:`${stage.id} · ${stage.name.split(' · ')[0]}`}</small>
         </button>
         <div class="home-links">
@@ -46,13 +50,12 @@ export function sanctum(s: SaveSlotData, stage: StageDef, show: Showcase) {
           <button data-nav="roster">${jewel('roster')}<b>神将</b><small>${gods.length} / ${PLAYABLE_DEITY_IDS.length}</small>${canGrow?alertDot('可成长'):''}</button>
           <button data-nav="treasures">${jewel('treasures')}<b>灵宝</b><small>${treasures.length} / ${ALL_TREASURE_IDS.length}</small>${canForge?alertDot('可成长'):''}</button>
         </div>
-        <p>${first?'初阵已备，布阵后即可观战。':`已破关 ${s.clearedStages.filter(id=>!id.startsWith('endless')).length} / 15　·　演武 ${s.totalBattles} 场`}</p>
+        <p>${first?'首战告捷，迎齐天大圣。':`已破关 ${s.clearedStages.filter(id=>!id.startsWith('endless')).length} / 15　·　演武 ${s.totalBattles} 场`}</p>
       </div>
     </section>
-    <section class="home-relic">
+    <section class="home-relic" data-kind="${show.kind}">
       <div class="exhibit">
-        <div class="halo">${astrolabe}</div>
-        <button id="showpiece-slot" data-show="open" title="查看图鉴" aria-label="查看展示卡详情"></button>
+        <button id="showpiece-slot" data-show="open" aria-label="查看展示卡详情，左右滑动或按方向键切换"></button>
         ${pedestal}
       </div>
       <div class="showpiece-switch">
