@@ -353,6 +353,7 @@ export class MythborneApp {
   private openPanel(tab:PanelKind) {
     this.clearIntent();
     this.handFan.cancel();
+    this.handFan.setPaused(true);
     this.modal=tab;
     this.panel.show(tab,this);
   }
@@ -360,6 +361,7 @@ export class MythborneApp {
   public dismissPanel() {
     this.modal='none';
     this.panel.hide();
+    this.handFan.setPaused(false);
     this.inspectedBattleUid=null;
     const mode=this.uiLayer.querySelector<HTMLButtonElement>('[data-plan="mode"]');
     if (mode) {
