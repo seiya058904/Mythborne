@@ -20,99 +20,53 @@ void main() {
 }
 `;
 
-/** 1. Bayer-Dithered Xuan-Mo (玄墨) Mythic Ink & Celestial Backdrop */
+/**
+ * 1. Native pixel landscape. The far and stage paintings have independent
+ * cameras. Ink channels are authored in the coordinate system of the painting,
+ * so falling water, glowing windows and light rays cannot slide off the art.
+ */
 export const BACKDROP_FS = `#version 300 es
 precision highp float;
 in vec2 v_uv;
-uniform vec2 u_res;
+uniform sampler2D u_farTex;
+uniform sampler2D u_midTex;
+uniform sampler2D u_inkTex;
+uniform vec4 u_farRect;
+uniform vec4 u_midRect;
 uniform float u_time;
-uniform vec2 u_glowPos;
-uniform vec3 u_c0;
-uniform vec3 u_c1;
-uniform vec3 u_c2;
-uniform vec3 u_glowCol;
-uniform float u_glowAmt;
-uniform vec2 u_parallax;
-uniform float u_detail;
+uniform float u_exposure;
+uniform bool u_dynamic;
 out vec4 fragColor;
 
-float hash(vec2 p) {
-  p = fract(p * vec2(0.1031, 0.1030));
-  p += dot(p, p.yx + 33.33);
-  return fract((p.x + p.y) * p.x);
-}
-
-float vnoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-    mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
-    f.y
-  );
-}
-
-float fbm(vec2 p) {
-  float a = 0.5;
-  float s = 0.0;
-  for (int i = 0; i < 3; i++) {
-    s += a * vnoise(p);
-    p = p * 2.02 + vec2(3.1, 1.7);
-    a *= 0.5;
+vec3 illuminate(vec3 col, vec2 uv) {
+  vec3 ink = texture(u_inkTex, uv).rgb;
+  vec2 p = floor(uv * vec2(textureSize(u_farTex, 0)));
+  float t = u_time;
+  if (ink.r > 0.0) {
+    float lane = fract(p.x * 0.618);
+    float phase = p.y * 0.041 - t * (1.9 + lane) + lane * 18.4;
+    float crest = max(0.0, 1.0 - 5.5 * abs(fract(phase) - 0.5));
+    col += vec3(.32,.36,.38) * ink.r * crest;
   }
-  return s;
-}
-
-float bayer4(vec2 p) {
-  vec2 q = mod(floor(p), 4.0);
-  int idx = int(q.x) + int(q.y) * 4;
-  const float M[16] = float[16](
-    0.0, 8.0, 2.0, 10.0,
-    12.0, 4.0, 14.0, 6.0,
-    3.0, 11.0, 1.0, 9.0,
-    15.0, 7.0, 13.0, 5.0
-  );
-  return (M[idx] + 0.5) / 16.0;
+  if (ink.g > 0.0) {
+    float pulse = 0.56 + 0.26 * sin(t * 2.34 + p.x * .17) + 0.18 * sin(t * 4.8);
+    col += vec3(.31,.19,.08) * ink.g * pulse;
+  }
+  if (ink.b > 0.0) {
+    float ray = .56 + .25 * cos(p.x * .032 + t * .63) + .19 * sin((p.x + p.y * .12) * .083 - t);
+    col += vec3(.32,.24,.13) * ink.b * ray;
+  }
+  return col;
 }
 
 void main() {
-  float pxScale = max(2.0, floor(u_res.y / 320.0));
-  vec2 px = floor((v_uv * u_res) / pxScale);
-  vec2 gridRes = u_res / pxScale;
-  vec2 uv = (px + u_parallax * 14.0) / gridRes.y;
-  float t = u_time;
-
-  float v;
-  if (u_detail > 0.5) {
-    vec2 p = uv * 1.75;
-    vec2 q = vec2(fbm(p + vec2(0.0, t * 0.025)), fbm(p + vec2(5.2, 1.3) - vec2(t * 0.02, 0.0)));
-    v = fbm(p + 2.1 * q + vec2(t * 0.015, -t * 0.01));
-    v = smoothstep(0.22, 0.86, v);
-  } else {
-    v = vnoise(uv * 2.4 + t * 0.03);
-  }
-
-  vec2 uvTop = vec2(v_uv.x, 1.0 - v_uv.y);
-  vec2 g = (uvTop - u_glowPos) * vec2(u_res.x / max(1.0, u_res.y), 1.0);
-  float light = exp(-dot(g, g) * 3.0) * u_glowAmt;
-
-  vec2 vc = v_uv - 0.5;
-  float vig = smoothstep(0.95, 0.22, length(vc * vec2(1.0, 1.18)));
-  float lum = clamp(v * 0.56 * vig + light * 0.62, 0.0, 1.0);
-  float q = floor(lum * 6.0 + bayer4(px)) / 6.0;
-  vec3 col = q < 0.5 ? mix(u_c0, u_c1, q * 2.0) : mix(u_c1, u_c2, (q - 0.5) * 2.0);
-  float lq = floor(light * 5.0 + bayer4(px + 2.0)) / 5.0;
-  col += u_glowCol * lq * 0.22;
-
-  // Subtle drifting starlight & gold ink specks in dark Xuan-Mo sky
-  float starHash = hash(floor(px * 0.5));
-  if (starHash > 0.9965) {
-    float tw = pow(max(0.0, sin(t * 2.1 + starHash * 90.0)), 6.0);
-    col += u_glowCol * tw * 0.62 * vig;
-  }
-
-  fragColor = vec4(col, 1.0);
+  vec2 screen = vec2(v_uv.x, 1.0 - v_uv.y);
+  vec2 sky = u_farRect.xy + u_farRect.zw * screen;
+  vec2 ground = u_midRect.xy + u_midRect.zw * screen;
+  vec3 col = texture(u_farTex, sky).rgb;
+  if (u_dynamic) col = illuminate(col, sky);
+  vec4 stage = texture(u_midTex, ground);
+  fragColor = vec4(mix(col, stage.rgb, stage.a) * u_exposure, 1.0);
 }
 `;
 

@@ -120,16 +120,14 @@ export interface PerfSnapshot {
 const MAX_FX_INSTANCES = 2048;
 
 interface BackdropUniforms {
-  u_res: WebGLUniformLocation | null;
+  u_farTex: WebGLUniformLocation | null;
+  u_midTex: WebGLUniformLocation | null;
+  u_inkTex: WebGLUniformLocation | null;
+  u_farRect: WebGLUniformLocation | null;
+  u_midRect: WebGLUniformLocation | null;
   u_time: WebGLUniformLocation | null;
-  u_glowPos: WebGLUniformLocation | null;
-  u_c0: WebGLUniformLocation | null;
-  u_c1: WebGLUniformLocation | null;
-  u_c2: WebGLUniformLocation | null;
-  u_glowCol: WebGLUniformLocation | null;
-  u_glowAmt: WebGLUniformLocation | null;
-  u_parallax: WebGLUniformLocation | null;
-  u_detail: WebGLUniformLocation | null;
+  u_exposure: WebGLUniformLocation | null;
+  u_dynamic: WebGLUniformLocation | null;
 }
 
 interface SpriteUniforms {
@@ -389,16 +387,14 @@ export class GlEngine {
     this.progPost = this.linkProgram(FULLSCREEN_VS, POST_PROCESS_FS);
 
     this.uBackdrop = {
-      u_res: gl.getUniformLocation(this.progBackdrop, 'u_res'),
+      u_farTex: gl.getUniformLocation(this.progBackdrop, 'u_farTex'),
+      u_midTex: gl.getUniformLocation(this.progBackdrop, 'u_midTex'),
+      u_inkTex: gl.getUniformLocation(this.progBackdrop, 'u_inkTex'),
+      u_farRect: gl.getUniformLocation(this.progBackdrop, 'u_farRect'),
+      u_midRect: gl.getUniformLocation(this.progBackdrop, 'u_midRect'),
       u_time: gl.getUniformLocation(this.progBackdrop, 'u_time'),
-      u_glowPos: gl.getUniformLocation(this.progBackdrop, 'u_glowPos'),
-      u_c0: gl.getUniformLocation(this.progBackdrop, 'u_c0'),
-      u_c1: gl.getUniformLocation(this.progBackdrop, 'u_c1'),
-      u_c2: gl.getUniformLocation(this.progBackdrop, 'u_c2'),
-      u_glowCol: gl.getUniformLocation(this.progBackdrop, 'u_glowCol'),
-      u_glowAmt: gl.getUniformLocation(this.progBackdrop, 'u_glowAmt'),
-      u_parallax: gl.getUniformLocation(this.progBackdrop, 'u_parallax'),
-      u_detail: gl.getUniformLocation(this.progBackdrop, 'u_detail'),
+      u_exposure: gl.getUniformLocation(this.progBackdrop, 'u_exposure'),
+      u_dynamic: gl.getUniformLocation(this.progBackdrop, 'u_dynamic'),
     };
 
     this.uSprite = {
@@ -614,6 +610,11 @@ export class GlEngine {
 
     const scenes: SceneId[] = ['east_sea', 'flame_mountain', 'heaven_gate', 'sword_array', 'primordial_chaos'];
     const texJobs: Promise<void>[] = [
+      this.loadTexture('scene_sanctum_far', './assets/scenes/sanctum_far.png'),
+      this.loadTexture('scene_sanctum_mid', './assets/scenes/sanctum_mid.png'),
+      this.loadTexture('scene_sanctum_fg', './assets/scenes/sanctum_fg.png'),
+      this.loadTexture('scene_sanctum_ink', './assets/scenes/sanctum_ink.png'),
+      this.loadTexture('scene_life', './assets/scenes/life.png'),
       this.loadTexture('cards_atlas', './assets/cards_atlas.png'),
       this.loadTexture('cards_mask_atlas', './assets/cards_mask_atlas.png'),
       this.loadTexture('fx_atlas', './assets/fx_atlas.png'),
@@ -643,7 +644,7 @@ export class GlEngine {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneFbo);
     gl.viewport(0, 0, this.fboW, this.fboH);
-    this.drawBackdrop(0, [0.5, 0.5], [0.07, 0.07, 0.10], [0.10, 0.09, 0.14], [0.16, 0.15, 0.22], [1.0, 0.78, 0.45], 0.5, [0, 0]);
+    this.drawSanctum(0, 0, 0);
     const firstArt = Object.keys(this.cardFrames)[0];
     if (firstArt) {
       const dummyCards: CardRenderItem[] = [0, 1, 2, 3, 4].map((mode, idx) => ({
@@ -725,31 +726,92 @@ export class GlEngine {
     gl.clear(gl.COLOR_BUFFER_BIT);
   }
 
-  public drawBackdrop(
-    time: number,
-    glowPos: [number, number],
-    c0: [number, number, number],
-    c1: [number, number, number],
-    c2: [number, number, number],
-    glowCol: [number, number, number],
-    glowAmt: number,
-    parallax: [number, number],
+  /**
+   * Use one pass to composite the far painting and the middle plane.
+   * A little overscan keeps all edges painted when the camera recoils.
+   * Portrait views crop around the palace, not the empty middle of the sky.
+   */
+  private drawLandscape(
+    scene: SceneId | 'sanctum', time: number, pointerX: number, pointerY: number,
+    zoom: number, dx: number, dy: number, exposure: number,
   ): void {
-    const gl = this.gl;
-    const u = this.uBackdrop;
+    const far = this.textures.get(`scene_${scene}_far`);
+    const mid = this.textures.get(`scene_${scene}_mid`);
+    const ink = this.textures.get(`scene_${scene}_ink`);
+    if (!far || !mid || !ink) return;
+    const gl = this.gl, u = this.uBackdrop;
+    const dynamic = this.qualityTier !== 'low' && !this.settings.reducedMotion;
+    if (!dynamic) time = pointerX = pointerY = 0;
+    const title = scene === 'sanctum';
+    const w = this.width, h = this.height;
+    const portrait = Math.min(1, Math.max(0, (1.38 - w / h) * 1.65));
+    const sw = Math.max(w, h * (16 / 9)) * 1.06 * zoom;
+    const sh = sw * (9 / 16);
+    const focus = title ? -.091 * sw * portrait : 0;
+    const horizon = Math.max(0, w * (9 / 16) - h) * .29;
+    const limit = (p: number, extent: number) => Math.round(Math.max(-extent, Math.min(extent, p)));
+    const x = limit(focus + dx * .76 + pointerX * 6 + Math.sin(time * .28) * 3, (sw - w) * .5);
+    const y = limit(horizon + dy * .76 + pointerY * 4, (sh - h) * .5);
+    const mx = limit(focus + dx + pointerX * 13 + Math.sin(time * .34) * 6, (sw - w) * .5);
+    const my = limit(horizon + dy + pointerY * 8, (sh - h) * .5);
     gl.disable(gl.BLEND);
+    gl.bindVertexArray(null);
     gl.useProgram(this.progBackdrop);
-    gl.uniform2f(u.u_res, this.width, this.height);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, far);
+    gl.uniform1i(u.u_farTex, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, mid);
+    gl.uniform1i(u.u_midTex, 1);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, ink);
+    gl.uniform1i(u.u_inkTex, 2);
+    gl.uniform4f(u.u_farRect, ((sw-w)*.5 - x)/sw, ((sh-h)*.5 - y)/sh, w/sw, h/sh);
+    gl.uniform4f(u.u_midRect, ((sw-w)*.5 - mx)/sw, ((sh-h)*.5 - my)/sh, w/sw, h/sh);
     gl.uniform1f(u.u_time, time);
-    gl.uniform2f(u.u_glowPos, glowPos[0], glowPos[1]);
-    gl.uniform3fv(u.u_c0, c0);
-    gl.uniform3fv(u.u_c1, c1);
-    gl.uniform3fv(u.u_c2, c2);
-    gl.uniform3fv(u.u_glowCol, glowCol);
-    gl.uniform1f(u.u_glowAmt, glowAmt);
-    gl.uniform2f(u.u_parallax, parallax[0], parallax[1]);
-    gl.uniform1f(u.u_detail, this.qualityTier === 'low' ? 0.0 : 1.0);
+    gl.uniform1f(u.u_exposure, exposure);
+    gl.uniform1i(u.u_dynamic, dynamic ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    const life = this.textures.get('scene_life');
+    if (!dynamic || !life) return;
+    const px = sw / 768, py = sh / 432;
+    const ox = (w-sw)*.5+x, oy = (h-sh)*.5+y;
+    if (title || scene === 'heaven_gate') {
+      // Long necks remain steady while the overlapping primary feathers beat.
+      for (let i = 0; i < 5; i++) {
+        const close = i >= 3;
+        const bx = ((time * (close ? 21 : 16) + 311 + i * 23) % 900) - 66;
+        const by = (close ? 157 : 62) + i * 4 + Math.sin(bx * .018 + i) * 7;
+        const wing = (Math.floor(time * 8.5) + i * 5) % 8;
+        const sy = close ? .2 : 0;
+        const size = (close ? 32 : 19) * py;
+        this.drawSpriteTex(life, ox+bx*px, oy+by*py, size, size * .75, 0,
+          [wing/8, sy, (wing+1)/8, sy+.2], [exposure, exposure, exposure, .86], 0, false);
+      }
+      if (title) {
+        for (const side of [-1, 1]) {
+          const sx = 391 + side * (153 + Math.sin(time*.24+side)*17);
+          const sy = 214 + side * 34 + Math.sin(time*.41)*4;
+          this.drawSpriteTex(life, ox+sx*px, oy+sy*py, px*112, py*42, 0,
+            side < 0 ? [0,.8,.25,1] : [.25,.8,0,1], [exposure, exposure, exposure, .82], 0, false);
+        }
+      }
+    }
+  }
+
+  public drawSanctum(time: number, pointerX: number, pointerY: number, screen = 'title'): void {
+    const exposure = screen === 'title' ? 1 : screen === 'packs' ? .89 : .78;
+    this.drawLandscape('sanctum', time, pointerX, pointerY, 1, 0, 0, exposure);
+    const fg = this.textures.get('scene_sanctum_fg');
+    if (!fg) return;
+    const w = Math.max(this.width, this.height * 1.18) * 1.09;
+    const h = this.height * 1.09;
+    const motion = this.settings.reducedMotion || this.qualityTier === 'low' ? 0 : 1;
+    const x = this.width * .5 + motion * (pointerX * 22 + Math.sin(time*.42)*7);
+    const y = this.height * .5 + motion * pointerY * 13;
+    this.drawSpriteTex(fg, Math.round(x), Math.round(y), w, h, 0, [0,0,1,1],
+      [exposure,exposure,exposure,1], 0, false);
   }
 
   public drawParallaxBattlefield(

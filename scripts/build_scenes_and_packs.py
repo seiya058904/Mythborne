@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import build_landscapes as landscapes
 from pixel_lib import (
     MAT_AURA_HOLO,
     MAT_BRONZE,
@@ -907,6 +908,8 @@ def build_card_back() -> tuple[Image.Image, Image.Image]:
 def build_all() -> None:
     OUT_SCENES.mkdir(parents=True, exist_ok=True)
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
+    landscapes.save("sanctum", landscapes.sanctum())
+    landscapes.build_life()
 
     scene_builders = [
         ("east_sea", build_scene_east_sea),
