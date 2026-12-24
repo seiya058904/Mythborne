@@ -152,6 +152,7 @@ def draw_sun_wukong() -> PixelCanvas:
     # 8. Swirling Somersault Cloud (筋斗云) wisps framing bottom corners (A=236)
     c.draw_auspicious_cloud_bank(18, 106, scale=0.58, ramp_name="pale_gold", flip_x=1, alpha=235)
     c.draw_auspicious_cloud_bank(80, 107, scale=0.52, ramp_name="pale_gold", flip_x=-1, alpha=230)
+    brocade.sun_wukong(c)
     c.draw_sparkle_stars([(11, 22, 2), (85, 26, 2), (8, 60, 1), (86, 78, 2)], (255, 232, 118))
     c.apply_elemental_rim_light((255, 168, 48), rim_dir=(0.8, -0.35), strength=0.68, dual=True, rim_color_b=(255, 110, 42))
     c.apply_silhouette_outline(ink=(22, 8, 14), sel_out=True)
@@ -276,6 +277,7 @@ def draw_nezha() -> PixelCanvas:
         eye_color=(255, 118, 42), facing=1, scale=1.02, forehead_mark="lotus_red", eye_emissive=True,
     )
 
+    brocade.nezha(c)
     c.draw_sparkle_stars([(15, 37, 2), (90, 7, 2), (18, 84, 2), (82, 74, 2)], (255, 212, 102))
     c.apply_elemental_rim_light((255, 138, 46), rim_dir=(-0.75, -0.35), strength=0.68, dual=True, rim_color_b=(255, 206, 78))
     c.apply_silhouette_outline(ink=(22, 8, 16), sel_out=True)
@@ -390,6 +392,7 @@ def draw_yang_jian() -> PixelCanvas:
     c.draw_bezier_ribbon((hx - 9, hy - 8), (25, 38), (16, 52), (12, 64), 2.0, 0.8, "white_robe", mat=MAT_CLOTH, outline=False)
     c.draw_bezier_ribbon((hx + 9, hy - 8), (69, 36), (74, 48), (74, 58), 1.8, 0.8, "white_robe", mat=MAT_CLOTH, outline=False)
 
+    brocade.yang_jian(c)
     c.draw_sparkle_stars([(82, 5, 2), (68, 17, 1), (92, 17, 1), (49, 29, 1)], (175, 242, 255))
     c.apply_elemental_rim_light((105, 232, 255), rim_dir=(0.85, -0.32), strength=0.68, dual=True, rim_color_b=(162, 214, 255))
     c.apply_silhouette_outline(ink=(10, 14, 28), sel_out=True)
@@ -465,6 +468,7 @@ def draw_tongtian() -> PixelCanvas:
     )
     c.draw_crown(hx, hy - 9, 18, 11, "gold", gem_col=(198, 118, 255), style="daoist")
 
+    brocade.tongtian(c)
     c.draw_sparkle_stars([(11, 12, 2), (26, 6, 2), (71, 6, 2), (85, 12, 2), (20, 47, 2), (18, 106, 2)], (220, 195, 255))
     c.apply_elemental_rim_light((192, 124, 255), rim_dir=(0.8, -0.32), strength=0.70, dual=True, rim_color_b=(132, 228, 255))
     c.apply_silhouette_outline(ink=(12, 8, 26), sel_out=True)
@@ -533,6 +537,7 @@ def draw_yuanshi() -> PixelCanvas:
 
     c.draw_auspicious_cloud_bank(16, 108, scale=0.45, ramp_name="pale_gold", flip_x=1, alpha=215)
     c.draw_auspicious_cloud_bank(82, 108, scale=0.45, ramp_name="pale_gold", flip_x=-1, alpha=215)
+    brocade.yuanshi(c)
     c.draw_sparkle_stars([(14, 6, 2), (80, 12, 3), (49, 9, 2), (86, 52, 1)], (255, 250, 195))
     c.apply_elemental_rim_light((128, 240, 255), rim_dir=(0.82, -0.35), strength=0.68, dual=True, rim_color_b=(255, 232, 128))
     c.apply_silhouette_outline(ink=(10, 14, 28), sel_out=True)
@@ -613,6 +618,7 @@ def draw_zhao_gongming() -> PixelCanvas:
     )
     c.draw_crown(hx, hy - 10, 20, 11, "gold", gem_col=(72, 232, 255), style="phoenix")
 
+    brocade.zhao_gongming(c)
     c.draw_sparkle_stars([(16, 42, 2), (88, 9, 2), (12, 22, 1), (86, 40, 2)], (185, 248, 255))
     c.apply_elemental_rim_light((255, 215, 95), rim_dir=(0.82, -0.35), strength=0.70, dual=True, rim_color_b=(90, 228, 255))
     c.apply_silhouette_outline(ink=(10, 14, 24), sel_out=True)
@@ -693,6 +699,7 @@ def draw_nuwa() -> PixelCanvas:
         c.line(bx_t, 30, bx_t + side * 2, 38, RAMPS["gold"][3], MAT_GOLD)
         c.px(bx_t + side * 2, 39, (118, 255, 212), MAT_JADE)
 
+    brocade.nuwa(c)
     c.draw_sparkle_stars([(48, 6, 2), (14, 24, 2), (82, 24, 2), (28, 98, 1)], (188, 255, 232))
     c.apply_elemental_rim_light((98, 252, 198), rim_dir=(0.75, -0.35), strength=0.66, dual=True, rim_color_b=(192, 255, 228))
     c.apply_silhouette_outline(ink=(10, 14, 24), sel_out=True)
@@ -776,6 +783,7 @@ def draw_pangu() -> PixelCanvas:
         "dark_hair", mat=MAT_CLOTH, outline=False, bias=0.06, dither=0.04,
     )
 
+    brocade.pangu(c)
     c.draw_sparkle_stars([(87, 9, 3), (14, 16, 2), (84, 47, 2), (12, 92, 1)], (255, 242, 178))
     c.apply_elemental_rim_light((255, 212, 90), rim_dir=(-0.85, -0.35), strength=0.72, dual=True, rim_color_b=(192, 118, 255))
     c.apply_silhouette_outline(ink=(18, 10, 14), sel_out=True)
@@ -855,6 +863,7 @@ def draw_hou_yi() -> PixelCanvas:
     # Sweeping eagle-plume feather flying backward off headband!
     c.draw_bezier_ribbon((hx - 9, hy - 8), (18, 20), (8, 16), (3, 25), 2.8, 0.9, "flame", mat=MAT_WEAPON_GOLD, folds=0.08)
 
+    brocade.hou_yi(c)
     c.draw_sparkle_stars([(91, 45, 3), (78, 16, 2), (57, 11, 2)], (255, 238, 130))
     c.apply_elemental_rim_light((255, 162, 52), rim_dir=(0.85, -0.32), strength=0.72, dual=True, rim_color_b=(255, 110, 40))
     c.apply_silhouette_outline(ink=(22, 8, 12), sel_out=True)
