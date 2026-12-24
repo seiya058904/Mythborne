@@ -4,7 +4,7 @@ import { DEITIES, PLAYABLE_DEITY_IDS, getSkillDescription, getSkillMultiplier } 
 import { SECRET_SCROLLS } from '../../data/scrolls';
 import { ALL_TREASURE_IDS, TREASURES, formatTreasurePassiveValue, getTreasureActiveDescription, getTreasureActiveMultiplier, getTreasurePassiveValue } from '../../data/treasures';
 import type { BattleState, BattleUnit, StatusKind } from '../../types';
-import { createBattleState, executeArenaRound, getEffectiveAtk, getShieldTotal, getStatus, pickBestArrayAnchor, playCard, previewCardPlay } from '../battleEngine';
+import { createBattleState, executeArenaRound, getEffectiveAtk, getFormationDetails, getShieldTotal, getStatus, pickBestArrayAnchor, playCard, previewCardPlay } from '../battleEngine';
 import { createFreshSave } from '../saveManager';
 
 function fixture(ids: (string | null)[], options: {
@@ -47,6 +47,21 @@ function mark(u: BattleUnit, kind: StatusKind, value = 1, turns = 2) {
 }
 
 describe('Impact order and actual battle contribution', () => {
+  it('announces each reaction before the armor break or healing it creates', () => {
+    for (const element of ['metal', 'wood'] as const) {
+      const { state, allies: [hero], foes: [foe] } = fixture(['nezha']);
+      hero.element = element;
+      hero.hp = Math.round(hero.maxHp * 0.7);
+      mark(foe, element === 'wood' ? 'wet' : 'burn');
+      const events = executeArenaRound(state);
+      const at = events.findIndex((e) => e.type === 'element_reaction');
+      expect(at).toBeGreaterThan(events.findIndex((e) => e.type === 'damage'));
+      expect(events[at + 1]).toMatchObject(element === 'wood' ? { type: 'heal', targetUid: hero.uid }
+        : { type: 'status', kind: 'def_down', targetUid: foe.uid });
+      expect(events[at + 2]).toMatchObject({ type: 'damage', isReaction: true, targetUid: foe.uid });
+    }
+  });
+
   it('presents a formation breaking after the blow and before its backlash', () => {
     const { state, foes } = fixture(['nezha'], { scrolls: ['art_break_array'] });
     state.enemyArray = {
@@ -252,6 +267,26 @@ describe('Turn economy, status lifetimes and reactions', () => {
 });
 
 describe('Displayed values and their combat sources', () => {
+  it('shows the equipped Hetu bonus on cards and active formations without gifting it to the opponent', () => {
+    const { state, allies: [hero] } = fixture(['yunxiao'], { relics: ['luo_shu_hetu'], scrolls: ['array_zhuxian'] });
+    const info = getFormationDetails(state, 'array_zhuxian')!;
+    expect(info.desc).toContain('18.2%');
+    expect(info.anchorBonusDesc).toContain('31.2%');
+    expect(info.anchorBonusDesc).toContain('26%');
+    expect(info.duration).toBe(4);
+    expect([...state.hand, ...state.drawPile].find((c) => c.sourceId === 'array_zhuxian')?.desc).toEqual(info.desc);
+    arm(state, 'array_zhuxian');
+    expect(state.playerArray?.anchorBonusDesc).toBe(info.anchorBonusDesc);
+    expect(getEffectiveAtk(state, hero)).toEqual(Math.round(hero.atk * 1.312));
+    const enemy = getFormationDetails(state, 'array_zhuxian', 'enemy')!;
+    expect(enemy.duration).toBe(3);
+    expect(enemy.anchorBonusDesc).toContain('24%');
+    expect(enemy.anchorBonusDesc).not.toContain('追加');
+    expect(getFormationDetails(state, 'array_liangyi', 'enemy')!.teamBonusDesc).not.toContain('护盾');
+    expect(getFormationDetails(state, 'array_bagua', 'enemy')!.anchorBonusDesc).not.toContain('嘲讽');
+    expect(getFormationDetails(state, 'array_wuxing', 'enemy')!.backlashDesc).not.toContain('灵力');
+  });
+
   it('keeps five distinct formation plates from card inspection through battlefield deployment', () => {
     const arrays = Object.values(SECRET_SCROLLS).filter((s) => s.arraySpec);
     expect(new Set(arrays.map((s) => s.propId)).size).toBe(5);

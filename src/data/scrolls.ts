@@ -32,6 +32,57 @@ export const SCROLL_CATEGORY_INFO = {
   },
 } as const;
 
+type ArraySpec = NonNullable<SecretScrollDef['arraySpec']>;
+
+/** Formation bonuses that are active for each side. Enemy formations enter directly,
+ * so they do not receive player-only deployment blessings or treasure procs. */
+export function describeFormation(key: ArraySpec['effectKey'], fortify = 0, enemy = false) {
+  const pct = (base: number, cap = Infinity) => Math.round(Math.min(cap, base * (1 + fortify)) * 100) / 100 + '%';
+  const duration = fortify > 0 ? 4 : 3;
+  switch (key) {
+    case 'zhuxian_sword_array': return {
+      duration,
+      desc: `仙法优先担任阵眼。全队增攻${pct(14)}，阵眼增攻${pct(24)}、暴击率提高${pct(20)}${enemy ? '' : '，暴击时追加剑气'}。持续${duration}轮。`,
+      teamBonusDesc: `全队攻击提高${pct(14)}。`,
+      anchorBonusDesc: `攻击加成升至${pct(24)}，暴击率提高${pct(20)}。${enemy ? '' : '暴击时追加一次45%攻击力的剑气。'}`,
+      backlashDesc: '全队灼烧，防御降低22%，持续2轮。',
+    };
+    case 'bagua_iron_array': return {
+      duration,
+      desc: `优先以武道前排为阵眼。前排减伤${pct(16, 35)}，位于前排的阵眼减伤${pct(22, 35)}。${enemy ? '' : '布阵时阵眼获得嘲讽和荆棘。'}持续${duration}轮。`,
+      teamBonusDesc: `前排减伤${pct(16, 35)}。`,
+      anchorBonusDesc: `位于前排时减伤升至${pct(22, 35)}。${enemy ? '' : '布阵时获得2轮嘲讽和30%荆棘反伤。'}`,
+      backlashDesc: '存活的阵眼眩晕，全队获得24%破绽，持续1轮。首领眩晕转为降攻和破甲。',
+    };
+    case 'liangyi_dust_array': return {
+      duration,
+      desc: `玄道优先担任阵眼。全队减伤${pct(14, 35)}${enemy ? '' : '，自下轮开始叠盾'}。阵眼减伤${pct(22, 35)}，轮末回复12%生命。持续${duration}轮。`,
+      teamBonusDesc: `全队减伤${pct(14, 35)}。` + (enemy ? '' : `自下轮起每轮开始时获得各自生命上限${pct(10)}的护盾。`),
+      anchorBonusDesc: `减伤升至${pct(22, 35)}，轮末回复12%生命。`,
+      backlashDesc: '清空本方护盾，全队攻击降低18%，持续2轮。',
+    };
+    case 'wuxing_creation_array': return {
+      duration,
+      desc: `以面板攻击最高者为阵眼。全队增攻${pct(8)}，元素反应增幅${pct(45)}，触发时全队回怒。阵眼加成翻倍。持续${duration}轮。`,
+      teamBonusDesc: `全队攻击提高${pct(8)}，元素反应增幅${pct(45)}。每次触发时，全队回复8点怒气。`,
+      anchorBonusDesc: `攻击加成升至${pct(16)}，元素反应增幅升至${pct(90)}，每次行动额外回复15点怒气。`,
+      backlashDesc: (enemy ? '' : '下轮少得1点灵力。') + '全队速度降低20%，持续2轮。',
+    };
+    case 'jiuqu_yellow_array': return {
+      duration,
+      desc: `仙法优先担任阵眼。削减对方${pct(16, 28)}攻击和${pct(14, 30)}速度，轮末再削减12点怒气。阵眼命中主目标时额外削怒。持续${duration}轮。`,
+      teamBonusDesc: `对方全体攻击降低${pct(16, 28)}，速度降低${pct(14, 30)}，轮末失去12点怒气。`,
+      anchorBonusDesc: '命中主目标时削减18点怒气，降低其16%攻击至轮末，自身回复12点怒气。',
+      backlashDesc: '本方全队各失去25点怒气。',
+    };
+  }
+}
+
+function arrayCard(effectKey: ArraySpec['effectKey'], preferredPath: ArraySpec['preferredPath'], propId: string) {
+  const { desc, ...detail } = describeFormation(effectKey);
+  return { propId, desc, arraySpec: { propId, preferredPath, effectKey, ...detail } };
+}
+
 export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
   // ---------------------------------------------------------------------------
   // 8 张通用神通 (art)
@@ -198,18 +249,8 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     reusable: false,
     unlockSource: 'starter',
     artId: 'array_zhuxian',
-    propId: 'prop_array_sword',
     shortTag: '仙法阵眼 · 剑气追击',
-    desc: '仙法优先担任阵眼。全队增攻14%，阵眼增攻24%、暴击率提高20%，暴击时追加剑气。持续3轮。',
-    arraySpec: {
-      preferredPath: 'immortal',
-      duration: 3,
-      propId: 'prop_array_sword',
-      teamBonusDesc: '全队攻击提高14%。',
-      anchorBonusDesc: '阵眼攻击加成升至24%，暴击率提高20%，暴击时追加一次45%攻击力的剑气。',
-      backlashDesc: '全队灼烧，防御降低22%，持续2轮。',
-      effectKey: 'zhuxian_sword_array',
-    },
+    ...arrayCard('zhuxian_sword_array', 'immortal', 'prop_array_sword'),
   },
 
   array_bagua: {
@@ -220,18 +261,8 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     reusable: false,
     unlockSource: 'starter',
     artId: 'array_bagua',
-    propId: 'prop_array_bagua',
     shortTag: '武道前排阵眼 · 格挡反伤',
-    desc: '优先以武道前排为阵眼。前排减伤16%，位于前排的阵眼减伤22%。布阵时阵眼获得嘲讽和荆棘。持续3轮。',
-    arraySpec: {
-      preferredPath: 'martial',
-      duration: 3,
-      propId: 'prop_array_bagua',
-      teamBonusDesc: '前排减伤16%。',
-      anchorBonusDesc: '位于前排时减伤升至22%。布阵时获得2轮嘲讽和30%荆棘反伤。',
-      backlashDesc: '阵眼眩晕，全队获得24%破绽，持续1轮。',
-      effectKey: 'bagua_iron_array',
-    },
+    ...arrayCard('bagua_iron_array', 'martial', 'prop_array_bagua'),
   },
 
   array_liangyi: {
@@ -242,18 +273,8 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     reusable: false,
     unlockSource: 'stage:3-1',
     artId: 'array_liangyi',
-    propId: 'prop_array_liangyi',
     shortTag: '玄道阵眼 · 盾御回春',
-    desc: '玄道优先担任阵眼。全队减伤14%，自下轮开始叠盾。阵眼减伤22%，轮末回复12%生命。持续3轮。',
-    arraySpec: {
-      preferredPath: 'mystic',
-      duration: 3,
-      propId: 'prop_array_liangyi',
-      teamBonusDesc: '全队减伤14%，自下轮起每轮开始时获得各自生命上限10%的护盾。',
-      anchorBonusDesc: '阵眼减伤升至22%，轮末回复12%生命。',
-      backlashDesc: '清空己方护盾，全队攻击降低18%，持续2轮。',
-      effectKey: 'liangyi_dust_array',
-    },
+    ...arrayCard('liangyi_dust_array', 'mystic', 'prop_array_liangyi'),
   },
 
   array_wuxing: {
@@ -264,18 +285,8 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     reusable: false,
     unlockSource: 'stage:3-3',
     artId: 'array_wuxing',
-    propId: 'prop_array_five_elem',
     shortTag: '攻击最高者 · 五行连携',
-    desc: '以面板攻击最高者为阵眼。全队增攻8%，元素反应增幅45%，触发时全队回怒。阵眼加成翻倍。持续3轮。',
-    arraySpec: {
-      preferredPath: 'any',
-      duration: 3,
-      propId: 'prop_array_five_elem',
-      teamBonusDesc: '全队攻击提高8%，元素反应增幅45%。每次触发时，全队回复8点怒气。',
-      anchorBonusDesc: '阵眼攻击加成升至16%，元素反应增幅升至90%，每次行动额外回复15点怒气。',
-      backlashDesc: '下轮少得1点灵力，全队速度降低20%，持续2轮。',
-      effectKey: 'wuxing_creation_array',
-    },
+    ...arrayCard('wuxing_creation_array', 'any', 'prop_array_five_elem'),
   },
 
   array_jiuqu: {
@@ -286,18 +297,8 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     reusable: false,
     unlockSource: 'endless:1',
     artId: 'array_jiuqu',
-    propId: 'prop_array_jiuqu',
     shortTag: '仙法阵眼 · 削怒压制',
-    desc: '仙法优先担任阵眼。削减敌方16%攻击和14%速度，轮末再削减12点怒气。阵眼命中主目标时额外削怒。持续3轮。',
-    arraySpec: {
-      preferredPath: 'immortal',
-      duration: 3,
-      propId: 'prop_array_jiuqu',
-      teamBonusDesc: '敌方全体攻击降低16%，速度降低14%，轮末失去12点怒气。',
-      anchorBonusDesc: '阵眼命中主目标时，削减18点怒气，降低其16%攻击1轮，自身回复12点怒气。',
-      backlashDesc: '我方全队各失去25点怒气。',
-      effectKey: 'jiuqu_yellow_array',
-    },
+    ...arrayCard('jiuqu_yellow_array', 'immortal', 'prop_array_jiuqu'),
   },
 
   // ---------------------------------------------------------------------------

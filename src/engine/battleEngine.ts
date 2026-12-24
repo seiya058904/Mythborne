@@ -1,5 +1,5 @@
 import { DEITIES, FACTION_INFO, getElementModifier, getSkillDescription, getSkillMultiplier } from '../data/deities';
-import { SECRET_SCROLLS } from '../data/scrolls';
+import { describeFormation, SECRET_SCROLLS } from '../data/scrolls';
 import { computeResonance, getTreasureActiveDescription, getTreasureActiveMultiplier, getTreasurePassiveValue, TREASURES } from '../data/treasures';
 import { computeDeityStats } from './progression';
 import { forecastCrit, isForecast, searchTurn, type AutoPlan } from './autoPlanner';
@@ -161,7 +161,9 @@ function getSynergyTier(syns: ActiveSynergy[], faction: FactionId): 0 | 1 | 2 {
   return syns.find((s) => s.faction === faction)?.tier ?? 0;
 }
 
-function getTeamTreasurePassive(state: BattleState, key: TreasurePassiveKey): { treasureId: string; name: string; val: number } | null {
+type TreasureLoadout = Pick<BattleState, 'equippedTreasureIds' | 'equippedTreasureLevels'>;
+
+function getTeamTreasurePassive(state: TreasureLoadout, key: TreasurePassiveKey): { treasureId: string; name: string; val: number } | null {
   for (const tid of state.equippedTreasureIds) {
     const tdef = TREASURES[tid];
     if (tdef && tdef.passiveKey === key) {
@@ -174,6 +176,24 @@ function getTeamTreasurePassive(state: BattleState, key: TreasurePassiveKey): { 
     }
   }
   return null;
+}
+
+export function getFormationDetails(state: TreasureLoadout, scrollId: string, team: BattleUnit['team'] = 'player') {
+  const spec = SECRET_SCROLLS[scrollId]?.arraySpec;
+  if (!spec) return null;
+  const fortify = team === 'player' ? getTeamTreasurePassive(state, 'array_fortify')?.val ?? 0 : 0;
+  return describeFormation(spec.effectKey, fortify, team === 'enemy');
+}
+
+function activeFormation(state: BattleState, scrollId: string, anchor: BattleUnit, name?: string): ActiveArrayState {
+  const def = SECRET_SCROLLS[scrollId];
+  const { effectKey, propId } = def.arraySpec!;
+  const spec = getFormationDetails(state, scrollId, anchor.team)!;
+  return {
+    scrollId, name: name ?? def.name, team: anchor.team, anchorUid: anchor.uid,
+    effectKey, turnsLeft: spec.duration, propId, backlashDesc: spec.backlashDesc,
+    teamBonusDesc: spec.teamBonusDesc, anchorBonusDesc: spec.anchorBonusDesc,
+  };
 }
 
 function getTeamArray(state: BattleState, team: 'player' | 'enemy'): ActiveArrayState | null {
@@ -675,15 +695,15 @@ function triggerArrayBacklash(state: BattleState, arr: ActiveArrayState, reason:
       }
       break;
     case 'wuxing_creation_array':
-      backlashText = '五行反噬 · 下轮灵力-1，全队减速';
+      backlashText = arr.team === 'player' ? '五行反噬 · 下轮灵力-1，全队减速' : '五行反噬 · 全队减速';
       if (arr.team === 'player') state.nextRoundSpiritPenalty = Math.min(2, state.nextRoundSpiritPenalty + 1);
       for (const u of teamUnits) {
         addStatus(state, u, 'array_backlash', { kind: 'spd_down', turns: 2, value: 0.2 }, events);
       }
       break;
     case 'bagua_iron_array': {
-      backlashText = '玄甲反噬：阵眼震晕1轮且全队陷入破绽！';
       const anchor = teamUnits.find((u) => u.uid === arr.anchorUid);
+      backlashText = anchor && !anchor.isBoss ? '玄甲反噬 · 阵眼眩晕，全队陷入破绽' : '玄甲反噬 · 全队陷入破绽';
       if (anchor) addStatus(state, anchor, 'array_backlash', { kind: 'stun', turns: 1, value: 1 }, events);
       for (const u of teamUnits) {
         addStatus(state, u, 'array_backlash', { kind: 'weak_spot', turns: 1, value: 0.24 }, events);
@@ -1085,11 +1105,8 @@ function applyDamage(
       reaction = { kind: 'electro_charge', label: '水雷感电', bonus: Math.round(getEffectiveAtk(state, source) * 0.36 * (reactMult + wtElectroBonus + longjiBonus)) };
     } else if (atkElem === 'metal' && getStatus(target, 'burn')) {
       reaction = { kind: 'melt_armor', label: '真火熔甲', bonus: Math.round(getEffectiveAtk(state, source) * 0.34 * reactMult) };
-      addStatus(state, target, source.uid, { kind: 'def_down', turns: 2, value: 0.22 }, events);
     } else if (atkElem === 'wood' && getStatus(target, 'wet')) {
       reaction = { kind: 'verdant_bloom', label: '灵木滋养', bonus: Math.round(getEffectiveAtk(state, source) * 0.26 * (reactMult + longjiBonus)) };
-      const lowest = state.units.filter((u) => u.alive && u.team === source.team).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
-      if (lowest) healUnit(state, source, lowest, Math.round(lowest.maxHp * 0.1 * reactMult), events);
     } else if (atkElem === 'earth' && (getStatus(target, 'burn') || getStatus(target, 'shock'))) {
       reaction = { kind: 'earth_shatter', label: '震岳崩岩', bonus: Math.round(getEffectiveAtk(state, source) * 0.34 * reactMult) };
     }
@@ -1099,6 +1116,12 @@ function applyDamage(
       state.roundTriggerCounts.reactions += 1;
       state.totalReactionsTriggered += 1;
       events.push({ type: 'element_reaction', kind: reaction.kind, label: reaction.label, sourceUid: source.uid, targetUid: target.uid, bonusValue: reaction.bonus });
+      if (reaction.kind === 'melt_armor') {
+        addStatus(state, target, source.uid, { kind: 'def_down', turns: 2, value: 0.22 }, events);
+      } else if (reaction.kind === 'verdant_bloom') {
+        const lowest = state.units.filter((u) => u.alive && u.team === source.team).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+        if (lowest) healUnit(state, source, lowest, Math.round(lowest.maxHp * 0.1 * reactMult), events);
+      }
       applyDamage(state, source, target, reaction.bonus, { isTrue: true, isReaction: true, shieldBreakerMult: reaction.kind === 'earth_shatter' ? 2.0 : 1.0 }, events);
       if (source.team === 'player' && getTeamTreasurePassive(state, 'element_reaction_mastery')) {
         addRage(source, 8, events, state);
@@ -1128,18 +1151,8 @@ function applyDamage(
       const scrollId = target.deityId === 'boss_wenzhong' ? 'array_zhuxian' : 'array_jiuqu';
       const sdef = SECRET_SCROLLS[scrollId];
       if (sdef?.arraySpec) {
-        state.enemyArray = {
-          scrollId,
-          name: target.deityId === 'boss_luohou' ? '太古混沌魔阵' : '九霄天雷煞阵',
-          team: 'enemy',
-          anchorUid: target.uid,
-          effectKey: sdef.arraySpec.effectKey,
-          turnsLeft: 3,
-          propId: sdef.arraySpec.propId,
-          backlashDesc: sdef.arraySpec.backlashDesc,
-          teamBonusDesc: sdef.arraySpec.teamBonusDesc,
-          anchorBonusDesc: sdef.arraySpec.anchorBonusDesc,
-        };
+        const name = target.deityId === 'boss_luohou' ? '太古混沌魔阵' : '九霄天雷煞阵';
+        state.enemyArray = activeFormation(state, scrollId, target, name);
         events.push({ type: 'array_deployed', array: { ...state.enemyArray } });
       }
     }
@@ -1451,7 +1464,7 @@ export function createBattleState(
       name: sdef.name,
       cost: sdef.cost,
       reusable: !!sdef.reusable,
-      desc: sdef.desc,
+      desc: getFormationDetails({ equippedTreasureIds, equippedTreasureLevels }, sid)?.desc ?? sdef.desc,
       shortTag: sdef.shortTag,
       artId: sdef.artId,
     });
@@ -1536,18 +1549,7 @@ export function createBattleState(
     const sdef = SECRET_SCROLLS[stage.enemyArrayId];
     const anchor = pickBestArrayAnchor(state, 'enemy', sdef.arraySpec!.preferredPath);
     if (anchor) {
-      state.enemyArray = {
-        scrollId: sdef.id,
-        name: sdef.name,
-        team: 'enemy',
-        anchorUid: anchor.uid,
-        effectKey: sdef.arraySpec!.effectKey,
-        turnsLeft: sdef.arraySpec!.duration,
-        propId: sdef.arraySpec!.propId,
-        backlashDesc: sdef.arraySpec!.backlashDesc,
-        teamBonusDesc: sdef.arraySpec!.teamBonusDesc,
-        anchorBonusDesc: sdef.arraySpec!.anchorBonusDesc,
-      };
+      state.enemyArray = activeFormation(state, sdef.id, anchor);
       events.push({ type: 'array_deployed', array: { ...state.enemyArray } });
     }
   }
@@ -2067,20 +2069,7 @@ export function playCard(state: BattleState, cardUid: string): { ok: boolean; re
     const anchor = state.units.find((u) => u.uid === preview.anchorUid && u.alive) || pickBestArrayAnchor(state, 'player', sdef.arraySpec.preferredPath);
     if (anchor) {
       const replaced = state.playerArray?.name;
-      const fortifyT = getTeamTreasurePassive(state, 'array_fortify');
-      const bonusTurns = fortifyT ? 1 : 0;
-      const newArr: ActiveArrayState = {
-        scrollId: sdef.id,
-        name: sdef.name,
-        team: 'player',
-        anchorUid: anchor.uid,
-        effectKey: sdef.arraySpec.effectKey,
-        turnsLeft: sdef.arraySpec.duration + bonusTurns,
-        propId: sdef.arraySpec.propId,
-        backlashDesc: sdef.arraySpec.backlashDesc,
-        teamBonusDesc: sdef.arraySpec.teamBonusDesc,
-        anchorBonusDesc: sdef.arraySpec.anchorBonusDesc,
-      };
+      const newArr = activeFormation(state, sdef.id, anchor);
       state.playerArray = newArr;
       state.totalArraysDeployed += 1;
       events.push({ type: 'array_deployed', array: { ...newArr }, replaced });
