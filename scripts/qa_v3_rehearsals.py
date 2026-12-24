@@ -13,7 +13,13 @@ MEDIA=ROOT/'output/v3'
 SAMPLES=[
     ('trio','三圣临阵','casting-take-02/cast.json'),
     ('legend','悟空应劫','wukong-legend/fixture.json'),
-    ('atlas','满藏试演','jade-atlas/fixture.json'),
+    ('atlas','满藏试演','agate/fixture.json'),
+]
+ENSEMBLES=[
+    ('storm','雷部双雄','realms-storm/example.json'),
+    ('flame','太虚劫火','realms-flame/example.json'),
+    ('west','西行渡海','realms-west/example.json'),
+    ('stars','星火问天','realms-stars/example.json'),
 ]
 
 
@@ -24,7 +30,11 @@ def profile(folder,key,title,src):
     assert save['version']==3 and save['slotIndex']==0
     save['playerName']=title
     output=folder/(key+'.json')
-    output.write_text(json.dumps(save,ensure_ascii=False,indent=2),encoding='utf-8')
+    if (key,title,src) in ENSEMBLES:
+        assert read(source)==save
+        output.write_bytes(source.read_bytes())
+    else:
+        output.write_text(json.dumps(save,ensure_ascii=False,indent=2),encoding='utf-8')
     return output,save,{'source':src,'sourceSha256':digest(source),'sha256':digest(output)}
 
 
@@ -101,8 +111,13 @@ def exercise(browser,origin,out,key,title,src):
             button('[data-candidate=sun_wukong]')
             button('[data-destiny=sun_wukong]')
             snap('trial')
-        elif key=='trio':
+        elif key=='trio' or (key,title,src) in ENSEMBLES:
             button('[data-nav=campaign]')
+            if key!='trio':
+                from v3_film import select_stage
+                cast=read(MEDIA/'films'/('realms-'+key)/'cast.json')
+                assert score==cast['power'] and save==cast['save']
+                select_stage(p,cast['stage'])
             snap('campaign')
         else:
             button('[data-nav=treasures]')
@@ -121,9 +136,9 @@ def exercise(browser,origin,out,key,title,src):
         ctx.close()
 
 
-def run(folder):
-    web=MEDIA/'gold-web'
-    delivery=MEDIA/'delivery'
+def run(folder,ensembles=False):
+    web=MEDIA/'crown-web'
+    delivery=MEDIA/'edition'
     src=delivery/'offline/index.html'
     assert digest(src)==read(delivery/'manifest.json')['embedded']['index.html']
     report=dict(buildSha256=verify_web(web),offline=digest(src),examples=[])
@@ -131,7 +146,7 @@ def run(folder):
     with sync_playwright() as pw:
         browser=pw.chromium.launch(channel='chrome',headless=True,args=['--enable-webgl','--ignore-gpu-blocklist'])
         report['version']=browser.version
-        for spec in SAMPLES:
+        for spec in (ENSEMBLES if ensembles else SAMPLES):
             report['examples'].append(exercise(browser,src.resolve().as_uri(),folder,*spec))
         browser.close()
     (folder/'report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
@@ -141,7 +156,8 @@ if __name__=='__main__':
     import re
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--name',default='rehearsals')
+    parser.add_argument('--ensembles',action='store_true',help='Check four full-collection film casts')
     opts=parser.parse_args()
     if not re.fullmatch(r'[a-zA-Z0-9_-]+',opts.name):
         parser.error('Choose a new folder name')
-    run(MEDIA/opts.name)
+    run(MEDIA/opts.name,opts.ensembles)

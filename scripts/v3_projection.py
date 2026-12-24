@@ -51,7 +51,11 @@ def project(folder: Path, fingerprint: str):
     indexed = folder/'view.webm'
     assert log['buildSha256']==fingerprint
     assert not log['errors'] and not summary['errors']
-    assert log['width']==1920 and log['height']==1080
+    portrait=log.get('options',{}).get('portrait',False)
+    if portrait:
+        assert log['initial']['viewport'][:3]==[390,844,2] and log['initial']['viewport'][3]>0
+    assert (log['width'],log['height'])==((780,1688) if portrait else (1920,1080))
+    assert (log['capture']['width'],log['capture']['height'])==(log['width'],log['height'])
     assert log['samples']==24 and log['bgm']=='fallback' and log['settings']['battleSpeed']==1
     assert log['bytes']==master.stat().st_size
     assert log['settings']['autoPlayCards'] and not log['settings']['skipUltCutscene']
@@ -84,13 +88,53 @@ def project(folder: Path, fingerprint: str):
     print(folder.name,report['durationSec'],report['count'],shifts,report['indexed'],flush=True)
 
 
+def decode(folder: Path):
+    """Inspect all frames, including the decoder's tail, in presentation order."""
+    video=folder/'view.webm'
+    report=read(folder/'projection.json')
+    assert digest(video)==report['indexed']
+    pts,tracks,_=packets(video)
+    assert tracks==report['encodedStreams']
+    samples=0
+    frames=[]
+    with av.open(str(video)) as container:
+        stream=container.streams.video[0]
+        width,height=stream.width,stream.height
+        assert (width,height) in {(1920,1080),(780,1688)}
+        stream.thread_type='AUTO'
+        stream.thread_count=6
+        for frame in container.decode():
+            assert not frame.is_corrupt
+            if isinstance(frame,av.VideoFrame):
+                assert (frame.width,frame.height)==(width,height)
+                frames.append(round(1000*float(frame.pts*frame.time_base)))
+            else:
+                assert isinstance(frame,av.AudioFrame)
+                samples+=frame.samples
+                rate=frame.sample_rate
+    assert frames==pts['video'] and len(frames)==report['count']['video']
+    audio=round(samples/rate,3)
+    assert samples and abs(audio-report['durationSec'])<.6
+    data=dict(source=report['indexed'],width=width,height=height,frames=len(frames),
+              allPTSMatch=True,audioSamplesPerChannel=samples,rate=rate,audioSeconds=audio)
+    proof=folder/'decode.json'
+    if proof.exists():
+        assert data==read(proof)
+    else:
+        write(proof,data)
+    print(folder.name,len(frames),'whole frames, audio',audio,'seconds',flush=True)
+
+
 if __name__=='__main__':
     cli=ArgumentParser(description=__doc__)
     cli.add_argument('--web',default='output/v3/gold-web')
     cli.add_argument('names',nargs='+')
+    cli.add_argument('--decode',action='store_true',help='Also decode the whole indexed copy and verify every frame')
     opts=cli.parse_args()
     if not all(re.fullmatch('[A-Za-z0-9_-]+',s) for s in opts.names):
         cli.error('Choose a named recording')
     code=verify_web((ROOT/opts.web).resolve())
     for name in opts.names:
         project(OUTPUT/name,code)
+        if opts.decode:
+            decode(OUTPUT/name)

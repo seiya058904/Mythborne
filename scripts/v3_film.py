@@ -152,22 +152,35 @@ def setup(page, origin, options, cast):
     page.goto(origin,wait_until='domcontentloaded')
     page.wait_for_function("window.__MYTHBORNE__?.gl?.isReady() && !document.querySelector('#opening')?.open")
     init = (ROOT/'scripts/v3_film_capture.js').read_text(encoding='utf-8')
-    info = page.evaluate(init,dict(seed=cast['seed'],stage=cast['stage'],width=1920,height=1080,
+    wide,high=(780,1688) if options.portrait else (1920,1080)
+    info = page.evaluate(init,dict(seed=cast['seed'],stage=cast['stage'],width=wide,height=high,
         fps=options.fps,bitrate=options.mbps*1_000_000,codec=CODECS[options.codec],probe=options.probe))
     print(info,flush=True)
     if not info['supported']:
         raise RuntimeError('Chrome cannot record this codec')
     if not options.fresh and info['saveVersion'] != profile['version']:
         raise RuntimeError('Build and fixture save versions differ')
-    page.locator('[data-nav=campaign]').first.click()
+    if options.portrait:
+        page.locator('[data-nav=campaign]:visible').first.tap()
+    else:
+        page.locator('[data-nav=campaign]').first.click()
     page.wait_for_function("window.__MYTHBORNE__.sound.getBgmMode()==='fallback' && window.__MYTHBORNE__.sound.buffers.size===24")
     page.evaluate("() => document.fonts.ready.then(()=>true)")
-    select_stage(page,cast['stage'])
+    select_stage(page,cast['stage'],options.portrait)
     page.wait_for_timeout(700)
 
 
-def select_stage(page, stage):
+def select_stage(page, stage, portrait=False):
     chapter = '6' if stage.startswith('endless-') else stage.split('-')[0]
+    if portrait:
+        page.locator('[data-pane-to=route]').tap()
+        page.locator(f'[data-select-ch="{chapter}"]').tap()
+        if not page.locator(f'[data-select-stage="{stage}"]').is_visible():
+            page.locator('[data-pane-to=route]').tap()
+        page.locator(f'[data-select-stage="{stage}"]').tap()
+        page.locator('[data-pane-to=squad]').tap()
+        page.locator('#btn-launch-battle').wait_for(state='visible')
+        return
     page.locator(f'[data-select-ch="{chapter}"]').click()
     page.locator(f'[data-select-stage="{stage}"]').click()
     page.locator('#btn-launch-battle').wait_for(state='visible')
@@ -191,8 +204,9 @@ def run(options):
         args=['--enable-webgl','--ignore-gpu-blocklist','--auto-accept-this-tab-capture']
         browser = pw.chromium.launch(channel='chrome',headless=True,args=args)
         try:
-            context = browser.new_context(viewport={'width':1920,'height':1080},
-                locale='zh-CN',device_scale_factor=1,service_workers='block',accept_downloads=True)
+            view=(dict(viewport=dict(width=390,height=844),device_scale_factor=2,is_mobile=True,has_touch=True)
+                  if options.portrait else dict(viewport=dict(width=1920,height=1080),device_scale_factor=1))
+            context = browser.new_context(**view,locale='zh-CN',service_workers='block',accept_downloads=True)
             context.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
             page = context.new_page()
             page.on('pageerror', lambda e:errors.append(str(e)))
@@ -217,17 +231,33 @@ def run(options):
                 page.locator('[data-switch-slot="1"]').click()
                 page.wait_for_function("window.__MYTHBORNE__.save.slotIndex===1")
                 page.locator('[data-nav=campaign]').first.click()
-                select_stage(page,cast['stage'])
+                select_stage(page,cast['stage'],options.portrait)
                 page.wait_for_timeout(1000)
             initial=page.evaluate("""()=>{const s=window.__MYTHBORNE__.save;
               return {slot:s.slotIndex,battles:s.totalBattles,formation:s.formation,cleared:s.clearedStages,
                 awakened:s.formation.filter(id=>id&&s.roster[id].awakened)}}""")
             if initial['battles']!=(0 if options.fresh else cast['save']['totalBattles']) or cast['stage'] in initial['cleared']:
                 raise RuntimeError('Take must start before the first clear')
-            if not options.fresh and (set(initial['awakened'])!={'sun_wukong','nezha','yang_jian'} or initial['formation']!=cast['save']['formation']):
-                raise RuntimeError('Cast does not match the declared ascensions')
+            if not options.fresh:
+                realm = cast.get('realm')
+                expected = {
+                    None: {'sun_wukong','nezha','yang_jian'},
+                    'west': {'zhu_bajie','sun_wukong','tang_sanzang','sha_wujing','guanyin'},
+                    'stars': {'jiang_ziya','fuxi','shen_gongbao','hou_yi','laojun'},
+                    'storm': {'ao_bing','zhao_gongming','wen_zhong','leizhenzi','yunxiao'},
+                    'flame': {'xingtian','niu_mowang','tieshan','hong_haier','nuwa'},
+                }[realm]
+                if realm and cast['stage']!={'west':'endless-11','stars':'endless-13',
+                                             'storm':'endless-14','flame':'endless-15'}[realm]:
+                    raise RuntimeError('Incorrect realm for this team')
+                if set(initial['awakened'])!=expected or initial['formation']!=cast['save']['formation']:
+                    raise RuntimeError('Cast does not match the declared ascensions')
             if len(context.pages) != 1 or page.url != origin+'/' or errors:
                 raise RuntimeError('Unexpected game page or console errors '+str(errors))
+            if options.portrait:
+                dims=page.evaluate("""()=>[innerWidth,innerHeight,devicePixelRatio,navigator.maxTouchPoints]""")
+                assert dims[:3]==[390,844,2] and dims[3]>0, dims
+                initial['viewport']=dims
             capture = page.evaluate("() => film.acquire()")
             print('Tab',capture['capture'],flush=True)
             page.wait_for_timeout(options.prebuffer*1000)
@@ -235,8 +265,11 @@ def run(options):
                 page.evaluate("() => film.prime()")
             page.evaluate("() => film.start()")
             page.wait_for_timeout(450)
-            page.locator('#btn-launch-battle').click()
-            page.mouse.move(1,1)
+            if options.portrait:
+                page.locator('#btn-launch-battle').tap()
+            else:
+                page.locator('#btn-launch-battle').click()
+                page.mouse.move(1,1)
             if options.seconds:
                 page.wait_for_timeout(1000*options.seconds)
             else:
@@ -268,6 +301,11 @@ def run(options):
         expected=[[amount,crit,target] for take in cast['expect']['ultHits'] for amount,target,crit in take]
         if hits!=expected or log['battle']['round']!=cast['expect']['rounds']:
             raise RuntimeError(f'Staff contacts differ from the selected game: {hits} vs {expected}')
+        if cast.get('realm'):
+            if log['battle']['winner']!=cast['expect']['winner'] or log['battle']['cards']!=cast['expect']['cards']:
+                raise RuntimeError('Unexpected realm result')
+            if [row[1:] for row in summary['actions']]!=cast['expect']['casts']:
+                raise RuntimeError('Check the action order against the realm audition')
 
 
 if __name__ == '__main__':
@@ -280,6 +318,7 @@ if __name__ == '__main__':
     parser.add_argument('--rehearse',action='store_true',help='Complete a separate warmup battle before recording')
     parser.add_argument('--prebuffer',type=float,default=4,help='Tab capture warmup before MediaRecorder starts')
     parser.add_argument('--prime',action='store_true',help='Warm a separate encoder before recording')
+    parser.add_argument('--portrait',action='store_true',help='Touch viewport, 390 by 844 at DPR 2')
     parser.add_argument('--probe',action='store_true',help='Also inspect input video frame timestamps')
     parser.add_argument('--codec',choices=CODECS,default='vp9')
     parser.add_argument('--mbps',type=int,default=28)
