@@ -2,6 +2,7 @@ import type { FxClipInstance, GlEngine, PropDrawItem, ShockwaveItem } from './gl
 import type { ActiveGuardianState, ElementReactionKind, SignatureVfxId, TreasureTier } from '../types';
 import { DEITIES } from '../data/deities';
 import { drawAction, playImpact } from './battleActionFx';
+import { castSky } from './battleSky';
 import { drawFormations, unfoldFormation, type FormationField } from './battleArrayFx';
 import { SkillTrack, type ArenaProjection, type MotionFrame, type Point, type RGB } from './battleMotion';
 
@@ -180,6 +181,12 @@ export class FxSystem {
   public reducedMotion = false;
   public turbo = false;
   public actionFrame: MotionFrame | null = null;
+
+  public sky(zoom: number, offsetX: number, offsetY: number) {
+    if (this.actionFrame && !this.turbo && !this.reducedMotion) {
+      return castSky(this.actionFrame, zoom, offsetX + this.shakeX, offsetY + this.shakeY);
+    }
+  }
 
   /** Map all live emitters to the resized board without advancing their clocks.
    * Rebound endpoints are live unit references and move with those units. */
