@@ -17,7 +17,7 @@ Choose five heroes, leave one position open and give the company three treasures
 
 **Mythborne** is a single-player formation and deck-building RPG set in a Chinese mythological world. The game plays your hand and resolves battles automatically by default. You can take over card play at any time. The interface and story are in Simplified Chinese.
 
-The screenshots below show the original V3 artwork. The local build includes a [two-hero art trial](docs/hero-trial.md) for Sun Wukong and Nezha. The [hosted game](https://seiya058904.github.io/Mythborne/) has a separate deployment history.
+The screenshots below show the original V3 artwork. The local build includes [new pixel portraits](docs/hero-trial.md) for all 26 heroes in both forms and all 11 campaign opponents. The [hosted game](https://seiya058904.github.io/Mythborne/) has a separate deployment history.
 
 ## First expedition
 
