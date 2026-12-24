@@ -19,6 +19,7 @@ import build_armory as armory
 import build_gongbi as gongbi
 import build_greatsage as sage
 import build_lotus as lotus
+import build_celestialeye as erlang
 import build_reliquary as relic
 import build_seals as seals
 from pixel_lib import (
@@ -993,6 +994,13 @@ ALL_PROPS = [
     ("prop_third_eye", draw_prop_third_eye),
     ("prop_tri_glaive", draw_prop_tri_glaive),
     ("prop_xiaotian_hound", draw_prop_xiaotian_hound),
+    ("prop_yangjian_avatar", erlang.yangjian_avatar),
+    ("prop_yangjian_grip", erlang.yangjian_grip),
+    ("prop_yangjian_avatar_awakened", lambda: erlang.yangjian_avatar(True)),
+    ("prop_yangjian_grip_awakened", lambda: erlang.yangjian_grip(True)),
+    ("prop_xiaotian_hound_awakened", erlang.xiaotian_hound_awakened),
+    ("prop_third_eye_awakened", erlang.third_eye_awakened),
+    ("prop_tri_glaive_awakened", erlang.tri_glaive_awakened),
     ("prop_five_stones", draw_prop_five_stones),
     ("prop_stone_red", lambda: _draw_single_stone("crimson", (255, 130, 118))),
     ("prop_stone_gold", lambda: _draw_single_stone("gold", (255, 238, 128))),

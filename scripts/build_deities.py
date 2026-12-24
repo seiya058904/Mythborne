@@ -23,6 +23,7 @@ import build_celestials as celestials
 import build_adversaries as foes
 import build_greatsage as sage
 import build_lotus as lotus
+import build_celestialeye as erlang
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -3492,6 +3493,7 @@ ILLUMINATED = {
     "nezha": gongbi.nezha,
     "nezha_awakened": lotus.nezha_awakened,
     "yang_jian": marshals.yang_jian,
+    "yang_jian_awakened": erlang.yang_jian_awakened,
     "yunxiao": celestials.yunxiao,
     "zhu_bajie": marshals.zhu_bajie,
     "baize": gongbi.baize,
