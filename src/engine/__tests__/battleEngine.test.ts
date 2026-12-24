@@ -339,6 +339,24 @@ describe('Mythborne V2 — Core Content, Rules, Edge Cases & Controlled Strategy
     expect(clear53.winner).toBe('player');
   });
 
+  it('lets low-rarity teams break the midgame shield stall while the foxes still threaten the back row', () => {
+    for (const [id, level] of [['3-3', 12], ['4-2', 14]] as const) {
+      const stage = CAMPAIGN_STAGES.find((s) => s.id === id)!;
+      const s = makeSquadSave(
+        ['zhu_bajie', 'weihu', null, 'hou_yi', 'yunxiao', 'baize'], level,
+        ['fantian_yin', 'yu_jing_bottle', 'dinghai_pearls'],
+        ['art_spirit_breath', 'art_break_array', 'array_bagua', 'guard_jinguang'],
+      );
+      for (const u of Object.values(s.roster)) u.skillLv = 2;
+      const runs = [2026, 2855, 3684, 4513, 5342, 6171].map((seed) => simulateFullBattle(stage, s, seed, 'tactical'));
+      expect(runs.every((r) => r.winner === 'player' && r.rounds < 25)).toBe(true);
+      if (id === '4-2') {
+        expect(runs.every(({ state }) => state.units.some((u) =>
+          u.team === 'player' && u.slot >= 3 && u.statsTaken > 0))).toBe(true);
+      }
+    }
+  });
+
   it('9. Audit P0/P1 Regressions: Anti-Infinite Reusable Loop, Luo Shu Weak Spot, Tuck Reshuffle, Death Seal & Nuwa Revive Unseal', () => {
     const stage = CAMPAIGN_STAGES.find((s) => s.id === '1-2')!;
     const save = makeSquadSave(
