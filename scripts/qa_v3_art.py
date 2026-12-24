@@ -86,6 +86,43 @@ COUNTERS = """() => {
 }"""
 
 
+LANDSCAPES = """() => {
+  const e = window.__MYTHBORNE__.gl, gl = e.gl, settings = e.settings;
+  const results = {};
+  const read = (id,t,px) => {
+    e.beginScenePass();
+    if(id==='sanctum') e.drawSanctum(t,px,.33);
+    else {
+      e.drawParallaxBattlefield(id,t,0,0,px,.33);
+      e.drawParallaxForeground(id,t,0,0,px,.33);
+    }
+    const data = new Uint8Array(e.canvas.width*e.canvas.height*4);
+    gl.readPixels(0,0,e.canvas.width,e.canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,data);
+    return data;
+  };
+  for (const [mode,quality,reducedMotion] of [
+    ['normal','high',false],['reduced','high',true],['low','low',false],
+  ]) {
+    e.applySettings({...settings,quality,reducedMotion});
+    const scenes = results[mode] = {};
+    for(const id of ['sanctum','east_sea','flame_mountain','heaven_gate','sword_array','primordial_chaos']) {
+      const a = read(id,2.18,-.7), b = read(id,5.73,.7);
+      let changed=0, sum=0, squares=0;
+      for(let i=0; i<a.length;i+=4) {
+        if (a[i]!==b[i] || a[i+1]!==b[i+1] || a[i+2]!==b[i+2]) changed++;
+        const luma=(a[i]*.21 + a[i+1]*.72 + a[i+2]*.07);
+        sum+=luma; squares+=luma*luma;
+      }
+      const total = a.length/4, mean = sum/total;
+      scenes[id] = {pixels:total,changed,mean:Math.round(mean),
+                    std:Math.round(Math.sqrt(squares/total-mean*mean)),error:gl.getError()};
+    }
+  }
+  e.applySettings(settings);
+  return results;
+}"""
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--url", default="http://127.0.0.1:4173/")
@@ -107,6 +144,7 @@ def main() -> None:
         results = {"browser": browser.version, "renderer": page.evaluate("window.__MYTHBORNE__.getPerfSnapshot().renderer")}
         results["initial"] = page.evaluate(PROJECT)
         results["counterFixture"] = page.evaluate(COUNTERS)
+        results["landscapes"] = page.evaluate(LANDSCAPES)
         results["suspended"] = page.evaluate(RESTORE)
         page.wait_for_function(ready)
         results["restored"] = page.evaluate(PROJECT)
@@ -122,6 +160,13 @@ def main() -> None:
     assert counters["empty"] == [0, 600, 0, 0, 0, 0, 0]
     assert counters["visible"] == [4, 600, 150, 500, 500, 2, 1]
     assert counters["rolling"] == [600, 600, 16.6, 16.6, 16.6, 0, 0]
+    for mode, scenes in results["landscapes"].items():
+        for name, metrics in scenes.items():
+            assert metrics["error"] == 0 and metrics["std"] > 15, (mode, name, metrics)
+            if mode == "normal":
+                assert metrics["changed"] > 0, (mode, name, metrics)
+            else:
+                assert metrics["changed"] == 0, (mode, name, metrics)
     for case in ("initial", "restored"):
         r = results[case]
         assert r["error"] == 0 and r["nextFrame"] == [300, 265]

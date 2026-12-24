@@ -22,6 +22,9 @@ from typing import Sequence
 import numpy as np
 from PIL import Image
 
+# 先天八卦. Clockwise from Qian, first line at the inside. 1 denotes yang.
+XIANTIAN = (7, 6, 2, 4, 0, 1, 5, 3)
+
 BAYER4 = np.array(
     [
         [0, 8, 2, 10],

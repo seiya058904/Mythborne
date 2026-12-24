@@ -46,20 +46,52 @@ vec3 illuminate(vec3 col, vec2 uv) {
   if (u_realm == 1 && ink.r > 0.0) {
     float crest = sin(p.x * .051 + p.y * .61 + sin(p.y * .6 + t) + t * 1.43);
     col += vec3(.16,.28,.24) * ink.r * smoothstep(.18,.99,crest);
+  } else if (u_realm == 2 && ink.r > 0.0) {
+    float run = sin(p.y * .31 - t * 5.7 + cos(p.x * .63 + t * 2.2));
+    float core = smoothstep(-.9, .94, run);
+    col += vec3(.27,.35,.067) * ink.r * core;
+  } else if (u_realm == 5 && ink.r > 0.0) {
+    vec2 d = p - vec2(384.,85.);
+    float tangle = sin(length(d)*.16 - t*1.85 + d.y*.097);
+    float run = .48 + .32*cos(d.x*.116 + d.y*.22 - t*2.7) + .2*tangle;
+    col += vec3(.24,.13,.05) * ink.r * run;
   } else if (ink.r > 0.0) {
     float lane = fract(p.x * 0.618);
     float phase = p.y * 0.041 - t * (1.9 + lane) + lane * 18.4;
     float crest = max(0.0, 1.0 - 5.5 * abs(fract(phase) - 0.5));
     col += vec3(.32,.36,.38) * ink.r * crest;
   }
-  if (ink.g > 0.0) {
+  if (u_realm == 4 && ink.g > 0.0) {
+    // Local fork illumination with a long rise and fall, no screen flash.
+    float front = sin(t*1.39 + (p.x < 384. ? .12 : 2.4));
+    col += vec3(.35,.39,.59) * ink.g * smoothstep(.18,1.,front);
+  } else if (u_realm == 5 && ink.g > 0.0) {
+    float star = .5 + .5*sin(t*1.93 + p.x*.28 + p.y*.36);
+    col += vec3(.42,.53,.68)*ink.g * star;
+  } else if (ink.g > 0.0) {
     float pulse = 0.56 + 0.26 * sin(t * 2.34 + p.x * .17) + 0.18 * sin(t * 4.8);
     col += vec3(.31,.19,.08) * ink.g * pulse;
   }
   if (ink.b > 0.0) {
     float ray = .56 + .25 * cos(p.x * .032 + t * .63) + .19 * sin((p.x + p.y * .12) * .083 - t);
     vec3 tint = u_realm == 1 ? vec3(.14,.34,.32) : vec3(.32,.24,.13);
+    if (u_realm == 2) tint = vec3(.53,.18,.033);
+    if (u_realm == 4) tint = vec3(.42,.076,.18);
+    if (u_realm == 5) tint = vec3(.13,.073,.26);
     col += tint * ink.b * ray;
+  }
+  if (u_realm == 2 && p.y < 189.) {
+    // Cinders in a crosswind, fixed to the native pixel grid. Different
+    // columns rise at different rates so adjacent trails do not march.
+    float lane = p.x + floor(p.y*.33 + 3.*sin(t*.94 + p.y*.041));
+    float rate = 17. + 19.*fract(floor(lane/43.)*.618);
+    vec2 air = vec2(lane, p.y + floor(t * rate));
+    vec2 id = floor(air / 43.);
+    vec2 rnd = fract(id * vec2(.3231,.436) + id.yx * vec2(.4271,.7983));
+    vec2 d = mod(air,43.) - floor(4. + rnd * 35.);
+    if (abs(d.x)<.5 && abs(d.y)<2.) {
+      col += vec3(.64,.35,.054) * (1. - abs(d.y)*.49) * rnd.y;
+    }
   }
   return col;
 }
@@ -68,9 +100,27 @@ void main() {
   vec2 screen = vec2(v_uv.x, 1.0 - v_uv.y);
   vec2 sky = u_farRect.xy + u_farRect.zw * screen;
   vec2 ground = u_midRect.xy + u_midRect.zw * screen;
-  vec3 col = texture(u_farTex, sky).rgb;
-  if (u_dynamic) col = illuminate(col, sky);
+  if (u_dynamic && u_realm == 3 && ground.y < .41) {
+    // Two pairs of standards on the jade terraces. Keep the brass finials
+    // and rods still, letting the flutter grow towards the silk tassels.
+    vec2 p = floor(ground * vec2(768.,432.));
+    float x = abs(p.x - 384.);
+    bool close = x > 275. && x < 304.;
+    if (close || (x > 219. && x < 244.)) {
+      float z = (p.y - (close ? 88. : 75.)) / (close ? 82. : 66.);
+      if (z > 0. && z < 1.07) {
+        float fold = sin(z * 4.1 - u_time * 2.1 + (close ? 1.72 : 0.));
+        float shift = .4 + .6 * fold + .22*sin(z * 7. - u_time * 3.2);
+        ground.x += floor(z * 2.56 * shift + .5) / 768.;
+      }
+    }
+  }
   vec4 stage = texture(u_midTex, ground);
+  vec3 col = vec3(0.);
+  if (stage.a < 1.) {
+    col = texture(u_farTex, sky).rgb;
+    if (u_dynamic) col = illuminate(col, sky);
+  }
   if (u_dynamic && u_realm == 1 && ground.y > .38 && stage.a > .99) {
     vec2 p = floor(ground * vec2(768.,432.));
     float z = max(0., p.y - 151.);
@@ -79,6 +129,18 @@ void main() {
     float b = cos(v.y*.19 + cos(v.x*.13 - u_time*.83)*.92 - u_time*.72);
     float caustic = 1. - smoothstep(.013,.115,abs(a+b));
     stage.rgb += vec3(.038,.087,.097) * caustic * (1. - ground.y*.77);
+  } else if (u_dynamic && u_realm == 2 && stage.r > stage.b * 1.7) {
+    vec2 p = floor(ground * vec2(768.,432.));
+    float pulse = .48 + .29*sin(p.x*.081 - u_time*1.52) + .23*cos(p.y*.114 - u_time*2.8);
+    stage.rgb += vec3(.32,.14,.04) * pulse * smoothstep(.23,.67,stage.r);
+  } else if (u_dynamic && u_realm == 4 && stage.r > stage.b * 1.25) {
+    vec2 d = floor(ground * vec2(768.,432.)) - vec2(384.,251.);
+    float focus = sin(length(d*vec2(1.,3.25)) * .057 + u_time * 3.5);
+    stage.rgb += vec3(.36,.13,.14) * smoothstep(.25,1.,focus) * stage.r;
+  } else if (u_dynamic && u_realm == 5 && stage.r > stage.b) {
+    vec2 d = floor(ground * vec2(768.,432.)) - vec2(384.,242.);
+    float arc = sin(u_time*.84 + d.x*.018 + d.y*.036);
+    stage.rgb += vec3(.33,.21,.085)*stage.r*smoothstep(.35,1.,arc);
   }
   fragColor = vec4(mix(col, stage.rgb, stage.a) * u_exposure, 1.0);
 }

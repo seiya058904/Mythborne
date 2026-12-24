@@ -13,7 +13,7 @@ from random import Random
 import numpy as np
 from PIL import Image, ImageDraw
 
-from pixel_lib import hex_rgb, lerp_rgb
+from pixel_lib import XIANTIAN, hex_rgb, lerp_rgb
 
 W, H = 768, 432
 ROOT = Path(__file__).resolve().parent.parent
@@ -706,6 +706,39 @@ def build_life() -> None:
         atlas.paste(koi(frame,False),(64*frame,96))
         atlas.paste(koi(frame,True),(64*frame,144))
     atlas.paste(cloud_scroll(), (0,192))
+    # Peach blossoms turn edge-on before showing the pale underside.
+    for i in range(6):
+        cell = Image.new("RGBA",(16,16))
+        d = ImageDraw.Draw(cell)
+        k = (2,1,0,1,2,3)[i]
+        dark, rose, blush, rim = colors("942e54 d54964 f67789 ffc1bc" if i<3 else
+                                      "a63d62 e35a77 ff92a1 fff2d3")
+        d.polygon([(3,12),(4,8-k),(10,6-k),(13,7-k),(11,9),(13,9+k),
+                   (9,11+k),(5,12)],rose,outline=dark)
+        d.line((3,12,6,8-k,11,6-k,13,7-k),rim)
+        d.line((4,12,9,9,11,9+k),blush)
+        atlas.paste(cell,(128+i*16,192))
+    # Chunks of the broken observatory, each with a different light-catching
+    # fracture. Packed alongside the petals in the last strip.
+    for i in range(6):
+        cell = Image.new("RGBA",(48,48))
+        d = ImageDraw.Draw(cell)
+        rng = Random(i+1479)
+        pts = [(24+round((rng.randint(14,21))*math.cos(a*math.pi/4)),
+                23+round((rng.randint(11,20))*math.sin(a*math.pi/4))) for a in range(8)]
+        ramp = colors("0c0b20 1e193f 373469 674885 ba779d ffce8c")
+        d.polygon(pts,ramp[0])
+        for j in range(8):
+            p,q = pts[j],pts[(j+1)%8]
+            color = rng.choice((2,3,3,4)) if j>3 else rng.choice((0,0,1,2))
+            d.polygon([p,q,(21+i,18+i)],ramp[color])
+            d.line((p,q),ramp[color+1])
+            if j>3:
+                d.point(p,ramp[-1])
+        for _ in range(5):
+            tx,ty = rng.randint(11,34),rng.randint(13,30)
+            d.line((tx,ty,tx+2,ty-3),rng.choice(ramp[:4]))
+        atlas.paste(cell,(224+i*48,192))
     atlas.save(OUT / "life.png",optimize=True)
 
 
@@ -763,7 +796,7 @@ def altar() -> Image.Image:
          .38,.8,.45,.31,.32,.79,.62,.26,.76])
     t = np.floor(angle*4/np.pi+.5).astype(int)%8
     seg = np.abs(np.mod(angle*4/np.pi+.5,1)-.5)
-    trigram = np.take([7,6,2,4,0,1,5,3],t)
+    trigram = np.take(XIANTIAN,t)
     for k in range(3):
         ring = (np.abs(radius-(.54+k*.065))<.021)&(seg<.32)
         bands[ring&(((trigram >> k)&1==1)|(seg>.06))]=.92

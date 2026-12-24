@@ -124,6 +124,10 @@ const MAX_FX_INSTANCES = 2048;
 const REALM: Record<SceneId | 'sanctum', number> = {
   sanctum: 0, east_sea: 1, flame_mountain: 2, heaven_gate: 3, sword_array: 4, primordial_chaos: 5,
 };
+const HANGING_SWORDS = [
+  ['prop_sword_luxian', 166, 88], ['prop_sword_zhuxian', 302, 84],
+  ['prop_sword_juexian', 466, 84], ['prop_sword_xianxian', 602, 88],
+] as const;
 
 interface BackdropUniforms {
   u_farTex: WebGLUniformLocation | null;
@@ -615,14 +619,8 @@ export class GlEngine {
       this.propAtlasH = propsMeta.height;
     }
 
-    const scenes: SceneId[] = ['east_sea', 'flame_mountain', 'heaven_gate', 'sword_array', 'primordial_chaos'];
     const texJobs: Promise<void>[] = [
-      this.loadTexture('scene_sanctum_far', './assets/scenes/sanctum_far.png'),
-      this.loadTexture('scene_sanctum_mid', './assets/scenes/sanctum_mid.png'),
-      this.loadTexture('scene_sanctum_fg', './assets/scenes/sanctum_fg.png'),
-      this.loadTexture('scene_sanctum_ink', './assets/scenes/sanctum_ink.png'),
       this.loadTexture('scene_life', './assets/scenes/life.png'),
-      this.loadTexture('scene_east_sea_ink', './assets/scenes/east_sea_ink.png'),
       this.loadTexture('cards_atlas', './assets/cards_atlas.png'),
       this.loadTexture('cards_mask_atlas', './assets/cards_mask_atlas.png'),
       this.loadTexture('fx_atlas', './assets/fx_atlas.png'),
@@ -636,12 +634,13 @@ export class GlEngine {
       this.loadTexture('pack_primordial_mask', './assets/pack_primordial_mask.png'),
       this.loadTexture('treasures_atlas', './assets/treasures_atlas.png').catch(() => {}),
       this.loadTexture('treasures_mask_atlas', './assets/treasures_mask_atlas.png').catch(() => {}),
-      this.loadTexture('props_atlas', './assets/props_atlas.png').catch(() => {}),
+      this.loadTexture('props_atlas', './assets/props_atlas.png'),
     ];
-    for (const s of scenes) {
-      texJobs.push(this.loadTexture(`scene_${s}_far`, `./assets/scenes/${s}_far.png`));
-      texJobs.push(this.loadTexture(`scene_${s}_mid`, `./assets/scenes/${s}_mid.png`));
-      texJobs.push(this.loadTexture(`scene_${s}_fg`, `./assets/scenes/${s}_fg.png`).catch(() => {}));
+    for (const realm of Object.keys(REALM)) {
+      for (const layer of ['far', 'mid', 'fg', 'ink']) {
+        const key = `${realm}_${layer}`;
+        texJobs.push(this.loadTexture(`scene_${key}`, `./assets/scenes/${key}.png`));
+      }
     }
     await Promise.all(texJobs);
     this.ready = true;
@@ -782,10 +781,45 @@ export class GlEngine {
     gl.uniform1i(u.u_realm, REALM[scene]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    const life = this.textures.get('scene_life');
-    if (!dynamic || !life) return;
     const px = sw / 768, py = sh / 432;
     const ox = (w-sw)*.5+x, oy = (h-sh)*.5+y;
+    if (scene === 'sword_array') {
+      // These are physical blades in the landscape. Even the lowest tier
+      // keeps the same silhouettes, locked to the distant plane.
+      const tex = this.textures.get('props_atlas');
+      if (!tex) return;
+      for (const [id, sx, sy] of HANGING_SWORDS) {
+        const fr = this.propFrames[id];
+        if (!fr) continue;
+        const bob = dynamic ? Math.sin(time*1.42 + sx*.15)*4 : 0;
+        // Keep all four visible on phones. The inner pair moves between the
+        // back-rank cards when the two outer lanes would otherwise vanish.
+        const narrow = w/h < .66;
+        const inner = Math.abs(sx-384)<100;
+        const limit = inner ? (narrow ? Math.min(57,w*.136) : w*.274) : w*.421;
+        const dist = Math.min(Math.abs(sx-384)*px, limit*zoom);
+        const sxScreen = ox+384*px+Math.sign(sx-384)*dist;
+        const syScreen = oy+(sy+bob+(narrow ? 13 : 0))*py;
+        const size = Math.min(111*px, (narrow ? Math.min(128,w*.322) : w*.284)*zoom);
+        this.drawSpriteTex(tex, sxScreen, syScreen, size, size/3, Math.PI*.5+bob*.009,
+          [fr.u0,fr.v0,fr.u1,fr.v1], [.83,.78,.91,narrow ? .83 : .93], 0, false);
+      }
+      return;
+    }
+    const life = this.textures.get('scene_life');
+    if (!dynamic || !life) return;
+    if (scene === 'primordial_chaos') {
+      for (let i = 0; i < (this.qualityTier === 'high' ? 12 : 6); i++) {
+        const side = i%2 ? -1 : 1;
+        const phase = time * (.19 + .03*(i%3)) + i*8.76;
+        const bx = 384 + side*(112 + ((i*117 + 12)%240) + Math.sin(phase)*16);
+        const by = 85 + Math.sin(i*7)*52 + Math.cos(phase*2)*12;
+        const size = px * (12 + i%5*4);
+        const u = (224 + i%6*48)/512;
+        this.drawSpriteTex(life, ox+bx*px, oy+by*py, size, size, phase,
+          [u,.8,u+48/512,1], [1,1,1,.87], 0, false);
+      }
+    }
     if (scene === 'east_sea') {
       for (let i = 0; i < 9; i++) {
         const gold = i >= 6;
@@ -805,7 +839,7 @@ export class GlEngine {
       for (let i = 0; i < 5; i++) {
         const close = i >= 3;
         const bx = ((time * (close ? 21 : 16) + 311 + i * 23) % 900) - 66;
-        const by = (close ? 157 : 62) + i * 4 + Math.sin(bx * .018 + i) * 7;
+        const by = (close ? (title ? 157 : 103) : 62) + i * 4 + Math.sin(bx * .018 + i) * 7;
         const wing = (Math.floor(time * 8.5) + i * 5) % 8;
         const sy = close ? .2 : 0;
         const size = (close ? 32 : 19) * py;
@@ -818,6 +852,16 @@ export class GlEngine {
           const sy = 214 + side * 34 + Math.sin(time*.41)*4;
           this.drawSpriteTex(life, ox+sx*px, oy+sy*py, px*112, py*42, 0,
             side < 0 ? [0,.8,.25,1] : [.25,.8,0,1], [exposure, exposure, exposure, .82], 0, false);
+        }
+      } else {
+        for (let i = 0; i < (this.qualityTier === 'high' ? 14 : 7); i++) {
+          const q = (time*(.075 + (i%3)*.012) + i*.618) % 1;
+          const ax = (i%2 ? 680 : 12) + Math.sin(i*78)*64 + q*135 + Math.cos(q*19+i)*19;
+          const ay = 166 + (i%5)*21 + q*194 + Math.sin(q*24+i)*7;
+          const size = (7 + i%5) * py;
+          const u = .25 + (Math.floor(time*7+i)%6)/32;
+          this.drawSpriteTex(life, ox+ax*px, oy+ay*py, size, size, Math.sin(q*25+i)*1.6,
+            [u,.8,u+1/32,.8+1/15], [1,1,1,Math.min(.87,q*7,(1-q)*6)], 0, false);
         }
       }
     }
@@ -851,27 +895,11 @@ export class GlEngine {
     this.worldScale = zoom;
     this.worldX = (1 - zoom) * this.width * 0.5 + camOffX + camShakeX;
     this.worldY = (1 - zoom) * this.height * 0.5 + camOffY + camShakeY;
-    if (scene === 'east_sea') {
-      this.drawLandscape(scene, time, pointerX, pointerY, zoom,
-        camOffX + camShakeX, camOffY + camShakeY, 1);
-      if (this.width < this.height * 1.4) {
-        this.drawParallaxForeground(scene, time, camShakeX, camShakeY, pointerX, pointerY, zoom, camOffX, camOffY, true);
-      }
-      return;
+    this.drawLandscape(scene, time, pointerX, pointerY, zoom,
+      camOffX + camShakeX, camOffY + camShakeY, 1);
+    if (this.width < this.height * 1.4) {
+      this.drawParallaxForeground(scene, time, camShakeX, camShakeY, pointerX, pointerY, zoom, camOffX, camOffY, true);
     }
-    const farTex = this.textures.get(`scene_${scene}_far`);
-    const midTex = this.textures.get(`scene_${scene}_mid`);
-    if (!farTex || !midTex) return;
-
-    const scale = Math.max(this.width / 480, this.height / 270) * 1.08 * zoom;
-    const drawW = 480 * scale;
-    const drawH = 270 * scale;
-    const cx = this.width * 0.5 + camShakeX + camOffX;
-    const cy = this.height * 0.5 + camShakeY + camOffY;
-    const drift = Math.sin(time * 0.35) * 4.5;
-
-    this.drawSpriteTex(farTex, cx + pointerX * 7 + drift, cy + pointerY * 4, drawW, drawH, 0, [0, 0, 1, 1], [1, 1, 1, 1], 0, false);
-    this.drawSpriteTex(midTex, cx + pointerX * 16, cy + pointerY * 9, drawW, drawH, 0, [0, 0, 1, 1], [1, 1, 1, 1], 0, false);
   }
 
   public drawParallaxForeground(
@@ -886,7 +914,7 @@ export class GlEngine {
     camOffY = 0,
     behindCards = false,
   ): void {
-    const narrow = scene === 'east_sea' && this.width < this.height * 1.4;
+    const narrow = this.width < this.height * 1.4;
     if (narrow !== behindCards) return;
     const fgTex = this.textures.get(`scene_${scene}_fg`);
     if (!fgTex) return;
