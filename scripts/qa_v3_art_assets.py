@@ -1,4 +1,4 @@
-"""Audit V3 pixel atlases. Optionally rebuild only the procedural art under output/.
+"""Audit V3 pixel atlases. Optionally rebuild the game art under output/.
 
 The normal run is read-only. The staging run does not start the game, use a GPU,
 write public/, fetch references, or touch any audio or UI artwork.
@@ -115,7 +115,9 @@ def check_props() -> dict:
         "houyi_bow": [(18, 11), (18, 69), (46, 40)],
         "ice_dragon": [(123, 48)], "samadhi_dragon": [(123, 48)],
         "earth_serpent": [(94, 25)], "pangu_grip_awakened": [(137, 98)],
-        "yuanshi_grip_awakened": [(124, 114)], "yangjian_grip": [(125, 118)],
+        "yuanshi_grip_awakened": [(124, 106)], "yangjian_grip": [(119, 121)],
+        "yangjian_avatar": [(84, 54)], "yangjian_avatar_awakened": [(84, 54)],
+        "yuanshi_avatar_awakened": [(38, 91)], "tongtian_avatar_awakened": [(53, 110), (145, 105)],
         "nezha_grip": [(129, 108), (63, 106)], "wukong_grip": [(138, 100)],
     }
     for mount in ("mo_qilin", "snow_bull", "black_tiger", "black_panther"):
@@ -129,18 +131,16 @@ def check_props() -> dict:
             if alpha[y-2:y+3, x-2:x+3].max(initial=0) < 128:
                 missing.append((name, x, y))
     assert not missing, missing
-    for hero in ("nezha", "wukong"):
-        for suffix in ("", "_awakened"):
-            key = f"prop_{hero}_grip{suffix}"
-            front = frames[key]
-            body = frames[key.replace("_grip", "_avatar")]
-            # The cutout PNGs retain partial alpha. Verify the actual contact
-            # pixels, then allow one RGB rounding step at the antialiased edge.
-            for x, y in anchors[key.removeprefix("prop_")]:
-                assert front[y, x, 3] >= 240 and np.array_equal(front[y, x], body[y, x]), key
-            solid = front[:, :, 3] >= 240
-            delta = front[solid, :3].astype(int) - body[solid, :3]
-            assert np.abs(delta).max() <= 1, key
+    for key, front in frames.items():
+        if "_grip" not in key:
+            continue
+        body = frames[key.replace("_grip", "_avatar")]
+        # Check every weapon contact and allow one RGB rounding step at the edge.
+        for x, y in anchors[key.removeprefix("prop_")]:
+            assert front[y, x, 3] >= 240 and np.array_equal(front[y, x], body[y, x]), key
+        solid = front[:, :, 3] >= 240
+        delta = front[solid, :3].astype(int) - body[solid, :3]
+        assert np.abs(delta).max() <= 1, key
     return {"count": len(frames), "anchors": sum(map(len, anchors.values())),
             "glyphs": shapes("prop_scroll_", 48, 18), "arrays": shapes("prop_array_", 128, 5)}
 

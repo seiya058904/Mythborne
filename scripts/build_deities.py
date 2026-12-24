@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Build the V3 portrait, material and silhouette atlases.
 
-Start at build_all() and ILLUMINATED below. The trial uses native 192 x 224
-sprites for two heroes and the original artists for all others. The older draw_* studies
-and ALL_CHARACTERS are preserved for reference only, outside the build.
+Start at build_all() below. All portraits and material masks are native
+192 x 224 cells. ILLUMINATED preserves the original artists for reference.
 """
 from __future__ import annotations
 
@@ -3615,10 +3614,7 @@ def build_all() -> None:
         row_i = idx // cols
         x = pad + col_i * cell_w
         y = pad + row_i * cell_h
-        if cid in hero_art.PORTRAITS:
-            im_col, im_mask = hero_art.load(cid), hero_art.load(cid + "_mask")
-        else:
-            im_col, im_mask = ILLUMINATED[cid]()
+        im_col, im_mask = hero_art.load(cid), hero_art.load(cid + "_mask")
         pixels = im_col.tobytes()
         assert pixels not in seen, f"duplicate portrait {cid}"
         seen.add(pixels)

@@ -5,6 +5,8 @@ import { avatarJoint } from './battleTitans';
 const INDIGO: RGB = [.371, .191, .883];
 const JADE: RGB = [.364, .922, .946];
 
+export const MANDATE_GRIP = [124, 106] as const;
+
 /** Yuanshi channels his pearl into a real standard, whose ferrule is
  * held at atlas (36,96). The bolt originates in its uppermost eyelet. */
 export function imperialPose(f: MotionFrame, source: Point) {
@@ -17,7 +19,7 @@ export function imperialPose(f: MotionFrame, source: Point) {
     add(source, -side * w * .221, w * (.107 + .098 * rising)) :
     { x: width * (.5 - side * .131), y: height * .578 };
   const roll = side * (-.063 * rising + Math.sin(t * 3.06) * .026);
-  const grip = avatarJoint(center, w, roll, side, 168, 188, 124, 114);
+  const grip = avatarJoint(center, w, roll, side, 168, 188, ...MANDATE_GRIP);
   const orb = avatarJoint(center, w, roll, side, 168, 188, 38, 91);
   // Keep the wide brocade outside the eye line even at maximum recoil.
   const angle = side * (edict ? .487 + .217 * rising : .716 - .269 * rising);

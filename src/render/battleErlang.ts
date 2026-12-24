@@ -5,6 +5,8 @@ import type { GlEngine } from './glEngine';
 const MOON: RGB = [.548,.79,1];
 const NIGHT: RGB = [.131,.137,.395];
 
+export const ERLANG_MOUNTS = { grip: [119, 121], eye: [84, 54] } as const;
+
 /** All offsets are in the 168 × 188 apparition's local space. The active
  * interior ray starts at the vertical eye. A separate dog leaps from the
  * near shoulder over the glaive rather than moving the owner to the prey. */
@@ -29,8 +31,8 @@ export function erlangPose(f: MotionFrame, k: number) {
     const dy = w * (y - 94) / 168;
     return add(avatar, dx * Math.cos(roll) - dy * Math.sin(roll), dx * Math.sin(roll) + dy * Math.cos(roll));
   };
-  const grip = anchor(125,118);
-  const eye = anchor(80,48);
+  const grip = anchor(...ERLANG_MOUNTS.grip);
+  const eye = anchor(...ERLANG_MOUNTS.eye);
   const horizontal = side > 0 ? 0 : Math.PI;
   const aimAngle = bearing(grip, sweepTarget) - horizontal;
   const angle = Math.atan2(Math.sin(aimAngle),Math.cos(aimAngle));

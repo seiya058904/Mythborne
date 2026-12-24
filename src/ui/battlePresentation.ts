@@ -2,6 +2,8 @@ import { assetUrl } from '../assets';
 import { DEITIES } from '../data/deities';
 import { deityAspect } from '../data/apotheosis';
 import { weaponMount } from '../render/ceremonialWeapons';
+import { ERLANG_MOUNTS } from '../render/battleErlang';
+import { MANDATE_GRIP } from '../render/battleMandate';
 import { TRINITY_MOUNTS } from '../render/battleNezha';
 import { battlePropId, PATH_CREST } from '../render/battleBrush';
 import { calloutLifetime, calloutSpeed, type BattleChoreographer, type CinematicBanner, type FloatingCallout, type UnitVisualState } from '../render/choreographer';
@@ -48,7 +50,10 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
   const pupil = avatar && erlang && prop('prop_third_eye');
   const hound = avatar && erlang && b.tag === 'exclusive' && prop('prop_xiaotian_hound');
   const ring = avatar && trinity && prop('prop_universe_ring');
-  const mount = ([x, y]: readonly [number, number]) => `left:${x / 192 * 100}%;top:${y / 168 * 100}%;`;
+  const mount = ([x, y]: readonly [number, number]) => avatar
+    ? `left:${x / avatar.w * 100}%;top:${y / avatar.h * 100}%;` : '';
+  const handMount = trinity ? mount(TRINITY_MOUNTS.spear) : erlang ? mount(ERLANG_MOUNTS.grip)
+    : owner === 'yuanshi' ? mount(MANDATE_GRIP) : '';
   const blades = avatar && d.id === 'tongtian' ? ['zhuxian','luxian','xianxian','juexian'].map((name,i) => {
     const id = 'prop_sword_' + name;
     return prop(id) ? illustration(id, 'i', 'cut-blade', `--station:${i};--edge:${i<2?-1:1};`) : '';
@@ -76,8 +81,8 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
         ${blades}
         <div style="${hero}"></div>
         ${ring ? `<i class="cut-ring" style="${mount(TRINITY_MOUNTS.ring)}${sprite(ring)}"></i>` : ''}
-        ${grip ? `${illustration(handId, 'i', 'cut-staff', trinity ? mount(TRINITY_MOUNTS.spear) : '')}<i class="cut-grip" style="${sprite(grip)}"></i>` : ''}
-        ${pupil ? `<i class="cut-pupil" style="${sprite(pupil)}"></i>` : ''}
+        ${grip ? `${illustration(handId, 'i', 'cut-staff', handMount)}<i class="cut-grip" style="${sprite(grip)}"></i>` : ''}
+        ${pupil ? `<i class="cut-pupil" style="${mount(ERLANG_MOUNTS.eye)}${sprite(pupil)}"></i>` : ''}
         ${hound ? `<i class="cut-hound" style="${sprite(hound)}"></i>` : ''}
       </div>
       <div class="cut-name">

@@ -1093,7 +1093,8 @@ def build_all() -> None:
     OUT_ASSETS.mkdir(parents=True, exist_ok=True)
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
 
-    rendered = [(pid, hero_art.load(pid) if pid in hero_art.SPRITES else fn()) for pid, fn in ALL_PROPS]
+    rendered = [(pid, hero_art.load(pid) if pid.removesuffix("_awakened").endswith(("_avatar", "_grip"))
+                 else fn()) for pid, fn in ALL_PROPS]
 
     # Let five 192-pixel apparitions share a shelf within the 2048 budget.
     pad = 2

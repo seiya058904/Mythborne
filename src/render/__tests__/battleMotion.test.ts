@@ -593,8 +593,8 @@ describe('Causal battle choreography', () => {
           const p = imperialPose(f,shoulder(f));
           const dx = Math.cos(p.angle)*p.size/72, dy = Math.sin(p.angle)*p.size/72;
           const u = Math.cos(p.roll)*p.w/168, v = Math.sin(p.roll)*p.w/168;
-          expect(p.flag.x-40*dy).toBeCloseTo(p.center.x+40*u*f.side-20*v,5);
-          expect(p.flag.y+40*dx).toBeCloseTo(p.center.y+40*v*f.side+20*u,5);
+          expect(p.flag.x-40*dy).toBeCloseTo(p.center.x+40*u*f.side-12*v,5);
+          expect(p.flag.y+40*dx).toBeCloseTo(p.center.y+40*v*f.side+12*u,5);
           expect(p.eyelet.x).toBeCloseTo(p.flag.x+48*dy,5);
           expect(p.eyelet.y).toBeCloseTo(p.flag.y-48*dx,5);
           expect(p.orb.x).toBeCloseTo(p.center.x-46*u*f.side+3*v,5);
@@ -688,8 +688,10 @@ describe('Causal battle choreography', () => {
           t.time = t.contactAt;
           const f = t.sample(home,target,w,h,false,board);
           const p = erlangPose(f,1);
-          expect(p.eye.x).toBeCloseTo(p.avatar.x+p.w*(-f.side*4*Math.cos(p.roll)+46*Math.sin(p.roll))/168,5);
-          expect(p.grip.y).toBeCloseTo(p.avatar.y+p.w*(f.side*41*Math.sin(p.roll)+24*Math.cos(p.roll))/168,5);
+          expect(p.eye.x).toBeCloseTo(p.avatar.x+p.w*40*Math.sin(p.roll)/168,5);
+          expect(p.eye.y).toBeCloseTo(p.avatar.y-p.w*40*Math.cos(p.roll)/168,5);
+          expect(p.grip.x).toBeCloseTo(p.avatar.x+p.w*(f.side*35*Math.cos(p.roll)-27*Math.sin(p.roll))/168,5);
+          expect(p.grip.y).toBeCloseTo(p.avatar.y+p.w*(f.side*35*Math.sin(p.roll)+27*Math.cos(p.roll))/168,5);
           expect(p.end).toEqual({x:target.x,y:target.y});
           const {body,size,angle} = houndPose(f,p.kennel,p.w,1);
           expect(body.x+size*(37*f.side*Math.cos(angle)+11*Math.sin(angle))/80).toBeCloseTo(target.x,4);
