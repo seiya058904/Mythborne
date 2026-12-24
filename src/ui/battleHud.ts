@@ -173,9 +173,12 @@ export function updateBoss(st:BattleState,visible:VisibleUnit[]) {
 }
 
 export function currentCardDetail(c:CombatCardInstance,p:CardPlayPreview,armed:boolean,canTuck:boolean,power:number) {
+  const source=c.category==='treasure'?TREASURES[c.sourceId]?.name:
+    c.category==='deity'?DEITIES[c.sourceId]?.name:undefined;
+  const prefix=source&&!c.name.includes(source)?source+' · ':'';
   return `<section class="card-preview-callout ${p.playable?'':'locked'} ${armed?'armed':''}">
     <header>${seal(kinds[c.category])}<b>${c.name}</b><span>${c.cost} 灵力 · ${c.reusable?'循环':'消耗'}</span></header>
-    <div class="preview-copy" tabindex="0"><p><b class="preview-rating">战力 ${fmt(power)}</b> ${c.desc}</p>
+    <div class="preview-copy" tabindex="0"><p><b class="preview-rating">${prefix}战力 ${fmt(power)}</b> ${c.desc}</p>
     <strong>${p.playable?p.summaryText:p.reason || '暂时无法出牌'}</strong></div>
     ${armed?`<div class="prepare-card"><button class="quiet" data-card-order="cancel">取消</button>
       ${canTuck?'<button class="plain" data-card-order="tuck" title="每轮可免费换一张">换一张</button>':''}

@@ -354,6 +354,11 @@
 .shallow .war-court { padding-top:2px; font-size:13px; }
 .shallow .hand-action-col,.shallow .hand-orb-col { gap:1px; }
 .shallow .spirit-orb { width:58px; padding-top:36px; }
+@media(max-height:354px) {
+  .shallow .spirit-orb { width:43px; padding-top:27px; }
+  .shallow .lotus-jewel { inset:-5% 7% auto; }
+  .shallow .spirit-orb strong { text-shadow:0 2px 3px #09324d,0 1px 2px #0b1b30; }
+}
 .shallow .spirit-orb small { display:none; }
 .shallow .spirit-orb strong { font-size:16px; }
 .shallow .pile-pill { padding:0; gap:3px; min-height:31px; font-size:12px; }

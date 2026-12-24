@@ -611,7 +611,7 @@ export const DEITIES: Record<string, DeityDef> = {
       rageCost: 0,
       power: 1.16,
       vfx: 'tongtian_swords',
-      propId: 'prop_sword_zhuxian',
+      propId: 'prop_sword_qingping',
       statuses: [{ kind: 'sword_mark', turns: 4, value: 1, stacks: 1 }],
     },
     ultimate: {
