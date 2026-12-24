@@ -224,11 +224,12 @@ export function loadSettings(): SettingsData {
   }
 }
 
-export function persistSettings(s: SettingsData): void {
+export function persistSettings(s: SettingsData): boolean {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+    return true;
   } catch {
-    // ignore
+    return false;
   }
 }
 
@@ -242,11 +243,12 @@ export function getActiveSlotIndex(): number {
   return 0;
 }
 
-export function setActiveSlotIndex(idx: number): void {
+export function setActiveSlotIndex(idx: number): boolean {
   try {
     localStorage.setItem(ACTIVE_SLOT_KEY, String(Math.max(0, Math.min(2, idx))));
+    return true;
   } catch {
-    // ignore
+    return false;
   }
 }
 
@@ -255,6 +257,35 @@ export function setActiveSlotIndex(idx: number): void {
 // not on the slot index (listing slots must not bless a stale writer).
 const revisions = new WeakMap<SaveSlotData, string | null>();
 const issues = new Map<number, 'unavailable' | 'invalid' | 'newer' | 'changed'>();
+const hasValidProfile = (data: Partial<SaveSlotData>) => data && typeof data.roster === 'object' &&
+  !!data.roster && !Array.isArray(data.roster) && (!data.treasures || (typeof data.treasures==='object' && !Array.isArray(data.treasures)));
+function decodeProfile(data: Partial<SaveSlotData>, slotIndex:number) {
+  if (!hasValidProfile(data)) throw new Error('无法识别此存档');
+  if (data.version!=null && ![1,2].includes(data.version)) throw new Error('无法读取更高版本的存档');
+  if (data.presets && (!Array.isArray(data.presets) || data.presets.length>100)) throw new Error('预设数据异常');
+  const migrated=migrateSaveSlot({ ...data, slotIndex });
+  if (!Object.keys(migrated.roster).length || Object.keys(data.roster!).length!==Object.keys(migrated.roster).length ||
+      (data.treasures && Object.keys(data.treasures).length!==Object.keys(migrated.treasures).length))
+    throw new Error('神将或灵宝信息不完整');
+  return migrated;
+}
+
+/** A preview may only replace the exact revision displayed to the player. */
+export function previewBackup(text: string, slotIndex:number, expected: SaveSlotData|null): SaveSlotData {
+  if (![0,1,2].includes(slotIndex) || (expected && expected.slotIndex!==slotIndex)) throw new Error('存档位置已变化');
+  if (text.length>2_000_000) throw new Error('备份文件过大');
+  let data: Partial<SaveSlotData>;
+  try { data=JSON.parse(text.replace(/^\uFEFF/,'')); }
+  catch { throw new Error('文件格式错误，请选择封神录备份'); }
+  const copy=decodeProfile(data,slotIndex);
+  revisions.set(copy,expected ? revisions.get(expected)??null : null);
+  return copy;
+}
+
+export function slotBackupText(slotIndex: number) {
+  try { return localStorage.getItem(`${SAVE_PREFIX}${slotIndex}`); }
+  catch { return null; }
+}
 export function slotIssue(index: number): string | undefined {
   switch (issues.get(index)) {
     case 'unavailable': return '本地存储不可用，本次进度仅保留在当前页面。';
@@ -275,14 +306,12 @@ export function loadSlot(slotIndex: number): SaveSlotData | null {
   if (raw == null) { issues.delete(slotIndex); return null; }
   try {
     const data = JSON.parse(raw) as Partial<SaveSlotData>;
-    if (!data || typeof data.roster !== 'object' || !data.roster || Array.isArray(data.roster)) throw new Error();
+    if (!hasValidProfile(data)) throw new Error();
     if (data.version != null && ![1, 2].includes(data.version)) {
       issues.set(slotIndex, 'newer');
       return null;
     }
-    const migrated = migrateSaveSlot({ ...data, slotIndex });
-    if (!Object.keys(migrated.roster).length || Object.keys(data.roster).length !== Object.keys(migrated.roster).length ||
-        (data.treasures && Object.keys(data.treasures).length !== Object.keys(migrated.treasures).length)) throw new Error();
+    const migrated = decodeProfile(data,slotIndex);
     revisions.set(migrated, raw);
     if (issues.get(slotIndex) !== 'changed') issues.delete(slotIndex);
     return migrated;
@@ -314,8 +343,12 @@ export function saveSlot(data: SaveSlotData): boolean {
   }
 }
 
-export function deleteSlot(slotIndex: number): boolean {
+export function deleteSlot(slotIndex: number, expected?: SaveSlotData): boolean {
   try {
+    if (expected && (expected.slotIndex!==slotIndex || localStorage.getItem(`${SAVE_PREFIX}${slotIndex}`)!==revisions.get(expected))) {
+      issues.set(slotIndex,'changed');
+      return false;
+    }
     localStorage.removeItem(`${SAVE_PREFIX}${slotIndex}`);
     issues.delete(slotIndex);
     return true;

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createFreshSave, deleteSlot, listAllSlots, loadOrCreateSlot, loadSettings, loadSlot,
   migrateSaveSlot, openBoosterPack, openTreasureVault, persistSettings, saveSlot, slotIssue,
+  previewBackup, slotBackupText,
 } from '../saveManager';
 
 const key = 'mythborne_save_v1_slot_0';
@@ -84,5 +85,38 @@ describe('Local slots', () => {
     failure.mockRestore();
     expect(saveSlot(live)).toBe(true);
     expect(slotIssue(0)).toBeUndefined();
+  });
+});
+
+describe('存档备份', () => {
+  it('restores to a chosen empty destination only on confirm and retains an intentionally empty deck', () => {
+    const source=loadOrCreateSlot(0);
+    source.deckScrolls=[];
+    source.formation.reverse();
+    saveSlot(source);
+    const bytes=slotBackupText(0)!;
+    const copy=previewBackup('\uFEFF'+bytes,1,null);
+    expect(loadSlot(1)).toBeNull();
+    expect(copy.slotIndex).toBe(1);
+    expect(saveSlot(copy)).toBe(true);
+    expect(loadSlot(1)).toMatchObject({ formation:source.formation, deckScrolls:[], slotIndex:1 });
+    expect(slotBackupText(0)).toEqual(bytes);
+  });
+  it('cannot replace a newer write after preview or before reset', () => {
+    const active=loadOrCreateSlot(0);
+    const seen=loadSlot(0)!;
+    const draft=previewBackup(JSON.stringify(createFreshSave(2)),0,seen);
+    active.gold=9001;
+    expect(saveSlot(active)).toBe(true);
+    expect(saveSlot(draft)).toBe(false);
+    expect(deleteSlot(0,seen)).toBe(false);
+    expect(loadSlot(0)?.gold).toBe(9001);
+  });
+  it('declines malformed and unknown backups without damaging the live record', () => {
+    loadOrCreateSlot(0);
+    const bytes=slotBackupText(0);
+    for (const value of ['{}','[]','null','{',JSON.stringify({...createFreshSave(0),version:99})])
+      expect(()=>previewBackup(value,0,loadSlot(0))).toThrow();
+    expect(slotBackupText(0)).toEqual(bytes);
   });
 });
