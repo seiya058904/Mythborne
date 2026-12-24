@@ -1,130 +1,511 @@
 {
   "baseline": "1dac05db60080d56e0f853a471c115ae479285b1",
+  "firstCandidate": "0c5dc33f54640c7b91add6f2745a0ce3728b11cf",
   "matrixSources": {
     "scripts/v3_strategy_matrix.ts": "0c76cee820454a81c285a620cf07a2c6a1b58401",
-    "scripts/v3_strategy_tools.ts": "693f57528e15d4e747185f09d509bf256090743e",
-    "src/engine/battleEngine.ts": "35fdc969858bccaff5bfb114b54ad6bd74abdaa6",
+    "scripts/v3_strategy_tools.ts": "1d44b350004b9f8209915b732694e2692cc16f57",
+    "src/engine/battleEngine.ts": "7701199d530c32a615f74581d717f8728abdb589",
     "src/engine/progression.ts": "8d35839ee54c9cbdd8143ff1a0847da16ba99cd4",
-    "src/engine/autoPlanner.ts": "7a4fcddf305ee28aca694af4a26d90ade487d40a",
-    "src/engine/saveManager.ts": "2660f8caef4995fce98058f275a00742a6b49f7c",
+    "src/engine/autoPlanner.ts": "c32f67369d0ccd695f6e83b79193f7dd596606aa",
+    "src/engine/saveManager.ts": "1b3f69aa421f76cbc7db9c816501817010976522",
     "src/data/campaign.ts": "74816d2ee3217665b89004cae6b0d79d23cdb8fd",
-    "src/data/deities.ts": "c5ec2dae85ee0f636abbbe7592f86e42a0fa105e",
+    "src/data/deities.ts": "db92ec8595d0dd4b8a135007e46c6e5c30a9e8f4",
     "src/data/scaledText.ts": "b91dd8a6e0bb1a2e757fa53628c2d6a641f73cb1",
-    "src/data/scrolls.ts": "56aed5ddc789a517be2f0a0dee28efbda028c9fa",
+    "src/data/scrolls.ts": "71e9f6d836c2f33b3f727c6b19c04de94f4ea91c",
     "src/data/treasures.ts": "c325339c1658539ad8df02c086df2d8e79581edb"
   },
   "policy": {
     "all": {
-      "n": 1920,
+      "n": 3840,
       "legacy": {
-        "wins": 1039,
-        "winPct": 54.11,
-        "hp": 31.86,
-        "rounds": 11.16,
-        "spent": 11.07,
-        "cards": 15.94,
-        "cardsPerWin": 29.46,
-        "mana": 24.19,
+        "wins": 2014,
+        "winPct": 52.45,
+        "hp": 31.65,
+        "rounds": 11.12,
+        "spent": 11.06,
+        "cards": 15.91,
+        "cardsPerWin": 30.34,
+        "mana": 24.15,
         "holds": 0,
         "triggers": 1.06,
-        "reactions": 27.13,
+        "reactions": 27.15,
         "cancelled": 0.02,
         "laterPlays": 0
       },
       "current": {
-        "wins": 1183,
-        "winPct": 61.61,
-        "hp": 39.5,
-        "rounds": 11.1,
-        "spent": 10.51,
-        "cards": 14.55,
-        "cardsPerWin": 23.62,
-        "mana": 22.39,
-        "holds": 3.95,
-        "triggers": 0.99,
-        "reactions": 27.29,
+        "wins": 2429,
+        "winPct": 63.26,
+        "hp": 39.54,
+        "rounds": 11.13,
+        "spent": 10.48,
+        "cards": 14.51,
+        "cardsPerWin": 22.93,
+        "mana": 22.35,
+        "holds": 4.18,
+        "triggers": 1,
+        "reactions": 27.37,
         "cancelled": 0,
-        "laterPlays": 1.9,
-        "proposalsOfTwoOrMore": 7.99,
-        "followed": 7.54
+        "laterPlays": 2.01,
+        "proposalsOfTwoOrMore": 7.93,
+        "followed": 7.48
       },
-      "plus": 254,
-      "minus": 110,
+      "plus": 577,
+      "minus": 162,
       "sharedWins": {
-        "n": 929,
+        "n": 1852,
         "legacy": {
-          "cards": 19.94,
+          "cards": 19.75,
           "spent": 10.09,
-          "hp": 62.52,
-          "mana": 28.49
+          "hp": 63.39,
+          "mana": 28.28
         },
         "current": {
-          "cards": 17.4,
-          "spent": 9.16,
-          "hp": 71.49,
-          "mana": 25
+          "cards": 17.19,
+          "spent": 9.13,
+          "hp": 70.71,
+          "mana": 24.81
         }
       },
-      "deltaPoints": 7.5,
+      "deltaPoints": 10.81,
       "paired95": [
-        5.71,
-        9.29
+        9.53,
+        12.08
       ]
     },
     "controls": [
       {
         "version": "oneStep",
-        "n": 1920,
+        "n": 3840,
         "reference": {
-          "wins": 1197,
-          "winPct": 62.34,
-          "hp": 39.19,
-          "rounds": 11.16,
-          "spent": 10.35,
-          "cards": 14.25,
-          "cardsPerWin": 22.86,
-          "mana": 22.17,
-          "holds": 5.2,
-          "triggers": 0.99,
-          "reactions": 27.28,
+          "wins": 2434,
+          "winPct": 63.39,
+          "hp": 39.73,
+          "rounds": 11.17,
+          "spent": 10.28,
+          "cards": 14.18,
+          "cardsPerWin": 22.36,
+          "mana": 22.09,
+          "holds": 5.54,
+          "triggers": 1,
+          "reactions": 27.43,
           "cancelled": 0,
-          "laterPlays": 1.94
+          "laterPlays": 2.04
         },
-        "plus": 45,
-        "minus": 59,
-        "deltaPoints": -0.73,
+        "plus": 118,
+        "minus": 123,
+        "deltaPoints": -0.13,
         "paired95": [
-          -1.82,
-          0.36
+          -0.88,
+          0.62
         ]
       },
       {
         "version": "forced",
-        "n": 1920,
+        "n": 3840,
         "reference": {
-          "wins": 1054,
-          "winPct": 54.9,
-          "hp": 33.93,
-          "rounds": 11.03,
+          "wins": 2093,
+          "winPct": 54.51,
+          "hp": 33.58,
+          "rounds": 10.99,
           "spent": 11.06,
-          "cards": 15.77,
-          "cardsPerWin": 28.73,
+          "cards": 15.78,
+          "cardsPerWin": 28.95,
           "mana": 24.01,
           "holds": 0,
           "triggers": 1.06,
-          "reactions": 26.94,
+          "reactions": 26.89,
           "cancelled": 0.01,
           "laterPlays": 0
         },
-        "plus": 199,
-        "minus": 70,
-        "deltaPoints": 6.72,
+        "plus": 464,
+        "minus": 128,
+        "deltaPoints": 8.75,
         "paired95": [
-          5.09,
-          8.35
+          7.52,
+          9.98
+        ]
+      },
+      {
+        "version": "previous",
+        "n": 3840,
+        "reference": {
+          "wins": 2428,
+          "winPct": 63.23,
+          "hp": 39.49,
+          "rounds": 11.1,
+          "spent": 10.49,
+          "cards": 14.51,
+          "cardsPerWin": 22.95,
+          "mana": 22.36,
+          "holds": 4.05,
+          "triggers": 1,
+          "reactions": 27.34,
+          "cancelled": 0,
+          "laterPlays": 1.94
+        },
+        "plus": 36,
+        "minus": 35,
+        "deltaPoints": 0.03,
+        "paired95": [
+          -0.41,
+          0.46
         ]
       }
-    ]
+    ],
+    "differences": {
+      "all": {
+        "gains": 118,
+        "losses": 123
+      },
+      "case/锁列": {
+        "gains": 1,
+        "losses": 6
+      },
+      "round/1": {
+        "gains": 36,
+        "losses": 48
+      },
+      "same-set/true": {
+        "gains": 21,
+        "losses": 33
+      },
+      "single/fantian_yin": {
+        "gains": 14,
+        "losses": 19
+      },
+      "multi/art_spirit_breath": {
+        "gains": 52,
+        "losses": 45
+      },
+      "length/3": {
+        "gains": 37,
+        "losses": 33
+      },
+      "shared-card/false": {
+        "gains": 84,
+        "losses": 94
+      },
+      "draw-effect/true": {
+        "gains": 66,
+        "losses": 57
+      },
+      "array/undefined": {
+        "gains": 93,
+        "losses": 88
+      },
+      "threat/false": {
+        "gains": 53,
+        "losses": 58
+      },
+      "boss-threat/false": {
+        "gains": 67,
+        "losses": 76
+      },
+      "includes/art_spirit_breath": {
+        "gains": 66,
+        "losses": 57
+      },
+      "includes/fantian_yin": {
+        "gains": 27,
+        "losses": 29
+      },
+      "includes/yang_jian": {
+        "gains": 26,
+        "losses": 33
+      },
+      "same-set/false": {
+        "gains": 97,
+        "losses": 90
+      },
+      "single/yang_jian": {
+        "gains": 4,
+        "losses": 10
+      },
+      "length/2": {
+        "gains": 70,
+        "losses": 78
+      },
+      "shared-card/true": {
+        "gains": 34,
+        "losses": 29
+      },
+      "round/2": {
+        "gains": 22,
+        "losses": 13
+      },
+      "single/art_shift_formation": {
+        "gains": 0,
+        "losses": 1
+      },
+      "multi/fantian_yin": {
+        "gains": 5,
+        "losses": 3
+      },
+      "length/4": {
+        "gains": 10,
+        "losses": 11
+      },
+      "threat/true": {
+        "gains": 65,
+        "losses": 65
+      },
+      "boss-threat/true": {
+        "gains": 51,
+        "losses": 47
+      },
+      "includes/art_shift_formation": {
+        "gains": 1,
+        "losses": 1
+      },
+      "includes/art_golden_elixir": {
+        "gains": 0,
+        "losses": 2
+      },
+      "round/4": {
+        "gains": 26,
+        "losses": 20
+      },
+      "single/nezha": {
+        "gains": 12,
+        "losses": 10
+      },
+      "includes/nezha": {
+        "gains": 26,
+        "losses": 26
+      },
+      "round/3": {
+        "gains": 33,
+        "losses": 41
+      },
+      "single/art_golden_elixir": {
+        "gains": 0,
+        "losses": 1
+      },
+      "single/pass": {
+        "gains": 28,
+        "losses": 32
+      },
+      "includes/dinghai_pearls": {
+        "gains": 24,
+        "losses": 27
+      },
+      "case/纯武": {
+        "gains": 7,
+        "losses": 11
+      },
+      "single/baize": {
+        "gains": 3,
+        "losses": 3
+      },
+      "multi/xuanyuan_sword": {
+        "gains": 10,
+        "losses": 8
+      },
+      "draw-effect/false": {
+        "gains": 52,
+        "losses": 66
+      },
+      "includes/xuanyuan_sword": {
+        "gains": 13,
+        "losses": 12
+      },
+      "includes/zhu_bajie": {
+        "gains": 29,
+        "losses": 25
+      },
+      "single/yunxiao": {
+        "gains": 4,
+        "losses": 8
+      },
+      "includes/yunxiao": {
+        "gains": 26,
+        "losses": 24
+      },
+      "single/guard_dinghai": {
+        "gains": 8,
+        "losses": 3
+      },
+      "multi/yang_jian": {
+        "gains": 9,
+        "losses": 9
+      },
+      "single/xuanyuan_sword": {
+        "gains": 1,
+        "losses": 4
+      },
+      "single/zhu_bajie": {
+        "gains": 14,
+        "losses": 7
+      },
+      "includes/guard_dinghai": {
+        "gains": 10,
+        "losses": 15
+      },
+      "single/chaos_bell": {
+        "gains": 3,
+        "losses": 7
+      },
+      "includes/chaos_bell": {
+        "gains": 3,
+        "losses": 7
+      },
+      "multi/yunxiao": {
+        "gains": 5,
+        "losses": 5
+      },
+      "multi/zhu_bajie": {
+        "gains": 4,
+        "losses": 8
+      },
+      "multi/baize": {
+        "gains": 1,
+        "losses": 6
+      },
+      "includes/baize": {
+        "gains": 11,
+        "losses": 16
+      },
+      "includes/art_aegis_bell": {
+        "gains": 8,
+        "losses": 10
+      },
+      "case/拖延": {
+        "gains": 13,
+        "losses": 16
+      },
+      "multi/nezha": {
+        "gains": 13,
+        "losses": 13
+      },
+      "array/array_bagua": {
+        "gains": 4,
+        "losses": 5
+      },
+      "single/dinghai_pearls": {
+        "gains": 9,
+        "losses": 10
+      },
+      "round/5": {
+        "gains": 1,
+        "losses": 1
+      },
+      "multi/dinghai_pearls": {
+        "gains": 9,
+        "losses": 11
+      },
+      "single/art_aegis_bell": {
+        "gains": 0,
+        "losses": 2
+      },
+      "single/merit_golden_lotus": {
+        "gains": 3,
+        "losses": 0
+      },
+      "includes/array_bagua": {
+        "gains": 15,
+        "losses": 5
+      },
+      "single/array_bagua": {
+        "gains": 9,
+        "losses": 3
+      },
+      "case/天雷": {
+        "gains": 21,
+        "losses": 14
+      },
+      "multi/array_bagua": {
+        "gains": 1,
+        "losses": 1
+      },
+      "multi/guard_dinghai": {
+        "gains": 3,
+        "losses": 5
+      },
+      "case/攻阵": {
+        "gains": 5,
+        "losses": 2
+      },
+      "includes/art_break_array": {
+        "gains": 4,
+        "losses": 7
+      },
+      "case/终战": {
+        "gains": 10,
+        "losses": 9
+      },
+      "multi/art_aegis_bell": {
+        "gains": 4,
+        "losses": 3
+      },
+      "case/追击": {
+        "gains": 12,
+        "losses": 7
+      },
+      "case/雷雨": {
+        "gains": 1,
+        "losses": 0
+      },
+      "case/无尽": {
+        "gains": 31,
+        "losses": 32
+      },
+      "array/array_jiuqu": {
+        "gains": 21,
+        "losses": 30
+      },
+      "includes/merit_golden_lotus": {
+        "gains": 3,
+        "losses": 2
+      },
+      "length/5": {
+        "gains": 1,
+        "losses": 1
+      },
+      "case/换阵": {
+        "gains": 8,
+        "losses": 12
+      },
+      "multi/array_wuxing": {
+        "gains": 1,
+        "losses": 4
+      },
+      "includes/array_wuxing": {
+        "gains": 1,
+        "losses": 5
+      },
+      "single/art_break_array": {
+        "gains": 2,
+        "losses": 2
+      },
+      "includes/guard_jinguang": {
+        "gains": 3,
+        "losses": 1
+      },
+      "multi/art_break_array": {
+        "gains": 0,
+        "losses": 2
+      },
+      "single/array_wuxing": {
+        "gains": 1,
+        "losses": 1
+      },
+      "single/guard_jinguang": {
+        "gains": 1,
+        "losses": 0
+      },
+      "case/三才": {
+        "gains": 9,
+        "losses": 14
+      },
+      "single/array_jiuqu": {
+        "gains": 2,
+        "losses": 0
+      },
+      "multi/merit_golden_lotus": {
+        "gains": 1,
+        "losses": 0
+      }
+    }
   },
   "matrix": {
     "n": 971520,
@@ -521,7 +902,7 @@
     },
     {
       "validation": true,
-      "n": 985,
+      "n": 984,
       "selectedSets": {
         "3-2": 0,
         "3-3": 12,

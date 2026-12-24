@@ -10,23 +10,33 @@ import { DEITIES } from '../src/data/deities';
 import type { BattleEvent, BattleState, RoleType, SaveSlotData, StageDef } from '../src/types';
 
 export const baseline = '1dac05db60080d56e0f853a471c115ae479285b1';
+export const firstCandidate = '0c5dc33f54640c7b91add6f2745a0ce3728b11cf';
 export const root = fileURLToPath(new URL('..', import.meta.url));
 export const out = resolve(root, 'output/v3/tactics');
 mkdirSync(out, { recursive: true });
 export type Rules = Pick<typeof live, 'createBattleState' | 'executeArenaRound' | 'pickAutoCardUid' | 'playCard'>;
 export { live };
 
-/** Load only the shipped V2 core, without switching the worktree or carrying the old policy in production. */
-export async function loadBaseline(): Promise<Rules> {
+/** Load historical policies without switching the worktree or carrying old logic in production. */
+export async function loadBaseline(version: typeof baseline | typeof firstCandidate = baseline): Promise<Rules> {
   const sources = ['engine/battleEngine', 'engine/progression', 'data/deities', 'data/treasures', 'data/scrolls', 'types'];
+  if (version === firstCandidate) sources.push('engine/autoPlanner', 'data/scaledText');
   for (const src of sources) {
-    const path = resolve(out, baseline, src + '.ts');
-    const body = execFileSync('git', ['show', baseline + ':src/' + src + '.ts'], { cwd: root });
+    const path = resolve(out, version, src + '.ts');
+    const body = execFileSync('git', ['show', version + ':src/' + src + '.ts'], { cwd: root });
     mkdirSync(dirname(path), { recursive: true });
     if (!existsSync(path) || !body.equals(readFileSync(path))) writeFileSync(path, body);
   }
-  const entry = pathToFileURL(resolve(out, baseline, 'engine/battleEngine.ts')).href;
+  const entry = pathToFileURL(resolve(out, version, 'engine/battleEngine.ts')).href;
   return import(/* @vite-ignore */ entry);
+}
+
+/** Cap search only. Real costs, hand and the live eight-card limit stay unchanged. */
+export function onePly(state: BattleState) {
+  const view: BattleState = Object.create(state, { cardsPlayedThisRound: { value: 7 } });
+  const plan = live.planAutoTurn(view);
+  if (plan.sequence.length > 1) throw new Error('Invalid single-card control');
+  return plan;
 }
 
 export const output = (name: string, value: unknown) =>

@@ -25,6 +25,7 @@ const cohort = validation ? '-validation' : '';
 const prefix = (recordFixtures ? 'economy-calibration' : scheduledRematches ? 'economy-rematch'
   : lastFloor !== 5 ? 'economy-through-' + lastFloor : 'economy') + cohort;
 const fixtures: object[] = [];
+const endlessEntry: object[] = [];
 
 function main(seed: number, route: Route) {
   // Per-run memory storage. Exercise the actual save, migration, revision and reward paths.
@@ -107,6 +108,9 @@ function main(seed: number, route: Route) {
     const battleSeed = seed + 7919 * n;
     const token = [route, seed, n, stage.id].join('-');
     const preview = stagePrizes(file, stage);
+    if (route === 'starter' && stage.id === 'endless-18' && !battles.some((row) => row.id === stage.id)) {
+      endlessEntry.push({ seed, battleSeed, file: structuredClone(file) });
+    }
     if (recordFixtures && !rematch && !battles.some((row) => row.id === stage.id) &&
         encounters.includes(stage.id as Id)) {
       fixtures.push({ route, id: stage.id, seed: battleSeed, file: structuredClone(file) });
@@ -228,5 +232,6 @@ const costs = { level: price(50, 2, getLevelUpCost), star: price(5, 1, getStarUp
 output(prefix, { seeds, budget, lastFloor, scheduledRematches, costs, summary });
 output(prefix + '-runs', rows);
 if (recordFixtures) output('economy-fixtures' + cohort, fixtures);
+if (prefix === 'economy-through-20') output('endless-entry', endlessEntry);
 console.table(summary.map(({ growth, checkpoints, byStage, averageEnd, ...line }) => line));
 console.log({ costs });

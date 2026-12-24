@@ -30,11 +30,16 @@ function run(name, script, options = {}) {
 }
 
 run('policies', '.ts');
+run('differences', '_diagnostics.ts');
+run('combinations', '_combos.ts');
 run('first-ultimates', '_ult.ts');
 run('role-swaps', '_balance.ts');
+run('role-context', '_tanks.ts');
+run('relic-context', '_relics.ts');
 run('economy', '_economy.ts');
 run('economy-rematch', '_economy.ts', { V3_REMATCH: '1' });
 run('economy-long', '_economy.ts', { V3_FLOOR: '20' });
+run('endless-entry', '_endless.ts');
 for (const validation of ['0', '1']) {
   const cohort = validation === '1' ? 'validation' : 'calibration';
   run('snapshots-' + cohort, '_economy.ts', { V3_FIXTURES: '1', V3_VALIDATION: validation });

@@ -1,11 +1,11 @@
 /** Same-engine paired policy audit. Run with node_modules/.bin/vite-node scripts/v3_strategy.ts. */
-import { baseline, live, loadBaseline, mean, output, percentile, play, round, squad, stage, type Policy, type Squad } from './v3_strategy_tools';
-import type { BattleState } from '../src/types';
+import { baseline, firstCandidate, live, loadBaseline, mean, onePly, output, percentile, play, round, squad, stage, type Policy, type Squad } from './v3_strategy_tools';
 
 const old = await loadBaseline();
+const previous = await loadBaseline(firstCandidate);
 const training = process.env.V3_TRAINING === '1';
-const count = Number(process.env.V3_SEEDS ?? (training ? 24 : 128));
-const seeds = Array.from({ length: count }, (_, i) => (training ? 44411 + 289 * i : 99317 + 1543 * i));
+const count = Number(process.env.V3_SEEDS ?? (training ? 72 : 256));
+const seeds = Array.from({ length: count }, (_, i) => (training ? 44411 + 289 * i : 903641 + 4783 * i));
 const starter = ['nezha', 'zhu_bajie', null, 'yang_jian', 'yunxiao', 'baize'];
 const tri = ['fantian_yin', 'dinghai_pearls', 'merit_golden_lotus'];
 const martial = ['fantian_yin', 'xuanyuan_sword', 'chaos_bell'];
@@ -40,7 +40,7 @@ const encounters: Array<Squad & { id: string; label: string }> = [
 const time = { legacy: [] as number[], current: [] as number[], branches: [] as number[], step: [] as number[] };
 const traces: unknown[] = [];
 const reversals: unknown[] = [];
-type Version = 'legacy' | 'current' | 'oneStep' | 'forced';
+type Version = 'legacy' | 'current' | 'oneStep' | 'forced' | 'previous';
 const records = encounters.map((opts) => {
   const save = squad(opts);
   const encounter = stage(opts.id);
@@ -59,14 +59,11 @@ const records = encounters.map((opts) => {
       const decisions: object[] = [];
       const pick: Policy = (state) => {
         const start = performance.now();
-        // One-step control: leave one search ply by reducing the remaining card budget
-        // on a read-only facade. The live hand, legal costs and turn budget stay untouched.
-        const view: BattleState = version === 'oneStep'
-          ? Object.create(state, { cardsPlayedThisRound: { value: 7 } }) : state;
-        const plan = version === 'legacy' ? undefined : live.planAutoTurn(view);
-        if (version === 'oneStep' && plan!.sequence.length > 1) throw new Error('Invalid one-ply control');
+        const plan = version === 'legacy' || version === 'previous' ? undefined :
+          version === 'oneStep' ? onePly(state) : live.planAutoTurn(state);
         // Forced control: keep the new picks but fall back to V2 whenever it would pass.
-        const uid = plan?.sequence[0] ?? (version === 'legacy' || version === 'forced' ? old.pickAutoCardUid(state) : null);
+        const uid = plan?.sequence[0] ?? (version === 'legacy' || version === 'forced' ? old.pickAutoCardUid(state) :
+          version === 'previous' ? previous.pickAutoCardUid(state) : null);
         const elapsed = performance.now() - start;
         const playable = state.hand.filter((c) => live.previewCardPlay(state, c.uid).playable);
         if (playable.length) {
@@ -120,7 +117,7 @@ const records = encounters.map((opts) => {
       seen.add(direction);
       reversals.push({ opts, seed, direction, legacy, current, history });
     }
-    return { seed, legacy, current, oneStep: run('oneStep'), forced: run('forced') };
+    return { seed, legacy, current, oneStep: run('oneStep'), forced: run('forced'), previous: run('previous') };
   });
   return { opts, pairs };
 });
@@ -167,7 +164,7 @@ function summarize(pairs: Pair[]) {
 }
 const byCase = records.map((entry) => ({ id: entry.opts.id, name: entry.opts.label, ...summarize(entry.pairs) }));
 const all = summarize(records.flatMap((entry) => entry.pairs));
-const controls = (['oneStep', 'forced'] as const).map((version) => {
+const controls = (['oneStep', 'forced', 'previous'] as const).map((version) => {
   const group = records.map(({ opts, pairs }) => ({
     id: opts.id, name: opts.label,
     pairs: pairs.map(({ seed, current, ...other }) => ({ seed, current, legacy: other[version] })),
@@ -180,7 +177,7 @@ const controls = (['oneStep', 'forced'] as const).map((version) => {
 const timing = Object.fromEntries(Object.entries(time).map(([name, xs]) => [name, {
   n: xs.length, p50: percentile(xs, 0.5), p95: percentile(xs, 0.95), p99: percentile(xs, 0.99), max: percentile(xs, 1),
 }]));
-const summary = { baseline, training, count, byCase, all, controls, timing };
+const summary = { baseline, firstCandidate, training, count, byCase, all, controls, timing };
 output(training ? 'training' : 'policies', summary);
 output(training ? 'training-pairs' : 'policy-pairs', records);
 output(training ? 'training-examples' : 'policy-examples', traces);

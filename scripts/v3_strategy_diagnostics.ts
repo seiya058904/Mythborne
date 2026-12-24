@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { BattleState } from '../src/types';
-import { live, mean, out, output, play, round, squad, stage, type Squad } from './v3_strategy_tools';
+import { live, mean, onePly, out, output, play, round, squad, stage, type Squad } from './v3_strategy_tools';
 
 const rows: Array<{ opts: Squad & { label: string; id: string }; pairs: Array<{
   seed: number; current: { win: number }; oneStep: { win: number };
@@ -27,8 +27,7 @@ function replay(opts: typeof rows[number]['opts'], seed: number, mode: 'current'
     ultimates: string[]; before: ReturnType<typeof board>; after?: ReturnType<typeof board>;
   }> = [];
   const result = play(live, stage(opts.id), squad(opts), seed, (state) => {
-    const view: BattleState = mode === 'oneStep' ? Object.create(state, { cardsPlayedThisRound: { value: 7 } }) : state;
-    const plan = live.planAutoTurn(view);
+    const plan = mode === 'oneStep' ? onePly(state) : live.planAutoTurn(state);
     const card = (uid: string) => state.hand.find((c) => c.uid === uid)!.sourceId;
     turns.push({
       round: state.round, proposal: plan.sequence.map(card), spirit: state.spirit,
@@ -64,8 +63,8 @@ for (const c of cases) {
   const b = c.single.proposal[0] || 'pass';
   for (const key of [
     'all', 'case/' + c.label, 'round/' + c.full.round, 'same-set/' + c.sameSet, 'single/' + b,
-    'multi/' + a[0], 'length/' + a.length, 'combo-only/' + (!c.sameSet && a.includes(b)),
-    'hidden-draw/' + a.some((id) => ['art_spirit_breath', 'luo_shu_hetu', 'jade_disc_fate'].includes(id)),
+    'multi/' + a[0], 'length/' + a.length, 'shared-card/' + (!c.sameSet && a.includes(b)),
+    'draw-effect/' + a.some((id) => ['art_spirit_breath', 'luo_shu_hetu', 'jade_disc_fate'].includes(id)),
     'array/' + c.full.before.enemyArray, 'threat/' + !!c.full.ultimates.length, 'boss-threat/' + c.full.ultimates.some((id) => id.startsWith('boss_')),
     ...a.map((id) => 'includes/' + id),
   ]) {
