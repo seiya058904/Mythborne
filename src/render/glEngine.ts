@@ -13,7 +13,11 @@ import {
 } from './shaders';
 import { assetUrl, fetchAsset } from '../assets';
 import { bindBattleSky, type BattleSky, type BattleSkyUniforms } from './battleSky';
-import type { SceneId, SettingsData } from '../types';
+import type { ElementType, SceneId, SettingsData } from '../types';
+
+const ELEMENT_SEAL: Record<ElementType, number> = {
+  metal: 1, wood: 2, water: 3, fire: 4, earth: 5, thunder: 6,
+};
 
 export interface AtlasFrame {
   x: number;
@@ -52,6 +56,7 @@ export interface CardRenderItem {
   dissolve: number;
   frameColor: [number, number, number];
   elemColor: [number, number, number];
+  element?: ElementType;
   disableLighting?: boolean;
   alpha?: number;
   dangerGlow?: number;
@@ -203,6 +208,7 @@ interface CardUniforms {
   u_dissolve: WebGLUniformLocation | null;
   u_frameColor: WebGLUniformLocation | null;
   u_elemColor: WebGLUniformLocation | null;
+  u_elementSeal: WebGLUniformLocation | null;
   u_noLight: WebGLUniformLocation | null;
   u_stageLight: WebGLUniformLocation | null;
   u_engraving: WebGLUniformLocation | null;
@@ -498,6 +504,7 @@ export class GlEngine {
       u_dissolve: gl.getUniformLocation(this.progCard, 'u_dissolve'),
       u_frameColor: gl.getUniformLocation(this.progCard, 'u_frameColor'),
       u_elemColor: gl.getUniformLocation(this.progCard, 'u_elemColor'),
+      u_elementSeal: gl.getUniformLocation(this.progCard, 'u_elementSeal'),
       u_noLight: gl.getUniformLocation(this.progCard, 'u_noLight'),
       u_stageLight: gl.getUniformLocation(this.progCard, 'u_stageLight'),
       u_engraving: gl.getUniformLocation(this.progCard, 'u_engraving'),
@@ -1315,6 +1322,7 @@ export class GlEngine {
       gl.uniform1f(u.u_dissolve, card.dissolve);
       gl.uniform3fv(u.u_frameColor, card.frameColor);
       gl.uniform3fv(u.u_elemColor, card.elemColor);
+      gl.uniform1i(u.u_elementSeal, card.element ? ELEMENT_SEAL[card.element] : 0);
       gl.uniform1f(u.u_noLight, card.disableLighting ? 1.0 : 0.0);
       gl.uniform1f(u.u_alpha, card.alpha ?? 1.0);
       gl.uniform1f(u.u_danger, card.dangerGlow ?? 0.0);
