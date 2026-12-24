@@ -241,12 +241,14 @@ CLOUD='1c2444 424e7a 677db3 92b6d3 c3dbe6 e5f4f6 fffdf3'.split()
 def sky_bead(s,x,y,k=1):
     p,l=s.p,s.l
     with s.at(x,y,k):
-        s.mat=GEM
+        # The globe is translucent. Reserve the emissive channel for its
+        # moving edge and the pearl's catchlight to keep the sea-blue core.
+        s.mat=(26,104,24,169)
         s.o(AMETHYST[2],0,0,19,19,AMETHYST[0],2)
-        s.o(AMETHYST[4],-1,-1,16,16,AMETHYST[6])
-        s.o(LACQUER[4],-2,-4,13,12)
-        s.o(CLOUD[3],-3,-6,12,9)
-        s.o(CLOUD[4],-4,-8,8,7)
+        s.o(AMETHYST[3],-1,-1,16,16,AMETHYST[5])
+        s.o(LACQUER[3],-2,-4,14,13)
+        s.o(CLOUD[2],-3,-6,12,9)
+        s.o(CLOUD[3],-4,-8,8,7)
         p(LACQUER[5],'-15 3 Q -2 7 4 2 9 -9 11 0 6 8 19 3 7 12 -10 13')
         p(CLOUD[5],'-11 2 Q 4 3 6 -7 7 -2 1 7 11 4 7 9 -2 10')
         s.mat=RAY
