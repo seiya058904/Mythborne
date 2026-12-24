@@ -55,7 +55,7 @@ export interface CardRenderItem {
 }
 
 export interface PackRenderItem {
-  tierKey: 'pack_bronze' | 'pack_epic' | 'pack_primordial';
+  tierKey: `${'pack' | 'vault'}_${'bronze' | 'epic' | 'primordial'}`;
   tierNum: number;
   x: number;
   y: number;
@@ -212,6 +212,8 @@ interface PackUniforms {
   u_roll: WebGLUniformLocation | null;
   u_lift: WebGLUniformLocation | null;
   u_tier: WebGLUniformLocation | null;
+  u_vault: WebGLUniformLocation | null;
+  u_reducedMotion: WebGLUniformLocation | null;
   u_rip: WebGLUniformLocation | null;
   u_dissolve: WebGLUniformLocation | null;
   u_glowCol: WebGLUniformLocation | null;
@@ -480,6 +482,8 @@ export class GlEngine {
       u_roll: gl.getUniformLocation(this.progPack, 'u_roll'),
       u_lift: gl.getUniformLocation(this.progPack, 'u_lift'),
       u_tier: gl.getUniformLocation(this.progPack, 'u_tier'),
+      u_vault: gl.getUniformLocation(this.progPack, 'u_vault'),
+      u_reducedMotion: gl.getUniformLocation(this.progPack, 'u_reducedMotion'),
       u_rip: gl.getUniformLocation(this.progPack, 'u_rip'),
       u_dissolve: gl.getUniformLocation(this.progPack, 'u_dissolve'),
       u_glowCol: gl.getUniformLocation(this.progPack, 'u_glowCol'),
@@ -642,16 +646,17 @@ export class GlEngine {
       this.loadTexture('fx_atlas', './assets/fx_atlas.png'),
       this.loadTexture('card_back', './assets/card_back.png'),
       this.loadTexture('card_back_mask', './assets/card_back_mask.png'),
-      this.loadTexture('pack_bronze', './assets/pack_bronze.png'),
-      this.loadTexture('pack_bronze_mask', './assets/pack_bronze_mask.png'),
-      this.loadTexture('pack_epic', './assets/pack_epic.png'),
-      this.loadTexture('pack_epic_mask', './assets/pack_epic_mask.png'),
-      this.loadTexture('pack_primordial', './assets/pack_primordial.png'),
-      this.loadTexture('pack_primordial_mask', './assets/pack_primordial_mask.png'),
       this.loadTexture('treasures_atlas', './assets/treasures_atlas.png').catch(() => {}),
       this.loadTexture('treasures_mask_atlas', './assets/treasures_mask_atlas.png').catch(() => {}),
       this.loadTexture('props_atlas', './assets/props_atlas.png'),
     ];
+    for (const prefix of ['pack', 'vault']) {
+      for (const tier of ['bronze', 'epic', 'primordial']) {
+        const key = `${prefix}_${tier}`;
+        texJobs.push(this.loadTexture(key, `./assets/${key}.png`),
+          this.loadTexture(`${key}_mask`, `./assets/${key}_mask.png`));
+      }
+    }
     for (const realm of Object.keys(REALM)) {
       for (const layer of ['far', 'mid', 'fg', 'ink']) {
         const key = `${realm}_${layer}`;
@@ -1207,6 +1212,7 @@ export class GlEngine {
     gl.bindVertexArray(this.quadVao);
     gl.uniform2f(u.u_res, this.width, this.height);
     gl.uniform1f(u.u_time, time);
+    gl.uniform1i(u.u_reducedMotion, this.settings.reducedMotion ? 1 : 0);
 
     for (const p of packs) {
       const tex = this.textures.get(p.tierKey);
@@ -1226,6 +1232,7 @@ export class GlEngine {
       gl.uniform1f(u.u_roll, p.roll);
       gl.uniform1f(u.u_lift, p.lift);
       gl.uniform1f(u.u_tier, p.tierNum);
+      gl.uniform1i(u.u_vault, p.tierKey.startsWith('vault_') ? 1 : 0);
       gl.uniform1f(u.u_rip, p.rip);
       gl.uniform1f(u.u_dissolve, p.dissolve);
       gl.uniform3fv(u.u_glowCol, p.glowCol);

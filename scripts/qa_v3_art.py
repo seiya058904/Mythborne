@@ -80,6 +80,35 @@ CARDS = """() => {
   return {before,left,right,fire,plain,plainFire,after,shade,error:gl.getError()};
 }"""
 
+PACKS = """() => {
+  const e = window.__MYTHBORNE__.gl, gl = e.gl, settings=e.settings;
+  const bg=gl.getParameter(gl.COLOR_CLEAR_VALUE);
+  const keys=['pack','vault'].flatMap(prefix=>['bronze','epic','primordial'].map(t=>prefix+'_'+t));
+  const draw = (t,rip,dissolve,reducedMotion=false) => {
+    e.applySettings({...settings,reducedMotion});
+    e.beginScenePass();
+    gl.clearColor(0,0,0,1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    e.drawPacks(keys.map((tierKey,i)=>({tierKey,tierNum:i%3,x:92+i*190,y:332,w:128,h:184,
+      tiltX:0,tiltY:0,lift:0,roll:0,rip,dissolve,glowCol:[1,.8,.6]})),t);
+    return keys.map((_,i)=>{
+      const w=128*e.dpr, h=200*e.dpr, data=new Uint8Array(w*h*4);
+      gl.readPixels((28+i*190)*e.dpr,e.canvas.height-424*e.dpr,w,h,gl.RGBA,gl.UNSIGNED_BYTE,data);
+      return data;
+    });
+  };
+  const initial=draw(.9,0,0), after=draw(2.1,0,0), open=draw(2.1,1,0), gone=draw(2.1,1,1);
+  const still=draw(.9,0,0,true), still2=draw(2.1,0,0,true);
+  const diff=(a,b)=>a.reduce((count,v,i)=>count+(v!==b[i]),0);
+  const light=(a,y1,y2)=>a.slice(128*4*y1*e.dpr**2,128*4*y2*e.dpr**2).some((c,i)=>i%4!==3&&c>0);
+  const wrappers=keys.map((key,i)=>({key,animated:diff(initial[i],after[i]),still:diff(still[i],still2[i]),
+    previous:diff(initial[i],initial[(i+5)%6]),twin:diff(initial[i],initial[(i+3)%6]),
+    lifted:light(open[i],184,200),foil:light(open[i],166,184),gone:!light(gone[i],0,200)}));
+  gl.clearColor(...bg);
+  e.applySettings(settings);
+  return {wrappers,error:gl.getError()};
+}"""
+
 RESTORE = """async () => {
   const e = window.__MYTHBORNE__.gl, gl = e.gl;
   const ext = gl.getExtension('WEBGL_lose_context');
@@ -181,6 +210,7 @@ def main() -> None:
         results["counterFixture"] = page.evaluate(COUNTERS)
         results["landscapes"] = page.evaluate(LANDSCAPES)
         results["cards"] = page.evaluate(CARDS)
+        results["packs"] = page.evaluate(PACKS)
         results["suspended"] = page.evaluate(RESTORE)
         page.wait_for_function(ready)
         results["restored"] = page.evaluate(PROJECT)
@@ -202,6 +232,11 @@ def main() -> None:
     shade = cards["shade"]
     assert shade["ghost"] == shade["edge"] == 255
     assert all(60 < shade[key] < 190 for key in ("centre", "overlap")), shade
+    assert results["packs"]["error"] == 0
+    for seal in results["packs"]["wrappers"]:
+        assert seal["previous"] and seal["twin"] and seal["animated"] and not seal["still"], seal
+        vault = seal["key"].startswith("vault_")
+        assert seal["gone"] and seal["foil"] == seal["lifted"] == vault, seal
     counters = results["counterFixture"]
     assert counters["adaptive"] == {"high":"medium", "medium":"low"}[counters["initial"]]
     assert counters["empty"] == [0, 600, 0, 0, 0, 0, 0]
