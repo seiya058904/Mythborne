@@ -1,0 +1,988 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<title>封神录 · 演武长卷</title>
+<style>
+@font-face{font-family:Shan;src:url(crown-web/assets/type/ma-shan-zheng.woff2) format('woff2');font-display:swap}
+@font-face{font-family:ShanPlus;src:url(crown-web/assets/type/ma-shan-zheng-extended.woff2) format('woff2');font-display:swap}
+:root{
+  color-scheme:dark; --gold:#ffe0a1; --dim:#b6c9be; --bronze:#dca85e; --paper:#f3ebd6; --celadon:#94f1d8;
+  --hair:#deb26961; --ink:#061515; --brush:Shan,ShanPlus,'STKaiti','KaiTi','Songti SC',serif;
+  font:clamp(15px,.92vw,19px)/1.65 'Microsoft YaHei','PingFang SC',sans-serif;
+}
+*{box-sizing:border-box}
+html{background:#071315;scroll-padding:1.8rem}
+body,h1,h2,h3,p,figure,ol,ul{padding:0;margin:0}
+body{color:var(--paper);background:
+  linear-gradient(180deg,#04111515 0%,#06191ad6 33rem,#061314 62rem,#07161a 74%,#051111 100%),
+  linear-gradient(90deg,#061615ed,#06151670 47%,#10171bb0),
+  url(crown-web/assets/scenes/sanctum_far.png) center top/cover fixed no-repeat}
+body:before{position:fixed;content:'';inset:0;z-index:-1;background:#062326}
+button,a,input{color:inherit;font:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+a,button{text-decoration:none;cursor:pointer}
+button{background:none;border:0;padding:0}
+a:hover,button:hover:not([aria-pressed=true]){color:#ffebba;text-shadow:0 0 .65em #ffc47377}
+:focus-visible{outline:2px solid #90ebd8;outline-offset:3px;z-index:3}
+[hidden]{display:none!important}
+button:disabled{opacity:.36;cursor:auto}
+main,body>header,body>footer{width:min(94vw,1940px);margin-inline:auto}
+body>header{display:flex;align-items:center;justify-content:space-between;gap:1.3em;min-height:6.8em;padding:1.16em .1em;margin-bottom:1em;position:relative}
+body>header:after,.section:before{content:'';position:absolute;inset:auto 0 0;height:1px;background:linear-gradient(90deg,transparent,#ffdca698 12%,var(--hair) 82%,transparent)}
+h1{display:flex;align-items:center;justify-content:center;gap:.61em;color:var(--gold);font:400 clamp(23px,2.15vw,36px)/1 var(--brush);text-shadow:0 2px 3px #0b130f}
+.wordmark{display:block;width:4.6em;aspect-ratio:2.18;mask:url(crown-web/assets/ui/ming.png) center/contain no-repeat;
+  background:url(crown-web/assets/ui/ming.png) center/100% 100%,linear-gradient(156deg,#c0671b,#fff4b4 31%,#ef9426 54%,#ffec9c 66%,#c57724);
+  background-blend-mode:overlay}
+h1 small{font-size:.56em;padding:.16em .26em;border:1px solid #f9ca8480;background:#9e311b;color:#fff1cf;transform:rotate(-5deg)}
+nav{display:flex;justify-content:flex-end;align-items:center;gap:clamp(1em,2.5vw,3.6em);font-weight:500}
+nav a{letter-spacing:.05em;color:#ebdebd;min-height:44px;display:flex;align-items:center}
+.ember{background:linear-gradient(180deg,#b64921,#79240e 77%,#912d13);padding:.37em 1.55em;min-height:42px;
+  border:1px solid var(--bronze);box-shadow:inset 0 0 0 2px #611807,inset 0 0 17px #e3a94f54,0 3px 4px #150e09a6;
+  text-shadow:0 1px 3px #270900;position:relative;color:#ffe7a8;font:400 clamp(21px,1.53vw,28px)/1.24 var(--brush);white-space:nowrap}
+.ember:before,.ember:after{content:'';width:.4em;height:.4em;position:absolute;top:50%;left:0;background:#ffdda0;transform:translate(-60%,-50%) rotate(45deg);box-shadow:0 0 0 1px #a06233}
+.ember:after{left:100%;transform:translate(-40%,-50%) rotate(45deg)}
+.ember:hover{filter:brightness(1.18)}
+.reels,.bar{display:flex;align-items:stretch;gap:1px;background:#082022e6;margin-bottom:1.3rem;border-block:1px solid var(--hair)}
+.reels{isolation:isolate;display:grid;grid-template-columns:repeat(10,minmax(0,1fr))}
+.reels button,.bar button{position:relative;display:flex;justify-content:center;align-items:center;gap:.64rem;min-width:0;min-height:3.2rem;flex:1;
+  color:#d8dfd1;transition:color .18s,background-color .16s}
+.reels button{font:400 clamp(17px,1.4vw,29px)/1.28 var(--brush);min-height:4.3rem;flex-direction:column;gap:.16rem}
+.reels small{color:var(--dim);font:500 .89rem/1.3 Georgia,serif;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.reels button:before,.bar button:before{content:'';position:absolute;inset:19% auto 19% -1px;width:1px;background:var(--hair)}
+.reels button:first-child:before,.bar button:first-child:before{display:none}
+button[aria-pressed=true]{color:var(--gold);background:linear-gradient(0deg,#ba79143e,transparent 95%);box-shadow:inset 0 -2px #edb762}
+.reels button[aria-pressed=true]:after,.bar button[aria-pressed=true]:after{content:'';position:absolute;bottom:1px;left:50%;width:6px;height:6px;
+  background:#fff4bd;transform:translate(-50%,50%) rotate(45deg);box-shadow:0 0 10px 1px #ffc44a}
+.reels button[aria-pressed=true] small{color:var(--bronze)}
+.theatre{display:grid;grid-template-columns:minmax(0,1fr) clamp(290px,24vw,424px);gap:clamp(21px,2.4vw,51px);align-items:start}
+.player{min-width:0}
+.mount{position:relative;border:1px solid #e3ab62;box-shadow:0 0 0 3px #162b28,0 0 0 4px #d28b3859,0 16px 30px #0006;background:#041011}
+.mount:before,.mount:after{content:'';position:absolute;width:1.15rem;height:1.15rem;border:2px solid #ffdf94;z-index:1;pointer-events:none}
+.mount:before{inset:-5px auto auto -5px;border-right:none;border-bottom:none}
+.mount:after{inset:auto -5px -5px auto;border-left:none;border-top:none}
+video{display:block;width:100%;aspect-ratio:16/9;max-height:calc(100svh - 19.8rem);min-height:min(38vw,350px);object-fit:contain;background:#030909;cursor:pointer}
+video:fullscreen{max-height:none}
+.seekbar{display:flex;gap:.86em;align-items:center;height:36px;margin-top:.37em}
+.seekbar input{min-width:28px;flex:1;margin:0;appearance:none;height:27px;cursor:pointer;touch-action:pan-y;
+  background:linear-gradient(90deg,#f9c272 0 var(--played,0%),#6e91867d var(--played,0%)) center/100% 4px no-repeat}
+.seekbar input::-webkit-slider-thumb{appearance:none;background:#ffedb6;width:12px;height:12px;border:1px solid #d89749;transform:rotate(45deg);box-shadow:2px 0 7px #061413}
+.seekbar input::-moz-range-thumb{background:#ffedb6;width:12px;height:12px;border:1px solid #d89749;transform:rotate(45deg)}
+.seekbar button{display:grid;place-items:center;color:var(--gold);min-width:36px;height:36px}
+.seekbar svg{stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;fill:none;width:21px;height:21px}
+#volume .off,#volume.quiet .on{display:none}
+#volume.quiet .off{display:inline}
+.controls{display:flex;align-items:center;gap:1.34em;flex-wrap:wrap;margin-top:.12rem;font-size:.96em;color:var(--dim)}
+.controls a{color:var(--gold);font-weight:500}
+.controls button{min-height:42px;min-width:44px;padding:.12em .22em;font-variant-numeric:tabular-nums}
+#raw{margin-left:auto}
+#frames{display:flex;align-items:center;gap:.45em}
+#frames button{display:flex;align-items:center;justify-content:center;min-width:43px;min-height:39px;padding:0 .56em;border:1px solid #d2b57963;color:#f1d7a2}
+#frames button:hover:not(:disabled){border-color:var(--gold);color:var(--gold);background:#a1784030}
+#frames path{fill:currentColor}
+#frames svg{width:16px;height:16px}
+#back svg{transform:scaleX(-1)}
+#frames button:disabled{cursor:auto}
+#launch{position:absolute;inset:0;width:100%;height:100%;background:transparent}
+#launch:before{position:absolute;right:1.8%;bottom:3.9%;content:'';width:clamp(40px,4.2vw,66px);aspect-ratio:1;transform:rotate(45deg);border:1px solid #ffd889;
+  border-radius:29% 10%;box-shadow:inset 0 0 0 3px #451103,inset 0 0 0 4px #ffe59983,0 4px 24px #0008;background:linear-gradient(115deg,#93360f,#821c0c);opacity:.94}
+#launch:after{position:absolute;right:1.8%;bottom:3.9%;content:'';width:clamp(40px,4.2vw,66px);aspect-ratio:1;background:#ffe3a1;clip-path:polygon(39% 29%,71% 50%,39% 71%)}
+#launch:hover:before{filter:brightness(1.35)}
+#launch:focus-visible{outline-offset:-4px}
+#play-issue{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:1em;background:#120b08aa}
+#catalogue{display:flex;justify-content:space-between;gap:.35rem;flex-wrap:wrap;margin-top:.6rem;border-bottom:1px solid var(--hair)}
+#catalogue button{min-height:40px;color:var(--dim);padding:0 .27em}
+#catalogue button[aria-pressed=true]{color:var(--gold);background:transparent}
+#chapters.actions{overscroll-behavior:contain}
+#chapters.impacts time{display:flex;flex-direction:column;gap:.19em}
+#chapters.impacts time em{font-size:.87em;font-style:normal;color:var(--dim)}
+#chapters.impacts button:after{content:'Ⅱ';font-size:.74em}
+#chapters.impacts strong{font-weight:600;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+#chapters.impacts .crit{color:#ffb17b}
+#impact-note{margin:.58em 0 0;color:#a8cbc4;font-size:.86em;line-height:1.48;grid-column:1/-1}
+#chapters span{min-width:0}
+#chapters small{display:block;font-size:.83em;letter-spacing:.08em;color:var(--celadon)}
+@media(max-width:620px){#chapters.impacts{grid-template-columns:1fr}}
+#chapters small.basic{color:#94b2a8}
+#chapters small.special{color:#f7bd75}
+#chapters button[aria-current=true] small{color:var(--gold)}
+#info #source{line-height:1.6}
+#info .extra{line-height:1.4}
+#screens figcaption span,#studies figcaption span{margin-left:.7em;color:#93b9b2}
+#toggle{display:flex;align-items:center;gap:.45em;color:var(--celadon);font-weight:600}
+#toggle:before{content:'';width:.71em;height:.76em;background:currentColor;clip-path:polygon(0% 0%,100% 50%,0 100%)}
+#toggle.playing:before{clip-path:polygon(0 0,34% 0,34% 100%,66% 100%,66% 0,100% 0,100% 100%,0 100%)}
+#rates{display:flex;gap:.3em}
+#rates button[aria-pressed=true]{color:var(--celadon);box-shadow:inset 0 -1px var(--celadon);background:#24514644}
+#clock{font-variant-numeric:tabular-nums;font-family:Georgia,serif}
+#info{display:flex;flex-direction:column;min-height:0;max-height:max(440px,calc(100svh - 14.7rem));padding-right:.5rem}
+.label{color:var(--bronze);font-size:.88em;letter-spacing:.17em;display:flex;align-items:center;gap:.75em}
+.label:before{content:'';width:8px;height:8px;border:1px solid var(--gold);background:#8e2312;transform:rotate(45deg)}
+h2,h3{color:var(--gold);font:400 clamp(30px,2.58vw,53px)/1.2 var(--brush);margin:.16em 0 .24em}
+#description{line-height:1.7;max-width:32em}
+#chapters{list-style:none;overflow:auto;scrollbar-color:#cdb47e77 transparent;margin-top:min(1.6vh,1.2em);scrollbar-width:thin;padding-right:.57em}
+#chapters button{color:#e1e2d2;display:grid;grid-template-columns:3.7em 1fr auto;align-items:center;width:100%;min-height:max(40px,4.5vh);text-align:left;
+  padding:.42em .4em;border-bottom:1px solid #edc59023;line-height:1.48}
+#chapters time{font:500 1em/1 Georgia,serif;color:#ccb990;font-variant-numeric:tabular-nums}
+#chapters button:after{content:'›';color:var(--bronze);margin-left:.5em}
+#chapters button[aria-current=true]{color:#ffdf91;background:linear-gradient(90deg,#98602854,transparent);border-left:2px solid #edb960}
+#chapters button[aria-current=true] time{color:#ffdf93}
+#chapters button:focus-visible{outline-offset:-2px}
+#chapters button:hover{background-color:#d6b77618}
+.extra{font-size:.88em;color:#b3cbc3;margin-top:1.16em;display:flex;gap:.83em;align-items:center;flex-wrap:wrap}
+.extra a{text-decoration:underline;text-decoration-color:#c6a7627a;text-underline-offset:.21em}
+.section{position:relative;margin-top:clamp(35px,5.3vw,95px);padding-top:1.86rem}
+.section:before{inset:0 0 auto}
+.heading{display:flex;gap:1em;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:1.15rem}
+.heading h2{display:flex;align-items:center;gap:.49em;margin:0}
+.heading h2 b{font:400 .68em/1 var(--brush);color:#ffedba;display:grid;place-items:center;width:1.3em;height:1.3em;border:1px solid var(--bronze);background:#8d2919}
+.heading p,.caption{color:#c2cdbe;max-width:52em}
+.controls span+span{margin-left:auto}
+#wipe{max-width:min(100%,calc(142svh - 10rem));margin-inline:auto;--pos:50%}
+#wipe.portrait{max-width:min(100%,max(320px,38svh))}
+#wipe figure{position:relative;background:#07191ad1;border:1px solid var(--hair);overflow:hidden;aspect-ratio:16/9}
+#wipe.portrait figure{aspect-ratio:390/844}
+#wipe figure img{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none;user-select:none}
+#wipe-a{z-index:2;clip-path:inset(0 calc(100% - var(--pos)) 0 0)}
+.wipe-grip{z-index:3;position:absolute;left:var(--pos);inset-block:0;width:2px;background:#ffe1a4;transform:translateX(-50%);box-shadow:0 0 6px #102e1f}
+.wipe-grip:before{content:'‹　›';display:grid;place-items:center;color:var(--gold);background:#521a0ef5;border:1px solid var(--gold);box-shadow:0 2px 14px #000;
+  position:absolute;left:1px;top:52%;transform:translate(-50%,-50%);width:50px;font-size:1.25rem;height:50px;font-family:Georgia,serif;border-radius:50%}
+#wipe input{appearance:none;-webkit-appearance:none;position:absolute;inset:0;z-index:4;cursor:ew-resize;width:100%;height:100%;margin:0;background:transparent;touch-action:pan-y;opacity:0}
+#wipe input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:1px;height:100%;background:transparent}
+#wipe input::-moz-range-thumb{width:1px;height:100%;background:transparent;border:0}
+#wipe figure:focus-within{outline:2px solid var(--celadon);outline-offset:3px}
+.wipe-key{display:flex;justify-content:space-between;align-items:center;gap:.3em}
+.wipe-key button{font-size:.94rem;min-height:44px;padding:.1em .19em;color:var(--celadon)}
+#only-a{color:#f3dcb4}
+#half{font-size:.88em;color:var(--dim)}
+#wipe-button{margin-right:.55rem}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2.3vw;align-items:start;justify-content:center}
+.pair.portrait{max-width:828px;margin:auto}
+.pair.single{grid-template-columns:min(100%,460px)}
+figure{min-width:0}
+figure img{display:block;width:100%;height:auto}
+figcaption{display:flex;align-items:center;justify-content:space-between;gap:1em;padding:.59rem 0;color:var(--dim)}
+figcaption b{color:var(--gold);font-weight:500}
+figcaption a{color:var(--celadon);white-space:nowrap;font-size:.95em}
+.open{display:block;cursor:zoom-in;position:relative;width:100%;background:#041111;border:1px solid #d1b26d85}
+.open:hover{border-color:#f4bd54;box-shadow:0 6px 32px #bb65341a}
+.caption{margin:.64em auto 1em;text-align:center}
+.switch{display:flex;align-items:center;gap:.45em;margin-inline:auto 0}
+.switch button{padding:.24em 1em;border:1px solid var(--hair);min-height:42px}
+.art-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:1.65rem;row-gap:1.35rem}
+.art-grid .open{aspect-ratio:1.7778;display:grid;place-items:center;overflow:hidden}
+.art-grid .open img{object-fit:contain;width:100%;height:100%;position:absolute;inset:0;transition:transform .32s}
+.art-grid .open:hover img{transform:scale(1.03)}
+.art-grid figcaption{align-items:flex-start}
+.art-grid figcaption b{display:block}
+.art-grid figcaption span{font-size:.92em}
+.art-grid .open:after{content:'＋';font-size:1.5em;line-height:1;padding:.2em .28em;position:absolute;right:0;bottom:0;color:#efcf91;background:#01100fd4}
+.cast{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:clamp(.78rem,1.3vw,1.6rem) clamp(.42rem,1vw,1.2rem)}
+.cast button{display:grid;position:relative;text-align:center;font-size:clamp(14px,1.02vw,18px);line-height:1.65;gap:.46em;
+  align-content:start;color:#eee2c0;transition:color .14s,transform .17s}
+.cast i{display:block;width:100%;aspect-ratio:192/224;image-rendering:pixelated;outline:1px solid var(--hair);
+  box-shadow:0 4px 14px #0007;background-color:#001414}
+.cast button[data-form=true] i{outline-color:#efd782}
+.cast button[data-form=true]:before{content:'◆';font-size:.77em;color:#ffeb9b;position:absolute;top:-.14em;left:.27em;text-shadow:0 1px 3px #210500}
+.cast button:hover,.cast button:focus-visible,.cast button[aria-current=true]{color:var(--gold);transform:translateY(-.22em)}
+.cast button:is(:hover,:focus-visible,[aria-current=true]) i{outline:2px solid var(--gold);box-shadow:0 0 1em #fed17e33}
+#info a[href="#heroes"]{color:var(--gold)}
+#cast-save{color:var(--celadon)}
+.auditions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(.9rem,2.1vw,3rem)}
+.auditions a{display:grid;position:relative;grid-template-rows:auto auto 1fr auto;gap:.48rem;color:var(--paper);border-bottom:1px solid var(--hair);padding-bottom:.9rem}
+.auditions a:hover{border-color:var(--gold)}
+.auditions img{width:100%;height:auto;border:1px solid #e8b55275}
+.auditions big{font:400 clamp(24px,2.1vw,34px)/1.25 var(--brush);color:var(--gold)}
+.auditions small{font-size:.97em;color:var(--celadon)}
+.auditions small:after{content:'下载存档 ↓';float:right;color:var(--gold)}
+.caution{color:#f8d6a0;margin-top:1em;line-height:1.7}
+@media(max-width:800px){.auditions{grid-template-columns:minmax(0,1fr)}}
+.delivery{display:flex;gap:2em;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.delivery a{color:var(--gold)}
+.delivery p{color:var(--dim)}
+.delivery .extra{justify-content:flex-end;margin-top:0}
+code{word-break:break-all;color:#b9d8cd;letter-spacing:.025em}
+footer{margin-top:2.5rem;padding:1.45rem 0 3rem;font-size:.87rem;color:#a1b5ae;display:flex;justify-content:space-between;gap:1em;border-top:1px solid var(--hair)}
+footer a{color:var(--gold);white-space:nowrap}
+footer span a{white-space:normal}
+dialog{padding:0;border:none;width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;background:#02090bec;color:var(--gold)}
+dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+dialog header{display:flex;align-items:center;justify-content:space-between;gap:.8em;padding:.34em 1.1em;background:#0a201f;border-bottom:1px solid var(--hair)}
+dialog img{display:block;max-width:100%;max-height:100%;margin:auto;cursor:zoom-in}
+dialog .sheet{min-height:0;min-width:0;display:flex;overflow:auto}
+dialog.zoom img{max-width:none;max-height:none;cursor:zoom-out;flex:none}
+dialog button,dialog a{min-height:44px;padding:.16em .5em;display:inline-flex;align-items:center}
+dialog header strong{margin-right:auto;font-weight:500}
+dialog::backdrop{background:#020c0e}
+html:has(dialog[open]){overflow:hidden}
+
+@media(max-width:1090px){
+  body>header{gap:.75rem}
+  nav{gap:1em}
+  .controls{gap:.61em}
+  .theatre{grid-template-columns:minmax(0,1fr) minmax(260px,30vw)}
+  .reels button{gap:0;min-height:4.2rem}
+  .cast{grid-template-columns:repeat(9,minmax(0,1fr))}
+  h1 small{display:none}
+  .bar{flex-wrap:wrap;justify-content:center}
+  .bar button{flex:1 0 15%;min-height:45px}
+  #info{max-height:455px}
+  .art-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .heading{gap:.55em}
+}
+@media(max-width:968px){
+  .reels{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .reels button{min-height:3.54rem;gap:.13em}
+  .reels button:nth-of-type(n+6){border-top:1px solid #bd904f31}
+  .reels button:nth-of-type(5n+1):before{display:none}
+}
+@media(max-width:860px){
+  .cast{grid-template-columns:repeat(7,minmax(0,1fr))}
+  .theatre{grid-template-columns:minmax(0,1fr)}
+  .theatre .player{position:sticky;top:0;z-index:4;background:#061818;box-shadow:0 5px 13px #02111696}
+  video{min-height:0;max-height:60svh}
+  #info{max-height:none;display:grid;grid-template-columns:1fr auto;padding:0;column-gap:1em;align-items:center}
+  #info .label{grid-column:1/-1}
+  #info .extra{grid-area:2/2;margin:0}
+  #chapters{display:grid;grid-template-columns:1fr 1fr;column-gap:1em;max-height:none;overflow:visible;padding:0}
+  #description,#chapters{grid-column:1/-1}
+  nav a:not(.ember){display:none}
+  .controls{margin:0;padding:0 .36em;justify-content:space-between}
+  body>header{margin-bottom:.4rem;min-height:5rem}
+  .reels{margin-bottom:.89rem}
+  .reels button{font-size:clamp(17px,2.7vw,21px)}
+  .pair:not(.portrait){grid-template-columns:1fr;gap:.9em}
+}
+@media(max-width:620px){
+  body>header{padding:.64rem .12rem}
+  h1{gap:.4em;font-size:clamp(19px,5.7vw,27px)}
+  .ember{padding:.32em .74em;font-size:clamp(17px,5.4vw,22px)}
+  .controls{font-size:.94em;gap:.42em}
+  #raw{margin-left:0}
+  #rates{gap:.1rem}
+  #rates button{min-width:34px}
+  .reels button{min-height:3.38rem;font-size:clamp(16px,3.31vw,20px);flex-direction:column;gap:.11em}
+  .cast{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .cast button{font-size:clamp(13px,3.4vw,16px);gap:.36em}
+  .reels small{font-size:13px}
+  #chapters{column-gap:10px}
+  #chapters button{font-size:.94em;min-height:48px;height:100%;padding:.4em .25em;grid-template-columns:3.24em 1fr}
+  #chapters button:after{display:none}
+  #info .extra{grid-area:5/1/6/-1;margin-top:.8em}
+  h2,h3{font-size:28px}
+  .art-grid{grid-template-columns:1fr;row-gap:.72rem}
+  .switch{margin-inline:auto 0;gap:.27em}
+  .switch button{padding:.25em .69em}
+  .pair.portrait figcaption{font-size:.83em;line-height:1.2}
+  .pair.portrait figcaption a{display:none}
+  .heading p{font-size:.94em}
+  .heading{margin-bottom:.84em}
+  .section{margin-top:2em;padding-top:1em}
+  .bar{margin-bottom:1em}
+  .bar button{flex-basis:18%}
+  .delivery{gap:.85em}
+  .delivery .extra{justify-content:flex-start}
+  dialog header{gap:.29em;padding:.2em .5em;font-size:14px}
+  dialog header strong{font-size:13px}
+  dialog header a,dialog header button{flex-shrink:0}
+}
+@media(max-width:360px){#clock{display:none}.controls{gap:.24em;font-size:.86em}#chapters{grid-template-columns:1fr}h1{font-size:18px}}
+@media(max-height:530px) and (orientation:landscape){
+  .theatre .player{position:relative}video{max-height:none}
+}
+@media(max-width:860px){
+  #info{grid-template-columns:1fr}
+  #info .label,#info #title,#info .extra,#catalogue{grid-column:1/-1;grid-row:auto}
+  #info .extra{margin-top:.66rem}
+  #chapters.actions{max-height:min(49svh,24rem);overflow:auto}
+  #info{margin-top:.14rem}
+  #frames{gap:.17em}
+  #launch:before,#launch:after{right:4%;bottom:7%}
+}
+@media(max-width:620px){
+  .controls{display:grid;grid-template-columns:auto 1fr auto;gap:.1rem .62rem;padding:.08em .27rem;margin-top:.12rem}
+  .controls #toggle{justify-self:start}
+  .controls #clock{display:block;justify-self:center;font-size:.96em}
+  .controls #frames{grid-column:3;grid-row:1}
+  #frames button{min-width:38px;min-height:36px}
+  .controls #rates{grid-column:1/3;grid-row:2;gap:.3em}
+  .controls #rates button{min-width:40px}
+  .controls #raw{grid-column:3;grid-row:2;text-align:right;white-space:nowrap}
+  #compare .switch{margin:0;width:100%}
+  #compare .switch #wipe-button{margin-right:auto}
+  #compare .heading{gap:.75em}
+  #screens figcaption span,#studies figcaption span{display:block;margin:.2rem 0 0}
+}
+@media(max-width:508px){
+  .reels{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .reels button{flex-direction:row;gap:.32em;min-height:42px;font-size:clamp(17px,4.46vw,20px)}
+  .reels button:nth-of-type(2n+1):before{display:none}
+  .reels button:nth-of-type(2n):before{display:block}
+  .reels button:nth-of-type(n+3){border-top:1px solid #bd904f31}
+  .reels small{letter-spacing:0;font-size:12px}
+}
+@media(max-width:406px){
+  .cast{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:370px){
+  .controls{column-gap:.28rem}
+  .controls #clock{font-size:.9em}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important}}
+
+@media(min-width:861px) and (max-width:980px){
+  nav{gap:.88em}
+  nav a[href="#archive"]{display:none}
+}
+#dual .heading p{max-width:48em}
+#dual .heading a,.cross-links a{color:var(--celadon)}
+#dual .bar{margin-bottom:min(1.5vh,1.15em)}
+#duet{display:grid;grid-template-columns:minmax(0,3.8473fr) minmax(0,1fr);align-items:start;justify-content:center;
+  gap:1.9vw;max-width:min(100%,max(760px,calc((100svh - 333px) * 2.24 + 1.9vw)));margin:auto}
+#dual video{border:1px solid #a58049;max-height:none;min-height:0;box-shadow:0 6px 20px #0005;background:#031011}
+#dual #narrow{aspect-ratio:390/844}
+#dual figure{position:relative}
+#dual figcaption{gap:.38em;flex-wrap:wrap;font-size:.96em}
+#dual figcaption b{font-weight:500}
+#dual time{color:#cae8df;margin-left:auto;font-family:Georgia,serif;font-variant-numeric:tabular-nums}
+#dual .cross-links{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.39em 1.25em;margin-top:.55em}
+#dual .cross-links button{min-height:42px;min-width:112px;color:var(--gold);border:1px solid var(--hair);padding:.32em .92em;background:#162924}
+#dual .cross-links button:hover{background:#203933}
+#dual .cross-links a{font-size:.94em}
+#dual .caption{margin:.5em auto 0;font-size:.92em}
+@media(min-width:721px){
+  #dual .bar{flex-wrap:nowrap}
+  #dual .bar button{flex:1 1 0}
+}
+@media(max-width:920px){
+  #duet{gap:1.2vw}
+  #dual figcaption{font-size:.87em}
+}
+@media(max-width:660px){
+  #duet{grid-template-columns:1fr;justify-items:center;gap:.6em}
+  #duet figure{width:100%}
+  #duet figure+figure{width:min(100%,clamp(164px,21.7svh,255px))}
+  #duet figcaption{font-size:.86em;padding:.28em 0}
+  #dual .bar button{min-height:42px}
+  #dual .cross-links{gap:.41em .65em;font-size:.91em}
+  #dual .cross-links button{min-width:96px}
+}
+</style>
+</head>
+<body id="top">
+<header>
+  <h1><span role="img" class="wordmark" aria-label="封神录"></span>演武长卷 <small>叁</small></h1>
+  <nav aria-label="长卷章节">
+    <a href="#heroes">点将观战</a><a href="#dual" id="duo-link" hidden>同局双屏</a><a href="#compare">两版对照</a><a href="#studio">由画入景</a><a href="#archive">珍藏图册</a>
+    <a href="#examples">试演存档</a>
+    <a class="ember" href="edition/offline/index.html" target="_blank" rel="noopener">进入游戏</a>
+  </nav>
+</header>
+<main>
+  <section aria-label="完整实录" id="watch">
+    <div class="reels" id="reels" role="group" aria-label="选择实录"></div>
+    <div class="theatre">
+      <div class="player">
+        <div class="mount">
+          <video playsinline preload="metadata" id="movie"></video>
+          <button id="launch" aria-label="播放"></button>
+          <p id="play-issue" role="status" hidden>此浏览器无法播放 WebM 影片。可另开原片，或用 Chrome 打开本页。</p>
+        </div>
+        <div class="seekbar">
+          <input id="scrub" type="range" min="0" step=".001" max="1" value="0" aria-label="进度">
+          <button id="volume" aria-label="静音" title="静音">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9H7L12 4V20L7 15H3Z"/><path class="on" d="M15 8Q19 12 15 16M18 5Q25 12 18 19"/><path class="off" d="M15 8L22 16M22 8L15 16"/></svg>
+          </button>
+          <button id="enlarge" aria-label="全屏" title="全屏">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/></svg>
+          </button>
+        </div>
+        <div class="controls">
+          <button id="toggle">播放</button><span id="clock"></span>
+          <div id="rates" role="group" aria-label="回看速度">
+            <button data-rate=".25">¼×</button><button data-rate=".5">½×</button><button data-rate="1" aria-pressed="true">1×</button><button data-rate="2">2×</button>
+          </div>
+          <div id="frames" role="group" aria-label="逐帧查看">
+            <button id="back" title="上一帧　," aria-label="上一帧"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 2 L14 10 L2 18 Z M15 2 h3 v16 h-3 Z"/></svg></button>
+            <button id="ahead" title="下一帧　." aria-label="下一帧"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 2 L14 10 L2 18 Z M15 2 h3 v16 h-3 Z"/></svg></button>
+          </div>
+          <a id="raw" target="_blank" rel="noopener">查看原片 ↗</a>
+        </div>
+      </div>
+      <aside id="info">
+        <span id="source" class="label"></span>
+        <h2 id="title"></h2>
+        <p id="description"></p>
+        <div id="catalogue" role="group" aria-label="选择时间轴">
+          <button id="show-story">章节</button><button id="show-moves">逐招</button><button id="show-impacts">命中</button>
+        </div>
+        <p id="impact-note" hidden>点选定格命中后的画面。直击伤害已扣除护盾，含溢伤。</p>
+        <ol id="chapters" aria-label="实录章节"></ol>
+        <div class="extra"><span>1080p · 1× 连续录制</span><a id="report" target="_blank" rel="noopener">帧时间</a><a id="verify" target="_blank" rel="noopener">音画校验</a><a href="#heroes">点将观战</a><a href="#dual">同局双屏</a><a id="cast-save" download hidden>本阵存档 ↓</a></div>
+      </aside>
+    </div>
+  </section>
+
+  <section id="heroes" class="section">
+    <div class="heading"><h2><b>壹</b>点将观战</h2>
+      <p>点选神将，直接跳到本人的绝技或专属技。<span style="color:var(--gold)">◆</span> 表示本场已证道。</p>
+    </div>
+    <div class="cast" id="cast-list" role="group" aria-label="选择神将"></div>
+  </section>
+  <section id="dual" class="section" hidden>
+    <div class="heading"><h2><b>贰</b>同局双屏</h2><p>两次独立实战，同一阵容与种子。点招式按实际出手对齐，竖屏来自浏览器触控模拟。</p></div>
+    <div id="cues" class="bar" role="group" aria-label="两场的对应动作"></div>
+    <div id="duet">
+      <figure><video preload="none" playsinline muted id="wide" aria-label="横屏实录"></video>
+        <figcaption><b>横屏 · 1920 × 1080</b><time id="wide-time"></time></figcaption></figure>
+      <figure><video preload="none" playsinline muted id="narrow" aria-label="竖屏实录"></video>
+        <figcaption><b>竖屏 · 390 × 844</b><time id="narrow-time"></time></figcaption></figure>
+    </div>
+    <div class="cross-links">
+      <button id="duo-play">同时播放</button>
+      <button id="duo-start">从头看</button>
+      <a id="tall-film" target="_blank" rel="noopener">竖屏原片 ↗</a>
+      <a id="tall-data" target="_blank" rel="noopener">竖屏帧时间 ↗</a>
+    </div>
+    <p id="cross-status" class="caption" aria-live="polite"></p>
+  </section>
+
+  <section id="compare" class="section">
+    <div class="heading"><h2><b>叁</b>两版对照</h2>
+      <div class="switch"><button id="wipe-button" aria-pressed="false" aria-controls="wipe">滑动对照</button><button data-device="desktop" aria-pressed="true">桌面</button><button data-device="mobile">手机</button></div>
+    </div>
+    <div class="bar" id="pairs" role="group" aria-label="选择界面"></div>
+    <div class="pair" id="screens"></div>
+    <div id="wipe" hidden>
+      <figure>
+        <img id="wipe-a" alt="V2 实机">
+        <img id="wipe-b" alt="V3 实机">
+        <span class="wipe-grip" aria-hidden="true"></span>
+        <input id="wipe-position" aria-label="左侧 V2 所占宽度" type="range" min="0" max="100" value="50">
+      </figure>
+      <div class="wipe-key"><button id="only-a">← 只看 V2</button><button id="half">左右各半</button><button id="only-b">只看 V3 →</button></div>
+    </div>
+    <p class="caption" id="contrast"></p>
+  </section>
+  <section id="studio" class="section">
+    <div class="heading"><h2><b>肆</b>由画入景</h2>
+      <p>概念图用于定构图与色彩。实机画面取自独立渲染的可玩版本。</p>
+    </div>
+    <div class="bar" id="plans" role="group" aria-label="选择概念方案"></div>
+    <div class="pair" id="studies"></div>
+    <p class="caption" id="direction"></p>
+  </section>
+  <section id="archive" class="section">
+    <div class="heading"><h2><b>伍</b>珍藏图册</h2><p>点开细看原图，左右键翻页。<a href="art/goldProofs/index.html" target="_blank" rel="noopener" style="color:var(--celadon)">对照明暗与法身 ↗</a></p></div>
+    <div class="art-grid" id="art"></div>
+  </section>
+  <section id="examples" class="section">
+    <div class="heading"><h2><b>陆</b>试演存档</h2><p>三份独立的演示进度，来自录像使用的阵容。实战会重新抽牌和判定。</p></div>
+    <div class="auditions" id="saves"></div>
+    <p class="caution">下载一份存档，在山门点左上头像，选「空白存档」下的「导入」。核对名字与战力再确认。导入已有槽位会覆盖原进度。</p>
+  </section>
+  <section id="deliver" class="section delivery">
+    <div><h2>离线入山</h2>
+      <p>解压后，用启用硬件加速的 Chrome 打开 <code>index.html</code>。</p>
+      <p>离线进度留在当前浏览器。更换位置前，可在山门的「本地存档」导出备份。</p>
+    </div>
+    <div>
+      <a id="download" class="ember" download>下载离线包</a>
+      <a class="extra" href="edition/manifest.json" target="_blank" rel="noopener">查看文件清单 ↗</a>
+    </div>
+    <p>压缩包 SHA-256　<code id="hash"></code></p>
+  </section>
+</main>
+<footer><span>洪荒神话 · 封神录　/　V3 实机记录　/　手机视窗由浏览器模拟　/　<a href="captions.json" target="_blank" rel="noopener">三部战斗实录早于两条修行提示修订 ↗</a></span><a href="#top">回卷首 ↑</a></footer>
+<dialog id="lightbox" aria-label="原图查看">
+  <header><button id="prev" aria-label="上一幅">‹</button><button id="next" aria-label="下一幅">›</button>
+    <strong id="plate"></strong><button id="zoom">原大</button><a id="direct" target="_blank" rel="noopener">另开 ↗</a><button id="close" aria-label="关闭">✕</button>
+  </header>
+  <div class="sheet"><img id="full" alt=""></div>
+</dialog>
+<script>
+'use strict'
+const desk=/*SCREENING_DATA*/
+const el=k=>document.getElementById(k)
+const movie=el('movie'),reels=el('reels'),chapters=el('chapters'),launch=el('launch')
+const two=n=>String(n).padStart(2,'0')
+const stamp=t=>two(Math.floor(t/60))+':'+two(Math.floor(t%60))
+const timecode=t=>stamp(t)+'.'+two(Math.floor((t+.00001)*100)%100)
+let current=null,active=-1,track=[],showMoves=false
+function button(parent,text,run){
+  const item=document.createElement('button')
+  item.textContent=text
+  item.addEventListener('click',run)
+  parent.append(item)
+  return item
+}
+function select(parent,index){
+  Array.from(parent.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)))
+}
+function update(){
+  if(!current)return
+  const t=movie.currentTime
+  el('clock').textContent=timecode(t)+' / '+stamp(current.duration)
+  const slider=el('scrub')
+  slider.max=current.duration
+  slider.value=t
+  slider.style.setProperty('--played',Math.min(100,t/current.duration*100)+'%')
+  slider.setAttribute('aria-valuetext',timecode(t)+' / '+stamp(current.duration))
+  el('back').disabled=t<.0005
+  el('ahead').disabled=t>=current.frames.at(-1)/1000-.0001
+  const i=track.findLastIndex(([v])=>t>=v-.026)
+  if(i===active)return
+  if(active>=0)chapters.children[active]?.firstChild.setAttribute('aria-current','false')
+  active=i
+  const row=chapters.children[i]
+  if(!row)return
+  row.firstChild.setAttribute('aria-current','true')
+  if(chapters.matches(':hover,:focus-within'))return
+  follow(row)
+}
+function follow(row){
+  if(!row||chapters.clientHeight===chapters.scrollHeight)return
+  const area=chapters.getBoundingClientRect(),loc=row.getBoundingClientRect()
+  if(loc.bottom>area.bottom-2||loc.top<area.top)
+    chapters.scrollTop+=loc.top-area.top-area.height*.3
+}
+function expose(){
+  launch.hidden=true
+  movie.controls=document.fullscreenElement===movie
+}
+el('scrub').oninput=e=>{
+  expose()
+  movie.currentTime=Number(e.target.value)
+  update()
+}
+el('volume').onclick=()=>{movie.muted=!movie.muted}
+movie.addEventListener('volumechange',()=>{
+  const b=el('volume')
+  b.classList.toggle('quiet',movie.muted)
+  b.setAttribute('aria-label',b.title=movie.muted?'取消静音':'静音')
+})
+el('enlarge').hidden=!document.fullscreenEnabled
+el('enlarge').onclick=async()=>{
+  expose()
+  try{await movie.requestFullscreen()}
+  catch{movie.controls=true}
+}
+document.addEventListener('fullscreenchange',()=>{movie.controls=document.fullscreenElement===movie})
+movie.addEventListener('click',()=>{if(!movie.controls)el('toggle').click()})
+function play(){
+  expose()
+  movie.play().catch(e=>{if(e.name!=='AbortError') el('toggle').textContent='点此播放'})
+}
+function jump(t){
+  movie.currentTime=t
+  play()
+  if(innerWidth<861) document.querySelector('.player').scrollIntoView({block:'start'})
+}
+function seekStill(i){
+  // With variable-rate WebM a seek to the left edge can decode the
+  // preceding picture in Chrome. Aim inside this frame's own interval.
+  const pts=current.frames,ms=pts[i]
+  const gap=(pts[i+1]??current.duration*1000)-ms
+  movie.currentTime=i===0?0:(ms+Math.max(.01,Math.min(9,gap*.63)))/1000
+}
+function step(dir){
+  // Chrome's tab capture is variable-rate. Snap to an actual timestamp
+  // instead of seeking by 1/60 second through gaps in the recorded stream.
+  const pts=current.frames,t=movie.currentTime*1000
+  let a=0,z=pts.length
+  while(a<z){
+    const m=Math.floor((a+z)/2)
+    if(pts[m]<=t+.12)a=m+1
+    else z=m
+  }
+  const i=Math.max(0,Math.min(pts.length-1,a-1+dir))
+  movie.pause()
+  expose()
+  seekStill(i)
+  update()
+}
+function indexMoves(moves){
+  const hits=moves==='hits'&&!!current.impacts.length
+  showMoves=!!moves&&!!current.moves.length
+  track=hits?current.impacts:showMoves?current.moves:current.chapters
+  select(el('catalogue'),hits?2:Number(showMoves))
+  el('impact-note').hidden=!hits
+  chapters.classList.toggle('actions',showMoves)
+  chapters.classList.toggle('impacts',hits)
+  chapters.setAttribute('aria-label',hits?'命中定格':showMoves?'出招时刻':'实录章节')
+  chapters.replaceChildren()
+  for(const [t,label,who,kind] of track){
+    const row=document.createElement('li')
+    const b=button(row,'',()=>{
+      if(!hits){jump(t);return}
+      movie.pause()
+      expose()
+      seekStill(current.frames.indexOf(Math.round(t*1000)))
+      if(innerWidth<861) document.querySelector('.player').scrollIntoView({block:'start'})
+      update()
+    })
+    const when=document.createElement('time')
+    when.textContent=stamp(hits?kind/1000:t)
+    if(hits){
+      const ms=document.createElement('em')
+      ms.textContent='.'+String(kind%1000).padStart(3,'0')
+      when.append(ms)
+    }
+    const detail=document.createElement('span')
+    if(who){
+      const actor=document.createElement('small')
+      actor.textContent=hits?who:who+' · '+kind
+      actor.className=hits?'':kind==='常规'?'basic':'special'
+      detail.append(actor)
+    }
+    if(hits){
+      const result=document.createElement('strong')
+      result.textContent=label
+      if(label.startsWith('暴击'))result.className='crit'
+      detail.append(result)
+    }else detail.append(label)
+    b.append(when,detail)
+    b.title=timecode(hits?kind/1000:t)+'　'+(who?who+' · ':'')+label
+    b.setAttribute('aria-current','false')
+    chapters.append(row)
+  }
+  chapters.scrollTop=0
+  active=-2
+  update()
+  follow(chapters.children[active])
+}
+function choose(i){
+  movie.pause()
+  current=desk.films[i]
+  select(reels,i)
+  const folder='films/'+current.name+'/'
+  el('source').textContent='第'+'一二三四五六七八九十'[i]+'卷　·　'+current.source
+  el('title').textContent=current.title
+  el('description').textContent=current.intro
+  movie.setAttribute('aria-label',current.title+' · 完整游戏实录')
+  launch.setAttribute('aria-label','播放 '+current.title)
+  launch.hidden=false
+  movie.controls=false
+  el('play-issue').hidden=true
+  movie.poster=current.poster
+  movie.src=folder+'view.webm'
+  movie.defaultPlaybackRate=1
+  movie.playbackRate=1
+  movie.load()
+  el('raw').href=folder+'master.webm'
+  el('report').href=folder+'summary.json'
+  el('verify').href=folder+'projection.json'
+  const save=el('cast-save')
+  save.hidden=!current.example
+  if(current.example){
+    save.href=current.example
+    save.download=current.title+'.json'
+    save.title='选用空白存档导入，实战会重新抽牌'
+  }else save.removeAttribute('href')
+  el('cast-list').querySelector('[aria-current]')?.removeAttribute('aria-current')
+  el('catalogue').hidden=!current.moves.length
+  el('show-moves').textContent='逐招 · '+current.moves.length
+  el('show-impacts').textContent='命中 · '+current.impacts.length
+  el('show-impacts').hidden=!current.impacts.length
+  indexMoves(false)
+}
+el('show-moves').onclick=()=>indexMoves(true)
+el('show-story').onclick=()=>indexMoves(false)
+el('show-impacts').onclick=()=>indexMoves('hits')
+launch.addEventListener('click',play)
+el('ahead').onclick=()=>step(1)
+el('back').onclick=()=>step(-1)
+movie.addEventListener('error',()=>{
+  if(movie.error){
+    launch.hidden=true
+    el('play-issue').hidden=false
+  }
+})
+document.addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||el('lightbox').open)return
+  const mount=el('watch').getBoundingClientRect()
+  if(mount.bottom<innerHeight*.42||mount.top>innerHeight*.47)return
+  if(e.key===','||e.key==='.'){
+    e.preventDefault()
+    step(e.key===','?-1:1)
+  }
+})
+desk.films.forEach((f,i)=>{
+  const b=button(reels,f.title,()=>choose(i))
+  const label=document.createElement('small')
+  label.textContent=stamp(f.duration)
+  b.append(label)
+})
+for(const h of desk.heroes){
+  const b=button(el('cast-list'),h.who,()=>{
+    choose(h.film)
+    b.setAttribute('aria-current','true')
+    indexMoves(true)
+    jump(h.time)
+    document.querySelector('.player').scrollIntoView({block:'start'})
+    el('toggle').focus({preventScroll:true})
+  })
+  b.dataset.form=String(h.form)
+  b.title=h.who+' · '+h.move+'　'+desk.films[h.film].title+' '+stamp(h.time)
+  b.setAttribute('aria-label',b.title)
+  const sprite=document.createElement('i')
+  sprite.style.background='url(crown-web/assets/cards_atlas.png) '+h.art+' no-repeat'
+  sprite.setAttribute('aria-hidden','true')
+  b.prepend(sprite)
+}
+movie.addEventListener('timeupdate',update)
+movie.addEventListener('seeked',update)
+for(const type of ['play','pause','ended','emptied'])movie.addEventListener(type,()=>{
+  el('toggle').textContent=movie.paused?'播放':'暂停'
+  el('toggle').classList.toggle('playing',!movie.paused)
+})
+const rates=Array.from(el('rates').children)
+for(const b of rates)b.onclick=()=>{movie.playbackRate=Number(b.dataset.rate)}
+movie.addEventListener('ratechange',()=>rates.forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.rate)===movie.playbackRate))))
+el('toggle').onclick=()=>movie.paused?play():movie.pause()
+el('download').href='edition/'+desk.zip
+el('hash').textContent=desk.sha
+choose(0)
+
+if(desk.dual){
+  const d=desk.dual,wide=el('wide'),narrow=el('narrow')
+  const views=[wide,narrow]
+  let primed=false,revision=0
+  const status=el('cross-status')
+  function cueURLs(){
+    if(primed)return
+    primed=true
+    wide.src='films/final-trio/view.webm'
+    narrow.src='films/'+d.name+'/view.webm'
+  }
+  function halt(){
+    for(const v of views)v.pause()
+    el('duo-play').textContent='同时播放'
+  }
+  function position(i){
+    ++revision
+    movie.pause()
+    cueURLs()
+    halt()
+    select(el('cues'),i)
+    const point=d.marks[i]
+    if(innerWidth<=660&&point)el('cues').scrollIntoView({block:'start'})
+    for(const [k,v] of views.entries()){
+      v.currentTime=point?point[k+1]:0
+    }
+    status.textContent=point?'定格 · '+point[0]+'　两场 '+d.casts+' 招、'+d.contacts+' 个直击落点顺序一致。':'从布阵开始'
+  }
+  function both(){
+    movie.pause()
+    cueURLs()
+    if(views.some(v=>v.ended))position(-1)
+    const r=++revision
+    wide.muted=movie.muted
+    narrow.muted=true
+    select(el('cues'),-1)
+    Promise.all(views.map(v=>v.play())).catch(()=>{
+      if(r!==revision)return
+      halt()
+      status.textContent='无法同时播放，可另开竖屏原片。'
+    })
+    el('duo-play').textContent='暂停'
+    status.textContent='各自以 1× 播放，保留横屏声音。两场节拍会有少量偏差。'
+  }
+  el('dual').hidden=false
+  el('duo-link').hidden=false
+  el('tall-film').href='films/'+d.name+'/master.webm'
+  el('tall-data').href='films/'+d.name+'/summary.json'
+  d.marks.forEach(([label],i)=>button(el('cues'),label,()=>position(i)))
+  for(const v of views){
+    v.addEventListener('timeupdate',()=>{ el(v.id+'-time').textContent=timecode(v.currentTime) })
+    v.addEventListener('ended',()=>{
+      if(views.every(movie=>movie.ended))halt()
+    })
+    v.addEventListener('click',()=>el('duo-play').click())
+  }
+  movie.addEventListener('play',halt)
+  el('duo-start').onclick=()=>{position(-1);both()}
+  el('duo-play').onclick=()=>{if(views.some(v=>!v.paused))halt();else both()}
+  const prepare=new IntersectionObserver(entries=>{
+    if(!entries[0].isIntersecting)return
+    prepare.disconnect()
+    if(!primed){
+      cueURLs()
+      for(const v of views)v.preload='auto'
+      select(el('cues'),4)
+      for(const [k,v] of views.entries())v.currentTime=d.marks[4][k+1]
+      status.textContent='同一记擎天一棒，横屏分列左右，竖屏分列上下。'
+    }
+  },{rootMargin:'240px'})
+  prepare.observe(el('dual'))
+}
+
+function plate(file,label,caption){
+  const result=document.createElement('figure')
+  const b=button(result,'',()=>inspect(b))
+  b.className='open'
+  b.setAttribute('aria-label','放大'+label)
+  const img=document.createElement('img')
+  img.alt=label+' · '+(caption||'原始截图')
+  img.loading='lazy'
+  img.src=file
+  b.append(img)
+  const row=document.createElement('figcaption')
+  const left=document.createElement('div')
+  const title=document.createElement('b')
+  title.textContent=label
+  left.append(title)
+  if(caption){
+    const detail=document.createElement('span')
+    detail.textContent=caption
+    left.append(detail)
+  }
+  const link=document.createElement('a')
+  link.textContent='原图 ↗'
+  link.href=file
+  link.target='_blank'
+  link.rel='noopener'
+  row.append(left,link)
+  result.append(row)
+  return result
+}
+let device='desktop',pair=0,wiping=false
+function cut(value){
+  el('wipe-position').value=value
+  el('wipe').style.setProperty('--pos',value+'%')
+  el('wipe-position').setAttribute('aria-valuetext','V2 占 '+value+'%，V3 占 '+(100-value)+'%')
+}
+el('wipe-position').oninput=e=>cut(e.target.value)
+el('only-a').onclick=()=>cut(100)
+el('only-b').onclick=()=>cut(0)
+el('half').onclick=()=>cut(50)
+el('wipe-button').onclick=()=>{
+  wiping=!wiping
+  cut(50)
+  contrast()
+}
+function contrast(){
+  const [key,label,intro]=desk.comparisons[pair]
+  const mobile=device==='mobile',panes=el('screens')
+  const available=!(mobile&&key==='result')
+  const size=mobile?'390 × 844':'1440 × 810'
+  const enabled=wiping&&available
+  el('wipe-button').disabled=!available
+  el('wipe-button').setAttribute('aria-pressed',String(enabled))
+  el('wipe-button').textContent=enabled?'并排查看':'滑动对照'
+  el('wipe').hidden=!enabled
+  el('wipe').classList.toggle('portrait',mobile)
+  panes.hidden=enabled
+  if(enabled){
+    el('wipe-a').src='before/'+device+'-'+key+'.png'
+    el('wipe-b').src='screens/'+device+'-'+key+'.png'
+    if(['0','100'].includes(el('wipe-position').value)) cut(50)
+  }
+  panes.classList.toggle('portrait',mobile)
+  panes.classList.toggle('single',!available)
+  select(el('pairs'),pair)
+  panes.replaceChildren()
+  if(available)panes.append(plate('before/'+device+'-'+key+'.png','V2　'+label,size))
+  panes.append(plate('screens/'+device+'-'+key+'.png','V3　'+label,size))
+  el('contrast').textContent=intro+(!available?' 旧版未留存手机结算图。':'')
+}
+desk.comparisons.forEach(([_,label],i)=>button(el('pairs'),label,()=>{pair=i;contrast()}))
+const switches=Array.from(document.querySelectorAll('[data-device]'))
+for(const b of switches)b.onclick=()=>{
+  device=b.dataset.device
+  switches.forEach(item=>item.setAttribute('aria-pressed',String(item===b)))
+  contrast()
+}
+contrast()
+function study(i){
+  const [label,idea,file,note]=desk.designs[i]
+  select(el('plans'),i)
+  el('studies').replaceChildren(
+    plate('concepts/'+idea+'.png','概念　'+label,'AI 设计参考'),
+    plate(file,'实机　'+label,file.startsWith('screening/')?'未剪辑录像帧':'完整视窗截图')
+  )
+  el('direction').textContent=note
+}
+desk.designs.forEach(([label],i)=>button(el('plans'),label,()=>study(i)))
+study(0)
+for(const [title,file,note] of desk.art)el('art').append(plate(file,title,note))
+
+// Keep normal file links intact for "open in new tab". On a direct
+// download, use the exact byte stream that passed the import round trip.
+document.addEventListener('click',event=>{
+  const link=event.target.closest('a[download]')
+  if(!link)return
+  const bytes=desk.samples[link.getAttribute('href')]
+  if(!bytes)return
+  event.preventDefault()
+  const a=document.createElement('a')
+  a.href='data:application/json;base64,'+bytes
+  a.download=link.download
+  a.click()
+})
+const casting={
+  trio:['trio-campaign','悟空、哪吒、杨戬已证道。从「继续征战」进入无尽十七重，观赏三人的新法身。'],
+  legend:['legend-trial','从「神将」进入孙悟空的「证道预览」，带他上阵挑战「踏碎凌霄」。胜后开启斗战胜佛。'],
+  atlas:['atlas-treasures','26 位神将、24 件灵宝、18 张秘卷。可按录像替换云霄、试装造化玉碟，或重组阵容。']
+}
+for(const s of desk.examples){
+  const a=document.createElement('a')
+  a.href='rehearsals/'+s.path
+  a.download=s.title+'.json'
+  const [file,detail]=casting[s.key]
+  const i=document.createElement('img')
+  i.src='rehearsals/'+file+'.png'
+  i.alt=s.title+' · 实际载入画面'
+  i.loading='lazy'
+  const title=document.createElement('big'),intro=document.createElement('p'),stat=document.createElement('small')
+  title.textContent=s.title
+  intro.textContent=detail
+  stat.textContent='全阵战力 '+s.power.toLocaleString('zh-CN')
+  a.append(i,title,intro,stat)
+  el('saves').append(a)
+}
+
+const light=el('lightbox')
+let gallery=[],index=0
+function showPlate(i){
+  index=(i+gallery.length)%gallery.length
+  const img=gallery[index]
+  light.classList.remove('zoom')
+  el('zoom').textContent='原大'
+  el('full').src=el('direct').href=img.src
+  el('full').alt=img.alt
+  el('plate').textContent=img.alt
+  el('prev').disabled=el('next').disabled=gallery.length<2
+  light.querySelector('.sheet').scrollTo(0,0)
+}
+function inspect(trigger){
+  movie.pause()
+  gallery=Array.from(trigger.closest('.pair,.art-grid').querySelectorAll('img'))
+  showPlate(gallery.indexOf(trigger.querySelector('img')))
+  light.showModal()
+}
+function zoom(e){
+  const pic=el('full'),b=pic.getBoundingClientRect()
+  const x=e.target===pic?(e.clientX-b.left)/b.width:.5
+  const y=e.target===pic?(e.clientY-b.top)/b.height:.5
+  const large=light.classList.toggle('zoom')
+  el('zoom').textContent=large?'适屏':'原大'
+  const area=light.querySelector('.sheet')
+  if(large) area.scrollTo(x*pic.width-area.clientWidth*.5,y*pic.height-area.clientHeight*.5)
+}
+el('prev').onclick=()=>showPlate(index-1)
+el('next').onclick=()=>showPlate(index+1)
+el('close').onclick=()=>light.close()
+el('full').onclick=el('zoom').onclick=zoom
+light.addEventListener('click',e=>{if(e.target.classList.contains('sheet'))light.close()})
+light.addEventListener('keydown',e=>{
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    e.preventDefault()
+    showPlate(index+(e.key==='ArrowLeft'?-1:1))
+  }
+})
+</script>
+</body>
+</html>
