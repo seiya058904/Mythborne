@@ -21,7 +21,7 @@ export function cardName(kind: Collection, id: string | null) {
   return (kind === 'deity' ? DEITIES : kind === 'treasure' ? TREASURES : SECRET_SCROLLS)[id]?.name ?? '未知';
 }
 
-export function portrait(gl: GlEngine, kind: Collection, id: string) {
+export function portrait(gl: GlEngine, kind: Collection, id: string, form:'card'|'relic'='card') {
   if (kind === 'scroll') {
     const s = SECRET_SCROLLS[id];
     const prop = gl.propFrames[`prop_scroll_${id}`] ?? gl.propFrames[s.arraySpec?.propId ?? s.propId ?? ''];
@@ -29,7 +29,7 @@ export function portrait(gl: GlEngine, kind: Collection, id: string) {
       `<i class="artwork manuscript" style="color:${SCROLL_CATEGORY_INFO[s.category].color}">${icon('scroll')}<b>${s.name[0]}</b></i>`;
   }
   const style = kind === 'deity' ? sprite(gl.cardFrames[DEITIES[id].artId], 'cards') :
-    sprite(gl.treasureFrames[TREASURES[id].artId], 'treasures');
+    sprite(gl.treasureFrames[TREASURES[id].artId+(form==='relic'?'_icon':'')], 'treasures');
   return `<i class="artwork" style="${style}"></i>`;
 }
 

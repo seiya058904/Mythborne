@@ -1,3 +1,4 @@
+import { vaultCover } from './vault';
 import { assetUrl } from '../assets';
 import { CHAPTER_INFO } from '../data/campaign';
 import { DEITIES, DEITY_PATH_INFO, ELEMENT_INFO, FACTION_INFO } from '../data/deities';
@@ -14,9 +15,10 @@ import type { GlEngine } from '../render/glEngine';
 import type { SaveSlotData, StageDef } from '../types';
 import type { MythborneApp } from './app';
 import { cardName, deckCost, entry, lineupSummary, portrait, roleName } from './catalogue';
-import { alertDot, corners, fmt, headline, icon, seal, token } from './insignia';
+import { alertDot, corners, fmt, headline, icon, jewel, seal, token } from './insignia';
 import { astrolabe, escapeHtml as esc } from './ornament';
 import './campaign.css';
+import './pavilion.css';
 
 type Pane = 'route'|'squad'|'enemy';
 type Section = 'formation'|'deck'|'synergy'|'presets';
@@ -78,9 +80,10 @@ export class CampaignView {
     const stages=accessibleStages(s);
     const inChapter=stages.filter(st=>st.chapter===stage.chapter);
     const info=CHAPTER_INFO[stage.chapter] || { title:'混沌无尽试炼', subtitle:'周而复始 · 五境轮转' };
-    return `<aside class="route-map lacquer">${corners}
+    return `<aside class="route-map" style="--wash-x:${((stage.chapter-1)%3)*50}%;--wash-y:${stage.chapter>3?100:0}%">
+      <div class="hanging-scroll" aria-hidden="true"></div>
       <div data-scroll="route" class="route-content">
-        <header>${headline('征途')}<span>${s.clearedStages.filter(id=>!id.startsWith('endless')).length} / 15</span></header>
+        <header>${headline('山河志')}<span>${s.clearedStages.filter(id=>!id.startsWith('endless')).length} / 15</span></header>
         <div class="journey">
           ${['东海','火焰山','南天门','诛仙阵','太虚','无尽'].map((v,i)=>{
             const ch=stages.filter(st=>st.chapter===i+1);
@@ -89,37 +92,43 @@ export class CampaignView {
               ${!ch.length?icon('lock'):complete?icon('check'):''}${v}</button>`;
           }).join('')}
         </div>
-        <div class="itinerary" style="${chapterBackdrop(stage)}">
+        <div class="itinerary">
+          <div class="landscape-wash" aria-hidden="true"><i></i><i></i><i></i></div>
           <h3>${info.title}</h3><p>${info.subtitle}</p>
-          <div class="trail">${inChapter.map(st=>{
+          <div class="trail">
+          ${inChapter.length>1?`<svg viewBox="0 0 100 300" preserveAspectRatio="none" class="pilgrimage" aria-hidden="true">
+            <path d="M 25 50 C 94 83,94 117,40 150 S 0 215,25 250"/></svg>`:''}
+          ${inChapter.map(st=>{
             const done = s.clearedStages.includes(st.id), boss=st.enemies.some(e=>e.isBoss);
             return `<button data-select-stage="${st.id}" aria-pressed="${stage.id===st.id}">
-              <span class="pinpoint">${done?icon('check'):boss?icon('campaign'):st.stageNum}</span>
+              <span class="pinpoint">${stage.id===st.id?jewel('campaign'):''}${done?icon('check'):boss?icon('campaign'):st.stageNum}</span>
               <span><strong>${st.chapter===6?`第 ${st.stageNum} 重天`:st.name.split(' · ')[0]}</strong>
                 <small>${mapLevel(st)} · ${done?'已通关':'未首通'}</small></span>
               ${boss?seal('首领'):''}
             </button>`;
           }).join('')}</div>
         </div>
-        <div class="waymark"><h4>${icon('scroll')} 行军要诀</h4><p>${stage.tacticalTip}</p>
-          ${stages.length===15?'<small>通关 5-3 后开启无尽试炼</small>':''}</div>
+        <div class="waymark"><h4>${jewel('scroll')} 行军要诀</h4><p>${stage.tacticalTip}</p>
+          ${stages.length===15?'<small>通关 5-3 开启无尽</small>':''}</div>
       </div>
     </aside>`;
   }
 
   private field(s: SaveSlotData, gl: GlEngine, draft=false) {
-    return `<div class="squad-field ${draft?'draft':''}">${s.formation.map((id,i)=>{
+    return `<div class="squad-field ${draft?'draft':''}">
+      <div class="war-compass" aria-hidden="true">${astrolabe}</div>
+      ${s.formation.map((id,i)=>{
       const pos = slotNames.deity[i];
       const d=id?DEITIES[id]:null;
       const o=id?entry(s,'deity',id):null;
       const empty = s.formation.filter(Boolean).length===5?'可移位':'上阵';
       return `<button data-form-slot="${i}" ${draft?'disabled':actionButton('deity',i)} class="fighter ${o?'':'vacant'}"
           style="--tier:${o?.color||'#c4a165'}" aria-label="${pos} ${d?.name||empty}">
-        ${o && d?`<div class="commander">${portrait(gl,'deity',o.id)}
+        ${o && d?`<div class="commander"><div class="war-portrait">${portrait(gl,'deity',o.id)}</div>
           <span class="level-mark">${o.level}级</span>
           <span class="element-mark" style="--element:${ELEMENT_INFO[d.element].color}">${ELEMENT_INFO[d.element].name}</span>
-          ${o.upgrades.length?alertDot(`可${o.upgrades.join('、')}`):''}</div>
-          <b>${o.name}</b>${powerMark(o.power)}<small>${pos} · ${o.role}</small>` :
+          ${o.upgrades.length && !draft?alertDot(`可${o.upgrades.join('、')}`):''}</div>
+          <div class="hero-name"><b>${o.name}</b><small>${pos}·${o.role}</small></div>${powerMark(o.power)}` :
           `<div class="commander">${astrolabe}${icon('plus')}</div><b>${empty}</b><small>${pos}</small>`}
       </button>`;
     }).join('')}</div>`;
@@ -143,48 +152,63 @@ export class CampaignView {
       <div class="arrange-heading"><h3>灵宝</h3><button class="quiet attunement" data-camp-tab="synergy">${res.title.split(' · ')[0]} ›</button></div>
       <div class="relic-rack">${s.equippedTreasures.map((id,i)=>{
         const o=id?entry(s,'treasure',id):null;
-        return `<button ${actionButton('treasure',i)} aria-label="灵宝${i+1} ${o?.name||'空位'}">
-          ${o?`${portrait(gl,'treasure',o.id)}<div><b>${o.name}</b>
+        return `<button ${actionButton('treasure',i)} aria-label="灵宝${i+1} ${o?.name||'空位'}" style="--tier:${o?.color||'#b98452'}">
+          ${o?`<div class="relic-stand">${portrait(gl,'treasure',o.id,'relic')}</div><div><b>${o.name}</b>
             <small>${o.group.slice(0,2)} · ${o.level}级</small>${powerMark(o.power)}</div>${o.upgrades.length?alertDot(o.upgrades.join('、')):''}`:
             `${icon('plus')}灵宝${i+1}`}</button>`;
       }).join('')}</div>
-      <p class="command-tip">选择神将或灵宝可换位、替换与卸下。阵容确认后自动演武。</p>`;
+      <p class="command-tip">点选换将或灵宝，拖动神将可调整站位。</p>`;
   }
 
   private deck(s: SaveSlotData, gl: GlEngine) {
     const deck=deckCost(s);
     return `<div class="arrange-heading"><h3>战术牌 <small>${deck.size} / 12</small></h3><span>牌库战力 <strong>${fmt(formationPower(s).deck)}</strong> · 均耗 ${deck.average}</span></div>
-      <p class="command-tip">神将与灵宝各携一张牌。另选至多四张秘卷，补足阵法、护法和神通。</p>
-      ${(['scroll','deity','treasure'] as const).map((k,i)=>`<section class="card-row">
+      <p class="command-tip">点击卡牌可替换对应神将、灵宝或秘卷。</p>
+      ${(['scroll','deity','treasure'] as const).map((k,i)=>`<section class="card-row" data-kind="${k}">
         <h4>${['自选秘卷','神将专属','灵宝主动'][i]}</h4>
         <div class="scroll-rack">${slotsOf(s,k).map((id,slot)=>{
           if (!id) return k==='scroll'?`<button ${actionButton(k,slot)}>${icon('plus')} 选择秘卷</button>`:'';
           const d=DEITIES[id], t=TREASURES[id], sc=SECRET_SCROLLS[id];
+          const tint=k==='scroll'?SCROLL_CATEGORY_INFO[sc.category].color:k==='deity'?ELEMENT_INFO[d.element].color:DEITY_PATH_INFO[t.path].color;
           const card=k==='deity'?d.exclusive:k==='treasure'?t.active:sc;
           const title=k==='deity'?d.exclusive.skill.name:k==='treasure'?t.activeName:sc.name;
           const source=k==='scroll'?SCROLL_CATEGORY_INFO[sc.category].shortName:cardName(k,id);
-          return `<button ${actionButton(k,slot)}>${portrait(gl,k,id)}<div>
+          return `<button ${actionButton(k,slot)} style="--tint:${tint}">
+            <span class="binding">${portrait(gl,k,id,'relic')}</span><div>
             <b>${title}</b><small>${source} · ${card.reusable?'循环':'消耗'}</small>${powerMark(cardPower(s,k,id).tactic)}
-            </div><em>${card.cost}</em></button>`;
+            </div><em aria-label="${card.cost} 灵力">${card.cost}</em></button>`;
         }).join('')}</div></section>`).join('')}
       <p class="command-tip">循环牌进入弃牌堆，消耗牌本场移出。专属牌取代本轮自动行动并保留怒气。</p>`;
   }
 
-  private synergy(s: SaveSlotData) {
+  private synergy(s: SaveSlotData,gl:GlEngine) {
     const res=computeResonance(s.equippedTreasures);
-    const factions=computeSynergies(s.formation.filter((id):id is string=>!!id));
-    return `<div class="bond-list"><h3>${res.title}</h3><p>${res.summary}</p>
+    const members=s.formation.filter((id):id is string=>!!id);
+    const factions=computeSynergies(members);
+    const portraits=(ids:string[])=>ids.map(id=>`<button ${actionButton('deity',s.formation.indexOf(id))} title="${DEITIES[id].name}">
+      <i>${portrait(gl,'deity',id)}</i><span>${DEITIES[id].name}</span></button>`).join('');
+    return `<div class="bond-list">
+      <div class="resonance-crest">
+        ${astrolabe}${s.equippedTreasures.map((id,i)=>
+          `<button ${actionButton('treasure',i)} aria-label="${id?TREASURES[id].name:'选择灵宝'}">${id?portrait(gl,'treasure',id,'relic'):icon('plus')}</button>`).join('')}
+        <h3>${res.title.replace(/ \([0-3]-[0-3]-[0-3]\)$/,'')}</h3>
+      </div><p>${res.summary}</p>
       ${(['martial','immortal','mystic'] as const).map(k=>{
-        const names=s.formation.filter(id=>id && DEITIES[id].path===k).map(id=>DEITIES[id!].name);
-        return `<section><h4>${DEITY_PATH_INFO[k].name} · ${res.counts[k]} 件</h4>
-          <p>${res.perPathBonus[k].label}</p><small>${names.join('、')||'暂无本系神将'}</small></section>`;
+        const info=DEITY_PATH_INFO[k];
+        const party=members.filter(id=>DEITIES[id].path===k);
+        const active=res.counts[k]>0;
+        return `<section style="--line:${info.color}">
+          <h4>${info.name} <small>${res.counts[k]} 件灵宝</small></h4>
+          <div class="companions">${portraits(party) || '<small>暂无本系神将上阵</small>'}</div>
+          <p class="${active && party.length?'positive':''}">${active?res.perPathBonus[k].label:'未装备本系灵宝'}</p></section>`;
       }).join('')}
       <h3>阵营羁绊</h3>
       ${factions.map(f=>{
         const info=FACTION_INFO[f.faction];
-        return `<section><h4>${info.name} · ${f.count} 人</h4>
-          <p class="${f.tier?'positive':''}">${info.tier1Need} 人 · ${info.tier1Desc}</p>
-          <p class="${f.tier>1?'positive':''}">${info.tier2Need} 人 · ${info.tier2Desc}</p></section>`;
+        return `<section style="--line:${info.color}"><h4>${info.name} <small>${f.count} 人</small></h4>
+          <div class="companions">${portraits(members.filter(id=>DEITIES[id].faction===f.faction))}</div>
+          <p class="${f.tier?'positive':''}">${f.tier?icon('check'):''}${info.tier1Need} 人 · ${info.tier1Desc}</p>
+          <p class="${f.tier>1?'positive':''}">${f.tier>1?icon('check'):''}${info.tier2Need} 人 · ${info.tier2Desc}</p></section>`;
       }).join('') || '<p>神将上阵后可触发同阵营羁绊。</p>'}
     </div>`;
   }
@@ -211,9 +235,9 @@ export class CampaignView {
       <div class="preset-form"><input type="text" id="preset-name" aria-label="预设名称" maxlength="14" placeholder="预设名称" value="${esc(this.presetName)}">
         <button class="plain" id="btn-save-preset" data-plan="store" ${n>=5?'disabled':''}>保存为新预设</button></div>
       ${n>=5?'<p class="notice">预设已满，选中下方一套可覆盖。</p>':''}
-      ${s.presets.map(v=>`<section><h4>${esc(v.name)}</h4>
-        <p>${v.formation.map(id=>cardName('deity',id)).join(' · ')}</p>
-        <small>战力 ${fmt(formationPower({...s,formation:v.formation,equippedTreasures:v.treasures,deckScrolls:v.deckScrolls}).total)} · 灵宝 ${v.treasures.filter(Boolean).length} 件 · 秘卷 ${v.deckScrolls.length} 张</small>
+      ${s.presets.map(v=>`<section><h4>${esc(v.name)}${powerMark(formationPower({...s,formation:v.formation,equippedTreasures:v.treasures,deckScrolls:v.deckScrolls}).total)}</h4>
+        <div class="miniature">${v.formation.map(id=>`<span>${id?portrait(gl,'deity',id):'<i>空</i>'}<small>${cardName('deity',id)}</small></span>`).join('')}</div>
+        <small>${v.treasures.map(id=>cardName('treasure',id)).join(' · ')}　<span class="preset-size">秘卷 ${v.deckScrolls.length} 张</span></small>
         <div class="pair"><button class="quiet" data-overwrite="${esc(v.id)}">覆盖</button>
           <button class="plain" data-load-preset="${esc(v.id)}">查看并载入</button></div>
       </section>`).join('')}
@@ -228,7 +252,7 @@ export class CampaignView {
     const detail=target && DEITIES[target.deityId];
     return `<aside class="scouting lacquer">${corners}
       <div data-scroll="enemy-${stage.id}" class="scout-content">
-        <div class="scout-banner" style="${chapterBackdrop(stage)}"><h3>${stage.name}</h3>
+        <div class="scout-banner"><div class="omen" style="--omen-x:${(stage.chapter-1)%2*100}%;--omen-y:${Math.floor((stage.chapter-1)/2)*50}%" aria-hidden="true"></div><h3>${stage.name}</h3>
           <small>${mapLevel(stage)}${stage.enemies.some(e=>e.isBoss)?' · 首领战':''}</small></div>
         <h4>敌方站位 <small>点选查看招式</small></h4>
         <div class="enemy-grid">${Array.from({length:6},(_,i)=>{
@@ -236,7 +260,7 @@ export class CampaignView {
           if (!u) return '<span aria-hidden="true">◇</span>';
           const d=DEITIES[u.deityId];
           return `<button data-scout="${i}" aria-pressed="${i===this.scout}" class="${u.isBoss?'boss':''}" aria-label="${d.name} ${u.level}级">
-            ${portrait(gl,'deity',d.id)}<small>${u.level}</small>
+            <div class="enemy-face">${portrait(gl,'deity',d.id)}</div><b>${d.name}</b><small>${u.level}</small>
             <em style="color:${ELEMENT_INFO[d.element].color}">${ELEMENT_INFO[d.element].name}</em></button>`;
         }).join('')}</div>
         ${detail?`<section class="enemy-detail">
@@ -245,7 +269,10 @@ export class CampaignView {
           `<p>${stage.bossMechanicSummary || stage.tacticalTip}</p>`}
         ${stage.enemyArrayId?`<p class="negative">敌方阵法 · ${SECRET_SCROLLS[stage.enemyArrayId].name}</p>`:''}
         <h4>${prizes.firstClear?'首通所得':'重挑战利品'} <small>胜利后自动领取</small></h4>
-        ${prizeList(prizes)}${extra?`<p class="first-prizes">另得 · ${extra}</p>`:''}
+        ${prizeList(prizes)}${extra?`<div class="first-prizes">
+          ${prizes.bonusPack?`<img alt="" src="${assetUrl(`./assets/pack_${prizes.bonusPack}.png`)}">`:''}
+          ${prizes.bonusTreasurePack?`<img alt="" src="${assetUrl(`./assets/${vaultCover(prizes.bonusTreasurePack)}.png`)}">`:''}
+          ${prizes.unlocks.map(u=>portrait(gl,'scroll',u.id)).join('')}<p>${extra}</p></div>`:''}
       </div></aside>`;
   }
 
@@ -258,19 +285,19 @@ export class CampaignView {
     return `<main class="workbench campaign interactive" data-pane="${this.pane}">
       <div class="campaign-mobile">${compact.map(([k,v])=>`<button data-pane-to="${k}" aria-pressed="${this.pane===k}">${v}</button>`).join('')}</div>
       ${this.route(s,stage)}
-      <section class="strategy-board lacquer">${corners}
+      <section class="strategy-board ${this.tab==='formation'&&!this.proposal?'on-stage':'lacquer'}">${this.tab==='formation'&&!this.proposal?'':corners}
         <nav class="book-tabs">${(Object.keys(sectionName) as Section[]).map(k=>
           `<button data-camp-tab="${k}" aria-pressed="${this.tab===k}">${sectionName[k]}${k==='deck'?` ${deck.size}/12`:''}</button>`).join('')}</nav>
-        <div class="squad-content" data-scroll="board-${this.tab}${this.pending?.id??''}${!!this.proposal}" tabindex="0">
-          ${this.tab==='formation'?this.formation(s,gl):this.tab==='deck'?this.deck(s,gl):this.tab==='synergy'?this.synergy(s):this.presets(s,gl)}
+        <div class="squad-content" data-tab="${this.tab}" data-scroll="board-${this.tab}${this.pending?.id??''}${!!this.proposal}" tabindex="0">
+          ${this.tab==='formation'?this.formation(s,gl):this.tab==='deck'?this.deck(s,gl):this.tab==='synergy'?this.synergy(s,gl):this.presets(s,gl)}
         </div>
       </section>
       ${this.enemy(gl,s,stage)}
       <div class="sortie">
         <div class="sortie-summary"><b>${stage.chapter===6?`无尽 ${stage.stageNum}`:stage.id+' · '+stage.name.split(' · ')[0]}</b>
           <small>${d?`${d} 名神将 · ${deck.size} 张牌`:'请先上阵神将'}</small></div>
-        <button class="plain" data-plan="mode" aria-pressed="${settings.autoPlayCards}">${settings.autoPlayCards?'智能出牌':'手动出牌'}</button>
-        <button class="imperial" id="btn-launch-battle" data-plan="launch" ${d && !this.pending && !this.proposal?'':'disabled'}>${icon('campaign')}出征</button>
+        <button class="plain" data-plan="mode" aria-pressed="${settings.autoPlayCards}" aria-label="智能出牌"><span>${settings.autoPlayCards?'智能出牌':'手动出牌'}</span><i aria-hidden="true"></i></button>
+        <button class="imperial" id="btn-launch-battle" data-plan="launch" ${d && !this.pending && !this.proposal?'':'disabled'}>出征</button>
       </div>
     </main>`;
   }
@@ -339,6 +366,15 @@ export class CampaignView {
       }
       host.sound.playCardHover();
       host.renderUi();
+      if (b.scout && this.scout>=0) {
+        const at=document.querySelector<HTMLElement>('.scout-content');
+        const block=at?.querySelector('.enemy-detail');
+        if (at && block) {
+          const bottom=block.getBoundingClientRect().bottom-at.getBoundingClientRect().bottom;
+          const top=block.getBoundingClientRect().top-at.getBoundingClientRect().top;
+          if (bottom>0) at.scrollBy({top:Math.min(bottom+8,top),behavior:host.settings.reducedMotion?'instant':'smooth'});
+        }
+      }
       if(update)host.power.change(host,before,formationPower(s).total,update);
     };
     this.bindDragPreview(page,host);

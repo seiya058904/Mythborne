@@ -20,6 +20,7 @@ const gain = (item:Draw) => item.newCard ? '新收录' :
   `修为 +${fmt(item.growth)}`;
 const seals = ['bronze','epic','primordial'] as const;
 const boxSeals = ['postnatal','innate','chaos_vault'] as const;
+export const vaultCover=(id:RelicPack)=>`vault_${seals[boxSeals.indexOf(id)]}` as const;
 const shades = ['#c7e8cd','#dfb3ff','#ffd471'];
 
 export class Vault {
@@ -47,7 +48,7 @@ export class Vault {
     this.rules=this.confirm=this.releasing=false;
   }
   get tierNum() { return this.mode==='deity'?seals.indexOf(this.deityTierId):boxSeals.indexOf(this.treasureTierId); }
-  cover(i=this.tierNum) { return `${this.mode==='deity'?'pack':'vault'}_${seals[i]}` as const; }
+  cover(i=this.tierNum) { return this.mode==='deity'?`pack_${seals[i]}` as const:vaultCover(boxSeals[i]); }
   private choice(s: SaveSlotData) {
     const hero=this.mode==='deity';
     const pack=hero?PACK_TIERS[this.deityTierId]:TREASURE_PACK_TIERS[this.treasureTierId];

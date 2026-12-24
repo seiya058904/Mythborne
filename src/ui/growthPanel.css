@@ -90,7 +90,7 @@ input.level-range::-moz-range-thumb { width:17px; height:17px; transform:rotate(
 .mastered h3 { font:400 32px/1.8 var(--brush); }
 .mastered .sigil { width:68px; height:68px; }
 .ledger-buttons button.imperial.invest {
-  background:var(--regalia) 0 79.85%/201% 514% no-repeat; clip-path:none;
+  background:var(--red-sign); clip-path:none;
   min-height:clamp(63px,8vh,87px); padding:20px 11% 5px; color:#fff3d0; text-shadow:0 2px 2px #330903;
   gap:0 .54em; flex-wrap:wrap; line-height:1.08; filter:drop-shadow(0 4px 3px #000a);
 }

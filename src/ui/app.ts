@@ -346,7 +346,7 @@ export class MythborneApp {
     const mode=this.uiLayer.querySelector<HTMLButtonElement>('[data-plan="mode"]');
     if (mode) {
       mode.setAttribute('aria-pressed',String(this.settings.autoPlayCards));
-      mode.textContent=this.settings.autoPlayCards?'智能出牌':'手动出牌';
+      mode.querySelector('span')!.textContent=this.settings.autoPlayCards?'智能出牌':'手动出牌';
     }
     if (this.screen==='battle') {
       this.syncControls();
