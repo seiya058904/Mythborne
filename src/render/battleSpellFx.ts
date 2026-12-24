@@ -1,4 +1,5 @@
 import { lerpPoint, mix, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
+import { drawSunBow } from './battleHouyi';
 import { add, bearing, extend, GEMS, GOLD, INK, IVORY, RED, span, TAU, WHITE, type Brush } from './battleBrush';
 
 /** In a side-on battle strong spell props unfold in the open air between
@@ -42,38 +43,6 @@ function orbit(center: Point, angle: number, radius: number, aspect = 1): Point 
 
 const SWORDS = ['prop_sword_zhuxian', 'prop_sword_luxian', 'prop_sword_xianxian', 'prop_sword_juexian'];
 const STONES = ['prop_stone_red', 'prop_stone_gold', 'prop_stone_jade', 'prop_stone_azure', 'prop_stone_violet'];
-
-function arrow(b: Brush): void {
-  const { action, scale, windup, fade, launch, target, reduced } = b.frame;
-  const alpha = windup * fade;
-  const shot = action.index ? alpha * smooth(launch * 5) : alpha;
-  const start = shoulder(b.frame);
-  const unit = (action.strong ? b.frame.arena?.split ? 139 : 103 : 76) * scale;
-  const angle = bearing(start, lerpPoint(b.frame.sweepTarget, target, smooth(launch * 3)));
-  const drawn = windup * (1 - smooth(launch * 4));
-  const notch = extend(start, angle, -unit * (0.28 + 0.49 * drawn));
-  const tip = stream(b, start, target, launch ** 1.28, 0, GOLD, alpha);
-  const arrowHead = extend(tip, angle, (1 - launch) * unit * 0.18);
-  const wing = 0.57 * unit;
-  for (const sign of [-1, 1]) {
-    const end = extend(start, angle + sign * Math.PI / 2, wing);
-    b.beam(extend(end, angle, -unit * 0.2), notch, IVORY, alpha * 0.76, 6, 11);
-  }
-  b.quad(start, unit * 1.6, unit * 1.6, GOLD, alpha * 0.47, 0, 1, 5);
-  if (action.strong) {
-    const n = action.technique.motif === 'sun' ? 9 : 3;
-    for (let i = 0; i < n; i++) {
-      const phase = i * TAU / n + action.time * (reduced ? 0.2 : 1.4);
-      const sun = orbit(start, phase, unit * (0.86 - 0.21 * launch));
-      b.quad(sun, 18 * scale, 18 * scale, GOLD, 0.83 * alpha, 0, 4, 0.05);
-      b.star(sun, 12 * scale, IVORY, alpha);
-    }
-  }
-  b.sprite('prop_houyi_bow', start, unit, angle, alpha);
-  const length = unit * (0.91 + 0.16 * (1 - drawn));
-  b.sprite('prop_sun_arrow', extend(arrowHead, angle, -length * 45 / 96), length, angle, shot);
-  b.star(arrowHead, scale * (20 + launch * 14), IVORY, shot);
-}
 
 /** Seven arrows converge on a single legal hit. A bow-shaped launch front
  * keeps the arrowheads readable even against a target in the caster's column. */
@@ -677,7 +646,7 @@ export function drawSpell(b: Brush): void {
     const p = shoulder(f, a.support ? 31 : delivery === 'eye' || delivery === 'hound' ? 48 : 19);
     const alpha = fade * windup;
     const diameter = scale * (f.arena?.split ? 309 : 234);
-    if (a.grade && a.technique.motif !== 'dipper') b.crest(p, diameter, color, alpha * .88);
+    if (a.grade && a.technique.motif !== 'dipper' && delivery !== 'arrow') b.crest(p, diameter, color, alpha * .88);
     if (!reduced && f.arena?.split && !a.index && launch < .91) {
       // Carry the caster's colour out of its card before the attack is released.
       const link = alpha * (1 - smooth(launch / .91));
@@ -694,7 +663,7 @@ export function drawSpell(b: Brush): void {
     }
   }
   switch (delivery) {
-    case 'arrow': arrow(b); break;
+    case 'arrow': drawSunBow(b); break;
     case 'blade': blades(b); break;
     case 'orb': sphere(b); break;
     case 'bolt': storm(b); break;

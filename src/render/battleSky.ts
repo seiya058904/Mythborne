@@ -232,7 +232,7 @@ export const BATTLE_STROKE_GLSL = `
     else if (abs(edge - .25) < .06 && cos(flow * 11.) > .35) shade = vec3(1.,.62,.15);
     rgb = shade;
     a = v_color.a * .968;
-  } else {
+  } else if (mode < 20.5) {
     // A tapered ink silhouette behind the point, a gold foil edge and
     // a white core. The spear must already be in contact to draw it.
     float life = 1. - pW;
@@ -247,6 +247,21 @@ export const BATTLE_STROKE_GLSL = `
     else if (polar > .49) rgb = vec3(1.,.838,.211);
     else rgb = vec3(1.,.989,.815);
     a = v_color.a * life;
+  } else if (mode < 21.5) {
+    // The nine crows roost in red-gold discs before the string is loosed.
+    // Reserve the white of each disc for the edge and engraved feathers.
+    float corona = .786 + .146 * pow(max(0., cos(theta * 9. + seed)), 4.);
+    if (r > corona) discard;
+    if (r > .775) rgb = vec3(.885,.22,.027);
+    else if (r > .705) rgb = vec3(.26,.031,.015);
+    else if (r > .63) rgb = vec3(1.,.925,.504);
+    else rgb = mix(vec3(1.,.791,.147),vec3(.98,.267,.017),smoothstep(.27,.65,r));
+    a = v_color.a;
+  } else {
+    // A continuous two-tone cord, down to the ends of both nocks. A
+    // tapered beam would leave a gap where the two halves meet.
+    rgb = abs(v_local.y) < .23 ? vec3(1.,.955,.762) : vec3(.365,.119,.033);
+    a = v_color.a;
   }
 `;
 
@@ -287,11 +302,12 @@ export function bindBattleSky(gl: WebGL2RenderingContext, u: BattleSkyUniforms, 
 
 /** Each world is lit by the ability's own clock. The sky continues to
  * unfold between strokes while the contact light follows the actual target. */
-const SUN = 0, RIFT = 1, STORM = 2, TIDE = 3, LOTUS = 4, ECLIPSE = 5, FLAME = 6, SAMADHI = 7;
+const SUN = 0, RIFT = 1, STORM = 2, TIDE = 3, LOTUS = 4, ECLIPSE = 5, FLAME = 6, SAMADHI = 7, DUSK = 8;
 
 function aspectOf(f: MotionFrame): number {
   switch (f.action.technique.delivery) {
-    case 'avatar': case 'arrow': return SUN;
+    case 'avatar': return SUN;
+    case 'arrow': return DUSK;
     case 'cleave': case 'blade': case 'eye': return RIFT;
     case 'bolt': return STORM;
     case 'orb': case 'wind': case 'water': return TIDE;
@@ -484,6 +500,14 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
     float ray = local.y - local.x * .168;
     float dash = battleLine(ray, .028) + battleLine(ray, .092) * .43;
     shade += tone * dash * pulse * .4 * (1. - smoothstep(.046,.53,abs(local.x)));
+  }
+  if (mode == 8) {
+    vec3 ink = mix(vec3(.089,.076,.178), vec3(.356,.103,.037), crown);
+    float dawn = smoothstep(.08,.76,light) * crown;
+    shade = shade * (.41 + .11 * pulse) + ink * (.23 + .48 * light);
+    shade += dawn * vec3(.68,.218,.047) * (.47 + .38 * up);
+    float wake = battleLine(local.y + .053 * local.x,.043);
+    shade += tone * wake * .41 * pulse * (1. - smoothstep(.03,.37,abs(local.x)));
   }
   float field = 1. - smoothstep(.03,.43 + .12*grade,distanceToHit);
   shade += tone * field * field * (.044 + .095 * throwK + .45 * pulse);

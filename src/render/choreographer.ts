@@ -51,7 +51,7 @@ export interface FloatingCallout {
   /** World-space formation point for a multi-target number. */
   anchor?: { x: number; y: number };
   captionTeam?: 'player' | 'enemy';
-  raiseOverWeapon?: boolean;
+  raiseOverWeapon?: 'trinity' | 'arrow';
   pairedWithHeal?: boolean;
 }
 
@@ -112,7 +112,9 @@ export class BattleChoreographer {
     const f = this.effects?.actionFrame;
     if (f?.reduced || this.effects?.turbo) return 0;
     const base = this.spotlightUid && this.spotlightUid !== uid ? this.spotlightDim : 0;
-    if (!f || (f.action.technique.delivery !== 'trinity' && f.action.technique.delivery !== 'silk')) return base;
+    if (!f || !f.action.strong) return base;
+    const delivery = f.action.technique.delivery;
+    if (delivery !== 'trinity' && delivery !== 'silk' && delivery !== 'arrow') return base;
     const a = f.action;
     const exposure = uid === a.cast.casterUid ? .23 :
       uid === a.targetUid ? .76 - f.launch * .44 : a.responded.has(uid) ? .61 : .87;
@@ -512,7 +514,9 @@ export class BattleChoreographer {
       minor ? 20 + lane * 20 : (mobile ? 42 : 54) + lane * (mobile ? 21 : 29);
     const text = label && value ? label + ' ' + value : label || value;
     const anchor = cluster ? { x: v.baseX, y: v.baseY - dy } : undefined;
-    const raiseOverWeapon = this.action?.technique.delivery === 'trinity' && !chain && value.startsWith('-');
+    const delivery = this.action?.technique.delivery;
+    const raiseOverWeapon = (delivery === 'trinity' || delivery === 'arrow') && !chain && value.startsWith('-')
+      ? delivery : undefined;
     this.callout(cb, { x: anchor?.x ?? v.x + dx, y: anchor?.y ?? v.y - dy,
       text, cls, targetUid, label, value, emphasis, pairedWithHeal, anchor, raiseOverWeapon });
   }
@@ -870,8 +874,8 @@ export class BattleChoreographer {
           if (groupSize === 0) return;
           if (groupSize) {
             const team = state.units.find(u => u.uid === ev.targetUid)?.team ?? 'player';
-            const raiseOverWeapon = a?.technique.delivery === 'trinity';
-            const anchor = this.arena ? formationCaption(this.arena, team, raiseOverWeapon) : { x: cx, y: tv.baseY + 51 };
+            const raiseOverWeapon = a?.technique.delivery === 'trinity' ? 'trinity' : undefined;
+            const anchor = this.arena ? formationCaption(this.arena, team, !!raiseOverWeapon) : { x: cx, y: tv.baseY + 51 };
             const label = ev.label === '攻+' ? '攻击提升' : ev.label === '防+' ? '防御提升' :
               ev.label === '速+' ? '速度提升' : ev.label === '攻-' ? '攻击降低' :
                 ev.label === '速-' ? '速度降低' : ev.label;

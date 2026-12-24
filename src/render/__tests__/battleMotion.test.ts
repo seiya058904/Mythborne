@@ -16,6 +16,7 @@ import { formationCaption, SkillTrack, type Cast, type Damage } from '../battleM
 import { cudgelPose, drawAction, drawChargedEdge, meleePose, playImpact } from '../battleActionFx';
 import { dipperPose } from '../battleSpellFx';
 import { sashPose, trinityPose } from '../battleNezha';
+import { sunBowPose } from '../battleHouyi';
 import type { GlEngine, PropDrawItem } from '../glEngine';
 
 function cast(id: string, tier: Cast['skillKind'] = 'ultimate'): Cast {
@@ -358,6 +359,69 @@ describe('Causal battle choreography', () => {
     expect([...strokes]).toEqual([0, 1, 2, 3, 4, 5]);
     expect(s.dispatched).toEqual(events);
     expect(s.callouts.filter(n => n.targetUid === 'actor').map(n => n.text)).toEqual(['攻击↑ · 速度↑']);
+  });
+
+  it('draws one string for a three-arrow volley and carries it down a column even if either victim dies early', () => {
+    for (const [w, h] of [[1280, 720], [320, 568], [568, 320]]) {
+      const board = battleLayout(w, h, false);
+      const home = board.coordinates('player', 1);
+      const front = board.coordinates('enemy', 4);
+      const rear = board.coordinates('enemy', 1);
+      for (const pattern of ['AAA', 'AAABBB', 'ABBB', 'AAB']) {
+        const victims = [...pattern].map(c => c === 'A' ? 'target' : 'rear');
+        const t = new SkillTrack(cast('hou_yi'), victims.map(hit), false);
+        t.time = t.launchAt;
+        const nock = sunBowPose(t.sample(home, front, w, h, false, board));
+        expect(nock.shafts).toHaveLength(3);
+        for (const shaft of nock.shafts) {
+          const tail = -shaft.w * 40 / 96;
+          expect(shaft.center.x + tail * Math.cos(shaft.angle)).toBeCloseTo(nock.string.x, 5);
+          expect(shaft.center.y + tail * Math.sin(shaft.angle)).toBeCloseTo(nock.string.y, 5);
+        }
+        t.advance(.061);
+        const released = sunBowPose(t.sample(home, front, w, h, false, board));
+        const arrow = released.shafts[0];
+        const loose = (arrow.center.x - released.limb.x) * Math.cos(arrow.angle) +
+          (arrow.center.y - released.limb.y) * Math.sin(arrow.angle) - arrow.w * 40 / 96;
+        if (loose < 0) {
+          expect(arrow.center.x - arrow.w * 40 / 96 * Math.cos(arrow.angle)).toBeCloseTo(released.string.x, 5);
+          expect(arrow.center.y - arrow.w * 40 / 96 * Math.sin(arrow.angle)).toBeCloseTo(released.string.y, 5);
+        }
+        let previous = nock;
+        for (const [i, v] of victims.entries()) {
+          const target = v === 'rear' ? rear : front;
+          if (i) {
+            t.nextStroke(target);
+            const bow = sunBowPose(t.sample(home, target, w, h, false, board));
+            if (v !== victims[i - 1]) {
+              for (const shaft of bow.shafts) {
+                const prev = previous.shafts[shaft.index];
+                expect(shaft.tip).toEqual(prev.tip);
+                expect(shaft.angle).toBeCloseTo(prev.angle, 6);
+                expect(shaft.w).toBeCloseTo(prev.w, 6);
+              }
+            }
+          }
+          t.advance(.6);
+          const f = t.sample(home, target, w, h, false, board);
+          const bow = sunBowPose(f);
+          previous = bow;
+          const tip = bow.shafts[bow.step].tip;
+          expect(tip.x).toBeCloseTo(target.x, 5);
+          expect(tip.y).toBeCloseTo(target.y, 5);
+          t.land(target, f.actor);
+        }
+        const s = timeline([cast('hou_yi'), ...victims.map(hit)]);
+        s.visuals.set('rear', visual(rear.x, rear.y));
+        const cues: string[] = [];
+        s.callbacks.onAudioCue = (cue, vfx, _, i, last) => {
+          expect(vfx).toBe('houyi_arrows');
+          if (cue !== 'charge') cues.push([cue, i, last].join(':'));
+        };
+        while (s.director.isBusy() && s.time() < 6) s.step();
+        expect(cues).toEqual(victims.flatMap((_, i) => ['swing', 'impact'].map(c => [c, i, i === victims.length - 1].join(':'))));
+      }
+    }
   });
 
   it('bridges column changes from the previous contact without mirroring or moving the handle across the board', () => {

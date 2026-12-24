@@ -252,6 +252,7 @@ export class SkillTrack {
   contactAt: number;
   impactPoint?: Point;
   previousPoint?: Point;
+  piercedPoint?: Point;
   private previousPose?: ActorPose;
   private interruptedAt?: number;
   private resumedAt?: number;
@@ -291,7 +292,7 @@ export class SkillTrack {
   get atContact(): boolean { return this.phase === 'approach' && this.time >= this.contactAt; }
   get accentedStroke(): boolean {
     const motion = this.technique.delivery;
-    return !this.index || motion === 'avatar' || motion === 'trinity' || motion === 'silk';
+    return !this.index || motion === 'avatar' || motion === 'trinity' || motion === 'silk' || motion === 'arrow';
   }
   get last(): boolean { return this.index + 1 >= this.hits.length; }
   get done(): boolean { return this.phase === 'recovery' && this.time >= this.contactAt + this.recovery; }
@@ -314,7 +315,7 @@ export class SkillTrack {
 
   /** Contact and the previous stroke are snapshots, independent of recoil. */
   reflow(p: ArenaProjection, target?: Point, previous?: Point): void {
-    for (const point of [this.impactPoint, this.previousPoint, this.previousPose]) {
+    for (const point of [this.impactPoint, this.previousPoint, this.previousPose, this.piercedPoint]) {
       if (!point) continue;
       const center = point === this.impactPoint ? target : point === this.previousPoint ? previous : undefined;
       Object.assign(point, p.point(point.x, point.y, center));
@@ -335,6 +336,7 @@ export class SkillTrack {
     this.impactPoint = undefined;
     const repeat = this.hits[this.index].targetUid === this.hits[this.index - 1].targetUid;
     const delivery = this.technique.delivery;
+    if (delivery === 'arrow' && !repeat && this.previousPoint) this.piercedPoint = { ...this.previousPoint };
     const moving = !repeat && (this.close || ['tower', 'chime', 'seal'].includes(delivery));
     const distance = moving && this.previousPoint && next
       ? Math.hypot(next.x - this.previousPoint.x, next.y - this.previousPoint.y) : 0;
@@ -342,6 +344,7 @@ export class SkillTrack {
       ? (this.last ? 0.38 : 0.29)
       : delivery === 'trinity' ? this.last ? .295 : repeat ? .19 : .25
       : delivery === 'silk' ? .31
+      : delivery === 'arrow' ? repeat ? .189 : .29
       : moving ? Math.min(0.3, Math.max(0.196, distance / 1680))
       : this.hits.length > 8 ? (repeat ? 0.106 : 0.13)
         : this.hits.length > 4 ? 0.143 : (repeat ? 0.192 : 0.178);

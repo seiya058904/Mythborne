@@ -88,7 +88,7 @@ interface FloatingNumber {
   follow?: HTMLElement;
   captionTeam?: FloatingCallout['captionTeam'];
   compact?: boolean;
-  raiseOverWeapon?: boolean;
+  raiseOverWeapon?: FloatingCallout['raiseOverWeapon'];
   rise?: number;
   pin?: { world: Point; offsetX: number; offsetY: number; left: number; top: number; maxLift: number };
   age: number;
@@ -135,7 +135,7 @@ export class BattlePresentation {
     for (const n of visible) {
       const v = visuals.get(n.element.dataset.target ?? '');
       if (n.pin && n.captionTeam) {
-        n.pin.world = formationCaption(board, n.captionTeam, n.raiseOverWeapon);
+        n.pin.world = formationCaption(board, n.captionTeam, !!n.raiseOverWeapon);
         Object.assign(n, project(n.pin.world, choreo, board.width, board.height));
       } else if (n.pin && v) {
         n.pin.world = { x: v.baseX, y: v.baseY - board.unitH * .19 };
@@ -348,7 +348,9 @@ export class BattlePresentation {
       const board = battleLayout(width, height, false);
       lane = board.lane;
       number.pin.maxLift = number.captionTeam ? 0 : Math.min(31, board.unitH * .105);
-      number.rise = number.raiseOverWeapon && !number.captionTeam ? board.unitH * (board.split ? .46 : .18) : 0;
+      const spear = number.raiseOverWeapon === 'trinity';
+      const rise = board.split ? (spear ? .46 : .21) : (spear ? .18 : .08);
+      number.rise = number.raiseOverWeapon && !number.captionTeam ? board.unitH * rise : 0;
       number.compact = lane < 101;
       el.classList.toggle('ft-compact', number.compact);
       el.classList.toggle('ft-caption', !!number.captionTeam);
