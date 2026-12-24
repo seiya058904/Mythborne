@@ -20,6 +20,7 @@ import build_brocade as brocade
 import build_gongbi as gongbi
 import build_marshals as marshals
 import build_celestials as celestials
+import build_adversaries as foes
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -3489,6 +3490,9 @@ ILLUMINATED = {
     "yunxiao": celestials.yunxiao,
     "zhu_bajie": marshals.zhu_bajie,
     "baize": gongbi.baize,
+    "boss_aobing": foes.boss_aobing,
+    "enemy_yaksha": foes.enemy_yaksha,
+    "enemy_fox_spirit": foes.enemy_fox_spirit,
 }
 
 
