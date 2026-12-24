@@ -10,6 +10,7 @@ import {
   SPRITE_FS,
   SPRITE_VS,
 } from './shaders';
+import { assetUrl, fetchAsset } from '../assets';
 import type { SceneId, SettingsData } from '../types';
 
 export interface AtlasFrame {
@@ -602,7 +603,7 @@ export class GlEngine {
     await new Promise<void>((resolve, reject) => {
       img.onload = () => resolve();
       img.onerror = () => reject(new Error(`Failed to load texture ${url}`));
-      img.src = url;
+      img.src = assetUrl(url);
     });
     const gl = this.gl;
     const tex = gl.createTexture()!;
@@ -618,26 +619,27 @@ export class GlEngine {
 
   public async loadAllAssets(): Promise<void> {
     const [cardsMeta, fxMeta, treasuresMeta, propsMeta] = await Promise.all([
-      fetch('./assets/cards_atlas.json').then((r) => r.json()),
-      fetch('./assets/fx_atlas.json').then((r) => r.json()),
-      fetch('./assets/treasures_atlas.json').then((r) => (r.ok ? r.json() : null)).catch(() => null),
-      fetch('./assets/props_atlas.json').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetchAsset('./assets/cards_atlas.json').then((r) => r.json()),
+      fetchAsset('./assets/fx_atlas.json').then((r) => r.json()),
+      fetchAsset('./assets/treasures_atlas.json').then((r) => r.json()),
+      fetchAsset('./assets/props_atlas.json').then((r) => r.json()),
     ]);
-    this.cardFrames = cardsMeta.frames || {};
-    if (cardsMeta.width) this.cardAtlasW = cardsMeta.width;
-    if (cardsMeta.height) this.cardAtlasH = cardsMeta.height;
-    this.fxClips = fxMeta.clips || {};
-
-    if (treasuresMeta && treasuresMeta.frames) {
-      this.treasureFrames = treasuresMeta.frames;
-      if (treasuresMeta.width) this.treasureAtlasW = treasuresMeta.width;
-      if (treasuresMeta.height) this.treasureAtlasH = treasuresMeta.height;
+    for (const [name, meta] of Object.entries({ cards: cardsMeta, fx: fxMeta, treasures: treasuresMeta, props: propsMeta })) {
+      const index = name === 'fx' ? meta?.clips : meta?.frames;
+      if (!index || !Object.keys(index).length || !(meta.width > 0 && meta.height > 0)) {
+        throw new Error(`Invalid atlas ./assets/${name}_atlas.json`);
+      }
     }
-    if (propsMeta && propsMeta.frames) {
-      this.propFrames = propsMeta.frames;
-      this.propAtlasW = propsMeta.width;
-      this.propAtlasH = propsMeta.height;
-    }
+    this.cardFrames = cardsMeta.frames;
+    this.cardAtlasW = cardsMeta.width;
+    this.cardAtlasH = cardsMeta.height;
+    this.fxClips = fxMeta.clips;
+    this.treasureFrames = treasuresMeta.frames;
+    this.treasureAtlasW = treasuresMeta.width;
+    this.treasureAtlasH = treasuresMeta.height;
+    this.propFrames = propsMeta.frames;
+    this.propAtlasW = propsMeta.width;
+    this.propAtlasH = propsMeta.height;
 
     const texJobs: Promise<void>[] = [
       this.loadTexture('scene_life', './assets/scenes/life.png'),
@@ -646,8 +648,8 @@ export class GlEngine {
       this.loadTexture('fx_atlas', './assets/fx_atlas.png'),
       this.loadTexture('card_back', './assets/card_back.png'),
       this.loadTexture('card_back_mask', './assets/card_back_mask.png'),
-      this.loadTexture('treasures_atlas', './assets/treasures_atlas.png').catch(() => {}),
-      this.loadTexture('treasures_mask_atlas', './assets/treasures_mask_atlas.png').catch(() => {}),
+      this.loadTexture('treasures_atlas', './assets/treasures_atlas.png'),
+      this.loadTexture('treasures_mask_atlas', './assets/treasures_mask_atlas.png'),
       this.loadTexture('props_atlas', './assets/props_atlas.png'),
     ];
     for (const prefix of ['pack', 'vault']) {
