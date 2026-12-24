@@ -45,6 +45,7 @@ import build_pilgrims as pilgrims
 import build_sudhana as sudhana
 import build_moonfan as moonfan
 import build_sandalwood as sandalwood
+import build_southerngate as gate
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -3509,6 +3510,8 @@ ALL_CHARACTERS = [
 
 
 ILLUMINATED = {
+    "boss_lijing": gate.boss_lijing,
+    "enemy_sky_guard": gate.enemy_sky_guard,
     "tang_sanzang": sandalwood.tang_sanzang,
     "tang_sanzang_awakened": sandalwood.tang_sanzang_awakened,
     "tieshan": moonfan.tieshan,
