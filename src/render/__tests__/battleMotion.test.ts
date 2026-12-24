@@ -72,19 +72,28 @@ describe('Causal battle choreography', () => {
         const p = arenaProjection(from, to);
         for (const team of ['enemy', 'player'] as const) for (let i = 0; i < 6; i++) {
           const a = from.coordinates(team, i);
-          expect({ x: p.x(a.x), y: p.y(a.y) }).toEqual(to.coordinates(team, i));
+          expect(p.point(a.x, a.y)).toEqual(to.coordinates(team, i));
         }
         from = to;
       }
     }
     const s = timeline([cast('sun_wukong'), hit(), hit()]);
+    const old = battleLayout(1280, 720, false), next = battleLayout(390, 844, false);
+    for (const [uid, v] of s.visuals) {
+      const pos = old.coordinates(uid === 'actor' ? 'player' : 'enemy', 1);
+      v.x = v.baseX = pos.x;
+      v.y = v.baseY = pos.y;
+    }
     for (let i = 0; i < 200 && s.dispatched.length < 2; i++) s.step();
     const before = s.FX.actionFrame!.action.time;
     const stop = s.director.hitstopTimer;
     expect(stop).toBeGreaterThan(0);
-    const old = battleLayout(1280, 720, false), next = battleLayout(390, 844, false);
     const p = arenaProjection(old, next);
-    for (const v of s.visuals.values()) { v.baseX = p.x(v.baseX); v.baseY = p.y(v.baseY); }
+    for (const v of s.visuals.values()) {
+      const projected = p.point(v.baseX, v.baseY);
+      v.baseX = projected.x;
+      v.baseY = projected.y;
+    }
     s.director.reflow(p, next.width, next.height, s.visuals, s.FX, false);
     const f = s.FX.actionFrame!;
     const v = s.visuals.get('target')!;

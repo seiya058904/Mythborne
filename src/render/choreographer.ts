@@ -1,7 +1,7 @@
 import { DEITIES, ELEMENT_INFO } from '../data/deities';
 import type { BattleEvent, BattleState, BattleSummaryReport, SignatureVfxId, TreasureTier } from '../types';
 import type { FxSystem } from './fxSystem';
-import { SkillTrack, type ArenaProjection, type Cast, type Damage, type RGB } from './battleMotion';
+import { SkillTrack, type ArenaProjection, type ArenaShape, type Cast, type Damage, type RGB } from './battleMotion';
 import { playImpact } from './battleActionFx';
 import { playBossPhase } from './battleResponseFx';
 
@@ -91,12 +91,20 @@ export class BattleChoreographer {
   private trailTime = 0;
   private screenW = 0;
   private screenH = 0;
+  public arena?: ArenaShape;
   private floatLanes = new Map<string, { idx: number; last: number }>();
   private recentHeal?: Extract<BattleEvent, { type: 'heal' }>;
   public activeBanner: CinematicBanner | null = null;
   public get actingUid(): string | null { return this.action?.cast.casterUid ?? null; }
   public get focusTargetUid(): string | null { return this.action?.targetUid ?? null; }
   public get highlighting(): boolean { return !!this.action?.strong && !this.effects?.turbo; }
+  public hasResponded(uid: string): boolean { return this.action?.responded.has(uid) ?? false; }
+  public formationCenter(team: 'player' | 'enemy'): { cx: number; cy: number } {
+    const l = this.arena;
+    if (!l) return { cx: this.screenW * 0.5, cy: this.screenH * (team === 'enemy' ? 0.29 : 0.62) };
+    const front = l.coordinates(team, 1), rear = l.coordinates(team, 4);
+    return { cx: (front.x + rear.x) / 2, cy: (front.y + rear.y) / 2 + l.unitH * (l.split ? 0.28 : 0.14) };
+  }
   public spotlightUid: string | null = null;
   public spotlightDim = 0;
   public hitstopTimer = 0;
@@ -150,18 +158,20 @@ export class BattleChoreographer {
     this.screenW = width;
     this.screenH = height;
     for (const v of visuals.values()) {
-      v.x = p.x(v.x);
-      v.y = p.y(v.y);
+      Object.assign(v, p.point(v.x, v.y, { x: v.baseX, y: v.baseY }));
       v.offsetX *= p.scale;
       v.offsetY *= p.scale;
       for (const g of v.ghosts) {
-        g.x = p.x(g.x);
-        g.y = p.y(g.y);
+        Object.assign(g, p.point(g.x, g.y));
       }
     }
     fx.reflow(p);
     if (this.action) {
-      this.action.reflow(p);
+      const center = (id?: string) => {
+        const v = id && visuals.get(id);
+        return v ? { x: v.baseX, y: v.baseY } : undefined;
+      };
+      this.action.reflow(p, center(this.action.targetUid), center(this.action.hits[this.action.index - 1]?.targetUid));
       this.samplePose(this.action, visuals, fx, reduced);
       const v = visuals.get(this.action.cast.casterUid);
       if (v && fx.actionFrame) {
@@ -266,9 +276,11 @@ export class BattleChoreographer {
 
   private beginCast(ev: Cast, state: BattleState, visuals: Map<string, UnitVisualState>, fx: FxSystem,
     cb: ChoreoCallbacks, speed: number, reduced: boolean, skip: boolean): void {
-    const team = state.units.find(u => u.uid === ev.casterUid)?.team;
+    const caster = state.units.find(u => u.uid === ev.casterUid);
+    const team = caster?.team;
     const allies = state.units.filter(u => u.team === team && visuals.get(u.uid)?.dissolve === 0).map(u => u.uid);
-    const a = this.action = new SkillTrack(ev, this.queue, !fx.turbo && !skip, allies);
+    const grade = caster?.team === 'player' ? Math.max(0, Math.min(4, caster.realm || 0)) : caster?.isBoss ? 2 : 0;
+    const a = this.action = new SkillTrack(ev, this.queue, !fx.turbo && !skip, allies, grade);
     const v = visuals.get(ev.casterUid);
     const def = DEITIES[ev.deityId];
     this.trailTime = this.elapsed;
@@ -296,7 +308,7 @@ export class BattleChoreographer {
     const home = { x: v?.baseX ?? this.screenW * 0.5, y: v?.baseY ?? this.screenH * 0.5 };
     const t = visuals.get(a.targetUid);
     const target = a.impactPoint ?? (t && t !== v ? { x: t.x, y: t.y } : home);
-    fx.actionFrame = a.sample(home, target, this.screenW, this.screenH, reduced);
+    fx.actionFrame = a.sample(home, target, this.screenW, this.screenH, reduced, this.arena);
     for (const uid of a.recipientUids) {
       const receiver = visuals.get(uid);
       if (receiver) fx.actionFrame.receivers.push(receiver);
@@ -463,6 +475,7 @@ export class BattleChoreographer {
 
   private damage(ev: Damage, visuals: Map<string, UnitVisualState>, fx: FxSystem, cb: ChoreoCallbacks): void {
     const a = this.action;
+    a?.responded.add(ev.targetUid);
     const direct = a && ev === a.hits[a.index] && a.atContact;
     const strong = !!(direct && a.strong);
     const secondary = ev.isDot || ev.isReaction || ev.isCounter;
@@ -600,7 +613,7 @@ export class BattleChoreographer {
       case 'array_broken': {
         const isEnemy = ev.array.team === 'enemy';
         const anchor = visuals.get(ev.array.anchorUid);
-        const arrCy = screenH * (isEnemy ? 0.29 : 0.62);
+        const { cx: arrCx, cy: arrCy } = this.formationCenter(ev.array.team);
         const broken = ev.type === 'array_broken';
         const duration = broken ? 1.35 : 1.2;
         if (!turbo) {
@@ -619,12 +632,12 @@ export class BattleChoreographer {
         }
         cb.onAudioSfx(broken ? 'array_break' : 'array');
         fx.playArray({
-          cx, cy: arrCy, anchorX: anchor?.x ?? cx, anchorY: anchor?.y ?? arrCy,
+          cx: arrCx, cy: arrCy, anchorX: anchor?.x ?? arrCx, anchorY: anchor?.y ?? arrCy,
           scrollId: ev.array.scrollId, propId: ev.array.propId, isEnemy,
           color: isEnemy ? [0.96, 0.32, 0.44] : [1, 0.84, 0.36],
         }, screenW, screenH, broken);
         if (broken) {
-          this.callout(cb, { text: ev.backlashText, x: cx, y: arrCy - 26, cls: 'ft-status', emphasis: 'minor' });
+          this.callout(cb, { text: ev.backlashText, x: arrCx, y: arrCy - 26, cls: 'ft-status', emphasis: 'minor' });
         } else if (anchor) {
           this.callout(cb, { text: '阵眼', x: anchor.x, y: anchor.y - 48, cls: 'ft-buff', emphasis: 'minor' });
         }
@@ -752,6 +765,7 @@ export class BattleChoreographer {
         const a = this.action;
         const paired = !heal && previousHeal?.targetUid === ev.targetUid &&
           (previousHeal.sourceUid === ev.sourceUid || ev.sourceUid === 'treasure');
+        a?.responded.add(ev.targetUid);
         const group = a && a.supportEvents?.has(ev) && a.recipientUids.includes(ev.targetUid);
         const cues = a && (group || ev.sourceUid === a.cast.casterUid) ? a.supportCues : undefined;
         const key = ev.type + ':' + ev.targetUid;
@@ -788,11 +802,14 @@ export class BattleChoreographer {
             const receivers = this.action?.damagedUids.has(ev.targetUid)
               ? [...this.action.damagedUids].map(uid => visuals.get(uid)?.baseY ?? 0)
               : (fx.actionFrame?.receivers ?? []).map(v => v.y);
-            const y = Math.min(screenH * (enemies ? 0.433 : 0.82), Math.max(tv.baseY, ...receivers) + (screenH < 520 ? 35 : 51));
+            const field = this.arena;
+            const center = this.formationCenter(enemies ? 'enemy' : 'player');
+            const y = field?.split ? field.coordinates(enemies ? 'enemy' : 'player', 1).y + field.unitH * 0.72 + 19 :
+              Math.min(screenH * (enemies ? 0.433 : 0.82), Math.max(tv.baseY, ...receivers) + (screenH < 520 ? 35 : 51));
             const label = ev.label === '攻+' ? '攻击提升' : ev.label === '防+' ? '防御提升' :
               ev.label === '速+' ? '速度提升' : ev.label === '攻-' ? '攻击降低' :
                 ev.label === '速-' ? '速度降低' : ev.label;
-            this.callout(cb, { text: groupSize + ' 人 · ' + label, x: cx, y,
+            this.callout(cb, { text: groupSize + ' 人 · ' + label, x: center.cx, y,
               cls: buff ? 'ft-buff' : 'ft-status', emphasis: 'minor' });
           } else {
             this.unitCallout(cb, tv, ev.targetUid, buff ? 'ft-buff' : 'ft-status', ev.label, '', 'minor');

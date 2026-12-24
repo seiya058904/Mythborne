@@ -5,7 +5,20 @@ export type Cast = Extract<BattleEvent, { type: 'cast' }>;
 export type Damage = Extract<BattleEvent, { type: 'damage' }>;
 type Status = Extract<BattleEvent, { type: 'status' }>;
 export type Point = { x: number; y: number };
-export type ArenaProjection = { x: (x: number) => number; y: (y: number) => number; scale: number };
+export interface ArenaShape {
+  split: boolean;
+  width: number;
+  height: number;
+  unitW: number;
+  unitH: number;
+  pitch: number;
+  coordinates(team: 'player' | 'enemy', slot: number): Point;
+}
+export interface ArenaProjection {
+  point(x: number, y: number, destination?: Point): Point;
+  scale: number;
+  switched: boolean;
+}
 export const motionScale = (w: number, h: number) => Math.max(0.55, Math.min(1.23, w / 570, h / 705));
 export type RGB = [number, number, number];
 export type Delivery = 'sweep' | 'thrust' | 'cleave' | 'avatar' | 'arrow' | 'blade' | 'orb'
@@ -126,6 +139,7 @@ export interface MotionFrame {
   fade: number;
   width: number;
   height: number;
+  arena?: ArenaShape;
   scale: number;
   side: number;
   hand: number;
@@ -207,6 +221,7 @@ export class SkillTrack {
   readonly statusSummary = new Map<Status, number>();
   readonly supportEvents?: Set<BattleEvent>;
   readonly supportCues = new Set<string>();
+  readonly responded = new Set<string>();
   readonly hits: Damage[];
   readonly damagedUids: Set<string>;
   readonly recovery: number;
@@ -228,7 +243,8 @@ export class SkillTrack {
   swung = false;
   phase: 'approach' | 'between' | 'recovery' = 'approach';
 
-  constructor(readonly cast: Cast, queue: readonly BattleEvent[], showCut: boolean, allies: readonly string[] = []) {
+  constructor(readonly cast: Cast, queue: readonly BattleEvent[], showCut: boolean, allies: readonly string[] = [],
+    readonly grade = 0) {
     this.technique = techniqueFor(cast);
     this.strong = cast.skillKind !== 'basic';
     this.close = ['thrust', 'cleave', 'sweep', 'shield'].includes(this.technique.delivery);
@@ -275,12 +291,13 @@ export class SkillTrack {
   }
 
   /** Contact and the previous stroke are snapshots, independent of recoil. */
-  reflow(p: ArenaProjection): void {
+  reflow(p: ArenaProjection, target?: Point, previous?: Point): void {
     for (const point of [this.impactPoint, this.previousPoint, this.previousPose]) {
       if (!point) continue;
-      point.x = p.x(point.x);
-      point.y = p.y(point.y);
+      const center = point === this.impactPoint ? target : point === this.previousPoint ? previous : undefined;
+      Object.assign(point, p.point(point.x, point.y, center));
     }
+    if (p.switched) this.side = this.hand = undefined;
   }
 
   /** A boss transformation or guardian reveal may last longer than a whole
@@ -307,14 +324,14 @@ export class SkillTrack {
     const resume = this.interruptedAt !== undefined;
     this.interruptedAt = undefined;
     this.resumedAt = resume ? this.time : undefined;
-    if (resume && pose) this.previousPose = pose;
+    if (pose) this.previousPose = pose;
     this.launchAt = this.time + (resume ? 0.085 : 0);
     this.contactAt = this.launchAt + duration;
     this.swung = false;
     this.phase = 'approach';
   }
 
-  sample(home: Point, target: Point, width: number, height: number, reduced: boolean): MotionFrame {
+  sample(home: Point, target: Point, width: number, height: number, reduced: boolean, arena?: ArenaShape): MotionFrame {
     const scale = motionScale(width, height);
     // Keep the same weapon hand for the whole action. Choosing it again on a
     // column change would mirror the performer through the target in one frame.
@@ -382,6 +399,6 @@ export class SkillTrack {
       actor.tiltY = mix(this.previousPose.tiltY, actor.tiltY, shift);
       actor.pulse = mix(this.previousPose.pulse, actor.pulse, shift);
     }
-    return { action: this, actor, target, sweepTarget, home, receivers: [], windup, launch, travel, recover, fade, width, height, scale, side, hand, reduced };
+    return { action: this, actor, target, sweepTarget, home, receivers: [], windup, launch, travel, recover, fade, width, height, arena, scale, side, hand, reduced };
   }
 }

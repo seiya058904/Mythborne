@@ -1,6 +1,6 @@
 import { DEITIES } from '../data/deities';
 import { calloutLifetime, calloutSpeed, type BattleChoreographer, type CinematicBanner, type FloatingCallout, type UnitVisualState } from '../render/choreographer';
-import { motionScale, type ArenaProjection } from '../render/battleMotion';
+import { motionScale, smooth, type ArenaProjection, type Point } from '../render/battleMotion';
 import type { FxSystem } from '../render/fxSystem';
 import type { BattleLayout } from './battleLayout';
 import type { GlEngine } from '../render/glEngine';
@@ -55,22 +55,29 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(n, hi));
 
-/** Preserve all twelve slot centers and both viewport edges. Simple width
- * and height ratios miss the lateral labels on a short landscape phone. */
+/** The two teams are stacked in portrait and face each other in landscape.
+ * Map each slot to its new center and preserve local recoil. A free particle
+ * outside the formations follows the viewport edges instead. */
 export function arenaProjection(from: BattleLayout, to: BattleLayout): ArenaProjection {
-  const cols = (l: BattleLayout) => [0, ...[0, 1, 2].map(i => l.coordinates('enemy', i).x), l.width];
-  const rows = (l: BattleLayout) => [0, ...[0, 3].map(i => l.coordinates('enemy', i).y),
-    ...[0, 3].map(i => l.coordinates('player', i).y), l.height];
-  const map = (a: number[], b: number[]) => (n: number) => {
-    let i = 1;
-    while (i < a.length - 1 && a[i] < n) i++;
-    return b[i - 1] + (n - a[i - 1]) / Math.max(1, a[i] - a[i - 1]) * (b[i] - b[i - 1]);
+  const slots = (['player', 'enemy'] as const).flatMap(team => Array.from({ length: 6 }, (_, i) =>
+    ({ a: from.coordinates(team, i), b: to.coordinates(team, i) })));
+  const scale = motionScale(to.width, to.height) / motionScale(from.width, from.height);
+  const point = (x: number, y: number, destination?: Point) => {
+    const globalX = x * to.width / from.width, globalY = y * to.height / from.height;
+    let nearest = Infinity, slot = slots[0];
+    for (const s of slots) {
+      const d = destination
+        ? (destination.x - s.b.x) ** 2 + (destination.y - s.b.y) ** 2
+        : ((x - s.a.x) / from.lane) ** 2 + ((y - s.a.y) / from.pitch) ** 2;
+      if (d < nearest) { nearest = d; slot = s; }
+    }
+    const local = destination ? 1 : 1 - smooth((nearest - 0.12) / 0.64);
+    return {
+      x: local * (slot.b.x + (x - slot.a.x) * scale) + (1 - local) * globalX,
+      y: local * (slot.b.y + (y - slot.a.y) * scale) + (1 - local) * globalY,
+    };
   };
-  return {
-    x: map(cols(from), cols(to)),
-    y: map(rows(from), rows(to)),
-    scale: motionScale(to.width, to.height) / motionScale(from.width, from.height),
-  };
+  return { point, scale, switched: from.split !== to.split };
 }
 
 interface FloatingNumber {
@@ -102,15 +109,15 @@ export class BattlePresentation {
     if (previous.width === board.width && previous.height === board.height) return;
     const p = arenaProjection(previous, board);
     choreo.reflow(p, board.width, board.height, visuals, fx, settings.reducedMotion);
-    for (const h of this.hits.values()) {
-      h.x = p.x(h.x);
-      h.y = p.y(h.y);
-    }
+    const project = (n: { x: number; y: number; element: HTMLElement }) => {
+      const v = visuals.get(n.element.dataset.target ?? '');
+      Object.assign(n, p.point(n.x, n.y, v && { x: v.baseX, y: v.baseY }));
+    };
+    for (const h of this.hits.values()) project(h);
     const visible = [...this.numbers];
     this.numbers.clear();
     for (const n of visible) {
-      n.x = p.x(n.x);
-      n.y = p.y(n.y);
+      project(n);
       n.lift = 0;
       this.place(n, board.width, board.height);
       for (const h of this.hits.values()) {

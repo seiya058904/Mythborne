@@ -164,6 +164,8 @@
 }
 .battle-unit-ov.in-action { opacity: .15; }
 .battle-unit-ov.out-of-focus { opacity: .06; }
+.skirmish.focusing .battle-unit-ov.has-responded:not(.is-gone) { opacity: .88; }
+.skirmish.focusing .battle-unit-ov.contact-target:not(.has-responded) .bu-plate { opacity: .36; }
 .battle-unit-ov.contact-target { z-index: 4; }
 .battle-unit-ov.contact-target .bu-intent,
 .battle-unit-ov.contact-target .bu-plan { opacity: .15; }
