@@ -1,3 +1,5 @@
+import { formationPower, tacticPower } from '../engine/power';
+import { powerLedger } from './powerDisplay';
 import { legacySlotBackupText, migrationReceipt, deleteSlot, listAllSlots, persistSettings, previewBackup, saveSlot, slotBackupText, slotIssue } from '../engine/saveManager';
 import type { BattleState, SaveSlotData, SettingsData } from '../types';
 import type { MythborneApp } from './app';
@@ -5,9 +7,9 @@ import { corners, fmt, headline, icon, seal } from './insignia';
 import { escapeHtml } from './ornament';
 import './panels.css';
 
-export type PanelKind = 'settings'|'slots'|'piles'|'retreat'|'orders'|'inspect';
+export type PanelKind = 'settings'|'slots'|'piles'|'power'|'retreat'|'orders'|'inspect';
 type Confirmation = { slot:number; kind:'restore'|'reset'; save:SaveSlotData; replacing:boolean };
-const titles = { settings:'设置', slots:'本地存档', piles:'战术牌库', retreat:'撤离战场', orders:'战况 · 已暂停', inspect:'神将 · 已暂停' };
+const titles = { settings:'设置', slots:'本地存档', piles:'战术牌库', power:'全阵战力', retreat:'撤离战场', orders:'战况 · 已暂停', inspect:'神将 · 已暂停' };
 const quality = { auto:'自动', high:'高', medium:'中', low:'低' };
 const speeds = ['1×','2×','极速'];
 
@@ -81,14 +83,14 @@ function slotsPanel(live:SaveSlotData, slots:(SaveSlotData|null)[], intent?:Conf
     }).join('')}<input type="file" id="backup-file" accept="application/json,.json" hidden>`;
 }
 
-export function pileContent(st:BattleState) {
+export function pileContent(st:BattleState,s:SaveSlotData) {
   // The draw pile is a visible multiset. Never expose the seeded draw order.
-  return `<p class="hint">依灵力消耗排列。消耗牌在下一场战斗恢复。</p>
+  return `<p class="hint">牌库战力 ${fmt(formationPower(s).deck)} · 依灵力消耗排列。消耗牌在下一场战斗恢复。</p>
     ${([['手牌',st.hand],['待抽',st.drawPile],['弃牌',st.discardPile],['消耗',st.exhaustPile]] as const).map(([label,cards])=>
       `<section class="pile"><h3>${label} · ${cards.length}</h3>
        ${[...cards].sort((a,b)=>a.cost-b.cost||a.name.localeCompare(b.name,'zh-CN')).map(c=>
         `<details><summary><b>${c.cost} 灵力 · ${c.name}</b><small>${c.sealed?'封存':c.reusable?'可循环':'本场消耗'}</small></summary>
-          <p>${c.desc}</p></details>`).join('')}</section>`).join('')}`;
+          <p>战力 ${fmt(tacticPower(s,c.category,c.sourceId))} · ${c.desc}</p></details>`).join('')}</section>`).join('')}`;
 }
 
 function download(data:string,index:number,suffix='') {
@@ -135,7 +137,7 @@ export class GamePanel {
       <button class="plain" data-close-modal="1">${tab==='settings'?'完成':tab==='orders'||tab==='inspect'?'继续演武':'返回'}</button>`;
     if (tab==='slots' && !this.intent) this.slots=listAllSlots();
     const inside=tab==='settings'?settingsPanel(app.settings,app.showPerfHud):tab==='slots'?slotsPanel(app.save,this.slots,this.intent):
-      tab==='piles'?pileContent(app.battleState!):tab==='orders'||tab==='inspect'?app.readBattle():
+      tab==='power'?powerLedger(app.save):tab==='piles'?pileContent(app.battleState!,app.save):tab==='orders'||tab==='inspect'?app.readBattle():
       '<p>撤退将结束本次演武，无法领取本场奖励。</p>';
     d.innerHTML=`<div class="lacquer paper-card sheet-${tab}">${corners}
         <header>${headline(titles[tab])}<button data-close-modal="1" class="quiet" aria-label="关闭">${icon('close')}</button></header>

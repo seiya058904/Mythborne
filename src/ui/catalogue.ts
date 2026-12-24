@@ -5,7 +5,7 @@ import { ALL_TREASURE_IDS, computeResonance, getTreasureActiveMultiplier, getTre
 import { computeSynergies, createBattleState, getFormationDetails, getGuardianDetails, pickBestArrayAnchor } from '../engine/battleEngine';
 import { availableGrowth } from '../engine/growth';
 import { hasCard, slotNames, slotsOf, type Collection } from '../engine/loadout';
-import { cardPower, formationPower } from '../engine/power';
+import { cardPower } from '../engine/power';
 import { computeDeityStats, growthCap } from '../engine/progression';
 import type { GlEngine } from '../render/glEngine';
 import type { SaveSlotData, SkillSpec } from '../types';
@@ -151,8 +151,8 @@ export function deckCost(s: SaveSlotData) {
 export function lineupSummary(s: SaveSlotData, kind: Collection) {
   const deck = deckCost(s);
   if (kind === 'scroll') return `${deck.size} 张 · 均耗 ${fmt(deck.average)} 灵力 · 低费 ${deck.cheap} 张`;
-  const power = `战力 ${fmt(formationPower(s).total)}`;
-  if (kind === 'treasure') return `${power} · ${computeResonance(s.equippedTreasures).title}`;
+
+  if (kind === 'treasure') return computeResonance(s.equippedTreasures).title;
   const syn = computeSynergies(s.formation.filter((id): id is string => !!id));
-  return `${power} · ${syn.filter(v => v.tier).map(v => v.name+v.count).join('、') || '尚无羁绊'}`;
+  return `${syn.filter(v => v.tier).map(v => v.name+v.count).join('、') || '尚无羁绊'}`;
 }

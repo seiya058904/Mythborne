@@ -5,7 +5,9 @@ import { Vault } from './vault';
 import { CampaignView } from './campaign';
 import { sanctum, showcaseLabel } from './sanctum';
 import { CollectionView } from './collection';
-import { alertDot, fmt, icon, seal, token } from './insignia';
+import { alertDot, fmt, jewel, seal, token } from './insignia';
+import { PowerDisplay, squadSeal } from './powerDisplay';
+import { tacticPower } from '../engine/power';
 import { availableGrowth } from '../engine/growth';
 import { accessibleStages, stagePrizes } from '../engine/campaignPlan';
 import { BattlePresentation } from './battlePresentation';
@@ -104,6 +106,7 @@ export class MythborneApp {
   public fx = new FxSystem();
   public choreo = new BattleChoreographer();
   public sound!: SoundEngine;
+  public readonly power=new PowerDisplay();
   public settings!: SettingsData;
   public save!: SaveSlotData;
   public handFan!: HandFanController;
@@ -143,7 +146,7 @@ export class MythborneApp {
     this.titleTurn=this.settings.reducedMotion?0:.48;
     this.titleShowcaseIdx=(this.titleShowcaseIdx+direction+this.titleShowcaseList.length)%this.titleShowcaseList.length;
     const label = document.getElementById('title-showcase-label');
-    if (label) label.innerHTML=showcaseLabel(this.titleShowcaseList[this.titleShowcaseIdx]);
+    if (label) label.innerHTML=showcaseLabel(this.titleShowcaseList[this.titleShowcaseIdx],this.save);
   }
 
   // Pack / Treasure Vault Altar
@@ -309,6 +312,7 @@ export class MythborneApp {
     const selected=loadOrCreateSlot(slot);
     if (slotIssue(slot)) { this.showToast('此存档暂时无法载入'); return; }
     const remembered=setActiveSlotIndex(slot);
+    this.power.clear();
     this.save=selected;
     this.campaign.reset(this.save);
     this.dismissPanel();
@@ -393,6 +397,7 @@ export class MythborneApp {
     }
     this.presentation.clear();
     this.cardSearch = null;
+    this.power.clear();
     this.screen = next;
     this.modal = 'none';
     this.inspectedBattleUid = null;
@@ -421,6 +426,7 @@ export class MythborneApp {
   // ============================================================================
 
   public startBattle(stage: StageDef, seed = Date.now() & 0x7fffffff): void {
+    this.power.clear();
     const deployed = this.save.formation.filter(Boolean);
     if (deployed.length === 0) {
       this.showToast('请至少编排 1 名神将上阵！');
@@ -966,7 +972,7 @@ export class MythborneApp {
       );
 
       // Sync Cinematic Banner & Hand Dock tuck smoothly as choreography completes
-      this.presentation.sync(this.choreo.activeBanner, this.gl, this.settings, dt);
+      this.presentation.sync(this.choreo.activeBanner, this.gl, this.settings, dt, this.choreo);
       const dockEl = document.querySelector<HTMLElement>('.battle-hand-dock');
       if (dockEl) {
         const busyNow = this.choreo.isBusy();
@@ -1395,9 +1401,10 @@ export class MythborneApp {
     return `<header class="court interactive">
       <button class="wordmark" data-nav="title" aria-label="返回首页">封神录${seal('洪荒')}</button>
       <nav aria-label="主导航">${tabs.map(([id,name])=>`<button class="nav-tab ${active===id?'active':''}" data-nav="${id}" ${active===id?'aria-current="page"':''}>
-        ${icon(id)}${name}${id==='packs'&&total?`<span class="free-badge">${total}</span>`:growth[id]?alertDot('可成长'):''}</button>`).join('')}</nav>
+        ${jewel(id)}${name}${id==='packs'&&total?`<span class="free-badge">${total}</span>`:growth[id]?alertDot('可成长'):''}</button>`).join('')}</nav>
+      ${squadSeal(s)}
       <div class="funds"><span title="修为">${token('gold')}${fmt(s.gold)}</span><span title="灵玉">${token('jade')}${fmt(s.jade)}</span></div>
-      <button class="quiet cog" data-open-modal="settings" aria-label="设置">${icon('settings')}</button>
+      <button class="quiet cog" data-open-modal="settings" aria-label="设置">${jewel('settings')}</button>
     </header>`;
   }
 
@@ -1538,7 +1545,7 @@ export class MythborneApp {
       const card=st?.hand.find(c=>c.uid===this.hoveredCardUid);
       const armed=this.handFan.isArmed();
       const show=!!(p && st && card && !this.battleAutoPlay && !this.choreo.isBusy());
-      host.innerHTML=show?currentCardDetail(card!,p!,armed,this.handFan.canExchange()):'';
+      host.innerHTML=show?currentCardDetail(card!,p!,armed,this.handFan.canExchange(),tacticPower(this.save,card!.category,card!.sourceId)):'';
       host.onclick=e=>{
         const op=(e.target as Element).closest<HTMLButtonElement>('[data-card-order]')?.dataset.cardOrder;
         if(op) this.handFan.command(op);

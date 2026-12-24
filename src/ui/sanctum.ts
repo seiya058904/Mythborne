@@ -2,16 +2,18 @@ import { DEITIES, PLAYABLE_DEITY_IDS, RARITY_INFO } from '../data/deities';
 import { ALL_TREASURE_IDS, TREASURES, TREASURE_TIER_INFO } from '../data/treasures';
 import { availableGrowth } from '../engine/growth';
 import type { SaveSlotData, StageDef } from '../types';
-import { icon, seal, alertDot, pedestal } from './insignia';
+import { cardPower } from '../engine/power';
+import { squadSeal } from './powerDisplay';
+import { fmt, jewel, icon, seal, alertDot, pedestal } from './insignia';
 import { astrolabe, cloud, escapeHtml } from './ornament';
 import './sanctum.css';
 
 export type Showcase = { kind: 'deity' | 'treasure'; id: string };
 
-export function showcaseLabel(show: Showcase) {
+export function showcaseLabel(show: Showcase,s:SaveSlotData) {
   const obj=show.kind==='treasure'?TREASURES[show.id]:DEITIES[show.id];
   const type='tier' in obj?TREASURE_TIER_INFO[obj.tier].name:RARITY_INFO[obj.rarity].name+'神将';
-  return `<span>${type}</span><strong>${obj.name}</strong>`;
+  return `<span>${type} · 战力 ${fmt(cardPower(s,show.kind,show.id).total)}</span><strong>${obj.name}</strong>`;
 }
 
 export function sanctum(s: SaveSlotData, stage: StageDef, show: Showcase) {
@@ -25,7 +27,8 @@ export function sanctum(s: SaveSlotData, stage: StageDef, show: Showcase) {
     <header>
       <button class="player-sign" data-open-modal="slots" aria-label="切换存档"><i>${icon('slots')}</i>
         <span>${escapeHtml(s.playerName)}<small>本地存档 ${s.slotIndex+1}</small></span></button>
-      <button class="quiet" data-open-modal="settings">${icon('settings')}设置</button>
+      ${squadSeal(s)}
+      <button class="quiet" data-open-modal="settings">${jewel('settings')}设置</button>
     </header>
     <section class="home-column">
       <div class="inscription">
@@ -38,9 +41,9 @@ export function sanctum(s: SaveSlotData, stage: StageDef, show: Showcase) {
           <small>${stage.chapter===6?`无尽 · 第 ${stage.stageNum} 重`:`${stage.id} · ${stage.name.split(' · ')[0]}`}</small>
         </button>
         <div class="home-links">
-          <button data-nav="packs">${icon('packs')}<b>寻仙</b><small>${free?`赠 ${free} 匣`:'启匣'}</small>${free ?alertDot('有赠礼'):''}</button>
-          <button data-nav="roster">${icon('roster')}<b>神将</b><small>${gods.length} / ${PLAYABLE_DEITY_IDS.length}</small>${canGrow?alertDot('可成长'):''}</button>
-          <button data-nav="treasures">${icon('treasures')}<b>灵宝</b><small>${treasures.length} / ${ALL_TREASURE_IDS.length}</small>${canForge?alertDot('可成长'):''}</button>
+          <button data-nav="packs">${jewel('packs')}<b>寻仙</b><small>${free?`赠 ${free} 匣`:'启匣'}</small>${free ?alertDot('有赠礼'):''}</button>
+          <button data-nav="roster">${jewel('roster')}<b>神将</b><small>${gods.length} / ${PLAYABLE_DEITY_IDS.length}</small>${canGrow?alertDot('可成长'):''}</button>
+          <button data-nav="treasures">${jewel('treasures')}<b>灵宝</b><small>${treasures.length} / ${ALL_TREASURE_IDS.length}</small>${canForge?alertDot('可成长'):''}</button>
         </div>
         <p>${first?'初阵已备，布阵后即可观战。':`已破关 ${s.clearedStages.filter(id=>!id.startsWith('endless')).length} / 15　·　演武 ${s.totalBattles} 场`}</p>
       </div>
@@ -53,7 +56,7 @@ export function sanctum(s: SaveSlotData, stage: StageDef, show: Showcase) {
       </div>
       <div class="showpiece-switch">
         <button class="quiet" data-show="previous" aria-label="上一件">${icon('back')}</button>
-        <button id="title-showcase-label" data-show="open">${showcaseLabel(show)}</button>
+        <button id="title-showcase-label" data-show="open">${showcaseLabel(show,s)}</button>
         <button class="quiet" data-show="next" aria-label="下一件">${icon('back')}</button>
       </div>
     </section>

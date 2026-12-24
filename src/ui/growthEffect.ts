@@ -37,7 +37,7 @@ export class GrowthEffect {
     receipt.innerHTML=`${quiet?'':celestialMarks(option,rank)}
       <div class="reward-banner">
         ${headline(title)}
-        ${power?`<p>战力 <strong>+${delta}</strong></p>`:''}
+        ${power?`<p>单卡 <strong>+${delta}</strong></p>`:''}
         ${gainList(gains.filter(g=>g!==power))}
       </div>
       ${quiet?'':Array.from({length:major?34:12},(_,i)=>
@@ -51,16 +51,6 @@ export class GrowthEffect {
     }
     stage.append(receipt);
     this.last=quiet?undefined:{receipt,at,major};
-    const count=document.querySelector<HTMLElement>('[data-power]');
-    if (count && power && !quiet) {
-      const tick = (now: number) => {
-        if (!count.isConnected || !receipt.isConnected) return;
-        const remaining=Math.min(1,Math.max(0,1-(now-at-(major?190:35))/(major?770:435)));
-        count.textContent=fmt(Math.round(power.after-(power.after-power.before)*remaining**3));
-        if (remaining>0) requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-    }
     setTimeout(()=>receipt.remove(),major?2860:2080);
   }
 

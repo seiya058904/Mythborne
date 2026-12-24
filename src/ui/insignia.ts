@@ -28,18 +28,14 @@ const relief = {
 export type Icon = keyof typeof relief;
 export const icon = (name: Icon) => `<svg aria-hidden="true" class="sigil sigil-${name}" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="${relief[name]}"/></svg>`;
 
-// Three-tone cloisonné counters. Crisp pixel silhouettes at 20px and 40px.
-const counters = {
-  gold: ['#b34e10','#ffb41d','#ffe68a','M0 7H3V9H6V6H8V4H12V6H14V9H17V7H20V12H18V15H16V17H4V15H2V12H0Z','M1 8H3V10H7V7H9V5H11V7H13V10H17V8H19V11H16V13H4V11H1Z','M2 9H4V11H9V12H5V11H2ZM8 6H11V8H8ZM14 10H17V11H14Z'],
-  jade: ['#176a61','#40e4ad','#c7ffdf','M6 1H14V3H17V6H19V14H17V17H14V19H6V17H3V14H1V6H3V3H6ZM8 7V13H12V7Z','M6 2H14V4H17V7H18V12H16V15H13V17H6V15H4V13H2V7H4V4H6ZM7 6V8H6V12H8V14H12V12H14V8H12V6Z','M7 3H12V5H7V7H5V10H3V6H5V4H7ZM13 12H15V14H13Z'],
-  scroll: ['#a0542c','#e5ad63','#fff2ad','M2 1H17V4H15V16H17V19H2V16H4V4H2Z','M3 2H16V4H3ZM5 5H14V15H5ZM3 16H16V18H3Z','M6 6H12V8H6ZM6 11H10V13H6Z'],
-} as const;
-export type Coin = keyof typeof counters;
-export function token(key: Coin) {
-  const c = counters[key];
-  return `<svg class="token" aria-hidden="true" shape-rendering="crispEdges" viewBox="0 0 20 20">${[0,1,2].map(i =>
-    `<path fill-rule="evenodd" fill="${c[i]}" d="${c[3+i]}"/>`).join('')}</svg>`;
+type Ornament = 'campaign'|'packs'|'roster'|'treasures'|'settings'|'scroll'|'gold'|'jade';
+export function jewel(name:Ornament) {
+  return `<i class="ornate mark-${name}" aria-hidden="true"></i>`;
 }
+
+export type Coin = 'gold'|'jade'|'scroll';
+export const token=(name:Coin)=>jewel(name);
+
 export const corners = '<i class="fret" aria-hidden="true"></i><i class="fret fret-end" aria-hidden="true"></i>';
 export const headline = (label: string) => `<h2 class="rubric">${cloud}${label}${cloud}</h2>`;
 export const alertDot = (label: string) => `<i class="vermillion" role="img" aria-label="${label}" title="${label}"></i>`;

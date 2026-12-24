@@ -1,3 +1,5 @@
+import { formationPower } from '../engine/power';
+import { partyPreview, powerMark, type PowerDisplay } from './powerDisplay';
 import { computeResonance } from '../data/treasures';
 import { forecastGrowth, purchaseGrowth } from '../engine/growth';
 import { propose, slotNames, slotsOf, type Collection } from '../engine/loadout';
@@ -13,13 +15,15 @@ import './collection.css';
 
 interface Host {
   gl: GlEngine;
+  power:PowerDisplay;
+  settings:{reducedMotion:boolean};
   save: SaveSlotData;
   renderUi(): void;
   showToast(message: string): void;
   seek(kind: 'deity' | 'treasure'): void;
   seekScroll(id:string): void;
   navigate(screen: 'campaign' | 'packs'): void;
-  sound: { playGrowth(major: boolean): void; playCardLift(): void; playCardHover(): void };
+  sound: { playPower(up:boolean,major:boolean,milestone:boolean):void; playGrowth(major: boolean): void; playCardLift(): void; playCardHover(): void };
 }
 type Page = 'detail' | 'grow' | 'compare';
 type Picker = { slot: number; from: 'campaign' | 'library'; remove: boolean };
@@ -86,7 +90,7 @@ export class CollectionView {
       if (f.order==='品阶') return b.rank-a.rank;
       return Number(b.owned)-Number(a.owned) || Number(b.slot>=0)-Number(a.slot>=0) || b.rank-a.rank;
     });
-    const options = k==='scroll' ? ['默认排序','灵力'] : ['默认排序','品阶','战力','等级'];
+    const options = k==='scroll' ? ['默认排序','灵力','战力'] : ['默认排序','品阶','战力','等级'];
     const hasFilters = Object.values(f).some(Boolean);
     return `<section class="lacquer catalogue">${corners}
       <div class="shelf-head">${headline(this.picker ? `选择${label}` : `${label}图鉴`)}
@@ -100,11 +104,11 @@ export class CollectionView {
         ${k==='deity'?opts('faction',['全部阵营',...values('faction')])+opts('role',['全部定位',...values('role')]):''}
       </div>
       <div class="shelf" data-scroll="shelf-${k}" aria-label="${label}候选">
-        ${filtered.map(o => `<button class="specimen ${o.owned?'':'unowned'}" style="--tier:${o.color}" data-candidate="${o.id}" aria-pressed="${o.id===this.id}" aria-label="${o.name} · ${o.where|| (o.owned?'已拥有':'未解锁')} ${o.upgrades.join('、')}">
+        ${filtered.map(o => `<button class="specimen ${o.owned?'':'unowned'}" style="--tier:${o.color}" data-candidate="${o.id}" aria-pressed="${o.id===this.id}" aria-label="${o.name} · ${o.where|| (o.owned?'已拥有':'未解锁')} ${o.upgrades.join('、')} · 战力 ${fmt(o.power)}">
           <div class="mini-art">${portrait(gl,k,o.id)}${o.slot>=0 ? `<span class="installed">${o.where}</span>` :
             !o.owned ? `<span class="installed">${icon('lock')}未解锁</span>` : ''}
           ${o.upgrades.length ? alertDot(`可${o.upgrades.join('、')}`) : ''}</div>
-          <b>${o.name}</b><small>${o.level ? `${o.level}级 · ${o.grade}${k==='deity'?'星':'阶'}` : o.tier}</small>
+          <b>${o.name}</b>${powerMark(o.power)}<small>${o.level ? `${o.level}级 · ${o.grade}${k==='deity'?'星':'阶'}` : o.tier}</small>
           ${o.upgrades.length?`<span class="ready-actions">${o.upgrades.join(' ')}</span>`:''}
         </button>`).join('')}
         ${filtered.length?'':'<p class="empty-state">未找到符合条件的候选<br><button class="plain" data-book="reset">清空筛选</button></p>'}
@@ -135,7 +139,7 @@ export class CollectionView {
   private identity(o: Entry) {
     return `<div class="entry-title">
       <div class="item-title"><h2>${o.name}</h2>${seal(o.owned ? (o.slot >= 0 ? wornLabel[this.kind] : '已获') : '未得')}
-        ${o.power ? `<span>战力 <b data-power>${fmt(o.power)}</b></span>` : ''}</div>
+        ${o.power ? `<span class="card-rating">${o.owned?'单卡':'初始'}战力 <b data-power>${fmt(o.power)}</b></span>` : ''}</div>
       <div class="tokens"><strong style="color:${o.color}">${o.tags[0]}</strong>${o.tags.slice(1).map(v=>`<span>${v}</span>`).join('')}</div>
       <div class="rank-line"><span>${o.caption}</span>${o.grade ? `<span class="stars" aria-label="${o.grade}${this.kind==='deity'?'星':'阶'}">${[1,2,3,4,5].map(n=>`<i class="${n<=o.grade?'lit':''}">${icon('star')}</i>`).join('')}</span>` : ''}</div>
     </div>`;
@@ -154,6 +158,8 @@ export class CollectionView {
   private comparison(s: SaveSlotData, a: string, b: string, gl: GlEngine) {
     const k = this.kind;
     if (!a || a===b) return `<div class="notice">已固定「${cardName(k,b)}」。选择另一件以对比。</div>`;
+    const leftCard=entry(s,k,a),rightCard=entry(s,k,b);
+    const powerDelta=(v:number)=>v===0?'持平':`<b class="${v>0?'positive':'negative'}">${v>0?'+':''}${fmt(v)}</b>`;
     const left = sheet(s,k,a), right = sheet(s,k,b);
     const row = (l: string,r: string) => `<div class="duet"><div>${l}</div><div>${r}</div></div>`;
     const hero = (id: string) => {
@@ -162,7 +168,7 @@ export class CollectionView {
     };
     const summary = (id: string) => {
       const o = entry(s,k,id);
-      return `<p>${o.caption}${o.power?` · 战力 ${fmt(o.power)}`:''}</p>${o.tags.join(' · ')}`;
+      return `<p>${o.caption} · 战力 ${fmt(o.power)}</p>${o.tags.join(' · ')}`;
     };
     const stats = right.stats.map(([label,n,formatted],i) => {
       const [,v,display] = left.stats[i];
@@ -173,7 +179,7 @@ export class CollectionView {
     const skills = Array.from({ length: Math.max(left.skills.length,right.skills.length) },(_,i) =>
       row(left.skills[i]?ability(left.skills[i]):'—', right.skills[i]?ability(right.skills[i]):'—')).join('');
     return `<div class="compare-list"><div class="duet-header">${row(hero(a),hero(b))}</div>
-      ${row(summary(a),summary(b))}${stats}${skills}</div>`;
+      ${row(summary(a),summary(b))}${row('单卡战力差值',powerDelta(rightCard.power-leftCard.power))}${stats}${skills}</div>`;
   }
 
   private editing(s: SaveSlotData, p: Picker) {
@@ -187,7 +193,7 @@ export class CollectionView {
       `${slotNames[k][plan.destination]} · ${cardName(k,target)} ${plan.action==='swap'?'⇄':'→'} ${cardName(k,p.remove?null:this.id)}` : plan.reason;
     const benefits = change && k==='treasure' ? computeResonance(plan.draft.equippedTreasures).summary : '';
     return {
-      info: `<div class="proposal"><b>${describe}</b>
+      info: `<div class="proposal"><b>${describe}</b>${plan.ok?partyPreview(s,plan.draft):''}
         ${preview && old!==preview ? `<p>原 · ${old}</p><strong>新 · ${preview}</strong>` : ''}
         ${benefits ? `<p>${benefits}</p>` : ''}</div>`,
       footer: `<button class="plain" data-book="cancel">取消</button>
@@ -318,6 +324,7 @@ export class CollectionView {
         const rank=k==='deity'?s.roster[this.id].stars:s.treasures[this.id].refine;
         host.sound.playGrowth(planned.major);
         this.growthEffect.play(planned,rank,planned.gains);
+        host.power.change(host,planned.party.before,planned.party.after,cardName(k,this.id)+' · '+planned.title,planned);
         return;
       } else if (b.slotTo && p) {
         p.slot=Number(b.slotTo);
@@ -354,10 +361,11 @@ export class CollectionView {
           const result = propose(s,k,p.slot,p.remove?null:this.id);
           if (!result.ok) { host.showToast(result.reason); return; }
           const name = cardName(k,p.remove?list[p.slot]:this.id);
+          const before=formationPower(s).total;
           Object.assign(s,result.draft);
           saveSlot(s);
           this.back(host);
-          host.showToast(`${name} · ${p.remove?`已${removal[k]}`:slotNames[k][result.destination]}`);
+          host.power.change(host,before,formationPower(s).total,`${name} · ${p.remove?`已${removal[k]}`:slotNames[k][result.destination]}`);
           return;
         }
         default: return;

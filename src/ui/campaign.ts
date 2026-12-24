@@ -7,7 +7,8 @@ import { computeResonance, TREASURES, TREASURE_PACK_TIERS } from '../data/treasu
 import { accessibleStages, nextStage, stagePrizes, suggestFormation } from '../engine/campaignPlan';
 import { computeSynergies } from '../engine/battleEngine';
 import { slotNames, slotsOf, type Collection } from '../engine/loadout';
-import { formationPower } from '../engine/power';
+import { partyPreview, powerMark, squadSeal } from './powerDisplay';
+import { cardPower, formationPower } from '../engine/power';
 import { applyPreset, saveCurrentAsPreset, saveSlot } from '../engine/saveManager';
 import type { GlEngine } from '../render/glEngine';
 import type { SaveSlotData, StageDef } from '../types';
@@ -118,7 +119,7 @@ export class CampaignView {
           <span class="level-mark">${o.level}级</span>
           <span class="element-mark" style="--element:${ELEMENT_INFO[d.element].color}">${ELEMENT_INFO[d.element].name}</span>
           ${o.upgrades.length?alertDot(`可${o.upgrades.join('、')}`):''}</div>
-          <b>${o.name}</b><small>${pos} · ${o.role}</small>` :
+          <b>${o.name}</b>${powerMark(o.power)}<small>${pos} · ${o.role}</small>` :
           `<div class="commander">${astrolabe}${icon('plus')}</div><b>${empty}</b><small>${pos}</small>`}
       </button>`;
     }).join('')}</div>`;
@@ -129,14 +130,14 @@ export class CampaignView {
       const draft = {...s,formation:this.proposal};
       return `<div class="arrange-heading"><h3>推荐站位</h3><span>仅调整神将</span></div>
         ${this.field(draft,gl,true)}
-        <div class="proposal"><p>原 · ${lineupSummary(s,'deity')}</p><strong>新 · ${lineupSummary(draft,'deity')}</strong>
+        <div class="proposal">${partyPreview(s,draft)}<p>原 · ${lineupSummary(s,'deity')}</p><strong>新 · ${lineupSummary(draft,'deity')}</strong>
           <p>前排优先抵挡敌方主力，后排保留辅助与输出。</p></div>
         <div class="pair"><button class="plain" data-plan="cancel">取消</button><button class="imperial" data-plan="adopt">采用阵容</button></div>`;
     }
     const count=s.formation.filter(Boolean).length;
     const res=computeResonance(s.equippedTreasures);
     return `<div class="arrange-heading"><h3>神将 <small>${count} / 5</small></h3>
-      <span>战力 <strong>${fmt(formationPower(s).total)}</strong></span>
+      ${squadSeal(s)}
       <button class="plain" id="btn-auto-form" data-plan="suggest">推荐阵容</button></div>
       ${this.field(s,gl)}
       <div class="arrange-heading"><h3>灵宝</h3><button class="quiet attunement" data-camp-tab="synergy">${res.title.split(' · ')[0]} ›</button></div>
@@ -144,7 +145,7 @@ export class CampaignView {
         const o=id?entry(s,'treasure',id):null;
         return `<button ${actionButton('treasure',i)} aria-label="灵宝${i+1} ${o?.name||'空位'}">
           ${o?`${portrait(gl,'treasure',o.id)}<div><b>${o.name}</b>
-            <small>${o.group.slice(0,2)} · ${o.level}级</small></div>${o.upgrades.length?alertDot(o.upgrades.join('、')):''}`:
+            <small>${o.group.slice(0,2)} · ${o.level}级</small>${powerMark(o.power)}</div>${o.upgrades.length?alertDot(o.upgrades.join('、')):''}`:
             `${icon('plus')}灵宝${i+1}`}</button>`;
       }).join('')}</div>
       <p class="command-tip">选择神将或灵宝可换位、替换与卸下。阵容确认后自动演武。</p>`;
@@ -152,7 +153,7 @@ export class CampaignView {
 
   private deck(s: SaveSlotData, gl: GlEngine) {
     const deck=deckCost(s);
-    return `<div class="arrange-heading"><h3>战术牌 <small>${deck.size} / 12</small></h3><span>平均 ${deck.average} 灵力</span></div>
+    return `<div class="arrange-heading"><h3>战术牌 <small>${deck.size} / 12</small></h3><span>牌库战力 <strong>${fmt(formationPower(s).deck)}</strong> · 均耗 ${deck.average}</span></div>
       <p class="command-tip">神将与灵宝各携一张牌。另选至多四张秘卷，补足阵法、护法和神通。</p>
       ${(['scroll','deity','treasure'] as const).map((k,i)=>`<section class="card-row">
         <h4>${['自选秘卷','神将专属','灵宝主动'][i]}</h4>
@@ -163,7 +164,7 @@ export class CampaignView {
           const title=k==='deity'?d.exclusive.skill.name:k==='treasure'?t.activeName:sc.name;
           const source=k==='scroll'?SCROLL_CATEGORY_INFO[sc.category].shortName:cardName(k,id);
           return `<button ${actionButton(k,slot)}>${portrait(gl,k,id)}<div>
-            <b>${title}</b><small>${source} · ${card.reusable?'循环':'消耗'}</small>
+            <b>${title}</b><small>${source} · ${card.reusable?'循环':'消耗'}</small>${powerMark(cardPower(s,k,id).tactic)}
             </div><em>${card.cost}</em></button>`;
         }).join('')}</div></section>`).join('')}
       <p class="command-tip">循环牌进入弃牌堆，消耗牌本场移出。专属牌取代本轮自动行动并保留怒气。</p>`;
@@ -196,6 +197,7 @@ export class CampaignView {
       const draft={ ...s, formation:p.formation, deckScrolls:p.deckScrolls, equippedTreasures:p.treasures };
       return `<div class="preset-preview">
         <h3>${overwriting?'将覆盖':'将载入'} · ${esc(p.name)}</h3>
+        ${overwriting?'':partyPreview(s,draft)}
         <p>${overwriting?'以下旧配置将被当前阵容替换。':'将一同替换站位、灵宝和秘卷。'}</p>
         ${this.field(draft,gl,true)}
         <p>灵宝 · ${p.treasures.map(id=>cardName('treasure',id)).join('、')}</p>
@@ -211,7 +213,7 @@ export class CampaignView {
       ${n>=5?'<p class="notice">预设已满，选中下方一套可覆盖。</p>':''}
       ${s.presets.map(v=>`<section><h4>${esc(v.name)}</h4>
         <p>${v.formation.map(id=>cardName('deity',id)).join(' · ')}</p>
-        <small>灵宝 ${v.treasures.filter(Boolean).length} 件 · 秘卷 ${v.deckScrolls.length} 张</small>
+        <small>战力 ${fmt(formationPower({...s,formation:v.formation,equippedTreasures:v.treasures,deckScrolls:v.deckScrolls}).total)} · 灵宝 ${v.treasures.filter(Boolean).length} 件 · 秘卷 ${v.deckScrolls.length} 张</small>
         <div class="pair"><button class="quiet" data-overwrite="${esc(v.id)}">覆盖</button>
           <button class="plain" data-load-preset="${esc(v.id)}">查看并载入</button></div>
       </section>`).join('')}
@@ -283,6 +285,8 @@ export class CampaignView {
       const button=(e.target as Element).closest('button');
       if (!button || button.disabled) return;
       const b=button.dataset;
+      const before=formationPower(s).total;
+      let update='';
       if (b.selectCh) {
         const stages=accessibleStages(s).filter(st=>st.chapter===Number(b.selectCh));
         this.select((stages.find(st=>!s.clearedStages.includes(st.id)) || stages[0]).id);
@@ -312,7 +316,7 @@ export class CampaignView {
         case 'adopt':
           if (!this.proposal) return;
           s.formation=[...this.proposal]; this.proposal=null; saveSlot(s);
-          host.showToast('已更换神将站位，灵宝与秘卷保持原样。'); break;
+          update='已采用推荐阵容'; break;
         case 'store': {
           const preset=saveCurrentAsPreset(s,this.presetName);
           if (preset) { this.presetName=''; host.showToast(`已保存「${preset.name}」`); }
@@ -326,7 +330,7 @@ export class CampaignView {
             saveCurrentAsPreset(s,this.presetName.trim()||p.name,p.id);
             host.showToast(`已更新「${p.name}」`);
           } else if (applyPreset(s,p.id)) {
-            this.tab='formation'; host.showToast(`已载入「${p.name}」`);
+            this.tab='formation'; update=`已载入「${p.name}」`;
           }
           this.pending=null; this.presetName='';
           break;
@@ -335,6 +339,7 @@ export class CampaignView {
       }
       host.sound.playCardHover();
       host.renderUi();
+      if(update)host.power.change(host,before,formationPower(s).total,update);
     };
     this.bindDragPreview(page,host);
   }

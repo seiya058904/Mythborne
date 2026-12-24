@@ -1,3 +1,5 @@
+import { cardPower } from '../engine/power';
+import { powerMark } from './powerDisplay';
 import { assetUrl } from '../assets';
 import { DEITIES, DEITY_PATH_INFO, RARITY_INFO } from '../data/deities';
 import { PACK_TIERS } from '../data/packs';
@@ -207,7 +209,7 @@ export class Vault {
           style="--tone:${item.color};--delay:${i*.09}s" class="prize-card">
           ${item.newCard?seal('新获'):''}
           ${portrait(gl,item.kind,item.id)}
-          <strong>${item.name}</strong><small>${item.subtitle}</small>
+          <strong>${item.name}</strong>${powerMark(cardPower(s,item.kind,item.id).total)}<small>${item.subtitle}</small>
           <span>${gain(item)}</span></button>`).join('')}</div>
         <div class="pair"><button class="plain" id="btn-pack-again">返回启匣</button>
           <button class="imperial" data-nav="${hero?'roster':'treasures'}">前往${hero?'神将':'灵宝'}图鉴</button></div>
@@ -232,7 +234,7 @@ export class Vault {
           ${it ? `<div class="reveal-title ${current?'spirit-born':''}">
             <h2>${current?it.name:'静候显形'}</h2>
             <p>${current?it.subtitle:`${this.revealIdx+1} / ${this.items.length}`}</p>
-            <span>${current?gain(it):''}</span></div>` : `<h2>${pack.name}</h2><span>${idle?'向右划开封印 ››':'封印已开'}</span>`}
+            <span>${current?powerMark(cardPower(s,it.kind,it.id).total)+' '+gain(it):''}</span></div>` : `<h2>${pack.name}</h2><span>${idle?'向右划开封印 ››':'封印已开'}</span>`}
         </div>
       </section>
       ${idle?this.odds(s):''}

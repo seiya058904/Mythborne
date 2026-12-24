@@ -1,3 +1,4 @@
+import { powerCompare } from './powerDisplay';
 import { forecastGrowth, growthPath, milestoneLabel, type GrowthOption } from '../engine/growth';
 import type { SaveSlotData } from '../types';
 import { fmt, icon, percent, token } from './insignia';
@@ -12,12 +13,13 @@ function results(q:GrowthOption,balance:number) {
   if (q.level===q.cap) return '';
   const attributes=q.gains.map(g=>{
     const f=g.percent?percent:fmt;
-    return `<li>${icon(signs[g.label]??'star')}<span>${g.label}</span>
+    return `<li>${icon(signs[g.label]??'star')}<span>${g.label==='战力'?'单卡战力':g.label}</span>
       <del>${f(g.before)}</del><i>→</i><b>${f(g.after)}</b><em>+${f(g.after-g.before)}</em></li>`;
   }).join('');
   const note=q.rewards.length?q.rewards.join(' · '):`${q.milestone} 级 · ${milestoneLabel(q.kind,q.milestone)}`;
   return `<p class="becomes ${q.major?'fated':''}">${icon(q.major?'star':'spark')}${note}
     ${q.shortfall?`<span class="negative">还差 ${fmt(q.shortfall)} 修为</span>`:`<small>余 ${fmt(balance-q.cost)}</small>`}</p>
+    ${powerCompare(q.party.before,q.party.after,'不变')}
     <ul class="growth-attributes">${attributes}</ul>`;
 }
 function cta(q:GrowthOption) {
