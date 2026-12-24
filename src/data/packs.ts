@@ -1,5 +1,5 @@
 import type { PackTierDef, Rarity } from '../types';
-import { DEITIES, PLAYABLE_DEITY_IDS } from './deities';
+import { DEITIES, PLAYABLE_DEITY_IDS, RARITY_INFO } from './deities';
 
 export const PACK_TIERS: Record<'bronze' | 'epic' | 'primordial', PackTierDef> = {
   bronze: {
@@ -83,7 +83,7 @@ export function rollPackCards(
       let roll = rng() * total;
       for (let r = 0; r <= 4; r++) {
         roll -= tier.weights[r];
-        if (roll <= 0) {
+        if (roll < 0) {
           rar = r as Rarity;
           break;
         }
@@ -104,12 +104,11 @@ export function rollPackCards(
 
     const isNew = !ownedIds.has(deityId);
     ownedIds.add(deityId);
-    const shardTable: Record<Rarity, number> = { 0: 12, 1: 18, 2: 28, 3: 45, 4: 65 };
     pulls.push({
       deityId,
       rarity: rar,
       isNew,
-      shardsGained: isNew ? 0 : shardTable[rar],
+      shardsGained: isNew ? 0 : RARITY_INFO[rar].shardValue,
     });
   }
 

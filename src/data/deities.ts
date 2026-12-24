@@ -1,14 +1,15 @@
-import type { DeityDef, ElementType, FactionId, PathType, Rarity } from '../types';
+import type { DeityDef, ElementType, FactionId, PathType, Rarity, SkillSpec } from '../types';
+import { scaledText } from './scaledText';
 
 export const RARITY_INFO: Record<
   Rarity,
   { name: string; tag: string; color: string; glowHex: string; shardValue: number }
 > = {
-  0: { name: '凡品', tag: 'N', color: '#9BA9B4', glowHex: '#8A9CA8', shardValue: 10 },
-  1: { name: '灵品', tag: 'R', color: '#45D0A8', glowHex: '#43D4AA', shardValue: 15 },
-  2: { name: '仙品', tag: 'SR', color: '#B874FF', glowHex: '#BD78FF', shardValue: 25 },
-  3: { name: '神品', tag: 'SSR', color: '#FFBC42', glowHex: '#FFC84D', shardValue: 40 },
-  4: { name: '洪荒', tag: 'UR', color: '#FF5E6C', glowHex: '#FF6B78', shardValue: 60 },
+  0: { name: '凡品', tag: 'N', color: '#9BA9B4', glowHex: '#8A9CA8', shardValue: 12 },
+  1: { name: '灵品', tag: 'R', color: '#45D0A8', glowHex: '#43D4AA', shardValue: 18 },
+  2: { name: '仙品', tag: 'SR', color: '#B874FF', glowHex: '#BD78FF', shardValue: 28 },
+  3: { name: '神品', tag: 'SSR', color: '#FFBC42', glowHex: '#FFC84D', shardValue: 45 },
+  4: { name: '洪荒', tag: 'UR', color: '#FF5E6C', glowHex: '#FF6B78', shardValue: 65 },
 };
 
 export const DEITY_PATH_INFO: Record<PathType, { name: string; short: string; color: string; desc: string }> = {
@@ -23,10 +24,10 @@ export const ELEMENT_INFO: Record<
 > = {
   metal: { name: '金', color: '#F3D06B', beats: 'wood', desc: '克木(+25%伤)；遇灼烧触发「真火熔甲」' },
   wood: { name: '木', color: '#58D68D', beats: 'earth', desc: '克土(+25%伤)；遇潮湿触发「灵木滋养」' },
-  earth: { name: '土', color: '#D49A5A', beats: 'water', desc: '克水(+25%伤)；遇火/雷触发「震岳崩岩」' },
-  water: { name: '水', color: '#4DB8FF', beats: 'fire', desc: '克火(+25%伤)；遇雷触发「感电传导」' },
-  fire: { name: '火', color: '#FF6B4A', beats: 'metal', desc: '克金(+25%伤)；遇金触发「真火熔甲」' },
-  thunder: { name: '雷', color: '#A5C8FF', desc: '天雷破盾(+20%破盾)；遇水触发「感电传导」' },
+  earth: { name: '土', color: '#D49A5A', beats: 'water', desc: '克水(+25%伤)。命中灼烧或感电敌人触发「震岳崩岩」。' },
+  water: { name: '水', color: '#4DB8FF', beats: 'fire', desc: '克火(+25%伤)。先施加潮湿，再用雷系攻击触发感电。' },
+  fire: { name: '火', color: '#FF6B4A', beats: 'metal', desc: '克金(+25%伤)。先施加灼烧，再用金系攻击触发「真火熔甲」。' },
+  thunder: { name: '雷', color: '#A5C8FF', desc: '破盾+20%。命中潮湿敌人触发感电，每将对每名敌人每轮一次，单体雷击还能传导。' },
 };
 
 export const FACTION_INFO: Record<
@@ -39,7 +40,7 @@ export const FACTION_INFO: Record<
     tier1Need: 2,
     tier1Desc: '开场全队获14%最大生命护盾',
     tier2Need: 4,
-    tier2Desc: '持盾时全伤+22%，轮末恢复6%生命',
+    tier2Desc: '持盾时直接伤害+22%，轮末恢复6%生命',
   },
   chan: {
     name: '阐教玉虚',
@@ -47,27 +48,32 @@ export const FACTION_INFO: Record<
     tier1Need: 2,
     tier1Desc: '暴击率+14%，开场怒气+22',
     tier2Need: 4,
-    tier2Desc: '绝技或专属技命中后追加天雷溅射(40%攻)',
+    tier2Desc: '攻击型绝技或专属技命中后追加一次天雷(40%攻)',
   },
   jie: {
     name: '截教碧游',
     color: '#C77DFF',
     tier1Need: 2,
-    tier1Desc: '敌方每带1层减益所受伤害+8%(上限+32%)',
+    tier1Desc: '目标每带1种减益，直接伤害+8%(上限+32%)',
     tier2Need: 4,
-    tier2Desc: '常规技额外施加破甲，减益增伤再+12%',
+    tier2Desc: '常规攻击附加16%破甲，增伤升至每种减益11%(上限44%)',
   },
   west: {
     name: '西游取经',
     color: '#FF7043',
     tier1Need: 2,
-    tier1Desc: '前排受击为全队回复8点怒气(每轮限2次)',
+    tier1Desc: '前排受击扣血时全队回复8点怒气(每轮限2次)',
     tier2Need: 3,
     tier2Desc: '全队绝技与专属技伤害+24%并每轮净化1减益',
   },
 };
 
 export const REALM_NAMES = ['炼气', '筑基', '金丹', '元婴', '大罗金仙'];
+
+/** Applies to direct power, healing and shields only. Status and passive ratios are fixed. */
+export function getSkillMultiplier(skillLv = 1): number {
+  return 1 + (skillLv - 1) * 0.08;
+}
 
 export const DEITIES: Record<string, DeityDef> = {
   // =========================================================================
@@ -89,13 +95,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2350, atk: 196, def: 158, spd: 96, crit: 0.16, critDmg: 1.65 },
     passive: {
       name: '混沌真身',
-      desc: '开场获得24%最大生命护盾；自身持盾时减伤18%并免疫首次控制。',
+      desc: '开场获得自身生命上限24%的护盾。持盾时减伤18%，并抵挡首次眩晕或封法。',
       key: 'pangu_bastion',
     },
     basic: {
       id: 'pangu_basic',
       name: '裂石重劈',
-      desc: '重劈前排单体(108%攻)，自身获得12%最大生命护盾。',
+      desc: '重劈前排单体，造成{power}土伤。自身获得生命上限{selfShieldMaxHpRatio}的护盾。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 34,
@@ -108,7 +114,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'pangu_ult',
       name: '开天辟地',
-      desc: '盘古斧裂苍穹！无视护盾对全体敌军造成205%土系伤害，为全队赋予16%护盾。',
+      desc: '盘古斧裂苍穹，无视护盾对全体造成{power}土伤。为每名队友施加相当于盘古攻击力{shieldRatio}的护盾。',
       kind: 'ultimate',
       target: 'all_enemies',
       rageGain: 0,
@@ -121,11 +127,11 @@ export const DEITIES: Record<string, DeityDef> = {
     },
     exclusive: {
       cost: 2,
-      subtitle: '破阵巨斧·全队御盾',
+      subtitle: '破阵巨斧·护身嘲讽',
       skill: {
         id: 'pangu_ex',
         name: '鸿蒙断界斧',
-        desc: '劈碎敌方前排(235%攻)，强力破盾(+80%)并【破除敌方主阵】，同时自身嘲讽并获28%最大生命护盾！',
+        desc: '横斩一排，造成{power}土伤，破盾伤害提高80%，破阵并使目标防御降低25%。自身嘲讽并获得生命上限{selfShieldMaxHpRatio}的护盾，持续2轮。',
         kind: 'exclusive',
         target: 'enemy_row',
         rageGain: 0,
@@ -160,13 +166,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1720, atk: 242, def: 108, spd: 124, crit: 0.30, critDmg: 1.85 },
     passive: {
       name: '七十二变',
-      desc: '每场战斗首次受致命伤时化作毫毛免疫死亡，恢复38%生命并获35点怒气。',
+      desc: '每场首次承受致命伤时以毫毛替身，恢复38%生命和35点怒气。',
       key: 'wukong_72',
     },
     basic: {
       id: 'wukong_basic',
       name: '金箍横扫',
-      desc: '舞棍重击前排(118%火伤)，暴击时自身增攻15%两轮。',
+      desc: '舞棍重击前排，造成{power}火伤。有50%概率使自身攻击提高15%，持续2轮。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 35,
@@ -179,7 +185,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'wukong_ult',
       name: '法天象地·擎天一棒',
-      desc: '化身万丈法相挥棒连击3次(总计295%火伤)，高额破盾并震晕主目标！',
+      desc: '万丈法相挥棒连击前排3次，共造成{power}火伤。破盾伤害提高70%，有75%概率眩晕目标1轮。',
       kind: 'ultimate',
       target: 'front_enemy',
       rageGain: 0,
@@ -193,11 +199,11 @@ export const DEITIES: Record<string, DeityDef> = {
     },
     exclusive: {
       cost: 2,
-      subtitle: '齐天棒影·破阵斩杀',
+      subtitle: '齐天棒影·灼烧斩杀',
       skill: {
         id: 'wukong_ex',
         name: '大闹天宫·身外化身',
-        desc: '唤分身跃袭敌方整列(260%火伤)，目标血量低于45%时伤害+40%并施加2轮灼烧，暴击追加追击！',
+        desc: '分身跃袭一列，每人受两击，共{power}火伤。目标生命低于45%时增伤38%。施加灼烧，自身暴击率提高22%，持续2轮。',
         kind: 'exclusive',
         target: 'enemy_col',
         rageGain: 0,
@@ -232,13 +238,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1640, atk: 234, def: 102, spd: 132, crit: 0.26, critDmg: 1.75 },
     passive: {
       name: '莲花化身',
-      desc: '免疫灼烧；暴击后自身提速18%并增攻12%(2轮)。',
+      desc: '免疫灼烧。暴击后自身速度提高18%，攻击提高12%，持续2轮。',
       key: 'nezha_lotus',
     },
     basic: {
       id: 'nezha_basic',
       name: '火尖枪突刺',
-      desc: '疾步挺枪突刺前排(114%火伤)，附加1层灼烧(2轮)。',
+      desc: '火尖枪突刺前排，造成{power}火伤，附加1层灼烧，持续2轮。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 36,
@@ -251,7 +257,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'nezha_ult',
       name: '混天绫·乾坤束缚',
-      desc: '绯红混天绫贯穿敌方整列(245%火伤)，100%束缚眩晕主目标并引爆灼烧！',
+      desc: '混天绫贯穿一列，造成{power}火伤，眩晕主目标1轮，对整列施加2轮灼烧。',
       kind: 'ultimate',
       target: 'enemy_col',
       rageGain: 0,
@@ -271,7 +277,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'nezha_ex',
         name: '三头六臂·风火燎原',
-        desc: '脚踏风火轮烈焰突进横扫敌方整排(255%火伤)！高额破盾并【破除敌方主阵】，每层灼烧额外增伤18%！',
+        desc: '踏风火轮横扫一排，两击共{power}火伤。每层灼烧增伤18%，破盾伤害提高60%。破阵并施加灼烧，自身提速20%，持续2轮。',
         kind: 'exclusive',
         target: 'enemy_row',
         rageGain: 0,
@@ -307,13 +313,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1560, atk: 252, def: 98, spd: 136, crit: 0.34, critDmg: 1.9 },
     passive: {
       name: '法天象眼',
-      desc: '无视目标25%防御；攻击带减益或护盾敌人时暴击率+20%。',
+      desc: '无视目标25%防御。攻击带减益或护盾的敌人时暴击率提高20%。',
       key: 'yangjian_pupil',
     },
     basic: {
       id: 'yangjian_basic',
       name: '三尖断影斩',
-      desc: '寒锋劈斩前排(116%雷伤)，对护盾额外造成25%伤害。',
+      desc: '寒锋劈斩前排，造成{power}雷伤，技能破盾伤害提高25%。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 36,
@@ -326,7 +332,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'yangjian_ult',
       name: '天眼开·金光破妄',
-      desc: '额间金色天眼洞开！无视前排直贯敌方核心(295%雷伤)，无视护盾、驱散2增益并触发斩杀！',
+      desc: '天眼贯穿后排，无视护盾造成{power}雷伤。目标生命低于40%时增伤38%。驱散2个增益并施加感电，持续2轮。',
       kind: 'ultimate',
       target: 'back_enemy',
       rageGain: 0,
@@ -346,7 +352,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'yangjian_ex',
         name: '哮天逐影·神眸裁决',
-        desc: '天眼锁定并遣哮天犬突袭敌方后排(310%雷伤,2段)，100%挂破绽与感电，若击杀目标为全队回复1点灵力(每轮限1次)！',
+        desc: '哮天犬突袭后排，两击共{power}雷伤。目标生命低于45%时增伤38%。施加28%破绽和感电，持续2轮。击杀时下轮多得1点灵力。',
         kind: 'exclusive',
         target: 'back_enemy',
         rageGain: 0,
@@ -381,13 +387,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2060, atk: 228, def: 132, spd: 106, crit: 0.22, critDmg: 1.75 },
     passive: {
       name: '猛志常在',
-      desc: '自身每损失10%生命，攻击提升6%；受击时有45%概率反击前排(每轮限1次)。',
+      desc: '自身每损失10%生命，攻击提高6%。受击时有45%概率以52%攻击力反击攻击者，每轮至多1次。',
       key: 'xingtian_fury',
     },
     basic: {
       id: 'xingtian_basic',
       name: '干戚重斩',
-      desc: '阔斧重击前排(115%土伤)，吸血20%。',
+      desc: '阔斧重击前排，造成{power}土伤，按实际扣血量的20%吸血。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 35,
@@ -399,7 +405,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'xingtian_ult',
       name: '猛志舞干戚',
-      desc: '狂斧裂地横扫前排(245%土伤)，吸血30%并赋予自身2轮免死不屈！',
+      desc: '狂斧裂地横扫一排，造成{power}土伤，按实际扣血量的30%吸血。自身获得2轮不屈，抵挡1次致命伤并恢复24%生命。',
       kind: 'ultimate',
       target: 'enemy_row',
       rageGain: 0,
@@ -415,7 +421,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'xingtian_ex',
         name: '常羊裂天斩',
-        desc: '震天战吼斩击整列(275%土伤)，【破除敌方主阵】并获得22%生命护盾与2轮荆棘反伤！',
+        desc: '战吼震裂一列，造成{power}土伤并破阵。自身获得生命上限{selfShieldMaxHpRatio}的护盾、35%荆棘反伤和22%攻击加成，持续2轮。',
         kind: 'exclusive',
         target: 'enemy_col',
         rageGain: 0,
@@ -448,13 +454,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1460, atk: 224, def: 88, spd: 126, crit: 0.30, critDmg: 1.82 },
     passive: {
       name: '落日凝神',
-      desc: '位于后排时暴击率+16%、伤害+14%。',
+      desc: '位于后排时暴击率提高16%，伤害提高14%。',
       key: 'houyi_focus',
     },
     basic: {
       id: 'houyi_basic',
       name: '穿云彤矢',
-      desc: '穿刺射向任意敌军(108%金伤)，无视前排阻挡。',
+      desc: '穿透前排，射向后排单体，造成{power}金伤。',
       kind: 'basic',
       target: 'back_enemy',
       rageGain: 35,
@@ -466,7 +472,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'houyi_ult',
       name: '九乌落日箭',
-      desc: '连射三箭穿透敌方整列(255%金伤)，对45%血以下目标额外+35%斩杀伤害！',
+      desc: '三箭穿透一列，共造成{power}金伤。目标生命低于45%时增伤38%。',
       kind: 'ultimate',
       target: 'enemy_col',
       rageGain: 0,
@@ -479,11 +485,11 @@ export const DEITIES: Record<string, DeityDef> = {
     },
     exclusive: {
       cost: 1,
-      subtitle: '1费轻灵·狙杀破盾',
+      subtitle: '1费轻灵·穿盾狙杀',
       skill: {
         id: 'houyi_ex',
         name: '逐日贯星矢',
-        desc: '1费迅捷神箭！无视前排与护盾狙击敌方后排(225%金伤)，施加破甲2轮并提升自身暴击！',
+        desc: '神箭无视护盾狙击后排，造成{power}金伤。目标防御降低24%，自身暴击率提高25%，持续2轮。',
         kind: 'exclusive',
         target: 'back_enemy',
         rageGain: 0,
@@ -515,13 +521,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1840, atk: 205, def: 126, spd: 118, crit: 0.22, critDmg: 1.7 },
     passive: {
       name: '五色神牛',
-      desc: '位于前排时全队武道神将攻击+10%；自身格挡减伤10%。',
+      desc: '位于前排时，全队武道神将攻击提高10%，自身减伤10%。',
       key: 'feihu_charge',
     },
     basic: {
       id: 'feihu_basic',
       name: '提芦破军枪',
-      desc: '重枪突刺前排(112%金伤)，附加破甲2轮。',
+      desc: '重枪突刺前排，造成{power}金伤，使其防御降低16%，持续2轮。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 35,
@@ -533,7 +539,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'feihu_ult',
       name: '五关铁骑踏阵',
-      desc: '神牛咆哮冲垮敌方前排(230%金伤)，附加破甲并令全队增攻18%(2轮)。',
+      desc: '神牛咆哮冲击一排，造成{power}金伤。目标防御降低24%，全队攻击提高18%，持续2轮。',
       kind: 'ultimate',
       target: 'enemy_row',
       rageGain: 0,
@@ -549,7 +555,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'feihu_ex',
         name: '泰山压顶·破军号令',
-        desc: '猛击前排整行(240%金伤)，【破除敌方主阵】并令全队获得+20%攻与+15%速(2轮)！',
+        desc: '猛击一排，造成{power}金伤并破阵，破盾伤害提高50%。全队攻击提高20%，速度提高15%，持续2轮。',
         kind: 'exclusive',
         target: 'enemy_row',
         rageGain: 0,
@@ -581,13 +587,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1680, atk: 222, def: 112, spd: 122, crit: 0.26, critDmg: 1.75 },
     passive: {
       name: '飞金剑影',
-      desc: '攻击带破甲或减益敌人时伤害+18%。',
+      desc: '攻击带减益的敌人时，伤害提高18%。',
       key: 'jinling_blade',
     },
     basic: {
       id: 'jinling_basic',
       name: '飞金双斩',
-      desc: '两道金芒连斩前排(114%金伤,2段)。',
+      desc: '金芒连斩前排，两击共造成{power}金伤。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 35,
@@ -599,7 +605,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'jinling_ult',
       name: '四象金塔镇压',
-      desc: '祭起四象塔镇压敌方整列(240%金伤)，破盾+60%并封法主目标1轮！',
+      desc: '四象塔镇压一列，造成{power}金伤，破盾伤害提高60%，封法主目标1轮。',
       kind: 'ultimate',
       target: 'enemy_col',
       rageGain: 0,
@@ -616,7 +622,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'jinling_ex',
         name: '斗姆星罡·飞金绝斩',
-        desc: '三段飞金剑气绞杀单体(285%金伤,3段)，高额破盾并驱散2个增益，触发真火熔甲联动！',
+        desc: '飞金剑绞杀单体，三击共{power}金伤。破盾伤害提高85%，驱散2个增益，使目标防御降低25%，持续2轮。',
         kind: 'exclusive',
         target: 'any_enemy',
         rageGain: 0,
@@ -647,13 +653,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2050, atk: 158, def: 138, spd: 94, crit: 0.12, critDmg: 1.55 },
     passive: {
       name: '天蓬反震',
-      desc: '受到前排攻击时反震目标35%攻击伤害，并使自身获6点怒气(每轮限2次)。',
+      desc: '在前排受击时，以35%攻击力反击攻击者并回复6点怒气，每轮至多2次。',
       key: 'bajie_counter',
     },
     basic: {
       id: 'bajie_basic',
       name: '钉耙护身',
-      desc: '夯击前排(100%土伤)并自身获得12%最大生命护盾。',
+      desc: '夯击前排，造成{power}土伤，自身获得生命上限{selfShieldMaxHpRatio}的护盾。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 36,
@@ -665,7 +671,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'bajie_ult',
       name: '天河筑堤·倒打一耙',
-      desc: '横扫敌方前排(185%土伤)，自身嘲讽2轮、恢复22%最大生命并获22%护盾！',
+      desc: '横扫一排，造成{power}土伤。恢复自身生命上限的{selfHealMaxHpRatio}，并获得生命上限{selfShieldMaxHpRatio}的护盾和2轮嘲讽。',
       kind: 'ultimate',
       target: 'enemy_row',
       rageGain: 0,
@@ -682,7 +688,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'bajie_ex',
         name: '天蓬金身·固若金汤',
-        desc: '1费神技！重锤前排(165%土伤)降敌攻20%，自身回复28%最大生命、获26%护盾并嘲讽2轮！',
+        desc: '重锤前排，造成{power}土伤，令目标攻击降低20%。自身恢复{selfHealMaxHpRatio}生命，获得生命上限{selfShieldMaxHpRatio}的护盾、嘲讽和20%减伤，持续2轮。',
         kind: 'exclusive',
         target: 'front_enemy',
         rageGain: 0,
@@ -715,13 +721,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1860, atk: 176, def: 132, spd: 102, crit: 0.16, critDmg: 1.6 },
     passive: {
       name: '肉身成圣',
-      desc: '位于前排时为同列后排分担护佑(同列后排减伤15%)。',
+      desc: '位于前排时，使同列后排队友受到的伤害降低15%。',
       key: 'weihu_guard',
     },
     basic: {
       id: 'weihu_basic',
       name: '降魔重杵',
-      desc: '砸击前排(108%金伤)，破盾+40%并施加破甲。',
+      desc: '降魔杵砸击前排，造成{power}金伤。破盾伤害提高40%，目标防御降低16%，持续2轮。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 35,
@@ -734,7 +740,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'weihu_ult',
       name: '金刚降魔震',
-      desc: '杵震大地打击前排(205%金伤)，55%眩晕主目标并为全队赋予14%攻击护盾。',
+      desc: '杵震大地，打击一排造成{power}金伤，有55%概率眩晕主目标1轮。全队获得相当于韦护攻击力{shieldRatio}的护盾。',
       kind: 'ultimate',
       target: 'enemy_row',
       rageGain: 0,
@@ -750,7 +756,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'weihu_ex',
         name: '降魔杵·伏妖定岳',
-        desc: '1费强控！重杵镇压单体(210%金伤)，100%眩晕目标1轮并赋予自身金身减伤！',
+        desc: '重杵镇压前排，造成{power}金伤，破盾伤害提高75%，眩晕目标1轮。自身减伤25%，持续2轮。',
         kind: 'exclusive',
         target: 'front_enemy',
         rageGain: 0,
@@ -781,13 +787,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1420, atk: 194, def: 86, spd: 130, crit: 0.26, critDmg: 1.75 },
     passive: {
       name: '五光暗器',
-      desc: '先手攻敌时附加「破绽」，使目标受暴击与连携伤害大幅提高。',
+      desc: '命中速度不高于自己的敌人时，施加22%破绽，持续2轮。破绽会提高目标受到的直接伤害。',
       key: 'chanyu_stone',
     },
     basic: {
       id: 'chanyu_basic',
       name: '飞石点穴',
-      desc: '五光石奇袭任意敌军(104%土伤)，无视前排并有50%概率挂破绽。',
+      desc: '五光石奇袭后排，造成{power}土伤，有50%概率施加24%破绽，持续2轮。',
       kind: 'basic',
       target: 'back_enemy',
       rageGain: 38,
@@ -800,7 +806,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'chanyu_ult',
       name: '五光连珠袭',
-      desc: '连掷3枚五光石轰击后排(235%土伤,3段)，100%施加破绽与降攻2轮！',
+      desc: '连掷3枚五光石轰击后排，共造成{power}土伤。施加28%破绽并降低目标20%攻击，持续2轮。',
       kind: 'ultimate',
       target: 'back_enemy',
       rageGain: 0,
@@ -820,7 +826,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'chanyu_ex',
         name: '五光神石·百发百中',
-        desc: '1费高性价比奇袭！穿透前排击打后排核心(215%土伤)，100%挂破绽与破甲，并削减目标25怒！',
+        desc: '五光石击中后排，造成{power}土伤，削减25点怒气。施加28%破绽，降低目标22%防御，持续2轮。',
         kind: 'exclusive',
         target: 'back_enemy',
         rageGain: 0,
@@ -856,13 +862,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1660, atk: 266, def: 104, spd: 122, crit: 0.30, critDmg: 1.9 },
     passive: {
       name: '万剑剑印',
-      desc: '每次攻击为目标叠加1层「剑印」(最多3层)；施放绝技或专属技引爆全部剑印造成额外真伤！',
+      desc: '剑印最多3层。绝技和专属技命中后引爆印记，每层造成相当于自身攻击力42%的真实伤害。',
       key: 'tongtian_marks',
     },
     basic: {
       id: 'tongtian_basic',
       name: '青萍剑气',
-      desc: '挥青萍剑横掠前排(116%金伤)，附加1层剑印。',
+      desc: '青萍剑横掠前排，造成{power}金伤，叠加1层剑印，持续4轮。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 36,
@@ -875,7 +881,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'tongtian_ult',
       name: '诛仙四剑·剑阵降临',
-      desc: '诛仙/戮仙/陷仙/绝仙四剑齐落！全体215%金系剑伤，叠加剑印并引爆场上全部剑印！',
+      desc: '四剑齐落，横扫全体，两击共造成{power}金伤。各叠加1层剑印，随即引爆全部剑印。',
       kind: 'ultimate',
       target: 'all_enemies',
       rageGain: 0,
@@ -892,7 +898,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'tongtian_ex',
         name: '非铜非铁·万剑归宗',
-        desc: '四柄古剑凌空成阵绞杀全体(245%金伤,4段)，【破除敌方主阵】、施加破甲并引爆全部剑印！',
+        desc: '四剑结阵绞杀全体，四击共{power}金伤，目标原有的每层剑印增伤22%。破阵，降低目标22%防御2轮，加2层剑印后立即引爆。',
         kind: 'exclusive',
         target: 'all_enemies',
         rageGain: 0,
@@ -926,13 +932,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1740, atk: 256, def: 112, spd: 118, crit: 0.26, critDmg: 1.82 },
     passive: {
       name: '玉虚紫气',
-      desc: '开场全队获得20点怒气；自身每次施放法术驱散目标1个增益。',
+      desc: '开场全队获得20点怒气。自身每次施法额外驱散每名目标1个增益。',
       key: 'yuanshi_qi',
     },
     basic: {
       id: 'yuanshi_basic',
       name: '三宝玉清光',
-      desc: '玉如意点射任意敌军(112%雷伤)，附加感电。',
+      desc: '玉如意点射单体，造成{power}雷伤，附加感电，持续2轮。',
       kind: 'basic',
       target: 'any_enemy',
       rageGain: 36,
@@ -945,12 +951,13 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'yuanshi_ult',
       name: '盘古幡·混沌神雷',
-      desc: '摇动盘古幡裂开天幕！对全体敌军造成210%雷伤，驱散全部增益并施加感电！',
+      desc: '盘古幡横扫全场，主目标受{power}雷伤，其余敌人受{secondaryPower}雷伤。全体感电2轮，含被动每人最多驱散3个增益。优先命中阵眼、首领，再选攻击最高者。',
       kind: 'ultimate',
       target: 'all_enemies',
       rageGain: 0,
       rageCost: 100,
       power: 2.1,
+      secondaryPower: 1.65,
       dispelCount: 2,
       vfx: 'yuanshi_banner',
       statuses: [{ kind: 'shock', turns: 2, value: 0.25 }],
@@ -961,12 +968,13 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'yuanshi_ex',
         name: '玉虚敕法·太极天雷',
-        desc: '降下九霄玉清雷柱轰击全体(205%雷伤)，驱散敌方2增益并令全队回复25点怒气与增攻15%！',
+        desc: '玉清雷柱齐落，主目标受{power}雷伤，其余敌人受{secondaryPower}雷伤。全体感电2轮，含被动每人最多驱散3个增益。全队回复25点怒气，增攻15%持续2轮。优先命中阵眼、首领，再选攻击最高者。',
         kind: 'exclusive',
         target: 'all_enemies',
         rageGain: 0,
         rageCost: 0,
         power: 2.05,
+        secondaryPower: 1.45,
         dispelCount: 2,
         rageGrant: 25,
         vfx: 'yuanshi_banner',
@@ -991,13 +999,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1520, atk: 248, def: 94, spd: 128, crit: 0.30, critDmg: 1.88 },
     passive: {
       name: '请宝贝转身',
-      desc: '攻击生命低于50%的敌人时暴击伤害额外+35%。',
+      desc: '攻击生命低于50%的敌人时，暴击伤害提高35%。',
       key: 'luya_execute',
     },
     basic: {
       id: 'luya_basic',
       name: '离火神芒',
-      desc: '离火化虹穿透任意敌军(112%火伤)，施加灼烧2轮。',
+      desc: '离火化虹穿透单体，造成{power}火伤，施加灼烧，持续2轮。',
       kind: 'basic',
       target: 'any_enemy',
       rageGain: 36,
@@ -1010,7 +1018,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'luya_ult',
       name: '斩仙飞刀·请转身',
-      desc: '眉目白光化作斩仙飞刀！无视前排与护盾斩杀残血核心(315%火伤)，目标低于45%血伤害再+45%！',
+      desc: '眉间白光化作斩仙飞刀，无视护盾狙击后排，造成{power}火伤。目标生命低于45%时增伤38%。',
       kind: 'ultimate',
       target: 'back_enemy',
       rageGain: 0,
@@ -1027,7 +1035,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'luya_ex',
         name: '钉头七箭书',
-        desc: '神秘诅咒锁杀敌方高威胁目标(290%火伤)，无视护盾、施加封法与2轮重灼烧，若处于灼烧再+25%伤害！',
+        desc: '钉头七箭锁杀后排，无视护盾造成{power}火伤。目标原有的每层灼烧增伤25%。施加封法和灼烧，持续2轮。',
         kind: 'exclusive',
         target: 'back_enemy',
         rageGain: 0,
@@ -1060,13 +1068,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1580, atk: 238, def: 96, spd: 120, crit: 0.24, critDmg: 1.75 },
     passive: {
       name: '三昧火种',
-      desc: '敌方每承受一次灼烧伤害，红孩儿回复6点怒气(每轮限2次)。',
+      desc: '每当一名敌人受到轮末灼烧伤害，自身回复6点怒气，每轮至多2次。',
       key: 'honghaier_flame',
     },
     basic: {
       id: 'honghaier_basic',
       name: '火尖火箭',
-      desc: '喷吐赤炎攻击敌方前排(108%火伤)，施加灼烧2轮。',
+      desc: '喷吐赤炎攻击前排，造成{power}火伤，施加灼烧，持续2轮。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 36,
@@ -1078,7 +1086,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'honghaier_ult',
       name: '五行火龙·三昧真火',
-      desc: '口鼻喷涌三昧真火席卷全体(195%火伤)，全员挂2轮高额灼烧，若已灼烧额外+22%伤！',
+      desc: '三昧真火席卷全体，造成{power}火伤，目标原有的每层灼烧增伤22%。施加灼烧，持续2轮。',
       kind: 'ultimate',
       target: 'all_enemies',
       rageGain: 0,
@@ -1090,11 +1098,11 @@ export const DEITIES: Record<string, DeityDef> = {
     },
     exclusive: {
       cost: 2,
-      subtitle: '真火焚天·灼烧引爆',
+      subtitle: '真火焚天·灼烧破甲',
       skill: {
         id: 'honghaier_ex',
         name: '火云洞·业火焚世',
-        desc: '五辆火云车齐燃冲击敌方整排(250%火伤)，引爆灼烧造成30%额外熔甲伤害并施加破甲！',
+        desc: '五辆火云车冲击一排，造成{power}火伤，目标原有的每层灼烧增伤30%。施加3轮灼烧，使其防御降低22%，持续2轮。',
         kind: 'exclusive',
         target: 'enemy_row',
         rageGain: 0,
@@ -1125,13 +1133,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1640, atk: 218, def: 106, spd: 128, crit: 0.22, critDmg: 1.7 },
     passive: {
       name: '芭蕉阴风',
-      desc: '攻击后降低目标速度15%(2轮)，令敌阵节奏错乱。',
+      desc: '每次攻击后使目标速度降低15%，持续2轮。同类减速取较高值。',
       key: 'tieshan_wind',
     },
     basic: {
       id: 'tieshan_basic',
       name: '阴风拂袖',
-      desc: '挥扇卷起碧风打击前排(105%木伤)，驱散1增益并减速。',
+      desc: '碧风打击前排，造成{power}木伤，驱散1个增益并减速。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 36,
@@ -1144,7 +1152,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'tieshan_ult',
       name: '太阴芭蕉·八万里飓风',
-      desc: '巨扇横卷全体敌军(185%木伤)，驱散2增益、削减全敌20怒气并施加降攻！',
+      desc: '巨扇横卷全体，造成{power}木伤。驱散2个增益，削减20点怒气，降低目标20%攻击，持续2轮。',
       kind: 'ultimate',
       target: 'all_enemies',
       rageGain: 0,
@@ -1161,7 +1169,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'tieshan_ex',
         name: '一扇灭焰·破阵罡风',
-        desc: '掀翻天地的灵风席卷全体(195%木伤)，【破除敌方主阵】、驱散全部增益并削减敌方28怒气！',
+        desc: '灵风席卷全体，造成{power}木伤并破阵。驱散3个增益，削减28点怒气，降低目标22%速度，持续2轮。',
         kind: 'exclusive',
         target: 'all_enemies',
         rageGain: 0,
@@ -1191,13 +1199,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1620, atk: 208, def: 104, spd: 120, crit: 0.20, critDmg: 1.65 },
     passive: {
       name: '黄河灵脉',
-      desc: '每次削减敌方怒气时，为己方血量最低队友赋予8%护盾。',
+      desc: '每次用技能削减敌方怒气时，为生命比例最低的队友施加其生命上限8%的护盾。',
       key: 'yunxiao_array',
     },
     basic: {
       id: 'yunxiao_basic',
       name: '沧浪潮印',
-      desc: '水法冲击前排(104%水伤)，施加「潮湿」2轮并削敌12怒。',
+      desc: '水法冲击前排，造成{power}水伤。削减12点怒气，施加潮湿，持续2轮。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 36,
@@ -1210,7 +1218,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'yunxiao_ult',
       name: '混元金斗·削顶封仙',
-      desc: '金斗悬空倒扣全体(175%水伤)，削减敌方32怒气、施加潮湿并封法主目标1轮！',
+      desc: '金斗倒扣全体，造成{power}水伤，削减32点怒气，施加2轮潮湿，封法主目标1轮。',
       kind: 'ultimate',
       target: 'all_enemies',
       rageGain: 0,
@@ -1229,7 +1237,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'yunxiao_ex',
         name: '九曲碧波·金斗镇海',
-        desc: '浩荡水龙卷席卷敌方整列(225%水伤)，削减45点怒气、100%挂潮湿与封法，完美铺垫水雷感电！',
+        desc: '水龙卷席卷一列，造成{power}水伤，削减45点怒气，施加3轮潮湿和2轮封法。',
         kind: 'exclusive',
         target: 'enemy_col',
         rageGain: 0,
@@ -1261,13 +1269,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1490, atk: 222, def: 90, spd: 138, crit: 0.25, critDmg: 1.75 },
     passive: {
       name: '风雷双翅',
-      desc: '速度全阵领先；攻击已带「潮湿」或「感电」目标时连锁传导雷电至随机敌军！',
+      desc: '命中已有潮湿或感电的敌人时，向另一名敌人传导34%攻击力的雷伤，每轮至多2次。',
       key: 'leizhenzi_wings',
     },
     basic: {
       id: 'leizhenzi_basic',
       name: '雷棍引电',
-      desc: '疾雷劈击前排(108%雷伤)，附加感电2轮。',
+      desc: '疾雷劈击前排，造成{power}雷伤，附加感电，持续2轮。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 38,
@@ -1279,7 +1287,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'leizhenzi_ult',
       name: '九霄风雷暴',
-      desc: '雷翼遮天连劈全体(185%雷伤,2段)，100%感电并破盾+40%！',
+      desc: '雷翼遮天，连劈全体，两击共{power}雷伤。技能破盾伤害提高40%，施加感电，持续2轮。',
       kind: 'ultimate',
       target: 'all_enemies',
       rageGain: 0,
@@ -1292,11 +1300,11 @@ export const DEITIES: Record<string, DeityDef> = {
     },
     exclusive: {
       cost: 1,
-      subtitle: '1费疾雷·感电引爆',
+      subtitle: '1费疾雷·感电提速',
       skill: {
         id: 'leizhenzi_ex',
         name: '雷公电母·天雷连锁',
-        desc: '1费疾速神通！穿透轰击敌方整排(205%雷伤)，对带潮湿/感电敌人额外+30%雷伤并提速全队！',
+        desc: '疾雷轰击一排，造成{power}雷伤，对已有感电的敌人增伤30%。施加感电，全队提速16%，持续2轮。',
         kind: 'exclusive',
         target: 'enemy_row',
         rageGain: 0,
@@ -1325,13 +1333,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1680, atk: 214, def: 108, spd: 112, crit: 0.20, critDmg: 1.7 },
     passive: {
       name: '金光护徒',
-      desc: '每轮开始为血量最低队友回复10点怒气并赋予护火微盾。',
+      desc: '每轮开始时，生命比例最低的队友获得10点怒气和自身生命上限5%的护盾。',
       key: 'taiyi_mentor',
     },
     basic: {
       id: 'taiyi_basic',
       name: '拂尘火印',
-      desc: '点出离火符击打前排(105%火伤)，施加灼烧2轮。',
+      desc: '离火符击打前排，造成{power}火伤，施加灼烧，持续2轮。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 36,
@@ -1343,7 +1351,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'taiyi_ult',
       name: '九龙神火罩',
-      desc: '祭起九龙神火罩笼罩敌方前排(220%火伤)，100%灼烧并有60%概率眩晕主目标！',
+      desc: '九龙神火罩笼罩一排，造成{power}火伤，施加3轮灼烧，有60%概率眩晕主目标1轮。',
       kind: 'ultimate',
       target: 'enemy_row',
       rageGain: 0,
@@ -1357,11 +1365,11 @@ export const DEITIES: Record<string, DeityDef> = {
     },
     exclusive: {
       cost: 2,
-      subtitle: '火龙炼妖·莲花重塑',
+      subtitle: '火龙炼妖·全队御盾',
       skill: {
         id: 'taiyi_ex',
         name: '九龙炼阵·真火渡厄',
-        desc: '神火罩炙烤全体敌军(190%火伤)挂灼烧，同时为全队回复18怒气与12%护盾！',
+        desc: '神火炙烤全体，造成{power}火伤，施加2轮灼烧。全队回复18点怒气，获得相当于太乙真人攻击力{shieldRatio}的护盾。',
         kind: 'exclusive',
         target: 'all_enemies',
         rageGain: 0,
@@ -1390,13 +1398,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1820, atk: 188, def: 124, spd: 104, crit: 0.16, critDmg: 1.6 },
     passive: {
       name: '玄石荆棘',
-      desc: '战斗中常驻22%荆棘反伤；攻击石化/减益目标伤害+20%。',
+      desc: '开场获得25轮22%荆棘反伤。攻击带减益的敌人时，伤害提高20%。',
       key: 'shiji_thorns',
     },
     basic: {
       id: 'shiji_basic',
       name: '玄石飞岩',
-      desc: '召玄石砸击前排(106%土伤)并自身获得10%生命护盾。',
+      desc: '玄石砸击前排，造成{power}土伤，自身获得生命上限{selfShieldMaxHpRatio}的护盾。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 36,
@@ -1408,7 +1416,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'shiji_ult',
       name: '八卦云光·石化镇魂',
-      desc: '云光帕覆盖敌方前排(195%土伤)，65%石化眩晕主目标并破甲2轮！',
+      desc: '云光帕笼罩一排，造成{power}土伤，有65%概率眩晕主目标1轮，降低目标22%防御，持续2轮。',
       kind: 'ultimate',
       target: 'enemy_row',
       rageGain: 0,
@@ -1426,7 +1434,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'shiji_ex',
         name: '太古石阵·八卦镇压',
-        desc: '1费强力控场！石化锁控单体(205%土伤,100%眩晕1轮)，【破除敌方主阵】并赋予自身荆棘！',
+        desc: '玄岩锁住单体，造成{power}土伤，眩晕1轮并破阵。自身获得35%荆棘反伤，持续2轮。',
         kind: 'exclusive',
         target: 'any_enemy',
         rageGain: 0,
@@ -1458,13 +1466,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1500, atk: 196, def: 92, spd: 126, crit: 0.22, critDmg: 1.7 },
     passive: {
       name: '道友请留步',
-      desc: '每次施法有65%概率令目标降攻15%(2轮)。',
+      desc: '每次施法有65%概率降低目标15%攻击，持续2轮。',
       key: 'gongbao_curse',
     },
     basic: {
       id: 'gongbao_basic',
       name: '诡水玄珠',
-      desc: '开天珠击打任意敌军(102%水伤)，挂潮湿并降攻。',
+      desc: '开天珠击打单体，造成{power}水伤，施加潮湿，持续2轮。',
       kind: 'basic',
       target: 'any_enemy',
       rageGain: 38,
@@ -1477,7 +1485,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'gongbao_ult',
       name: '开天珠·祸水东引',
-      desc: '诡谲玄潮淹没敌方整列(215%水伤)，窃取28怒气并施加破甲与降攻！',
+      desc: '玄潮淹没一列，造成{power}水伤，窃取至多28点怒气，使目标防御降低22%、攻击降低20%，持续2轮。',
       kind: 'ultimate',
       target: 'enemy_col',
       rageGain: 0,
@@ -1494,11 +1502,11 @@ export const DEITIES: Record<string, DeityDef> = {
     },
     exclusive: {
       cost: 1,
-      subtitle: '1费留步·封法减攻',
+      subtitle: '1费留步·封法窃怒',
       skill: {
         id: 'gongbao_ex',
         name: '道友请留步！',
-        desc: '1费神算干扰！诅咒敌方核心(185%水伤)，100%封法1轮、窃取30怒气并挂潮湿与破绽！',
+        desc: '诅咒单体，造成{power}水伤，窃取至多30点怒气并封法1轮。施加潮湿和25%破绽，持续2轮。',
         kind: 'exclusive',
         target: 'any_enemy',
         rageGain: 0,
@@ -1532,13 +1540,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1480, atk: 186, def: 94, spd: 120, crit: 0.18, critDmg: 1.65 },
     passive: {
       name: '四海雾露',
-      desc: '水法命中时额外降低目标火系伤害，并为全队水/雷连携增幅15%。',
+      desc: '全队受到的火系直接伤害降低15%。水雷感电和灵木滋养的伤害加成提高15%。',
       key: 'longji_mist',
     },
     basic: {
       id: 'longji_basic',
       name: '雾露水箭',
-      desc: '清泉射向敌方前排(104%水伤)，100%施加「潮湿」2轮(完美引爆雷系感电！)。',
+      desc: '清泉射向前排，造成{power}水伤，施加潮湿，持续2轮。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 38,
@@ -1550,7 +1558,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'longji_ult',
       name: '四海瓶·倾江覆焰',
-      desc: '倾泻四海灵泉洗刷全体敌军(170%水伤)，全体100%潮湿并净化己方1层灼烧/减益！',
+      desc: '四海灵泉洗刷全体，造成{power}水伤，施加2轮潮湿，净化每名队友1个减益。',
       kind: 'ultimate',
       target: 'all_enemies',
       rageGain: 0,
@@ -1566,7 +1574,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'longji_ex',
         name: '雾露乾坤网',
-        desc: '1费顶级连携铺垫！水网笼罩全体敌军(155%水伤)，100%挂潮湿与减速，并令己方血量最低者获护盾！',
+        desc: '水网笼罩全体，造成{power}水伤，施加3轮潮湿并减速18%持续2轮。全队获得相当于龙吉公主攻击力{shieldRatio}的护盾。',
         kind: 'exclusive',
         target: 'all_enemies',
         rageGain: 0,
@@ -1601,13 +1609,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2040, atk: 204, def: 128, spd: 116, crit: 0.16, critDmg: 1.55 },
     passive: {
       name: '造化生机',
-      desc: '每轮开始自动为血量最低队友回复10%最大生命，并驱散1个减益。',
+      desc: '每轮开始时，为生命比例最低的队友恢复其生命上限的10%，净化1个减益。',
       key: 'nuwa_nurture',
     },
     basic: {
       id: 'nuwa_basic',
       name: '造化灵光',
-      desc: '五色灵光轻抚血量最低队友，回复135%攻击生命并赋予8%护盾(非普攻职能技！)。',
+      desc: '五色灵光庇佑生命比例最低的队友。以女娲攻击力的{healRatio}治疗，并施加{shieldRatio}攻击力的护盾。',
       kind: 'basic',
       target: 'lowest_ally',
       rageGain: 38,
@@ -1621,7 +1629,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'nuwa_ult',
       name: '五色石·补天圣佑',
-      desc: '五色神石凌空环绕！大幅治疗全体(175%攻)、赋予厚重护盾与2轮「补天免死」并净化2减益！',
+      desc: '五色神石环绕全队。以女娲攻击力的{healRatio}治疗，施加{shieldRatio}攻击力的护盾，净化2个减益。2轮内抵挡1次致命伤并恢复24%生命。',
       kind: 'ultimate',
       target: 'all_allies',
       rageGain: 0,
@@ -1640,7 +1648,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'nuwa_ex',
         name: '炼石补天·娲皇赐生',
-        desc: '造化神力降临！若己方有阵亡神将则【复活1名并恢复45%生命(同步解封其专属牌)】，全队获高额护盾、2轮再生与净化！',
+        desc: '复活1名队友至45%生命并解封其专属牌。以女娲攻击力的{healRatio}治疗全队，施加{shieldRatio}攻击力的护盾，净化2个减益。全队减伤18%，每轮再生10%生命，持续2轮。',
         kind: 'exclusive',
         target: 'all_allies',
         rageGain: 0,
@@ -1674,13 +1682,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1960, atk: 212, def: 132, spd: 118, crit: 0.18, critDmg: 1.6 },
     passive: {
       name: '道法自然',
-      desc: '全队每轮首张秘卷/灵宝牌效果增幅15%；老君免疫封法。',
+      desc: '免疫封法。每轮首张神通或灵宝牌的直接伤害、治疗和护盾提高15%，天鼓催征的回怒也受加成。',
       key: 'laojun_dao',
     },
     basic: {
       id: 'laojun_basic',
       name: '太清拂尘',
-      desc: '扫出太极清气(95%金伤)，同时为血量最低队友净化1减益并回复10怒气。',
+      desc: '太极清气扫击前排，造成{power}金伤。为生命比例最低的队友净化1个减益，回复10点怒气。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 38,
@@ -1693,7 +1701,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'laojun_ult',
       name: '一气化三清',
-      desc: '黑白水墨太极笼罩战场！全队回复30怒气、治疗135%攻、增攻22%并减伤20%(2轮)！',
+      desc: '太极笼罩全队。以老君攻击力的{healRatio}治疗，回复30点怒气，净化2个减益。攻击提高22%，减伤20%，持续2轮。',
       kind: 'ultimate',
       target: 'all_allies',
       rageGain: 0,
@@ -1714,7 +1722,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'laojun_ex',
         name: '兜率紫金丹·太极化劫',
-        desc: '赐全队紫金仙丹！全队回复150%攻生命、+25怒气、获2轮免死或护盾，且令敌方全体降攻22%！',
+        desc: '赐全队紫金仙丹。以老君攻击力的{healRatio}治疗，施加{shieldRatio}攻击力的护盾。回复25点怒气，净化2个减益，增攻20%持续2轮。',
         kind: 'exclusive',
         target: 'all_allies',
         rageGain: 0,
@@ -1745,13 +1753,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1860, atk: 218, def: 122, spd: 126, crit: 0.22, critDmg: 1.7 },
     passive: {
       name: '先天卦象',
-      desc: '己方存在主阵时，全队暴击+12%、阵眼减伤15%；每轮自动洞察1名敌人施加破绽。',
+      desc: '有主阵时，全队暴击率提高12%，阵眼减伤15%。每轮开始时对一名敌人施加24%破绽，持续2轮。',
       key: 'fuxi_bagua',
     },
     basic: {
       id: 'fuxi_basic',
       name: '羲皇琴音',
-      desc: '拨琴发出八卦雷音击打任意目标(106%雷伤)，100%施加破绽2轮。',
+      desc: '八卦雷音击打单体，造成{power}雷伤，施加25%破绽，持续2轮。',
       kind: 'basic',
       target: 'any_enemy',
       rageGain: 38,
@@ -1764,7 +1772,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'fuxi_ult',
       name: '先天八卦·天机推演',
-      desc: '巨型先天八卦阵镇压全场！全体敌军180%雷伤+破绽+破甲，全队提速20%并加暴击20%！',
+      desc: '八卦镇压全体，造成{power}雷伤，施加28%破绽并降低20%防御。全队速度和暴击率提高20%，持续2轮。',
       kind: 'ultimate',
       target: 'all_enemies',
       rageGain: 0,
@@ -1786,7 +1794,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'fuxi_ex',
         name: '河图演卦·乾坤逆算',
-        desc: '八卦星轨洞穿全体敌军(195%雷伤)，挂满破绽与感电，延长己方主阵1轮并为全队充能20怒！',
+        desc: '星轨洞穿全体，造成{power}雷伤，施加3轮30%破绽和2轮感电。己方主阵延长1轮，全队回复20点怒气。',
         kind: 'exclusive',
         target: 'all_enemies',
         rageGain: 0,
@@ -1817,19 +1825,19 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1840, atk: 216, def: 118, spd: 116, crit: 0.24, critDmg: 1.72 },
     passive: {
       name: '聚宝玄坛',
-      desc: '攻击时窃取目标12点怒气；每累积2层财气使全队伤害+8%。',
+      desc: '每次出手命中存活敌人积1层财气，每轮至多1层。每2层使全队攻击提高6%，上限18%。',
       key: 'zhao_pearls',
     },
     basic: {
       id: 'zhao_basic',
       name: '钢鞭镇海',
-      desc: '铁鞭击打前排(110%水伤)，挂潮湿并窃取12点怒气。',
+      desc: '铁鞭击打前排，造成{power}水伤，窃取至多6点怒气，施加潮湿，持续2轮。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 34,
       rageCost: 0,
       power: 1.1,
-      rageDrain: 12,
+      rageDrain: 6,
       rageSteal: true,
       vfx: 'zhao_pearls',
       statuses: [{ kind: 'wet', turns: 2, value: 1 }],
@@ -1837,14 +1845,14 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'zhao_ult',
       name: '二十四颗定海神珠',
-      desc: '神珠化作二十四诸天轮番轰炸随机敌军4次(总计265%水伤)，窃取大量怒气并挂潮湿！',
+      desc: '神珠随机轰击4次，总计{power}水伤。每击窃取至多10点怒气，施加潮湿，持续2轮。',
       kind: 'ultimate',
       target: 'random_enemies',
       rageGain: 0,
       rageCost: 100,
       power: 2.65,
       hits: 4,
-      rageDrain: 18,
+      rageDrain: 10,
       rageSteal: true,
       vfx: 'zhao_pearls',
       statuses: [{ kind: 'wet', turns: 2, value: 1 }],
@@ -1855,7 +1863,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'zhao_ex',
         name: '缚龙索·四海聚灵',
-        desc: '缚龙索束缚敌方核心(230%水伤,100%眩晕1轮)，窃取35怒气并为全队赋予护盾与攻+18%！',
+        desc: '缚龙索拘束单体，造成{power}水伤，眩晕1轮，窃取至多35点怒气。全队获得相当于赵公明攻击力{shieldRatio}的护盾，增攻18%持续2轮。',
         kind: 'exclusive',
         target: 'any_enemy',
         rageGain: 0,
@@ -1887,13 +1895,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1920, atk: 196, def: 122, spd: 118, crit: 0.14, critDmg: 1.5 },
     passive: {
       name: '大慈甘露',
-      desc: '治疗溢出部分自动转化为护盾；每次净化为目标回复12点怒气。',
+      desc: '自身治疗溢出超过12点时，将溢出量的65%转为护盾。成功净化时为目标回复12点怒气。',
       key: 'guanyin_mercy',
     },
     basic: {
       id: 'guanyin_basic',
       name: '杨柳拂尘露',
-      desc: '洒下甘露治疗血量最低队友(140%攻)并净化1个减益。',
+      desc: '甘露洒向生命比例最低的队友，以慈航攻击力的{healRatio}治疗，净化1个减益。',
       kind: 'basic',
       target: 'lowest_ally',
       rageGain: 38,
@@ -1906,7 +1914,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'guanyin_ult',
       name: '玉净瓶·甘露普渡',
-      desc: '清净甘露遍洒全队！治疗185%攻、净化全部减益、赋予2轮再生与减伤18%！',
+      desc: '甘露遍洒全队，以慈航攻击力的{healRatio}治疗，净化3个减益。全队减伤18%，每轮再生10%生命，持续2轮。',
       kind: 'ultimate',
       target: 'all_allies',
       rageGain: 0,
@@ -1926,7 +1934,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'guanyin_ex',
         name: '杨枝甘露·枯木逢春',
-        desc: '【复活1名阵亡神将至50%生命并解封其专属牌】，同时大幅治疗全体(160%攻)、净化全部减益并全队+18怒！',
+        desc: '复活1名队友至50%生命并解封其专属牌。以慈航攻击力的{healRatio}治疗全队，净化3个减益，回复18点怒气，减伤20%持续2轮。',
         kind: 'exclusive',
         target: 'all_allies',
         rageGain: 0,
@@ -1956,13 +1964,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2140, atk: 184, def: 142, spd: 106, crit: 0.14, critDmg: 1.55 },
     passive: {
       name: '人参果灵韵',
-      desc: '每轮结束全队回复5%最大生命；镇元受击时降低攻击者15%攻击(1轮)。',
+      desc: '每轮结束时，存活的队友各恢复自身生命上限的5%。',
       key: 'zhenyuan_fruit',
     },
     basic: {
       id: 'zhenyuan_basic',
       name: '拂尘镇地',
-      desc: '木灵镇击前排(102%木伤)，为血量最低队友回复95%攻生命。',
+      desc: '木灵镇击前排，造成{power}木伤。以镇元大仙攻击力的{healRatio}治疗生命比例最低的队友。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 36,
@@ -1974,7 +1982,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'zhenyuan_ult',
       name: '袖里乾坤',
-      desc: '道袍长袖迎风化作乾坤洞天！席卷敌方前排(195%木伤)，85%眩晕主目标、削减25怒并为全队护盾！',
+      desc: '袖里乾坤席卷一排，造成{power}木伤，削减25点怒气，有85%概率眩晕主目标1轮。全队获得相当于镇元大仙攻击力{shieldRatio}的护盾。',
       kind: 'ultimate',
       target: 'enemy_row',
       rageGain: 0,
@@ -1991,7 +1999,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'zhenyuan_ex',
         name: '袖纳山河·人参赐寿',
-        desc: '强力擒拿敌方核心(210%木伤,100%眩晕+封法)，同时献人参果令全队回复20%最大生命并获厚盾！',
+        desc: '擒拿单体，造成{power}木伤，眩晕并封法1轮。献人参果，以镇元大仙攻击力的{healRatio}治疗全队，施加{shieldRatio}攻击力的护盾。',
         kind: 'exclusive',
         target: 'any_enemy',
         rageGain: 0,
@@ -2024,13 +2032,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1680, atk: 194, def: 108, spd: 122, crit: 0.18, critDmg: 1.6 },
     passive: {
       name: '封神运筹',
-      desc: '全队速度+8%；每当己方施放专属强技，姜子牙为血量最低队友回复8点怒气。',
+      desc: '全队速度提高8%。每打出1张己方专属牌，为生命比例最低的队友回复8点怒气。',
       key: 'ziya_tactics',
     },
     basic: {
       id: 'ziya_basic',
       name: '打神鞭策',
-      desc: '鞭击前排(104%金伤)，施加破甲2轮并为自身外怒气最高队友+12怒。',
+      desc: '打神鞭击中前排，造成{power}金伤，降低目标18%防御2轮。除自身外怒气最高的队友回复12点怒气。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 38,
@@ -2043,7 +2051,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'ziya_ult',
       name: '封神榜·敕封诸神',
-      desc: '展开金光封神榜！全队回复32点怒气、增攻24%、提速18%(2轮)并获14%护盾！',
+      desc: '展开封神榜，全队回复32点怒气，获得相当于姜子牙攻击力{shieldRatio}的护盾。攻击提高24%，速度提高18%，持续2轮。',
       kind: 'ultimate',
       target: 'all_allies',
       rageGain: 0,
@@ -2063,7 +2071,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'ziya_ex',
         name: '戊己杏黄旗·阵前点将',
-        desc: '1费神级调度！全队获戊己杏黄护盾、+26点怒气、增攻20%，并令敌方前排破甲2轮！',
+        desc: '戊己杏黄旗护佑全队。施加相当于姜子牙攻击力{shieldRatio}的护盾，回复26点怒气。增攻20%，减伤16%，持续2轮。',
         kind: 'exclusive',
         target: 'all_allies',
         rageGain: 0,
@@ -2095,13 +2103,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1840, atk: 192, def: 118, spd: 114, crit: 0.16, critDmg: 1.55 },
     passive: {
       name: '瑶池仙韵',
-      desc: '己方持盾神将攻击力额外+12%。',
+      desc: '己方持盾神将攻击提高12%。',
       key: 'wangmu_peach',
     },
     basic: {
       id: 'wangmu_basic',
       name: '玉簪清辉',
-      desc: '瑶池玄光治疗最低血队友(125%攻)并附加2轮再生。',
+      desc: '瑶池玄光照拂生命比例最低的队友，以西王母攻击力的{healRatio}治疗，每轮再生8%生命，持续2轮。',
       kind: 'basic',
       target: 'lowest_ally',
       rageGain: 38,
@@ -2114,7 +2122,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'wangmu_ult',
       name: '瑶池蟠桃盛会',
-      desc: '赐全队千年蟠桃！治疗165%攻、赋予厚重云界护盾、减伤20%并增攻16%(2轮)！',
+      desc: '赐全队千年蟠桃，以西王母攻击力的{healRatio}治疗，施加{shieldRatio}攻击力的护盾。减伤20%，增攻16%，持续2轮。',
       kind: 'ultimate',
       target: 'all_allies',
       rageGain: 0,
@@ -2134,7 +2142,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'wangmu_ex',
         name: '素色云界旗·昆仑庇佑',
-        desc: '展开先天五方云界旗！全队获高额护盾、2轮减伤25%、净化2减益并大幅恢复生命！',
+        desc: '展开云界旗，以西王母攻击力的{healRatio}治疗全队，施加{shieldRatio}攻击力的护盾，净化2个减益。减伤25%，每轮再生9%生命，持续2轮。',
         kind: 'exclusive',
         target: 'all_allies',
         rageGain: 0,
@@ -2167,13 +2175,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1860, atk: 168, def: 126, spd: 106, crit: 0.12, critDmg: 1.5 },
     passive: {
       name: '禅心定水',
-      desc: '每轮开始净化自身1减益并回复8%护盾。',
+      desc: '每轮开始时净化自身1个减益，获得生命上限8%的护盾。',
       key: 'wujing_calm',
     },
     basic: {
       id: 'wujing_basic',
       name: '降妖杖护',
-      desc: '挥杖击敌(98%水伤)挂潮湿，同时为最低血队友赋予护盾并净化1减益。',
+      desc: '挥杖击打前排，造成{power}水伤，施加2轮潮湿。为生命比例最低的队友施加相当于沙悟净攻击力{shieldRatio}的护盾，净化1个减益。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 38,
@@ -2187,7 +2195,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'wujing_ult',
       name: '九骷佛珠·流沙护界',
-      desc: '流沙净界展开！为全体赋予高额护盾(125%攻)、净化2个减益并赋予2轮减伤18%！',
+      desc: '流沙净界展开，全队获得相当于沙悟净攻击力{shieldRatio}的护盾，净化2个减益，减伤18%持续2轮。',
       kind: 'ultimate',
       target: 'all_allies',
       rageGain: 0,
@@ -2204,7 +2212,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'wujing_ex',
         name: '弱水三千·净世盾阵',
-        desc: '1费稳健救场！立即净化全队全部减益、赋予全体厚盾(130%攻)并回复15点怒气！',
+        desc: '全队获得相当于沙悟净攻击力{shieldRatio}的护盾，净化3个减益，回复15点怒气，减伤20%持续2轮。',
         kind: 'exclusive',
         target: 'all_allies',
         rageGain: 0,
@@ -2234,13 +2242,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1640, atk: 174, def: 106, spd: 120, crit: 0.16, critDmg: 1.55 },
     passive: {
       name: '万物通明',
-      desc: '攻击命中必定揭示敌方「破绽」(+26%受伤)，令平民阵容也能爆裂输出！',
+      desc: '攻击命中时揭示破绽，提高目标受到的直接伤害。常规技提高26%，绝技与专属技提高28%。',
       key: 'baize_wisdom',
     },
     basic: {
       id: 'baize_basic',
       name: '瑞光洞察',
-      desc: '灵光照射敌方前排(96%木伤)挂破绽2轮，并微疗最低血队友(75%攻)。',
+      desc: '灵光照射前排，造成{power}木伤，施加26%破绽2轮。以白泽攻击力的{healRatio}治疗生命比例最低的队友。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 38,
@@ -2253,7 +2261,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'baize_ult',
       name: '白泽图·万妖伏诛',
-      desc: '祭出白泽瑞图！全体敌军挂破绽与破甲，全队回复125%攻生命并增攻18%(2轮)！',
+      desc: '瑞图照射全体，造成{power}木伤，施加28%破绽，降低18%防御。以白泽攻击力的{healRatio}治疗全队，增攻18%，持续2轮。',
       kind: 'ultimate',
       target: 'all_enemies',
       rageGain: 0,
@@ -2273,7 +2281,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'baize_ex',
         name: '通幽洞察·瑞泽八荒',
-        desc: '1费平民神技！揭示全体敌军破绽(2轮)，同时为全队回复135%攻生命、净化1减益并+15%暴击！',
+        desc: '照破全体，造成{power}木伤，施加28%破绽。以白泽攻击力的{healRatio}治疗全队，净化1个减益，暴击率提高18%，持续2轮。',
         kind: 'exclusive',
         target: 'all_enemies',
         rageGain: 0,
@@ -2306,13 +2314,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 3900, atk: 205, def: 118, spd: 108, crit: 0.18, critDmg: 1.65 },
     passive: {
       name: '玄鳞水盾',
-      desc: '每2轮或半血转阶段构筑厚重水盾；免疫护法直接取消绝技(改为伤害-38%并破甲)。',
+      desc: '半血时转入第二阶段并获得生命上限16%的护盾。定海镇魂印能削弱其绝技并使其破甲。',
       key: 'boss_dragon_scale',
     },
     basic: {
       id: 'aobing_b',
       name: '画戟劈浪',
-      desc: '斩击前排(112%水伤)挂潮湿。',
+      desc: '斩击前排，造成112%水伤，施加潮湿，持续2轮。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 38,
@@ -2324,7 +2332,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'aobing_u',
       name: '覆海惊涛斩',
-      desc: '卷起东海狂涛冲击全体(175%水伤)并构筑18%水盾。',
+      desc: '东海狂涛冲击全体，造成175%水伤，施加2轮潮湿。自身获得生命上限18%的护盾。',
       kind: 'ultimate',
       target: 'all_enemies',
       rageGain: 0,
@@ -2340,7 +2348,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'aobing_ex',
         name: '盘龙水界',
-        desc: '冲击整排(180%水伤)并赋水盾。',
+        desc: '冲击一排，造成180%水伤，自身获得生命上限16%的护盾。',
         kind: 'exclusive',
         target: 'enemy_row',
         rageGain: 0,
@@ -2367,13 +2375,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 4600, atk: 222, def: 124, spd: 104, crit: 0.20, critDmg: 1.7 },
     passive: {
       name: '平天蛮力',
-      desc: '半血狂暴增攻20%；蓄力「混天裂地斩」锁定单列，移形换位或护法可有效化解！',
+      desc: '半血进入第二阶段，攻击提高15%，并额外获得3轮18%攻击加成。绝技锁定一列。',
       key: 'boss_bull_rage',
     },
     basic: {
       id: 'niu_b',
       name: '混铁重棍',
-      desc: '横扫前排(116%火伤)附加灼烧。',
+      desc: '横扫前排，造成116%火伤，施加2轮灼烧。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 40,
@@ -2385,7 +2393,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'niu_u',
       name: '混天裂地斩',
-      desc: '锁定玩家整列劈下熔岩重斩(235%火伤)并施加灼烧破甲！',
+      desc: '锁定一列劈下熔岩重斩，造成235%火伤，施加灼烧并降低20%防御，持续2轮。',
       kind: 'ultimate',
       target: 'enemy_col',
       rageGain: 0,
@@ -2404,7 +2412,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'niu_ex',
         name: '焰山狂牛踏',
-        desc: '震裂前排(210%火伤)。',
+        desc: '震裂一排，造成210%火伤。',
         kind: 'exclusive',
         target: 'enemy_row',
         rageGain: 0,
@@ -2430,13 +2438,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 5000, atk: 215, def: 140, spd: 108, crit: 0.18, critDmg: 1.65 },
     passive: {
       name: '玲珑塔威',
-      desc: '半血为全敌展开金塔护盾；大招镇封最高攻神将，善用净化/破盾/替身护法破解！',
+      desc: '半血时获得生命上限16%的护盾。玲珑塔优先锁定面板攻击最高的神将。',
       key: 'boss_pagoda_seal',
     },
     basic: {
       id: 'lijing_b',
       name: '天罡刀斩',
-      desc: '斩击前排(112%金伤)并为全敌加小额护盾。',
+      desc: '斩击前排，造成112%金伤，为己方全队施加相当于李靖攻击力45%的护盾。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 40,
@@ -2449,7 +2457,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'lijing_u',
       name: '玲珑宝塔镇压',
-      desc: '锁定敌方最高攻单位降下宝塔(240%金伤)，封法1轮并给己方全队护盾！',
+      desc: '宝塔锁定攻击最高的目标，造成240%金伤并封法1轮。己方全队获得相当于李靖攻击力75%的护盾。',
       kind: 'ultimate',
       target: 'any_enemy',
       rageGain: 0,
@@ -2466,7 +2474,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'lijing_ex',
         name: '天兵金光盾',
-        desc: '横扫前排(195%金伤)并全敌加盾。',
+        desc: '横扫一排，造成195%金伤。己方全队获得相当于李靖攻击力85%的护盾。',
         kind: 'exclusive',
         target: 'enemy_row',
         rageGain: 0,
@@ -2494,13 +2502,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 5600, atk: 240, def: 132, spd: 118, crit: 0.24, critDmg: 1.75 },
     passive: {
       name: '九霄雷主',
-      desc: '半血进入二阶段【雷神降世】：开启敌方主阵并引动高频雷暴！破阵技能可重创其势！',
+      desc: '半血时雷神降世，获得生命上限16%的护盾。若己方没有主阵，展开九霄天雷煞阵。',
       key: 'boss_thunder_lord',
     },
     basic: {
       id: 'wenzhong_b',
       name: '雌雄双鞭·雷掣',
-      desc: '雷鞭扫击前排(118%雷伤)附加感电。',
+      desc: '雷鞭扫击前排，造成118%雷伤，施加2轮感电。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 42,
@@ -2513,7 +2521,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'wenzhong_u',
       name: '九天落雷绝阵',
-      desc: '引动墨麒麟天雷轰击全体(195%雷伤)，高额破盾并施加感电与破甲！',
+      desc: '墨麒麟天雷轰击全体，造成195%雷伤，技能破盾伤害提高40%。施加感电并降低18%防御，持续2轮。',
       kind: 'ultimate',
       target: 'all_enemies',
       rageGain: 0,
@@ -2533,7 +2541,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'wenzhong_ex',
         name: '天眼雷刑',
-        desc: '穿透锁定后排(240%雷伤)。',
+        desc: '穿透前排，狙击后排单体，造成240%雷伤。',
         kind: 'exclusive',
         target: 'back_enemy',
         rageGain: 0,
@@ -2562,13 +2570,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 6500, atk: 252, def: 138, spd: 120, crit: 0.25, critDmg: 1.8 },
     passive: {
       name: '灭世黑莲',
-      desc: '血量降至50%转二阶段：展开混沌魔阵与灭世护盾！需善用破阵、护法与灵宝协同迎战！',
+      desc: '半血时灭世黑莲绽放，获得生命上限16%的护盾。若己方没有主阵，展开太古混沌魔阵。',
       key: 'boss_chaos_core',
     },
     basic: {
       id: 'luohou_b',
       name: '魔莲蚀魂',
-      desc: '暗红黑莲火扫击前排(120%雷伤)，削减12怒并挂灼烧。',
+      desc: '黑莲扫击前排，造成120%雷伤，削减12点怒气并施加2轮灼烧。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 42,
@@ -2582,7 +2590,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'luohou_u',
       name: '十二品灭世黑莲',
-      desc: '灭世黑莲绽放撕裂太虚！全体205%混沌重伤并施加破甲与灼烧！',
+      desc: '灭世黑莲撕裂太虚，对全体造成205%雷伤，施加灼烧并降低20%防御，持续2轮。',
       kind: 'ultimate',
       target: 'all_enemies',
       rageGain: 0,
@@ -2601,7 +2609,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'luohou_ex',
         name: '弑神贯空刺',
-        desc: '穿透攻击单列(240%伤害)。',
+        desc: '穿透一列，造成240%雷伤。',
         kind: 'exclusive',
         target: 'enemy_col',
         rageGain: 0,
@@ -2894,6 +2902,19 @@ export const DEITIES: Record<string, DeityDef> = {
 export const PLAYABLE_DEITY_IDS = Object.values(DEITIES)
   .filter((d) => d.playable)
   .map((d) => d.id);
+
+// Preserve the public level-one description while using the same text at every skill level.
+const skillDescriptions = new Map<string, string>();
+export function getSkillDescription(skill: SkillSpec, skillLv = 1): string {
+  return scaledText(skillDescriptions.get(skill.id) ?? skill.desc, skill, getSkillMultiplier(skillLv));
+}
+for (const id of PLAYABLE_DEITY_IDS) {
+  const deity = DEITIES[id];
+  for (const skill of [deity.basic, deity.ultimate, deity.exclusive.skill]) {
+    skillDescriptions.set(skill.id, skill.desc);
+    skill.desc = getSkillDescription(skill);
+  }
+}
 
 export function getElementModifier(
   attacker: ElementType,

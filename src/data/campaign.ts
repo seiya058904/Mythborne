@@ -17,7 +17,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     name: '东海哨卡',
     scene: 'east_sea',
     recommendedLv: 1,
-    tacticalTip: '前排稳固保护后排！向上拖起底部扇形手牌即可施放专属强技、灵宝或阵法，再点击「开阵演武」。',
+    tacticalTip: '前排保护后排，近战优先攻击同列。布阵后自动演武，也可切换手动出牌，向上拖动手牌施放。',
     bossMechanicSummary: '东海夜叉专注攻击前排同列目标，适合演练前排保护与水雷感电连携。',
     enemies: [
       { deityId: 'enemy_yaksha', slot: 3, level: 1, hpMult: 0.78, atkMult: 0.72 },
@@ -32,7 +32,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     name: '珊瑚迷阵',
     scene: 'east_sea',
     recommendedLv: 3,
-    tacticalTip: '敌方后排「青丘妖狐」会持续疗伤！利用杨戬、后羿等穿透专属牌直取后排。',
+    tacticalTip: '青丘妖狐会为敌军疗伤。杨戬和后羿的专属技可以穿过前排，优先狙击后排辅助。',
     bossMechanicSummary: '首通解锁通用神通【玄光护体咒】！后排青丘妖狐拥有高频群疗。',
     enemies: [
       { deityId: 'enemy_yaksha', slot: 3, level: 3, hpMult: 0.88, atkMult: 0.78 },
@@ -48,7 +48,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     name: '龙宫正殿 · 敖丙',
     scene: 'east_sea',
     recommendedLv: 5,
-    tacticalTip: 'Boss敖丙半血转二阶段展开厚重水盾，绝技「覆海惊涛斩」席卷全体；提前伏置护法或用雷/破盾专属技克制！',
+    tacticalTip: '敖丙半血时获得水盾，绝技「覆海惊涛斩」席卷全队。用雷系或破盾技能削盾，金光护体符能抵御群攻。',
     bossMechanicSummary: '【二阶段Boss】50%血构筑水盾增攻；免疫护法直接取消绝技（改为减伤38%+破甲）。首通解锁【九转还魂丹】！',
     enemies: [
       { deityId: 'enemy_yaksha', slot: 3, level: 4, hpMult: 0.85, atkMult: 0.76 },
@@ -66,7 +66,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     name: '赤焰山口',
     scene: 'flame_mountain',
     recommendedLv: 7,
-    tacticalTip: '水克火(+25%)！水系挂潮湿配雷系触发「水雷感电」可迅速击穿炎妖阵线。',
+    tacticalTip: '水克火，伤害提高25%。先施加潮湿，再用雷系攻击触发水雷感电。',
     bossMechanicSummary: '赤焰妖将附带灼烧持续伤，首通解锁护法【奇门截影阵】。',
     enemies: [
       { deityId: 'enemy_fire_demon', slot: 3, level: 7, hpMult: 0.94, atkMult: 0.84 },
@@ -82,7 +82,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     name: '芭蕉熔洞',
     scene: 'flame_mountain',
     recommendedLv: 9,
-    tacticalTip: '雷部神卫会奇袭后排！使用【奇门截影阵】或【移形换影】保护脆皮核心。',
+    tacticalTip: '雷部神卫会锁定后排位置。用奇门截影阵转移单体攻击，或用移形换影调整承伤者。',
     bossMechanicSummary: '敌后排雷部神卫锁定玩家后排格位，善用前排护盾与换位护航。',
     enemies: [
       { deityId: 'enemy_fire_demon', slot: 3, level: 9, hpMult: 0.96, atkMult: 0.86 },
@@ -99,7 +99,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     name: '魔山绝顶 · 牛魔王',
     scene: 'flame_mountain',
     recommendedLv: 11,
-    tacticalTip: '牛魔王绝技「混天裂地斩」公开锁列！合理分列站位、用「移形换影」闪避或伏置护法可将胜率提升数倍！',
+    tacticalTip: '牛魔王的「混天裂地斩」锁定一列。分散站位，用移形换影避开锁列，或提前放好护法。',
     bossMechanicSummary: '【锁列狂暴Boss】绝技公开锁定人数最密纵列；50%血狂暴加盾。首通解锁破阵神通【破阵玄光锥】与先天灵宝匣！',
     enemies: [
       { deityId: 'enemy_fire_demon', slot: 3, level: 11, hpMult: 1.68, atkMult: 1.56 },
@@ -118,7 +118,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     name: '南天石阶',
     scene: 'heaven_gate',
     recommendedLv: 13,
-    tacticalTip: '金甲卫高频护盾嘲讽，真火熔甲（火+金）与穿刺神将能迅速撕裂天兵阵型。',
+    tacticalTip: '金甲卫有护盾和嘲讽。先施加灼烧，再用金系攻击触发真火熔甲。穿透攻击可绕过嘲讽。',
     bossMechanicSummary: '双金甲卫前排嘲讽护盾，首通解锁阵法【两仪微尘阵】。',
     enemies: [
       { deityId: 'enemy_sky_guard', slot: 3, level: 13, hpMult: 0.98, atkMult: 0.90 },
@@ -134,7 +134,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     name: '凌霄偏殿',
     scene: 'heaven_gate',
     recommendedLv: 15,
-    tacticalTip: '搭配 3-0-0 纯系专精或 1-1-1 三才混元灵宝共鸣，让阵眼和灵力循环收益最大化。',
+    tacticalTip: '同一道途的3件灵宝能强化该道途神将。各带1件可触发三才共鸣，首轮首张付费牌返还1点灵力。',
     bossMechanicSummary: '双雷卫后排齐射，首通解锁【天鼓催征】。',
     enemies: [
       { deityId: 'enemy_sky_guard', slot: 4, level: 15, hpMult: 1.02, atkMult: 0.92 },
@@ -151,7 +151,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     name: '南天金阙 · 托塔天王',
     scene: 'heaven_gate',
     recommendedLv: 18,
-    tacticalTip: '李靖全敌护盾+玲珑塔点名封法，开场展开【八卦玄甲阵】！携带破阵卡与清心护法反制！',
+    tacticalTip: '李靖用玲珑塔锁定面板攻击最高者并施加封法。用破阵技能克制八卦玄甲阵，带上净化手段保护主力。',
     bossMechanicSummary: '【带阵Boss】开局附带敌方主阵，半血加护盾。首通解锁【五行造化阵】与洪荒圣卷！',
     enemyArrayId: 'array_bagua',
     enemies: [
@@ -171,7 +171,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     name: '剑阵外围',
     scene: 'sword_array',
     recommendedLv: 20,
-    tacticalTip: '混沌魔灵配双雷卫高频列攻感电，善用玄道净化与替身护法稳住防线。',
+    tacticalTip: '混沌魔灵攻击整列，雷部神卫穿透后排。前排做好护卫，后排带上净化与治疗。',
     bossMechanicSummary: '混沌魔灵配双雷卫高频感电，首通解锁护法【清心玉镜诀】。',
     enemies: [
       { deityId: 'enemy_sky_guard', slot: 3, level: 20, hpMult: 1.02, atkMult: 0.94 },
@@ -188,7 +188,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     name: '戮仙雷台',
     scene: 'sword_array',
     recommendedLv: 22,
-    tacticalTip: '双青丘妖狐续航极强，优先用穿刺专属牌秒杀后排。',
+    tacticalTip: '两只青丘妖狐会交替疗伤。用后排狙击和封法打断它们的节奏。',
     bossMechanicSummary: '双青丘妖狐高频续航，首通解锁减益神通【落魂咒】！',
     enemies: [
       { deityId: 'enemy_chaos_fiend', slot: 3, level: 22, hpMult: 1.04, atkMult: 0.96 },
@@ -205,7 +205,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     name: '诛仙古阵 · 闻仲太师',
     scene: 'sword_array',
     recommendedLv: 25,
-    tacticalTip: '闻仲半血进入二阶段立刻展开【九霄天雷煞阵】！留存哪吒/通天/盘古或【破阵玄光锥】击碎其阵眼触发重度反噬！',
+    tacticalTip: '闻仲半血时会展开九霄天雷煞阵。留住哪吒、通天、盘古的专属牌或破阵玄光锥，待阵成后击破。',
     bossMechanicSummary: '【二阶段天雷大阵Boss】50%血展开敌阵+雷盾；全屏落雷可用金光护体/定海镇魂反制。首通解锁【替身草人诀】与混沌宝匣！',
     enemies: [
       { deityId: 'enemy_sky_guard', slot: 3, level: 24, hpMult: 1.42, atkMult: 1.32 },
@@ -225,7 +225,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     name: '太虚裂隙',
     scene: 'primordial_chaos',
     recommendedLv: 28,
-    tacticalTip: '三魔灵列攻削怒破甲，利用可循环牌【兵主加持】与灵宝协同稳步推阵。',
+    tacticalTip: '三名魔灵的列攻会削减怒气。分散站位，用天鼓催征或定海珠补充怒气。',
     bossMechanicSummary: '三魔灵纵列削怒破甲，演练玄道净化与反制阵型。',
     enemies: [
       { deityId: 'enemy_chaos_fiend', slot: 3, level: 28, hpMult: 1.06, atkMult: 0.98 },
@@ -242,7 +242,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     name: '黑莲魔殿',
     scene: 'primordial_chaos',
     recommendedLv: 30,
-    tacticalTip: '魔祖前哨五军齐发！检查阵型、灵宝共鸣、4张自选秘卷与神将技能研习。',
+    tacticalTip: '魔祖前哨五军齐发。出阵前检查站位、灵宝共鸣、秘卷与神将技能等级。',
     bossMechanicSummary: '魔祖五军前哨齐发，通关 5-3 可解锁【兵主加持】与无尽试炼！',
     enemies: [
       { deityId: 'enemy_fire_demon', slot: 3, level: 30, hpMult: 1.08, atkMult: 0.98 },
@@ -260,7 +260,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     name: '混沌终战 · 罗睺魔祖',
     scene: 'primordial_chaos',
     recommendedLv: 33,
-    tacticalTip: '罗睺半血展开【太古混沌魔阵】并蓄力「十二品灭世黑莲」！破阵卡 + 伏置护法 + 灵宝三系共鸣乃终战决胜之匙！',
+    tacticalTip: '罗睺半血时展开太古混沌魔阵。准备破阵牌，用金光护体符或定海镇魂印抵御「十二品灭世黑莲」。',
     bossMechanicSummary: '【终极双阶段魔祖】50%血展开混沌魔阵+灭世盾；绝技全体破甲灼烧。击败即解锁【混沌无尽试炼】！',
     enemies: [
       { deityId: 'enemy_chaos_fiend', slot: 3, level: 32, hpMult: 1.36, atkMult: 1.28 },
@@ -287,7 +287,7 @@ export function buildEndlessStage(floor: number): StageDef {
     name: `混沌无尽试炼 · 第${floor}重天`,
     scene: scenes[idx],
     recommendedLv: lv,
-    tacticalTip: '终局进阶试炼：每重天敌阵自带主阵且Boss双阶段，善用破阵、三系共鸣预设切换与护法反制！',
+    tacticalTip: '每重天的敌军自带主阵，首领半血时进入第二阶段。按阵眼与首领特点搭配破阵、护法和灵宝。',
     bossMechanicSummary: `第${floor}重天词缀：敌方开局展开主阵，Boss双阶段觉醒。`,
     enemyArrayId: arrays[idx],
     enemies: [

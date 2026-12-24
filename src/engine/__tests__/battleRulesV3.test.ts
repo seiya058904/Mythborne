@@ -1,0 +1,315 @@
+import { describe, expect, it } from 'vitest';
+import { CAMPAIGN_STAGES } from '../../data/campaign';
+import { DEITIES, PLAYABLE_DEITY_IDS, getSkillDescription, getSkillMultiplier } from '../../data/deities';
+import { SECRET_SCROLLS } from '../../data/scrolls';
+import { ALL_TREASURE_IDS, TREASURES, formatTreasurePassiveValue, getTreasureActiveDescription, getTreasureActiveMultiplier, getTreasurePassiveValue } from '../../data/treasures';
+import type { BattleState, BattleUnit, StatusKind } from '../../types';
+import { createBattleState, executeArenaRound, getEffectiveAtk, getShieldTotal, getStatus, pickBestArrayAnchor, playCard, previewCardPlay } from '../battleEngine';
+import { createFreshSave } from '../saveManager';
+
+function fixture(ids: (string | null)[], options: {
+  enemies?: number; relics?: string[]; scrolls?: string[]; skill?: number; seed?: number; enemyId?: string;
+  treasureLevel?: number; refine?: number;
+} = {}) {
+  const save = createFreshSave(0);
+  save.formation = [null, null, null, null, null, null];
+  for (const [i, id] of ids.entries()) if (id) {
+    save.formation[i] = id;
+    save.roster[id] = { id, level: 8, skillLv: options.skill ?? 1, realm: 0, stars: 1, shards: 0, xp: 0 };
+  }
+  save.equippedTreasures = [null, null, null];
+  for (const [i, id] of (options.relics ?? []).entries()) {
+    save.equippedTreasures[i] = id;
+    save.treasures[id] = { id, level: options.treasureLevel ?? 1, refine: options.refine ?? 1, shards: 0 };
+  }
+  save.deckScrolls = options.scrolls ?? [];
+  const enemies = [3, 4, 5, 0, 1, 2].slice(0, options.enemies ?? 1).map((slot) => ({
+    deityId: options.enemyId ?? 'enemy_yaksha', slot, level: 1, hpMult: 120, atkMult: 0.5,
+  }));
+  const { state } = createBattleState({ ...CAMPAIGN_STAGES[0], enemies }, save, options.seed ?? 9211);
+  const allies = state.units.filter((u) => u.team === 'player');
+  const foes = state.units.filter((u) => u.team === 'enemy');
+  return { state, allies, foes };
+}
+
+function arm(state: BattleState, id: string) {
+  const all = [...state.hand, ...state.drawPile];
+  const card = all.find((c) => c.sourceId === id)!;
+  state.hand = [card];
+  state.drawPile = all.filter((c) => c !== card);
+  const result = playCard(state, card.uid);
+  expect(result.ok, result.reason).toBe(true);
+  return result.events;
+}
+
+function mark(u: BattleUnit, kind: StatusKind, value = 1, turns = 2) {
+  u.statuses.push({ id: kind, kind, turns, stacks: 1, value, sourceId: 'fixture' });
+}
+
+describe('Impact order and actual battle contribution', () => {
+  it('finishes a lethal first hit without a phase heal, extra hits, status or duplicate death', () => {
+    const { state, allies: [hero], foes: [boss] } = fixture(['sun_wukong']);
+    hero.rage = 100;
+    Object.assign(boss, { isBoss: true, hp: 1, bossMaxPhases: 2 });
+    const events = executeArenaRound(state);
+    const damage = events.filter((event) => event.type === 'damage');
+    expect(damage).toHaveLength(1);
+    expect(damage[0]).toMatchObject({ effective: 1, hpAfter: 0, shieldAfter: 0, targetUid: boss.uid });
+    expect(damage[0].amount).toBeGreaterThan(1);
+    expect([hero.statsDealt, boss.statsTaken]).toEqual([1, 1]);
+    expect(events.slice(events.indexOf(damage[0])).map((event) => event.type)).toEqual(['damage', 'death', 'battle_end']);
+    expect(state.winner).toBe('player');
+    expect(executeArenaRound(state)).toEqual([]);
+  });
+
+  it('emits the impact before each lethal intercept and surfaces the exact restored HP and shield', () => {
+    for (const guardian of [true, false]) {
+      const { state, allies: [hero] } = fixture(['sun_wukong'], { scrolls: ['guard_tishen'] });
+      hero.hp = 1;
+      if (guardian) arm(state, 'guard_tishen');
+      const events = executeArenaRound(state);
+      const impact = events.findIndex((e) => e.type === 'damage' && e.targetUid === hero.uid);
+      expect(impact).toBeGreaterThan(-1);
+      expect(events[impact]).toMatchObject({ effective: 1, hpAfter: 0 });
+      expect(events[impact + 1]).toMatchObject(guardian
+        ? { type: 'guardian_triggered', savedUid: hero.uid, savedHp: Math.round(hero.maxHp * 0.28) }
+        : { type: 'death_intercept', targetUid: hero.uid, healAmount: Math.round(hero.maxHp * 0.38) });
+      expect(hero.alive).toBe(true);
+      expect(hero.passiveUsed).toBe(!guardian);
+      if (guardian) {
+        const shield = Math.round(hero.maxHp * 0.22);
+        expect(events.find((event) => event.type === 'shield')).toMatchObject({ amount: shield, shieldAfter: shield });
+        expect(state.cardShielding).toBe(shield);
+      }
+    }
+  });
+
+  it('stops multi-hit damage when a counter kills the attacker', () => {
+    const { state, allies: [hero] } = fixture(['jinling_shengmu'], { enemyId: 'zhu_bajie' });
+    hero.hp = 1;
+    const events = executeArenaRound(state);
+    const hits = events.filter((e) => e.type === 'damage');
+    expect(hits).toHaveLength(2);
+    expect(hits[1]).toMatchObject({ targetUid: hero.uid, isCounter: true, effective: 1 });
+    expect(state.winner).toBe('enemy');
+  });
+
+  it('credits direct card damage separately even when a shield absorbs a hit and a later hit overkills', () => {
+    const { state, allies, foes: [victim] } = fixture(['yang_jian', 'nezha'], { relics: ['jin_jiao_scissors'] });
+    victim.hp = 1;
+    mark(victim, 'shield', 1);
+    const events = arm(state, 'jin_jiao_scissors');
+    expect(events.find((e) => e.type === 'damage')).toMatchObject({
+      sourceUid: 'treasure', effective: 1, hpAfter: 0, shieldAbsorbed: 1, shieldAfter: 0,
+    });
+    expect(events.at(-1)).toMatchObject({ type: 'battle_end', winner: 'player', report: { cardDamage: 2 } });
+    expect(allies.map((u) => u.statsDealt)).toEqual([0, 0]);
+    expect(victim.statsTaken).toBe(2);
+  });
+
+  it('records only actual shield and HP gains, and no borrowed personal damage passives', () => {
+    const { state, allies: [hero] } = fixture(['pangu'], { relics: ['merit_golden_lotus'] });
+    hero.hp -= 12;
+    hero.statuses = [];
+    const cap = Math.round(hero.maxHp * 0.48);
+    mark(hero, 'shield', cap - 5);
+    const events = arm(state, 'merit_golden_lotus');
+    expect(events.find((e) => e.type === 'shield')).toMatchObject({ amount: 5, shieldAfter: cap });
+    expect(state.cardHealing).toBe(12);
+    expect(state.cardShielding).toBe(5);
+    expect(getShieldTotal(hero)).toBe(cap);
+  });
+});
+
+describe('Turn economy, status lifetimes and reactions', () => {
+  it('carries a killing exclusive refund into the next planning phase instead of a spent phase', () => {
+    const { state, allies: [hero], foes } = fixture(['yang_jian'], { enemies: 2 });
+    foes[0].hp = 1;
+    arm(state, hero.deityId);
+    executeArenaRound(state);
+    expect(foes[0].alive).toBe(false);
+    expect(state.spirit).toBe(state.maxSpirit + 1);
+    executeArenaRound(state);
+    expect(state.spirit).toBe(state.maxSpirit);
+  });
+
+  it('shares the first paid refund between tri-path and bell while leaving zero-cost cards harmless', () => {
+    const { state } = fixture(['sun_wukong'], {
+      relics: ['chaos_bell', 'dinghai_pearls', 'merit_golden_lotus'], scrolls: ['art_spirit_breath'],
+    });
+    expect(state.resonance.pattern).toBe('1-1-1');
+    arm(state, 'art_spirit_breath');
+    expect(state.spirit).toBe(6);
+    const events = arm(state, 'dinghai_pearls');
+    expect(events.find((e) => e.type === 'card_played')).toMatchObject({ spiritLeft: 5 });
+    arm(state, 'chaos_bell');
+    expect(state.spirit).toBe(2);
+    expect(state.roundTriggerCounts.spiritRefunded).toBe(1);
+    executeArenaRound(state);
+    arm(state, 'merit_golden_lotus');
+    expect(state.spirit).toBe(3);
+  });
+
+  it('caps burn by each source at application, splits contribution and expires layers independently', () => {
+    const { state, allies: [hero], foes: [target] } = fixture(['nezha'], { relics: ['feng_huo_banner'] });
+    const cardDirect = arm(state, 'feng_huo_banner');
+    const cardHP = cardDirect.filter((e) => e.type === 'damage').reduce((sum, e) => sum + e.effective!, 0);
+    const first = executeArenaRound(state);
+    const dot = first.find((e) => e.type === 'damage' && e.isDot)!;
+    const layers = getStatus(target, 'burn')!.burnLayers!;
+    expect(layers).toHaveLength(2);
+    expect(dot).toMatchObject({ amount: layers.reduce((sum, layer) => sum + Math.round(layer.cap * 1.3), 0) });
+    expect(state.cardDamage).toBe(cardHP + Math.round(layers[0].cap * 1.3));
+    expect(hero.statsDealt + state.cardDamage!).toBe(target.statsTaken);
+    const snapshot = first.find((e) => e.type === 'status' && e.kind === 'burn');
+    expect(snapshot).toMatchObject({ statusesAfter: [expect.objectContaining({ stacks: 2, turns: 2 })] });
+    executeArenaRound(state);
+    const fresh = getStatus(target, 'burn')!;
+    expect(fresh.stacks).toBe(1);
+    expect(fresh.burnLayers?.[0]).toMatchObject({ sourceId: hero.uid, turns: 1 });
+    mark(hero, 'stun');
+    executeArenaRound(state);
+    expect(getStatus(target, 'burn')).toBeUndefined();
+    expect(snapshot).toMatchObject({ statusesAfter: [expect.objectContaining({ stacks: 2, turns: 2 })] });
+  });
+
+  it('directs the main bolt at the array anchor and keeps the stronger primary without duplicating splash', () => {
+    const { state, allies: [hero], foes } = fixture(['yuanshi'], { enemies: 5 });
+    hero.rage = 100;
+    hero.crit = 0;
+    foes[1].isBoss = true;
+    state.enemyArray = {
+      ...SECRET_SCROLLS.array_wuxing.arraySpec!, scrollId: 'array_wuxing', name: '五行造化阵',
+      team: 'enemy', anchorUid: foes[2].uid, turnsLeft: 3,
+    };
+    for (const foe of foes) mark(foe, 'wet');
+    const events = executeArenaRound(state);
+    const cast = events.find((e) => e.type === 'cast');
+    expect(cast).toMatchObject({ skillKind: 'ultimate', targetUids: [foes[2].uid, foes[1].uid, foes[3].uid, foes[4].uid, foes[0].uid] });
+    const hits = events.filter((e) => e.type === 'damage').filter((e) => e.sourceUid === hero.uid);
+    expect(hits.filter((e) => e.isReaction)).toHaveLength(5);
+    const direct = hits.filter((e) => !e.isReaction);
+    expect(direct).toHaveLength(5);
+    expect(direct[0].amount / direct[4].amount).toBeCloseTo(2.1 / 1.65, 1);
+  });
+
+  it('allows only one reaction per attacker and target, but a single bolt can arc to another target', () => {
+    for (const charged of [false, true]) {
+      const { state, allies: [hero], foes } = fixture(['leizhenzi'], { enemies: 3 });
+      hero.rage = charged ? 100 : 0;
+      for (const foe of foes) mark(foe, 'wet');
+      const events = executeArenaRound(state);
+      const reactions = events.filter((e) => e.type === 'element_reaction');
+      const bolts = events.filter((e) => e.type === 'damage' && e.isReaction && e.isTrue);
+      expect(reactions).toHaveLength(charged ? 3 : 1);
+      expect(bolts).toHaveLength(charged ? 3 : 2);
+    }
+    const fresh = fixture(['leizhenzi'], { enemies: 2 });
+    expect(executeArenaRound(fresh.state).some((e) => e.type === 'damage' && e.isReaction)).toBe(false);
+  });
+
+  it('a multi-pearl cast earns one wealth stack and steals only the printed amount per hit', () => {
+    const { state, allies: [hero], foes } = fixture(['zhao_gongming'], { enemies: 4 });
+    hero.rage = 100;
+    foes.forEach((foe) => { foe.rage = 85; mark(foe, 'stun'); });
+    const events = executeArenaRound(state);
+    expect(state.zhaoWealthStacks).toBe(1);
+    expect(hero.rage).toBe(40);
+    expect(events.filter((e) => e.type === 'rage' && e.delta === -10)).toHaveLength(4);
+  });
+
+  it('deduplicates edited legacy slots, predicts the same anchor and applies the 14% deployment ward', () => {
+    const { state, allies } = fixture(['nezha', 'nezha', null, 'pangu', 'yunxiao'], {
+      relics: ['dinghai_pearls', 'dinghai_pearls', 'luo_shu_hetu'], scrolls: ['array_bagua', 'array_bagua'],
+    });
+    expect(state.equippedTreasureIds).toEqual(['dinghai_pearls', 'luo_shu_hetu']);
+    expect(state.resonance.pattern).toBe('none');
+    expect(allies).toHaveLength(3);
+    const all = [...state.hand, ...state.drawPile];
+    expect(new Set(all.map((c) => c.sourceId)).size).toBe(all.length);
+    const anchor = pickBestArrayAnchor(state, 'player', 'martial')!;
+    expect(anchor.deityId).toBe('nezha');
+    state.hand = all;
+    state.drawPile = [];
+    expect(previewCardPlay(state, all.find((c) => c.sourceId === 'array_bagua')!.uid).anchorUid).toBe(anchor.uid);
+    arm(state, 'array_bagua');
+    expect(state.playerArray).toMatchObject({ anchorUid: anchor.uid, turnsLeft: 4 });
+    expect(getShieldTotal(anchor)).toBe(Math.round(anchor.maxHp * 0.14));
+  });
+});
+
+describe('Displayed values and their combat sources', () => {
+  it('updates the real hand at the actual level, separating scalable and fixed coefficients with identical values', () => {
+    const { state } = fixture(['xingtian', 'yuanshi'], { relics: ['taiji_scroll'], treasureLevel: 20, refine: 5, skill: 5 });
+    const hand = [...state.hand, ...state.drawPile];
+    const desc = (id: string) => hand.find((c) => c.sourceId === id)!.desc;
+    expect(desc('xingtian')).toContain('生命上限29.04%的护盾');
+    expect(desc('xingtian')).toContain('22%攻击加成');
+    expect(desc('yuanshi')).toContain('270.6%雷伤');
+    expect(desc('yuanshi')).toContain('191.4%雷伤');
+    expect(desc('taiji_scroll')).toContain('恢复34.02%生命');
+    expect(desc('taiji_scroll')).toContain('生命上限34.02%的护盾');
+    expect(desc('taiji_scroll')).toContain('减伤18%');
+  });
+
+  it('uses each actual level-scaled ATK ratio for party healing/shielding and maximum HP for personal effects', () => {
+    const { state, allies: [hero, ally] } = fixture(['pangu', 'weihu'], { skill: 4 });
+    hero.rage = 100;
+    const before = getShieldTotal(hero);
+    const expected = Math.round(getEffectiveAtk(state, hero) * 0.9 * getSkillMultiplier(4));
+    const events = executeArenaRound(state);
+    expect(events.filter((e) => e.type === 'shield' && e.sourceUid === hero.uid)).toMatchObject([
+      { amount: expected, shieldAfter: before + expected },
+      { amount: expected, targetUid: ally.uid },
+    ]);
+    const other = fixture(['zhu_bajie'], { skill: 4 });
+    const own = other.allies[0];
+    const shield = executeArenaRound(other.state).find((e) => e.type === 'shield');
+    expect(shield).toMatchObject({ amount: Math.round(own.maxHp * 0.12 * getSkillMultiplier(4)) });
+  });
+
+  it('keeps printed percentages, control chances and drain amounts in sync for the full playable set', () => {
+    for (const id of PLAYABLE_DEITY_IDS) {
+      const d = DEITIES[id];
+      for (const skill of [d.basic, d.ultimate, d.exclusive.skill]) {
+        const printed = [...skill.desc.matchAll(/(\d+(?:\.\d+)?)%/gu)].map((match) => Number(match[1]));
+        const statuses = [...(skill.statuses ?? []), ...(skill.allyStatuses ?? [])];
+        const leveled = getSkillDescription(skill, 5);
+        expect(leveled, skill.id).not.toMatch(/[{}]|NaN/);
+        for (const ratio of [skill.power, skill.secondaryPower, skill.healRatio, skill.shieldRatio,
+          skill.selfHealMaxHpRatio, skill.selfShieldMaxHpRatio]) {
+          if (ratio) expect(leveled, skill.id).toContain(Math.round(10000 * ratio * getSkillMultiplier(5)) / 100 + '%');
+        }
+        for (const value of [skill.power, skill.secondaryPower, skill.healRatio, skill.shieldRatio, skill.selfShieldMaxHpRatio,
+          skill.selfHealMaxHpRatio, skill.executeThreshold, skill.lifesteal, skill.bonusPerStatus?.mult,
+          ...statuses.map((s) => s.chance).filter((chance) => chance !== 1)]) {
+          if (value) expect(printed, skill.id).toContain(Math.round(value * 100));
+        }
+        if (skill.rageDrain) expect(skill.desc, skill.id).toContain(skill.rageDrain + '点怒气');
+        if (skill.rageGrant) expect(skill.desc, skill.id).toContain(skill.rageGrant + '点怒气');
+        if (skill.shieldRatio) {
+          const amt = Math.round(100 * skill.shieldRatio) + '%';
+          expect(skill.desc, skill.id).toMatch(new RegExp('(攻击力' + amt + '|' + amt + '攻击力)的护盾'));
+        }
+      }
+    }
+  });
+
+  it('covers each active treasure and correctly labels capped combat benefits', () => {
+    for (const id of ALL_TREASURE_IDS) {
+      const t = TREASURES[id];
+      const a = t.active;
+      expect(formatTreasurePassiveValue(t, 20, 5).length).toBeGreaterThan(1);
+      const active = getTreasureActiveDescription(t, 20, 5);
+      expect(active, id).not.toMatch(/[{}]|NaN/);
+      for (const value of [a.power, a.shieldMaxHpRatio, a.healMaxHpRatio]) {
+        if (value) expect(t.activeDesc, id).toContain(Math.round(100 * value) + '%');
+        if (value) expect(active, id).toContain(Math.round(10000 * value * getTreasureActiveMultiplier(20, 5)) / 100 + '%');
+      }
+      if (a.power) expect(a.element, id).toBeTruthy();
+    }
+    expect(getTreasurePassiveValue(TREASURES.shi_shen_spear, 20, 5)).toBe(0.36);
+    expect(getTreasurePassiveValue(TREASURES.merit_golden_lotus, 20, 5)).toBe(0.32);
+    expect(formatTreasurePassiveValue(TREASURES.chaos_bell, 20, 5)).toBe('返还 1 灵力');
+  });
+});

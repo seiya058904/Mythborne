@@ -299,6 +299,11 @@ describe('Mythborne V2 — Core Content, Rules, Edge Cases & Controlled Strategy
     const goodPlace = run10(makeSquadSave(goodForm, 6, triT, fixedScrolls), 'tactical');
     expect(goodPlace.wins).toBeGreaterThan(badPlace.wins);
     expect(goodPlace.avgHp).toBeGreaterThan(badPlace.avgHp + 20);
+    const badPressure = run10(makeSquadSave(badForm, 4, triT, fixedScrolls), 'tactical');
+    const goodPressure = run10(makeSquadSave(goodForm, 4, triT, fixedScrolls), 'tactical');
+    expect(goodPressure.wins).toBeGreaterThan(badPressure.wins);
+    expect(goodPressure.avgHp).toBeGreaterThan(badPressure.avgHp + 20);
+    console.log('V3_PLACEMENT', JSON.stringify({ goodPlace, badPlace, goodPressure, badPressure }));
 
     // (B) Card play proof (same squad Lv6, same good placement, same treasures, ONLY card play vs no cards changed)
     const noCards = run10(makeSquadSave(goodForm, 6, triT, fixedScrolls), 'naive_no_cards');
