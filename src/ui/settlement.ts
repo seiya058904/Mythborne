@@ -55,6 +55,16 @@ export function followingStage(s:SaveSlotData,stage:StageDef) {
   return !next||next.chapter===6 ? path.at(-1)! : next;
 }
 
+/** The shortcut and each ledger row must name the action actually available. */
+function heroLink(s:SaveSlotData,id:string) {
+  const action=availableGrowth(s,'deity',id)[0];
+  const label=action?'可'+action:'查看成长';
+  return {
+    action,label,dot:action?alertDot(label):'',
+    attrs:`data-result-hero="${id}"${action==='应劫'?' data-result-rite':''}`,
+  };
+}
+
 function advice(s:SaveSlotData,stage:StageDef,r:BattleSummaryReport) {
   const dead=r.unitReports.filter(u=>!u.alive);
   const timeout=r.rounds>=25&&r.unitReports.some(u=>u.alive);
@@ -69,10 +79,11 @@ function advice(s:SaveSlotData,stage:StageDef,r:BattleSummaryReport) {
     }
     hint='战至回合上限。'+hint;
   } else if(r.unitReports.length<5) hint='还有空余的上阵名额，补齐五名神将后再来挑战。';
-  const growth=[...dead,...r.unitReports].find(u=>availableGrowth(s,'deity',u.deityId).length);
+  const growth=[...dead,...r.unitReports.filter(u=>u.alive)]
+    .map(u=>({name:u.name,...heroLink(s,u.deityId)})).find(g=>g.action);
   return `<h3>整军再战</h3><p>${hint}</p>
-    <div class="regroup">${growth?`<button data-result-hero="${growth.deityId}">
-      ${alertDot('可修行')}修行 · ${growth.name} <b>›</b></button>`:''}
+    <div class="regroup">${growth?`<button ${growth.attrs}>
+      ${growth.dot}${growth.action} · ${growth.name} <b>›</b></button>`:''}
       <button data-result-tab="deck">${jewel('scroll')}调整牌库 <b>›</b></button></div>`;
 }
 
@@ -111,7 +122,6 @@ function ledger(s:SaveSlotData,gl:GlEngine,r:BattleSummaryReport) {
         <i aria-hidden="true"></i>${headings[k]}<strong>${fmt(totals[k])}</strong></button>`).join('')}</div>
       <div class="war-rows" data-scroll="results">${rows.map((f,i)=>{
         const u=r.unitReports[i],id=u?.deityId;
-        const hasAction=id&&availableGrowth(s,'deity',id).length;
         const bars=keys.map(k=>{
           const value=f[k], total=totals[k];
           const lead=value>0&&value===peaks[k];
@@ -122,8 +132,9 @@ function ledger(s:SaveSlotData,gl:GlEngine,r:BattleSummaryReport) {
         if(!u)return `<div class="war-row card-outcome">
           <span class="ledger-art">${jewel('scroll')}</span><span class="unit-outcome"><b>战术牌</b><small>灵宝与秘卷</small></span>${bars}</div>`;
         const health=u.alive?`余血 ${u.hpPct?u.hpPct+'%':'&lt;1%'}`:'离场';
-        return `<button class="war-row" data-result-hero="${id}" title="${u.name} · ${hasAction?'可修行':'查看成长'}">
-          <span class="ledger-art">${portrait(gl,'deity',id,'card',s.roster[id]?.awakened)}${hasAction?alertDot('可修行'):''}</span>
+        const link=heroLink(s,id);
+        return `<button class="war-row" ${link.attrs} title="${u.name} · ${link.label}">
+          <span class="ledger-art">${portrait(gl,'deity',id,'card',s.roster[id]?.awakened)}${link.dot}</span>
           <span class="unit-outcome"><b>${u.name}</b><small>${health}</small>${powerMark(cardPower(s,'deity',id).total)}</span>
           ${bars}<span class="row-chevron" aria-hidden="true">›</span></button>`;
       }).join('')}</div>

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { buildEndlessStage, CAMPAIGN_STAGES } from '../../data/campaign';
 import { createFreshSave } from '../../engine/saveManager';
+import type { GlEngine } from '../../render/glEngine';
 import type { BattleSummaryReport } from '../../types';
-import { contributionShare, contributions, followingStage } from '../settlement';
+import { contributionShare, contributions, followingStage, settlement } from '../settlement';
 
 describe('战报',()=>{
   it('keeps very small and near-exclusive shares distinct from zero or all',()=>{
@@ -36,5 +37,28 @@ describe('战报',()=>{
     s.endlessFloor=7;
     expect(followingStage(s,finale).id).toBe('endless-7');
     expect(followingStage(s,buildEndlessStage(6)).id).toBe('endless-7');
+  });
+  it('opens a ready ascension from both the defeat shortcut and ledger, never offers a capped upgrade',()=>{
+    const s=createFreshSave(0);
+    s.roster.baize.level=50;
+    s.clearedStages.push('4-3','5-3','endless-3');
+    const report:BattleSummaryReport={
+      winner:'enemy',rounds:25,cardsPlayed:4,exclusivesPlayed:1,treasuresActivated:3,
+      arraysDeployed:0,guardiansTriggered:0,reactionsTriggered:1,
+      unitReports:[{uid:'p0',deityId:'baize',name:'白泽',path:'martial',alive:true,hpPct:82,
+        dealt:200,taken:24,healed:0,shielded:66,exclusiveCasts:1}],
+    };
+    const render=()=>settlement(s,{cardFrames:{}} as GlEngine,buildEndlessStage(3),{
+      report,winner:report.winner,rounds:report.rounds,
+    });
+    const ready=render();
+    expect(ready).toContain('应劫 · 白泽');
+    expect(ready.match(/data-result-hero="baize" data-result-rite/g)).toHaveLength(2);
+    expect(ready).not.toContain('修行 · 白泽');
+    s.roster.baize.awakened=true;
+    const done=render();
+    expect(done).not.toContain('data-result-rite');
+    expect(done).toContain('白泽 · 查看成长');
+    expect(done).not.toContain('修行 · 白泽');
   });
 });
