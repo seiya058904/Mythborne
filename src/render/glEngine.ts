@@ -313,7 +313,8 @@ export class GlEngine {
   public qualityTier: 'high' | 'medium' | 'low' = 'high';
   private settings: SettingsData;
 
-  constructor(canvas: HTMLCanvasElement, settings: SettingsData) {
+  constructor(canvas: HTMLCanvasElement, settings: SettingsData,
+    onRecovery?: (state:'lost'|'ready'|'failed', error?:unknown)=>void) {
     this.canvas = canvas;
     this.settings = { ...settings };
     const gl = canvas.getContext('webgl2', {
@@ -334,6 +335,7 @@ export class GlEngine {
       e.preventDefault();
       this.contextLost = true;
       this.ready = false;
+      onRecovery?.('lost');
     });
     // Browsers pause or throttle rAF while hidden. The first callback after
     // resuming also spans hidden time and would otherwise count as a hitch.
@@ -346,10 +348,13 @@ export class GlEngine {
       this.sceneTex = null;
       this.sceneFbo = null;
       this.textures.clear();
-      this.initPrograms();
-      this.initGeometry();
-      this.resize();
-      void this.loadAllAssets();
+      void (async () => {
+        this.initPrograms();
+        this.initGeometry();
+        this.resize();
+        await this.loadAllAssets();
+        if (this.isReady()) onRecovery?.('ready');
+      })().catch(error => onRecovery?.('failed', error));
     });
 
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');

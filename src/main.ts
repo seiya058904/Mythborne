@@ -2,8 +2,34 @@ import './ui/styles.css';
 import './ui/imperial.css';
 import { MythborneApp } from './ui/app';
 
-const app = new MythborneApp();
-void app.init();
+const opening = document.querySelector<HTMLDialogElement>('#opening')!;
+const copy = opening.querySelector('p')!;
+const reload = opening.querySelector('button')!;
+reload.onclick = () => location.reload();
+opening.oncancel = e => e.preventDefault();
+opening.showModal();
 
-// Clean deterministic inspection hook for automated verification & perf telemetry
+function displayState(state: 'lost'|'ready'|'failed', error?: unknown) {
+  if (state === 'ready') {
+    opening.close();
+    return;
+  }
+  if (!opening.open) opening.showModal();
+  reload.hidden = false;
+  if (state === 'lost') {
+    copy.textContent = '画面暂时中断，演武已暂停。正在恢复…';
+  } else {
+    console.error('Mythborne initialization failed', error);
+    copy.textContent = error instanceof Error && /WebGL2 unavailable/.test(error.message)
+      ? '当前浏览器无法绘制战场。请开启硬件加速，或换用支持 WebGL 2 的浏览器。'
+      : '未能载入画卷。请检查网络，或重新解压完整的离线包后再试。';
+  }
+}
+
+const app = new MythborneApp();
+void app.init(displayState).then(() => {
+  if (app.gl.isReady()) displayState('ready');
+}).catch(error => displayState('failed', error));
+
+// Deterministic inspection hook for local verification and frame telemetry.
 (window as unknown as { __MYTHBORNE__: MythborneApp }).__MYTHBORNE__ = app;

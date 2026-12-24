@@ -97,3 +97,19 @@ body {
   from { opacity: 0; transform: translateY(-8px) scale(0.96); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
+
+#opening {
+  color:#ffebbd;
+  padding:clamp(22px,5vw,44px);
+  width:min(430px,91vw);
+  max-height:90dvh;
+  text-align:center;
+  background:radial-gradient(ellipse at top,#1f4340,#0a1a1b);
+  border:3px double #bd9251;
+  box-shadow:inset 0 0 32px #032326,0 18px 60px #0006;
+}
+#opening::backdrop { background:radial-gradient(circle,#17353b,#071218); }
+#opening h1 { margin:0; font:normal clamp(40px,10vw,70px)/1.3 var(--brush); }
+#opening p { font-size:16px; line-height:1.7; color:#eeebdb; margin:10px auto; }
+#opening button[hidden] { display:none; }
+#opening button { margin-top:12px; }

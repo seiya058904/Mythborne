@@ -194,7 +194,7 @@ export class MythborneApp {
   private presentation = new BattlePresentation();
   private cardSearch: ReturnType<typeof autoPlanSteps> | null = null;
 
-  public async init(): Promise<void> {
+  public async init(onRecovery?: ConstructorParameters<typeof GlEngine>[2]): Promise<void> {
     this.settings = loadSettings();
     this.save = loadOrCreateSlot(getActiveSlotIndex());
     this.campaign.reset(this.save);
@@ -227,7 +227,7 @@ export class MythborneApp {
     this.fxTextLayer = document.getElementById('fx-text-layer')!;
     this.toastLayer = document.getElementById('toast-layer')!;
 
-    this.gl = new GlEngine(canvas, this.settings);
+    this.gl = new GlEngine(canvas, this.settings, onRecovery);
     this.bindGlobalEvents();
     this.renderUi();
 
@@ -261,6 +261,7 @@ export class MythborneApp {
     });
 
     window.addEventListener('keydown', (e) => {
+      if (!this.gl.isReady()) return;
       if (e.key === 'F3') {
         e.preventDefault();
         this.togglePerf();
@@ -900,6 +901,10 @@ export class MythborneApp {
     const frameMs = Math.max(1, now - this.lastRaf);
     const dtMs = Math.min(100, frameMs);
     this.lastRaf = now;
+    if (!this.gl.isReady() || document.hidden) {
+      requestAnimationFrame(t => this.loop(t));
+      return;
+    }
     const dt = dtMs / 1000;
     this.time += dt;
     this.gl.recordFrameMs(frameMs);
