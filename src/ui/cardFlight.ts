@@ -682,6 +682,54 @@ export class CardTargetingArcOverlay {
   }
 }
 
+/** cloneNode copies the card's live labels but leaves canvas pixels empty. */
+function cloneFace(source:HTMLElement) {
+  const face=source.cloneNode(true) as HTMLElement;
+  face.style.transform='none';
+  const src=source.querySelector('canvas');
+  if (src) face.querySelector('canvas')?.getContext('2d',{willReadFrequently:true})?.drawImage(src,0,0);
+  return face;
+}
+
+// A fixed brush silhouette and its two curling streamers share one painted
+// surface for the live projectile and its afterimages. Only transform and
+// opacity change during the dash, including the hand-off from face to blade.
+const cometStamps=new Map<string,string>();
+function cometStamp(accent:string) {
+  const existing=cometStamps.get(accent);
+  if(existing)return existing;
+  const paper=document.createElement('canvas');
+  paper.width=160;paper.height=256;
+  const p=paper.getContext('2d',{willReadFrequently:true});
+  if(!p)return accent;
+  const light=p.createRadialGradient(80,78,2,80,86,78);
+  light.addColorStop(0,'#fffceb');light.addColorStop(.34,hexAlpha(accent,.69));light.addColorStop(1,hexAlpha(accent,0));
+  p.fillStyle=light;p.fillRect(0,0,160,180);
+  const sweep=p.createLinearGradient(0,0,0,256);
+  sweep.addColorStop(0,'#fffef1');sweep.addColorStop(.29,GOLD_PEAK);sweep.addColorStop(.52,accent);sweep.addColorStop(1,hexAlpha(accent,0));
+  p.fillStyle=sweep;
+  p.beginPath();p.moveTo(80,0);p.lineTo(116,65);p.quadraticCurveTo(99,123,82,254);
+  p.quadraticCurveTo(68,145,43,66);p.closePath();p.fill();
+  p.fillStyle='#fffee5';p.beginPath();p.moveTo(80,0);p.lineTo(91,60);p.lineTo(79,195);p.lineTo(68,59);p.fill();
+  for(let side=0;side<2;side++){
+    p.save();p.translate(side?160:0,0);p.scale(side?-1:1,1);
+    p.fillStyle=sweep;
+    p.beginPath();p.moveTo(79,24);p.bezierCurveTo(-7,96,68,123,37,234);
+    p.bezierCurveTo(104,166,12,112,79,24);p.fill();
+    p.strokeStyle=GOLD_PEAK;p.lineWidth=2;
+    p.beginPath();p.moveTo(59,63);p.quadraticCurveTo(18,100,38,141);p.stroke();
+    for(let k=0;k<6;k++){
+      p.fillStyle=k%2?accent:GOLD_PEAK;
+      p.fillRect(13+((k*23+side*3)%38),80+22*k,k%2?4:6,k%3?3:7);
+    }
+    p.restore();
+  }
+  p.fillStyle='#fff9e7';p.beginPath();p.moveTo(0,66);p.lineTo(82,62);p.lineTo(160,66);p.lineTo(78,70);p.fill();
+  const image='url('+paper.toDataURL('image/png')+') center/100% 100% no-repeat';
+  cometStamps.set(accent,image);
+  return image;
+}
+
 function buildFlightCardShell(
   card: CombatCardInstance,
   rect: CardFlightRect,
@@ -690,52 +738,21 @@ function buildFlightCardShell(
 ): { root: HTMLDivElement; content: HTMLDivElement; sheen: HTMLDivElement } {
   const root = document.createElement('div');
   root.className = `cf-flight-card cat-${card.category}${card.treasureTier ? ` tier-${card.treasureTier}` : ''}`;
-  root.style.cssText = [
-    'position:fixed',
-    'left:0',
-    'top:0',
-    `width:${rect.w.toFixed(1)}px`,
-    `height:${rect.h.toFixed(1)}px`,
-    'margin:0',
-    'padding:5px 6px',
-    'box-sizing:border-box',
-    'pointer-events:none',
-    'will-change:transform,opacity,filter',
-    'transform-origin:center center',
-    `border:2px solid ${accentHex}`,
-    `background:linear-gradient(180deg, ${hexAlpha(accentHex, 0.28)} 0%, #171622 48%, #0e0e16 100%)`,
-    `box-shadow:0 0 22px ${hexAlpha(accentHex, 0.72)}, 0 0 10px rgba(255,243,176,0.55), inset 0 0 14px ${hexAlpha(accentHex, 0.35)}`,
-    'display:flex',
-    'flex-direction:column',
-    'justify-content:space-between',
-    'overflow:hidden',
-  ].join(';');
-
+  root.style.cssText = `position:fixed;left:0;top:0;width:${rect.w}px;height:${rect.h}px;
+    pointer-events:none;will-change:transform,opacity;transform-origin:center center;
+    --fan-w:${rect.w}px;--fan-h:${rect.h}px;`;
   const content = document.createElement('div');
-  content.className = 'cf-card-content';
-  content.style.cssText =
-    'position:relative;z-index:2;display:flex;flex-direction:column;gap:3px;height:100%;pointer-events:none;';
+  content.className='cf-card-content';
+  content.style.cssText='position:absolute;inset:0;pointer-events:none;will-change:opacity;';
   if(rect.face) {
-    const art=rect.face.cloneNode(true) as HTMLElement;
-    root.style.padding='0';
-    root.style.setProperty('--fan-h',`${rect.h}px`);
-    art.style.transform='none';
-    content.append(art);
+    content.append(cloneFace(rect.face));
   } else {
+    content.style.cssText+=`display:grid;place-content:center;background:#112631;color:${GOLD_PEAK};border:2px solid ${accentHex};`;
     content.innerHTML=`<b>${escapeHtml(tierLabel)}</b><strong>${escapeHtml(card.name)}</strong>`;
   }
-  // Inner luminous sword-core flare that overtakes the card as it becomes an energy shuttle
   const sheen = document.createElement('div');
   sheen.className = 'cf-core-sheen';
-  sheen.style.cssText = [
-    'position:absolute',
-    'inset:-4px',
-    'z-index:3',
-    'opacity:0',
-    'pointer-events:none',
-    `background:linear-gradient(180deg, #ffffff 0%, ${GOLD_PEAK} 24%, ${accentHex} 66%, transparent 100%)`,
-    'mix-blend-mode:screen',
-  ].join(';');
+  sheen.style.cssText = `position:absolute;inset:0;opacity:0;pointer-events:none;will-change:opacity;background:${cometStamp(accentHex)};`;
 
   root.append(content, sheen);
   return { root, content, sheen };
@@ -868,11 +885,7 @@ export function launchCardFlight(opts: CardFlightOptions): Promise<void> {
         'opacity:0',
         'will-change:transform,opacity',
         'transform-origin:center center',
-        `border:2px solid ${accentHex}`,
-        `background:linear-gradient(180deg, ${hexAlpha(GOLD_PEAK, 0.65)} 0%, ${hexAlpha(accentHex, 0.55)} 55%, ${hexAlpha(accentHex, 0.08)} 100%)`,
-        `box-shadow:0 0 14px ${hexAlpha(accentHex, 0.75)}`,
-        'image-rendering:pixelated',
-        'clip-path:polygon(50% 0%, 86% 24%, 50% 100%, 14% 24%)',
+        `background:${cometStamp(accentHex)}`,
       ].join(';');
       layer.appendChild(pel);
       phantoms.push({ el: pel, active: false, bornMs: 0, x: cx0, y: cy0, rot: initRot, sx: 1, sy: 1 });
@@ -971,9 +984,7 @@ export function launchCardFlight(opts: CardFlightOptions): Promise<void> {
 
         setCardTransform(x, y, rot, sx, sy);
         cardEl.style.opacity = '1';
-        cardEl.style.filter = `brightness(${lerp(1.0, 1.32, s1).toFixed(2)})`;
-        cardEl.style.borderColor = blendHex(accentHex, GOLD_PEAK, s1 * 0.75);
-        sheenEl.style.opacity = (s1 * 0.28).toFixed(3);
+        sheenEl.style.opacity = (s1 * 0.18).toFixed(3);
         contentEl.style.opacity = '1';
 
         const vx = (x - prevX) / dtSec;
@@ -991,21 +1002,15 @@ export function launchCardFlight(opts: CardFlightOptions): Promise<void> {
         const rot = lerpAngleDeg(targetLeanRot, flightDeg, smoothstep(0, 0.34, rawU));
 
         const morph = smoothstep(0.06, 0.72, rawU);
-        const sx = lerp(1.07,0.17,morph);
+        const sx = lerp(1.07,0.42,morph);
         const stretch = Math.sin(rawU * Math.PI * 0.78);
         const tipCompress = lerp(1.0, 0.52, smoothstep(0.76, 1.0, rawU));
         const sy = lerp(1.10,1.23,stretch)*tipCompress;
 
         setCardTransform(pos.x, pos.y, rot, sx, sy);
-        // Morph smoothly from crisp card rectangle into a razor-sharp pointed sword-qi comet!
-        const tip=50*morph;
-        cardEl.style.clipPath=`polygon(${tip}% 0%, ${100-tip}% 0%,100% 24%,${100-tip}% 100%,${tip}% 100%,0% 24%)`;
-        cardEl.style.opacity = lerp(1.0, 0.88, morph).toFixed(3);
-        cardEl.style.filter = `brightness(${lerp(1.22, 1.48, morph).toFixed(2)})`;
-        cardEl.style.borderColor = GOLD_PEAK;
-        cardEl.style.boxShadow = `0 0 ${Math.round(18 + morph * 14)}px ${accentHex}, 0 0 ${Math.round(10 + morph * 8)}px ${GOLD_PEAK}`;
-        sheenEl.style.opacity=lerp(.28,.93,morph).toFixed(3);
-        contentEl.style.opacity=lerp(1,0,morph).toFixed(3);
+        const changeover=smoothstep(0.02,0.49,rawU);
+        sheenEl.style.opacity=lerp(.18,1,changeover).toFixed(3);
+        contentEl.style.opacity=(1-changeover).toFixed(3);
 
         const vx = (pos.x - prevX) / dtSec;
         const vy = (pos.y - prevY) / dtSec;
@@ -1126,9 +1131,9 @@ export function launchTuckFlight(
   cardEl.innerHTML = `<span style="padding:4px 8px;border:1px solid rgba(158,203,195,0.65);background:rgba(16,22,28,0.68);">置底</span>`;
 
   if(fromRect.face) {
-    const face=fromRect.face.cloneNode(true) as HTMLElement;
-    face.style.transform='none';
+    const face=cloneFace(fromRect.face);
     face.style.backfaceVisibility='hidden';
+    cardEl.style.setProperty('--fan-w',`${fromRect.w}px`);
     cardEl.style.setProperty('--fan-h',`${fromRect.h}px`);
     cardEl.append(face);
   }
@@ -1239,7 +1244,7 @@ export function launchExhaustDissolve(
     `width:${fromRect.w.toFixed(1)}px`,
     `height:${fromRect.h.toFixed(1)}px`,
     'pointer-events:none',
-    'will-change:transform,opacity,filter',
+    'will-change:transform,opacity',
     `border:2px solid ${emberHex}`,
     `background:radial-gradient(circle at 50% 45%, ${hexAlpha(GOLD_PEAK, 0.45)} 0%, ${hexAlpha(emberHex, 0.25)} 50%, rgba(18,14,20,0.85) 100%)`,
     `box-shadow:0 0 18px ${hexAlpha(emberHex, 0.7)}`,
@@ -1303,7 +1308,6 @@ export function launchExhaustDissolve(
         const sc = lerp(1.0, 0.78, huskP);
         husk.style.transform = `translate3d(${fromRect.x.toFixed(1)}px, ${(fromRect.y - huskP * 14).toFixed(1)}px, 0) rotate(${(fromRect.rotDeg ?? 0).toFixed(1)}deg) scale(${sc.toFixed(3)})`;
         husk.style.opacity = (1 - huskP).toFixed(3);
-        husk.style.filter = `brightness(${lerp(1.5, 0.45, huskP).toFixed(2)}) saturate(${lerp(1.2, 0.2, huskP).toFixed(2)})`;
       } else {
         husk.style.opacity = '0';
       }
