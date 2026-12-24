@@ -668,3 +668,338 @@ def immortal_blade(name: str) -> Image.Image:
     s.dot(lit,31,16)
     s.glint(22,13,GOLD)
     return s.finish("#120e25")
+
+
+def _war_flag(silver: bool) -> Image.Image:
+    """The two sacred banners fly from a side staff, unlike Pangu's hanging silk."""
+    s = Sprite(72,112)
+    dark,shade,body,light,rim = (("#2d3265","#5c73ac","#a1cbe5","#d6f7fc",SNOW)
+                                  if silver else ("#91321d","#cc5019","#ed9223","#ffcb3d","#fff293"))
+    edge,trim = (PINE,JADE) if silver else (WINE,RED)
+    # Long streamers turn back on themselves behind the cloth.
+    for x,y,tail in ((18,69,11),(10,47,4),(17,9,2)):
+        s.shape(edge,x,y,x+15,y+5,x+28,y+4,x+38,y+9,x+49,y+9,
+                x+41,y+15,x+33,y+14+tail,x+20,y+11,x,y+10)
+        s.line(trim,x+2,y+3,x+17,y+7,x+29,y+6,x+40,y+11,x+46,y+10,width=3)
+        s.line(light,x+3,y+2,x+17,y+6,x+29,y+5,x+41,y+10)
+        s.line(body,x+24,y+11,x+33,y+12+tail,x+37,y+13)
+    # An embroidered border follows the three folds across the fabric.
+    d = s.brush
+    edge_by_row = {}
+    for x in range(18,68):
+        f = (x-18)/50
+        a = 5.8*f+.4
+        curl = round(math.sin(a)*4 - f*4)
+        top = 21+curl
+        bottom = 76+curl-round(8*f) + (round(3*math.sin(f*11)) if silver else 0)
+        shade_id = min(4,max(1,round(2.4+math.sin(a+1.3)*.92+math.cos(a*2.3)*.32)))
+        hue = (dark,shade,body,light,rim)[shade_id]
+        for y in range(top,bottom+1):
+            bend = round(f*math.sin((y-top)*.14)*2)
+            tx = x+bend
+            c = hue
+            if x in (18,19,66,67) or y in (top,bottom):
+                c = edge
+            elif x in (20,65) or y in (top+1,bottom-1):
+                c = GOLD
+            elif y in (top+3,bottom-3):
+                c = dark
+            elif (y==top+5 or y==bottom-5) and x%5<=1:
+                c = rim
+            prior = edge_by_row.get(y,tx-1)
+            if tx>prior+1:
+                d.line((prior+1,y,tx-1,y),hue)
+            d.point((tx,y),c)
+            edge_by_row[y] = tx
+        if x%6==2:
+            s.line(edge,x,bottom,x+1,bottom+3)
+            s.line(trim,x+1,bottom+3,x+1,bottom+6,width=2)
+            s.dot(GOLD,x+1,bottom+3)
+    # Fine brocade interrupted by specular folds.
+    s.line(rim,24,29,25,41,27,54,24,69)
+    s.line(body,32,30,32,49,34,68)
+    s.line(rim,55,20,58,29,55,40,56,55,58,61)
+    s.line(light,59,19,61,30,60,47,61,60)
+    if silver:
+        # An ascending moon bird with independent crest and trailing feathers.
+        s.oval("#6573b6",36,24,60,48,border=edge)
+        s.oval("#bbe9eb",39,25,60,46,border="#9ed1df")
+        s.line(GOLD,44,26,48,25,53,26)
+        s.shape(PINE,27,34,36,42,32,31,42,39,40,30,49,40,
+                49,35,55,33,61,35,55,36,55,42,49,49,37,53,31,48)
+        s.line(JADE,30,39,39,45,35,36,44,43,43,35,47,42,49,46,width=2)
+        s.line(WATER,37,46,42,48,50,45,52,39,51,36,56,35)
+        s.line(GOLD,53,35,54,33,51,31,49,32,47,29)
+        s.dot(SNOW,54,35)
+        s.line(edge,39,51,30,55,27,60,31,63,37,61,49,53,58,53,60,56,57,58,53,57,width=2)
+        s.line(trim,40,52,34,56,28,59,31,62,37,60,48,53,53,51,60,54)
+        s.line("#5961a6",44,54,38,61,42,64,49,62,52,59,48,58,46,60)
+        s.glint(59,29)
+    else:
+        # The yellow silk bears a nine-petal lotus and a vermilion seed.
+        s.oval("#a53722",28,32,60,64,border=dark)
+        s.oval("#e66019",30,34,58,62,border=light)
+        for i in range(9):
+            a = i*math.tau/9-math.pi/2
+            def point(r: int,k: int) -> tuple[int,int]:
+                return round(44+r*math.cos(a)-k*math.sin(a)),round(48+r*math.sin(a)+k*math.cos(a))
+            p = [point(0,0),point(9,-4),point(19 if i%3==0 else 15,0),point(9,4)]
+            d.polygon(p,SUN,outline=WINE)
+            d.line(p[:3],FLARE)
+            d.line([point(4,0),point(12,0)],OCHRE)
+        s.oval(RED,38,42,50,54,border=WINE)
+        s.oval(SCARLET,40,44,47,50,border=CORAL)
+        s.line(FLARE,41,46,43,45,45,45)
+        s.glint(40,44)
+        s.glint(56,33)
+    # Carved pole and a spearhead above three gilt ties.
+    s.line(INK,13,14,13,106,width=7)
+    s.line(edge,13,14,13,105,width=5)
+    s.line(COPPER,13,17,13,106,width=3)
+    s.line(GOLD,12,17,12,106)
+    s.line(SUN,14,32,14,102)
+    for y in (21,44,69,79,84,103):
+        x = 21 if y<70 else 17
+        s.line(BRONZE,9,y,x,y,width=5)
+        s.line(OCHRE,9,y,x,y,width=3)
+        s.line(GOLD,10,y-1,x,y-1)
+        s.dot(FLARE,11,y-1)
+    s.shape(SUN,13,1,20,13,17,18,22,15,21,20,13,23,6,20,4,14,
+            9,18,6,13,border=BRONZE)
+    s.shape(FLARE,13,2,13,15,8,12)
+    s.shape(OCHRE,13,5,18,13,13,17)
+    s.oval(edge,9,15,17,23,border=BRONZE)
+    s.oval(trim,11,16,16,21)
+    s.glint(12,17)
+    s.shape(SUN,10,105,13,110,16,105,border=BRONZE)
+    s.line(GOLD,11,105,13,108)
+    return s.finish()
+
+
+def apricot_banner() -> Image.Image:
+    return _war_flag(False)
+
+
+def silver_banner() -> Image.Image:
+    return _war_flag(True)
+
+
+def seven_scroll() -> Image.Image:
+    """钉头七箭书. Seven haft seals radiate from parchment bound with cinnabar."""
+    s = Sprite(96,64)
+    d = s.brush
+    for i in range(-3,4):
+        a = i*.261
+        def at(radius: float, w: float) -> tuple[int,int]:
+            return round(48+radius*math.sin(a)+w*math.cos(a)),round(48-radius*math.cos(a)+w*math.sin(a))
+        d.line([at(13,0),at(41,0)],BRONZE,width=4)
+        d.line([at(17,0),at(41,0)],SUN,width=2)
+        d.line([at(32,0),at(38,0)],FLARE)
+        p = [at(33,-4),at(46,0),at(33,4),at(37,0)]
+        d.polygon(p,RED,outline=WINE)
+        d.line(p[:3],SUN)
+        d.line([at(35,-2),at(45,0),at(38,1)],GOLD)
+        d.line([at(30,-2),at(30,2)],SCARLET,width=2)
+        d.line([at(29,-2),at(29,2)],GOLD)
+    # Uneven vellum and two slightly raised roller ends.
+    s.shape(COPPER,14,27,35,26,57,28,81,24,81,55,59,57,39,55,14,57,border=BRONZE)
+    s.shape("#db8e48",15,28,31,27,53,29,81,25,81,52,64,55,36,53,15,56)
+    s.shape("#f6c977",18,28,35,27,55,29,79,26,79,51,65,54,43,52,16,55)
+    s.line(FLARE,19,28,32,27,56,30,78,26)
+    for side in (-1,1):
+        def x(u: int) -> int:
+            return 48+side*u
+        s.line(BRONZE,x(35),22,x(35),59,width=8)
+        s.line(SUN,x(35),22,x(35),59,width=5)
+        s.line(FLARE,x(34),23,x(34),57)
+        s.line(OCHRE,x(37),23,x(37),59)
+        for y in (24,55):
+            s.line(WINE,x(30),y,x(40),y,width=4)
+            s.line(RED,x(31),y,x(39),y,width=2)
+            s.line(GOLD,x(32),y-1,x(39),y-1)
+        for j in range(2):
+            u = 22+6*j
+            s.line(RED,x(u),31,x(u),49)
+            s.line(WINE,x(u-2),32,x(u+2),33,x(u-1),35,x(u+2),37,x(u-2),38)
+            s.line(RED,x(u-2),41,x(u+2),41,x(u-2),45,x(u+1),47)
+            s.dot(WINE,x(u+2),49)
+        s.line(RED,x(33),30,x(43),24,x(45),26,x(42),29,x(37),29,x(44),36,x(47),37)
+        s.line(RED,x(37),31,x(42),43,x(40),50,x(43),58,width=2)
+        s.line(CORAL,x(40),37,x(43),43,x(41),51,x(43),56)
+    s.oval(SCARLET,31,23,65,57,border=WINE)
+    s.oval("#221325",33,25,63,55,border=GOLD)
+    s.oval("#5d2634",37,29,59,51,border=OCHRE)
+    # The three-legged sun crow.
+    s.shape(GOLD,35,34,45,37,47,33,51,31,55,34,51,34,52,38,
+            60,33,57,40,52,43,50,47,44,47,40,42,border=COPPER)
+    s.line(SUN,37,37,43,39,45,42,49,42,52,40,56,39,width=2)
+    s.line(FLARE,38,35,45,38,48,34,51,33)
+    s.dot(INK,49,34)
+    for i in (-1,0,1):
+        x = 48+i*3
+        s.line(SUN,x,46,x+i,49,x+1+i,50)
+    s.glint(37,30)
+    s.glint(58,49)
+    return s.finish()
+
+
+def feihu_mount() -> Image.Image:
+    """五色神牛. Lowered head, rear legs in extension, near horn at (125,31)."""
+    s = Sprite(128,96)
+    dark,shadow,fur,lit,frost = ("#121328","#1c213f","#313967","#505593","#8a9cd0")
+    blue,azure,cloud = "#184799","#338adb","#99e0ff"
+    # Tail and opposite legs recede into the shadow under the saddle.
+    s.line(shadow,29,33,19,29,9,32,2,26,2,18,9,11,width=5)
+    s.line(lit,25,30,19,28,9,30,3,25,3,18,9,12)
+    s.shape(PINE,4,18,3,11,8,6,18,5,23,2,21,8,16,12,10,12,5,17)
+    s.line(JADE,5,16,7,11,14,8,20,7,width=3)
+    s.line(WATER,5,12,10,7,18,6,21,4)
+    s.line(PEARL,9,7,13,6)
+    s.shape(shadow,32,43,47,51,40,68,31,72,47,77,46,85,
+            40,84,37,81,23,76,22,70,29,63)
+    s.line(fur,35,61,31,69,26,72,39,79,width=2)
+    s.shape(COPPER,40,76,46,76,52,82,46,85,42,80,border=BRONZE)
+    s.line(SUN,41,77,46,78,50,81)
+    s.shape(dark,64,54,80,46,83,53,79,68,69,77,66,88,56,89,60,79,
+            62,72,70,63,border=shadow)
+    s.line(fur,80,63,65,75,62,84,width=3)
+    s.shape(OCHRE,59,81,66,84,64,90,54,91,56,86,border=BRONZE)
+    s.line(SUN,58,83,64,85,64,89)
+    # Broad chest, high shoulder and long flexed back.
+    s.shape(shadow,17,39,24,29,34,26,55,25,67,19,82,25,92,37,
+            89,53,81,62,71,64,63,62,51,64,40,62,30,67,23,59,18,57,border=dark)
+    s.shape(fur,18,39,25,31,33,28,62,27,69,21,81,26,85,34,80,49,76,54,
+            68,58,56,59,45,57,42,49,37,48,26,56,18,51)
+    s.shape(lit,19,40,25,32,32,30,45,30,36,33,29,39,23,50,19,47)
+    s.line(frost,19,38,26,31,33,29,38,30)
+    s.line(blue,42,52,48,57,60,57,66,54,width=2)
+    # Near hind leg kicks back with its hock stretched.
+    s.shape(shadow,36,36,27,42,24,52,10,60,9,65,10,70,3,80,9,85,
+            18,72,19,66,29,61,40,55,41,44,border=dark)
+    s.shape(fur,35,36,28,41,26,52,12,61,12,66,17,66,32,57,39,51)
+    s.line(lit,34,37,28,45,28,50,26,54,14,62,width=3)
+    s.line(fur,25,42,27,40,29,38)
+    s.line(shadow,32,48,33,45,35,42)
+    s.line(shadow,16,64,27,57,30,53)
+    s.line(blue,21,58,27,54)
+    s.line(frost,32,38,30,41)
+    s.line(frost,26,48,23,53,15,58)
+    s.line(fur,16,65,14,71,8,80,width=3)
+    s.line(lit,13,68,8,76)
+    s.shape(SUN,8,71,13,77,13,80,5,74,border=BRONZE)
+    s.shape(COPPER,5,75,11,80,7,88,1,84,2,80,border=BRONZE)
+    s.line(GOLD,5,76,9,80,6,85)
+    s.line(SUN,3,79,2,83,6,86)
+    s.line(BRONZE,2,83,4,82,5,81)
+    # Leading foreleg reaches ahead of the lowering shoulder.
+    s.shape(shadow,66,46,75,39,83,43,84,54,80,61,86,69,95,75,
+            99,81,95,87,88,83,73,73,68,71,67,59,64,52,border=dark)
+    s.shape(fur,69,47,76,42,80,48,77,58,77,63,90,75,91,80,
+            82,74,73,69,70,60)
+    s.line(lit,71,54,73,64,77,69,90,78,width=2)
+    s.line(frost,76,67,82,73,87,75)
+    s.shape(OCHRE,85,77,91,72,94,75,88,81,border=BRONZE)
+    s.line(GOLD,86,77,91,73,93,75)
+    s.shape(COPPER,89,81,96,77,106,81,103,87,95,88,border=BRONZE)
+    s.line(SUN,91,81,96,78,104,81,102,84,width=2)
+    s.line(GOLD,93,81,96,79,101,80)
+    s.line(BRONZE,102,87,101,83)
+    s.line(GOLD,101,85,100,82)
+    # Crimson saddle cloth with gilt embroidered hems and a jade buckle.
+    s.shape(WINE,31,27,44,23,67,23,64,34,59,51,47,59,32,55,39,47,35,38,
+            25,35,border=BRONZE)
+    s.shape(RED,36,27,62,25,56,49,48,55,36,53,41,47,37,33,29,34)
+    s.shape(SCARLET,43,26,51,25,48,36,50,47,47,52,42,49,44,37)
+    s.line(SUN,29,34,39,34,42,47,37,53,48,56,58,49,64,28,width=2)
+    s.line(GOLD,33,33,38,33,40,38)
+    s.line(COPPER,31,22,46,24,57,22,62,18,67,24,56,29,38,29,29,26,31,22,width=4)
+    s.line(SUN,29,24,36,27,51,27,58,25,63,21,width=2)
+    s.line(GOLD,30,22,35,24,46,25,56,23,61,19)
+    s.line(BRONZE,48,27,48,52,width=5)
+    s.line(OCHRE,47,28,47,51,width=2)
+    s.oval(OCHRE,40,32,56,48,border=BRONZE)
+    s.oval(SUN,41,33,55,47,border=GOLD)
+    s.oval(PINE,43,35,53,45,border=BRONZE)
+    s.oval(JADE,44,36,51,42)
+    s.line(WATER,45,40,47,37,50,37,width=2)
+    s.glint(46,37,PEARL)
+    s.line(GOLD,29,26,19,24,10,28,7,27)
+    s.line(RED,28,24,22,21,16,22,8,25,4,22,width=4)
+    s.line(CORAL,23,20,18,20,10,23)
+    # Five coloured locks above a shoulder guard of overlapping scales.
+    for i,(shade,color,light) in enumerate(((PINE,JADE,WATER),(blue,azure,cloud),
+                                           (WINE,SCARLET,CORAL),(COPPER,SUN,GOLD),(STEEL,ICE,SNOW))):
+        u,v = 61+i*7,20+i*2
+        s.shape(shade,u-3,v+7,u-5,v+1,u-16,v-5,u-18,v-11,u-9,v-7,
+                u-3,v-9,u+4,v-5,u+8,v+2,u+7,v+8)
+        s.line(color,u-16,v-9,u-10,v-5,u-4,v-6,u+3,v-2,u+6,v+6,width=4)
+        s.line(light,u-16,v-10,u-9,v-6,u-2,v-8,u+4,v-4,u+5,v)
+        s.dot(light,u+3,v+3)
+    s.shape(BRONZE,57,32,65,25,75,24,85,29,90,43,81,55,70,57,62,51,border=dark)
+    for row in range(4):
+        for j in range(4-row//2):
+            u = 60+j*6+(row%2)*3+row
+            v = 35+row*5
+            s.shape(COPPER,u,v-4,u+6,v-4,u+6,v,u+3,v+4,u,v,border=BRONZE)
+            s.line(SUN,u+1,v-2,u+1,v,u+3,v+2,u+5,v)
+            s.dot(GOLD,u+2,v)
+    s.line(GOLD,58,35,65,27,75,26,81,29,86,37,width=2)
+    s.line(SUN,59,39,63,49,71,55,81,52,86,45,width=2)
+    s.line(BRONZE,63,32,71,30,78,32,81,39,78,46,71,51,65,45,63,39,63,32,width=2)
+    s.line(OCHRE,64,32,71,31,78,33,80,39,77,45,71,50,66,45,64,39,64,32)
+    s.shape(SUN,65,34,69,37,72,34,76,37,79,35,76,41,72,47,68,41,border=BRONZE)
+    s.line(GOLD,66,35,70,38,72,36,76,38,78,36)
+    s.line(BRONZE,68,39,71,41,73,41,76,39)
+    s.dot(FLARE,69,39,75,39)
+    s.line(RED,71,44,73,44)
+    s.dot(GOLD,72,42)
+    s.glint(68,27)
+    # Far azure horn and a raised ear frame the forehead.
+    s.shape(blue,94,36,107,30,114,23,118,10,119,22,115,31,106,39,100,41,border=dark)
+    s.line(azure,99,35,112,28,117,20,118,13,width=3)
+    s.line(cloud,98,35,110,29,116,21,118,11)
+    s.shape(fur,88,37,82,30,72,30,77,37,87,43,border=dark)
+    s.line(lit,86,36,79,32,74,31)
+    s.line(RED,86,39,80,35)
+    # Muzzle, beard, eye and nose ring.
+    s.shape(shadow,81,38,90,30,100,33,107,40,113,52,118,57,116,66,
+            107,70,98,67,91,64,84,59,81,51,border=dark)
+    s.shape(fur,91,32,102,37,105,43,108,49,114,57,114,63,
+            103,64,98,59,96,53,86,51,84,44)
+    s.shape(lit,101,36,105,41,108,50,115,56,108,55,104,48,97,44)
+    s.line(frost,103,38,108,49,113,54)
+    s.shape(dark,83,50,88,58,97,58,99,64,92,61,94,68,89,66,85,70,82,62,79,64)
+    s.line(fur,85,58,88,64,90,62)
+    s.line(lit,84,56,89,61)
+    s.shape("#734752",99,57,109,53,117,55,119,62,113,67,103,66,98,62,border=dark)
+    s.shape("#a26969",103,58,110,54,116,56,117,60,112,62,102,61)
+    s.oval(INK,111,56,116,59)
+    s.line("#d2997a",109,56,113,55,116,57)
+    s.line(INK,99,61,107,64,116,62)
+    s.brush.arc((109,57,121,69),-77,215,fill=SUN,width=2)
+    s.line(GOLD,119,60,120,63,118,66,116,67)
+    s.line(OCHRE,89,41,95,54,101,58,109,53,width=3)
+    s.line(GOLD,93,49,96,54,101,57,107,53)
+    s.shape(dark,93,39,104,45,102,50,96,49,91,43)
+    s.line(RED,94,44,97,47,102,47,width=2)
+    s.line(GOLD,96,45,99,47,102,47)
+    s.dot(FLARE,98,46)
+    s.line(lit,99,50,103,49,101,52)
+    s.line(blue,87,46,91,51,92,54)
+    s.line(fur,87,50,89,55,96,59)
+    s.line(COPPER,101,40,105,45)
+    s.line(GOLD,104,43,106,47)
+    s.line(SUN,94,40,98,42,104,45)
+    # Large jade horn catches a gold rim. Its actual point drives the impact.
+    s.shape(PINE,87,35,94,30,102,36,112,37,121,34,125,31,
+            123,37,114,43,104,44,94,42,85,41,border=dark)
+    s.shape(JADE,90,35,94,32,104,38,115,39,124,32,121,37,113,41,100,41)
+    s.line(WATER,92,33,102,37,114,38,121,35,125,31,width=2)
+    s.line(PEARL,95,34,104,37,114,37,122,33,125,31)
+    s.line(GOLD,88,35,95,35,97,40,95,43,width=2)
+    s.line(SUN,99,36,101,40,100,43)
+    s.oval(SUN,82,31,95,45,border=BRONZE)
+    s.oval(RED,84,33,93,43,border=BRONZE)
+    s.oval(SCARLET,85,34,91,40)
+    s.glint(87,35)
+    return s.finish()
