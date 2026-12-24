@@ -12,6 +12,7 @@
 import { BATTLE_SKY_GLSL, BATTLE_STROKE_GLSL } from './battleSky';
 
 import { BATTLE_REALMS_GLSL } from './realmShaders';
+import { CARD_MOUNT_GLSL } from './cardMount';
 
 export const FULLSCREEN_VS = `#version 300 es
 precision highp float;
@@ -318,6 +319,8 @@ uniform float u_danger;
 
 out vec4 fragColor;
 
+${CARD_MOUNT_GLSL}
+
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
@@ -424,9 +427,10 @@ void main() {
     vec2 under = min(lower, cardGrid - 1.0 - lower);
     if (under.x + under.y < 2.0) discard;
     float seam = min(under.x, under.y);
-    float shine = seam == 1.0 ? 0.29 : 0.10;
-    vec3 metal = mix(u_frameColor, u_stageLight.rgb, 0.42);
-    vec3 base = vec3(0.034, 0.029, 0.056) + metal * (seam > 0.0 ? shine : 0.0);
+    float shine = seam == 1.0 ? 0.31 : 0.10;
+    vec3 metal = mix(bronze, u_stageLight.rgb, 0.39);
+    vec3 base = vec3(0.043, 0.029, 0.049) + metal * (seam > 0.0 ? shine : 0.0);
+    if (under.y < 13. || under.x < 13.) base += vec3(.155,.077,.016)*shine;
     fragColor = vec4(base * (1.0 - 0.5 * u_dim), cardAlpha);
     return;
   }
@@ -543,6 +547,12 @@ void main() {
     : (px.x < borderPx || px.x >= cardGrid.x - borderPx || px.y < borderPx || px.y >= cardGrid.y - borderPx);
   bool isFooter = (!isTreasure && !isFrame && px.y >= 118.0);
   bool isInnerTrim = (!isTreasure && !isFrame && (px.x == borderPx || px.x == cardGrid.x - borderPx - 1.0 || px.y == borderPx || px.y == 117.0));
+  vec2 clampCorner = corner;
+  if (u_stageLight.r > 0. && px.y >= 68.) {
+    float base = clamp(floor(136. - 3240./max(1.,u_size.y)), 99., 110.);
+    clampCorner.y = base - px.y;
+  }
+  int mount = isTreasure ? 0 : cornerEnamel(clampCorner);
 
   vec3 baseCol = vec3(0.07, 0.08, 0.12);
   float mMetal = 0.0;
@@ -583,182 +593,21 @@ void main() {
     if (isOuterInk && !unlit && !isPostnatal && edgeHi > 0.01) {
       baseCol = mix(baseCol, slabMetal, clamp(edgeHi * 0.45, 0.0, 0.55));
     }
-  } else if (isOuterInk) {
-    if (isPostnatal) {
-      baseCol = vec3(0.118, 0.180, 0.176); // #1E2E2D dark bronze-jade outline
-    } else if (isInnate) {
-      baseCol = vec3(0.153, 0.067, 0.243); // #27113E
-    } else if (isSupreme) {
-      baseCol = vec3(0.278, 0.055, 0.055); // #470E0E
-    } else if (isChaos) {
-      baseCol = vec3(0.035, 0.027, 0.055); // #09070E
-    } else {
-      baseCol = vec3(0.05, 0.06, 0.10);
+  } else if (mount != 0 || isFrame) {
+    isFrame = true;
+    baseCol = mount != 0 ? inlayColor(mount,px,phase,unlit) : deityRail(px,corner,phase,unlit);
+    mMetal = (mount == 1 || mount == 2 || isOuterInk) ? 0.0 : .28;
+    if (!unlit && isOuterInk && edgeHi > 0.01) {
+      baseCol = mix(baseCol, bronze, min(.7,edgeHi*.58));
     }
-    if (!unlit && edgeHi > 0.01) baseCol = mix(baseCol, slabMetal, clamp(edgeHi * 0.88, 0.0, 0.94));
-    if (!unlit && u_activeGlow > 0.05) baseCol = mix(baseCol, vec3(0.98, 0.84, 0.42), u_activeGlow * 0.85);
-    else if (u_telegraph > 0.05) baseCol = mix(baseCol, vec3(1.0, 0.28, 0.25), u_telegraph * (0.65 + 0.35 * sin(t * 9.0)));
-  } else if (isFrame) {
-    bool isInnerLip = (px.x == 5.0 || px.x == cardGrid.x - 6.0 || px.y == 5.0 || px.y == cardGrid.y - 6.0);
-    bool isTopLeft = (px.x < 2.5 || px.y < 2.5);
-    bool isBotRight = (px.x > cardGrid.x - 3.0 || px.y > cardGrid.y - 3.0);
-    bool isClasp = (corner.x < 6.0 && corner.y < 6.0);
-
-    if (isPostnatal) {
-      // TIER 1: 后天灵宝 (青铜古玉) — Matte antique bronze & stone-jade, ZERO outer glow
-      vec3 cDark = vec3(0.118, 0.180, 0.176);   // #1E2E2D
-      vec3 cJade = vec3(0.243, 0.416, 0.396);   // #3E6A65
-      vec3 cBronze = vec3(0.549, 0.451, 0.333); // #8C7355
-      vec3 cPale = vec3(0.620, 0.796, 0.765);   // #9ECBC3
-      vec3 cSheen = vec3(0.769, 0.655, 0.490);  // #C4A77D
-      if (isClasp) {
-        if (corner.x >= 5.0 || corner.y >= 5.0) baseCol = cDark;
-        else if (corner.x == 2.0 && corner.y == 2.0) baseCol = cSheen;
-        else baseCol = cBronze;
-      } else if (isInnerLip) {
-        baseCol = cPale; // Crisp stone-jade inner hairline
-      } else {
-        baseCol = isTopLeft ? mix(cBronze, cSheen, 0.45) : (isBotRight ? mix(cDark, cJade, 0.55) : cJade);
-        // Engraved antique bronze cloud-fret pattern (回纹)
-        if (mod(px.x + px.y, 4.0) < 1.0) baseCol = mix(baseCol, cBronze, 0.42);
-      }
-      mMetal = 0.25; mHolo = 0.0; mEmissive = 0.0;
-    } else if (isInnate) {
-      // TIER 2: 先天灵宝 (紫霄玄光) — Carved royal violet & silver-lavender cloud relief
-      vec3 cDeep = vec3(0.153, 0.067, 0.243);   // #27113E
-      vec3 cMid = vec3(0.290, 0.137, 0.439);    // #4A2370
-      vec3 cMain = vec3(0.612, 0.361, 0.910);   // #9C5CE8
-      vec3 cSoft = vec3(0.898, 0.820, 1.000);   // #E5D1FF
-      vec3 cPeak = vec3(0.953, 0.910, 1.000);   // #F3E8FF
-      float breathe = unlit ? 0.5 : (0.5 + 0.5 * sin(t * 1.9 + (uv.x + uv.y) * 4.5 + u_seed));
-      if (isClasp) {
-        if (corner.x >= 5.0 || corner.y >= 5.0) baseCol = cDeep;
-        else if (corner.x >= 2.0 && corner.x <= 3.0 && corner.y >= 2.0 && corner.y <= 3.0) baseCol = cPeak;
-        else baseCol = mix(cMid, cMain, 0.65);
-      } else if (isInnerLip) {
-        baseCol = mix(cMain, cSoft, 0.55);
-      } else {
-        baseCol = isTopLeft ? mix(cMain, cSoft, 0.35) : (isBotRight ? cMid : mix(cMid, cMain, 0.6));
-        if (mod(px.x * 2.0 + px.y, 6.0) < 1.5) baseCol = mix(baseCol, cSoft, 0.28 + 0.22 * breathe);
-      }
-      mMetal = 0.55; mHolo = 0.45; mEmissive = unlit ? 0.0 : 0.14 * breathe;
-    } else if (isSupreme) {
-      // TIER 3: 先天至宝 (朱漆曜金) — Heavy vermilion lacquer relief + radiant gold clasps
-      vec3 cLac0 = vec3(0.278, 0.055, 0.055);   // #470E0E
-      vec3 cLac1 = vec3(0.478, 0.106, 0.106);   // #7A1B1B
-      vec3 cGold0 = vec3(0.851, 0.627, 0.180);  // #D9A02E
-      vec3 cGold1 = vec3(1.000, 0.820, 0.400);  // #FFD166
-      vec3 cPeak = vec3(1.000, 0.953, 0.690);   // #FFF3B0
-      if (isClasp) {
-        if (corner.x >= 5.0 || corner.y >= 5.0) baseCol = cLac0;
-        else if (corner.x >= 2.0 && corner.x <= 3.0 && corner.y >= 2.0 && corner.y <= 3.0) baseCol = cPeak;
-        else baseCol = cGold1;
-      } else if (isInnerLip) {
-        baseCol = cGold0;
-      } else if (corner.x == 1.0 || corner.y == 1.0) {
-        baseCol = isTopLeft ? cGold1 : cGold0;
-      } else {
-        // Thick vermilion lacquer channel with embossed gold studs
-        baseCol = isTopLeft ? cLac1 : cLac0;
-        if (mod(px.x + px.y, 8.0) < 2.0 && (px.x == 3.0 || px.x == cardGrid.x - 4.0 || px.y == 3.0 || px.y == cardGrid.y - 4.0)) {
-          baseCol = cGold1;
-        }
-      }
-      mMetal = 0.86; mHolo = 0.0; mEmissive = 0.0;
-    } else if (isChaos) {
-      // TIER 4: 混沌至宝 (归墟鸿蒙) — Abyssal obsidian + sharp star-white hairline + 1px prism rim!
-      vec3 cAbyss = vec3(0.035, 0.027, 0.055); // #09070E
-      vec3 cVoid  = vec3(0.059, 0.051, 0.094); // #0F0D18
-      vec3 cStar  = vec3(0.961, 0.969, 1.000); // #F5F7FF
-      float rimPhase = (uv.x * 1.4 - uv.y * 1.1) + (unlit ? 0.15 : t * 0.24) + u_seed;
-      vec3 prism1px = chaosEdgePrism(rimPhase);
-      if (isInnerLip) {
-        // Exact 1px sharp rainbow prism line (never washing the whole card!)
-        baseCol = prism1px;
-        mEmissive = unlit ? 0.0 : 0.42;
-      } else if (isClasp) {
-        // Four-point star corner flare breaking the frame visually!
-        bool starCross = (corner.x == 2.0 && corner.y <= 4.0) || (corner.y == 2.0 && corner.x <= 4.0);
-        if (starCross) {
-          baseCol = cStar;
-          mEmissive = unlit ? 0.0 : 0.65;
-        } else if (corner.x == 3.0 && corner.y == 3.0) {
-          baseCol = prism1px;
-          mEmissive = unlit ? 0.0 : 0.45;
-        } else {
-          baseCol = cAbyss;
-        }
-      } else if (corner.x == 1.0 || corner.y == 1.0) {
-        baseCol = mix(cStar, prism1px, 0.35);
-      } else {
-        baseCol = (mod(px.x + px.y, 5.0) < 1.0) ? cVoid : cAbyss;
-      }
-      mMetal = 0.45; mHolo = 0.0;
-    } else if (u_rarity >= 2.5 && u_rarity < 3.5) {
-      // Deity SSR: Burnished antique gold + carved bronze clasps
-      if (isClasp) {
-        if (corner.x >= 5.0 || corner.y >= 5.0) { baseCol = vec3(0.24, 0.14, 0.06); mMetal = 0.55; }
-        else if (corner.x >= 2.0 && corner.x <= 3.0 && corner.y >= 2.0 && corner.y <= 3.0) { baseCol = vec3(0.92, 0.75, 0.36); mMetal = 0.85; }
-        else { baseCol = vec3(0.52, 0.32, 0.12); mMetal = 0.72; }
-      } else if (isInnerLip) { baseCol = vec3(0.28, 0.16, 0.06); mMetal = 0.5; }
-      else if (isTopLeft) { baseCol = vec3(0.90, 0.71, 0.31); mMetal = 0.76; }
-      else if (isBotRight) { baseCol = vec3(0.40, 0.24, 0.09); mMetal = 0.68; }
-      else { baseCol = mix(vec3(0.74, 0.51, 0.18), u_frameColor * 0.76, 0.35); mMetal = 0.76; }
-      if (!isClasp && mod(px.x + px.y, 6.0) < 1.0) baseCol *= 0.84;
-    } else if (u_rarity >= 3.5) {
-      // Deity UR: Primordial obsidian-lacquer inlaid with molten gold
-      if (isClasp) {
-        if (corner.x >= 5.0 || corner.y >= 5.0) { baseCol = vec3(0.14, 0.09, 0.16); mMetal = 0.5; }
-        else if (corner.x >= 2.0 && corner.x <= 3.0 && corner.y >= 2.0 && corner.y <= 3.0) { baseCol = vec3(0.96, 0.78, 0.36); mMetal = 0.92; }
-        else { baseCol = vec3(0.36, 0.21, 0.14); mMetal = 0.78; }
-      } else if (isInnerLip) { baseCol = vec3(0.20, 0.12, 0.16); mMetal = 0.55; }
-      else {
-        float flow = fract((uv.x + uv.y) * 1.10 - (unlit ? 0.0 : t * 0.24) + u_seed);
-        float runeBand = smoothstep(0.42, 0.92, sin(flow * 6.28318 * 2.5) * 0.5 + 0.5);
-        vec3 obsidian = vec3(0.13, 0.10, 0.19);
-        vec3 moltenGold = isTopLeft ? vec3(0.94, 0.76, 0.34) : (isBotRight ? vec3(0.48, 0.28, 0.11) : vec3(0.84, 0.60, 0.22));
-        baseCol = mix(obsidian, moltenGold, 0.42 + 0.58 * runeBand);
-        if (mod(px.x + px.y, 6.0) < 1.0) baseCol *= 0.82;
-        mMetal = 0.82; mHolo = 0.68 * runeBand; mEmissive = unlit ? 0.0 : 0.24 * runeBand;
-      }
-    } else {
-      // Deity N / R / SR
-      if (isClasp) {
-        if (corner.x >= 5.0 || corner.y >= 5.0) { baseCol = u_frameColor * 0.34; mMetal = 0.5; }
-        else if (corner.x >= 2.0 && corner.x <= 3.0 && corner.y >= 2.0 && corner.y <= 3.0) { baseCol = mix(u_frameColor, vec3(1.0, 0.94, 0.78), 0.42); mMetal = 0.92; }
-        else { baseCol = u_frameColor * 0.68; mMetal = 0.76; }
-      } else if (isInnerLip) { baseCol = u_frameColor * 0.42; mMetal = 0.45; }
-      else {
-        float bevel = isTopLeft ? 1.16 : (isBotRight ? 0.64 : 0.96);
-        baseCol = u_frameColor * bevel;
-        if (u_rarity >= 2.0 && mod(px.x + px.y, 6.0) < 1.0) baseCol *= 0.84;
-        mMetal = 0.62 + u_rarity * 0.08;
-        if (u_rarity >= 2.0) mHolo = 0.54;
-      }
+    if (!unlit && isOuterInk && u_activeGlow > 0.05) {
+      baseCol = mix(baseCol, gold, u_activeGlow*.7);
     }
   } else if (isInnerTrim) {
-    baseCol = isChaos ? vec3(0.04, 0.03, 0.07) : vec3(0.06, 0.07, 0.11);
-    mMetal = 0.35;
+    baseCol = deepInk;
   } else if (isFooter) {
-    float grad = (px.y - 118.0) / 12.0;
-    baseCol = isPostnatal
-      ? mix(vec3(0.11, 0.16, 0.16), vec3(0.07, 0.10, 0.10), grad)
-      : mix(vec3(0.09, 0.11, 0.17), vec3(0.05, 0.06, 0.10), grad);
-    if (px.x >= 9.0 && px.x <= 15.0 && px.y >= 121.0 && px.y <= 127.0) {
-      baseCol = u_elemColor;
-      mEmissive = (unlit || isPostnatal) ? 0.0 : 0.58;
-    }
-    int maxPips = isTreasure ? 4 : 5;
-    for (int i = 0; i < 5; i++) {
-      if (i < maxPips && float(i) <= u_rarity) {
-        float rx = 98.0 - float(i) * 5.0;
-        if (abs(px.x - rx) <= 1.1 && abs(px.y - 124.0) <= 1.1) {
-          baseCol = isChaos ? vec3(0.96, 0.97, 1.0) : min(u_frameColor * 1.12, vec3(0.98, 0.86, 0.48));
-          mEmissive = (unlit || isPostnatal) ? 0.0 : 0.48;
-        }
-      }
-    }
-    mMetal = isPostnatal ? 0.08 : 0.16;
+    baseCol = deityPredella(px);
+    mMetal = .08;
   } else {
     // ================= PORTRAIT INTERIOR WITH 3-LAYER PIXEL RELIEF PARALLAX =================
     const vec2 imageGrid = vec2(96.0, 112.0);
@@ -957,7 +806,7 @@ void main() {
       float glareDist = dot(uv - 0.5, vec2(0.64, 0.77)) + L.x * 0.44 + L.y * 0.34 - sin(t * 0.55 + u_seed) * 0.08;
       float glareBand = 1.0 - smoothstep(0.0, 0.082 + 0.032 * u_hover, abs(glareDist));
       glareBand = floor(glareBand * 3.0 + 0.5) / 3.0;
-      float glareWeight = 0.025 + mMetal * 0.24 + (isFrame ? 0.12 : 0.0);
+      float glareWeight = isFrame ? .023 + mMetal*.12 : 0.025 + mMetal * 0.24;
       col += vec3(1.0, 0.95, 0.82) * glareBand * glareWeight;
 
       if (mMetal > 0.12 && u_rarity >= 1.0) {
@@ -995,7 +844,7 @@ void main() {
       if (isFrame && !isOuterInk) {
         if (edgeHi > 0.01) {
           float rimSweep = 0.56 + 0.44 * sin((uv.x + uv.y) * 5.0 + L.x * 3.0 - L.y * 2.5);
-          col += slabMetal * edgeHi * rimSweep * 0.34;
+          col += brightInlay * edgeHi * rimSweep * 0.094;
         }
         if (edgeLo > 0.01) col *= (1.0 - edgeLo * 0.24);
       }
@@ -1006,12 +855,12 @@ void main() {
         col = min(col, knee) + over / (1.0 + over * 2.6);
       }
 
-      if (u_rarity >= 3.0 && (isFrame || holoMask > 0.45 || mMetal > 0.72)) {
+      if (u_rarity >= 3.0 && ((isFrame && mMetal > 0.0) || holoMask > 0.45 || mMetal > 0.72)) {
         float hs = hash21(px + floor(u_seed * 17.0));
         float thresh = u_rarity >= 4.0 ? 0.974 : 0.988;
         if (hs > thresh) {
           float tw = pow(max(0.0, sin(t * 3.0 + hs * 64.0 + L.x * 3.2)), 8.0);
-          col += vec3(1.0, 0.94, 0.74) * tw * 0.85;
+          col += vec3(1.0, 0.94, 0.74) * tw * (isFrame ? .18 : .85);
         }
       }
     }
@@ -1026,9 +875,9 @@ void main() {
     if (isFrame) {
       float bevel = min(corner.x, corner.y);
       float key = corner.y <= corner.x ? top : 0.38 + 0.62 * facing;
-      float ridge = bevel <= 2.0 ? 0.54 : (bevel == 5.0 ? 0.20 : 0.04);
+      float ridge = bevel <= 2.0 ? 0.13 : (bevel == 5.0 ? 0.08 : 0.02);
       col *= 1.0 - 0.29 * max(-key, 0.0) - 0.18 * foot;
-      col += light * (ridge * max(key, 0.0) + foot * (bevel == 2.0 ? 0.42 : 0.12));
+      col += light * (ridge * max(key, 0.0) + foot * (bevel == 2.0 ? 0.19 : 0.04));
     } else if (!isFooter) {
       // Sparse sky and floor bounce on engraved metal. Cloth, skin and the
       // portrait background retain their authored colour.

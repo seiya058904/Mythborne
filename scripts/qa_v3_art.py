@@ -279,6 +279,9 @@ PIXELS = """() => {
             const dest=((e.canvas.height-1-(card.y-(isGod?62:56)*scale+j))*e.canvas.width+card.x-fr.w/2+i)*4;
             // The lip occupies one logical 96x112 grid cell on each edge.
             if(atlas[source+3]!==255 || (isGod && (i<scale||i>=fr.w-scale||j<scale||j>=fr.h-scale)))continue;
+            // Exclude the footprints of the corner plates only. These
+            // overlap the painted panel by 13px above and 1px below.
+            if(isGod && (i<14*scale||i>=fr.w-14*scale) && (j<14*scale||j>=fr.h-2*scale))continue;
             total++;
             if(pix[dest]!==atlas[source]||pix[dest+1]!==atlas[source+1]||pix[dest+2]!==atlas[source+2]){
               bad++;
@@ -292,6 +295,28 @@ PIXELS = """() => {
     return {gods:sample('cards_atlas',e.cardFrames,e.cardAtlasW,e.cardAtlasH),treasures:sample('treasures_atlas',e.treasureFrames,e.treasureAtlasW,e.treasureAtlasH)};
 }"""
 
+
+# Compare shapes rather than palettes. Every seal uses the same neutral
+# pigment in this fixture, so six recolours of one glyph would fail.
+MOUNTS = """() => {
+  const a=window.__MYTHBORNE__,e=a.gl,gl=e.gl;
+  const types=['metal','wood','water','fire','earth','thunder'];
+  const cards=types.map((element,i)=>({
+    ...a.makeShowcaseCardItem('deity','nezha',100+166*i,200,108,136,0,0,0,true),
+    element, elemColor:[1,1,1]
+  }));
+  e.beginScenePass();
+  e.drawCards(cards,1);
+  const shapes=[], counts=[];
+  for(const c of cards) {
+    const d=new Uint8Array(7*7*4);
+    gl.readPixels(c.x-34,e.canvas.height-c.y-60,7,7,gl.RGBA,gl.UNSIGNED_BYTE,d);
+    let s='';
+    for(let j=0;j<49;j++)s+=d[j*4]>137&&d[j*4+1]>137?'1':'0';
+    shapes.push(s);counts.push(s.split('1').length-1);
+  }
+  return {distinct:new Set(shapes).size,counts,error:gl.getError()};
+}"""
 
 ENGRAVING = """() => {
   const app=window.__MYTHBORNE__,e=app.gl,gl=e.gl,settings=e.settings;
@@ -432,6 +457,7 @@ def main() -> None:
         results["courts"] = page.evaluate(COURTS)
         results["packs"] = page.evaluate(PACKS)
         results["pixels"] = page.evaluate(PIXELS)
+        results["mounts"] = page.evaluate(MOUNTS)
         results["relief"] = page.evaluate(RELIEF)
         results["engraving"] = page.evaluate(ENGRAVING)
         results["suspended"] = page.evaluate(RESTORE)
@@ -467,11 +493,13 @@ def main() -> None:
         assert seal["previous"] and seal["twin"] and seal["animated"] and not seal["still"], seal
         vault = seal["key"].startswith("vault_")
         assert seal["gone"] and seal["foil"] == seal["lifted"] == vault, seal
-    for name, frames, samples in (("gods", 43, 188*220), ("treasures", 24, 96*112)):
+    for name, frames, samples in (("gods", 43, 188*220-2*26*(26+2)), ("treasures", 24, 96*112)):
         data = results["pixels"][name]
         assert data["count"] == frames and data["total"] == frames*samples, data
         assert data["error"] == data["bad"] == 0, data
     assert results["relief"]["error"] == 0
+    mounts = results["mounts"]
+    assert mounts["error"] == 0 and mounts["distinct"] == 6 and min(mounts["counts"]) >= 10, mounts
     etch = results["engraving"]
     assert etch["error"] == 0 and all(etch[k] for k in ("startsClean", "endsClean", "reduced", "plain"))
     for (low, y1), (high, y2) in etch["samples"]:
