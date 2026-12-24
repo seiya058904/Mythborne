@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import json
 import platform
 import re
@@ -21,7 +22,7 @@ from threading import Event, Thread
 import numpy as np
 import psutil
 from playwright.sync_api import sync_playwright
-from v3_film import ROOT, OUTPUT, verify_web, local_web
+from v3_film import ROOT, OUTPUT, verify_web, local_web, select_stage
 from v3_film_trace import begin, end
 
 WIDTH, HEIGHT = 1920, 1080
@@ -174,10 +175,11 @@ def resources(before,after,old,new,samples):
                                if k in before and k in after})
 
 
-def run(pw, web, out, key, digest, seed, speed=1, skip=False, reduced=False):
+def run(pw, web, out, key, digest, seed, speed=1, skip=False, reduced=False, cast=None):
     print('Running',key,flush=True)
     out.mkdir(parents=True,exist_ok=False)
     errors=[]
+    stage=cast['stage'] if cast else '1-1'
     config=dict(autoPlayCards=True,quality='high',battleSpeed=speed,skipUltCutscene=skip,
                 muted=False,reducedMotion=reduced)
     with local_web(web) as origin:
@@ -190,6 +192,9 @@ def run(pw, web, out, key, digest, seed, speed=1, skip=False, reduced=False):
             page.on('pageerror',lambda e:errors.append(str(e)))
             page.on('console',lambda m:errors.append(m.text[:220]) if m.type=='error' else None)
             page.add_init_script(f"if(location.origin==={json.dumps(origin)}) localStorage.setItem('mythborne_settings_v1',{json.dumps(json.dumps(config))})")
+            if cast:
+                profile=json.dumps({**cast['save'],'slotIndex':0})
+                page.add_init_script(f"if(location.origin==={json.dumps(origin)}) localStorage.setItem('mythborne_save_v1_slot_0',{json.dumps(profile)})")
             control=browser.new_browser_cdp_session()
             session=context.new_cdp_session(page)
             gpu=control.send('SystemInfo.getInfo')['gpu']
@@ -202,6 +207,8 @@ def run(pw, web, out, key, digest, seed, speed=1, skip=False, reduced=False):
             page.locator('[data-nav=campaign]').first.click()
             page.wait_for_function(SOUND_READY)
             page.evaluate("() => document.fonts.ready.then(()=>true)")
+            if cast:
+                select_stage(page,stage)
             button=page.locator('#btn-launch-battle')
             button.wait_for()
             page.wait_for_timeout(900)
@@ -219,7 +226,7 @@ def run(pw, web, out, key, digest, seed, speed=1, skip=False, reduced=False):
             try:
                 button.click()
                 page.mouse.move(1,1)
-                page.wait_for_function("window.__measurement.finished",polling=50, timeout=140000)
+                page.wait_for_function("window.__measurement.finished",polling=50, timeout=220000 if cast else 140000)
             finally:
                 stop.set()
                 thread.join(2)
@@ -229,12 +236,23 @@ def run(pw, web, out, key, digest, seed, speed=1, skip=False, reduced=False):
             page.wait_for_timeout(300)
             end(page,control,trace)
             result=page.evaluate("window.__measurement")
+            # Read the engine only once recording has stopped. Compare the full
+            # final state including RNG, remaining HP, all piles and reward IDs.
+            outcome=page.evaluate("""()=>{
+              const {battleState,battleResult}=window.__MYTHBORNE__;
+              return JSON.stringify({battleState,battleResult});
+            }""")
+            state=json.loads(outcome)
+            if not state['battleResult']['winner'] or state['battleState']['phase']!='finished':
+                raise RuntimeError('Missing final combat state')
+            write(out/'outcome.json',state)
+            result['outcomeSha256']=hashlib.sha256(json.dumps(state,sort_keys=True).encode()).hexdigest()
             raw=dict(browser=browser.version,buildSha256=digest,seed=seed,graphics=graphics,settings=config,
                      startingPosition=line,result=result,errors=errors,resources=resources(before,after,first,last,samples))
             write(out/'raw.json',raw)
         finally:
             browser.close()
-    if errors or not result['finished'] or result['stage']!='1-1' or result['lostContext']:
+    if errors or not result['finished'] or result['stage']!=stage or result['lostContext']:
         raise RuntimeError(f'Invalid battle or rendering error {errors}')
     for point in ('viewport','end'):
         snap=result[point]
@@ -279,7 +297,7 @@ def main():
                         if first[field]!=record[field]:
                             raise RuntimeError(f'Unmatched {field} in {key}')
                 result=record['result']
-                signature=(result['report'],result.get('rewards'))
+                signature=result['outcomeSha256']
                 if side in baseline and baseline[side]!=signature:
                     raise RuntimeError(f'Non-reproducible {side} result')
                 baseline[side]=signature
@@ -290,7 +308,7 @@ def main():
                 key=f'check-{speed}x'
                 record,_=run(pw,builds['v3'],root/key,key,digests['v3'],options.seed,speed,skip,reduced)
                 result=record['result']
-                if baseline['v3']!=(result['report'],result.get('rewards')):
+                if baseline['v3']!=result['outcomeSha256']:
                     raise RuntimeError(f'Different outcome at {key}')
                 extra.append(key)
     if any(digests[k]!=verify_web(web) for k,web in builds.items()):
