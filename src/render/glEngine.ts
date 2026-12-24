@@ -231,6 +231,12 @@ export class GlEngine {
   private uFxBatch!: FxBatchUniforms;
   private uPost!: PostUniforms;
   private waveVecs = new Float32Array(16);
+  // Combat VFX are authored in the same unprojected CSS-pixel space as the
+  // actors. Only cards and their shadows already arrive in screen space.
+  private worldScale = 1;
+  private worldX = 0;
+  private worldY = 0;
+  private worldBatch = true;
 
   // Geometry
   private quadVao!: WebGLVertexArrayObject;
@@ -301,6 +307,11 @@ export class GlEngine {
     });
     canvas.addEventListener('webglcontextrestored', () => {
       this.contextLost = false;
+      // A restored context has the same dimensions but no surviving objects.
+      // Reset these handles before ensureFbo's same-size fast path.
+      this.sceneTex = null;
+      this.sceneFbo = null;
+      this.textures.clear();
       this.initPrograms();
       this.initGeometry();
       this.resize();
@@ -700,6 +711,8 @@ export class GlEngine {
   }
 
   public beginScenePass(): void {
+    this.worldScale = 1;
+    this.worldX = this.worldY = 0;
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneFbo);
     gl.viewport(0, 0, this.fboW, this.fboH);
@@ -746,6 +759,9 @@ export class GlEngine {
     camOffX = 0,
     camOffY = 0,
   ): void {
+    this.worldScale = zoom;
+    this.worldX = (1 - zoom) * this.width * 0.5 + camOffX + camShakeX;
+    this.worldY = (1 - zoom) * this.height * 0.5 + camOffY + camShakeY;
     const farTex = this.textures.get(`scene_${scene}_far`);
     const midTex = this.textures.get(`scene_${scene}_mid`);
     if (!farTex || !midTex) return;
@@ -794,7 +810,14 @@ export class GlEngine {
     tint: [number, number, number, number],
     flash: number,
     additive: boolean,
+    worldSpace = false,
   ): void {
+    if (worldSpace) {
+      x = x * this.worldScale + this.worldX;
+      y = y * this.worldScale + this.worldY;
+      w *= this.worldScale;
+      h *= this.worldScale;
+    }
     const gl = this.gl;
     const u = this.uSprite;
     gl.enable(gl.BLEND);
@@ -826,7 +849,7 @@ export class GlEngine {
       const uv: [number, number, number, number] = p.flipX
         ? [fr.u1, fr.v0, fr.u0, fr.v1]
         : [fr.u0, fr.v0, fr.u1, fr.v1];
-      this.drawSpriteTex(propTex, p.x, p.y, p.w, p.h, p.rot, uv, p.tint, p.flash ?? 0, p.additive ?? false);
+      this.drawSpriteTex(propTex, p.x, p.y, p.w, p.h, p.rot, uv, p.tint, p.flash ?? 0, p.additive ?? false, true);
     }
   }
 
@@ -844,7 +867,7 @@ export class GlEngine {
     const tex = this.textures.get('treasures_atlas');
     const fr = this.treasureFrames[treasureArtId];
     if (!tex || !fr) return;
-    this.drawSpriteTex(tex, x, y, w, h, rot, [fr.u0, fr.v0, fr.u1, fr.v1], tint, flash, false);
+    this.drawSpriteTex(tex, x, y, w, h, rot, [fr.u0, fr.v0, fr.u1, fr.v1], tint, flash, false, true);
   }
 
   public drawFxClips(clips: FxClipInstance[]): void {
@@ -854,7 +877,7 @@ export class GlEngine {
       const frames = this.fxClips[c.clipId];
       if (!frames || frames.length === 0) continue;
       const fr = frames[Math.max(0, Math.min(frames.length - 1, c.frameIndex))];
-      this.drawSpriteTex(fxTex, c.x, c.y, c.w, c.h, c.rot, [fr.u0, fr.v0, fr.u1, fr.v1], c.tint, 0, c.additive);
+      this.drawSpriteTex(fxTex, c.x, c.y, c.w, c.h, c.rot, [fr.u0, fr.v0, fr.u1, fr.v1], c.tint, 0, c.additive, true);
     }
   }
 
@@ -870,7 +893,7 @@ export class GlEngine {
     if (!deityAtlas || !deityMask || !back || !backMask) return;
 
     // Grounded dynamic 3D drop shadows under every opaque card
-    this.beginFxBatch();
+    this.beginFxBatch(false);
     for (const card of cards) {
       const cardAlpha = card.alpha ?? 1.0;
       if (card.dissolve >= 0.92 || cardAlpha < 0.8) continue;
@@ -994,7 +1017,8 @@ export class GlEngine {
 
   // ================= INSTANCED VFX BATCH =================
 
-  public beginFxBatch(): void {
+  public beginFxBatch(worldSpace = true): void {
+    this.worldBatch = worldSpace;
     this.fxCountMix = 0;
     this.fxCountAdd = 0;
   }
@@ -1011,6 +1035,12 @@ export class GlEngine {
     paramW: number,
     additive: boolean,
   ): void {
+    if (this.worldBatch) {
+      cx = cx * this.worldScale + this.worldX;
+      cy = cy * this.worldScale + this.worldY;
+      w *= this.worldScale;
+      h *= this.worldScale;
+    }
     if (additive) {
       if (this.fxCountAdd >= MAX_FX_INSTANCES) return;
       const o = this.fxCountAdd * 4;
@@ -1096,8 +1126,8 @@ export class GlEngine {
     for (let i = 0; i < Math.min(4, waves.length); i++) {
       const w = waves[i];
       if (w.strength > 0.001 && w.t > 0 && w.t < 1) activeWaves += 1;
-      this.waveVecs[i * 4] = w.x / Math.max(1, this.width);
-      this.waveVecs[i * 4 + 1] = 1.0 - w.y / Math.max(1, this.height);
+      this.waveVecs[i * 4] = (w.x * this.worldScale + this.worldX) / this.width;
+      this.waveVecs[i * 4 + 1] = 1.0 - (w.y * this.worldScale + this.worldY) / this.height;
       this.waveVecs[i * 4 + 2] = w.t;
       this.waveVecs[i * 4 + 3] = w.strength;
     }
@@ -1119,8 +1149,8 @@ export class GlEngine {
     gl.uniform4fv(u.u_waves, this.waveVecs);
     gl.uniform2f(
       u.u_radialOrigin,
-      radialOrigin[0] / Math.max(1, this.width),
-      1.0 - radialOrigin[1] / Math.max(1, this.height),
+      (radialOrigin[0] * this.worldScale + this.worldX) / this.width,
+      1.0 - (radialOrigin[1] * this.worldScale + this.worldY) / this.height,
     );
     gl.uniform1f(u.u_radialStrength, radialStrength);
     gl.uniform1f(u.u_screenFlash, screenFlash);
