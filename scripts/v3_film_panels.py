@@ -84,6 +84,13 @@ def settings(page,out,url):
         page.locator(f'[data-set-qual={tier}]').click()
         if tier!='auto':
             assert page.evaluate('game.gl.qualityTier')==tier
+        else:
+            expected={'high':'高','medium':'中','low':'低'}[page.evaluate('game.gl.qualityTier')]
+            assert expected+'画质' in page.locator('[data-quality-note]').inner_text()
+            page.locator('#set-master').focus()
+            page.evaluate('()=>{for(let i=0;i<200;i++)game.gl.recordFrameMs(75)}')
+            page.wait_for_function("document.querySelector('[data-quality-note]').textContent.includes('低画质')")
+            assert page.evaluate("document.activeElement.id==='set-master'")
     page.locator('#set-muted').check()
     assert page.locator('[data-listen]').is_disabled()
     page.locator('#set-muted').uncheck()
@@ -92,6 +99,8 @@ def settings(page,out,url):
     page.locator('#set-skip-ult').check()
     page.locator('#set-reduced').check()
     page.locator('#set-fast').check()
+    assert page.evaluate("""()=>[...document.querySelectorAll('.setting-check input')].every(
+        node=>getComputedStyle(node,'::after').content.includes(node.checked?'开':'关'))""")
     assert page.evaluate('game.gl.settings.reducedMotion && game.sound.settings.reducedMotion && game.fx.reducedMotion && !game.battleAutoPlay')
     slider=page.locator('#set-sfx')
     box=slider.bounding_box()
@@ -245,12 +254,55 @@ def battle_panels(page,out):
     return result
 
 
+def mature_slots(page,url,errors,out,cast):
+    fixture(page,url,errors)
+    saved=json.loads((OUT/cast/'cast.json').read_text('utf-8'))['save']
+    open_menu(page,'slots')
+    starting=page.evaluate("localStorage.getItem('mythborne_save_v1_slot_0')")
+    load_input(page,2,json.dumps(saved,ensure_ascii=False))
+    page.locator('[data-accept]').click()
+    page.wait_for_function("game.modal==='none' && game.save.slotIndex===2")
+    open_menu(page,'slots')
+    progress=page.locator('.profile.current .profile-stat').inner_text()
+    ascended=page.locator('.profile.current .consecrated').count()
+    assert '战役 15/15' in progress and f"无尽 {saved['endlessFloor']-1} 重" in progress
+    assert ascended==sum(bool(saved['roster'][x].get('awakened')) for x in saved['formation'] if x)
+    for w,h in [(1280,720),(844,390),(393,852),(320,568),(280,653)]:
+        page.set_viewport_size({'width':w,'height':h})
+        page.locator('.profile.current').scroll_into_view_if_needed()
+        page.wait_for_timeout(190)
+        page.screenshot(path=out/f'mature-{w}.png')
+        assert page.evaluate("""()=>[...document.querySelectorAll('dialog[open] .profile,dialog[open] .paper-content')]
+            .every(el=>el.scrollWidth<=el.clientWidth+1)""")
+    page.set_viewport_size({'width':1280,'height':720})
+    before=page.evaluate("localStorage.getItem('mythborne_save_v1_slot_2')")
+    load_input(page,2,starting)
+    warning=page.locator('#slot-warning').inner_text()
+    assert '证道形态' in warning and '无尽' in warning and '15 关进度' in warning
+    page.screenshot(path=out/'mature-warning.png')
+    page.keyboard.press('Escape')
+    assert before==page.evaluate("localStorage.getItem('mythborne_save_v1_slot_2')")
+    page.set_viewport_size({'width':280,'height':653})
+    stress={**saved,'playerName':'<Long_Title_xxxx'*3,'gold':9_007_199_254_740_990,'jade':10_999_999_999}
+    load_input(page,0,json.dumps(stress,ensure_ascii=False))
+    page.wait_for_selector('[data-abandon]')
+    page.locator('.profile.current h3').scroll_into_view_if_needed()
+    page.screenshot(path=out/'mature-long-name.png')
+    assert page.locator('.profile.current h3').inner_text()==stress['playerName']
+    assert page.evaluate("""()=>[...document.querySelectorAll('dialog[open] .profile,dialog[open] .paper-content')]
+        .every(el=>el.scrollWidth<=el.clientWidth+1)""")
+    page.keyboard.press('Escape')
+    assert starting==page.evaluate("localStorage.getItem('mythborne_save_v1_slot_0')")
+    return dict(progress=progress,ascended=ascended,warning=warning)
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--name',required=True)
     parser.add_argument('--interactive',action='store_true')
+    parser.add_argument('--cast',help='Optional mature save directory from v3_film_cast.js')
     args=parser.parse_args()
-    if not args.name.replace('-','').isalnum():
+    if not args.name.replace('-','').isalnum() or (args.cast and not args.cast.replace('-','').isalnum()):
         raise ValueError('Invalid evidence folder')
     out=OUT/args.name
     out.mkdir(parents=True,exist_ok=False)
@@ -272,6 +324,10 @@ if __name__=='__main__':
             print('battle ok',flush=True)
             assert all(not r['crop'] and not r['excess'] for key in ['settings','slots'] for r in result[key])
         page.close()
+        if args.cast:
+            page=browser.new_page(viewport={'width':1280,'height':720},has_touch=True)
+            result['mature']=mature_slots(page,url,errors,out,args.cast)
+            page.close()
     (out/'panels.json').write_text(json.dumps(result,ensure_ascii=False,indent=1),'utf-8')
     if errors:
         raise RuntimeError(errors)
