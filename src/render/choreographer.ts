@@ -105,6 +105,18 @@ export class BattleChoreographer {
   public get focusTargetUid(): string | null { return this.action?.targetUid ?? null; }
   public get highlighting(): boolean { return !!this.action?.strong && !this.effects?.turbo; }
   public hasResponded(uid: string): boolean { return this.action?.responded.has(uid) ?? false; }
+  /** Keep the engraved rim and its board reflection on the same exposure.
+   * Ease out the current victim as the spear approaches it. */
+  public dimFor(uid: string): number {
+    const f = this.effects?.actionFrame;
+    if (f?.reduced || this.effects?.turbo) return 0;
+    const base = this.spotlightUid && this.spotlightUid !== uid ? this.spotlightDim : 0;
+    if (!f || (f.action.technique.delivery !== 'trinity' && f.action.technique.delivery !== 'silk')) return base;
+    const a = f.action;
+    const exposure = uid === a.cast.casterUid ? .23 :
+      uid === a.targetUid ? .76 - f.launch * .44 : a.responded.has(uid) ? .61 : .87;
+    return Math.min(1, Math.max(base, exposure * f.windup * (1 - f.recover)));
+  }
   public formationCenter(team: 'player' | 'enemy'): { cx: number; cy: number } {
     const l = this.arena;
     if (!l) return { cx: this.screenW * 0.5, cy: this.screenH * (team === 'enemy' ? 0.29 : 0.62) };
@@ -365,7 +377,7 @@ export class BattleChoreographer {
     if (!a.swung && a.time >= a.launchAt) {
       a.swung = true;
       this.spotlightUid = null;
-      if (!fx.turbo && (!a.index || a.technique.delivery === 'avatar')) {
+      if (!fx.turbo && a.accentedStroke) {
         if (cb.onAudioCue) cb.onAudioCue('swing', a.cast.vfx, a.cast.skillKind, a.index, a.last);
         else if (!a.index) cb.onAudioSkill(a.cast.vfx, a.cast.skillKind);
       }
@@ -514,7 +526,7 @@ export class BattleChoreographer {
     const col: RGB = ev.crit ? [1, 0.88, 0.39] : direct ? a.technique.color : [0.65, 0.85, 1];
     if (a && direct && fx.actionFrame) {
       playImpact(fx, fx.actionFrame);
-      if (!fx.turbo && (!a.index || a.technique.delivery === 'avatar')) {
+      if (!fx.turbo && a.accentedStroke) {
         cb.onAudioCue?.('impact', a.cast.vfx, a.cast.skillKind, a.index, a.last);
       }
       a.land(fx.actionFrame.target, fx.actionFrame.actor);

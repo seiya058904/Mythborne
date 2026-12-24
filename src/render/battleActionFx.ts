@@ -3,6 +3,7 @@ import type { GlEngine } from './glEngine';
 import type { FxSystem } from './fxSystem';
 import { add, bearing, extend, span, Brush, GEMS, GOLD, INK, IVORY, RED, WHITE } from './battleBrush';
 import { drawSpell } from './battleSpellFx';
+import { drawBinding, drawTrinity, drawWindWheels, trinityPose } from './battleNezha';
 
 /** A weapon is a rigid body. Pivot-to-head distance fixes both sprite scale and centre. */
 interface WeaponPose {
@@ -217,24 +218,8 @@ function meleeStroke(b: Brush): void {
     b.sprite(prop, shield, w, side * (0.16 - launch * 0.24), alpha);
     return;
   }
-  if (motif === 'windfire' || motif === 'silk') {
-    for (const sign of [-1, 1]) {
-      const wheel = add(actor, sign * 30 * scale, 30 * scale);
-      b.sprite('prop_wind_fire_wheel', wheel, (action.strong ? 63 : 37) * scale, sign * action.time * (reduced ? 1.2 : 10), alpha);
-      b.quad(wheel, 84 * scale, 73 * scale, color, 0.56 * alpha, 0, 1, 5);
-    }
-    if (action.strong) {
-      b.beam(f.home, strike.tip, RED, 0.85 * alpha, 72 * scale, 26, false);
-      if (motif === 'windfire') {
-        for (const offset of [-1, 1]) {
-          const angle = strike.angle + offset * (0.48 - launch * 0.36);
-          const center = extend(strike.center, angle + offset * Math.PI / 2, 26 * scale * (1 - launch * 0.62));
-          b.sprite(prop, center, strike.width * 0.9, angle, 0.77 * alpha);
-        }
-      }
-      const ring = add(strike.tip, 0, -15 * (1 - launch));
-      b.sprite('prop_universe_ring', ring, (90 - 24 * launch) * scale, action.time * 5, alpha, true);
-    }
+  if (motif === 'windfire') {
+    drawWindWheels(b, alpha);
   } else if (motif === 'mount') {
     chargeMount(b, alpha);
   } else if (motif === 'bronze') {
@@ -282,8 +267,9 @@ export function drawChargedEdge(gl: GlEngine, f: MotionFrame): void {
   if (action.grade < 2 || reduced || !action.strong || fade * windup < .02) return;
   const { delivery, color } = action.technique;
   const staff = delivery === 'avatar';
-  if (!staff && (!action.close || delivery === 'shield')) return;
-  const { pivot, tip, width } = staff ? cudgelPose(f, launch) : meleePose(f, launch);
+  const spear = delivery === 'trinity';
+  if (!staff && !spear && (!action.close || delivery === 'shield')) return;
+  const { pivot, tip, width } = staff ? cudgelPose(f, launch) : spear ? trinityPose(f, launch) : meleePose(f, launch);
   const axis = bearing(pivot, tip), size = span(pivot, tip);
   const center = lerpPoint(pivot, tip, staff ? .54 : .4);
   gl.pushFxQuad(center.x, center.y, size * (staff ? .96 : .67), width * (staff ? .209 : .165),
@@ -296,6 +282,8 @@ export function drawAction(gl: GlEngine, time: number, f: MotionFrame): void {
   gl.beginFxBatch();
   switch (f.action.technique.delivery) {
     case 'avatar': avatarStroke(b); break;
+    case 'trinity': drawTrinity(b); break;
+    case 'silk': drawBinding(b); break;
     case 'sweep':
     case 'thrust':
     case 'cleave':
@@ -325,11 +313,12 @@ export function playImpact(fx: FxSystem, f: MotionFrame): void {
     switch (delivery) {
       case 'ward': clip('buff_aura', 123, 151, 0.69, color); break;
       case 'heal': clip('cleanse_wave', 185, 126, 0.76, color); break;
-      case 'sweep': case 'thrust': case 'shield':
+      case 'trinity': case 'sweep': case 'thrust': case 'shield':
         if (motif === 'bull' || motif === 'windfire' || motif === 'ember') clip('fire_slash', 163, 163, 0.68);
         else if (motif === 'river' || motif === 'fork') clip('water_splash', 167, 121, 0.79);
         else clip('cross_slash', 137, 114, 0.61, color);
         break;
+      case 'silk': clip('lotus_flame', 152, 155, .62); break;
       case 'cleave':
         if (motif === 'genesis') {
           // Split the stone at the axe head. A single long beam through two
@@ -381,6 +370,15 @@ export function playImpact(fx: FxSystem, f: MotionFrame): void {
       fx.spawnBeam(p.x, p.y, tip.x, tip.y, (i ? 10 : 18) * scale, [...(i ? GOLD : IVORY), 0.91], 0.19, 14);
     }
     fx.spawnSlash(p.x, p.y, 56 * force, 135 * force, angle, [...GOLD, 0.92], 6, 0.31);
+  } else if (delivery === 'trinity') {
+    const { angle, outgoing } = trinityPose(f, 1);
+    const cut = angle + side * outgoing * .69;
+    fx.spawnSlash(p.x, p.y, 141 * force, 36 * force, cut, [...INK, .89], 5, .24, false);
+    fx.spawnSlash(p.x, p.y, 109 * force, 21 * force, cut, [...IVORY, .93], 5, .2);
+    fx.spawnFlame(p.x, p.y + force * 25, force * 46, [...RED, .9], .302);
+  } else if (delivery === 'silk') {
+    fx.spawnRing(p.x, p.y, 12, 87 * force, [...GOLD, .94], .49, 6);
+    fx.spawnRing(p.x, p.y, 19, 97 * force, [...RED, .92], .39, 4, false, true, .48);
   } else if (action.close || delivery === 'arrow' || delivery === 'blade') {
     const angle = bearing(actor, p);
     fx.spawnSlash(p.x, p.y, 139 * force, 38 * force, angle + side * 0.76, [...INK, 0.84], 5, 0.27, false);

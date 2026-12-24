@@ -15,6 +15,7 @@ import { FxSystem } from '../fxSystem';
 import { formationCaption, SkillTrack, type Cast, type Damage } from '../battleMotion';
 import { cudgelPose, drawAction, meleePose, playImpact } from '../battleActionFx';
 import { dipperPose } from '../battleSpellFx';
+import { sashPose, trinityPose } from '../battleNezha';
 import type { GlEngine, PropDrawItem } from '../glEngine';
 
 function cast(id: string, tier: Cast['skillKind'] = 'ultimate'): Cast {
@@ -279,6 +280,44 @@ describe('Causal battle choreography', () => {
           previous = pose;
         }
       }
+    }
+  });
+
+  it('keeps six hand-held spear contacts and two successive bindings synchronized with their own audio cues', () => {
+    for (const kind of ['ultimate', 'exclusive'] as const) {
+      const targets = kind === 'exclusive' ? ['target', 'target', 'left', 'left', 'right', 'right'] : ['target', 'rear'];
+      const ev = [cast('nezha', kind), ...targets.map(hit)];
+      const s = timeline(ev);
+      const field = s.director.arena = battleLayout(1280, 720, false);
+      for (const [n, id] of ['left', 'target', 'right', 'rear'].entries()) {
+        const pos = field.coordinates('enemy', n === 3 ? 1 : n + 3);
+        s.visuals.set(id, visual(pos.x, pos.y));
+      }
+      const p = field.coordinates('player', 1);
+      s.visuals.set('actor', visual(p.x, p.y));
+      const cues: string[] = [];
+      s.callbacks.onAudioCue = (cue, _, tier, n, final) => {
+        expect(tier).toBe(kind);
+        if (cue !== 'charge') cues.push([cue, n, final].join(':'));
+      };
+      let index = 0;
+      while (s.director.isBusy() && s.time() < 7) {
+        s.step(1, false, false, index % 2 ? .053 : .017);
+        if (s.dispatched.length <= 1 + index) continue;
+        const f = s.FX.actionFrame!;
+        const shot = kind === 'exclusive' ? trinityPose(f, f.launch) : sashPose(f);
+        const victim = s.visuals.get(targets[index])!;
+        expect(shot.tip.x).toBeCloseTo(victim.x, 5);
+        expect(shot.tip.y).toBeCloseTo(victim.y, 5);
+        if ('avatar' in shot) {
+          const x = shot.w * 44 / 192, y = shot.w * 25 / 192;
+          expect(shot.pivot.x).toBeCloseTo(shot.avatar.x + x * Math.cos(shot.roll) - y * Math.sin(shot.roll), 5);
+          expect(shot.pivot.y).toBeCloseTo(shot.avatar.y + x * Math.sin(shot.roll) + y * Math.cos(shot.roll), 5);
+        }
+        index++;
+      }
+      expect(cues).toEqual(targets.flatMap((_, i) => ['swing', 'impact'].map(c => [c, i, i === targets.length - 1].join(':'))));
+      expect(s.dispatched).toEqual(ev);
     }
   });
 

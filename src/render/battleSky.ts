@@ -149,7 +149,7 @@ export const BATTLE_STROKE_GLSL = `
     if (d > .15) discard;
     rgb = mix(rgb,vec3(1.,.97,.77),.68 * (1. - d / .15));
     a = v_color.a * (.18 + gap * .82) * (1. - smoothstep(.74,1.,abs(q.x)));
-  } else {
+  } else if (mode < 17.5) {
     // A stream unrolled from the golden dipper. Local X follows the
     // lip-to-target axis. A rounded front surface bends the nine coils
     // around the funnel, with white crests on the near side only.
@@ -193,6 +193,45 @@ export const BATTLE_STROKE_GLSL = `
       } else if (rim > .91 && funnel && line < -.26) rgb = deep;
       a = v_color.a * (.71 + .19 * z);
     }
+  } else {
+    // Nezha's sash alternates between a fluttering length of brocade
+    // and the visible front turns of a helix wrapped around the victim.
+    // Both share the same two gold selvages and moving satin highlights.
+    vec2 uv = (floor((v_local + .5) * v_size * .5) * 2. + 1.) / max(vec2(1.),v_size);
+    float t = uv.x, y = 2. * uv.y - 1.;
+    float sheen, edge, flow;
+    if (mode < 18.5) {
+      float wing = sin(3.141593 * t);
+      flow = 7.4 * t + seed * 3.6;
+      float whip = .52 * sin(flow) + .17 * sin(flow * 1.72 + seed * .6);
+      float center = wing * whip * sign(pW);
+      float fold = cos(flow * 1.58);
+      float width = abs(pW) * (.102 + .137 * abs(fold)) * (1. - .21 * t);
+      edge = abs(y - center) / max(.008,width);
+      if (edge > 1.) discard;
+      sheen = fold * .42 + .43 + .16 * (y - center) / width;
+    } else {
+      float x = t * 2. - 1.;
+      float radius = 1. - .103 * pW + .044 * sin(y * 9. - seed * 3.);
+      if (abs(x) >= radius) discard;
+      float phi = asin(x / radius) / 3.141593;
+      float turn = 3. * uv.y - .51 * phi + .046 * sin(seed * 5. + phi * 3.);
+      if (turn < 0. || turn > 3.) discard;
+      float bound = (floor(turn) + phi + .5) / 3.;
+      if (bound > pW) discard;
+      flow = 5. * phi - seed * 1.4;
+      edge = abs(fract(turn) - .5) / (.207 + .031 * sin(flow));
+      if (edge > 1.) discard;
+      sheen = .42 + .22 * cos(flow) + .22 * cos(phi * 6.28);
+    }
+    float rim = max(.09, min(.31,6.7 / v_size.y));
+    vec3 shade = mix(vec3(.31,.015,.044),vec3(.98,.069,.066),smoothstep(.06,.68,sheen));
+    if (edge > 1. - rim) shade = mix(vec3(.86,.35,.02),vec3(1.,.95,.49),sheen);
+    else if (edge > 1. - rim * 1.43) shade *= .52;
+    else if (sheen > .81) shade = vec3(1.,.31,.19);
+    else if (abs(edge - .25) < .06 && cos(flow * 11.) > .35) shade = vec3(1.,.62,.15);
+    rgb = shade;
+    a = v_color.a * .968;
   }
 `;
 
@@ -243,7 +282,7 @@ function aspectOf(f: MotionFrame): number {
     case 'orb': case 'wind': case 'water': return TIDE;
     case 'heal': case 'ward': case 'music': case 'mirror': return LOTUS;
     case 'seal': case 'tower': case 'void': return ECLIPSE;
-    case 'fire': return FLAME;
+    case 'fire': case 'trinity': case 'silk': return FLAME;
     default: return f.action.technique.motif === 'windfire' ? FLAME : SUN;
   }
 }

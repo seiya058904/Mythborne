@@ -312,7 +312,11 @@ PROBE = r"""async () => {
     const target = a.battleState.units.find(u=>u.uid===hit.targetUid);
     result.contacts.push({frame,target:hit.targetUid,amount:hit.amount});
     result.maxHpError = Math.max(result.maxHpError,Math.abs(a.getDisplayUnit(target).hp-hit.hpAfter));
-    if (edges[m.technique.prop] && (m.close || ['avatar','blade','arrow','hound'].includes(m.technique.delivery))) checkTip(weapon,v);
+    if (edges[m.technique.prop] && (m.close || ['avatar','trinity','blade','arrow','hound'].includes(m.technique.delivery))) checkTip(weapon,v);
+    if (m.technique.delivery==='silk') {
+      const ring=props.findLast(p=>p.propId==='prop_universe_ring');
+      if (!ring || Math.hypot(ring.x-v.x,ring.y-v.y)>.01) fail('sash ring missed the receiver');
+    }
     if (m.technique.motif==='mount') checkTip(props.find(p=>p.propId==='prop_feihu_mount'),v);
     if (m.technique.motif==='convoy') {
       if (props.filter(p=>p.propId==='prop_fire_chariot').length!==5) fail('incomplete fire convoy');

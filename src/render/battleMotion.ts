@@ -32,7 +32,7 @@ export function formationCaption(field: ArenaShape, team: 'player' | 'enemy'): P
 }
 export const motionScale = (w: number, h: number) => Math.max(0.55, Math.min(1.23, w / 570, h / 705));
 export type RGB = [number, number, number];
-export type Delivery = 'sweep' | 'thrust' | 'cleave' | 'avatar' | 'arrow' | 'blade' | 'orb'
+export type Delivery = 'sweep' | 'thrust' | 'cleave' | 'avatar' | 'trinity' | 'silk' | 'arrow' | 'blade' | 'orb'
   | 'fire' | 'water' | 'bolt' | 'wind' | 'seal' | 'ward' | 'heal' | 'hound' | 'eye' | 'void'
   | 'chime' | 'tower' | 'music' | 'mirror' | 'shield';
 export interface Technique {
@@ -60,7 +60,8 @@ export function techniqueFor(cast: Cast): Technique {
     ({ delivery, prop: 'prop_' + prop, color, motif });
   switch (cast.deityId) {
     case 'sun_wukong': return mode(strong ? 'avatar' : 'sweep', 'jingu_bang', GOLD, ex ? 'mirrors' : 'cudgel');
-    case 'nezha': return mode('thrust', cast.vfx === 'nezha_silk' ? 'huntian_silk' : 'fire_spear', SCARLET, cast.vfx === 'nezha_silk' ? 'silk' : 'windfire');
+    case 'nezha': return cast.vfx === 'nezha_silk' ? mode('silk', 'huntian_silk', SCARLET, 'silk') :
+      mode(ex ? 'trinity' : 'thrust', 'fire_spear', SCARLET, 'windfire');
     case 'yang_jian': return mode(ex ? 'hound' : strong ? 'eye' : 'sweep', ex ? 'xiaotian_hound' : strong ? 'third_eye' : 'tri_glaive', ICE, ex ? 'hound' : 'eye');
     case 'pangu': return mode('cleave', 'pangu_axe', GOLD, 'genesis');
     case 'xingtian': return mode('cleave', 'xingtian_axe', SCARLET, 'bronze');
@@ -282,6 +283,10 @@ export class SkillTrack {
   }
 
   get atContact(): boolean { return this.phase === 'approach' && this.time >= this.contactAt; }
+  get accentedStroke(): boolean {
+    const motion = this.technique.delivery;
+    return !this.index || motion === 'avatar' || motion === 'trinity' || motion === 'silk';
+  }
   get last(): boolean { return this.index + 1 >= this.hits.length; }
   get done(): boolean { return this.phase === 'recovery' && this.time >= this.contactAt + this.recovery; }
   get targetUid(): string { return this.hits[this.index]?.targetUid ?? this.cast.targetUids[0] ?? this.cast.casterUid; }
@@ -329,6 +334,8 @@ export class SkillTrack {
       ? Math.hypot(next.x - this.previousPoint.x, next.y - this.previousPoint.y) : 0;
     const duration = delivery === 'avatar'
       ? (this.last ? 0.38 : 0.29)
+      : delivery === 'trinity' ? this.last ? .295 : repeat ? .19 : .25
+      : delivery === 'silk' ? .31
       : moving ? Math.min(0.3, Math.max(0.196, distance / 1680))
       : this.hits.length > 8 ? (repeat ? 0.106 : 0.13)
         : this.hits.length > 4 ? 0.143 : (repeat ? 0.192 : 0.178);
@@ -394,10 +401,12 @@ export class SkillTrack {
       actor.pulse = (0.07 + 0.035 * travel) * rise;
     } else {
       const draw = this.technique.delivery === 'arrow';
-      const gather = (draw ? -21 : -10) * anticipation;
-      const release = (this.technique.delivery === 'avatar' ? 29 : 13) * travel;
+      const leap = this.technique.delivery === 'silk';
+      const gather = (draw || leap ? -21 : -10) * anticipation;
+      const release = (this.technique.delivery === 'avatar' ? 29 : leap ? 43 : 13) * travel;
       actor.x += ux * (gather + release) * intensity;
       actor.y += (uy * (gather + release) - windup * (draw ? 0 : 13)) * intensity;
+      if (leap) actor.y -= 36 * scale * Math.sin(Math.PI * travel) * intensity;
       actor.roll = (-0.11 * anticipation + 0.1 * travel) * side * intensity;
       actor.lift = windup * strength * intensity;
       actor.tiltX = (0.26 * anticipation - 0.12 * travel) * side * intensity;

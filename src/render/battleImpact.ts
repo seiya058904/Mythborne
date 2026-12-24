@@ -69,7 +69,7 @@ export class BattleImpact {
     const { action: a, actor, target, scale, arena } = f;
     const { color, delivery } = a.technique;
     const heavy = a.strong && (!a.index || a.last);
-    const body = a.close || delivery === 'avatar' || delivery === 'tower';
+    const body = a.close || delivery === 'avatar' || delivery === 'trinity' || delivery === 'tower';
     if (!body && !heavy) return;
     // Keep the centre of a formation readable as a large spell sweeps through it.
     const size = arena ? Math.min(scale * 1.29, arena.unitH / 131) : scale;
