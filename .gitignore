@@ -1,6 +1,7 @@
 node_modules/
 dist/
 output/
+public/assets/bgm/
 *.log
 *.zip
 .DS_Store

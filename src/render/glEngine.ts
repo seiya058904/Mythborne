@@ -26,6 +26,10 @@ export interface AtlasFrame {
 export interface CardRenderItem {
   id: string;
   artId: string;
+  atlasSource?: 'deity' | 'treasure';
+  cardMode?: number;      // 0=Deity, 1=Postnatal, 2=Innate, 3=Supreme, 4=Chaos Treasure
+  isMerit?: boolean;      // Independent 功德 seal corner (#FCEBA6)
+  anchorGlow?: number;    // 0..1 golden Array Anchor frame flow
   x: number;
   y: number;
   w: number;
@@ -78,10 +82,23 @@ export interface FxClipInstance {
   additive: boolean;
 }
 
-export interface ShockwaveItem {
-  x: number; // screen px
+export interface PropDrawItem {
+  propId: string;
+  x: number;
   y: number;
-  t: number; // 0..1
+  w: number;
+  h: number;
+  rot: number;
+  tint: [number, number, number, number];
+  flash?: number;
+  additive?: boolean;
+  flipX?: boolean;
+}
+
+export interface ShockwaveItem {
+  x: number;
+  y: number;
+  t: number;
   strength: number;
 }
 
@@ -142,6 +159,9 @@ interface CardUniforms {
   u_lift: WebGLUniformLocation | null;
   u_uvRect: WebGLUniformLocation | null;
   u_rarity: WebGLUniformLocation | null;
+  u_cardMode: WebGLUniformLocation | null;
+  u_merit: WebGLUniformLocation | null;
+  u_anchorGlow: WebGLUniformLocation | null;
   u_hover: WebGLUniformLocation | null;
   u_seed: WebGLUniformLocation | null;
   u_hitFlash: WebGLUniformLocation | null;
@@ -197,7 +217,7 @@ export class GlEngine {
   public height = 720;
   public dpr = 1;
 
-  // Programs & Cached Uniform Locations (zero per-frame gl.getUniformLocation calls!)
+  // Programs & Cached Uniform Locations
   private progBackdrop!: WebGLProgram;
   private progSprite!: WebGLProgram;
   private progCard!: WebGLProgram;
@@ -228,7 +248,7 @@ export class GlEngine {
   private fxParAdd = new Float32Array(MAX_FX_INSTANCES * 4);
   private fxCountAdd = 0;
 
-  // Offscreen FBO for OpenDuelyst-ported Screen-Space Shockwave Refraction + Radial Blur!
+  // Offscreen FBO
   private sceneFbo: WebGLFramebuffer | null = null;
   private sceneTex: WebGLTexture | null = null;
   private fboW = 0;
@@ -240,8 +260,13 @@ export class GlEngine {
   public cardFrames: Record<string, AtlasFrame> = {};
   public cardAtlasW = 590;
   public cardAtlasH = 572;
+  public treasureFrames: Record<string, AtlasFrame> = {};
+  public treasureAtlasW = 400;
+  public treasureAtlasH = 240;
+  public propFrames: Record<string, AtlasFrame> = {};
   public fxClips: Record<string, AtlasFrame[]> = {};
   private ready = false;
+  private contextLost = false;
   private gpuRenderer = 'Unknown WebGL2';
 
   // PerfGuard & Telemetry
@@ -268,6 +293,20 @@ export class GlEngine {
     }
     this.gl = gl;
 
+    // Graceful WebGL2 context loss & automatic restoration guard
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.contextLost = true;
+      this.ready = false;
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false;
+      this.initPrograms();
+      this.initGeometry();
+      this.resize();
+      void this.loadAllAssets();
+    });
+
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     if (dbg) {
       this.gpuRenderer = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || 'WebGL2');
@@ -275,7 +314,6 @@ export class GlEngine {
       this.gpuRenderer = String(gl.getParameter(gl.RENDERER) || 'WebGL2');
     }
 
-    // Initial adaptive quality detection (MythRip PerfGuard principle)
     const lowerGpu = this.gpuRenderer.toLowerCase();
     if (
       settings.quality === 'auto' &&
@@ -377,6 +415,9 @@ export class GlEngine {
       u_lift: gl.getUniformLocation(this.progCard, 'u_lift'),
       u_uvRect: gl.getUniformLocation(this.progCard, 'u_uvRect'),
       u_rarity: gl.getUniformLocation(this.progCard, 'u_rarity'),
+      u_cardMode: gl.getUniformLocation(this.progCard, 'u_cardMode'),
+      u_merit: gl.getUniformLocation(this.progCard, 'u_merit'),
+      u_anchorGlow: gl.getUniformLocation(this.progCard, 'u_anchorGlow'),
       u_hover: gl.getUniformLocation(this.progCard, 'u_hover'),
       u_seed: gl.getUniformLocation(this.progCard, 'u_seed'),
       u_hitFlash: gl.getUniformLocation(this.progCard, 'u_hitFlash'),
@@ -438,7 +479,6 @@ export class GlEngine {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
-    // Instanced VFX Batch VAO
     this.fxVao = gl.createVertexArray()!;
     gl.bindVertexArray(this.fxVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quadVbo);
@@ -474,8 +514,6 @@ export class GlEngine {
     if (this.qualityTier === 'high') {
       this.dpr = Math.min(rawDpr, 2.0);
     } else if (this.qualityTier === 'medium') {
-      // Avoid ugly fractional DPR ratios (e.g. 1.35) that cause pixel-art shimmer:
-      // preserve exact native DPR up to 1.5, otherwise drop cleanly to integer-aligned 1.0
       this.dpr = rawDpr <= 1.5 ? rawDpr : 1.0;
     } else {
       this.dpr = 1.0;
@@ -531,7 +569,6 @@ export class GlEngine {
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-    // Crisp nearest-neighbor pixel art!
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -540,14 +577,25 @@ export class GlEngine {
   }
 
   public async loadAllAssets(): Promise<void> {
-    const [cardsMeta, fxMeta] = await Promise.all([
+    const [cardsMeta, fxMeta, treasuresMeta, propsMeta] = await Promise.all([
       fetch('./assets/cards_atlas.json').then((r) => r.json()),
       fetch('./assets/fx_atlas.json').then((r) => r.json()),
+      fetch('./assets/treasures_atlas.json').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch('./assets/props_atlas.json').then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ]);
-    this.cardFrames = cardsMeta.frames;
+    this.cardFrames = cardsMeta.frames || {};
     if (cardsMeta.width) this.cardAtlasW = cardsMeta.width;
     if (cardsMeta.height) this.cardAtlasH = cardsMeta.height;
-    this.fxClips = fxMeta.clips;
+    this.fxClips = fxMeta.clips || {};
+
+    if (treasuresMeta && treasuresMeta.frames) {
+      this.treasureFrames = treasuresMeta.frames;
+      if (treasuresMeta.width) this.treasureAtlasW = treasuresMeta.width;
+      if (treasuresMeta.height) this.treasureAtlasH = treasuresMeta.height;
+    }
+    if (propsMeta && propsMeta.frames) {
+      this.propFrames = propsMeta.frames;
+    }
 
     const scenes: SceneId[] = ['east_sea', 'flame_mountain', 'heaven_gate', 'sword_array', 'primordial_chaos'];
     const texJobs: Promise<void>[] = [
@@ -562,11 +610,13 @@ export class GlEngine {
       this.loadTexture('pack_epic_mask', './assets/pack_epic_mask.png'),
       this.loadTexture('pack_primordial', './assets/pack_primordial.png'),
       this.loadTexture('pack_primordial_mask', './assets/pack_primordial_mask.png'),
+      this.loadTexture('treasures_atlas', './assets/treasures_atlas.png').catch(() => {}),
+      this.loadTexture('treasures_mask_atlas', './assets/treasures_mask_atlas.png').catch(() => {}),
+      this.loadTexture('props_atlas', './assets/props_atlas.png').catch(() => {}),
     ];
     for (const s of scenes) {
       texJobs.push(this.loadTexture(`scene_${s}_far`, `./assets/scenes/${s}_far.png`));
       texJobs.push(this.loadTexture(`scene_${s}_mid`, `./assets/scenes/${s}_mid.png`));
-      // Optional 3rd foreground parallax depth layer (loaded gracefully if present)
       texJobs.push(this.loadTexture(`scene_${s}_fg`, `./assets/scenes/${s}_fg.png`).catch(() => {}));
     }
     await Promise.all(texJobs);
@@ -574,69 +624,41 @@ export class GlEngine {
     this.warmUpShaders();
   }
 
-  /**
-   * MythRip FxBatch-inspired shader pipeline warm-up at boot so the FIRST Ultimate cast
-   * experiences ZERO shader compilation stall / long-frame hitch!
-   */
   public warmUpShaders(): void {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneFbo);
     gl.viewport(0, 0, this.fboW, this.fboH);
-    this.drawBackdrop(0, [0.5, 0.5], [0.04, 0.06, 0.11], [0.09, 0.14, 0.24], [0.17, 0.27, 0.4], [1.0, 0.78, 0.45], 0.5, [0, 0]);
+    this.drawBackdrop(0, [0.5, 0.5], [0.07, 0.07, 0.10], [0.10, 0.09, 0.14], [0.16, 0.15, 0.22], [1.0, 0.78, 0.45], 0.5, [0, 0]);
     const firstArt = Object.keys(this.cardFrames)[0];
     if (firstArt) {
-      this.drawCards(
-        [
-          {
-            id: '_warm_f',
-            artId: firstArt,
-            x: -500,
-            y: -500,
-            w: 64,
-            h: 80,
-            rarity: 4,
-            tiltX: 0.2,
-            tiltY: 0.1,
-            flip: 0,
-            roll: 0,
-            lift: 0.2,
-            hover: 1,
-            seed: 1,
-            hitFlash: 0,
-            activeGlow: 0.5,
-            telegraph: 0,
-            dim: 0,
-            dissolve: 0,
-            dangerGlow: 0.5,
-            frameColor: [1, 0.8, 0.3],
-            elemColor: [1, 0.5, 0.2],
-          },
-          {
-            id: '_warm_b',
-            artId: firstArt,
-            x: -500,
-            y: -500,
-            w: 64,
-            h: 80,
-            rarity: 3,
-            tiltX: 0,
-            tiltY: 0,
-            flip: Math.PI,
-            roll: 0,
-            lift: 0,
-            hover: 0,
-            seed: 2,
-            hitFlash: 0,
-            activeGlow: 0,
-            telegraph: 0,
-            dim: 0,
-            dissolve: 0.2,
-            frameColor: [1, 0.8, 0.3],
-            elemColor: [1, 0.5, 0.2],
-          },
-        ],
-        0.1,
-      );
+      const dummyCards: CardRenderItem[] = [0, 1, 2, 3, 4].map((mode, idx) => ({
+        id: `_warm_${idx}`,
+        artId: firstArt,
+        cardMode: mode,
+        isMerit: mode === 3,
+        anchorGlow: mode === 0 ? 0.5 : 0,
+        x: -500,
+        y: -500,
+        w: 64,
+        h: 80,
+        rarity: mode === 0 ? 4 : Math.min(3, mode - 1),
+        tiltX: 0.2,
+        tiltY: 0.1,
+        flip: idx === 1 ? Math.PI : 0,
+        roll: 0,
+        lift: 0.2,
+        hover: 1,
+        seed: idx + 1,
+        hitFlash: 0,
+        activeGlow: 0.5,
+        telegraph: 0,
+        dim: 0,
+        dissolve: idx === 1 ? 0.2 : 0,
+        dangerGlow: 0.5,
+        frameColor: [1, 0.8, 0.3],
+        elemColor: [1, 0.5, 0.2],
+      }));
+      this.drawCards(dummyCards, 0.1);
     }
     this.drawPacks(
       [
@@ -663,12 +685,9 @@ export class GlEngine {
       this.drawFxClips([{ clipId: firstClip, frameIndex: 0, x: -500, y: -500, w: 48, h: 48, rot: 0, tint: [1, 1, 1, 0.01], additive: true }]);
     }
     this.beginFxBatch();
-    this.pushFxQuad(-999, -999, 12, 12, [1, 1, 1, 0.01], 0, 0, 0, -1, false);
-    this.pushFxQuad(-999, -999, 12, 12, [1, 1, 1, 0.01], 0, 0, 0, 0, true);
-    this.pushFxQuad(-999, -999, 12, 12, [1, 1, 1, 0.01], 0, 2, 0, 4, false);
-    this.pushFxQuad(-999, -999, 12, 12, [1, 1, 1, 0.01], 0, 3, 0, 12, true);
-    this.pushFxQuad(-999, -999, 12, 12, [1, 1, 1, 0.01], 0, 3, 0, 34, false);
-    this.pushFxQuad(-999, -999, 12, 12, [1, 1, 1, 0.01], 0, 4, 0, 0.2, true);
+    for (let m = 0; m <= 8; m++) {
+      this.pushFxQuad(-999, -999, 16, 16, [1, 1, 1, 0.01], 0, m, 0, m === 3 ? 12 : 1, m % 2 === 0);
+    }
     this.flushFxBatch(0, false);
     this.flushFxBatch(0, true);
     this.drawPostProcess([{ x: 100, y: 100, t: 0.3, strength: 0.01 }], [0.5, 0.5], 0.01, 0.0, [1, 1, 1]);
@@ -677,16 +696,15 @@ export class GlEngine {
   }
 
   public isReady(): boolean {
-    return this.ready;
+    return this.ready && !this.contextLost;
   }
-
-  // ================= FRAME LIFECYCLE =================
 
   public beginScenePass(): void {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneFbo);
     gl.viewport(0, 0, this.fboW, this.fboH);
-    gl.clearColor(0.03, 0.05, 0.09, 1.0);
+    // Low-saturation Xuan-Mo (#12131A) mythic ink baseline
+    gl.clearColor(0.071, 0.075, 0.102, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT);
   }
 
@@ -717,31 +735,50 @@ export class GlEngine {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  public drawParallaxBattlefield(scene: SceneId, time: number, camShakeX: number, camShakeY: number, pointerX: number, pointerY: number): void {
+  public drawParallaxBattlefield(
+    scene: SceneId,
+    time: number,
+    camShakeX: number,
+    camShakeY: number,
+    pointerX: number,
+    pointerY: number,
+    zoom = 1.0,
+    camOffX = 0,
+    camOffY = 0,
+  ): void {
     const farTex = this.textures.get(`scene_${scene}_far`);
     const midTex = this.textures.get(`scene_${scene}_mid`);
     if (!farTex || !midTex) return;
 
-    // Cover-scale 16:9 pixel scene slightly overscanned (+7%) for smooth 3-layer Octopath parallax + shake!
-    const scale = Math.max(this.width / 480, this.height / 270) * 1.07;
+    const scale = Math.max(this.width / 480, this.height / 270) * 1.08 * zoom;
     const drawW = 480 * scale;
     const drawH = 270 * scale;
-    const cx = this.width * 0.5 + camShakeX;
-    const cy = this.height * 0.5 + camShakeY;
+    const cx = this.width * 0.5 + camShakeX + camOffX;
+    const cy = this.height * 0.5 + camShakeY + camOffY;
     const drift = Math.sin(time * 0.35) * 4.5;
 
     this.drawSpriteTex(farTex, cx + pointerX * 7 + drift, cy + pointerY * 4, drawW, drawH, 0, [0, 0, 1, 1], [1, 1, 1, 1], 0, false);
     this.drawSpriteTex(midTex, cx + pointerX * 16, cy + pointerY * 9, drawW, drawH, 0, [0, 0, 1, 1], [1, 1, 1, 1], 0, false);
   }
 
-  public drawParallaxForeground(scene: SceneId, time: number, camShakeX: number, camShakeY: number, pointerX: number, pointerY: number): void {
+  public drawParallaxForeground(
+    scene: SceneId,
+    time: number,
+    camShakeX: number,
+    camShakeY: number,
+    pointerX: number,
+    pointerY: number,
+    zoom = 1.0,
+    camOffX = 0,
+    camOffY = 0,
+  ): void {
     const fgTex = this.textures.get(`scene_${scene}_fg`);
     if (!fgTex) return;
-    const scale = Math.max(this.width / 480, this.height / 270) * 1.09;
+    const scale = Math.max(this.width / 480, this.height / 270) * 1.10 * zoom;
     const drawW = 480 * scale;
     const drawH = 270 * scale;
-    const cx = this.width * 0.5 + camShakeX * 1.25;
-    const cy = this.height * 0.5 + camShakeY * 1.25;
+    const cx = this.width * 0.5 + camShakeX * 1.25 + camOffX * 1.15;
+    const cy = this.height * 0.5 + camShakeY * 1.25 + camOffY * 1.15;
     const sway = Math.sin(time * 0.65) * 3.0;
     this.drawSpriteTex(fgTex, cx + pointerX * 28 + sway, cy + pointerY * 15, drawW, drawH, 0, [0, 0, 1, 1], [1, 1, 1, 1], 0, false);
   }
@@ -779,6 +816,37 @@ export class GlEngine {
     gl.drawArrays(gl.TRIANGLES, 0, 6);
   }
 
+  /** Renders real crisp pixel-art battle weapons, avatars, array sigils, and treasure relics! */
+  public drawProps(items: PropDrawItem[]): void {
+    const propTex = this.textures.get('props_atlas');
+    if (!propTex || items.length === 0) return;
+    for (const p of items) {
+      const fr = this.propFrames[p.propId];
+      if (!fr) continue;
+      const uv: [number, number, number, number] = p.flipX
+        ? [fr.u1, fr.v0, fr.u0, fr.v1]
+        : [fr.u0, fr.v0, fr.u1, fr.v1];
+      this.drawSpriteTex(propTex, p.x, p.y, p.w, p.h, p.rot, uv, p.tint, p.flash ?? 0, p.additive ?? false);
+    }
+  }
+
+  /** Renders a treasure relic portrait directly from treasures_atlas during battle activation! */
+  public drawTreasureManifest(
+    treasureArtId: string,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    rot: number,
+    tint: [number, number, number, number],
+    flash = 0,
+  ): void {
+    const tex = this.textures.get('treasures_atlas');
+    const fr = this.treasureFrames[treasureArtId];
+    if (!tex || !fr) return;
+    this.drawSpriteTex(tex, x, y, w, h, rot, [fr.u0, fr.v0, fr.u1, fr.v1], tint, flash, false);
+  }
+
   public drawFxClips(clips: FxClipInstance[]): void {
     const fxTex = this.textures.get('fx_atlas');
     if (!fxTex || clips.length === 0) return;
@@ -793,14 +861,15 @@ export class GlEngine {
   public drawCards(cards: CardRenderItem[], time: number): void {
     if (!this.ready || cards.length === 0) return;
     const gl = this.gl;
-    const atlas = this.textures.get('cards_atlas');
-    const mask = this.textures.get('cards_mask_atlas');
+    const deityAtlas = this.textures.get('cards_atlas');
+    const deityMask = this.textures.get('cards_mask_atlas');
+    const treasureAtlas = this.textures.get('treasures_atlas') || deityAtlas;
+    const treasureMask = this.textures.get('treasures_mask_atlas') || deityMask;
     const back = this.textures.get('card_back');
     const backMask = this.textures.get('card_back_mask');
-    if (!atlas || !mask || !back || !backMask) return;
+    if (!deityAtlas || !deityMask || !back || !backMask) return;
 
-    // Grounded dynamic 3D drop shadows under every live opaque card
-    // Tracks lift, hover, tiltX/tiltY, and naturally shrinks width via cos(flip + tiltX) when spinning!
+    // Grounded dynamic 3D drop shadows under every opaque card
     this.beginFxBatch();
     for (const card of cards) {
       const cardAlpha = card.alpha ?? 1.0;
@@ -818,7 +887,6 @@ export class GlEngine {
       const visFade = (1.0 - card.dissolve) * cardAlpha;
       const penumbraA = Math.max(0.04, (0.18 - liftClamped * 0.03) * visFade);
       const umbraA = Math.max(0.08, (0.34 - liftClamped * 0.06) * visFade);
-      // Soft outer penumbra + crisp grounded core umbra (rounded card silhouette via paramW = -1)
       this.pushFxQuad(sx, sy + 1.5 * sizeRef, sw * 1.05, sh * 1.04, [0.01, 0.015, 0.04, penumbraA], card.roll, 0, 0, -1, false);
       this.pushFxQuad(sx, sy, sw * 0.97, sh * 0.97, [0.01, 0.015, 0.04, umbraA], card.roll, 0, 0, -1, false);
     }
@@ -830,12 +898,6 @@ export class GlEngine {
     gl.useProgram(this.progCard);
     gl.bindVertexArray(this.quadVao);
 
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, atlas);
-    gl.uniform1i(u.u_atlasTex, 0);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, mask);
-    gl.uniform1i(u.u_maskTex, 1);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, back);
     gl.uniform1i(u.u_backTex, 2);
@@ -847,9 +909,26 @@ export class GlEngine {
     gl.uniform1f(u.u_time, time);
     gl.uniform1f(u.u_reducedMotion, this.settings.reducedMotion ? 1.0 : 0.0);
 
+    let boundSource: 'deity' | 'treasure' | null = null;
+
     for (const card of cards) {
-      const fr = this.cardFrames[card.artId] || this.cardFrames.sun_wukong;
+      const wantTreasure = card.atlasSource === 'treasure' && !!this.treasureFrames[card.artId];
+      const srcKey: 'deity' | 'treasure' = wantTreasure ? 'treasure' : 'deity';
+      const fr = wantTreasure
+        ? this.treasureFrames[card.artId]
+        : this.cardFrames[card.artId] || this.cardFrames.sun_wukong;
       if (!fr) continue;
+
+      if (boundSource !== srcKey) {
+        boundSource = srcKey;
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, srcKey === 'treasure' ? treasureAtlas! : deityAtlas);
+        gl.uniform1i(u.u_atlasTex, 0);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, srcKey === 'treasure' ? treasureMask! : deityMask);
+        gl.uniform1i(u.u_maskTex, 1);
+      }
+
       gl.uniform2f(u.u_pos, card.x, card.y);
       gl.uniform2f(u.u_size, card.w, card.h);
       gl.uniform2f(u.u_tilt, card.tiltX, card.tiltY);
@@ -858,6 +937,9 @@ export class GlEngine {
       gl.uniform1f(u.u_lift, card.lift);
       gl.uniform4f(u.u_uvRect, fr.u0, fr.v0, fr.u1, fr.v1);
       gl.uniform1f(u.u_rarity, card.rarity);
+      gl.uniform1f(u.u_cardMode, card.cardMode ?? 0);
+      gl.uniform1f(u.u_merit, card.isMerit ? 1.0 : 0.0);
+      gl.uniform1f(u.u_anchorGlow, card.anchorGlow ?? 0.0);
       gl.uniform1f(u.u_hover, card.hover);
       gl.uniform1f(u.u_seed, card.seed);
       gl.uniform1f(u.u_hitFlash, card.hitFlash);
@@ -993,7 +1075,7 @@ export class GlEngine {
     gl.bindVertexArray(null);
   }
 
-  // ================= POST-PROCESS PASS (SHOCKWAVE REFRACTION + RADIAL BLUR) =================
+  // ================= POST-PROCESS PASS =================
 
   public drawPostProcess(
     waves: ShockwaveItem[],
@@ -1013,9 +1095,7 @@ export class GlEngine {
     let activeWaves = 0;
     for (let i = 0; i < Math.min(4, waves.length); i++) {
       const w = waves[i];
-      if (w.strength > 0.001 && w.t > 0 && w.t < 1) {
-        activeWaves += 1;
-      }
+      if (w.strength > 0.001 && w.t > 0 && w.t < 1) activeWaves += 1;
       this.waveVecs[i * 4] = w.x / Math.max(1, this.width);
       this.waveVecs[i * 4 + 1] = 1.0 - w.y / Math.max(1, this.height);
       this.waveVecs[i * 4 + 2] = w.t;

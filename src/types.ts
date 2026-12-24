@@ -1,25 +1,42 @@
+// ==============================================================================
+// MYTHBORNE V2 — FLAGSHIP TYPE DEFINITIONS
+// Tactical Card Play (Slay the Spire 2 Feel) + Automatic Turn-Based Arena
+// 32+ Deities · 24 4-Tier Treasures · 3-Path Resonance · 5 Combat Card Types
+// ==============================================================================
+
 export type Rarity = 0 | 1 | 2 | 3 | 4;
-// 0=凡品(Common/青铜), 1=灵品(Rare/寒玉), 2=仙品(Epic/紫霄), 3=神品(Legendary/金仙), 4=洪荒(Primordial/混沌)
+// 0=凡品(青铜), 1=灵品(寒玉), 2=仙品(紫霄), 3=神品(金仙), 4=洪荒(混沌)
+
+export type PathType = 'martial' | 'immortal' | 'mystic';
+// 武道系(martial) | 仙法系(immortal) | 玄道系(mystic) — independent of faction & rarity!
+
+export type TreasureTier = 'postnatal' | 'innate' | 'supreme' | 'chaos';
+// 后天灵宝(青铜古玉) | 先天灵宝(紫霄玄光) | 先天至宝(朱漆曜金) | 混沌至宝(归墟鸿蒙)
+// Note: 功德 (isMerit) is an independent badge (#FCEBA6), NOT a 5th tier.
 
 export type ElementType = 'metal' | 'wood' | 'water' | 'fire' | 'earth' | 'thunder';
 export type FactionId = 'primordial' | 'chan' | 'jie' | 'west';
 export type RoleType = 'tank' | 'warrior' | 'assassin' | 'mage' | 'support';
+
 export type TargetPattern =
-  | 'front_enemy'      // Standard melee: must hit front row if any alive
-  | 'any_enemy'        // Ranged / pierce: can target any enemy including backline
+  | 'front_enemy'      // Standard melee: front row (same column first, else nearest alive front)
+  | 'any_enemy'        // Ranged / pierce: can reach back row (prioritizes priority target)
+  | 'back_enemy'       // Ambush / snipe: prefers back row, falls back to front row
   | 'enemy_row'        // Hits target's entire row
   | 'enemy_col'        // Hits target's column (front + back)
   | 'all_enemies'      // Hits all alive enemies
-  | 'random_enemies'   // Multi-hit random enemies (Zhao Gongming 24 Pearls)
+  | 'random_enemies'   // Multi-hit random enemies
   | 'self'
-  | 'ally_single'
+  | 'ally_single'      // Auto-selects best ally (e.g. highest ATK or lowest HP)
   | 'all_allies'
-  | 'lowest_ally';
+  | 'lowest_ally';     // Lowest HP% alive ally
 
 export type SignatureVfxId =
   | 'wukong_cudgel'
   | 'nezha_silk'
+  | 'nezha_windfire'
   | 'yangjian_eye'
+  | 'yangjian_hound'
   | 'tongtian_swords'
   | 'yuanshi_banner'
   | 'zhao_pearls'
@@ -33,6 +50,19 @@ export type SignatureVfxId =
   | 'wujing_sand'
   | 'shiji_petrify'
   | 'baize_insight'
+  | 'taiji_ink'
+  | 'fuxi_bagua'
+  | 'xingtian_cleave'
+  | 'guanyin_dew'
+  | 'zhenyuan_sleeve'
+  | 'luya_dart'
+  | 'crimson_fire'
+  | 'jade_wind'
+  | 'thunder_judgment'
+  | 'golden_bell'
+  | 'treasure_manifest'
+  | 'array_deploy'
+  | 'guardian_flip'
   | 'boss_tidal'
   | 'boss_cleave'
   | 'boss_pagoda'
@@ -42,21 +72,25 @@ export type SignatureVfxId =
   | 'basic_spell';
 
 export type StatusKind =
-  | 'shield'       // Absorbs damage (value stored in magnitude)
-  | 'burn'         // Fire DoT at turn start
-  | 'shock'        // Conducts extra thunder damage when hit
-  | 'stun'         // Skips next turn (束缚/眩晕/石化)
-  | 'seal'         // Cannot cast skill/ult (封法/宝塔镇压)
-  | 'taunt'        // Forces enemy attacks onto this unit
+  | 'shield'       // Absorbs damage (integer value stored in `value`)
+  | 'burn'         // Fire DoT at round end + melts with Metal
+  | 'shock'        // Conducts extra thunder damage when hit / pairs with Water
+  | 'wet'          // Water mark: primes Electro-Charge (with Thunder) or Verdant Bloom (with Wood)
+  | 'stun'         // Skips action (束缚/眩晕/石化)
+  | 'seal'         // Seals ultimate / blocks exclusive cast (封法/镇压)
+  | 'taunt'        // Forces enemy single-target attacks onto this unit
   | 'atk_up'       // +ATK %
   | 'atk_down'     // -ATK %
+  | 'def_up'       // -Damage taken % (护体/金身)
   | 'def_down'     // +Damage taken % (破甲)
   | 'spd_up'       // +Speed %
   | 'spd_down'     // -Speed %
+  | 'crit_up'      // +Crit %
   | 'sword_mark'   // Tongtian's stackable Sword Mark (剑印)
-  | 'weak_spot'    // Baize's Weak Spot (+30% crit dmg taken)
-  | 'undying'      // Nuwa's Sky-Mend lethal damage prevention
-  | 'thorns';      // Reflects part of damage taken
+  | 'weak_spot'    // Baize / Fuxi Weak Spot (+28% damage taken)
+  | 'undying'      // Prevents lethal damage once
+  | 'thorns'       // Reflects part of damage taken
+  | 'regen';       // Round-end HoT heal
 
 export interface StatusEffect {
   id: string;
@@ -67,77 +101,62 @@ export interface StatusEffect {
   sourceId: string;
 }
 
+export interface StatusGrantSpec {
+  kind: StatusKind;
+  turns: number;
+  value: number;
+  stacks?: number;
+  chance?: number;
+  onSelf?: boolean;
+  primaryOnly?: boolean;
+}
+
 export interface SkillSpec {
   id: string;
   name: string;
   desc: string;
-  kind: 'basic' | 'skill' | 'ultimate';
+  kind: 'basic' | 'ultimate' | 'exclusive';
   target: TargetPattern;
-  cooldown: number;      // 0 for basic/ult
-  rageGain: number;      // Rage gained on cast
-  rageCost: number;      // 100 for ultimate
-  power: number;         // Base ATK multiplier (e.g. 1.0, 2.4)
-  hits?: number;         // Multi-hit count (default 1)
+  rageGain: number;
+  rageCost: number;              // 100 for ultimate, 0 for basic/exclusive
+  power: number;                 // Base ATK multiplier
+  hits?: number;                 // Multi-hit count (default 1)
   vfx: SignatureVfxId;
+  propId?: string;               // Real pixel weapon/avatar sprite shown in choreography!
   // Tactical properties
   pierceFront?: boolean;
   ignoreShield?: boolean;
   shieldBreakerMult?: number;
+  breakArray?: boolean;          // Explicitly shatters enemy Array Anchor & triggers backlash!
   lifesteal?: number;
-  healRatio?: number;        // Multiplier of caster ATK
-  selfHealMaxHpRatio?: number; // Multiplier of caster MaxHP (self heal)
-  shieldRatio?: number;
-  selfShieldMaxHpRatio?: number; // Multiplier of caster MaxHP (self shield)
+  healRatio?: number;            // Multiplier of caster ATK
+  selfHealMaxHpRatio?: number;
+  shieldRatio?: number;          // Multiplier of caster ATK
+  selfShieldMaxHpRatio?: number; // Multiplier of caster MaxHP
+  allyTarget?: 'all' | 'lowest'; // Explicit ally scope for hybrid attack+shield/heal skills
   cleanseCount?: number;
   dispelCount?: number;
   rageDrain?: number;
-  rageSteal?: boolean;       // If true, caster gains actual rage drained
+  rageSteal?: boolean;
   rageGrant?: number;
-  executeThreshold?: number; // Bonus damage if target HP% below threshold
-  statuses?: Array<{
-    kind: StatusKind;
-    turns: number;
-    value: number;
-    stacks?: number;
-    chance?: number;
-    onSelf?: boolean;
-    primaryOnly?: boolean;
-  }>;
-  allyStatuses?: Array<{
-    kind: StatusKind;
-    turns: number;
-    value: number;
-    stacks?: number;
-    chance?: number;
-  }>;
+  executeThreshold?: number;
+  bonusPerStatus?: { kind: StatusKind; mult: number };
+  statuses?: StatusGrantSpec[];
+  allyStatuses?: StatusGrantSpec[];
+  swapFrontBack?: boolean;       // Tactical reposition built into skill
+}
+
+export interface ExclusiveCardSpec {
+  cost: number;                  // Spirit cost 1..3
+  reusable?: boolean;            // Default false (consumed to Exhaust pile for this battle)
+  subtitle: string;              // Crisp 6-12 char tactical tag
+  skill: SkillSpec;              // Independent Exclusive Skill that overrides Basic or Ultimate!
 }
 
 export interface PassiveSpec {
   name: string;
   desc: string;
-  key:
-    | 'pangu_bastion'
-    | 'nuwa_nurture'
-    | 'tongtian_marks'
-    | 'yuanshi_qi'
-    | 'wukong_72'
-    | 'nezha_lotus'
-    | 'yangjian_pupil'
-    | 'zhao_pearls'
-    | 'houyi_focus'
-    | 'ziya_tactics'
-    | 'yunxiao_array'
-    | 'bajie_counter'
-    | 'leizhenzi_wings'
-    | 'wujing_calm'
-    | 'shiji_thorns'
-    | 'baize_wisdom'
-    | 'boss_dragon_scale'
-    | 'boss_bull_rage'
-    | 'boss_pagoda_seal'
-    | 'boss_thunder_lord'
-    | 'boss_chaos_core'
-    | 'none';
+  key: string;
 }
 
 export interface DeityDef {
@@ -145,35 +164,257 @@ export interface DeityDef {
   name: string;
   title: string;
   rarity: Rarity;
+  path: PathType;                // 武道 / 仙法 / 玄道
   faction: FactionId;
   element: ElementType;
   role: RoleType;
   playable: boolean;
   artId: string;
+  signatureProp?: string;        // Iconic pixel prop id
   lore: string;
   baseStats: {
     hp: number;
     atk: number;
     def: number;
     spd: number;
-    crit: number;     // 0..1
-    critDmg: number;  // e.g. 1.5
+    crit: number;                // 0..1
+    critDmg: number;             // e.g. 1.5
   };
   passive: PassiveSpec;
-  basic: SkillSpec;
-  skill: SkillSpec;
-  ultimate: SkillSpec;
+  basic: SkillSpec;              // 1. 常规技 (auto, scales with skillLv, not merely basic attack)
+  ultimate: SkillSpec;           // 2. 能量绝技 (auto at 100 rage)
+  exclusive: ExclusiveCardSpec;  // 3. 专属强技牌 (player plays card to override this round's action!)
 }
 
 export interface OwnedDeity {
   id: string;
-  level: number;        // 1..50
+  level: number;                 // 1..50
   xp: number;
-  stars: number;        // 1..5
+  stars: number;                 // 1..5
   shards: number;
-  realm: number;        // 0..4 (炼气/筑基/金丹/元婴/大罗金仙)
-  skillLv: number;      // 1..5
+  realm: number;                 // 0..4 (炼气/筑基/金丹/元婴/大罗金仙)
+  skillLv: number;               // 1..5
 }
+
+// ==============================================================================
+// 4-TIER SPIRITUAL TREASURE SYSTEM (24 Treasures: 3 Paths x 4 Tiers x 2 each)
+// ==============================================================================
+
+export type TreasurePassiveKey =
+  | 'battle_start_shield'
+  | 'crit_follow_spark'
+  | 'first_card_refund'
+  | 'burn_amplify'
+  | 'water_thunder_boost'
+  | 'heal_to_shield'
+  | 'front_block_counter'
+  | 'backline_pierce_bonus'
+  | 'rage_accel'
+  | 'execute_reaper'
+  | 'round_start_regen'
+  | 'array_fortify'
+  | 'guardian_empower'
+  | 'element_reaction_mastery'
+  | 'merit_blessing'
+  | 'chaos_domination'
+  | 'sword_intent_stack'
+  | 'debuff_cleanse_guard'
+  | 'low_hp_surge'
+  | 'kill_momentum'
+  | 'shield_thorns'
+  | 'spell_echo'
+  | 'anchor_aegis'
+  | 'primordial_cycle';
+
+export interface TreasureActiveEffect {
+  cost: number;                  // 1..3 spirit
+  reusable?: boolean;
+  target: TargetPattern;
+  power?: number;                // Scales off team avg ATK or highest ATK
+  hits?: number;
+  pierceFront?: boolean;
+  ignoreShield?: boolean;
+  breakArray?: boolean;
+  shieldMaxHpRatio?: number;
+  healMaxHpRatio?: number;
+  spiritGain?: number;
+  drawCards?: number;
+  rageGrant?: number;
+  rageDrain?: number;
+  cleanseCount?: number;
+  dispelCount?: number;
+  statuses?: StatusGrantSpec[];
+  allyStatuses?: StatusGrantSpec[];
+  vfx: SignatureVfxId;
+  summary: string;
+}
+
+export interface TreasureDef {
+  id: string;
+  name: string;
+  subtitle: string;
+  tier: TreasureTier;            // postnatal | innate | supreme | chaos
+  path: PathType;                // martial | immortal | mystic
+  isMerit?: boolean;             // Independent 功德 badge (#FCEBA6)
+  artId: string;
+  lore: string;
+  passiveName: string;
+  passiveDesc: string;
+  passiveKey: TreasurePassiveKey;
+  passiveVal: number;            // Base passive parameter (scales slightly with refine/level)
+  activeName: string;
+  activeDesc: string;
+  active: TreasureActiveEffect;
+}
+
+export interface OwnedTreasure {
+  id: string;
+  level: number;                 // 1..20
+  refine: number;                // 1..5 (精炼阶)
+  shards: number;
+}
+
+export type ResonancePattern = '3-0-0' | '2-1-0' | '1-1-1' | 'none';
+
+export interface ResonanceState {
+  pattern: ResonancePattern;
+  counts: Record<PathType, number>;
+  primaryPath: PathType | null;
+  secondaryPath: PathType | null;
+  title: string;
+  summary: string;
+  perPathBonus: Record<PathType, {
+    atkPct: number;
+    hpPct: number;
+    critBonus: number;
+    dmgBonus: number;
+    dmgReduce: number;
+    startRage: number;
+    label: string;
+  }>;
+  triSynergyBonus?: {
+    firstCardSpiritRefund: boolean;
+    reactionMultBonus: number;
+    label: string;
+  };
+}
+
+// ==============================================================================
+// FIVE COMBAT CARD CATEGORIES & 18 SECRET SCROLLS (秘卷体系)
+// ==============================================================================
+
+export type CombatCardCategory = 'deity' | 'treasure' | 'art' | 'array' | 'guardian';
+
+export type GuardianTriggerKind =
+  | 'on_enemy_ult'       // Triggers when enemy casts ultimate / boss special
+  | 'on_fatal_hit'       // Triggers when any ally would take lethal damage
+  | 'on_backline_hit'    // Triggers when enemy targets/hits back row
+  | 'on_enemy_aoe'       // Triggers when enemy casts row/col/all AoE
+  | 'on_enemy_debuff';   // Triggers when enemy inflicts stun/seal/burn/def_down
+
+export interface SecretScrollDef {
+  id: string;
+  name: string;
+  category: 'art' | 'array' | 'guardian';
+  cost: number;                  // 1..3 spirit
+  reusable?: boolean;            // Only a very small curated subset returns to deck
+  unlockSource: string;          // 'starter' | 'stage:1-3' | 'stage:2-3' | 'endless:1' etc.
+  artId: string;
+  propId?: string;
+  desc: string;
+  shortTag: string;
+  // For 'art' (通用神通)
+  artEffect?: {
+    kind:
+      | 'heal_cleanse'
+      | 'team_shield'
+      | 'spirit_draw'
+      | 'swap_protect'
+      | 'focus_buff'
+      | 'break_array_strike'
+      | 'weaken_curse'
+      | 'rage_surge';
+    target: TargetPattern;
+    value: number;
+    secondaryValue?: number;
+    vfx: SignatureVfxId;
+  };
+  // For 'array' (阵法卡)
+  arraySpec?: {
+    preferredPath: PathType | 'any';
+    duration: number;            // Rounds (typically 3)
+    propId: string;              // Ground rune prop
+    teamBonusDesc: string;
+    anchorBonusDesc: string;
+    backlashDesc: string;
+    effectKey:
+      | 'zhuxian_sword_array'    // 诛仙剑阵 (仙法阵眼: 暴击追击剑气; 全队增伤+破甲; 反噬: 全队灼伤破甲)
+      | 'liangyi_dust_array'     // 两仪微尘阵 (玄道阵眼: 护体减伤+回血; 全队护盾与减伤; 反噬: 护盾碎裂+降攻)
+      | 'wuxing_creation_array'  // 五行造化阵 (任意主C阵眼: 连携翻倍; 全队五行反应+充能; 反噬: 灵力停滞+减速)
+      | 'bagua_iron_array'       // 八卦玄甲阵 (武道前排阵眼: 嘲讽反伤+格挡; 全队前排减伤与反击; 反噬: 阵眼晕眩+全队易伤)
+      | 'jiuqu_yellow_array';    // 九曲黄河阵 (仙法/玄道阵眼: 削敌怒与攻; 敌方全队降攻降速; 反噬: 己方失怒25)
+  };
+  // For 'guardian' (护法卡)
+  guardianSpec?: {
+    trigger: GuardianTriggerKind;
+    triggerDesc: string;
+    effectDesc: string;
+    bossFallbackDesc: string;    // Explicitly tells player how it handles Boss immunity!
+    effectKey:
+      | 'jin_guang_shield'       // 金光护体符: 敌方群攻时展开高额全队护盾并反震
+      | 'ding_hai_counter'       // 定海镇魂印: 敌方施放绝技时打断普敌；Boss免疫打断则改为伤害-38%并破甲
+      | 'tishen_straw_doll'      // 替身草人诀: 友方遭致命伤时免死保留28%血量并隐匿加盾
+      | 'qimen_intercept'        // 奇门截影阵: 敌方奇袭/穿透后排时强制转移至前排并反击
+      | 'qingxin_mirror';        // 清心玉镜诀: 敌方施加控场/减益时免疫净化并全队+15怒
+  };
+}
+
+export interface CombatCardInstance {
+  uid: string;
+  category: CombatCardCategory;
+  sourceId: string;              // deityId | treasureId | scrollId
+  name: string;
+  cost: number;
+  reusable: boolean;
+  desc: string;
+  shortTag: string;
+  artId: string;
+  ownerDeityUid?: string;        // For deity exclusive cards
+  ownerDeityId?: string;
+  treasureTier?: TreasureTier;
+  path?: PathType;
+  isMerit?: boolean;
+  sealed?: boolean;              // True if owner deity died (can unseal on revive)
+}
+
+export interface ActiveArrayState {
+  scrollId: string;
+  name: string;
+  team: 'player' | 'enemy';
+  anchorUid: string;             // Bound to specific unit UID, NOT fixed slot! Moving won't break it.
+  effectKey: NonNullable<SecretScrollDef['arraySpec']>['effectKey'];
+  turnsLeft: number;
+  propId: string;
+  backlashDesc: string;
+  teamBonusDesc: string;
+  anchorBonusDesc: string;
+}
+
+export interface ActiveGuardianState {
+  scrollId: string;
+  name: string;
+  team: 'player' | 'enemy';
+  trigger: GuardianTriggerKind;
+  effectKey: NonNullable<SecretScrollDef['guardianSpec']>['effectKey'];
+  triggerDesc: string;
+  effectDesc: string;
+  bossFallbackDesc: string;
+  triggered: boolean;
+}
+
+// ==============================================================================
+// PACKS, CAMPAIGN, PRESETS, SETTINGS & V2 SAVE COMPATIBILITY
+// ==============================================================================
 
 export interface PackTierDef {
   id: 'bronze' | 'epic' | 'primordial';
@@ -183,19 +424,31 @@ export interface PackTierDef {
   costJade: number;
   cardsPerPack: number;
   artKey: string;
-  weights: [number, number, number, number, number]; // Rarity 0..4 weights
+  weights: [number, number, number, number, number];
   guaranteeMinRarity?: Rarity;
+}
+
+export interface TreasurePackTierDef {
+  id: 'postnatal' | 'innate' | 'chaos_vault';
+  name: string;
+  subtitle: string;
+  costGold: number;
+  costJade: number;
+  itemsPerPack: number;
+  weights: Record<TreasureTier, number>;
+  guaranteeMinTier?: TreasureTier;
 }
 
 export type SceneId = 'east_sea' | 'flame_mountain' | 'heaven_gate' | 'sword_array' | 'primordial_chaos';
 
 export interface StageEnemySpawn {
   deityId: string;
-  slot: number; // 0..2 back row, 3..5 front row
+  slot: number;                  // Enemy: 0..2 back row, 3..5 front row
   level: number;
   hpMult?: number;
   atkMult?: number;
   isBoss?: boolean;
+  bossPhases?: number;           // Multi-phase Boss support (e.g. 2 phases at 50% HP!)
 }
 
 export interface StageDef {
@@ -206,16 +459,29 @@ export interface StageDef {
   scene: SceneId;
   recommendedLv: number;
   tacticalTip: string;
+  bossMechanicSummary?: string;  // Shown in pre-battle enemy preview!
   enemies: StageEnemySpawn[];
+  enemyArrayId?: string;         // Optional Boss pre-battle / phase-2 array
   rewards: {
     gold: number;
     jade: number;
-    elixir: number;     // 灵气丹 (XP)
-    spiritStone: number;// 先天灵石 (Realm breakthrough)
-    scroll: number;     // 道法残卷 (Skill upgrade)
+    elixir: number;
+    spiritStone: number;
+    scroll: number;
+    essence?: number;
     firstClearJade: number;
     firstClearPack?: 'bronze' | 'epic' | 'primordial';
+    firstClearTreasurePack?: 'postnatal' | 'innate' | 'chaos_vault';
+    firstClearScrollId?: string;
   };
+}
+
+export interface SquadPreset {
+  id: string;
+  name: string;
+  formation: Array<string | null>;           // length 6
+  treasures: [string | null, string | null, string | null];
+  deckScrolls: string[];                     // length <= 4
 }
 
 export interface SettingsData {
@@ -223,51 +489,80 @@ export interface SettingsData {
   masterVol: number;
   sfxVol: number;
   bgmVol: number;
-  reducedMotion: boolean; // 降低闪光与震动
-  battleSpeed: 1 | 2 | 3;
+  reducedMotion: boolean;
+  battleSpeed: 1 | 2 | 3;        // 1 = default flagship showcase speed, 2 = 2x, 3 = Turbo
   fastReveal: boolean;
   skipUltCutscene: boolean;
   quality: 'auto' | 'high' | 'medium' | 'low';
+  autoPlayCards?: boolean;       // Optional full-auto card helper
 }
 
 export interface SaveSlotData {
-  version: number;
+  version: number;               // 1 (legacy) -> 2 (Mythborne V2)
   slotIndex: number;
   updatedAt: number;
   playerName: string;
-  gold: number;          // 仙玉/金币 (开普通包 & 养成)
-  jade: number;          // 洪荒灵玉 (开高阶包)
-  elixir: number;        // 灵气丹
-  spiritStone: number;   // 先天灵石
-  scroll: number;        // 道法残卷
+  gold: number;
+  jade: number;
+  elixir: number;
+  spiritStone: number;
+  scroll: number;
+  essence: number;               // 灵宝精粹 (for treasure upgrade/refining)
   freePacks: Record<'bronze' | 'epic' | 'primordial', number>;
-  pityEpic: number;      // 0..5
-  pityLegend: number;    // 0..15
+  freeTreasurePacks: Record<'postnatal' | 'innate' | 'chaos_vault', number>;
+  pityEpic: number;
+  pityLegend: number;
+  treasurePitySupreme: number;
+  treasurePityChaos: number;
   roster: Record<string, OwnedDeity>;
-  formation: Array<string | null>; // Length 6: [0,1,2]=Front Row, [3,4,5]=Back Row
+  formation: Array<string | null>;           // Length 6: [0,1,2]=Front Row, [3,4,5]=Back Row
+  treasures: Record<string, OwnedTreasure>;
+  equippedTreasures: [string | null, string | null, string | null];
+  unlockedScrolls: string[];
+  deckScrolls: string[];                     // Up to 4 chosen scrolls for 12-card battle deck
+  presets: SquadPreset[];
   clearedStages: string[];
-  claimedRewards: string[]; // Idempotency guard!
+  claimedRewards: string[];
   endlessFloor: number;
   totalPulls: number;
+  totalTreasurePulls: number;
   totalBattles: number;
   totalWins: number;
   starterGranted: boolean;
 }
 
 // ==============================================================================
-// BATTLE RUNTIME TYPES (100% Decoupled Deterministic Engine)
+// BATTLE RUNTIME TYPES (100% Decoupled Deterministic Turn-Based Card + Auto Arena)
 // ==============================================================================
+
+export interface EnemyIntent {
+  uid: string;
+  actionKind: 'basic' | 'ultimate' | 'boss_special';
+  skillName: string;
+  desc: string;
+  vfx: SignatureVfxId;
+  lockType: 'lock_unit' | 'lock_slot' | 'lock_col' | 'lock_row' | 'all_allies';
+  targetUids: string[];
+  targetSlots: number[];
+  fallbackRule: string;
+  isDanger: boolean;
+  bossCounterNote?: string;
+}
 
 export interface BattleUnit {
   uid: string;
   deityId: string;
   team: 'player' | 'enemy';
-  slot: number; // Player: 0..2 front, 3..5 back | Enemy: 0..2 back, 3..5 front
+  slot: number;                  // Player: 0..2 front, 3..5 back | Enemy: 0..2 back, 3..5 front
   level: number;
   stars: number;
   realm: number;
   skillLv: number;
+  path: PathType;
+  element: ElementType;
   isBoss: boolean;
+  bossPhase: number;             // 1 -> 2 on threshold
+  bossMaxPhases: number;
   maxHp: number;
   hp: number;
   atk: number;
@@ -275,25 +570,20 @@ export interface BattleUnit {
   spd: number;
   crit: number;
   critDmg: number;
-  rage: number; // 0..100
-  skillCd: number;
+  rage: number;                  // 0..100
   alive: boolean;
-  actionGauge: number; // ATB gauge (reaches 1000 to act)
   statuses: StatusEffect[];
   passiveUsed: boolean;
   passiveStacks: number;
-  tookDamageLastRound: boolean;
-  telegraph: BossTelegraph | null;
-}
-
-export interface BossTelegraph {
-  skillName: string;
-  desc: string;
-  targetSlots: number[];
-  turnsLeft: number;
-  counterHint: string;
-  vfx: SignatureVfxId;
-  power: number;
+  exclusiveOverride: ExclusiveCardSpec | null; // Set when player plays this deity's Exclusive Card this round!
+  plannedAction: 'basic' | 'ultimate' | 'exclusive';
+  intent: EnemyIntent | null;    // Publicly declared at start of round for enemies
+  // Per-battle telemetry for post-battle report
+  statsDealt: number;
+  statsTaken: number;
+  statsHealed: number;
+  statsShielded: number;
+  exclusiveCasts: number;
 }
 
 export interface ActiveSynergy {
@@ -304,19 +594,105 @@ export interface ActiveSynergy {
   bonusText: string;
 }
 
+export type ElementReactionKind = 'electro_charge' | 'melt_armor' | 'verdant_bloom' | 'earth_shatter';
+
+export interface CardPlayPreview {
+  playable: boolean;
+  reason?: string;
+  cardUid: string;
+  beneficiaryUids: string[];
+  targetUids: string[];
+  anchorUid?: string;
+  swapPair?: [number, number];
+  overrideInfo?: {
+    uid: string;
+    deityName: string;
+    fromKind: 'basic' | 'ultimate';
+    fromName: string;
+    toName: string;
+    keepsRage: number;
+  };
+  summaryText: string;
+}
+
+export interface BattleSummaryReport {
+  winner: 'player' | 'enemy';
+  rounds: number;
+  cardsPlayed: number;
+  exclusivesPlayed: number;
+  treasuresActivated: number;
+  arraysDeployed: number;
+  guardiansTriggered: number;
+  reactionsTriggered: number;
+  unitReports: Array<{
+    uid: string;
+    deityId: string;
+    name: string;
+    path: PathType;
+    alive: boolean;
+    hpPct: number;
+    dealt: number;
+    taken: number;
+    healed: number;
+    shielded: number;
+    exclusiveCasts: number;
+  }>;
+}
+
 export type BattleEvent =
-  | { type: 'round_start'; round: number }
-  | { type: 'turn_start'; uid: string; round: number }
-  | { type: 'stunned'; uid: string; reason: string }
-  | { type: 'telegraph_set'; uid: string; telegraph: BossTelegraph }
-  | { type: 'telegraph_broken'; uid: string; reason: string }
+  | { type: 'round_start'; round: number; spirit: number; maxSpirit: number }
+  | { type: 'enemy_intents_declared'; intents: EnemyIntent[] }
+  | { type: 'card_drawn'; cards: CombatCardInstance[] }
+  | {
+      type: 'card_played';
+      card: CombatCardInstance;
+      spiritLeft: number;
+      consumed: boolean;
+      summary: string;
+    }
+  | {
+      type: 'exclusive_armed';
+      uid: string;
+      deityId: string;
+      cardName: string;
+      overrodeKind: 'basic' | 'ultimate';
+      keepsRage: number;
+    }
+  | {
+      type: 'treasure_cast';
+      treasureId: string;
+      treasureName: string;
+      tier: TreasureTier;
+      path: PathType;
+      isMerit?: boolean;
+      targetUids: string[];
+      vfx: SignatureVfxId;
+      summary: string;
+    }
+  | { type: 'treasure_passive'; treasureId: string; treasureName: string; label: string; targetUid?: string }
+  | { type: 'array_deployed'; array: ActiveArrayState; replaced?: string }
+  | { type: 'array_broken'; array: ActiveArrayState; reason: string; backlashText: string }
+  | { type: 'array_expired'; array: ActiveArrayState }
+  | { type: 'guardian_set'; guardian: ActiveGuardianState }
+  | {
+      type: 'guardian_triggered';
+      guardian: ActiveGuardianState;
+      triggerSourceUid: string;
+      cancelledAction: boolean;
+      bossFallback: boolean;
+      effectText: string;
+    }
+  | { type: 'reposition'; uidA: string; slotA: number; uidB?: string; slotB: number; reason: string }
+  | { type: 'phase_transition'; uid: string; deityId: string; phase: number; label: string }
+  | { type: 'action_cancelled'; uid: string; reason: string; wasExclusive: boolean }
   | {
       type: 'cast';
       casterUid: string;
       deityId: string;
-      skillKind: 'basic' | 'skill' | 'ultimate';
+      skillKind: 'basic' | 'ultimate' | 'exclusive';
       skillName: string;
       vfx: SignatureVfxId;
+      propId?: string;
       targetUids: string[];
     }
   | {
@@ -330,7 +706,16 @@ export type BattleEvent =
       isTrue?: boolean;
       isCounter?: boolean;
       isDot?: boolean;
+      isReaction?: boolean;
       columnBonus?: boolean;
+    }
+  | {
+      type: 'element_reaction';
+      kind: ElementReactionKind;
+      label: string;
+      sourceUid: string;
+      targetUid: string;
+      bonusValue: number;
     }
   | { type: 'heal'; sourceUid: string; targetUid: string; amount: number }
   | { type: 'shield'; sourceUid: string; targetUid: string; amount: number }
@@ -338,7 +723,8 @@ export type BattleEvent =
   | { type: 'rage'; targetUid: string; delta: number; value: number }
   | { type: 'death_intercept'; targetUid: string; label: string; healAmount: number }
   | { type: 'death'; targetUid: string; killerUid: string }
-  | { type: 'battle_end'; winner: 'player' | 'enemy'; rounds: number };
+  | { type: 'card_sealed'; cardUid: string; deityUid: string; sealed: boolean }
+  | { type: 'battle_end'; winner: 'player' | 'enemy'; rounds: number; report: BattleSummaryReport };
 
 export interface BattleState {
   stageId: string;
@@ -346,12 +732,46 @@ export interface BattleState {
   seed: number;
   rngState: number;
   round: number;
-  turnCount: number;
+  phase: 'player_planning' | 'finished';
+  winner: 'player' | 'enemy' | null;
   units: BattleUnit[];
+  // Faction synergies & 3-Path Treasure Resonance
   playerSynergies: ActiveSynergy[];
   enemySynergies: ActiveSynergy[];
-  activeUid: string | null;
-  phase: 'awaiting_input' | 'finished';
-  winner: 'player' | 'enemy' | null;
+  equippedTreasureIds: string[];
+  equippedTreasureLevels: Record<string, { level: number; refine: number }>;
+  resonance: ResonanceState;
+  // Tactical Card System
+  spirit: number;
+  maxSpirit: number;
+  drawPile: CombatCardInstance[];
+  hand: CombatCardInstance[];
+  exhaustPile: CombatCardInstance[];
+  discardPile: CombatCardInstance[];   // Only reusable cards go here to reshuffle!
+  tuckUsedThisRound: boolean;          // Allows 1 free tactical "置底换牌" per round!
+  cardsPlayedThisRound: number;
+  reusablePlayedUidsThisRound: string[]; // Anti-infinite-loop guard: each reusable card playable once per round
+  nextRoundSpiritPenalty: number;        // Wuxing array break backlash penalty
+  ccImmunityUsedUids: string[];          // Merit Golden Lotus first-CC immunity tracker
+  zhaoWealthStacks: number;              // Zhao Gongming passive wealth stacks
+  // Arrays & Guardians (max 1 active primary array & max 1 armed guardian per team)
+  playerArray: ActiveArrayState | null;
+  enemyArray: ActiveArrayState | null;
+  playerGuardian: ActiveGuardianState | null;
+  enemyGuardian: ActiveGuardianState | null;
+  // Loop & snowball caps per round
+  roundTriggerCounts: {
+    counters: number;
+    reactions: number;
+    treasureProcs: number;
+    spiritRefunded: number;
+  };
+  // Battle telemetry counters
+  totalCardsPlayed: number;
+  totalExclusivesPlayed: number;
+  totalTreasuresActivated: number;
+  totalArraysDeployed: number;
+  totalGuardiansTriggered: number;
+  totalReactionsTriggered: number;
   log: string[];
 }

@@ -1,12 +1,12 @@
 /**
- * All WebGL2 GLSL 300 es Shaders for Mythborne.
+ * All WebGL2 GLSL 300 es Shaders for Mythborne V2 (Flagship Elevation).
  * Credits & Provenance (documented in THIRD_PARTY_LICENSES.md):
  * - Screen-space Shockwave Spatial Refraction, Chromatic Fresnel Distortion & Radial Blur:
  *   ported & upgraded to GLSL 300 es from OpenDuelyst (CC0-1.0) ShockwaveFragment.glsl,
  *   Distortion.glsl, Refraction.glsl, Fresnel.glsl, RadialBlurFragment.glsl, VoronoiPrismaticFragment.glsl.
  * - 3D-Tilt Perspective Card Projection, Pixel-Quantized Glare/Lattice, 3-Stage Pack Tear &
  *   Hard-Pixel Instanced VFX concepts inspired by MythRip (principles re-engineered natively with
- *   4-channel physical Material Masks for selective metallic/holo/emissive/parallax separation).
+ *   4-channel physical Material Masks + 4-Tier Treasure Material System + Mythic Ink/Blade/Array FX).
  */
 
 export const FULLSCREEN_VS = `#version 300 es
@@ -20,7 +20,7 @@ void main() {
 }
 `;
 
-/** 1. Bayer-Dithered Mythic Ink / Celestial Aurora Backdrop (Title, Pack Altar, Collection) */
+/** 1. Bayer-Dithered Xuan-Mo (玄墨) Mythic Ink & Celestial Backdrop */
 export const BACKDROP_FS = `#version 300 es
 precision highp float;
 in vec2 v_uv;
@@ -98,25 +98,25 @@ void main() {
   float light = exp(-dot(g, g) * 3.0) * u_glowAmt;
 
   vec2 vc = v_uv - 0.5;
-  float vig = smoothstep(0.92, 0.22, length(vc * vec2(1.0, 1.18)));
-  float lum = clamp(v * 0.58 * vig + light * 0.65, 0.0, 1.0);
+  float vig = smoothstep(0.95, 0.22, length(vc * vec2(1.0, 1.18)));
+  float lum = clamp(v * 0.56 * vig + light * 0.62, 0.0, 1.0);
   float q = floor(lum * 6.0 + bayer4(px)) / 6.0;
   vec3 col = q < 0.5 ? mix(u_c0, u_c1, q * 2.0) : mix(u_c1, u_c2, (q - 0.5) * 2.0);
   float lq = floor(light * 5.0 + bayer4(px + 2.0)) / 5.0;
-  col += u_glowCol * lq * 0.24;
+  col += u_glowCol * lq * 0.22;
 
-  // Subtle drifting golden dust specks in dark ink sky
+  // Subtle drifting starlight & gold ink specks in dark Xuan-Mo sky
   float starHash = hash(floor(px * 0.5));
   if (starHash > 0.9965) {
     float tw = pow(max(0.0, sin(t * 2.1 + starHash * 90.0)), 6.0);
-    col += u_glowCol * tw * 0.65 * vig;
+    col += u_glowCol * tw * 0.62 * vig;
   }
 
   fragColor = vec4(col, 1.0);
 }
 `;
 
-/** 2. Textured Crisp Nearest-Neighbor Sprite & Scene Layer Shader */
+/** 2. Textured Crisp Nearest-Neighbor Sprite, Prop & Scene Layer Shader */
 export const SPRITE_VS = `#version 300 es
 precision highp float;
 layout(location = 0) in vec2 a_quad; // -0.5..0.5
@@ -159,19 +159,15 @@ void main() {
 `;
 
 /**
- * 3. Flagship 3D-Tilting Collectible Deity Card Shader
- * Features:
- * - Real 3D perspective vertex projection (tiltX, tiltY, 180-deg flip, depth pop-out)
- * - 3D metallic edge thickness / bevel highlight catching light along tilted & mid-flip perimeter
- * - Per-pixel 4-channel physical material separation:
- *     R = Metallic Gold/Silver Foil (anisotropic brushed rings + sharp directional specular)
- *     G = Smooth Mythic Prism Iridescence (gold/amber/jade-cyan) + Voronoi Crystal (strict G-mask)
- *     B = Self-luminous Emissive Runes / Divine Eyes / Flame Aura (unaffected by dark shadow)
- *     A = Relief Height Map -> true interior UV parallax shift as card tilts!
- * - 5 Distinct Rarity Frame Treatments (Bronze -> Cold Jade -> Violet Immortal -> Burnished Antique Gold -> Primordial Obsidian-Gold)
- * - Rarity-reactive Card Back (rotating Bagua rune ring, Taiji shimmer, corner filigree)
- * - Smooth cohesive low-frequency organic burn-wipe dissolve (zero TV-snow speckles)
- * - Clean u_noLight pixel-inspection switch preserving u_rarity, u_alpha ghosts, u_danger hazard rim
+ * 3. Flagship 3D-Tilting Collectible Card Shader (Deities + 4-Tier Treasures + Merit Badge)
+ * - True 3-layer pixel parallax driven by mask.a (backdrop / body / foreground weapon)
+ * - Strict 4-Tier Treasure visual architecture:
+ *     cardMode 1 (后天灵宝 青铜古玉): matte #1E2E2D/#3E6A65/#8C7355/#9ECBC3/#C4A77D, NO glow, crisp cold flash on hover
+ *     cardMode 2 (先天灵宝 紫霄玄光): #27113E/#4A2370/#9C5CE8/#E5D1FF/#F3E8FF, breathing violet cloud pattern + sparse 1-2px dust
+ *     cardMode 3 (先天至宝 朱漆曜金): #470E0E/#7A1B1B/#D9A02E/#FFD166/#FFF3B0, carved vermilion-gold relief + ~3.5s platinum sweep + gold embers
+ *     cardMode 4 (混沌至宝 归墟鸿蒙): #09070E/#0F0D18/#F5F7FF, 1px sharp prism (#7CE8FF/#D7AEFF/#FFE394) + corner 4-point star flares
+ * - Independent Merit seal badge (#FCEBA6 warm gold-white / vermilion seal corner) via u_merit
+ * - Array Anchor golden rune border pulse via u_anchorGlow
  */
 export const CARD_VS = `#version 300 es
 precision highp float;
@@ -191,20 +187,17 @@ void main() {
   float scale = 1.0 + u_lift * 0.08;
   vec2 p2 = a_quad * u_size * scale;
 
-  // Z roll (card drag inertia / attack lunge swing)
   float cr = cos(u_roll);
   float sr = sin(u_roll);
   p2 = vec2(p2.x * cr - p2.y * sr, p2.x * sr + p2.y * cr);
 
   vec3 p = vec3(p2, 0.0);
 
-  // Rotate around Y (tilt.x + flip)
   float ay = u_tilt.x + u_flip;
   float cy = cos(ay);
   float sy = sin(ay);
   p = vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy);
 
-  // Rotate around X (tilt.y)
   float ax = u_tilt.y;
   float cx = cos(ax);
   float sx = sin(ax);
@@ -234,8 +227,11 @@ uniform sampler2D u_maskTex;
 uniform sampler2D u_backTex;
 uniform sampler2D u_backMaskTex;
 
-uniform vec4 u_uvRect;       // Portrait rect in cards_atlas
-uniform float u_rarity;      // 0..4
+uniform vec4 u_uvRect;
+uniform float u_rarity;       // 0..4
+uniform float u_cardMode;     // 0=Deity, 1=Postnatal, 2=Innate, 3=Supreme, 4=Chaos Treasure
+uniform float u_merit;        // >0.5 renders independent 功德 seal corner (#FCEBA6)
+uniform float u_anchorGlow;   // >0.05 renders golden Array Anchor frame flow
 uniform float u_time;
 uniform vec2 u_tilt;
 uniform float u_hover;
@@ -244,13 +240,13 @@ uniform float u_hitFlash;
 uniform float u_activeGlow;
 uniform float u_telegraph;
 uniform float u_dim;
-uniform float u_dissolve;    // 0..1 vanish dissolve
+uniform float u_dissolve;
 uniform float u_reducedMotion;
-uniform vec3 u_frameColor;   // Primary rarity border hue
-uniform vec3 u_elemColor;    // Five-element corner jewel hue
-uniform float u_noLight;     // 1.0 disables holo/glare/sparkle/animated runes while preserving u_rarity
-uniform float u_alpha;       // 0..1 translucency for afterimage dash ghosts
-uniform float u_danger;      // 0..1 pulsing crimson-gold hazard warning rim for boss-telegraphed slot
+uniform vec3 u_frameColor;
+uniform vec3 u_elemColor;
+uniform float u_noLight;
+uniform float u_alpha;
+uniform float u_danger;
 
 out vec4 fragColor;
 
@@ -279,7 +275,7 @@ float fbm2(vec2 p) {
   return vnoise2(p) * 0.65 + vnoise2(p * 2.05 + vec2(4.7, 2.3)) * 0.35;
 }
 
-// Curated Mythic Honghuang Prism: imperial gold -> warm amber -> celestial jade -> dao cyan
+// Curated Honghuang Prism (imperial gold -> warm amber -> celestial jade -> dao cyan)
 vec3 mythicPrism(float p) {
   float f = fract(p) * 4.0;
   vec3 c0 = vec3(0.98, 0.80, 0.36);
@@ -292,8 +288,22 @@ vec3 mythicPrism(float p) {
   return mix(c3, c0, smoothstep(0.0, 1.0, f - 3.0));
 }
 
-// Physical 3D metallic edge tint per rarity tier
-vec3 edgeMetalTint(float rarity) {
+// Chaos Treasure 1px sharp iridescent cycle (#7CE8FF, #D7AEFF, #FFE394)
+vec3 chaosEdgePrism(float p) {
+  float f = fract(p) * 3.0;
+  vec3 c0 = vec3(0.486, 0.910, 1.000); // #7CE8FF
+  vec3 c1 = vec3(0.843, 0.682, 1.000); // #D7AEFF
+  vec3 c2 = vec3(1.000, 0.890, 0.580); // #FFE394
+  if (f < 1.0) return mix(c0, c1, f);
+  if (f < 2.0) return mix(c1, c2, f - 1.0);
+  return mix(c2, c0, f - 2.0);
+}
+
+vec3 edgeMetalTint(float rarity, float cardMode) {
+  if (cardMode >= 0.5 && cardMode < 1.5) return vec3(0.769, 0.655, 0.490); // #C4A77D bronze sheen
+  if (cardMode >= 1.5 && cardMode < 2.5) return vec3(0.898, 0.820, 1.000); // #E5D1FF violet crystal
+  if (cardMode >= 2.5 && cardMode < 3.5) return vec3(1.000, 0.820, 0.400); // #FFD166 supreme gold
+  if (cardMode >= 3.5) return vec3(0.961, 0.969, 1.000);                   // #F5F7FF star white
   if (rarity < 0.5) return vec3(0.76, 0.60, 0.44);
   if (rarity < 1.5) return vec3(0.58, 0.92, 0.82);
   if (rarity < 2.5) return vec3(0.84, 0.70, 1.00);
@@ -326,16 +336,21 @@ void main() {
   float cardAlpha = clamp(u_alpha, 0.0, 1.0);
   if (cardAlpha <= 0.005) discard;
 
-  // Snap UV to crisp logical card pixel grid (108 x 136) for authentic pixel-art texture!
-  vec2 cardGrid = vec2(108.0, 136.0);
+  bool unlit = (u_noLight > 0.5);
+  bool isTreasure = (u_cardMode >= 0.5);
+  bool isPostnatal = (u_cardMode >= 0.5 && u_cardMode < 1.5);
+  bool isInnate = (u_cardMode >= 1.5 && u_cardMode < 2.5);
+  bool isSupreme = (u_cardMode >= 2.5 && u_cardMode < 3.5);
+  bool isChaos = (u_cardMode >= 3.5);
+
+  vec2 cardGrid = isTreasure ? vec2(96.0, 112.0) : vec2(108.0, 136.0);
   vec2 px = floor(v_localUv * cardGrid);
   vec2 uv = (px + 0.5) / cardGrid;
 
-  // Rounded pixel corners (cut 2px diagonal notch)
   vec2 corner = min(px, cardGrid - 1.0 - px);
-  if (corner.x + corner.y < 2.0) discard;
+  if (!isTreasure && corner.x + corner.y < 2.0) discard;
 
-  // Smooth cohesive low-frequency organic burn-wipe (bottom-to-top + soft radial contour, zero confetti!)
+  // Smooth organic burn-wipe dissolve
   float scorchEdge = 0.0;
   if (u_dissolve > 0.005) {
     float n = fbm2(uv * vec2(3.2, 3.8) + vec2(u_seed * 1.73, u_seed * 0.91));
@@ -344,303 +359,332 @@ void main() {
     float thresh = u_dissolve * 1.12 - 0.04;
     if (burnField < thresh) discard;
     if (burnField < thresh + 0.042) {
-      // Crisp molten-gold leading ember edge
       fragColor = vec4(vec3(1.0, 0.92, 0.56), cardAlpha);
       return;
     }
     if (burnField < thresh + 0.095) {
-      // Secondary burnt-amber ember glow band
       vec3 emberCol = mix(vec3(0.92, 0.38, 0.12), u_frameColor, 0.30);
       fragColor = vec4(emberCol, cardAlpha);
       return;
     }
-    if (burnField < thresh + 0.138) {
-      scorchEdge = 1.0;
-    }
+    if (burnField < thresh + 0.138) scorchEdge = 1.0;
   }
 
-  bool unlit = (u_noLight > 0.5);
   vec2 L = unlit ? vec2(0.0) : clamp(u_tilt / 0.36, vec2(-1.4), vec2(1.4));
   float t = unlit ? 0.0 : u_time * (u_reducedMotion > 0.5 ? 0.35 : 1.0);
   float phase = u_seed + t * 0.22 + L.x * 1.45 - L.y * 0.95;
 
-  // Precompute physical 3D metallic edge thickness / bevel highlight from tilt + mid-flip spin
   bool isOuterInk = (corner.x < 1.0 || corner.y < 1.0);
   float edgeHi = 0.0;
   float edgeLo = 0.0;
-  if (!unlit) {
+  if (!unlit && !isPostnatal) {
     float spin = v_spinEdge;
     float tL = clamp(-L.x, 0.0, 1.25);
     float tR = clamp( L.x, 0.0, 1.25);
     float tT = clamp(-L.y, 0.0, 1.25);
     float tB = clamp( L.y, 0.0, 1.25);
-    if (px.x < 2.5) {
-      edgeHi = max(edgeHi, tR * 0.65 + spin * 0.90);
-      edgeLo = max(edgeLo, tL * 0.26);
-    }
-    if (px.x >= cardGrid.x - 2.5) {
-      edgeHi = max(edgeHi, tL * 0.65 + spin * 0.90);
-      edgeLo = max(edgeLo, tR * 0.26);
-    }
-    if (px.y < 2.5) {
-      edgeHi = max(edgeHi, tB * 0.58 + spin * 0.35);
-      edgeLo = max(edgeLo, tT * 0.22);
-    }
-    if (px.y >= cardGrid.y - 2.5) {
-      edgeHi = max(edgeHi, tT * 0.58 + spin * 0.35);
-      edgeLo = max(edgeLo, tB * 0.22);
-    }
+    if (px.x < 2.5) { edgeHi = max(edgeHi, tR * 0.65 + spin * 0.90); edgeLo = max(edgeLo, tL * 0.26); }
+    if (px.x >= cardGrid.x - 2.5) { edgeHi = max(edgeHi, tL * 0.65 + spin * 0.90); edgeLo = max(edgeLo, tR * 0.26); }
+    if (px.y < 2.5) { edgeHi = max(edgeHi, tB * 0.58 + spin * 0.35); edgeLo = max(edgeLo, tT * 0.22); }
+    if (px.y >= cardGrid.y - 2.5) { edgeHi = max(edgeHi, tT * 0.58 + spin * 0.35); edgeLo = max(edgeLo, tB * 0.22); }
   }
-  vec3 slabMetal = edgeMetalTint(u_rarity);
+  vec3 slabMetal = edgeMetalTint(u_rarity, u_cardMode);
 
-  // ================= RARITY-REACTIVE CARD BACK (flipped past 90 deg) =================
+  // ================= RARITY-REACTIVE CARD BACK =================
   if (v_facing < 0.0) {
     vec2 buv = vec2(1.0 - uv.x, uv.y);
     vec4 bc = texture(u_backTex, buv);
     vec4 bm = texture(u_backMaskTex, buv);
     float lumB = dot(bc.rgb, vec3(0.299, 0.587, 0.114));
 
-    // Rarity tier palettes: Bronze / Cold Jade / Violet Immortal / Antique Gold / Primordial Chaos-Gold
     vec3 backPrimary = vec3(0.76, 0.56, 0.36);
     vec3 backAccent  = vec3(0.92, 0.78, 0.56);
     vec3 backBgTint  = vec3(0.08, 0.09, 0.12);
-    if (u_rarity >= 0.5 && u_rarity < 1.5) {
+    if (isPostnatal) {
+      backPrimary = vec3(0.549, 0.451, 0.333); // #8C7355
+      backAccent  = vec3(0.620, 0.796, 0.765); // #9ECBC3
+      backBgTint  = vec3(0.118, 0.180, 0.176); // #1E2E2D
+    } else if (isInnate || (!isTreasure && u_rarity >= 1.5 && u_rarity < 2.5)) {
+      backPrimary = vec3(0.612, 0.361, 0.910); // #9C5CE8
+      backAccent  = vec3(0.953, 0.910, 1.000); // #F3E8FF
+      backBgTint  = vec3(0.153, 0.067, 0.243); // #27113E
+    } else if (isSupreme || (!isTreasure && u_rarity >= 2.5 && u_rarity < 3.5)) {
+      backPrimary = vec3(0.851, 0.627, 0.180); // #D9A02E
+      backAccent  = vec3(1.000, 0.953, 0.690); // #FFF3B0
+      backBgTint  = vec3(0.278, 0.055, 0.055); // #470E0E
+    } else if (isChaos || (!isTreasure && u_rarity >= 3.5)) {
+      backPrimary = vec3(0.961, 0.969, 1.000); // #F5F7FF
+      backAccent  = vec3(0.486, 0.910, 1.000); // #7CE8FF
+      backBgTint  = vec3(0.035, 0.027, 0.055); // #09070E
+    } else if (!isTreasure && u_rarity >= 0.5 && u_rarity < 1.5) {
       backPrimary = vec3(0.32, 0.86, 0.72);
       backAccent  = vec3(0.72, 0.98, 0.92);
       backBgTint  = vec3(0.04, 0.12, 0.14);
-    } else if (u_rarity >= 1.5 && u_rarity < 2.5) {
-      backPrimary = vec3(0.74, 0.48, 0.98);
-      backAccent  = vec3(0.94, 0.80, 1.00);
-      backBgTint  = vec3(0.11, 0.06, 0.18);
-    } else if (u_rarity >= 2.5 && u_rarity < 3.5) {
-      backPrimary = vec3(0.90, 0.68, 0.26);
-      backAccent  = vec3(1.00, 0.88, 0.50);
-      backBgTint  = vec3(0.12, 0.09, 0.05);
-    } else if (u_rarity >= 3.5) {
-      backPrimary = vec3(0.96, 0.72, 0.26);
-      backAccent  = vec3(1.00, 0.46, 0.38);
-      backBgTint  = vec3(0.14, 0.05, 0.10);
     }
 
     vec3 col = bc.rgb;
     if (isOuterInk) {
       col = mix(vec3(0.05, 0.06, 0.10), slabMetal, clamp(edgeHi * 0.82, 0.0, 0.92));
     } else {
-      // Subtle atmospheric lacquer shift by rarity tier
       float isBg = (1.0 - smoothstep(0.15, 0.4, bm.r)) * (1.0 - smoothstep(0.15, 0.4, bm.g)) * (1.0 - smoothstep(0.15, 0.4, bm.b));
-      col = mix(col, mix(col, backBgTint * (0.75 + lumB * 1.4), 0.55), isBg);
-
-      // Re-color bronze/gold outer filigree, corner diamonds & Bagua astrolabe to rarity tier
+      col = mix(col, mix(col, backBgTint * (0.75 + lumB * 1.4), 0.58), isBg);
       if (bm.r > 0.32) {
         vec3 tintedMetal = backPrimary * (0.36 + lumB * 1.24);
-        col = mix(col, tintedMetal, 0.82);
-        // Corner filigree highlights
-        if (corner.x < 22.0 && corner.y < 22.0) {
-          col = mix(col, backAccent * (0.45 + lumB * 0.95), 0.38);
-        }
+        col = mix(col, tintedMetal, 0.84);
+        if (corner.x < 22.0 && corner.y < 22.0) col = mix(col, backAccent * (0.45 + lumB * 0.95), 0.38);
       }
-
-      // Rotating procedural Bagua rune ring around central astrolabe
       vec2 bd = (buv - 0.5) * vec2(1.0, 1.18);
       float br = length(bd);
       float bang = atan(bd.y, bd.x) + (unlit ? 0.0 : t * (0.28 + u_rarity * 0.12));
-      if (abs(br - 0.325) < 0.022) {
+      if (abs(br - 0.325) < 0.022 && !isPostnatal) {
         float seg = step(0.24, cos(bang * 8.0));
-        float runeGlow = seg * (0.16 + u_rarity * 0.13) * (unlit ? 0.55 : (0.78 + 0.22 * sin(t * 3.2 + bang * 2.0)));
+        float runeGlow = seg * (0.16 + u_rarity * 0.12) * (unlit ? 0.55 : (0.78 + 0.22 * sin(t * 3.2 + bang * 2.0)));
         col += mix(backPrimary, backAccent, 0.5) * runeGlow;
       }
-
-      // Central Taiji shimmer reactive to rarity
-      if (bm.g > 0.35 || bm.b > 0.25) {
-        float taijiWave = unlit ? 0.5 : (0.5 + 0.5 * sin(t * 2.8 + buv.y * 6.5 + L.x * 2.5));
-        vec3 taijiCol = mix(backPrimary, backAccent, taijiWave);
-        col = mix(col, col * 0.48 + taijiCol * (0.52 + lumB * 0.55), 0.55 + u_rarity * 0.06);
-        if (!unlit && u_rarity >= 3.0) {
-          float vc = voronoiCrystal(buv * 4.2 + L * 0.4 + vec2(t * 0.04, -t * 0.03));
-          float spark = pow(1.0 - smoothstep(0.0, 0.16, vc), 3.0) * (u_rarity >= 4.0 ? 0.48 : 0.26);
-          col += backAccent * spark;
-        }
-      }
-
-      if (!unlit) {
-        // Directional metallic foil sheen across card back
+      if (!unlit && !isPostnatal) {
         float sheen = 1.0 - smoothstep(0.0, 0.12, abs(dot(buv - 0.5, vec2(0.65, 0.76)) - L.x * 0.42 + L.y * 0.35));
         sheen = floor(sheen * 3.0 + 0.5) / 3.0;
-        col += mix(backAccent, vec3(1.0, 0.95, 0.80), 0.5) * sheen * (0.09 + 0.42 * bm.r);
-
-        // Primordial Chaos-Gold flowing rim aura on UR back
-        if (u_rarity >= 3.5 && (px.x < 7.0 || px.x >= cardGrid.x - 7.0 || px.y < 7.0 || px.y >= cardGrid.y - 7.0)) {
-          float flow = fract((buv.x + buv.y) * 1.15 - t * 0.28 + u_seed);
-          float band = smoothstep(0.45, 0.92, sin(flow * 6.28318 * 2.0) * 0.5 + 0.5);
-          col += mix(backPrimary, backAccent, band) * band * 0.26;
-        }
-
-        // 3D metallic edge bevel thickness catchlight on back perimeter
-        if (edgeHi > 0.01) {
-          float rimSpec = 0.58 + 0.42 * sin((buv.x + buv.y) * 5.0 - L.x * 3.0);
-          col += slabMetal * edgeHi * rimSpec * 0.36;
-        }
-        if (edgeLo > 0.01) {
-          col *= (1.0 - edgeLo * 0.24);
-        }
+        col += mix(backAccent, vec3(1.0, 0.95, 0.80), 0.5) * sheen * (0.09 + 0.40 * bm.r);
       }
     }
-
     if (scorchEdge > 0.5) col *= 0.45;
-    if (u_hitFlash > 0.01) {
-      col = mix(col, vec3(1.0, 0.96, 0.86), u_hitFlash * (u_reducedMotion > 0.5 ? 0.45 : 0.85));
-    }
+    if (u_hitFlash > 0.01) col = mix(col, vec3(1.0, 0.96, 0.86), u_hitFlash * (u_reducedMotion > 0.5 ? 0.45 : 0.85));
     if (u_dim > 0.01) col *= (1.0 - 0.52 * u_dim);
     fragColor = vec4(min(col, vec3(1.0)), cardAlpha);
     return;
   }
 
-  // ================= CARD FRONT: BORDER vs PORTRAIT WINDOW =================
+  // ================= CARD FRONT: TREASURE NATIVE 96x112 ART vs DEITY FRAME =================
   float borderPx = 6.0;
-  bool isFrame = (px.x < borderPx || px.x >= cardGrid.x - borderPx || px.y < borderPx || px.y >= cardGrid.y - borderPx);
+  bool isFrame = isTreasure
+    ? (px.x < 7.0 || px.x >= cardGrid.x - 7.0 || px.y < 7.0 || px.y >= cardGrid.y - 7.0)
+    : (px.x < borderPx || px.x >= cardGrid.x - borderPx || px.y < borderPx || px.y >= cardGrid.y - borderPx);
+  bool isFooter = (!isTreasure && !isFrame && px.y >= 118.0);
+  bool isInnerTrim = (!isTreasure && !isFrame && (px.x == borderPx || px.x == cardGrid.x - borderPx - 1.0 || px.y == borderPx || px.y == 117.0));
 
-  // Portrait interior occupies x: [6..102] (96px), y: [6..118] (112px); bottom footer bar: y: [118..130] (12px)
-  bool isFooter = (!isFrame && px.y >= 118.0);
-  bool isInnerTrim = (!isFrame && (px.x == borderPx || px.x == cardGrid.x - borderPx - 1.0 || px.y == borderPx || px.y == 117.0));
-
-  vec3 baseCol = vec3(0.08, 0.1, 0.16);
+  vec3 baseCol = vec3(0.07, 0.08, 0.12);
   float mMetal = 0.0;
   float mHolo = 0.0;
   float mEmissive = 0.0;
 
-  if (isOuterInk) {
-    baseCol = vec3(0.05, 0.06, 0.10);
-    if (!unlit && edgeHi > 0.01) {
-      baseCol = mix(baseCol, slabMetal, clamp(edgeHi * 0.88, 0.0, 0.94));
+  if (isTreasure) {
+    // Treasures already carry bespoke handcrafted museum pixel frames + Merit seal in treasures_atlas.png!
+    // Sample frame & Merit seal 1:1 with zero distortion, and apply clean interior depth-only parallax!
+    bool isMeritCorner = (u_merit > 0.5 && px.x >= 72.0 && px.y <= 22.0);
+    vec2 sampleUv = uv;
+    if (!isFrame && !isMeritCorner && !unlit) {
+      vec2 rawAtlasUv = mix(u_uvRect.xy, u_uvRect.zw, clamp(uv, 0.002, 0.998));
+      vec4 rawMask = texture(u_maskTex, rawAtlasUv);
+      float relDepth = (rawMask.a - 0.52);
+      vec2 parOff = vec2(-L.x, L.y) * relDepth * (0.028 + 0.014 * u_hover);
+      vec2 minInner = vec2(8.0 / 96.0, 8.0 / 112.0);
+      vec2 maxInner = vec2(88.0 / 96.0, 104.0 / 112.0);
+      vec2 shifted = clamp(uv + parOff, minInner, maxInner);
+      vec2 candUv = (floor(shifted * cardGrid) + 0.5) / cardGrid;
+      vec4 candMask = texture(u_maskTex, mix(u_uvRect.xy, u_uvRect.zw, clamp(candUv, 0.002, 0.998)));
+      // Guard sharp silhouette depth jumps so thin foreground edges never bleed 1px stray stripes
+      if (abs(candMask.a - rawMask.a) < 0.36) {
+        sampleUv = candUv;
+      }
     }
-    if (!unlit && u_activeGlow > 0.05) {
-      baseCol = mix(baseCol, vec3(0.98, 0.84, 0.42), u_activeGlow * 0.85);
-    } else if (u_telegraph > 0.05) {
-      baseCol = mix(baseCol, vec3(1.0, 0.28, 0.25), u_telegraph * (0.65 + 0.35 * sin(t * 9.0)));
+    vec2 atlasUv = mix(u_uvRect.xy, u_uvRect.zw, clamp(sampleUv, 0.002, 0.998));
+    vec4 colSample = texture(u_atlasTex, atlasUv);
+    vec4 maskSample = texture(u_maskTex, atlasUv);
+    if (colSample.a < 0.04) discard;
+
+    baseCol = colSample.rgb;
+    mMetal = maskSample.r;
+    mHolo = maskSample.g;
+    mEmissive = isPostnatal ? 0.0 : maskSample.b;
+
+    // Subtle specular bevel on outer 1px edge when tilting non-postnatal treasures
+    if (isOuterInk && !unlit && !isPostnatal && edgeHi > 0.01) {
+      baseCol = mix(baseCol, slabMetal, clamp(edgeHi * 0.45, 0.0, 0.55));
     }
+  } else if (isOuterInk) {
+    if (isPostnatal) {
+      baseCol = vec3(0.118, 0.180, 0.176); // #1E2E2D dark bronze-jade outline
+    } else if (isInnate) {
+      baseCol = vec3(0.153, 0.067, 0.243); // #27113E
+    } else if (isSupreme) {
+      baseCol = vec3(0.278, 0.055, 0.055); // #470E0E
+    } else if (isChaos) {
+      baseCol = vec3(0.035, 0.027, 0.055); // #09070E
+    } else {
+      baseCol = vec3(0.05, 0.06, 0.10);
+    }
+    if (!unlit && edgeHi > 0.01) baseCol = mix(baseCol, slabMetal, clamp(edgeHi * 0.88, 0.0, 0.94));
+    if (!unlit && u_activeGlow > 0.05) baseCol = mix(baseCol, vec3(0.98, 0.84, 0.42), u_activeGlow * 0.85);
+    else if (u_telegraph > 0.05) baseCol = mix(baseCol, vec3(1.0, 0.28, 0.25), u_telegraph * (0.65 + 0.35 * sin(t * 9.0)));
   } else if (isFrame) {
     bool isInnerLip = (px.x == 5.0 || px.x == cardGrid.x - 6.0 || px.y == 5.0 || px.y == cardGrid.y - 6.0);
     bool isTopLeft = (px.x < 2.5 || px.y < 2.5);
     bool isBotRight = (px.x > cardGrid.x - 3.0 || px.y > cardGrid.y - 3.0);
     bool isClasp = (corner.x < 6.0 && corner.y < 6.0);
 
-    if (u_rarity >= 2.5 && u_rarity < 3.5) {
-      // SSR (rarity 3): Warm burnished antique gold + carved dark bronze corner shading (ZERO lemon-yellow blowout!)
+    if (isPostnatal) {
+      // TIER 1: 后天灵宝 (青铜古玉) — Matte antique bronze & stone-jade, ZERO outer glow
+      vec3 cDark = vec3(0.118, 0.180, 0.176);   // #1E2E2D
+      vec3 cJade = vec3(0.243, 0.416, 0.396);   // #3E6A65
+      vec3 cBronze = vec3(0.549, 0.451, 0.333); // #8C7355
+      vec3 cPale = vec3(0.620, 0.796, 0.765);   // #9ECBC3
+      vec3 cSheen = vec3(0.769, 0.655, 0.490);  // #C4A77D
       if (isClasp) {
-        if (corner.x >= 5.0 || corner.y >= 5.0) {
-          baseCol = vec3(0.24, 0.14, 0.06); // Carved bronze recessed clasp groove
-          mMetal = 0.55;
-        } else if (corner.x >= 2.0 && corner.x <= 3.0 && corner.y >= 2.0 && corner.y <= 3.0) {
-          baseCol = vec3(0.92, 0.75, 0.36); // Sharp antique champagne-gold rivet highlight
-          mMetal = 0.85;
-        } else {
-          baseCol = vec3(0.52, 0.32, 0.12); // Carved burnished bronze clasp body
-          mMetal = 0.72;
-        }
+        if (corner.x >= 5.0 || corner.y >= 5.0) baseCol = cDark;
+        else if (corner.x == 2.0 && corner.y == 2.0) baseCol = cSheen;
+        else baseCol = cBronze;
       } else if (isInnerLip) {
-        baseCol = vec3(0.28, 0.16, 0.06);
-        mMetal = 0.5;
-      } else if (isTopLeft) {
-        baseCol = vec3(0.90, 0.71, 0.31);
-        mMetal = 0.76;
-      } else if (isBotRight) {
-        baseCol = vec3(0.40, 0.24, 0.09);
-        mMetal = 0.68;
+        baseCol = cPale; // Crisp stone-jade inner hairline
       } else {
-        baseCol = mix(vec3(0.74, 0.51, 0.18), u_frameColor * 0.76, 0.35);
-        mMetal = 0.76;
+        baseCol = isTopLeft ? mix(cBronze, cSheen, 0.45) : (isBotRight ? mix(cDark, cJade, 0.55) : cJade);
+        // Engraved antique bronze cloud-fret pattern (回纹)
+        if (mod(px.x + px.y, 4.0) < 1.0) baseCol = mix(baseCol, cBronze, 0.42);
       }
-      if (!isClasp && mod(px.x + px.y, 6.0) < 1.0) {
-        baseCol *= 0.84;
+      mMetal = 0.25; mHolo = 0.0; mEmissive = 0.0;
+    } else if (isInnate) {
+      // TIER 2: 先天灵宝 (紫霄玄光) — Carved royal violet & silver-lavender cloud relief
+      vec3 cDeep = vec3(0.153, 0.067, 0.243);   // #27113E
+      vec3 cMid = vec3(0.290, 0.137, 0.439);    // #4A2370
+      vec3 cMain = vec3(0.612, 0.361, 0.910);   // #9C5CE8
+      vec3 cSoft = vec3(0.898, 0.820, 1.000);   // #E5D1FF
+      vec3 cPeak = vec3(0.953, 0.910, 1.000);   // #F3E8FF
+      float breathe = unlit ? 0.5 : (0.5 + 0.5 * sin(t * 1.9 + (uv.x + uv.y) * 4.5 + u_seed));
+      if (isClasp) {
+        if (corner.x >= 5.0 || corner.y >= 5.0) baseCol = cDeep;
+        else if (corner.x >= 2.0 && corner.x <= 3.0 && corner.y >= 2.0 && corner.y <= 3.0) baseCol = cPeak;
+        else baseCol = mix(cMid, cMain, 0.65);
+      } else if (isInnerLip) {
+        baseCol = mix(cMain, cSoft, 0.55);
+      } else {
+        baseCol = isTopLeft ? mix(cMain, cSoft, 0.35) : (isBotRight ? cMid : mix(cMid, cMain, 0.6));
+        if (mod(px.x * 2.0 + px.y, 6.0) < 1.5) baseCol = mix(baseCol, cSoft, 0.28 + 0.22 * breathe);
       }
-      // Keep SSR frame pure antique gold/bronze (zero rainbow holo wash!)
-      mHolo = 0.0;
+      mMetal = 0.55; mHolo = 0.45; mEmissive = unlit ? 0.0 : 0.14 * breathe;
+    } else if (isSupreme) {
+      // TIER 3: 先天至宝 (朱漆曜金) — Heavy vermilion lacquer relief + radiant gold clasps
+      vec3 cLac0 = vec3(0.278, 0.055, 0.055);   // #470E0E
+      vec3 cLac1 = vec3(0.478, 0.106, 0.106);   // #7A1B1B
+      vec3 cGold0 = vec3(0.851, 0.627, 0.180);  // #D9A02E
+      vec3 cGold1 = vec3(1.000, 0.820, 0.400);  // #FFD166
+      vec3 cPeak = vec3(1.000, 0.953, 0.690);   // #FFF3B0
+      if (isClasp) {
+        if (corner.x >= 5.0 || corner.y >= 5.0) baseCol = cLac0;
+        else if (corner.x >= 2.0 && corner.x <= 3.0 && corner.y >= 2.0 && corner.y <= 3.0) baseCol = cPeak;
+        else baseCol = cGold1;
+      } else if (isInnerLip) {
+        baseCol = cGold0;
+      } else if (corner.x == 1.0 || corner.y == 1.0) {
+        baseCol = isTopLeft ? cGold1 : cGold0;
+      } else {
+        // Thick vermilion lacquer channel with embossed gold studs
+        baseCol = isTopLeft ? cLac1 : cLac0;
+        if (mod(px.x + px.y, 8.0) < 2.0 && (px.x == 3.0 || px.x == cardGrid.x - 4.0 || px.y == 3.0 || px.y == cardGrid.y - 4.0)) {
+          baseCol = cGold1;
+        }
+      }
+      mMetal = 0.86; mHolo = 0.0; mEmissive = 0.0;
+    } else if (isChaos) {
+      // TIER 4: 混沌至宝 (归墟鸿蒙) — Abyssal obsidian + sharp star-white hairline + 1px prism rim!
+      vec3 cAbyss = vec3(0.035, 0.027, 0.055); // #09070E
+      vec3 cVoid  = vec3(0.059, 0.051, 0.094); // #0F0D18
+      vec3 cStar  = vec3(0.961, 0.969, 1.000); // #F5F7FF
+      float rimPhase = (uv.x * 1.4 - uv.y * 1.1) + (unlit ? 0.15 : t * 0.24) + u_seed;
+      vec3 prism1px = chaosEdgePrism(rimPhase);
+      if (isInnerLip) {
+        // Exact 1px sharp rainbow prism line (never washing the whole card!)
+        baseCol = prism1px;
+        mEmissive = unlit ? 0.0 : 0.42;
+      } else if (isClasp) {
+        // Four-point star corner flare breaking the frame visually!
+        bool starCross = (corner.x == 2.0 && corner.y <= 4.0) || (corner.y == 2.0 && corner.x <= 4.0);
+        if (starCross) {
+          baseCol = cStar;
+          mEmissive = unlit ? 0.0 : 0.65;
+        } else if (corner.x == 3.0 && corner.y == 3.0) {
+          baseCol = prism1px;
+          mEmissive = unlit ? 0.0 : 0.45;
+        } else {
+          baseCol = cAbyss;
+        }
+      } else if (corner.x == 1.0 || corner.y == 1.0) {
+        baseCol = mix(cStar, prism1px, 0.35);
+      } else {
+        baseCol = (mod(px.x + px.y, 5.0) < 1.0) ? cVoid : cAbyss;
+      }
+      mMetal = 0.45; mHolo = 0.0;
+    } else if (u_rarity >= 2.5 && u_rarity < 3.5) {
+      // Deity SSR: Burnished antique gold + carved bronze clasps
+      if (isClasp) {
+        if (corner.x >= 5.0 || corner.y >= 5.0) { baseCol = vec3(0.24, 0.14, 0.06); mMetal = 0.55; }
+        else if (corner.x >= 2.0 && corner.x <= 3.0 && corner.y >= 2.0 && corner.y <= 3.0) { baseCol = vec3(0.92, 0.75, 0.36); mMetal = 0.85; }
+        else { baseCol = vec3(0.52, 0.32, 0.12); mMetal = 0.72; }
+      } else if (isInnerLip) { baseCol = vec3(0.28, 0.16, 0.06); mMetal = 0.5; }
+      else if (isTopLeft) { baseCol = vec3(0.90, 0.71, 0.31); mMetal = 0.76; }
+      else if (isBotRight) { baseCol = vec3(0.40, 0.24, 0.09); mMetal = 0.68; }
+      else { baseCol = mix(vec3(0.74, 0.51, 0.18), u_frameColor * 0.76, 0.35); mMetal = 0.76; }
+      if (!isClasp && mod(px.x + px.y, 6.0) < 1.0) baseCol *= 0.84;
     } else if (u_rarity >= 3.5) {
-      // UR (rarity 4): Primordial obsidian-lacquer inlaid with burnished molten gold & subtle Dao prism rim
+      // Deity UR: Primordial obsidian-lacquer inlaid with molten gold
       if (isClasp) {
-        if (corner.x >= 5.0 || corner.y >= 5.0) {
-          baseCol = vec3(0.14, 0.09, 0.16);
-          mMetal = 0.5;
-        } else if (corner.x >= 2.0 && corner.x <= 3.0 && corner.y >= 2.0 && corner.y <= 3.0) {
-          baseCol = vec3(0.96, 0.78, 0.36);
-          mMetal = 0.92;
-        } else {
-          baseCol = vec3(0.36, 0.21, 0.14);
-          mMetal = 0.78;
-        }
-      } else if (isInnerLip) {
-        baseCol = vec3(0.20, 0.12, 0.16);
-        mMetal = 0.55;
-      } else {
+        if (corner.x >= 5.0 || corner.y >= 5.0) { baseCol = vec3(0.14, 0.09, 0.16); mMetal = 0.5; }
+        else if (corner.x >= 2.0 && corner.x <= 3.0 && corner.y >= 2.0 && corner.y <= 3.0) { baseCol = vec3(0.96, 0.78, 0.36); mMetal = 0.92; }
+        else { baseCol = vec3(0.36, 0.21, 0.14); mMetal = 0.78; }
+      } else if (isInnerLip) { baseCol = vec3(0.20, 0.12, 0.16); mMetal = 0.55; }
+      else {
         float flow = fract((uv.x + uv.y) * 1.10 - (unlit ? 0.0 : t * 0.24) + u_seed);
         float runeBand = smoothstep(0.42, 0.92, sin(flow * 6.28318 * 2.5) * 0.5 + 0.5);
         vec3 obsidian = vec3(0.13, 0.10, 0.19);
         vec3 moltenGold = isTopLeft ? vec3(0.94, 0.76, 0.34) : (isBotRight ? vec3(0.48, 0.28, 0.11) : vec3(0.84, 0.60, 0.22));
         baseCol = mix(obsidian, moltenGold, 0.42 + 0.58 * runeBand);
         if (mod(px.x + px.y, 6.0) < 1.0) baseCol *= 0.82;
-        mMetal = 0.82;
-        mHolo = 0.68 * runeBand;
-        mEmissive = unlit ? 0.0 : 0.24 * runeBand;
+        mMetal = 0.82; mHolo = 0.68 * runeBand; mEmissive = unlit ? 0.0 : 0.24 * runeBand;
       }
     } else {
-      // N (0), R (1), SR (2): Sculpted metallic bevel + carved corner clasps
+      // Deity N / R / SR
       if (isClasp) {
-        if (corner.x >= 5.0 || corner.y >= 5.0) {
-          baseCol = u_frameColor * 0.34;
-          mMetal = 0.5;
-        } else if (corner.x >= 2.0 && corner.x <= 3.0 && corner.y >= 2.0 && corner.y <= 3.0) {
-          baseCol = mix(u_frameColor, vec3(1.0, 0.94, 0.78), 0.42);
-          mMetal = 0.92;
-        } else {
-          baseCol = u_frameColor * 0.68;
-          mMetal = 0.76;
-        }
-      } else if (isInnerLip) {
-        baseCol = u_frameColor * 0.42;
-        mMetal = 0.45;
-      } else {
+        if (corner.x >= 5.0 || corner.y >= 5.0) { baseCol = u_frameColor * 0.34; mMetal = 0.5; }
+        else if (corner.x >= 2.0 && corner.x <= 3.0 && corner.y >= 2.0 && corner.y <= 3.0) { baseCol = mix(u_frameColor, vec3(1.0, 0.94, 0.78), 0.42); mMetal = 0.92; }
+        else { baseCol = u_frameColor * 0.68; mMetal = 0.76; }
+      } else if (isInnerLip) { baseCol = u_frameColor * 0.42; mMetal = 0.45; }
+      else {
         float bevel = isTopLeft ? 1.16 : (isBotRight ? 0.64 : 0.96);
         baseCol = u_frameColor * bevel;
-        if (u_rarity >= 2.0 && mod(px.x + px.y, 6.0) < 1.0) {
-          baseCol *= 0.84;
-        }
+        if (u_rarity >= 2.0 && mod(px.x + px.y, 6.0) < 1.0) baseCol *= 0.84;
         mMetal = 0.62 + u_rarity * 0.08;
         if (u_rarity >= 2.0) mHolo = 0.54;
       }
     }
   } else if (isInnerTrim) {
-    baseCol = vec3(0.06, 0.07, 0.11);
+    baseCol = isChaos ? vec3(0.04, 0.03, 0.07) : vec3(0.06, 0.07, 0.11);
     mMetal = 0.35;
   } else if (isFooter) {
-    // Deep lacquer nameplate footer backing
     float grad = (px.y - 118.0) / 12.0;
-    baseCol = mix(vec3(0.09, 0.12, 0.19), vec3(0.05, 0.07, 0.12), grad);
-    // Element jewel pip on left of footer
+    baseCol = isPostnatal
+      ? mix(vec3(0.11, 0.16, 0.16), vec3(0.07, 0.10, 0.10), grad)
+      : mix(vec3(0.09, 0.11, 0.17), vec3(0.05, 0.06, 0.10), grad);
     if (px.x >= 9.0 && px.x <= 15.0 && px.y >= 121.0 && px.y <= 127.0) {
       baseCol = u_elemColor;
-      mEmissive = unlit ? 0.0 : 0.60;
+      mEmissive = (unlit || isPostnatal) ? 0.0 : 0.58;
     }
-    // Rarity pips on right of footer
+    int maxPips = isTreasure ? 4 : 5;
     for (int i = 0; i < 5; i++) {
-      if (float(i) <= u_rarity) {
+      if (i < maxPips && float(i) <= u_rarity) {
         float rx = 98.0 - float(i) * 5.0;
         if (abs(px.x - rx) <= 1.1 && abs(px.y - 124.0) <= 1.1) {
-          baseCol = min(u_frameColor * 1.12, vec3(0.98, 0.86, 0.48));
-          mEmissive = unlit ? 0.0 : 0.48;
+          baseCol = isChaos ? vec3(0.96, 0.97, 1.0) : min(u_frameColor * 1.12, vec3(0.98, 0.86, 0.48));
+          mEmissive = (unlit || isPostnatal) ? 0.0 : 0.48;
         }
       }
     }
-    mMetal = 0.16;
+    mMetal = isPostnatal ? 0.08 : 0.16;
   } else {
-    // ================= PORTRAIT INTERIOR WITH 3D RELIEF PARALLAX =================
+    // ================= PORTRAIT INTERIOR WITH 3-LAYER PIXEL RELIEF PARALLAX =================
     vec2 pUv = vec2((px.x - borderPx) / 96.0, (px.y - borderPx) / 112.0);
-
     vec2 baseAtlasUv = mix(u_uvRect.xy, u_uvRect.zw, clamp(pUv, 0.002, 0.998));
     vec4 rawMask = texture(u_maskTex, baseAtlasUv);
-    float relDepth = rawMask.a - 0.5;
-
-    // True interior 2.5D parallax offset driven by card 3D tilt (zero when unlit!)
-    vec2 parOff = unlit ? vec2(0.0) : vec2(-L.x, L.y) * relDepth * (0.046 + 0.020 * u_hover);
+    // 3-tier depth quantization (bg ~0.12, body ~0.55, fg weapon ~0.92) -> crisp layered parallax!
+    float relDepth = (rawMask.a - 0.52);
+    vec2 parOff = unlit ? vec2(0.0) : vec2(-L.x, L.y) * relDepth * (0.055 + 0.025 * u_hover);
     vec2 shiftedPUv = clamp(pUv + parOff, 0.004, 0.996);
     shiftedPUv = (floor(shiftedPUv * vec2(96.0, 112.0)) + 0.5) / vec2(96.0, 112.0);
 
@@ -651,11 +695,32 @@ void main() {
     baseCol = colSample.rgb;
     mMetal = maskSample.r;
     mHolo = maskSample.g;
-    mEmissive = maskSample.b;
+    mEmissive = isPostnatal ? 0.0 : maskSample.b;
 
-    // Subtle interior frame vignette drop-shadow along top/left edges of portrait window
     if (!unlit && (px.y < borderPx + 3.0 || px.x < borderPx + 2.0)) {
-      baseCol *= 0.84;
+      baseCol *= 0.86;
+    }
+
+    // Independent 功德 (Merit) corner seal badge (#FCEBA6 warm gold-white + vermilion seal stamp)
+    // Clearly visible even when lighting/effects are OFF!
+    if (u_merit > 0.5 && px.x >= 87.0 && px.x <= 100.0 && px.y >= 8.0 && px.y <= 21.0) {
+      vec2 mp = px - vec2(87.0, 8.0);
+      bool sealBorder = (mp.x <= 1.0 || mp.x >= 12.0 || mp.y <= 1.0 || mp.y >= 12.0);
+      bool innerStamp = (mp.x == 4.0 || mp.x == 9.0) && (mp.y >= 4.0 && mp.y <= 9.0)
+                     || (mp.y == 4.0 || mp.y == 9.0) && (mp.x >= 4.0 && mp.x <= 9.0)
+                     || (mp.x == 6.0 && mp.y >= 3.0 && mp.y <= 10.0)
+                     || (mp.y == 6.0 && mp.x >= 3.0 && mp.x <= 10.0);
+      if (sealBorder) {
+        baseCol = vec3(0.988, 0.922, 0.651); // #FCEBA6玄黄瑞气外框
+        mEmissive = unlit ? 0.0 : 0.45;
+      } else if (innerStamp) {
+        baseCol = vec3(0.988, 0.922, 0.651); // #FCEBA6 篆印纹
+        mEmissive = unlit ? 0.0 : 0.35;
+      } else {
+        baseCol = vec3(0.68, 0.14, 0.14); // 朱砂印底
+        mEmissive = 0.0;
+      }
+      mMetal = 0.25; mHolo = 0.0;
     }
   }
 
@@ -664,92 +729,187 @@ void main() {
   vec3 col = baseCol;
 
   if (!unlit) {
-    // 1. Directional tilt lighting (gentle physical darkening on tilted-away side, brighter on lit side)
-    float tiltShade = 1.0 + clamp(dot(uv - 0.5, vec2(-L.x, -L.y)) * 0.22, -0.14, 0.15);
-    col *= mix(tiltShade, 1.0, mEmissive);
-
-    // 2. Crisp pixel-quantized top-coat specular glare sweep (controlled bloom)
-    float glareDist = dot(uv - 0.5, vec2(0.64, 0.77)) + L.x * 0.44 + L.y * 0.34 - sin(t * 0.55 + u_seed) * 0.08;
-    float glareBand = 1.0 - smoothstep(0.0, 0.082 + 0.032 * u_hover, abs(glareDist));
-    glareBand = floor(glareBand * 3.0 + 0.5) / 3.0;
-    float glareWeight = 0.025 + mMetal * 0.24 + (isFrame ? 0.12 : 0.0);
-    col += vec3(1.0, 0.95, 0.82) * glareBand * glareWeight;
-
-    // 3. CHANNEL R — METALLIC GOLD/SILVER FOIL (anisotropic brushed rings on armor, crowns, blades, trim)
-    if (mMetal > 0.12 && u_rarity >= 1.0) {
-      vec2 mq = (uv - 0.5 + L * 0.22) * vec2(0.8, 1.0);
-      float rings = sin(length(mq) * 42.0 - phase * 4.4) * 0.5 + 0.5;
-      rings = floor(smoothstep(0.64, 1.0, rings) * 3.0) / 3.0;
-      float brush = floor(smoothstep(0.68, 1.0, sin(dot(mq, vec2(11.0, -15.0)) + phase * 3.0) * 0.5 + 0.5) * 2.0) / 2.0;
-      vec3 foilTint = mix(vec3(0.75, 0.88, 1.0), vec3(0.98, 0.80, 0.38), clamp((u_rarity - 1.0) / 2.0, 0.0, 1.0));
-      float metalStr = mMetal * (0.16 + 0.055 * u_rarity + 0.12 * u_hover) * (isFrame ? 0.62 : 1.0);
-      col += foilTint * (rings * 0.30 + brush * 0.18) * metalStr;
-    }
-
-    // 4. CHANNEL G — STRICT-MASK MYTHIC PRISM IRIDESCENCE + REFINED VORONOI CRYSTAL
-    // Strict smoothstep(0.38, 0.72, mHolo) keeps skin/cloth/armor/eyes 100% clean!
-    float holoMask = smoothstep(0.38, 0.72, mHolo);
-    if (holoMask > 0.01 && u_rarity >= 2.0) {
-      float lumGuard = isFrame ? 1.0 : smoothstep(0.10, 0.42, lum);
-      float prismAngle = dot(uv - 0.5, vec2(0.68, 0.52)) + L.x * 0.48 - L.y * 0.34 + t * 0.09 + u_seed * 0.17;
-      vec3 prismCol = mythicPrism(prismAngle);
-      if (u_rarity < 2.5) {
-        prismCol = mix(prismCol, vec3(0.76, 0.54, 1.0), 0.38);
+    if (isPostnatal) {
+      // 后天灵宝: Matte antique patina, NO ambient glow; crisp brief cold-jade flash ONLY on hover/select!
+      float tiltShade = 1.0 + clamp(dot(uv - 0.5, vec2(-L.x, -L.y)) * 0.16, -0.10, 0.10);
+      col *= tiltShade;
+      if (u_hover > 0.05) {
+        float coldPos = mod(t * 1.45, 2.2) * 1.15 - 0.85;
+        float coldBand = 1.0 - smoothstep(0.0, 0.065, abs(dot(uv - 0.5, vec2(0.75, 0.66)) - coldPos));
+        coldBand = floor(coldBand * 2.0 + 0.5) / 2.0;
+        col += vec3(0.620, 0.796, 0.765) * coldBand * u_hover * (0.20 + 0.24 * mMetal);
       }
-      float lattice = (mod(px.x + px.y, 7.0) < 1.0 || mod(px.x - px.y, 7.0) < 1.0) ? 1.0 : 0.0;
-      float vSpark = 0.0;
-      if (u_rarity >= 3.0) {
-        float vc = voronoiCrystal(uv * 3.6 + L * 0.45 + vec2(t * 0.035, -t * 0.025));
-        vSpark = pow(1.0 - smoothstep(0.0, 0.15, vc), 3.2) * (u_rarity >= 4.0 ? 0.52 : 0.28);
+    } else if (isInnate) {
+      // 先天灵宝: Breathing silver-violet cloud aura + brushed metallic micro-grain + warm jade diffuse + sparse 1-2px mystic dust
+      float tiltShade = 1.0 + clamp(dot(uv - 0.5, vec2(-L.x, -L.y)) * 0.20, -0.12, 0.13);
+      col *= mix(tiltShade, 1.0, mEmissive);
+      float breath = 0.5 + 0.5 * sin(t * 2.0 + u_seed);
+      // Warm translucent jade-amethyst subsurface wrap diffuse on holo/jade zones
+      if (mHolo > 0.22 && mMetal < 0.35) {
+        float jadeWrap = clamp(0.55 + dot(uv - 0.5, vec2(-L.x * 0.85, -L.y * 0.85)), 0.0, 1.0);
+        col += vec3(0.86, 0.78, 0.98) * jadeWrap * mHolo * (0.09 + 0.06 * breath);
       }
-      float holoStr = holoMask * lumGuard * (0.18 + (u_rarity - 2.0) * 0.11 + 0.14 * u_hover);
-      col = mix(col, col * 0.76 + prismCol * (0.42 + lum * 0.42), holoStr * 0.52);
-      col += prismCol * (lattice * 0.12 + vSpark) * holoStr;
-    }
-
-    // 5. CHANNEL B — SELF-LUMINOUS PULSING DIVINE RUNES / EYES / WEAPON FIRE
-    if (mEmissive > 0.12) {
-      float pulse = 0.72 + 0.28 * sin(t * 3.6 + uv.y * 7.5 + u_seed);
-      col += baseCol * mEmissive * 0.24 * pulse + vec3(0.12, 0.10, 0.05) * mEmissive * pulse;
-    }
-
-    // 6. 3D metallic edge bevel catchlight along outer tilted/spinning perimeter
-    if (isFrame && !isOuterInk) {
-      if (edgeHi > 0.01) {
-        float rimSweep = 0.56 + 0.44 * sin((uv.x + uv.y) * 5.0 + L.x * 3.0 - L.y * 2.5);
-        col += slabMetal * edgeHi * rimSweep * 0.34;
+      if (mMetal > 0.18 || mHolo > 0.25) {
+        float glareD = dot(uv - 0.5, vec2(0.68, 0.73)) + L.x * 0.42 + L.y * 0.30;
+        float gb = floor((1.0 - smoothstep(0.0, 0.09, abs(glareD))) * 3.0 + 0.5) / 3.0;
+        float brushGrain = 0.5 + 0.5 * sin(dot(px, vec2(0.85, -0.52)) * 1.45 + L.x * 7.5 + u_seed * 6.0);
+        col += vec3(0.898, 0.820, 1.000) * gb * (0.14 + 0.18 * mMetal + 0.16 * mHolo);
+        col += vec3(0.92, 0.86, 1.00) * brushGrain * mMetal * (0.045 + 0.045 * u_hover);
       }
-      if (edgeLo > 0.01) {
-        col *= (1.0 - edgeLo * 0.24);
+      // Sparse 1-2px silver-violet dust motes drifting upward
+      float dustCell = hash21(floor(px * 0.5) + vec2(0.0, floor(t * 1.5)));
+      if (dustCell > 0.992 && (isFrame || mHolo > 0.35)) {
+        col = mix(col, vec3(0.953, 0.910, 1.000), 0.55 * breath);
       }
-    }
+      if (mEmissive > 0.10) col += baseCol * mEmissive * (0.18 + 0.10 * breath);
+    } else if (isSupreme) {
+      // 先天至宝: Sculpted relief + brushed gold micro-grain + warm jade diffuse + ~3.5s periodic platinum sweep + gold embers!
+      float tiltShade = 1.0 + clamp(dot(uv - 0.5, vec2(-L.x, -L.y)) * 0.22, -0.13, 0.14);
+      col *= mix(tiltShade, 1.0, mEmissive);
+      if (mHolo > 0.22 && mMetal < 0.35) {
+        float jadeWrap = clamp(0.55 + dot(uv - 0.5, vec2(-L.x * 0.85, -L.y * 0.85)), 0.0, 1.0);
+        col += vec3(0.98, 0.92, 0.76) * jadeWrap * mHolo * 0.11;
+      }
+      if (mMetal > 0.24) {
+        float brushGrain = floor((0.5 + 0.5 * sin(dot(px, vec2(0.82, -0.57)) * 1.55 + L.x * 8.5 + u_seed * 5.0)) * 3.0) / 3.0;
+        col += vec3(1.000, 0.880, 0.520) * brushGrain * mMetal * (0.055 + 0.055 * u_hover);
+      }
+      // 3.5-second rhythmic platinum-white diagonal sheen sweep
+      float cyc = fract(t / 3.5 + u_seed * 0.31);
+      float sweepX = -0.85 + cyc * 2.6;
+      float sweepBand = 1.0 - smoothstep(0.0, 0.075, abs(dot(uv - 0.5, vec2(0.72, 0.69)) - sweepX + L.x * 0.25));
+      sweepBand = floor(sweepBand * 3.0 + 0.5) / 3.0;
+      float swW = (isFrame ? 0.34 : (0.06 + 0.36 * mMetal));
+      col += vec3(1.000, 0.965, 0.820) * sweepBand * swW;
+      // Sparse gold embers on metal/frame
+      float emb = hash21(px + vec2(floor(u_seed * 13.0), floor(t * 2.5)));
+      if (emb > 0.992 && (isFrame || mMetal > 0.65)) {
+        col += vec3(1.000, 0.820, 0.400) * 0.72;
+      }
+      if (mEmissive > 0.12) col += baseCol * mEmissive * 0.26;
+    } else if (isChaos) {
+      // 混沌至宝: Crisp abyssal contrast + star-white brushed glint + selective 1px prism + 4-corner breathing star flares!
+      float tiltShade = 1.0 + clamp(dot(uv - 0.5, vec2(-L.x, -L.y)) * 0.18, -0.11, 0.12);
+      col *= mix(tiltShade, 1.0, mEmissive);
+      if (mHolo > 0.24 && mMetal < 0.35) {
+        float jadeWrap = clamp(0.55 + dot(uv - 0.5, vec2(-L.x * 0.8, -L.y * 0.8)), 0.0, 1.0);
+        col += vec3(0.78, 0.92, 1.00) * jadeWrap * mHolo * 0.10;
+      }
+      float holoMask = smoothstep(0.45, 0.78, mHolo);
+      if (holoMask > 0.01) {
+        vec3 pCol = chaosEdgePrism(dot(uv - 0.5, vec2(0.7, 0.5)) + L.x * 0.55 + t * 0.14 + u_seed);
+        float vc = voronoiCrystal(uv * 3.8 + L * 0.45 + vec2(t * 0.04, -t * 0.03));
+        float spark = pow(1.0 - smoothstep(0.0, 0.14, vc), 3.4) * 0.55;
+        col += pCol * (0.14 + spark) * holoMask;
+      }
+      if (mMetal > 0.22) {
+        float glD = dot(uv - 0.5, vec2(0.65, 0.76)) + L.x * 0.45;
+        float gb = floor((1.0 - smoothstep(0.0, 0.06, abs(glD))) * 3.0 + 0.5) / 3.0;
+        float brushGrain = 0.5 + 0.5 * sin(dot(px, vec2(0.88, -0.48)) * 1.6 + L.x * 9.0 + u_seed * 4.0);
+        col += vec3(0.961, 0.969, 1.000) * (gb * 0.35 + brushGrain * (0.05 + 0.04 * u_hover)) * mMetal;
+      }
+      // Four-corner breaking-frame breathing 4-point star flares (混沌至宝四角破框星芒呼吸星闪)
+      if (corner.x < 11.0 && corner.y < 11.0) {
+        vec2 sc = abs(corner - vec2(4.0, 4.0));
+        float starArm = min(max(sc.x, sc.y * 2.8), max(sc.y, sc.x * 2.8));
+        if (starArm <= 4.5) {
+          float cornerId = (px.x > cardGrid.x * 0.5 ? 1.7 : 0.0) + (px.y > cardGrid.y * 0.5 ? 3.1 : 0.0);
+          float s0 = 0.5 + 0.5 * sin(t * 2.5 + u_seed * 3.0 + cornerId);
+          float pulseStar = 0.42 + 0.58 * (s0 * s0);
+          float starCore = clamp(1.0 - starArm / 4.5, 0.0, 1.0);
+          vec3 starCol = mix(chaosEdgePrism(t * 0.22 + cornerId * 0.19 + u_seed), vec3(0.97, 0.98, 1.00), smoothstep(0.25, 0.85, starCore));
+          col += starCol * starCore * pulseStar * 0.62;
+        }
+      }
+      // Sparse sharp star-white micro-twinkles
+      float hs = hash21(px + floor(u_seed * 19.0));
+      if (hs > 0.986 && (isFrame || mHolo > 0.45 || mEmissive > 0.45)) {
+        float tw = pow(max(0.0, sin(t * 3.4 + hs * 50.0)), 8.0);
+        col += vec3(0.961, 0.969, 1.000) * tw * 0.92;
+      }
+      if (mEmissive > 0.12) col += baseCol * mEmissive * 0.30;
+    } else {
+      // Deity Cards (Refined metallic micro-grain + warm jade diffuse + holo crystal)
+      float tiltShade = 1.0 + clamp(dot(uv - 0.5, vec2(-L.x, -L.y)) * 0.22, -0.14, 0.15);
+      col *= mix(tiltShade, 1.0, mEmissive);
 
-    // 7. Gentle highlight shoulder on SSR antique gold frame so corner clasps stay sharp (no #ffff80 clip!)
-    if (isFrame && u_rarity >= 2.5 && u_rarity < 3.5) {
-      vec3 knee = vec3(0.84, 0.70, 0.40);
-      vec3 over = max(col - knee, vec3(0.0));
-      col = min(col, knee) + over / (1.0 + over * 2.6);
-    }
+      // Warm translucent jade diffuse wrap on jade/pearl/dharma regions (skin/cloth stays 0!)
+      if (mHolo > 0.25 && mMetal < 0.35 && u_rarity >= 1.0) {
+        float jadeWrap = clamp(0.52 + dot(uv - 0.5, vec2(-L.x * 0.85, -L.y * 0.85)), 0.0, 1.0);
+        col += mix(vec3(0.84, 0.96, 0.92), u_elemColor, 0.28) * jadeWrap * mHolo * (0.07 + 0.02 * u_rarity);
+      }
 
-    // 8. Twinkling celestial gold stardust on SSR/UR frame & strict holo/metal accents ONLY
-    if (u_rarity >= 3.0 && (isFrame || holoMask > 0.45 || mMetal > 0.72)) {
-      float hs = hash21(px + floor(u_seed * 17.0));
-      float thresh = u_rarity >= 4.0 ? 0.974 : 0.988;
-      if (hs > thresh) {
-        float tw = pow(max(0.0, sin(t * 3.0 + hs * 64.0 + L.x * 3.2)), 8.0);
-        col += vec3(1.0, 0.94, 0.74) * tw * 0.85;
+      float glareDist = dot(uv - 0.5, vec2(0.64, 0.77)) + L.x * 0.44 + L.y * 0.34 - sin(t * 0.55 + u_seed) * 0.08;
+      float glareBand = 1.0 - smoothstep(0.0, 0.082 + 0.032 * u_hover, abs(glareDist));
+      glareBand = floor(glareBand * 3.0 + 0.5) / 3.0;
+      float glareWeight = 0.025 + mMetal * 0.24 + (isFrame ? 0.12 : 0.0);
+      col += vec3(1.0, 0.95, 0.82) * glareBand * glareWeight;
+
+      if (mMetal > 0.12 && u_rarity >= 1.0) {
+        vec2 mq = (uv - 0.5 + L * 0.22) * vec2(0.8, 1.0);
+        float rings = floor(smoothstep(0.64, 1.0, sin(length(mq) * 42.0 - phase * 4.4) * 0.5 + 0.5) * 3.0) / 3.0;
+        float brush = floor(smoothstep(0.68, 1.0, sin(dot(mq, vec2(11.0, -15.0)) + phase * 3.0) * 0.5 + 0.5) * 2.0) / 2.0;
+        float microBrush = u_rarity >= 2.0 ? (0.5 + 0.5 * sin(dot(px, vec2(0.84, -0.54)) * 1.5 + L.x * 8.0 + u_seed * 4.0)) * 0.16 : 0.0;
+        vec3 foilTint = mix(vec3(0.75, 0.88, 1.0), vec3(0.98, 0.80, 0.38), clamp((u_rarity - 1.0) / 2.0, 0.0, 1.0));
+        float metalStr = mMetal * (0.16 + 0.055 * u_rarity + 0.12 * u_hover) * (isFrame ? 0.62 : 1.0);
+        col += foilTint * (rings * 0.30 + brush * 0.18 + microBrush) * metalStr;
+      }
+
+      float holoMask = smoothstep(0.38, 0.72, mHolo);
+      if (holoMask > 0.01 && u_rarity >= 2.0) {
+        float lumGuard = isFrame ? 1.0 : smoothstep(0.10, 0.42, lum);
+        float prismAngle = dot(uv - 0.5, vec2(0.68, 0.52)) + L.x * 0.48 - L.y * 0.34 + t * 0.09 + u_seed * 0.17;
+        vec3 prismCol = mythicPrism(prismAngle);
+        if (u_rarity < 2.5) prismCol = mix(prismCol, vec3(0.76, 0.54, 1.0), 0.38);
+        float lattice = (mod(px.x + px.y, 7.0) < 1.0 || mod(px.x - px.y, 7.0) < 1.0) ? 1.0 : 0.0;
+        float vSpark = 0.0;
+        if (u_rarity >= 3.0) {
+          float vc = voronoiCrystal(uv * 3.6 + L * 0.45 + vec2(t * 0.035, -t * 0.025));
+          vSpark = pow(1.0 - smoothstep(0.0, 0.15, vc), 3.2) * (u_rarity >= 4.0 ? 0.52 : 0.28);
+        }
+        float holoStr = holoMask * lumGuard * (0.18 + (u_rarity - 2.0) * 0.11 + 0.14 * u_hover);
+        col = mix(col, col * 0.76 + prismCol * (0.42 + lum * 0.42), holoStr * 0.52);
+        col += prismCol * (lattice * 0.12 + vSpark) * holoStr;
+      }
+
+      if (mEmissive > 0.12) {
+        float pulse = 0.72 + 0.28 * sin(t * 3.6 + uv.y * 7.5 + u_seed);
+        col += baseCol * mEmissive * 0.24 * pulse + vec3(0.12, 0.10, 0.05) * mEmissive * pulse;
+      }
+
+      if (isFrame && !isOuterInk) {
+        if (edgeHi > 0.01) {
+          float rimSweep = 0.56 + 0.44 * sin((uv.x + uv.y) * 5.0 + L.x * 3.0 - L.y * 2.5);
+          col += slabMetal * edgeHi * rimSweep * 0.34;
+        }
+        if (edgeLo > 0.01) col *= (1.0 - edgeLo * 0.24);
+      }
+
+      if (isFrame && u_rarity >= 2.5 && u_rarity < 3.5) {
+        vec3 knee = vec3(0.84, 0.70, 0.40);
+        vec3 over = max(col - knee, vec3(0.0));
+        col = min(col, knee) + over / (1.0 + over * 2.6);
+      }
+
+      if (u_rarity >= 3.0 && (isFrame || holoMask > 0.45 || mMetal > 0.72)) {
+        float hs = hash21(px + floor(u_seed * 17.0));
+        float thresh = u_rarity >= 4.0 ? 0.974 : 0.988;
+        if (hs > thresh) {
+          float tw = pow(max(0.0, sin(t * 3.0 + hs * 64.0 + L.x * 3.2)), 8.0);
+          col += vec3(1.0, 0.94, 0.74) * tw * 0.85;
+        }
       }
     }
   }
 
   col = min(col, vec3(1.0));
+  if (scorchEdge > 0.5) col *= 0.46;
 
-  // 9. Scorch darkening behind retreating burn-wipe edge
-  if (scorchEdge > 0.5) {
-    col *= 0.46;
+  // Array Anchor golden celestial rune border flow!
+  if (u_anchorGlow > 0.05 && isFrame) {
+    float flowA = 0.5 + 0.5 * sin((px.x - px.y) * 0.24 - u_time * 4.5);
+    col = mix(col, vec3(1.0, 0.86, 0.42), u_anchorGlow * (0.28 + 0.35 * flowA));
   }
-
-  // 10. Combat / Telegraph / Danger Warning Rim / Active Selection / Hit Flash overlays
   if (u_telegraph > 0.05 && isFrame) {
     float tp = 0.5 + 0.5 * sin(t * 10.0);
     col = mix(col, vec3(1.0, 0.22, 0.18), u_telegraph * (0.35 + 0.42 * tp));
@@ -765,26 +925,20 @@ void main() {
     vec3 hazardCol = mix(vec3(0.98, 0.15, 0.18), vec3(1.0, 0.80, 0.26), scan * 0.62);
     bool outerHazard = (corner.x < 2.0 || corner.y < 2.0);
     bool cornerBracket = (corner.x < 10.0 && corner.y < 10.0 && (corner.x < 3.0 || corner.y < 3.0));
-    if (outerHazard || cornerBracket) {
-      col = mix(col, hazardCol, clamp(u_danger * (0.68 + 0.32 * dp), 0.0, 1.0));
-    } else if (isInnerTrim) {
-      col = mix(col, hazardCol, clamp(u_danger * (0.55 + 0.35 * dp), 0.0, 0.92));
-    } else if (isFrame) {
-      col = mix(col, vec3(0.95, 0.18, 0.16), u_danger * (0.18 + 0.18 * dp));
-    }
+    if (outerHazard || cornerBracket) col = mix(col, hazardCol, clamp(u_danger * (0.68 + 0.32 * dp), 0.0, 1.0));
+    else if (isInnerTrim) col = mix(col, hazardCol, clamp(u_danger * (0.55 + 0.35 * dp), 0.0, 0.92));
+    else if (isFrame) col = mix(col, vec3(0.95, 0.18, 0.16), u_danger * (0.18 + 0.18 * dp));
   }
   if (u_hitFlash > 0.01) {
     col = mix(col, vec3(1.0, 0.98, 0.94), u_hitFlash * (u_reducedMotion > 0.5 ? 0.45 : 0.9));
   }
-  if (u_dim > 0.01) {
-    col *= (1.0 - 0.52 * u_dim);
-  }
+  if (u_dim > 0.01) col *= (1.0 - 0.52 * u_dim);
 
   fragColor = vec4(min(col, vec3(1.0)), cardAlpha);
 }
 `;
 
-/** 4. Foil Booster Pack 3-Stage Procedural Tear & Sheen Shader (MythRip-inspired) */
+/** 4. Foil Booster Pack / Treasure Reliquary 3-Stage Tear Shader */
 export const PACK_FS = `#version 300 es
 precision highp float;
 in vec2 v_localUv;
@@ -794,9 +948,9 @@ in float v_spinEdge;
 uniform sampler2D u_packTex;
 uniform sampler2D u_packMaskTex;
 uniform float u_time;
-uniform float u_tier;        // 0=bronze, 1=epic, 2=primordial
-uniform float u_rip;         // 0..1 tear progress along seal + crack opening
-uniform float u_dissolve;    // 0..1 burst dissolve
+uniform float u_tier;
+uniform float u_rip;
+uniform float u_dissolve;
 uniform vec2 u_tilt;
 uniform vec3 u_glowCol;
 out vec4 fragColor;
@@ -827,7 +981,6 @@ void main() {
   vec2 px = floor(v_localUv * grid);
   vec2 uv = (px + 0.5) / grid;
 
-  // Separate top tear-strip flying upward/right once rip > 0.25!
   float tearY = 14.5 + sin(px.x * 0.45) * 1.1;
   float ripX = u_rip * 72.0;
   vec2 sampleUv = uv;
@@ -846,8 +999,7 @@ void main() {
   float lum = dot(c.rgb, vec3(0.299, 0.587, 0.114));
   vec2 L = u_tilt / 0.35;
 
-  // Periodic diagonal foil specular sweep + tier prismatic shimmer
-  float period = u_tier > 1.5 ? 2.1 : (u_tier > 0.5 ? 2.8 : 4.2);
+  float period = u_tier > 1.5 ? 2.2 : (u_tier > 0.5 ? 3.0 : 4.2);
   float sweepPos = mod(t, period) / period * 130.0 - 25.0 + L.x * 28.0;
   float band = step(abs(px.x + px.y * 0.55 - sweepPos), u_tier > 0.5 ? 3.2 : 1.6);
   c.rgb = mix(c.rgb, vec3(1.0, 0.98, 0.9), band * (0.24 + 0.36 * m.r));
@@ -855,21 +1007,17 @@ void main() {
   if (u_tier >= 1.5) {
     float ang = (px.x + px.y) * 0.09 + t * 1.5 + L.x * 3.0;
     vec3 prism = hueRot(c.rgb, ang);
-    c.rgb = mix(c.rgb, prism, 0.55 * m.g * smoothstep(0.25, 0.75, lum));
+    c.rgb = mix(c.rgb, prism, 0.52 * m.g * smoothstep(0.25, 0.75, lum));
     float tw = hash(px + floor(t * 4.0));
-    if (tw > 0.982 && (m.r > 0.4 || m.g > 0.4)) {
-      c.rgb = vec3(1.0, 0.98, 0.86);
-    }
+    if (tw > 0.982 && (m.r > 0.4 || m.g > 0.4)) c.rgb = vec3(1.0, 0.98, 0.86);
   }
 
-  // Radiant light leaking fiercely from the torn golden seal seam!
   float seamDist = abs(px.y - tearY);
   if (u_rip > 0.02 && px.x < ripX + 6.0 && seamDist < 3.5 + u_rip * 6.0) {
     float k = 1.0 - seamDist / (3.5 + u_rip * 6.0);
     c.rgb = mix(c.rgb, mix(u_glowCol, vec3(1.0), k * 0.7), clamp(k * (0.65 + u_rip * 0.55), 0.0, 1.0));
   }
 
-  // Center energy fracture glow when rip nears completion
   if (u_rip > 0.55) {
     float burst = (u_rip - 0.55) / 0.45;
     float dCenter = length((uv - vec2(0.5, 0.42)) * vec2(1.0, 1.3));
@@ -877,7 +1025,6 @@ void main() {
     c.rgb = mix(c.rgb, vec3(1.0, 0.96, 0.8), crack * 0.78);
   }
 
-  // Smooth cohesive organic burn-wipe on pack burst (zero confetti speckles!)
   if (u_dissolve > 0.01) {
     float n = vnoiseP(uv * 3.8 + vec2(u_tier * 3.1, 1.7));
     float radial = length((uv - vec2(0.5, 0.42)) * vec2(1.0, 1.25));
@@ -893,21 +1040,21 @@ void main() {
 `;
 
 /**
- * 5. Instanced Hard-Pixel VFX Batch Shader (1 Draw Call for 2,048 Effects!)
- * Combines OpenDuelyst BatchLights + MythRip px_ring / px_lightning / px_flame / px_ground_light!
- * Instance attributes:
- *   a_instPosSize = (cx, cy, w, h)
- *   a_instColor   = (r, g, b, a)
- *   a_instParams  = (rot, mode, phaseOrSeed, paramW)
- *     mode 0: Hard-pixel spark / diamond star (pW >= 1.5) / rounded card shadow (pW <= -0.5) / square shard
- *     mode 1: Stepped radial ground light pool (OpenDuelyst light + MythRip px_ground_light)
- *     mode 2: Hard-pixel Ring / Bagua Rune Ring / Water Caustic Ripple
- *     mode 3: Forked Lightning (<10) / Piercing Laser (10..19) / Flowing Silk Ribbon (20..29) / Dark Void Rift Sheath (>=30)
- *     mode 4: 5-band Hard-Pixel Fireball / Phoenix Ring!
+ * 5. Instanced Hard-Pixel Mythic VFX Batch Shader (2,048 Effects in 1 Draw Call!)
+ * Modes:
+ *   0: Hard-pixel spark / 4-point star (pW>=1.5) / grounded card shadow (pW<=-0.5) / square speck
+ *   1: Stepped pixel radial ground light pool
+ *   2: Hard-pixel Shock Ring / Bagua Rune Ring (seed>=10)
+ *   3: Forked Lightning (<10) / Piercing Laser (10..19) / Flowing Silk Ribbon (20..29) / Dark Void Rift (>=30)
+ *   4: 5-Band Hard-Pixel Mythic Flame Burst
+ *   5: Calligraphic Ink-Wash Brush Slash / Feibai Stroke (水墨飞白)
+ *   6: Razor Crescent Sword-Qi Arc (剑气月牙斩)
+ *   7: Ground Mythic Formation Array Sigil (八卦/剑阵/五行大阵符纹)
+ *   8: Diamond Fracture / Shatter Shard (碎裂棱片)
  */
 export const FX_BATCH_VS = `#version 300 es
 precision highp float;
-layout(location = 0) in vec2 a_quad; // -0.5..0.5
+layout(location = 0) in vec2 a_quad;
 layout(location = 1) in vec4 a_instPosSize;
 layout(location = 2) in vec4 a_instColor;
 layout(location = 3) in vec4 a_instParams;
@@ -948,6 +1095,10 @@ float hash1(float n) {
   return fract(sin(n * 127.1 + 311.7) * 43758.5453);
 }
 
+float hash2(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+
 void main() {
   float mode = v_params.y;
   float seed = v_params.z;
@@ -955,20 +1106,19 @@ void main() {
   vec3 rgb = v_color.rgb;
   float a = 0.0;
 
-  // Quantize to crisp 3px pixel grid!
   vec2 p = floor((v_local + 0.5) * v_size / 3.0) * 3.0 + 1.5 - v_size * 0.5;
 
   if (mode < 0.5) {
-    // Mode 0: Crisp Pixel Spark / 4-point Star / Rounded Card Shadow
     if (pW >= 1.5) {
       vec2 ap = abs(v_local * 2.0);
-      float star = min(max(ap.x, ap.y * 3.2), max(ap.y, ap.x * 3.2));
-      if (star <= 1.0) {
-        a = v_color.a;
-        if (length(ap) < 0.38) rgb = mix(rgb, vec3(1.0, 0.99, 0.92), 0.75);
+      float star = min(max(ap.x, ap.y * 3.4), max(ap.y, ap.x * 3.4));
+      float coreDiam = (ap.x + ap.y) * 1.45;
+      if (star <= 1.0 || coreDiam <= 0.62) {
+        float tw = 0.84 + 0.16 * sin(u_time * 16.0 + seed * 19.0);
+        a = v_color.a * tw;
+        if (length(ap) < 0.42) rgb = mix(rgb, vec3(1.0, 0.99, 0.94), 0.82);
       }
     } else if (pW <= -0.5) {
-      // Rounded-corner grounded card drop shadow silhouette
       vec2 halfS = max(v_size * 0.5, vec2(4.0));
       vec2 edgeDist = halfS - abs(v_local * v_size);
       float notch = min(halfS.x * 0.25, 5.0);
@@ -980,94 +1130,102 @@ void main() {
       a = v_color.a;
     }
   } else if (mode < 1.5) {
-    // Mode 1: Stepped Pixel Radial Ground Light Pool (zero blur!)
     float rMax = max(v_size.x * 0.5, 3.0);
-    float f = clamp(1.0 - length(p) / rMax, 0.0, 1.0);
+    vec2 ep = vec2(p.x, p.y * (v_size.x / max(v_size.y, 1.0)));
+    float f = clamp(1.0 - length(ep) / rMax, 0.0, 1.0);
     float bands = max(pW, 4.0);
     float q = floor(f * bands) / bands;
     a = q * q * v_color.a;
   } else if (mode < 2.5) {
-    // Mode 2: Hard-Pixel Shock Ring / Bagua Ring / Water Caustic Ripple
     float rMax = max(v_size.x * 0.5 - 6.0, 3.0);
-    float d = length(p);
+    vec2 ep = vec2(p.x, p.y * (v_size.x / max(v_size.y, 1.0)));
+    float d = length(ep);
     float thick = max(pW, 4.0);
     float halfT = thick * 0.5;
-    float ang = atan(p.y, p.x);
+    float ang = atan(ep.y, ep.x);
     if (seed >= 10.0) {
-      // Bagua / Ancient Bronze Rune Ring!
       float rotAng = ang + (seed - 10.0);
       float d1 = abs(d - rMax);
-      float d2 = abs(d - rMax * 0.76);
-      float tick = step(0.84, abs(cos(rotAng * 4.0))) * step(rMax * 0.74, d) * step(d, rMax);
+      float d2 = abs(d - rMax * 0.74);
+      float dMid = abs(d - rMax * 0.87);
+      float trigramSeg = step(0.18, abs(sin(rotAng * 8.0)));
+      float tick = step(0.88, abs(cos(rotAng * 4.0))) * step(rMax * 0.72, d) * step(d, rMax);
       if (d1 <= halfT) {
-        rgb = mix(rgb, vec3(1.0, 0.96, 0.75), 0.36);
+        rgb = mix(rgb, vec3(1.0, 0.97, 0.82), d1 <= halfT * 0.45 ? 0.58 : 0.30);
         a = v_color.a;
       } else if (d2 <= max(2.0, halfT * 0.65) || tick > 0.5) {
-        a = v_color.a * 0.82;
+        a = v_color.a * 0.84;
+      } else if (dMid <= max(1.8, halfT * 0.45) && trigramSeg > 0.5) {
+        rgb = mix(rgb, vec3(1.0, 0.95, 0.78), 0.28);
+        a = v_color.a * 0.72;
       }
     } else {
       float distR = abs(d - rMax);
       if (distR <= halfT) {
         a = v_color.a;
-        if (distR <= halfT * 0.45) rgb = mix(rgb, vec3(1.0), 0.42);
+        if (distR <= halfT * 0.45) rgb = mix(rgb, vec3(1.0), 0.48);
       }
     }
   } else if (mode < 3.5) {
-    // Mode 3: Beam / Forked Lightning / Piercing Laser / Flowing Silk Ribbon / Dark Void Rift Sheath
+    // Mode 3: Tapered Energy Beams, Forked Lightning, Silk Ribbons & Void Rifts (ZERO boxy end cut-offs!)
     float pxX = floor((v_local.x + 0.5) * v_size.x / 3.0) * 3.0 + 1.5;
     float pxY = floor(v_local.y * v_size.y / 3.0) * 3.0 + 1.5;
     float u = clamp(pxX / max(v_size.x, 1.0), 0.0, 1.0);
-    float env = sin(u * 3.14159265);
+    float env = max(0.0, sin(u * 3.14159265));
+    float tipTaper = smoothstep(0.0, 0.14, u) * (1.0 - smoothstep(0.78, 1.0, u));
+    float sharpEnv = tipTaper > 0.0001 ? pow(tipTaper, 0.68) : 0.0;
+    float du0 = (u - 0.075) / 0.06;
+    float originOrb = exp(-(du0 * du0));
+    float du1 = (u - 0.90) / 0.065;
+    float tipSpear = exp(-(du1 * du1));
+    float flowPulse = 0.78 + 0.22 * sin(u * 24.0 - u_time * 22.0 + seed * 7.0);
+
     if (pW < 10.0) {
       float seg1 = floor(u * 8.0);
       float seg2 = floor(u * 16.0);
-      float n1 = (hash1(seg1 + seed * 19.0) - 0.5) * v_size.y * 0.55;
-      float n2 = (hash1(seg2 + seed * 37.0 + floor(u_time * 22.0)) - 0.5) * v_size.y * 0.25;
+      float n1 = (hash1(seg1 + seed * 19.0) - 0.5) * v_size.y * 0.54;
+      float n2 = (hash1(seg2 + seed * 37.0 + floor(u_time * 22.0)) - 0.5) * v_size.y * 0.24;
       float cy = floor(((n1 + n2) * env) / 3.0) * 3.0;
       float dy = abs(pxY - cy);
-      float cw = max(3.0, pW);
-      if (dy <= cw * 0.52) {
-        rgb = mix(rgb, vec3(1.0, 0.98, 0.92), 0.78);
-        a = v_color.a;
-      } else if (dy <= cw * 1.55) {
-        a = v_color.a * 0.68;
-      }
+      float cw = max(1.5, pW * (0.28 + 0.85 * sharpEnv));
+      if (dy <= cw * 0.52) { rgb = mix(rgb, vec3(1.0, 0.99, 0.94), 0.82); a = v_color.a * clamp(sharpEnv * 1.45, 0.0, 1.0); }
+      else if (dy <= cw * 1.55) { a = v_color.a * 0.66 * sharpEnv; }
     } else if (pW < 20.0) {
-      // Piercing Yang Jian Third-Eye / Sword Beam / Pangu Dao Core
-      float cw = max(3.0, (pW - 10.0) * 2.1) * mix(0.60, 1.10, env);
+      // Piercing tapered laser beam with origin energy convergence + needle-sharp tip!
+      float baseCw = max(3.0, (pW - 10.0) * 2.15);
+      float cw = baseCw * (sharpEnv * (0.72 + 0.36 * env) + originOrb * 0.42 + tipSpear * 0.20);
       float dy = abs(pxY);
-      if (dy <= cw * 0.42) {
-        rgb = mix(rgb, vec3(1.0, 0.97, 0.86), 0.75);
-        a = v_color.a;
-      } else if (dy <= cw * 1.2) {
-        a = v_color.a * 0.68;
+      if (cw > 1.0) {
+        if (dy <= cw * 0.40) {
+          rgb = mix(rgb, vec3(1.0, 0.98, 0.90), 0.78 + 0.16 * (originOrb + tipSpear));
+          a = v_color.a * clamp(sharpEnv * 1.65 + originOrb * 0.6, 0.0, 1.0);
+        } else if (dy <= cw * 1.12) {
+          a = v_color.a * 0.66 * flowPulse * clamp(sharpEnv * 1.2 + originOrb * 0.45, 0.0, 1.0);
+        }
       }
     } else if (pW < 30.0) {
-      // Flowing Huntian Silk Ribbon / Tsunami Wave Wall (undulating pixel ribbon!)
-      float cw = max(6.0, (pW - 20.0) * 2.5) * mix(0.55, 1.0, env);
-      float wave = floor(sin(u * 12.566 - u_time * 13.0 + seed * 5.0) * (v_size.y * 0.24) / 3.0) * 3.0;
+      // Tapered flowing silk / wind ribbon with gilded brocade edges & pointed fluttering tails!
+      float cw = max(3.0, (pW - 20.0) * 2.45) * (0.12 + 0.92 * sharpEnv);
+      float wave = floor(sin(u * 12.566 - u_time * 13.0 + seed * 5.0) * (v_size.y * 0.24) * env / 3.0) * 3.0;
       float dy = abs(pxY - wave);
-      if (dy <= cw * 0.42) {
-        rgb = mix(rgb, vec3(1.0, 0.88, 0.54), step(cw * 0.26, dy) * 0.55);
-        a = v_color.a;
-      } else if (dy <= cw * 0.75) {
-        rgb *= 0.58;
-        a = v_color.a * 0.88;
+      if (dy <= cw * 0.44) {
+        rgb = mix(rgb, vec3(1.0, 0.92, 0.60), step(cw * 0.26, dy) * 0.60);
+        a = v_color.a * clamp(sharpEnv * 1.5, 0.0, 1.0);
+      } else if (dy <= cw * 0.78) {
+        rgb *= 0.62;
+        a = v_color.a * 0.82 * sharpEnv;
       }
     } else {
-      // Dark Void / Bronze Contrast Rift Sheath (no forced white core — frames bright Dao fissure cleanly!)
-      float cw = max(6.0, (pW - 30.0) * 2.6) * mix(0.45, 1.12, env);
-      float jitter = (hash1(floor(u * 12.0) + seed * 13.0) - 0.5) * 6.0 * env;
+      // Razor-pointed Void Rift tear with crackling rim & zero square ends!
+      float cw = max(3.0, (pW - 30.0) * 2.55) * sharpEnv * (0.65 + 0.45 * env);
+      float jitter = (hash1(floor(u * 14.0) + seed * 13.0) - 0.5) * 6.0 * env;
       float dy = abs(pxY - jitter);
-      if (dy <= cw * 0.55) {
-        a = v_color.a;
-      } else if (dy <= cw * 1.15) {
-        rgb *= 0.78;
-        a = v_color.a * 0.62;
+      if (cw > 1.2) {
+        if (dy <= cw * 0.52) { a = v_color.a * clamp(sharpEnv * 1.5, 0.0, 1.0); }
+        else if (dy <= cw * 1.08) { rgb = mix(rgb * 0.78, vec3(0.92, 0.52, 1.0), 0.35); a = v_color.a * 0.64 * sharpEnv; }
       }
     }
-  } else {
-    // Mode 4: 5-Band Hard-Pixel Mythic Flame Burst!
+  } else if (mode < 4.5) {
     float rMax = max(v_size.x * 0.5 - 3.0, 6.0);
     vec2 q = p + vec2(0.0, pW * 20.0);
     float d = length(q) / rMax;
@@ -1077,6 +1235,70 @@ void main() {
     else if (heat > 0.56) { rgb = vec3(1.0, 0.82, 0.32); a = v_color.a * 0.95; }
     else if (heat > 0.36) { a = v_color.a * 0.85; }
     else if (heat > 0.18) { rgb *= 0.6; a = v_color.a * 0.55; }
+  } else if (mode < 5.5) {
+    // Mode 5: Calligraphic Ink-Wash Brush Slash with stretched Xuan-paper Feibai dry-brush fibers (水墨飞白)
+    vec2 q = p / max(v_size * 0.5, vec2(4.0));
+    float u = clamp((q.x + 1.0) * 0.5, 0.0, 1.0);
+    float sU = max(0.0, sin(u * 3.14159265));
+    float taper = (sU > 0.0001 ? pow(sU, 0.78) : 0.0) * (1.0 - smoothstep(0.82, 1.0, u));
+    float curve = q.y - sin(q.x * 2.2 + seed) * 0.22;
+    float fiber = hash2(vec2(floor(q.x * 7.0), floor(q.y * 26.0 + seed * 7.0)));
+    float fineSpeck = hash2(vec2(floor(q.x * 22.0 + seed), floor(q.y * 18.0)));
+    float width = taper * (0.50 + 0.18 * pW);
+    if (abs(curve) < width) {
+      float coreDist = abs(curve) / max(0.05, width);
+      float dryBias = mix(0.18, 0.44, smoothstep(0.45, 0.95, u));
+      float feibai = step(dryBias, fiber * 0.85 + (1.0 - coreDist) * 0.72);
+      if (feibai > 0.5) {
+        float rim = smoothstep(0.52, 1.0, coreDist);
+        rgb = mix(rgb, rgb * 0.35 + vec3(0.98, 0.88, 0.56) * 0.42, rim * 0.58);
+        a = v_color.a * (0.72 + 0.28 * (1.0 - rim));
+      }
+    } else if (u > 0.58 && abs(curve) < width * 1.65 && fineSpeck > 0.935) {
+      // Delicate calligraphic dry-ink micro-splatter trailing off the brush tip!
+      a = v_color.a * 0.62 * (1.0 - u);
+    }
+  } else if (mode < 6.5) {
+    // Mode 6: Razor Crescent Sword-Qi Arc (锋利月牙剑气)
+    vec2 q = p / max(v_size * 0.5, vec2(4.0));
+    float dOuter = length(q - vec2(-0.18, 0.0));
+    float dInner = length(q - vec2(-0.52, 0.0));
+    if (dOuter <= 0.96 && dInner >= 0.68 && q.x > -0.35) {
+      float core = smoothstep(0.72, 0.92, dOuter) * smoothstep(0.66, 0.82, dInner);
+      rgb = mix(rgb, vec3(1.0, 0.99, 0.94), core * 0.85);
+      a = v_color.a;
+    }
+  } else if (mode < 7.5) {
+    // Mode 7: Ground Mythic Formation Array Sigil (八卦/剑阵/五行大阵)
+    vec2 q = p / max(v_size * 0.5, vec2(6.0));
+    float r = length(q);
+    float ang = atan(q.y, q.x) + u_time * 0.35 * (pW > 0.0 ? 1.0 : -1.0) + seed;
+    float oct = cos(ang * 8.0);
+    float tri = cos(ang * 4.0);
+    bool outerR = abs(r - 0.92) < 0.045;
+    bool midR = abs(r - 0.68) < 0.035;
+    bool innerR = abs(r - 0.36) < 0.035;
+    bool spokes = (r > 0.36 && r < 0.92 && abs(oct) > 0.955);
+    bool runes = (r > 0.72 && r < 0.88 && step(0.15, sin(ang * 16.0)) > 0.5 && step(0.35, abs(tri)) > 0.5);
+    if (outerR || innerR || spokes) {
+      rgb = mix(rgb, vec3(1.0, 0.95, 0.78), 0.38);
+      a = v_color.a;
+    } else if (midR || runes) {
+      a = v_color.a * 0.72;
+    }
+  } else {
+    // Mode 8: Razor Faceted Crystal Shatter Shard with sparkling highlight glint (碎晶棱片高光闪烁)
+    vec2 q = abs(p / max(v_size * 0.5, vec2(3.0)));
+    float diam = q.x * 1.25 + q.y * 0.68;
+    if (diam <= 1.0) {
+      float facet = step(0.42, q.x + (p.y > 0.0 ? 0.22 : -0.05));
+      float gSin = max(0.0, sin(u_time * 15.0 + seed * 23.0 + q.x * 5.0));
+      float g2 = gSin * gSin;
+      float glint = g2 * g2;
+      vec3 baseFacet = mix(rgb * 0.66, mix(rgb, vec3(1.0, 0.98, 0.92), 0.56), facet);
+      rgb = mix(baseFacet, vec3(1.0, 0.99, 0.95), glint * 0.72 * step(0.25, 1.0 - diam));
+      a = v_color.a;
+    }
   }
 
   if (a <= 0.01) discard;
@@ -1084,24 +1306,19 @@ void main() {
 }
 `;
 
-/**
- * 6. Post-Process Screen-Space Spatial Refraction Shockwave + Radial Zoom Blur + Vignette
- * Ported directly from OpenDuelyst (CC0-1.0) ShockwaveFragment.glsl, Distortion.glsl,
- * Refraction.glsl, Fresnel.glsl, and RadialBlurFragment.glsl — tuned for crisp card readability!
- */
+/** 6. Post-Process Screen-Space Spatial Refraction Shockwave + Radial Zoom Blur + Vignette */
 export const POST_PROCESS_FS = `#version 300 es
 precision highp float;
 in vec2 v_uv;
 uniform sampler2D u_sceneTex;
 uniform vec2 u_res;
-// Up to 4 simultaneous shockwaves: xy = screen UV origin, z = progress (0..1), w = strength
 uniform vec4 u_waves[4];
 uniform vec2 u_radialOrigin;
 uniform float u_radialStrength;
 uniform float u_screenFlash;
 uniform vec3 u_flashCol;
 uniform float u_reducedMotion;
-uniform float u_noPost; // 1.0 when zero post effects active -> bit-exact texelFetch crispness!
+uniform float u_noPost;
 out vec4 fragColor;
 
 float getFresnel(float ndoti, float bias, float power) {
@@ -1121,7 +1338,6 @@ void main() {
     col = texture(u_sceneTex, uv).rgb;
     float motionScale = u_reducedMotion > 0.5 ? 0.2 : 1.0;
 
-    // 1. Tamed Multi-Wave Spatial Refraction + Subtle Chromatic Split (bystander cards stay crisp!)
     vec2 totalRefract = vec2(0.0);
     float totalChroma = 0.0;
     float totalRim = 0.0;
@@ -1167,7 +1383,6 @@ void main() {
       col += vec3(0.95, 0.90, 0.78) * totalRim * 0.22;
     }
 
-    // 2. Focal-Protected Radial Zoom Blur (caster & primary target stay sharp inside dist < 0.18!)
     float rStr = u_radialStrength * motionScale;
     if (rStr > 0.005) {
       vec2 delta = uv - u_radialOrigin;
@@ -1187,13 +1402,11 @@ void main() {
       }
     }
 
-    // 3. Subtle warm impact flash (strictly capped under reducedMotion!)
     if (u_screenFlash > 0.005) {
-      col = mix(col, u_flashCol, u_screenFlash * (u_reducedMotion > 0.5 ? 0.14 : 0.36));
+      col = mix(col, u_flashCol, u_screenFlash * (u_reducedMotion > 0.5 ? 0.14 : 0.34));
     }
   }
 
-  // 4. Crisp subtle mythic vignette
   vec2 vc = uv - 0.5;
   float vig = smoothstep(0.96, 0.36, length(vc * vec2(0.95, 1.15)));
   col *= mix(0.84, 1.0, vig);

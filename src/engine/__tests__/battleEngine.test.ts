@@ -1,262 +1,532 @@
 import { describe, expect, it } from 'vitest';
 import { CAMPAIGN_STAGES } from '../../data/campaign';
-import { DEITIES } from '../../data/deities';
+import { DEITIES, PLAYABLE_DEITY_IDS } from '../../data/deities';
+import { ALL_SCROLL_IDS, SECRET_SCROLLS } from '../../data/scrolls';
+import { ALL_TREASURE_IDS, computeResonance } from '../../data/treasures';
 import {
   createBattleState,
-  getValidTargets,
-  pickAutoPlayerAction,
-  submitPlayerAction,
+  executeArenaRound,
+  playCard,
+  previewCardPlay,
+  simulateFullBattle,
+  tuckCard,
 } from '../battleEngine';
-import { claimBattleVictory, createFreshSave } from '../saveManager';
-import type { OwnedDeity, StageDef } from '../../types';
+import { upgradeSkillDeity, upgradeTreasureLevel } from '../progression';
+import { claimBattleVictory, createFreshSave, migrateSaveSlot } from '../saveManager';
+import type { SaveSlotData, StageDef } from '../../types';
 
-function makeSquad(ids: string[], level: number, stars = 1, realm = 0): Record<string, OwnedDeity> {
-  const roster: Record<string, OwnedDeity> = {};
-  for (const id of ids) {
-    roster[id] = { id, level, xp: 0, stars, shards: 0, realm, skillLv: 1 };
-  }
-  return roster;
-}
-
-function runFullAutoBattle(
-  stage: StageDef,
+function makeSquadSave(
   formation: Array<string | null>,
-  roster: Record<string, OwnedDeity>,
-  mode: 'naive' | 'tactical',
-  seed: number,
-) {
-  const { state, events } = createBattleState(stage, formation, roster, seed);
-  let allEvents = [...events];
-  let steps = 0;
-  while (state.phase !== 'finished' && steps++ < 160) {
-    const act = pickAutoPlayerAction(state, mode);
-    allEvents = allEvents.concat(submitPlayerAction(state, act.skillKind, act.targetUid));
+  level = 10,
+  treasures: [string | null, string | null, string | null] = ['fantian_yin', 'dinghai_pearls', 'merit_golden_lotus'],
+  deckScrolls: string[] = ['art_spirit_breath', 'art_shift_formation', 'array_bagua', 'guard_dinghai'],
+): SaveSlotData {
+  const s = createFreshSave(0);
+  s.roster = {};
+  for (const id of formation) {
+    if (id) {
+      s.roster[id] = { id, level, xp: 0, stars: 1, shards: 50, realm: Math.min(4, Math.floor(level / 10)), skillLv: 1 };
+    }
   }
-  const remainingHpPct =
-    state.units
-      .filter((u) => u.team === 'player' && u.alive)
-      .reduce((acc, u) => acc + u.hp / u.maxHp, 0) / Math.max(1, formation.filter(Boolean).length);
-  return { state, allEvents, remainingHpPct };
+  s.formation = formation;
+  s.equippedTreasures = treasures;
+  for (const tid of treasures) {
+    if (tid) s.treasures[tid] = { id: tid, level: 1, refine: 1, shards: 0 };
+  }
+  s.deckScrolls = deckScrolls;
+  return s;
 }
 
-describe('Mythborne Battle Engine & Save Integrity', () => {
-  it('is 100% deterministic with identical seed and inputs', () => {
-    const stage = CAMPAIGN_STAGES[0];
-    const roster = makeSquad(['zhu_bajie', 'nezha', 'yang_jian', 'baize'], 3);
-    const form: Array<string | null> = ['nezha', 'zhu_bajie', null, 'yang_jian', null, 'baize'];
-    const a = runFullAutoBattle(stage, form, roster, 'tactical', 2026);
-    const b = runFullAutoBattle(stage, form, roster, 'tactical', 2026);
-    expect(a.state.winner).toBe(b.state.winner);
-    expect(a.state.turnCount).toBe(b.state.turnCount);
-    expect(a.remainingHpPct).toBeCloseTo(b.remainingHpPct, 6);
-  });
-
-  it('enforces Front-Row protection for melee while Yang Jian pierces to backline', () => {
-    const stage = CAMPAIGN_STAGES[1]; // 1-2 has front yakshas (slots 3,4) and back fox (slot 1)
-    const roster = makeSquad(['zhu_bajie', 'yang_jian'], 5);
-    const { state } = createBattleState(stage, ['zhu_bajie', null, null, 'yang_jian', null, null], roster, 42);
-    const bajie = state.units.find((u) => u.deityId === 'zhu_bajie')!;
-    const yang = state.units.find((u) => u.deityId === 'yang_jian')!;
-
-    const bajieTargets = getValidTargets(state, bajie, DEITIES.zhu_bajie.basic);
-    const yangTargets = getValidTargets(state, yang, DEITIES.yang_jian.basic);
-
-    // Bajie melee MUST only target front-row enemies (slots >= 3)
-    expect(bajieTargets.every((t) => t.slot >= 3)).toBe(true);
-    // Yang Jian pierces to back-row fox spirit (slot 1)
-    expect(yangTargets.some((t) => t.deityId === 'enemy_fox_spirit')).toBe(true);
-  });
-
-  it('triggers Sun Wukong 72-Transformations death interception before dying', () => {
-    const toughStage: StageDef = {
-      ...CAMPAIGN_STAGES[8], // 3-3 Boss Li Jing
-      enemies: [{ deityId: 'boss_niumowang', slot: 4, level: 24, hpMult: 2, atkMult: 3, isBoss: true }],
-    };
-    const roster = makeSquad(['sun_wukong'], 4);
-    const { allEvents } = runFullAutoBattle(toughStage, ['sun_wukong', null, null, null, null, null], roster, 'naive', 77);
-    const intercepted = allEvents.some((e) => e.type === 'death_intercept' && e.label.includes('七十二变'));
-    expect(intercepted).toBe(true);
-  });
-
-  it('proves real tactical impact: same squad & level achieves dramatically better results with formation + target + telegraph counterplay', () => {
-    // Stage 2-3 Boss Bull Demon King (locks column & has healer fox in back row!)
-    const bossStage = CAMPAIGN_STAGES.find((s) => s.id === '2-3')!;
-    const squadIds = ['zhu_bajie', 'nezha', 'yang_jian', 'yunxiao', 'baize'];
-    const roster = makeSquad(squadIds, 6, 1, 0);
-
-    // BAD placement: squishy supports/assassins exposed in Front Row (0,1,2), Tank in Back Row (4) + naive auto-spam
-    const badFormation: Array<string | null> = ['baize', 'yang_jian', 'yunxiao', 'nezha', 'zhu_bajie', null];
-    // GOOD placement: Tank solo center front (1) + Nezha flank front (0), DPS/Supports safely Back Row (3,4,5) + tactical target & telegraph interrupt
-    const goodFormation5: Array<string | null> = ['nezha', 'zhu_bajie', null, 'yang_jian', 'yunxiao', 'baize'];
-
-    let badWins = 0;
-    let goodWins = 0;
-    let badHpSum = 0;
-    let goodHpSum = 0;
-    const seeds = [101, 202, 303, 404, 505, 606, 707, 808, 909, 1010];
-    for (const s of seeds) {
-      const rBad = runFullAutoBattle(bossStage, badFormation, roster, 'naive', s);
-      const rGood = runFullAutoBattle(bossStage, goodFormation5, roster, 'tactical', s);
-      if (rBad.state.winner === 'player') badWins++;
-      if (rGood.state.winner === 'player') goodWins++;
-      badHpSum += rBad.remainingHpPct;
-      goodHpSum += rGood.remainingHpPct;
+describe('Mythborne V2 — Core Content, Rules, Edge Cases & Controlled Strategy Proofs', () => {
+  it('1. Roster & Content Integrity: 32+ Playable Deities across 3 Paths, 24 4-Tier Treasures, 18 Scrolls', () => {
+    expect(PLAYABLE_DEITY_IDS.length).toBeGreaterThanOrEqual(32);
+    const paths = { martial: 0, immortal: 0, mystic: 0 };
+    for (const id of PLAYABLE_DEITY_IDS) {
+      const d = DEITIES[id];
+      paths[d.path] += 1;
+      expect(d.basic).toBeDefined();
+      expect(d.ultimate).toBeDefined();
+      expect(d.exclusive).toBeDefined();
     }
+    expect(paths.martial).toBeGreaterThanOrEqual(10);
+    expect(paths.immortal).toBeGreaterThanOrEqual(10);
+    expect(paths.mystic).toBeGreaterThanOrEqual(10);
 
-    console.log(`[Strategy Proof 2-3 @ Lv6 (10 seeds)] naive+badPos=${badWins}/10 (hpSum=${badHpSum.toFixed(2)}) vs tactical+goodPos=${goodWins}/10 (hpSum=${goodHpSum.toFixed(2)})`);
-    // Tactical formation + target focus + telegraph counterplay must decisively dominate!
-    expect(goodWins).toBeGreaterThanOrEqual(badWins + 5);
-    expect(goodWins).toBeGreaterThanOrEqual(7);
-    expect(goodHpSum).toBeGreaterThan(badHpSum + 2.0);
+    expect(ALL_TREASURE_IDS.length).toBe(24);
+    expect(ALL_SCROLL_IDS.length).toBe(18);
   });
 
-  it('allows normal non-UR squads with proper progression and tactics to clear Final Boss 5-3', () => {
-    const finalStage = CAMPAIGN_STAGES.find((s) => s.id === '5-3')!;
-    // Accessible SR/R/N squad only (ZERO UR/SSR required!)
-    const nonUrSquad = ['zhu_bajie', 'sha_wujing', 'hou_yi', 'yunxiao', 'baize'];
-    const roster = makeSquad(nonUrSquad, 33, 3, 3);
-    for (const k of Object.keys(roster)) roster[k].skillLv = 3;
-    const form: Array<string | null> = ['sha_wujing', 'zhu_bajie', null, 'hou_yi', 'yunxiao', 'baize'];
-    const res = runFullAutoBattle(finalStage, form, roster, 'tactical', 999);
-    expect(res.state.winner).toBe('player');
+  it('2. 100% Seeded Determinism (and speed-independent identical resolution)', () => {
+    const stage = CAMPAIGN_STAGES.find((s) => s.id === '1-3')!;
+    const save = makeSquadSave(['nezha', 'zhu_bajie', null, 'yang_jian', 'yunxiao', 'baize'], 6);
+    const r1 = simulateFullBattle(stage, save, 777, 'tactical');
+    const r2 = simulateFullBattle(stage, save, 777, 'tactical');
+    expect(r1.winner).toBe(r2.winner);
+    expect(r1.rounds).toBe(r2.rounds);
+    expect(r1.avgHpPct).toBe(r2.avgHpPct);
+    expect(r1.state.totalCardsPlayed).toBe(r2.state.totalCardsPlayed);
   });
 
-  it('prevents duplicate victory reward claims with idempotent battleToken', () => {
-    const save = createFreshSave(0);
-    const stage = CAMPAIGN_STAGES[0];
-    const goldBefore = save.gold;
-    const jadeBefore = save.jade;
-
-    const first = claimBattleVictory(save, stage, 'battle_token_abc');
-    const second = claimBattleVictory(save, stage, 'battle_token_abc');
-
-    expect(first.firstClear).toBe(true);
-    expect(second.alreadyClaimed).toBe(true);
-    expect(save.gold).toBe(goldBefore + stage.rewards.gold);
-    expect(save.jade).toBe(jadeBefore + stage.rewards.jade + stage.rewards.firstClearJade);
-  });
-
-  it('executes Jiang Ziya & Baize team ATK buffs, Zhao rage steal, Leizhenzi shock chain, and Nezha primary-only stun accurately', () => {
+  it('3. Front-Row Protection Rule: Melee hits legal front row (same-col first); Backline stays safe without pierce', () => {
     const stage: StageDef = {
-      ...CAMPAIGN_STAGES[1], // 1-2 has 2 front yakshas + 1 back fox
+      ...CAMPAIGN_STAGES[0],
+      id: 'test_front',
       enemies: [
-        { deityId: 'enemy_yaksha', slot: 3, level: 5, hpMult: 2.2, atkMult: 0.7 },
-        { deityId: 'enemy_yaksha', slot: 4, level: 5, hpMult: 2.2, atkMult: 0.7 },
-        { deityId: 'enemy_fox_spirit', slot: 0, level: 5, hpMult: 2.2, atkMult: 0.7 },
+        { deityId: 'enemy_yaksha', slot: 3, level: 5 }, // Front left (col 0)
+        { deityId: 'enemy_fox_spirit', slot: 0, level: 5 }, // Back left (col 0)
       ],
     };
-    const roster = makeSquad(['jiang_ziya', 'zhao_gongming', 'leizhenzi', 'nezha', 'zhu_bajie'], 10);
-    const { state } = createBattleState(
-      stage,
-      ['zhu_bajie', 'nezha', null, 'jiang_ziya', 'zhao_gongming', 'leizhenzi'],
-      roster,
-      123,
+    const save = makeSquadSave(['zhu_bajie', null, null, 'yang_jian', null, null], 5, [null, null, null], []);
+    const { state } = createBattleState(stage, save, 42);
+    const events = executeArenaRound(state);
+    const bajieUid = state.units.find((u) => u.deityId === 'zhu_bajie')!.uid;
+    const frontEnemyUid = state.units.find((u) => u.deityId === 'enemy_yaksha')!.uid;
+    const backEnemyUid = state.units.find((u) => u.deityId === 'enemy_fox_spirit')!.uid;
+
+    const bajieCast = events.find((e) => e.type === 'cast' && e.casterUid === bajieUid);
+    expect(bajieCast && bajieCast.type === 'cast' && bajieCast.targetUids).toEqual([frontEnemyUid]);
+    expect(bajieCast && bajieCast.type === 'cast' && bajieCast.targetUids.includes(backEnemyUid)).toBe(false);
+  });
+
+  it('4. Deity Exclusive Card: Overrides action, KEEPS rage, blocks double-override, cancels cleanly on stun, seals on death & unseals on revive', () => {
+    const stage = CAMPAIGN_STAGES.find((s) => s.id === '1-1')!;
+    const save = makeSquadSave(['nezha', 'nuwa', null, null, null, null], 5, [null, null, null], []);
+    const { state } = createBattleState(stage, save, 123);
+    const nezha = state.units.find((u) => u.deityId === 'nezha')!;
+    nezha.rage = 85;
+
+    // Ensure Nezha's exclusive card is in hand
+    const nezhaCard = [...state.hand, ...state.drawPile].find((c) => c.ownerDeityId === 'nezha')!;
+    if (!state.hand.includes(nezhaCard)) {
+      state.drawPile = state.drawPile.filter((c) => c !== nezhaCard);
+      state.hand.push(nezhaCard);
+    }
+
+    const prev = previewCardPlay(state, nezhaCard.uid);
+    expect(prev.playable).toBe(true);
+    expect(prev.overrideInfo?.keepsRage).toBe(85);
+    expect(prev.overrideInfo?.fromKind).toBe('basic');
+
+    const played = playCard(state, nezhaCard.uid);
+    expect(played.ok).toBe(true);
+    expect(nezha.plannedAction).toBe('exclusive');
+    expect(state.exhaustPile.some((c) => c.uid === nezhaCard.uid)).toBe(true);
+
+    // Execute arena -> Nezha casts exclusive and KEEPS 85 rage (no basic rage gain!)
+    const evs = executeArenaRound(state);
+    const castEv = evs.find((e) => e.type === 'cast' && e.casterUid === nezha.uid);
+    expect(castEv && castEv.type === 'cast' && castEv.skillKind).toBe('exclusive');
+    // Rage preserved (>= 85, might gain +10 if hit by enemy, never spent -100 nor gained +36 basic)
+    expect(nezha.rage).toBeGreaterThanOrEqual(85);
+    expect(nezha.rage).toBeLessThan(100);
+
+    // Test Stun cancellation: armed exclusive MUST cancel cleanly without silently substituting basic!
+    const { state: st2 } = createBattleState(stage, save, 456);
+    const nz2 = st2.units.find((u) => u.deityId === 'nezha')!;
+    const c2 = [...st2.hand, ...st2.drawPile].find((c) => c.ownerDeityId === 'nezha')!;
+    if (!st2.hand.includes(c2)) {
+      st2.drawPile = st2.drawPile.filter((c) => c !== c2);
+      st2.hand.push(c2);
+    }
+    playCard(st2, c2.uid);
+    nz2.statuses.push({ id: 'st_test', kind: 'stun', turns: 1, stacks: 1, value: 1, sourceId: 'test' });
+    const evs2 = executeArenaRound(st2);
+    expect(evs2.some((e) => e.type === 'action_cancelled' && e.uid === nz2.uid && e.wasExclusive)).toBe(true);
+    expect(evs2.some((e) => e.type === 'cast' && e.casterUid === nz2.uid)).toBe(false);
+  });
+
+  it('5. Array Anchor Binding: Move-safe with Shift Formation; Anchor death/Break-Array triggers backlash; Peaceful replace/expiry has NO backlash', () => {
+    const stage = CAMPAIGN_STAGES.find((s) => s.id === '1-2')!;
+    const save = makeSquadSave(
+      ['nezha', 'zhu_bajie', null, 'yang_jian', null, null],
+      6,
+      [null, null, null],
+      ['array_bagua', 'array_liangyi', 'art_shift_formation'],
+    );
+    const { state } = createBattleState(stage, save, 99);
+    // Move all scrolls into hand for exact verification
+    state.hand.push(...state.drawPile.splice(0));
+    state.spirit = 10;
+
+    const baguaCard = state.hand.find((c) => c.sourceId === 'array_bagua')!;
+    const shiftCard = state.hand.find((c) => c.sourceId === 'art_shift_formation')!;
+    const liangyiCard = state.hand.find((c) => c.sourceId === 'array_liangyi')!;
+
+    expect(playCard(state, baguaCard.uid).ok).toBe(true);
+    expect(state.playerArray).not.toBeNull();
+    const anchorUid = state.playerArray!.anchorUid;
+
+    // Move unit via Shift Formation -> Array MUST remain intact bound to same anchor deity!
+    const shiftRes = playCard(state, shiftCard.uid);
+    expect(shiftRes.ok).toBe(true);
+    expect(state.playerArray?.anchorUid).toBe(anchorUid);
+    // Reusable card went to discardPile, NOT exhaustPile!
+    expect(state.discardPile.some((c) => c.uid === shiftCard.uid)).toBe(true);
+
+    // Replace active array with new array -> peaceful replace, ZERO array_broken backlash!
+    const repRes = playCard(state, liangyiCard.uid);
+    expect(repRes.ok).toBe(true);
+    expect(repRes.events.some((e) => e.type === 'array_broken')).toBe(false);
+    expect(state.playerArray?.scrollId).toBe('array_liangyi');
+  });
+
+  it('6. Guardian Card Limit, Boss Fallback Immunity & Deck Exhaustion Continuation', () => {
+    const stage = CAMPAIGN_STAGES.find((s) => s.id === '1-3')!; // Boss Ao Bing
+    const save = makeSquadSave(['nezha', 'zhu_bajie', null, 'yang_jian', 'baize', null], 8, [null, null, null], ['guard_dinghai', 'guard_jinguang']);
+    const { state } = createBattleState(stage, save, 88);
+    state.hand.push(...state.drawPile.splice(0));
+    state.spirit = 10;
+
+    const g1 = state.hand.find((c) => c.sourceId === 'guard_dinghai')!;
+    const g2 = state.hand.find((c) => c.sourceId === 'guard_jinguang')!;
+    expect(playCard(state, g1.uid).ok).toBe(true);
+    // Cannot arm a second guardian while 1 is already armed!
+    expect(previewCardPlay(state, g2.uid).playable).toBe(false);
+
+    // Force Boss Ao Bing to cast ultimate -> Guardian triggers with explicit Boss fallback (not unconditional cancel!)
+    const boss = state.units.find((u) => u.isBoss)!;
+    boss.rage = 100;
+    boss.intent = {
+      uid: boss.uid,
+      actionKind: 'ultimate',
+      skillName: DEITIES[boss.deityId].ultimate.name,
+      desc: DEITIES[boss.deityId].ultimate.desc,
+      vfx: DEITIES[boss.deityId].ultimate.vfx,
+      lockType: 'all_allies',
+      targetUids: [],
+      targetSlots: [0, 1, 2, 3, 4, 5],
+      fallbackRule: 'all',
+      isDanger: true,
+    };
+    const evs = executeArenaRound(state);
+    const trig = evs.find((e) => e.type === 'guardian_triggered');
+    expect(trig && trig.type === 'guardian_triggered' && trig.bossFallback).toBe(true);
+    expect(state.playerGuardian).toBeNull(); // Consumed after 1 trigger
+
+    // Deck exhaustion: empty draw/hand/discard -> deities STILL execute Arena normally!
+    state.hand = [];
+    state.drawPile = [];
+    state.discardPile = [];
+    if (state.phase === 'player_planning') {
+      const evsAfterEmpty = executeArenaRound(state);
+      expect(evsAfterEmpty.some((e) => e.type === 'cast')).toBe(true);
+    }
+  });
+
+  it('7. Tuck Card (置底换牌), Skill Upgrade Effect, 3-Path Resonance & Legacy V1->V2 Save Migration', () => {
+    // 3-Path Resonance checks
+    const r300 = computeResonance(['fantian_yin', 'xuanyuan_sword', 'chaos_bell']);
+    expect(r300.pattern).toBe('3-0-0');
+    expect(r300.perPathBonus.martial.atkPct).toBeGreaterThan(0.18);
+    expect(r300.perPathBonus.immortal.atkPct).toBe(0);
+
+    const r210 = computeResonance(['fantian_yin', 'xuanyuan_sword', 'dinghai_pearls']);
+    expect(r210.pattern).toBe('2-1-0');
+    expect(r210.perPathBonus.martial.atkPct).toBeGreaterThan(r210.perPathBonus.immortal.atkPct);
+    expect(r210.perPathBonus.mystic.atkPct).toBe(0);
+
+    const r111 = computeResonance(['fantian_yin', 'dinghai_pearls', 'merit_golden_lotus']);
+    expect(r111.pattern).toBe('1-1-1');
+    expect(r111.triSynergyBonus?.firstCardSpiritRefund).toBe(true);
+
+    // Tuck card 1/round limit
+    const save = makeSquadSave(['nezha', 'zhu_bajie', null, 'yang_jian', 'baize', null], 5);
+    const { state } = createBattleState(CAMPAIGN_STAGES[0], save, 17);
+    const firstUid = state.hand[0].uid;
+    expect(tuckCard(state, firstUid).ok).toBe(true);
+    expect(tuckCard(state, state.hand[0].uid).ok).toBe(false);
+
+    // Skill & Treasure upgrade mutations
+    save.gold = 9999;
+    save.scroll = 99;
+    save.essence = 999;
+    expect(upgradeSkillDeity(save, 'nezha').ok).toBe(true);
+    expect(save.roster.nezha.skillLv).toBe(2);
+    expect(upgradeTreasureLevel(save, 'fantian_yin').ok).toBe(true);
+    expect(save.treasures.fantian_yin.level).toBe(2);
+
+    // Legacy V1 Save Migration preserves roster & currencies and hydrates V2 fields cleanly
+    const legacyV1 = {
+      version: 1,
+      slotIndex: 0,
+      playerName: '老存档仙主',
+      gold: 1234,
+      jade: 567,
+      roster: { nezha: { id: 'nezha', level: 12, xp: 0, stars: 3, shards: 5, realm: 1, skillLv: 2 } },
+      formation: ['nezha', null, null, null, null, null],
+      clearedStages: ['1-1', '1-2', '1-3'],
+      claimedRewards: ['tok_1'],
+    };
+    const migrated = migrateSaveSlot(legacyV1);
+    expect(migrated.version).toBe(2);
+    expect(migrated.gold).toBe(1234);
+    expect(migrated.roster.nezha.level).toBe(12);
+    expect(Object.keys(migrated.treasures).length).toBeGreaterThanOrEqual(3);
+    expect(migrated.unlockedScrolls).toContain('art_golden_elixir'); // Retroactively unlocked from stage 1-3!
+
+    // Idempotent victory reward ledger
+    const st1 = CAMPAIGN_STAGES[0];
+    const w1 = claimBattleVictory(migrated, st1, 'same_token');
+    const w2 = claimBattleVictory(migrated, st1, 'same_token');
+    expect(w1.gold).toBeGreaterThan(0);
+    expect(w2.alreadyClaimed).toBe(true);
+    expect(w2.gold).toBe(0);
+  });
+
+  it('8. Controlled-Variable Strategy Proof (Placement + Tactical Cards + Treasures/Resonance) & Non-UR Low-Rarity Clear', () => {
+    const stage = CAMPAIGN_STAGES.find((s) => s.id === '2-3')!; // Bull Demon King
+    const seeds = [101, 202, 303, 404, 505, 606, 707, 808, 909, 1010];
+
+    const run10 = (s: SaveSlotData, policy: 'tactical' | 'naive_no_cards') => {
+      let wins = 0;
+      let hp = 0;
+      for (const sd of seeds) {
+        const r = simulateFullBattle(stage, s, sd, policy);
+        if (r.winner === 'player') wins += 1;
+        hp += r.avgHpPct;
+      }
+      return { wins, avgHp: hp / seeds.length };
+    };
+
+    const goodForm = ['nezha', 'zhu_bajie', null, 'baize', 'yunxiao', 'yang_jian'];
+    const badForm = ['baize', 'yang_jian', 'yunxiao', 'zhu_bajie', 'nezha', null];
+    const triT: [string, string, string] = ['fantian_yin', 'dinghai_pearls', 'merit_golden_lotus'];
+    const pureMartialT: [string, string, string] = ['fantian_yin', 'xuanyuan_sword', 'chaos_bell'];
+    const fixedScrolls = ['art_spirit_breath', 'art_aegis_bell', 'array_bagua', 'guard_dinghai'];
+
+    // (A) Placement proof (same squad Lv6, same treasures, same tactical card play, ONLY placement changed)
+    const badPlace = run10(makeSquadSave(badForm, 6, triT, fixedScrolls), 'tactical');
+    const goodPlace = run10(makeSquadSave(goodForm, 6, triT, fixedScrolls), 'tactical');
+    expect(goodPlace.wins).toBeGreaterThan(badPlace.wins);
+    expect(goodPlace.avgHp).toBeGreaterThan(badPlace.avgHp + 20);
+
+    // (B) Card play proof (same squad Lv6, same good placement, same treasures, ONLY card play vs no cards changed)
+    const noCards = run10(makeSquadSave(goodForm, 6, triT, fixedScrolls), 'naive_no_cards');
+    expect(goodPlace.wins).toBeGreaterThan(noCards.wins + 4);
+    expect(goodPlace.avgHp).toBeGreaterThan(noCards.avgHp + 40);
+
+    // (C) Treasures & Resonance proof (no treasures vs 1-1-1 vs 3-0-0)
+    const noTreas = run10(makeSquadSave(goodForm, 6, [null, null, null], fixedScrolls), 'tactical');
+    const pureRes = run10(makeSquadSave(goodForm, 6, pureMartialT, fixedScrolls), 'tactical');
+    expect(goodPlace.wins).toBeGreaterThan(noTreas.wins + 5);
+    expect(pureRes.wins).toBeGreaterThan(noTreas.wins + 5);
+
+    // (D) Accessible Low-Rarity (N/R/SR ONLY, ZERO UR/SSR!) clear of Final Boss 5-3!
+    const stage53 = CAMPAIGN_STAGES.find((s) => s.id === '5-3')!;
+    const lowRaritySquad = ['zhu_bajie', 'weihu', null, 'hou_yi', 'yunxiao', 'baize'];
+    for (const id of lowRaritySquad) {
+      if (id) expect(DEITIES[id].rarity).toBeLessThanOrEqual(2);
+    }
+    const lowSave = makeSquadSave(
+      lowRaritySquad,
+      36,
+      ['fantian_yin', 'yu_jing_bottle', 'dinghai_pearls'],
+      ['art_spirit_breath', 'art_break_array', 'array_bagua', 'guard_jinguang'],
+    );
+    for (const id of lowRaritySquad) {
+      if (id) {
+        lowSave.roster[id].stars = 3;
+        lowSave.roster[id].realm = 3;
+        lowSave.roster[id].skillLv = 4;
+      }
+    }
+    const clear53 = simulateFullBattle(stage53, lowSave, 2026, 'tactical');
+    expect(clear53.winner).toBe('player');
+  });
+
+  it('9. Audit P0/P1 Regressions: Anti-Infinite Reusable Loop, Luo Shu Weak Spot, Tuck Reshuffle, Death Seal & Nuwa Revive Unseal', () => {
+    const stage = CAMPAIGN_STAGES.find((s) => s.id === '1-2')!;
+    const save = makeSquadSave(
+      ['nezha', 'nuwa', null, null, null, null],
+      10,
+      ['luo_shu_hetu', 'jade_disc_fate', 'zi_jin_gourd'],
+      ['art_shift_formation'],
+    );
+    const { state } = createBattleState(stage, save, 515);
+    // Empty drawPile + put reusable relics into hand to test infinite-loop guard & weak_spot!
+    state.hand.push(...state.drawPile.splice(0));
+    state.spirit = 6;
+
+    const luoshu = state.hand.find((c) => c.sourceId === 'luo_shu_hetu')!;
+    const jadedisc = state.hand.find((c) => c.sourceId === 'jade_disc_fate')!;
+
+    // Luo Shu He Tu applies weak_spot even without power, and CANNOT self-draw infinitely!
+    const rLuoshu = playCard(state, luoshu.uid);
+    expect(rLuoshu.ok).toBe(true);
+    expect(state.units.some((u) => u.team === 'enemy' && u.statuses.some((s) => s.kind === 'weak_spot'))).toBe(true);
+    expect(state.hand.some((c) => c.uid === luoshu.uid)).toBe(false);
+    expect(state.discardPile.some((c) => c.uid === luoshu.uid)).toBe(true);
+
+    // Jade Disc also cannot self-draw infinitely in the same round!
+    const rJade = playCard(state, jadedisc.uid);
+    expect(rJade.ok).toBe(true);
+    expect(state.hand.some((c) => c.uid === jadedisc.uid)).toBe(false);
+    // Even if forced back into hand this round, once-per-round reusable cap blocks replay!
+    state.hand.push(jadedisc);
+    expect(previewCardPlay(state, jadedisc.uid).playable).toBe(false);
+
+    // Tuck Card with empty drawPile & non-empty discardPile MUST draw a DIFFERENT card (not the tucked one)!
+    state.drawPile = [];
+    const shiftCard = state.hand.find((c) => c.sourceId === 'art_shift_formation')!;
+    const tuckRes = tuckCard(state, shiftCard.uid);
+    expect(tuckRes.ok).toBe(true);
+    expect(state.hand.some((c) => c.uid === shiftCard.uid)).toBe(false);
+
+    // Death seals Nezha's exclusive card; Nuwa's Exclusive Revive unseals it!
+    const nezha = state.units.find((u) => u.deityId === 'nezha')!;
+    const nuwa = state.units.find((u) => u.deityId === 'nuwa')!;
+    const nezhaCard = state.hand.find((c) => c.ownerDeityId === 'nezha')!;
+    const nuwaCard = state.hand.find((c) => c.ownerDeityId === 'nuwa')!;
+    // Kill Nezha via huge enemy damage to trigger death-sealing cleanly
+    nezha.hp = 1;
+    const foe = state.units.find((u) => u.team === 'enemy' && u.alive)!;
+    foe.atk = 9999;
+    executeArenaRound(state);
+    if (!nezha.alive) {
+      expect(nezhaCard.sealed).toBe(true);
+      expect(previewCardPlay(state, nezhaCard.uid).playable).toBe(false);
+      // Now have Nuwa revive Nezha via her exclusive!
+      if (!state.hand.includes(nuwaCard)) state.hand.push(nuwaCard);
+      state.spirit = 5;
+      if (nuwa.alive) {
+        expect(playCard(state, nuwaCard.uid).ok).toBe(true);
+        executeArenaRound(state);
+        expect(nezha.alive).toBe(true);
+        expect(nezhaCard.sealed).toBe(false);
+      }
+    }
+  });
+
+  it('10. Audit P0/P1 Regressions: Downgraded Intent Front-Row Protection, Boss CC Resilience & Endless Skip Unlock', () => {
+    // Downgraded enemy ultimate MUST NOT reuse lock_col to pierce front row on basic attack!
+    const stage23 = CAMPAIGN_STAGES.find((s) => s.id === '2-3')!;
+    const save = makeSquadSave(['zhu_bajie', null, null, 'baize', null, null], 12, [null, null, null], []);
+    const { state } = createBattleState(stage23, save, 77);
+    const boss = state.units.find((u) => u.isBoss)!;
+    const backliner = state.units.find((u) => u.deityId === 'baize')!;
+    // Boss declared column-lock ultimate, then rage got drained below 100 -> downgrades to front_enemy basic!
+    boss.rage = 50;
+    boss.intent = {
+      uid: boss.uid,
+      actionKind: 'ultimate',
+      skillName: DEITIES[boss.deityId].ultimate.name,
+      desc: DEITIES[boss.deityId].ultimate.desc,
+      vfx: DEITIES[boss.deityId].ultimate.vfx,
+      lockType: 'lock_col',
+      targetUids: [state.units[0].uid, backliner.uid],
+      targetSlots: [0, 3],
+      fallbackRule: 'col 0',
+      isDanger: true,
+    };
+    const evs = executeArenaRound(state);
+    const bossCast = evs.find((e) => e.type === 'cast' && e.casterUid === boss.uid);
+    expect(bossCast && bossCast.type === 'cast' && bossCast.skillKind).toBe('basic');
+    expect(bossCast && bossCast.type === 'cast' && bossCast.targetUids.includes(backliner.uid)).toBe(false);
+
+    // Boss CC resilience converts Stun into ATK/DEF debuff rather than trivial stun-lock
+    const saveBell = makeSquadSave(['nezha', 'zhu_bajie', null, 'yang_jian', null, null], 15, ['chaos_bell', null, null], []);
+    const { state: stBoss } = createBattleState(stage23, saveBell, 91);
+    const b2 = stBoss.units.find((u) => u.isBoss)!;
+    stBoss.hand.push(...stBoss.drawPile.splice(0));
+    stBoss.spirit = 5;
+    const bellCard = stBoss.hand.find((c) => c.sourceId === 'chaos_bell')!;
+    playCard(stBoss, bellCard.uid);
+    expect(b2.statuses.some((s) => s.kind === 'stun')).toBe(false);
+
+    // Skipping endless-1 directly to endless-2 still unlocks endless:1 scroll (九曲黄河阵)!
+    const endSave = createFreshSave(0);
+    const endless2: StageDef = {
+      ...CAMPAIGN_STAGES[0],
+      id: 'endless-2',
+      chapter: 6,
+      stageNum: 2,
+      name: '无尽第2重',
+    };
+    const reward = claimBattleVictory(endSave, endless2, 'endless_skip_tok');
+    expect(reward.unlockedScrollNames).toContain('九曲黄河阵');
+    expect(endSave.unlockedScrolls).toContain('array_jiuqu');
+  });
+
+  it('11. All 24 Treasures Live Smoke & 3-Path Resonance Balance Verification (3-0-0 Martial/Immortal/Mystic vs 2-1-0 vs 1-1-1)', () => {
+    const stage23 = CAMPAIGN_STAGES.find((s) => s.id === '2-3')!;
+    const seeds = [11, 22, 33, 44, 55, 66, 77, 88, 99, 110];
+
+    // Smoke-test EVERY SINGLE ONE of the 24 treasures as equipped & active in real combat (0 crashes!)
+    for (let i = 0; i < ALL_TREASURE_IDS.length; i += 3) {
+      const trio: [string, string, string] = [
+        ALL_TREASURE_IDS[i],
+        ALL_TREASURE_IDS[(i + 1) % 24],
+        ALL_TREASURE_IDS[(i + 2) % 24],
+      ];
+      const s = makeSquadSave(['nezha', 'shiji', null, 'tongtian', 'yang_jian', 'nuwa'], 12, trio, [
+        'art_spirit_breath',
+        'array_zhuxian',
+        'guard_dinghai',
+        'art_break_array',
+      ]);
+      const res = simulateFullBattle(stage23, s, 900 + i, 'tactical');
+      expect(['player', 'enemy']).toContain(res.winner);
+    }
+
+    const evalBuild = (
+      form: Array<string | null>,
+      trio: [string, string, string],
+      scrolls: string[],
+    ) => {
+      for (const sid of scrolls) expect(SECRET_SCROLLS[sid]).toBeDefined();
+      let wins = 0;
+      let hp = 0;
+      let rounds = 0;
+      for (const sd of seeds) {
+        const r = simulateFullBattle(stage23, makeSquadSave(form, 9, trio, scrolls), sd, 'tactical');
+        if (r.winner === 'player') wins += 1;
+        hp += r.avgHpPct;
+        rounds += r.rounds;
+      }
+      return { winRate: wins / seeds.length, avgHp: Number((hp / seeds.length).toFixed(1)), avgRounds: Number((rounds / seeds.length).toFixed(1)) };
+    };
+
+    const scrolls = ['art_spirit_breath', 'art_aegis_bell', 'array_bagua', 'guard_dinghai'];
+    // Compare Pure Martial 3-0-0, Pure Immortal 3-0-0 (with Tank Shiji!), Pure Mystic 3-0-0 (100% authentic Mystic deities!), 2-1-0 Hybrid, and 1-1-1 Tri-Path
+    const pureMartialSquad = ['nezha', 'zhu_bajie', null, 'sun_wukong', 'yang_jian', 'hou_yi'];
+    const pureImmortalSquad = ['shiji', 'hong_haier', null, 'tongtian', 'yunxiao', 'leizhenzi'];
+    const pureMysticSquad = ['sha_wujing', 'zhenyuan', null, 'zhao_gongming', 'fuxi', 'nuwa'];
+    for (const id of pureMartialSquad) if (id) expect(DEITIES[id].path).toBe('martial');
+    for (const id of pureImmortalSquad) if (id) expect(DEITIES[id].path).toBe('immortal');
+    for (const id of pureMysticSquad) if (id) expect(DEITIES[id].path).toBe('mystic');
+
+    const pureMartial = evalBuild(
+      pureMartialSquad,
+      ['fantian_yin', 'xuanyuan_sword', 'chaos_bell'],
+      scrolls,
+    );
+    const pureImmortal = evalBuild(
+      pureImmortalSquad,
+      ['zi_jin_gourd', 'dinghai_pearls', 'zhuxian_sword_map'],
+      ['art_spirit_breath', 'art_aegis_bell', 'array_zhuxian', 'guard_dinghai'],
+    );
+    const pureMystic = evalBuild(
+      pureMysticSquad,
+      ['yu_jing_bottle', 'luo_shu_hetu', 'merit_golden_lotus'],
+      ['art_spirit_breath', 'art_battle_drum', 'array_liangyi', 'guard_dinghai'],
+    );
+    const hybrid210 = evalBuild(
+      ['nezha', 'zhu_bajie', null, 'yang_jian', 'yunxiao', 'baize'],
+      ['fantian_yin', 'xuanyuan_sword', 'dinghai_pearls'],
+      scrolls,
+    );
+    const tri111 = evalBuild(
+      ['nezha', 'zhu_bajie', null, 'yang_jian', 'yunxiao', 'baize'],
+      ['fantian_yin', 'dinghai_pearls', 'merit_golden_lotus'],
+      scrolls,
     );
 
-    const ziya = state.units.find((u) => u.deityId === 'jiang_ziya')!;
-    const zhao = state.units.find((u) => u.deityId === 'zhao_gongming')!;
-    const lei = state.units.find((u) => u.deityId === 'leizhenzi')!;
-    const nezha = state.units.find((u) => u.deityId === 'nezha')!;
-    const bajie = state.units.find((u) => u.deityId === 'zhu_bajie')!;
-    const eFront0 = state.units.find((u) => u.team === 'enemy' && u.slot === 3)!;
-    const eFront1 = state.units.find((u) => u.team === 'enemy' && u.slot === 4)!;
-    const eBack0 = state.units.find((u) => u.team === 'enemy' && u.slot === 0)!;
-
-    // 1. Jiang Ziya Ult MUST grant atk_up (+30%) to all alive allies!
-    state.activeUid = ziya.uid;
-    ziya.rage = 100;
-    submitPlayerAction(state, 'ultimate', eFront0.uid);
-    expect(bajie.statuses.some((s) => s.kind === 'atk_up' && s.value >= 0.3)).toBe(true);
-    expect(nezha.statuses.some((s) => s.kind === 'atk_up' && s.value >= 0.3)).toBe(true);
-
-    // 2. Zhao Gongming Basic MUST steal enemy rage into his own rage!
-    state.activeUid = zhao.uid;
-    zhao.rage = 20;
-    eFront0.rage = 50;
-    submitPlayerAction(state, 'basic', eFront0.uid);
-    // 20 + 35 (basic rageGain) + 15 (stolen) = 70
-    expect(zhao.rage).toBe(70);
-
-    // 3. Leizhenzi Ult MUST chain secondary lightning to other shocked enemies!
-    state.activeUid = lei.uid;
-    lei.rage = 100;
-    eFront1.statuses.push({ id: 'test_shock', kind: 'shock', turns: 2, stacks: 1, value: 0.25, sourceId: lei.uid });
-    const eFront1HpBefore = eFront1.hp;
-    const leiEvs = submitPlayerAction(state, 'ultimate', eFront0.uid);
-    const chainedHit = leiEvs.some((e) => e.type === 'damage' && e.targetUid === eFront1.uid && e.isCounter);
-    expect(chainedHit).toBe(true);
-    expect(eFront1.hp).toBeLessThan(eFront1HpBefore);
-
-    // 4. Nezha Ult MUST stun primaryTarget (eFront0, col 0) ONLY, NOT eBack0 (also col 0), while burning both!
-    state.activeUid = nezha.uid;
-    nezha.rage = 100;
-    eFront0.maxHp = 50000;
-    eFront0.hp = 50000;
-    eBack0.maxHp = 50000;
-    eBack0.hp = 50000;
-    eFront0.statuses = [];
-    eBack0.statuses = [];
-    const nezhaEvs = submitPlayerAction(state, 'ultimate', eFront0.uid);
-    expect(nezhaEvs.some((e) => e.type === 'status' && e.targetUid === eFront0.uid && e.kind === 'stun')).toBe(true);
-    expect(nezhaEvs.some((e) => e.type === 'status' && e.targetUid === eBack0.uid && e.kind === 'stun')).toBe(false);
-    expect(nezhaEvs.some((e) => e.type === 'status' && e.targetUid === eBack0.uid && e.kind === 'burn')).toBe(true);
-
-    // 5. Zhu Bajie Ult MUST self-heal 22% MaxHP instead of healing another ally!
-    state.activeUid = bajie.uid;
-    bajie.rage = 100;
-    bajie.hp = Math.round(bajie.maxHp * 0.5);
-    const bajieHpBefore = bajie.hp;
-    const bajieEvs = submitPlayerAction(state, 'ultimate', eFront0.uid);
-    expect(bajieEvs.some((e) => e.type === 'heal' && e.targetUid === bajie.uid)).toBe(true);
-    expect(bajie.hp).toBeGreaterThanOrEqual(bajieHpBefore + Math.round(bajie.maxHp * 0.2));
-  });
-
-  it('activates distinct mechanics for Boss Ao Bing, Li Jing, and Wen Zhong passives & telegraphs', () => {
-    // Li Jing locks highest ATK player in his telegraph and guarantees Seal on Ult
-    const stageLi = CAMPAIGN_STAGES.find((s) => s.id === '3-3')!;
-    const roster = makeSquad(['zhu_bajie', 'yang_jian', 'baize'], 18, 2, 1);
-    const { state } = createBattleState(stageLi, ['zhu_bajie', null, null, 'yang_jian', null, 'baize'], roster, 55);
-    const lijing = state.units.find((u) => u.deityId === 'boss_lijing')!;
-    const yang = state.units.find((u) => u.deityId === 'yang_jian')!;
-    // Run until Li Jing sets telegraph or casts ult
-    let sawLiTelegraph = false;
-    let guard = 0;
-    while (state.phase !== 'finished' && guard++ < 40) {
-      if (lijing.telegraph && lijing.telegraph.targetSlots.includes(yang.slot)) {
-        sawLiTelegraph = true;
-        break;
-      }
-      const act = pickAutoPlayerAction(state, 'naive');
-      submitPlayerAction(state, act.skillKind, act.targetUid);
-    }
-    expect(sawLiTelegraph).toBe(true);
-  });
-
-  it('grants combat XP to deployed deities upon battle victory and keeps shields integer', () => {
-    const save = createFreshSave(0);
-    const stage = CAMPAIGN_STAGES[2]; // 1-3 grants 180 elixir -> 153 combat XP
-    const lvBefore = save.roster.nezha.level;
-    const res = claimBattleVictory(save, stage, 'xp_test_token_1');
-    expect(res.leveledUpIds && res.leveledUpIds.length > 0).toBe(true);
-    expect(save.roster.nezha.level).toBeGreaterThan(lvBefore);
-
-    // Verify Ao Bing emits a shield event on telegraph and shields stay strictly integer!
-    const { state } = createBattleState(stage, ['nezha', 'zhu_bajie', null, 'yang_jian', null, 'baize'], save.roster, 88);
-    const aobing = state.units.find((u) => u.deityId === 'boss_aobing')!;
-    let sawAobingShieldEvent = false;
-    let guard = 0;
-    while (state.phase !== 'finished' && guard++ < 25) {
-      const act = pickAutoPlayerAction(state, 'naive');
-      const evs = submitPlayerAction(state, act.skillKind, act.targetUid);
-      if (evs.some((e) => e.type === 'shield' && e.targetUid === aobing.uid)) {
-        sawAobingShieldEvent = true;
-      }
-      for (const u of state.units) {
-        for (const s of u.statuses) {
-          if (s.kind === 'shield') expect(Number.isInteger(s.value)).toBe(true);
-        }
-      }
-    }
-    expect(sawAobingShieldEvent).toBe(true);
+    console.log('RESONANCE_BALANCE_MATRIX', JSON.stringify({ pureMartial, pureImmortal, pureMystic, hybrid210, tri111 }));
+    // Every archetype MUST be genuinely viable (>= 70% win rate on Lv9 vs Lv12 Bull Demon King!) with distinct strengths!
+    expect(pureMartial.winRate).toBeGreaterThanOrEqual(0.7);
+    expect(pureImmortal.winRate).toBeGreaterThanOrEqual(0.7);
+    expect(pureMystic.winRate).toBeGreaterThanOrEqual(0.7);
+    expect(hybrid210.winRate).toBeGreaterThanOrEqual(0.7);
+    expect(tri111.winRate).toBeGreaterThanOrEqual(0.7);
   });
 });

@@ -1,11 +1,29 @@
-import type { SettingsData, SignatureVfxId } from '../types';
+import type {
+  CombatCardCategory,
+  ElementReactionKind,
+  SettingsData,
+  SignatureVfxId,
+  TreasureTier,
+} from '../types';
 
 /**
- * Hybrid Web Audio Sound Engine for Mythborne:
- * - Decodes & pools curated CC0-1.0 OpenDuelyst SFX (public/assets/sfx/*.m4a)
- * - Synthesizes authentic Chinese pentatonic plucked guzheng (triangle + soft overtones + lowpass envelope),
- *   warm low-pass filtered temple drone pads, metallic foil-rip ticks, and bronze war-drum grooves!
- * - Implements per-sound cooldowns, voice capping, boss/battle/menu BGM moods, and thematic skill SFX routing.
+ * Mythborne V2 — Flagship Web Audio Sound Engine
+ *
+ * Architecture:
+ *   [Real Local 8-bit BGM (gapless loop + 0.65s crossfade)] ──┐
+ *   [Graceful Soft Pentatonic Guzheng Fallback (on 404/err)] ──┼─> bgmDuckGain ─> bgmGain ─┐
+ *   [Priority-Managed SFX Pool (max 6 concurrent voices)] ───────────────────────> sfxGain ─┴─> DynamicsCompressor ─> masterGain ─> destination
+ *
+ * Key upgrades over V1:
+ * 1. Real gapless-looping local 8-bit BGM:
+ *    - menu: ./assets/bgm/bgm_menu.m4a (《未白镇》8-bit)
+ *    - battle / boss: ./assets/bgm/bgm_battle.m4a (《云宫迅音》8-bit)
+ *    - Smooth 0.65s crossfade on scene transitions + silent fallback to delicate pentatonic guzheng.
+ * 2. Mastering DynamicsCompressorNode ahead of masterGain to eliminate clipping & harsh stacking.
+ * 3. Strict 6-voice SFX cap with 4-tier priority stealing + per-key/group cooldown merging.
+ * 4. Smart BGM Ducking (`duckBgm`) during Ultimates, Exclusives, Treasures, Guardian Flips, and Array Breaks.
+ * 5. Tactile card & mechanism SFX (`playCardHover`, `playCardDraw`, `playCardPlay`, `playArrayBreak`,
+ *    `playGuardianFlip`, `playElementReaction`) + multi-stage narrative choreography for `playSkillSfx`.
  */
 
 const SFX_KEYS = [
@@ -37,68 +55,512 @@ const SFX_KEYS = [
 
 export type SfxKey = (typeof SFX_KEYS)[number];
 export type BgmMood = 'menu' | 'battle' | 'boss';
+export type SkillSfxTier = 'basic' | 'ultimate' | 'exclusive' | 'treasure';
 
-// Chinese Pentatonic Scale (宫商角徵羽 - D pentatonic: D4, E4, F#4, A4, B4, D5, E5, F#5, A5)
-const PENTATONIC_HZ = [293.66, 329.63, 369.99, 440.0, 493.88, 587.33, 659.25, 739.99, 880.0];
+declare const __MYTHBORNE_PUBLIC_BUILD__: boolean | undefined;
+const IS_PUBLIC_BUILD = typeof __MYTHBORNE_PUBLIC_BUILD__ !== 'undefined' && !!__MYTHBORNE_PUBLIC_BUILD__;
+
+const BGM_URLS: Record<BgmMood, string> = {
+  menu: './assets/bgm/bgm_menu.m4a',
+  battle: './assets/bgm/bgm_battle.m4a',
+  boss: './assets/bgm/bgm_battle.m4a',
+};
+
+// Chinese D Pentatonic Scale (宫商角徵羽: D4, E4, F#4, A4, B4, D5, E5, F#5, A5)
+const PENTATONIC_HZ = [293.66, 329.63, 369.99, 440.0, 493.88, 587.33, 659.25, 739.99, 880.0] as const;
+// Upper-register guzheng pentatonic scale for silky slot-indexed card hover (宫商角徵羽 -> 高宫高商高角)
+const HOVER_PENTATONIC_HZ = [587.33, 659.25, 739.99, 880.0, 987.77, 1174.66, 1318.51, 1479.98] as const;
+
+const MAX_SFX_VOICES = 6;
+const BGM_CROSSFADE_SEC = 0.65;
+
+type SfxPriority = 0 | 1 | 2 | 3;
+
+interface ActiveVoiceSlot {
+  id: number;
+  priority: SfxPriority;
+  startedAt: number;
+  expiresAt: number;
+  bus: GainNode;
+  released: boolean;
+  onSteal?: () => void;
+}
+
+type HarmonicFamily =
+  | 'jade'
+  | 'bronze'
+  | 'water'
+  | 'thunder'
+  | 'fire'
+  | 'blade'
+  | 'celestial'
+  | 'void';
+
+interface VfxSonicProfile {
+  sample: SfxKey;
+  family: HarmonicFamily;
+  useDrumOnSpotlight: boolean;
+  tailNotes: [number, number, number]; // indices into PENTATONIC_HZ
+}
 
 export class SoundEngine {
   private ctx: AudioContext | null = null;
+  private masterCompressor: DynamicsCompressorNode | null = null;
   private masterGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
   private bgmGain: GainNode | null = null;
+  private bgmDuckGain: GainNode | null = null;
+  private bgmVisibilityGain: GainNode | null = null;
+
+  // Real BGM streaming/buffer state
+  private bgmBuffers = new Map<string, AudioBuffer>();
+  private bgmPromises = new Map<string, Promise<AudioBuffer | null>>();
+  private bgmFailedUrls = new Set<string>();
+  private currentBgmUrl: string | null = null;
+  private currentBgmSource: AudioBufferSourceNode | null = null;
+  private currentBgmTrackGain: GainNode | null = null;
+  private bgmTransitionSeq = 0;
+  private bgmMode: 'idle' | 'audio' | 'fallback' = 'idle';
+  private duckHoldUntil = 0;
+
+  // Procedural fallback BGM state (soft pentatonic guzheng + subtle temple drone)
+  private fallbackActive = false;
+  private fallbackTimer: number | null = null;
+  private fallbackStep = 0;
+  private fallbackBusGain: GainNode | null = null;
   private droneGain: GainNode | null = null;
   private droneFilter: BiquadFilterNode | null = null;
-  private noiseBuf: AudioBuffer | null = null;
+
+  // SFX sample pool & voice manager
   private buffers = new Map<string, AudioBuffer>();
-  private loading = false;
+  private noiseBuf: AudioBuffer | null = null;
+  private sfxLoading = false;
   private lastPlayed = new Map<string, number>();
+  private lastImpactMs = 0;
   private lastRipMs = 0;
-  private activeVoices = 0;
-  private bgmTimer: number | null = null;
-  private bgmStep = 0;
+  private lastHoverMs = 0;
+  private hoverArpCursor = 0;
+  private flightPanFlip = 1;
+  private voiceSeq = 0;
+  private activeVoices: ActiveVoiceSlot[] = [];
+
   private bgmMood: BgmMood = 'menu';
   private settings: SettingsData;
+  private captureDest: MediaStreamAudioDestinationNode | null = null;
+  private captureRecorder: MediaRecorder | null = null;
+  private captureChunks: Blob[] = [];
+  private visibilityBound = false;
 
   constructor(settings: SettingsData) {
     this.settings = { ...settings };
+  }
+
+  public getBgmMode(): 'idle' | 'audio' | 'fallback' {
+    return this.bgmMode;
   }
 
   public applySettings(settings: SettingsData): void {
     this.settings = { ...settings };
     if (!this.ctx || !this.masterGain || !this.sfxGain || !this.bgmGain) return;
     const t = this.ctx.currentTime;
-    this.masterGain.gain.setTargetAtTime(settings.muted ? 0 : settings.masterVol, t, 0.03);
-    this.sfxGain.gain.setTargetAtTime(settings.sfxVol, t, 0.03);
-    this.bgmGain.gain.setTargetAtTime(settings.bgmVol * 0.44, t, 0.08);
-    this.updateDroneProfile();
+    const masterTarget = settings.muted ? 0.0001 : Math.max(0.0001, settings.masterVol);
+    this.masterGain.gain.setTargetAtTime(masterTarget, t, 0.03);
+    this.sfxGain.gain.setTargetAtTime(Math.max(0, settings.sfxVol * 0.84), t, 0.03);
+    this.bgmGain.gain.setTargetAtTime(Math.max(0, settings.bgmVol * 0.54), t, 0.08);
+    this.updateVisibilityAndDrone();
   }
 
   public unlock(): void {
     if (!this.ctx) {
-      const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AC =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AC) return;
+
       this.ctx = new AC();
+
+      // Mastering compressor placed ahead of masterGain to glue mix & prevent harsh peak stacking
+      this.masterCompressor = this.ctx.createDynamicsCompressor();
+      this.masterCompressor.threshold.value = -14;
+      this.masterCompressor.knee.value = 18;
+      this.masterCompressor.ratio.value = 4;
+      this.masterCompressor.attack.value = 0.006;
+      this.masterCompressor.release.value = 0.18;
+
       this.masterGain = this.ctx.createGain();
       this.sfxGain = this.ctx.createGain();
       this.bgmGain = this.ctx.createGain();
-      this.sfxGain.connect(this.masterGain);
-      this.bgmGain.connect(this.masterGain);
+      this.bgmDuckGain = this.ctx.createGain();
+      this.bgmVisibilityGain = this.ctx.createGain();
+      this.fallbackBusGain = this.ctx.createGain();
+
+      this.bgmDuckGain.gain.value = 1.0;
+      this.bgmVisibilityGain.gain.value = document.hidden ? 0.0001 : 1.0;
+      this.fallbackBusGain.gain.value = 0.0001;
+
+      // Audio graph:
+      // BGM tracks & fallback -> bgmDuckGain -> bgmVisibilityGain -> bgmGain -> masterCompressor -> masterGain -> destination
+      // SFX voices           -> sfxGain                                       -> masterCompressor -> masterGain -> destination
+      this.fallbackBusGain.connect(this.bgmDuckGain);
+      this.bgmDuckGain.connect(this.bgmVisibilityGain);
+      this.bgmVisibilityGain.connect(this.bgmGain);
+      this.bgmGain.connect(this.masterCompressor);
+      this.sfxGain.connect(this.masterCompressor);
+      this.masterCompressor.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
+
       this.applySettings(this.settings);
-      void this.preloadAll();
-      this.startDronePad();
-      this.startAmbientBgm();
-      document.addEventListener('visibilitychange', () => this.updateDroneProfile());
+      void this.preloadSfx();
+      // Public builds skip fetching stripped local BGM files (zero HTTP 404s!) and play original pentatonic BGM cleanly
+      if (IS_PUBLIC_BUILD) {
+        this.enableFallbackBgm();
+      } else {
+        void this.loadBgmBuffer(BGM_URLS.menu);
+        void this.loadBgmBuffer(BGM_URLS.battle);
+        void this.transitionBgm(this.bgmMood);
+      }
+
+      if (!this.visibilityBound) {
+        this.visibilityBound = true;
+        document.addEventListener('visibilitychange', () => this.updateVisibilityAndDrone());
+      }
     }
+
     if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+      void this.ctx.resume().then(() => this.updateVisibilityAndDrone());
     }
-    this.updateDroneProfile();
+    this.updateVisibilityAndDrone();
   }
 
-  private async preloadAll(): Promise<void> {
-    if (this.loading || !this.ctx) return;
-    this.loading = true;
+  public setBgmMood(mood: BgmMood): void {
+    if (this.bgmMood === mood) return;
+    this.bgmMood = mood;
+    this.fallbackStep = 0;
+    if (!this.ctx) return;
+    void this.transitionBgm(mood);
+  }
+
+  /** Optional real-time master-bus audio capture for uncut playtest video verification (zero idle overhead). */
+  public startAudioCapture(): boolean {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || typeof MediaRecorder === 'undefined') return false;
+    if (!this.captureDest) {
+      this.captureDest = this.ctx.createMediaStreamDestination();
+      this.masterGain.connect(this.captureDest);
+    }
+    this.captureChunks = [];
+    const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
+    this.captureRecorder = new MediaRecorder(this.captureDest.stream, { mimeType: mime, audioBitsPerSecond: 128000 });
+    this.captureRecorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) this.captureChunks.push(e.data);
+    };
+    this.captureRecorder.start(250);
+    return true;
+  }
+
+  public async stopAudioCapture(): Promise<string | null> {
+    const rec = this.captureRecorder;
+    if (!rec) return null;
+    this.captureRecorder = null;
+    return await new Promise<string | null>((resolve) => {
+      rec.onstop = () => {
+        const blob = new Blob(this.captureChunks, { type: rec.mimeType || 'audio/webm' });
+        this.captureChunks = [];
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const res = typeof reader.result === 'string' ? reader.result : null;
+          resolve(res ? res.split(',')[1] || null : null);
+        };
+        reader.readAsDataURL(blob);
+      };
+      if (rec.state !== 'inactive') rec.stop();
+      else resolve(null);
+    });
+  }
+
+  /**
+   * Smoothly ducks BGM volume during spotlight battle moments (Ultimates, Exclusives,
+   * Treasures, Guardian Flips, Array Breaks) and releases cleanly afterward.
+   */
+  public duckBgm(durationSec = 1.1, targetRatio = 0.35): void {
+    if (!this.ctx || !this.bgmDuckGain) return;
+    const now = this.ctx.currentTime;
+    const clampedRatio = Math.max(0.18, Math.min(1.0, targetRatio));
+    const holdUntil = Math.max(this.duckHoldUntil, now + Math.max(0.2, durationSec));
+    this.duckHoldUntil = holdUntil;
+
+    const param = this.bgmDuckGain.gain;
+    const currentVal = Math.max(0.18, Math.min(1.0, param.value));
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(currentVal, now);
+    param.linearRampToValueAtTime(clampedRatio, now + 0.085);
+    param.setValueAtTime(clampedRatio, holdUntil);
+    param.linearRampToValueAtTime(1.0, holdUntil + 0.48);
+  }
+
+  // ============================================================================
+  // BGM LOADING, SEAMLESS 0.65s CROSSFADE & GRACEFUL FALLBACK
+  // ============================================================================
+
+  private async loadBgmBuffer(url: string): Promise<AudioBuffer | null> {
+    if (!this.ctx) return null;
+    const cached = this.bgmBuffers.get(url);
+    if (cached) return cached;
+    if (this.bgmFailedUrls.has(url)) return null;
+
+    const inflight = this.bgmPromises.get(url);
+    if (inflight) return inflight;
+
+    const promise = (async () => {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) {
+          this.bgmFailedUrls.add(url);
+          return null;
+        }
+        const arr = await res.arrayBuffer();
+        if (!this.ctx) return null;
+        const decoded = await this.ctx.decodeAudioData(arr);
+        this.bgmBuffers.set(url, decoded);
+        return decoded;
+      } catch {
+        this.bgmFailedUrls.add(url);
+        return null;
+      } finally {
+        this.bgmPromises.delete(url);
+      }
+    })();
+
+    this.bgmPromises.set(url, promise);
+    return promise;
+  }
+
+  private async transitionBgm(mood: BgmMood): Promise<void> {
+    if (!this.ctx || !this.bgmDuckGain) return;
+    if (IS_PUBLIC_BUILD) {
+      this.enableFallbackBgm();
+      return;
+    }
+    const url = BGM_URLS[mood];
+
+    // Keep flowing smoothly if the target mood resolves to the exact same track already playing
+    if (this.bgmMode === 'audio' && this.currentBgmUrl === url && this.currentBgmSource) {
+      return;
+    }
+
+    const seq = ++this.bgmTransitionSeq;
+
+    // If audio isn't cached yet and takes >900ms, gently wake fallback so there's never dead silence
+    const slowFallbackTimer = window.setTimeout(() => {
+      if (seq === this.bgmTransitionSeq && this.bgmMode === 'idle') {
+        this.enableFallbackBgm();
+      }
+    }, 900);
+
+    const buffer = await this.loadBgmBuffer(url);
+    window.clearTimeout(slowFallbackTimer);
+
+    if (seq !== this.bgmTransitionSeq || !this.ctx || !this.bgmDuckGain) return;
+
+    if (!buffer) {
+      // Missing file or decode failure -> graceful soft pentatonic guzheng fallback, never throw!
+      this.fadeOutCurrentBgmTrack();
+      this.enableFallbackBgm();
+      return;
+    }
+
+    // Real BGM decoded successfully -> fade out fallback & previous track, fade in new track over 0.65s
+    this.disableFallbackBgm();
+    this.crossfadeToBuffer(url, buffer);
+  }
+
+  private crossfadeToBuffer(url: string, buffer: AudioBuffer): void {
+    if (!this.ctx || !this.bgmDuckGain) return;
+    const now = this.ctx.currentTime;
+
+    this.fadeOutCurrentBgmTrack();
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+
+    const trackGain = this.ctx.createGain();
+    trackGain.gain.setValueAtTime(0.0001, now);
+    trackGain.gain.linearRampToValueAtTime(1.0, now + BGM_CROSSFADE_SEC);
+
+    src.connect(trackGain);
+    trackGain.connect(this.bgmDuckGain);
+    src.start(now);
+
+    this.currentBgmSource = src;
+    this.currentBgmTrackGain = trackGain;
+    this.currentBgmUrl = url;
+    this.bgmMode = 'audio';
+  }
+
+  private fadeOutCurrentBgmTrack(): void {
+    if (!this.ctx) return;
+    const prevSrc = this.currentBgmSource;
+    const prevGain = this.currentBgmTrackGain;
+    this.currentBgmSource = null;
+    this.currentBgmTrackGain = null;
+    this.currentBgmUrl = null;
+
+    if (prevSrc && prevGain) {
+      const now = this.ctx.currentTime;
+      const cur = Math.max(0.0001, prevGain.gain.value);
+      prevGain.gain.cancelScheduledValues(now);
+      prevGain.gain.setValueAtTime(cur, now);
+      prevGain.gain.linearRampToValueAtTime(0.0001, now + BGM_CROSSFADE_SEC);
+      try {
+        prevSrc.stop(now + BGM_CROSSFADE_SEC + 0.05);
+      } catch {
+        // Already stopped
+      }
+      window.setTimeout(() => {
+        try {
+          prevSrc.disconnect();
+          prevGain.disconnect();
+        } catch {
+          // Ignore disconnect race
+        }
+      }, Math.ceil((BGM_CROSSFADE_SEC + 0.12) * 1000));
+    }
+  }
+
+  private updateVisibilityAndDrone(): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const hidden = document.hidden || this.settings.muted || this.ctx.state !== 'running';
+
+    if (this.bgmVisibilityGain) {
+      this.bgmVisibilityGain.gain.setTargetAtTime(hidden ? 0.0001 : 1.0, now, 0.12);
+    }
+
+    if (this.droneGain && this.droneFilter) {
+      const targetGain =
+        hidden || !this.fallbackActive
+          ? 0.0001
+          : this.bgmMood === 'boss'
+            ? 0.078
+            : this.bgmMood === 'battle'
+              ? 0.068
+              : 0.056;
+      const targetCutoff = this.bgmMood === 'boss' ? 340 : this.bgmMood === 'battle' ? 280 : 225;
+      this.droneGain.gain.setTargetAtTime(targetGain, now, 0.25);
+      this.droneFilter.frequency.setTargetAtTime(targetCutoff, now, 0.25);
+    }
+  }
+
+  // ============================================================================
+  // SOFT PENTATONIC GUZHENG FALLBACK (Only active if real BGM files are absent)
+  // ============================================================================
+
+  private ensureFallbackDrone(): void {
+    if (!this.ctx || !this.fallbackBusGain || this.droneGain) return;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 230;
+    lp.Q.value = 0.7;
+
+    const dg = this.ctx.createGain();
+    dg.gain.value = 0.0001;
+
+    const rootOsc = this.ctx.createOscillator();
+    const fifthOsc = this.ctx.createOscillator();
+    const fifthGain = this.ctx.createGain();
+    rootOsc.type = 'sine';
+    fifthOsc.type = 'triangle';
+    rootOsc.frequency.value = 73.42; // D2
+    fifthOsc.frequency.value = 110.0; // A2
+    fifthGain.gain.value = 0.28;
+
+    rootOsc.connect(lp);
+    fifthOsc.connect(fifthGain);
+    fifthGain.connect(lp);
+    lp.connect(dg);
+    dg.connect(this.fallbackBusGain);
+
+    rootOsc.start();
+    fifthOsc.start();
+    this.droneFilter = lp;
+    this.droneGain = dg;
+  }
+
+  private enableFallbackBgm(): void {
+    if (!this.ctx || !this.fallbackBusGain) return;
+    this.ensureFallbackDrone();
+    this.fallbackActive = true;
+    this.bgmMode = 'fallback';
+    const now = this.ctx.currentTime;
+    this.fallbackBusGain.gain.cancelScheduledValues(now);
+    this.fallbackBusGain.gain.setTargetAtTime(0.85, now, 0.22);
+    this.updateVisibilityAndDrone();
+
+    if (this.fallbackTimer !== null) return;
+    const menuPhrase = [0, 3, -1, 4, 5, 3, -1, 2, 1, 0, -1, 3, 5, 6, 5, 3];
+    const battlePhrase = [0, -1, 3, 4, 5, 3, -1, 2, 3, 5, 7, 5, 4, 3, 2, 0];
+
+    const scheduleNext = () => {
+      if (!this.fallbackActive) {
+        this.fallbackTimer = null;
+        return;
+      }
+      const intervalMs = this.bgmMood === 'menu' ? 760 : 540;
+      this.fallbackTimer = window.setTimeout(() => {
+        if (!this.fallbackActive) {
+          this.fallbackTimer = null;
+          return;
+        }
+        this.tickFallbackGuzheng(menuPhrase, battlePhrase);
+        scheduleNext();
+      }, intervalMs);
+    };
+    scheduleNext();
+  }
+
+  private disableFallbackBgm(): void {
+    this.fallbackActive = false;
+    if (this.fallbackTimer !== null) {
+      window.clearTimeout(this.fallbackTimer);
+      this.fallbackTimer = null;
+    }
+    if (this.ctx && this.fallbackBusGain) {
+      const now = this.ctx.currentTime;
+      this.fallbackBusGain.gain.cancelScheduledValues(now);
+      this.fallbackBusGain.gain.setTargetAtTime(0.0001, now, 0.18);
+    }
+    this.updateVisibilityAndDrone();
+  }
+
+  private tickFallbackGuzheng(menuPhrase: number[], battlePhrase: number[]): void {
+    if (
+      this.settings.muted ||
+      !this.ctx ||
+      !this.fallbackBusGain ||
+      this.ctx.state !== 'running' ||
+      document.hidden
+    ) {
+      return;
+    }
+    const seq = this.bgmMood === 'menu' ? menuPhrase : battlePhrase;
+    const idx = seq[this.fallbackStep % seq.length];
+    if (idx >= 0) {
+      const freq = this.bgmMood === 'menu' ? PENTATONIC_HZ[idx] : PENTATONIC_HZ[idx] * 0.5;
+      const dur = this.bgmMood === 'menu' ? 1.45 : 0.92;
+      const vol = this.bgmMood === 'menu' ? 0.088 : 0.11;
+      this.playPluckedGuzheng(freq, dur, vol, this.fallbackBusGain, 0.78, 0);
+    }
+    this.fallbackStep += 1;
+  }
+
+  // ============================================================================
+  // SFX PRELOADING & 6-VOICE PRIORITY POOL MANAGER
+  // ============================================================================
+
+  private async preloadSfx(): Promise<void> {
+    if (this.sfxLoading || !this.ctx) return;
+    this.sfxLoading = true;
     const queue = [...SFX_KEYS];
     const workers = Array.from({ length: 4 }, async () => {
       while (queue.length > 0) {
@@ -112,175 +574,1528 @@ export class SoundEngine {
             this.buffers.set(key, decoded);
           }
         } catch {
-          // Graceful fallback to pentatonic synth
+          // Graceful fallback to clean pentatonic synth
         }
       }
     });
     await Promise.all(workers);
   }
 
-  public setBgmMood(mood: BgmMood): void {
-    if (this.bgmMood === mood) return;
-    this.bgmMood = mood;
-    this.bgmStep = 0;
-    this.updateDroneProfile();
+  private pruneExpiredVoices(nowMs: number): void {
+    for (let i = this.activeVoices.length - 1; i >= 0; i--) {
+      const v = this.activeVoices[i];
+      if (v.released || nowMs >= v.expiresAt) {
+        this.releaseVoice(v);
+      }
+    }
   }
 
-  public play(key: SfxKey, volume = 0.85, pitch = 1.0): void {
-    if (this.settings.muted) return;
-    if (!this.ctx || !this.sfxGain) return;
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
-
-    const now = performance.now();
-    const last = this.lastPlayed.get(key) ?? 0;
-    if (now - last < 45) return;
-    if (this.activeVoices >= 12) return;
-    this.lastPlayed.set(key, now);
-
-    const buf = this.buffers.get(key);
-    if (buf) {
-      const src = this.ctx.createBufferSource();
-      const gain = this.ctx.createGain();
-      src.buffer = buf;
-      src.playbackRate.value = Math.max(0.65, Math.min(1.5, pitch));
-      gain.gain.value = volume;
-      src.connect(gain);
-      gain.connect(this.sfxGain);
-      this.activeVoices += 1;
-      src.onended = () => {
-        this.activeVoices = Math.max(0, this.activeVoices - 1);
-      };
-      src.start();
-    } else {
-      // Clean plucked pentatonic guzheng fallback
-      this.playGuzhengNote(PENTATONIC_HZ[Math.floor(Math.random() * 6)] * pitch, 0.28, volume * 0.42);
+  private releaseVoice(slot: ActiveVoiceSlot): void {
+    if (slot.released) return;
+    slot.released = true;
+    const idx = this.activeVoices.indexOf(slot);
+    if (idx >= 0) this.activeVoices.splice(idx, 1);
+    try {
+      slot.bus.disconnect();
+    } catch {
+      // Already disconnected
     }
   }
 
   /**
-   * Maps every SignatureVfxId to its true elemental/thematic SFX!
+   * Acquires a voice slot under the strict MAX_SFX_VOICES (6) ceiling.
+   * Enforces per-key cooldown merging and steals the oldest lowest-priority voice
+   * whenever a higher-priority highlight sound arrives.
    */
-  public playSkillSfx(vfx: SignatureVfxId, isUltimate: boolean): void {
-    let key: SfxKey;
+  private claimVoice(
+    cooldownKey: string,
+    cooldownMs: number,
+    priority: SfxPriority,
+    estimatedDurSec: number,
+  ): ActiveVoiceSlot | null {
+    if (this.settings.muted || !this.ctx || !this.sfxGain) return null;
+    if (this.ctx.state === 'suspended') void this.ctx.resume();
+
+    const nowMs = performance.now();
+    const last = this.lastPlayed.get(cooldownKey) ?? 0;
+    if (nowMs - last < cooldownMs) return null;
+
+    this.pruneExpiredVoices(nowMs);
+
+    if (this.activeVoices.length >= MAX_SFX_VOICES) {
+      // Locate oldest lowest-priority active voice
+      let victim: ActiveVoiceSlot | null = null;
+      for (const v of this.activeVoices) {
+        if (
+          !victim ||
+          v.priority < victim.priority ||
+          (v.priority === victim.priority && v.startedAt < victim.startedAt)
+        ) {
+          victim = v;
+        }
+      }
+
+      if (!victim || victim.priority > priority) {
+        return null;
+      }
+      if (victim.priority === priority && priority < 2) {
+        return null;
+      }
+
+      // Smooth 18ms steal fade so there is zero click
+      const t = this.ctx.currentTime;
+      victim.bus.gain.cancelScheduledValues(t);
+      victim.bus.gain.setTargetAtTime(0.0001, t, 0.006);
+      victim.onSteal?.();
+      const victimToDrop = victim;
+      window.setTimeout(() => this.releaseVoice(victimToDrop), 32);
+      const vIdx = this.activeVoices.indexOf(victim);
+      if (vIdx >= 0) this.activeVoices.splice(vIdx, 1);
+    }
+
+    this.lastPlayed.set(cooldownKey, nowMs);
+    const bus = this.ctx.createGain();
+    bus.gain.value = 1.0;
+    bus.connect(this.sfxGain);
+
+    const durMs = Math.max(80, Math.ceil(estimatedDurSec * 1000) + 60);
+    const slot: ActiveVoiceSlot = {
+      id: ++this.voiceSeq,
+      priority,
+      startedAt: nowMs,
+      expiresAt: nowMs + durMs,
+      bus,
+      released: false,
+    };
+    this.activeVoices.push(slot);
+    window.setTimeout(() => this.releaseVoice(slot), durMs + 40);
+    return slot;
+  }
+
+  private getKeyPolicy(key: SfxKey): { priority: SfxPriority; cooldownMs: number; gainScale: number } {
+    switch (key) {
+      case 'ui_hover':
+        return { priority: 0, cooldownMs: 55, gainScale: 0.45 };
+      case 'ui_select':
+      case 'ui_tab':
+      case 'ui_swoosh':
+      case 'ui_error':
+      case 'your_turn':
+        return { priority: 1, cooldownMs: 65, gainScale: 0.72 };
+      case 'atk_swing':
+      case 'atk_impact':
+        return { priority: 1, cooldownMs: 85, gainScale: 0.68 };
+      case 'hit_heavy':
+      case 'skill_shield':
+      case 'skill_heal':
+      case 'skill_water':
+      case 'skill_blade':
+      case 'skill_fire':
+      case 'skill_thunder':
+        return { priority: 2, cooldownMs: 95, gainScale: 0.78 };
+      case 'skill_cosmic':
+      case 'skill_void':
+      case 'pack_hum':
+      case 'pack_explode':
+      case 'reveal_0':
+      case 'reveal_1':
+      case 'reveal_2':
+      case 'reveal_3':
+      case 'reveal_4':
+        return { priority: 3, cooldownMs: 80, gainScale: 0.85 };
+    }
+  }
+
+  /**
+   * Core sample playback with priority voice capping, cooldown merging,
+   * multi-hit fatigue attenuation, and subtle micro-pitch variation.
+   */
+  public play(key: SfxKey, volume = 0.82, pitch = 1.0, priorityOverride?: SfxPriority): void {
+    if (this.settings.muted || !this.ctx || !this.sfxGain) return;
+
+    const policy = this.getKeyPolicy(key);
+    const priority = priorityOverride ?? policy.priority;
+    const isImpact = key === 'atk_impact' || key === 'atk_swing' || key === 'hit_heavy';
+
+    let finalVol = volume * policy.gainScale;
+    let finalPitch = pitch;
+
+    if (isImpact) {
+      const nowMs = performance.now();
+      if (nowMs - this.lastImpactMs < 145) {
+        finalVol *= 0.76;
+      }
+      this.lastImpactMs = nowMs;
+      // Subtle ±4% organic pitch variation avoids robotic repetition
+      finalPitch *= 0.96 + Math.random() * 0.08;
+    }
+
+    const buf = this.buffers.get(key);
+    const maxSampleDur = buf && buf.duration > 2.2 ? 1.55 : 0;
+    const estDur = buf ? Math.min(1.65, buf.duration / Math.max(0.65, finalPitch)) : 0.35;
+    const slot = this.claimVoice(`sfx:${key}`, policy.cooldownMs, priority, estDur);
+    if (!slot || !this.ctx) return;
+
+    if (buf) {
+      this.playSampleInto(buf, slot.bus, finalVol, finalPitch, 0, key === 'atk_impact' ? 5800 : 0, maxSampleDur);
+    } else {
+      const note = PENTATONIC_HZ[Math.floor(Math.random() * 6)] * finalPitch;
+      this.playPluckedGuzheng(note, 0.28, finalVol * 0.38, slot.bus, 1.0, 0);
+    }
+  }
+
+  private playSampleInto(
+    buf: AudioBuffer,
+    dest: AudioNode,
+    volume: number,
+    pitch: number,
+    startOffsetSec: number,
+    lowpassHz = 0,
+    maxDurSec = 0,
+  ): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + Math.max(0, startOffsetSec);
+    const src = this.ctx.createBufferSource();
+    const gain = this.ctx.createGain();
+    src.buffer = buf;
+    src.playbackRate.value = Math.max(0.65, Math.min(1.5, pitch));
+    const safeVol = Math.max(0.001, volume);
+
+    if (maxDurSec > 0.04) {
+      // Sculpted short-gate envelope prevents basic skills from bleeding into BGM or dragging >0.28s
+      const fadeStart = t + Math.max(0.025, maxDurSec * 0.62);
+      const fadeEnd = t + maxDurSec;
+      gain.gain.setValueAtTime(0.0008, t);
+      gain.gain.linearRampToValueAtTime(safeVol, t + 0.005);
+      gain.gain.setValueAtTime(safeVol, fadeStart);
+      gain.gain.exponentialRampToValueAtTime(0.0005, fadeEnd);
+    } else {
+      gain.gain.setValueAtTime(safeVol, t);
+    }
+
+    if (lowpassHz > 0) {
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(lowpassHz, t);
+      src.connect(lp);
+      lp.connect(gain);
+    } else {
+      src.connect(gain);
+    }
+    gain.connect(dest);
+    src.start(t);
+    if (maxDurSec > 0.04) {
+      src.stop(t + maxDurSec + 0.015);
+    }
+  }
+
+  // ============================================================================
+  // NEW V2/V3 TACTICAL CARD, TREASURE REVEAL & MECHANISM SFX
+  // ============================================================================
+
+  /**
+   * Silk-paper card brush + delicate pentatonic guzheng harmonic scaled smoothly across
+   * hand slots (宫商角徵羽), so sweeping across a hand feels like stroking a guzheng.
+   */
+  public playCardHover(slotIdx?: number, total?: number): void {
+    const slot = this.claimVoice('card_hover', 38, 0, 0.11);
+    if (!slot || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    const nowMs = performance.now();
+
+    // Resolve pentatonic scale index from slot position (or smooth fallback arpeggio for 0-arg calls)
+    let scaleIdx: number;
+    if (typeof slotIdx === 'number' && Number.isFinite(slotIdx)) {
+      const safeIdx = Math.max(0, Math.floor(slotIdx));
+      if (typeof total === 'number' && Number.isFinite(total) && total > 1) {
+        const span = Math.min(HOVER_PENTATONIC_HZ.length - 1, Math.max(4, Math.floor(total) - 1));
+        const norm = Math.max(0, Math.min(1, safeIdx / (total - 1)));
+        scaleIdx = Math.round(norm * span);
+      } else {
+        scaleIdx = safeIdx % HOVER_PENTATONIC_HZ.length;
+      }
+    } else {
+      if (nowMs - this.lastHoverMs > 1200) this.hoverArpCursor = 0;
+      scaleIdx = this.hoverArpCursor % 5;
+      this.hoverArpCursor = (this.hoverArpCursor + 1) % 5;
+    }
+    this.lastHoverMs = nowMs;
+
+    const baseFreq = HOVER_PENTATONIC_HZ[scaleIdx] * (0.994 + Math.random() * 0.012);
+
+    // 1. Ultra-soft silk/Xuan-paper brush transient (restrained, zero harsh fizz)
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.getNoiseBuffer();
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2350 + scaleIdx * 95 + Math.random() * 180, t);
+    bp.Q.setValueAtTime(2.5, t);
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.0005, t);
+    ng.gain.linearRampToValueAtTime(0.026, t + 0.005);
+    ng.gain.exponentialRampToValueAtTime(0.0004, t + 0.032);
+    noise.connect(bp);
+    bp.connect(ng);
+    ng.connect(slot.bus);
+    noise.start(t);
+    noise.stop(t + 0.038);
+
+    // 2. Delicate plucked guzheng-silk harmonic shimmer (soft warm lowpass <= 3600Hz)
+    const osc1 = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    const g2 = this.ctx.createGain();
+    const lp = this.ctx.createBiquadFilter();
+    const og = this.ctx.createGain();
+
+    osc1.type = 'sine';
+    osc2.type = 'triangle';
+    osc1.frequency.setValueAtTime(baseFreq, t);
+    osc2.frequency.setValueAtTime(baseFreq * 2.0, t);
+    g2.gain.value = 0.14;
+
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(Math.min(3600, baseFreq * 3.1), t);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(800, baseFreq * 1.35), t + 0.075);
+
+    og.gain.setValueAtTime(0.0005, t);
+    og.gain.linearRampToValueAtTime(0.032, t + 0.004);
+    og.gain.exponentialRampToValueAtTime(0.0004, t + 0.082);
+
+    osc1.connect(lp);
+    osc2.connect(g2);
+    g2.connect(lp);
+    lp.connect(og);
+    og.connect(slot.bus);
+
+    osc1.start(t);
+    osc2.start(t);
+    osc1.stop(t + 0.092);
+    osc2.stop(t + 0.092);
+  }
+
+  /**
+   * Crisp parchment scroll & jade-slip draw sound with organic pitch & timing stagger
+   * when dealing multiple cards in sequence.
+   */
+  public playCardDraw(staggerIdx?: number): void {
+    const hasStagger = typeof staggerIdx === 'number' && Number.isFinite(staggerIdx);
+    const stagger = hasStagger ? Math.max(0, Math.min(8, Math.floor(staggerIdx!))) : 0;
+    const offsetSec = stagger * 0.052;
+    const cooldownKey = hasStagger ? `card_draw:${stagger}` : 'card_draw';
+    const slot = this.claimVoice(cooldownKey, hasStagger ? 45 : 65, 1, offsetSec + 0.18);
+    if (!slot || !this.ctx) return;
+
+    const t = this.ctx.currentTime + offsetSec;
+    const pitchMult = (1 + stagger * 0.048) * (0.985 + Math.random() * 0.03);
+    const volScale = Math.max(0.72, 1 - stagger * 0.038);
+
+    // 1. Airy parchment/scroll brush gliding crisply into hand
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.getNoiseBuffer();
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(Math.min(2600, 1120 * pitchMult), t);
+    bp.frequency.exponentialRampToValueAtTime(Math.min(4300, 2680 * pitchMult), t + 0.082);
+    bp.Q.setValueAtTime(2.3, t);
+
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.0006, t);
+    ng.gain.linearRampToValueAtTime(0.084 * volScale, t + 0.013);
+    ng.gain.exponentialRampToValueAtTime(0.0005, t + 0.098);
+
+    noise.connect(bp);
+    bp.connect(ng);
+    ng.connect(slot.bus);
+    noise.start(t);
+    noise.stop(t + 0.106);
+
+    // 2. Warm bamboo/jade-slip finger-flick tap
+    const tap = this.ctx.createOscillator();
+    const tg = this.ctx.createGain();
+    tap.type = 'triangle';
+    tap.frequency.setValueAtTime(660 * pitchMult, t);
+    tap.frequency.exponentialRampToValueAtTime(375 * pitchMult, t + 0.028);
+    tg.gain.setValueAtTime(0.0006, t);
+    tg.gain.linearRampToValueAtTime(0.048 * volScale, t + 0.004);
+    tg.gain.exponentialRampToValueAtTime(0.0005, t + 0.036);
+    tap.connect(tg);
+    tg.connect(slot.bus);
+    tap.start(t);
+    tap.stop(t + 0.042);
+
+    // 3. Subtle ascending jade-slip pentatonic overtone glint
+    const glint = this.ctx.createOscillator();
+    const gg = this.ctx.createGain();
+    glint.type = 'sine';
+    const noteHz = PENTATONIC_HZ[Math.min(PENTATONIC_HZ.length - 1, 3 + stagger)] * 1.5;
+    glint.frequency.setValueAtTime(noteHz, t + 0.014);
+    gg.gain.setValueAtTime(0.0004, t + 0.014);
+    gg.gain.linearRampToValueAtTime(0.021 * volScale, t + 0.02);
+    gg.gain.exponentialRampToValueAtTime(0.0004, t + 0.082);
+    glint.connect(gg);
+    gg.connect(slot.bus);
+    glint.start(t + 0.014);
+    glint.stop(t + 0.09);
+  }
+
+  /** Warm, tactile carved-jade lift resonance when picking up a card from hand (温润起势玉鸣). */
+  public playCardLift(): void {
+    const slot = this.claimVoice('card_lift', 55, 1, 0.21);
+    if (!slot || !this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    // 1. Subtle silk-paper lift whisper
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.getNoiseBuffer();
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1450, t);
+    bp.frequency.exponentialRampToValueAtTime(2450, t + 0.048);
+    bp.Q.setValueAtTime(2.4, t);
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.0005, t);
+    ng.gain.linearRampToValueAtTime(0.032, t + 0.008);
+    ng.gain.exponentialRampToValueAtTime(0.0004, t + 0.056);
+    noise.connect(bp);
+    bp.connect(ng);
+    ng.connect(slot.bus);
+    noise.start(t);
+    noise.stop(t + 0.062);
+
+    // 2. Warm rising jade interval (A4 -> D5 mellow lowpassed resonance)
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(2400, t);
+    lp.connect(slot.bus);
+
+    const tones = [
+      { f: PENTATONIC_HZ[3], delay: 0.0, dur: 0.14, vol: 0.068 },
+      { f: PENTATONIC_HZ[5], delay: 0.018, dur: 0.16, vol: 0.054 },
+    ];
+    for (const tone of tones) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(tone.f * 0.985, t + tone.delay);
+      osc.frequency.exponentialRampToValueAtTime(tone.f, t + tone.delay + 0.024);
+      g.gain.setValueAtTime(0.0005, t + tone.delay);
+      g.gain.linearRampToValueAtTime(tone.vol, t + tone.delay + 0.007);
+      g.gain.exponentialRampToValueAtTime(0.0004, t + tone.delay + tone.dur);
+      osc.connect(g);
+      g.connect(lp);
+      osc.start(t + tone.delay);
+      osc.stop(t + tone.delay + tone.dur + 0.015);
+    }
+  }
+
+  /** Pure, liminal ancient temple bell micro-chime when crossing card cast threshold (澄澈古钟微鸣). */
+  public playCardCastReady(): void {
+    const slot = this.claimVoice('card_cast_ready', 110, 1, 0.28);
+    if (!slot || !this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    // Pure crystalline bronze-jade resonance (F#5 + subtle octave halo, restrained volume)
+    this.playBianzhongBell(PENTATONIC_HZ[7], 0.24, 0.086, 0, slot.bus);
+
+    const halo = this.ctx.createOscillator();
+    const hg = this.ctx.createGain();
+    halo.type = 'sine';
+    halo.frequency.setValueAtTime(PENTATONIC_HZ[7] * 2.0, t + 0.008);
+    hg.gain.setValueAtTime(0.0004, t + 0.008);
+    hg.gain.linearRampToValueAtTime(0.026, t + 0.018);
+    hg.gain.exponentialRampToValueAtTime(0.0004, t + 0.19);
+    halo.connect(hg);
+    hg.connect(slot.bus);
+    halo.start(t + 0.008);
+    halo.stop(t + 0.21);
+  }
+
+  /**
+   * Directional, category-distinct light-flight swoosh when a card launches onto the arena:
+   *   - 武道金锋 (martial / deity): metallic blade-wind + bronze glint
+   *   - 仙法清啸 (immortal / art): soaring airy flute-wind whistle
+   *   - 玄道玉磬 (mystic / array / guardian): Daoist slip + crystalline jade-qing resonance
+   *   - 灵宝破印 (treasure): ceremonial seal-break rush scaled by treasure tier
+   */
+  public playCardFlight(category: string, tier?: string): void {
+    const key = (category || 'art').trim().toLowerCase();
+    const normTier = (tier || '').trim().toLowerCase();
+    const isTreasure = key === 'treasure';
+    const priority: SfxPriority =
+      isTreasure || normTier === 'chaos' || normTier === 'supreme' ? 3 : 2;
+    const slot = this.claimVoice(`card_flight:${key}`, 75, priority, isTreasure ? 0.52 : 0.36);
+    if (!slot || !this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    // Subtle spatial stereo glide toward center arena when StereoPannerNode is available
+    let outNode: AudioNode = slot.bus;
+    if (typeof this.ctx.createStereoPanner === 'function') {
+      const panner = this.ctx.createStereoPanner();
+      const startPan = 0.26 * this.flightPanFlip;
+      this.flightPanFlip *= -1;
+      panner.pan.setValueAtTime(startPan, t);
+      panner.pan.linearRampToValueAtTime(0.0, t + 0.22);
+      panner.connect(slot.bus);
+      outNode = panner;
+    }
+
+    // Shared directional air-flight whoosh generator
+    const playWhoosh = (fStart: number, fEnd: number, q: number, dur: number, vol: number) => {
+      if (!this.ctx) return;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.getNoiseBuffer();
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(fStart, t);
+      bp.frequency.exponentialRampToValueAtTime(fEnd, t + dur * 0.85);
+      bp.Q.setValueAtTime(q, t);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0006, t);
+      g.gain.linearRampToValueAtTime(vol, t + dur * 0.28);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(outNode);
+      src.start(t);
+      src.stop(t + dur + 0.02);
+    };
+
+    if (isTreasure) {
+      // 灵宝破印：沉凝破封风旋 + 依品阶分层的金玉钟鸣
+      playWhoosh(420, 2550, 2.2, 0.26, 0.095);
+      const sealLow = this.ctx.createOscillator();
+      const lp = this.ctx.createBiquadFilter();
+      const lg = this.ctx.createGain();
+      sealLow.type = 'triangle';
+      sealLow.frequency.setValueAtTime(normTier === 'chaos' ? 82 : 112, t);
+      sealLow.frequency.exponentialRampToValueAtTime(normTier === 'chaos' ? 164 : 196, t + 0.22);
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(520, t);
+      lg.gain.setValueAtTime(0.0008, t);
+      lg.gain.linearRampToValueAtTime(0.14, t + 0.05);
+      lg.gain.exponentialRampToValueAtTime(0.0005, t + 0.28);
+      sealLow.connect(lp);
+      lp.connect(lg);
+      lg.connect(outNode);
+      sealLow.start(t);
+      sealLow.stop(t + 0.31);
+
+      if (normTier === 'chaos') {
+        this.playJadeQingInto(PENTATONIC_HZ[5], 0.38, 0.11, 0.04, outNode);
+        this.playJadeQingInto(PENTATONIC_HZ[8], 0.44, 0.10, 0.11, outNode);
+        this.playJadeQingInto(PENTATONIC_HZ[5] * 2, 0.42, 0.075, 0.18, outNode);
+      } else if (normTier === 'supreme') {
+        this.playBianzhongBell(PENTATONIC_HZ[3], 0.44, 0.15, 0.03, outNode);
+        this.playBianzhongBell(PENTATONIC_HZ[8], 0.42, 0.12, 0.11, outNode);
+      } else if (normTier === 'innate') {
+        this.playJadeQingInto(PENTATONIC_HZ[6], 0.36, 0.11, 0.04, outNode);
+        this.playJadeQingInto(PENTATONIC_HZ[4] * 2, 0.38, 0.085, 0.11, outNode);
+      } else {
+        this.playBianzhongBell(PENTATONIC_HZ[5], 0.34, 0.11, 0.04, outNode);
+      }
+      return;
+    }
+
+    if (key === 'martial' || key === 'deity' || key === 'blade' || key === 'warrior') {
+      // 武道金锋：凌厉金铁破空 + 锋锐剑吟泛音
+      playWhoosh(820, 3450, 2.7, 0.21, 0.092);
+      const blade = this.ctx.createOscillator();
+      const over = this.ctx.createOscillator();
+      const og2 = this.ctx.createGain();
+      const lp = this.ctx.createBiquadFilter();
+      const env = this.ctx.createGain();
+      blade.type = 'triangle';
+      over.type = 'sine';
+      blade.frequency.setValueAtTime(PENTATONIC_HZ[5], t + 0.015);
+      blade.frequency.exponentialRampToValueAtTime(PENTATONIC_HZ[8], t + 0.19);
+      over.frequency.setValueAtTime(PENTATONIC_HZ[5] * 2.76, t + 0.015);
+      over.frequency.exponentialRampToValueAtTime(PENTATONIC_HZ[8] * 2.4, t + 0.19);
+      og2.gain.value = 0.22;
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(4100, t);
+      env.gain.setValueAtTime(0.0006, t + 0.015);
+      env.gain.linearRampToValueAtTime(0.11, t + 0.045);
+      env.gain.exponentialRampToValueAtTime(0.0005, t + 0.26);
+      blade.connect(lp);
+      over.connect(og2);
+      og2.connect(lp);
+      lp.connect(env);
+      env.connect(outNode);
+      blade.start(t + 0.015);
+      over.start(t + 0.015);
+      blade.stop(t + 0.28);
+      over.stop(t + 0.28);
+      return;
+    }
+
+    if (key === 'mystic' || key === 'array' || key === 'guardian' || key === 'support') {
+      // 玄道玉磬：幽深符纸滑风 + 澄明玉磬余韵
+      playWhoosh(560, 1920, 2.1, 0.23, 0.074);
+      this.playJadeQingInto(PENTATONIC_HZ[7], 0.34, 0.105, 0.035, outNode);
+      this.playBianzhongBell(PENTATONIC_HZ[3], 0.30, 0.082, 0.09, outNode);
+      return;
+    }
+
+    // 仙法清啸 (immortal / art / default)：空灵御风清啸 + 轻灵五声流光
+    playWhoosh(1280, 3580, 3.1, 0.23, 0.076);
+    const whistle = this.ctx.createOscillator();
+    const lp = this.ctx.createBiquadFilter();
+    const wg = this.ctx.createGain();
+    whistle.type = 'sine';
+    whistle.frequency.setValueAtTime(PENTATONIC_HZ[6], t + 0.01);
+    whistle.frequency.exponentialRampToValueAtTime(PENTATONIC_HZ[4] * 2.0, t + 0.20);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(3800, t);
+    wg.gain.setValueAtTime(0.0005, t + 0.01);
+    wg.gain.linearRampToValueAtTime(0.088, t + 0.055);
+    wg.gain.exponentialRampToValueAtTime(0.0005, t + 0.27);
+    whistle.connect(lp);
+    lp.connect(wg);
+    wg.connect(outNode);
+    whistle.start(t + 0.01);
+    whistle.stop(t + 0.29);
+  }
+
+  /** Crisp, nimble downward parchment & jade tuck sound when returning/stowing a card (卡牌归库音). */
+  public playCardTuck(): void {
+    const slot = this.claimVoice('card_tuck', 48, 0, 0.12);
+    if (!slot || !this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    // 1. Swift downward parchment tuck
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.getNoiseBuffer();
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2420, t);
+    bp.frequency.exponentialRampToValueAtTime(860, t + 0.062);
+    bp.Q.setValueAtTime(2.2, t);
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.0005, t);
+    ng.gain.linearRampToValueAtTime(0.064, t + 0.008);
+    ng.gain.exponentialRampToValueAtTime(0.0004, t + 0.072);
+    noise.connect(bp);
+    bp.connect(ng);
+    ng.connect(slot.bus);
+    noise.start(t);
+    noise.stop(t + 0.078);
+
+    // 2. Soft muted wood/jade nestle tap
+    const tap = this.ctx.createOscillator();
+    const lp = this.ctx.createBiquadFilter();
+    const tg = this.ctx.createGain();
+    tap.type = 'triangle';
+    tap.frequency.setValueAtTime(510, t + 0.012);
+    tap.frequency.exponentialRampToValueAtTime(280, t + 0.04);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1750, t);
+    tg.gain.setValueAtTime(0.0005, t + 0.012);
+    tg.gain.linearRampToValueAtTime(0.044, t + 0.016);
+    tg.gain.exponentialRampToValueAtTime(0.0004, t + 0.052);
+    tap.connect(lp);
+    lp.connect(tg);
+    tg.connect(slot.bus);
+    tap.start(t + 0.012);
+    tap.stop(t + 0.058);
+  }
+
+  /**
+   * Four-tier ceremonial Spirit Treasure casket reveal SFX with unmistakable rarity hierarchy
+   * plus optional Sacred Merit high-register glint (`isMerit`):
+   *   - postnatal (后天): steady antique bronze & matte jade knock
+   *   - innate    (先天): clear violet-jade qing chime overtones
+   *   - supreme   (先天至宝): weighty imperial golden Bianzhong chord sustain
+   *   - chaos     (混沌至宝): deep primordial void oscillation + 5-note starlight crystal pentatonic arpeggio
+   */
+  public playTreasureReveal(tier: TreasureTier, isMerit = false): void {
+    const estDur =
+      tier === 'chaos' ? 1.72 : tier === 'supreme' ? 1.48 : tier === 'innate' ? 1.05 : 0.76;
+    const slot = this.claimVoice(`treasure_reveal:${tier}`, 140, 3, estDur);
+    if (!slot || !this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    let meritDelaySec = 0.16;
+
+    switch (tier) {
+      case 'postnatal': {
+        // 后天灵宝：沉稳青铜古玉叩击（古朴克制，无浮夸高频）
+        this.duckBgm(0.6, 0.62);
+        const knock = this.ctx.createOscillator();
+        const klp = this.ctx.createBiquadFilter();
+        const kg = this.ctx.createGain();
+        knock.type = 'triangle';
+        knock.frequency.setValueAtTime(176, t);
+        knock.frequency.exponentialRampToValueAtTime(76, t + 0.095);
+        klp.type = 'lowpass';
+        klp.frequency.setValueAtTime(420, t);
+        kg.gain.setValueAtTime(0.001, t);
+        kg.gain.linearRampToValueAtTime(0.21, t + 0.006);
+        kg.gain.exponentialRampToValueAtTime(0.0006, t + 0.12);
+        knock.connect(klp);
+        klp.connect(kg);
+        kg.connect(slot.bus);
+        knock.start(t);
+        knock.stop(t + 0.13);
+
+        this.playJadeQingInto(PENTATONIC_HZ[7], 0.28, 0.10, 0.025, slot.bus, 1950);
+        this.playBianzhongBell(PENTATONIC_HZ[0], 0.56, 0.165, 0.05, slot.bus);
+        meritDelaySec = 0.17;
+        break;
+      }
+
+      case 'innate': {
+        // 先天灵宝：紫霄清越玉磬泛音
+        this.duckBgm(0.92, 0.48);
+        const mist = this.ctx.createBufferSource();
+        mist.buffer = this.getNoiseBuffer();
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1150, t);
+        bp.frequency.exponentialRampToValueAtTime(2850, t + 0.14);
+        bp.Q.setValueAtTime(2.6, t);
+        const mg = this.ctx.createGain();
+        mg.gain.setValueAtTime(0.0006, t);
+        mg.gain.linearRampToValueAtTime(0.045, t + 0.03);
+        mg.gain.exponentialRampToValueAtTime(0.0005, t + 0.18);
+        mist.connect(bp);
+        bp.connect(mg);
+        mg.connect(slot.bus);
+        mist.start(t);
+        mist.stop(t + 0.19);
+
+        this.playJadeQingInto(PENTATONIC_HZ[3], 0.72, 0.15, 0.015, slot.bus, 3800);
+        this.playJadeQingInto(PENTATONIC_HZ[6], 0.78, 0.145, 0.09, slot.bus, 4100);
+        this.playPluckedGuzheng(PENTATONIC_HZ[7], 0.64, 0.12, slot.bus, 1.12, 0.165);
+        meritDelaySec = 0.23;
+        break;
+      }
+
+      case 'supreme': {
+        // 先天至宝：厚重帝金编钟长鸣
+        this.duckBgm(1.32, 0.34);
+        this.playWarDrumInto(0.34, 0, slot.bus);
+        this.playBianzhongBell(PENTATONIC_HZ[0], 1.24, 0.21, 0.015, slot.bus);
+        this.playBianzhongBell(PENTATONIC_HZ[3], 1.18, 0.19, 0.11, slot.bus);
+        this.playBianzhongBell(PENTATONIC_HZ[5], 1.12, 0.175, 0.215, slot.bus);
+        this.playPluckedGuzheng(PENTATONIC_HZ[7], 0.78, 0.135, slot.bus, 1.18, 0.28);
+        this.playPluckedGuzheng(PENTATONIC_HZ[8], 0.86, 0.125, slot.bus, 1.2, 0.36);
+        meritDelaySec = 0.34;
+        break;
+      }
+
+      case 'chaos': {
+        // 混沌至宝：归墟低频震荡 + 星芒水晶五声琶音
+        this.duckBgm(1.65, 0.26);
+        // 1. Deep Primordial Void dual-detuned low-frequency resonant swell (D1/A1 warm sub-pulse)
+        const subA = this.ctx.createOscillator();
+        const subB = this.ctx.createOscillator();
+        const subLp = this.ctx.createBiquadFilter();
+        const subG = this.ctx.createGain();
+        subA.type = 'sine';
+        subB.type = 'triangle';
+        subA.frequency.setValueAtTime(55.0, t);
+        subA.frequency.exponentialRampToValueAtTime(36.71, t + 1.05);
+        subB.frequency.setValueAtTime(55.8, t);
+        subB.frequency.exponentialRampToValueAtTime(37.2, t + 1.05);
+        subLp.type = 'lowpass';
+        subLp.frequency.setValueAtTime(175, t);
+        subG.gain.setValueAtTime(0.001, t);
+        subG.gain.linearRampToValueAtTime(0.24, t + 0.075);
+        subG.gain.exponentialRampToValueAtTime(0.0008, t + 1.18);
+        subA.connect(subLp);
+        subB.connect(subLp);
+        subLp.connect(subG);
+        subG.connect(slot.bus);
+        subA.start(t);
+        subB.start(t);
+        subA.stop(t + 1.22);
+        subB.stop(t + 1.22);
+
+        // 2. Deep cosmic bronze anchor
+        this.playBianzhongBell(PENTATONIC_HZ[0], 1.32, 0.18, 0.055, slot.bus);
+
+        // 3. Starlight Crystal 5-Note Pentatonic Arpeggio (宫商角徵高宫: D5 -> E5 -> F#5 -> A5 -> D6)
+        const arpNotes = [587.33, 659.25, 739.99, 880.0, 1174.66];
+        arpNotes.forEach((freq, i) => {
+          const offset = 0.14 + i * 0.068;
+          this.playJadeQingInto(freq, 0.72 + i * 0.06, 0.105 - i * 0.006, offset, slot.bus, 4500);
+        });
+        meritDelaySec = 0.49;
+        break;
+      }
+    }
+
+    // Optional Sacred Merit Ornament (功德清圣高音点缀): serene pure-sine celestial interval
+    if (isMerit) {
+      this.playMeritHaloInto(meritDelaySec, slot.bus);
+    }
+  }
+
+  /** Category-distinct sonic signature when playing any of the 5 Combat Card types. */
+  public playCardPlay(category: CombatCardCategory): void {
+    const priority: SfxPriority =
+      category === 'treasure' || category === 'deity' ? 3 : 2;
+    const slot = this.claimVoice(`card_play:${category}`, 90, priority, 0.85);
+    if (!slot || !this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    switch (category) {
+      case 'deity': {
+        // 金石鸣响 + 英雄古筝上扬 (Exclusive Deity Override Card)
+        this.playBianzhongBell(PENTATONIC_HZ[5], 0.52, 0.24, 0, slot.bus);
+        this.playPluckedGuzheng(PENTATONIC_HZ[6], 0.38, 0.19, slot.bus, 1.25, 0.055);
+        this.playPluckedGuzheng(PENTATONIC_HZ[8], 0.58, 0.22, slot.bus, 1.3, 0.115);
+        break;
+      }
+      case 'treasure': {
+        // 灵宝破印钟磬 + 轻微压低BGM突出仪式感
+        this.duckBgm(0.85, 0.45);
+        this.playWarDrumInto(0.32, 0, slot.bus);
+        this.playBianzhongBell(PENTATONIC_HZ[3], 0.72, 0.26, 0.02, slot.bus);
+        this.playBianzhongBell(PENTATONIC_HZ[7], 0.65, 0.18, 0.09, slot.bus);
+        break;
+      }
+      case 'array': {
+        // 阵法展开低频共鸣 + 符光五度泛音
+        const osc = this.ctx.createOscillator();
+        const lp = this.ctx.createBiquadFilter();
+        const eg = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(98, t);
+        osc.frequency.exponentialRampToValueAtTime(146.83, t + 0.34);
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(340, t);
+        lp.frequency.exponentialRampToValueAtTime(960, t + 0.28);
+        eg.gain.setValueAtTime(0.001, t);
+        eg.gain.linearRampToValueAtTime(0.24, t + 0.06);
+        eg.gain.exponentialRampToValueAtTime(0.0008, t + 0.56);
+        osc.connect(lp);
+        lp.connect(eg);
+        eg.connect(slot.bus);
+        osc.start(t);
+        osc.stop(t + 0.6);
+
+        this.playBianzhongBell(PENTATONIC_HZ[3], 0.62, 0.16, 0.09, slot.bus);
+        this.playBianzhongBell(PENTATONIC_HZ[5], 0.56, 0.14, 0.17, slot.bus);
+        break;
+      }
+      case 'guardian': {
+        // 护法伏置清脆符响 (Crisp mysterious seal click — saves big drama for flip!)
+        const click = this.ctx.createOscillator();
+        const cg = this.ctx.createGain();
+        click.type = 'triangle';
+        click.frequency.setValueAtTime(1180, t);
+        click.frequency.exponentialRampToValueAtTime(520, t + 0.036);
+        cg.gain.setValueAtTime(0.16, t);
+        cg.gain.exponentialRampToValueAtTime(0.0006, t + 0.048);
+        click.connect(cg);
+        cg.connect(slot.bus);
+        click.start(t);
+        click.stop(t + 0.055);
+
+        this.playPluckedGuzheng(PENTATONIC_HZ[4], 0.34, 0.14, slot.bus, 0.9, 0.03);
+        this.playPluckedGuzheng(PENTATONIC_HZ[6], 0.42, 0.12, slot.bus, 0.85, 0.09);
+        break;
+      }
+      case 'art': {
+        // 通用神通清流 (Clear flowing pentatonic ripple)
+        this.playPluckedGuzheng(PENTATONIC_HZ[5], 0.32, 0.17, slot.bus, 1.15, 0);
+        this.playPluckedGuzheng(PENTATONIC_HZ[6], 0.34, 0.16, slot.bus, 1.2, 0.055);
+        this.playPluckedGuzheng(PENTATONIC_HZ[8], 0.44, 0.15, slot.bus, 1.22, 0.11);
+        break;
+      }
+    }
+  }
+
+  /** Crisp crystalline jade shatter + deep resonant shock drop when an Array breaks! */
+  public playArrayBreak(): void {
+    const slot = this.claimVoice('array_break', 180, 3, 0.95);
+    if (!slot || !this.ctx) return;
+    this.duckBgm(0.95, 0.38);
+
+    const t = this.ctx.currentTime;
+    // 1. Three crisp staggered crystalline jade shatter partials (clean, zero harsh static)
+    const shards = [
+      { f: 2093, delay: 0.0, dur: 0.14, vol: 0.18 },
+      { f: 2794, delay: 0.032, dur: 0.12, vol: 0.15 },
+      { f: 3520, delay: 0.068, dur: 0.16, vol: 0.13 },
+      { f: 1661, delay: 0.095, dur: 0.24, vol: 0.14 },
+    ];
+    for (const s of shards) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(s.f, t + s.delay);
+      osc.frequency.exponentialRampToValueAtTime(s.f * 0.92, t + s.delay + s.dur);
+      g.gain.setValueAtTime(0.0008, t + s.delay);
+      g.gain.linearRampToValueAtTime(s.vol, t + s.delay + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + s.delay + s.dur);
+      osc.connect(g);
+      g.connect(slot.bus);
+      osc.start(t + s.delay);
+      osc.stop(t + s.delay + s.dur + 0.02);
+    }
+
+    // 2. Deep low-end collapse shockwave
+    const sub = this.ctx.createOscillator();
+    const lp = this.ctx.createBiquadFilter();
+    const sg = this.ctx.createGain();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(142, t + 0.04);
+    sub.frequency.exponentialRampToValueAtTime(42, t + 0.42);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(280, t + 0.04);
+    sg.gain.setValueAtTime(0.001, t + 0.04);
+    sg.gain.linearRampToValueAtTime(0.36, t + 0.055);
+    sg.gain.exponentialRampToValueAtTime(0.0008, t + 0.5);
+    sub.connect(lp);
+    lp.connect(sg);
+    sg.connect(slot.bus);
+    sub.start(t + 0.04);
+    sub.stop(t + 0.54);
+  }
+
+  /** Dramatic thunder-snap flip + decisive Daoist sealing bell when a Guardian card triggers! */
+  public playGuardianFlip(): void {
+    const slot = this.claimVoice('guardian_flip', 220, 3, 1.1);
+    if (!slot || !this.ctx) return;
+    this.duckBgm(1.1, 0.35);
+
+    const t = this.ctx.currentTime;
+    // Stage 1: Crisp card-snap flip transient (0.00s)
+    const snap = this.ctx.createBufferSource();
+    snap.buffer = this.getNoiseBuffer();
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'bandpass';
+    hp.frequency.setValueAtTime(2200, t);
+    hp.Q.setValueAtTime(1.8, t);
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.001, t);
+    ng.gain.linearRampToValueAtTime(0.18, t + 0.006);
+    ng.gain.exponentialRampToValueAtTime(0.0008, t + 0.055);
+    snap.connect(hp);
+    hp.connect(ng);
+    ng.connect(slot.bus);
+    snap.start(t);
+    snap.stop(t + 0.062);
+
+    // Stage 2: Micro-breath gap (0.055s -> 0.115s) -> Stage 3: Thunder-drum impact + Sealing bell
+    const thunderBuf = this.buffers.get('skill_thunder');
+    if (thunderBuf) {
+      this.playSampleInto(thunderBuf, slot.bus, 0.52, 1.06, 0.115, 5400);
+    }
+    this.playWarDrumInto(0.38, 0.115, slot.bus);
+    this.playBianzhongBell(PENTATONIC_HZ[3], 0.78, 0.25, 0.13, slot.bus);
+    this.playBianzhongBell(PENTATONIC_HZ[8], 0.72, 0.22, 0.19, slot.bus);
+  }
+
+  /** Clear, distinct harmonic chord cue for each of the 4 Five-Element Reactions. */
+  public playElementReaction(kind: ElementReactionKind): void {
+    const slot = this.claimVoice(`reaction:${kind}`, 120, 2, 0.7);
+    if (!slot || !this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    switch (kind) {
+      case 'electro_charge': {
+        // 感电：清脆高频水雷三和弦 + 极轻电弧泛音
+        this.playBianzhongBell(PENTATONIC_HZ[6], 0.36, 0.18, 0, slot.bus);
+        this.playBianzhongBell(PENTATONIC_HZ[8], 0.42, 0.18, 0.045, slot.bus);
+        this.playBianzhongBell(PENTATONIC_HZ[4] * 2, 0.45, 0.14, 0.09, slot.bus);
+        break;
+      }
+      case 'melt_armor': {
+        // 熔甲：金火锻鸣共震
+        this.playBianzhongBell(PENTATONIC_HZ[2], 0.48, 0.21, 0, slot.bus);
+        this.playBianzhongBell(PENTATONIC_HZ[5], 0.54, 0.18, 0.06, slot.bus);
+        // Gentle filtered steam quench
+        const steam = this.ctx.createBufferSource();
+        steam.buffer = this.getNoiseBuffer();
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(3400, t);
+        bp.Q.setValueAtTime(2.0, t);
+        const sg = this.ctx.createGain();
+        sg.gain.setValueAtTime(0.001, t);
+        sg.gain.linearRampToValueAtTime(0.07, t + 0.02);
+        sg.gain.exponentialRampToValueAtTime(0.0006, t + 0.22);
+        steam.connect(bp);
+        bp.connect(sg);
+        sg.connect(slot.bus);
+        steam.start(t);
+        steam.stop(t + 0.24);
+        break;
+      }
+      case 'verdant_bloom': {
+        // 蔓生绽放：温润古筝玉露琶音
+        this.playPluckedGuzheng(PENTATONIC_HZ[5], 0.42, 0.17, slot.bus, 1.1, 0);
+        this.playPluckedGuzheng(PENTATONIC_HZ[7], 0.46, 0.18, slot.bus, 1.15, 0.055);
+        this.playPluckedGuzheng(PENTATONIC_HZ[8], 0.52, 0.17, slot.bus, 1.2, 0.11);
+        this.playPluckedGuzheng(PENTATONIC_HZ[5] * 2, 0.56, 0.14, slot.bus, 1.15, 0.165);
+        break;
+      }
+      case 'earth_shatter': {
+        // 震岳碎岩：沉厚磐石五度震响
+        this.playWarDrumInto(0.32, 0, slot.bus);
+        this.playBianzhongBell(PENTATONIC_HZ[0], 0.52, 0.22, 0.03, slot.bus);
+        this.playBianzhongBell(PENTATONIC_HZ[3], 0.56, 0.19, 0.08, slot.bus);
+        break;
+      }
+    }
+  }
+
+  // ============================================================================
+  // REDESIGNED MULTI-STAGE NARRATIVE SKILL SFX
+  // ============================================================================
+
+  private resolveVfxProfile(vfx: SignatureVfxId): VfxSonicProfile {
     switch (vfx) {
       case 'nuwa_stones':
       case 'baize_insight':
-        key = 'skill_heal';
-        break;
+      case 'guanyin_dew':
+      case 'taiji_ink':
+        return { sample: 'skill_heal', family: 'jade', useDrumOnSpotlight: false, tailNotes: [5, 7, 8] };
+
       case 'pangu_axe':
+      case 'xingtian_cleave':
+      case 'wukong_cudgel':
+      case 'boss_cleave':
+        return { sample: 'hit_heavy', family: 'bronze', useDrumOnSpotlight: true, tailNotes: [0, 3, 5] };
+
       case 'bajie_taunt':
       case 'wujing_sand':
-        key = isUltimate ? 'hit_heavy' : 'skill_shield';
-        break;
+      case 'golden_bell':
+        return { sample: 'skill_shield', family: 'bronze', useDrumOnSpotlight: true, tailNotes: [0, 3, 7] };
+
       case 'boss_tidal':
       case 'yunxiao_dipper':
-        key = 'skill_water';
-        break;
+      case 'jade_wind':
+      case 'zhenyuan_sleeve':
+        return { sample: 'skill_water', family: 'water', useDrumOnSpotlight: false, tailNotes: [3, 5, 6] };
+
       case 'leizhenzi_storm':
       case 'boss_thunder_array':
       case 'yangjian_eye':
-        key = 'skill_thunder';
-        break;
+      case 'thunder_judgment':
+        return { sample: 'skill_thunder', family: 'thunder', useDrumOnSpotlight: true, tailNotes: [4, 6, 8] };
+
       case 'nezha_silk':
-      case 'boss_cleave':
+      case 'nezha_windfire':
+      case 'crimson_fire':
       case 'houyi_arrows':
-      case 'wukong_cudgel':
-        key = 'skill_fire';
-        break;
-      case 'boss_chaos_lotus':
-      case 'shiji_petrify':
-        key = 'skill_void';
-        break;
-      case 'yuanshi_banner':
-      case 'zhao_pearls':
-      case 'boss_pagoda':
-        key = 'skill_cosmic';
-        break;
+        return { sample: 'skill_fire', family: 'fire', useDrumOnSpotlight: true, tailNotes: [2, 5, 8] };
+
       case 'tongtian_swords':
       case 'ziya_whip':
-        key = 'skill_blade';
-        break;
-      case 'basic_slash':
-        key = 'atk_swing';
-        break;
-      case 'basic_spell':
-        key = 'ui_swoosh';
-        break;
-    }
+      case 'yangjian_hound':
+      case 'luya_dart':
+        return { sample: 'skill_blade', family: 'blade', useDrumOnSpotlight: true, tailNotes: [5, 6, 8] };
 
-    if (isUltimate) {
-      if (key === 'skill_heal') {
-        this.playGuzhengNote(PENTATONIC_HZ[5], 0.72, 0.24);
-      } else {
-        this.playWarDrum(0.56);
-      }
-      this.play(key, 0.92, 0.96);
-    } else {
-      this.play(key, 0.76, 1.07);
+      case 'yuanshi_banner':
+      case 'zhao_pearls':
+      case 'fuxi_bagua':
+      case 'boss_pagoda':
+      case 'treasure_manifest':
+      case 'array_deploy':
+      case 'guardian_flip':
+        return { sample: 'skill_cosmic', family: 'celestial', useDrumOnSpotlight: true, tailNotes: [3, 5, 8] };
+
+      case 'boss_chaos_lotus':
+      case 'shiji_petrify':
+        return { sample: 'skill_void', family: 'void', useDrumOnSpotlight: true, tailNotes: [0, 2, 4] };
+
+      case 'basic_slash':
+        return { sample: 'atk_swing', family: 'blade', useDrumOnSpotlight: false, tailNotes: [3, 5, 6] };
+
+      case 'basic_spell':
+        return { sample: 'ui_swoosh', family: 'water', useDrumOnSpotlight: false, tailNotes: [3, 5, 6] };
     }
   }
 
   /**
-   * Subtle crisp metallic foil-tear tick + rising pentatonic micro-chime scaled by drag progress (throttled ~55ms).
+   * Thematic skill SFX with clean separation between short, restrained basic actions (<0.28s)
+   * and refined 4-stage narrative choreography for Ultimates, Exclusives, and Treasures:
+   *   1. Clear 0.16s harmonic + breath inhale charge (蓄力吸气)
+   *   2. Deliberate 55ms breath gap (短暂留白) while BGM ducks
+   *   3. Sculpted solid low-end impact punch + filtered thematic hit (扎实低频重击)
+   *   4. Characteristic instrument / spirit-artifact tail (特色乐器/法器余韵)
+   *
+   * Accepts both the new `SkillSfxTier` and legacy `boolean` (`isUltimate`) for full compatibility.
    */
+  public playSkillSfx(
+    vfx: SignatureVfxId,
+    tierOrUltimate: boolean | SkillSfxTier = 'basic',
+  ): void {
+    const tier: SkillSfxTier =
+      typeof tierOrUltimate === 'boolean'
+        ? tierOrUltimate
+          ? 'ultimate'
+          : 'basic'
+        : tierOrUltimate;
+
+    const profile = this.resolveVfxProfile(vfx);
+
+    // 1. Basic tier: crisp, strictly short (<0.28s), low-fatigue, never fights BGM
+    if (tier === 'basic') {
+      const slot = this.claimVoice(`skill_basic:${profile.family}`, 78, 1, 0.26);
+      if (!slot || !this.ctx) return;
+
+      const microPitch = 0.98 + Math.random() * 0.09;
+      const sampleBuf = this.buffers.get(profile.sample);
+      if (sampleBuf) {
+        // Hard-sculpted 0.24s tail + 4.8kHz lowpass keeps regular turns snappy and clean
+        this.playSampleInto(sampleBuf, slot.bus, 0.46, microPitch, 0, 4800, 0.24);
+      } else {
+        const note = PENTATONIC_HZ[profile.tailNotes[0]] * microPitch;
+        this.playPluckedGuzheng(note, 0.19, 0.15, slot.bus, 0.92, 0);
+      }
+      return;
+    }
+
+    // 2. Spotlight tiers (ultimate / exclusive / treasure):
+    //    4-stage choreography (0.16s Charge Inhale -> 55ms Breath Gap -> Solid Low Impact -> Signature Tail)
+    const duckDur = tier === 'treasure' ? 1.48 : tier === 'exclusive' ? 1.34 : 1.18;
+    const duckRatio = tier === 'treasure' ? 0.28 : tier === 'exclusive' ? 0.31 : 0.36;
+    this.duckBgm(duckDur, duckRatio);
+
+    const slot = this.claimVoice(`skill_spotlight:${tier}`, 140, 3, 1.58);
+    if (!slot || !this.ctx) return;
+
+    const [n0] = profile.tailNotes;
+    const chargeFreq = PENTATONIC_HZ[n0] * (tier === 'treasure' ? 0.75 : 1.0);
+
+    // Stage 1 (0.00s - 0.16s): Clear 0.16s qi-gathering harmonic + silky breath inhale (蓄力吸气)
+    this.playChargeSwellInto(chargeFreq, 0.16, tier === 'ultimate' ? 0.13 : 0.165, slot.bus);
+
+    // Stage 2 (0.16s - 0.215s): Deliberate 55ms breath gap (短暂留白) for huge contrast!
+    const impactAt = 0.215;
+
+    // Stage 3 (0.215s): Solid low-frequency punch + cleanly filtered thematic impact (扎实低频重击)
+    this.playSolidImpactThumpInto(
+      tier === 'ultimate' ? 0.24 : 0.31,
+      impactAt,
+      profile.family === 'void' || profile.family === 'bronze' ? 98 : 114,
+      slot.bus,
+    );
+
+    const sampleBuf = this.buffers.get(profile.sample);
+    const sampleVol = tier === 'treasure' ? 0.58 : tier === 'exclusive' ? 0.56 : 0.52;
+    const samplePitch = tier === 'treasure' ? 0.92 : tier === 'exclusive' ? 0.98 : 0.96;
+    if (sampleBuf) {
+      // 5.6kHz warm lowpass preserves impact snap without ever competing with 8-bit BGM treble
+      this.playSampleInto(sampleBuf, slot.bus, sampleVol, samplePitch, impactAt, 5600);
+    }
+
+    if (profile.useDrumOnSpotlight) {
+      this.playWarDrumInto(tier === 'ultimate' ? 0.28 : 0.35, impactAt, slot.bus);
+    }
+
+    // Stage 4 (0.265s - 0.96s): Family-characteristic instrument / artifact tail (特色乐器/法器余韵)
+    this.playFamilyTailInto(profile, tier, impactAt + 0.05, slot.bus);
+  }
+
+  /** Semantic alias for `playSkillSfx` exposing the refined 4-stage narrative cue directly. */
+  public playSkillCue(
+    vfx: SignatureVfxId,
+    tierOrUltimate: boolean | SkillSfxTier = 'basic',
+  ): void {
+    this.playSkillSfx(vfx, tierOrUltimate);
+  }
+
+  // ============================================================================
+  // PACK RIP, REVEAL CHARGE & LEGACY COMPATIBLE HELPERS
+  // ============================================================================
+
+  /** Crisp metallic foil-tear tick + rising pentatonic micro-chime scaled by drag progress. */
   public playRipScratch(progress: number): void {
     if (this.settings.muted || !this.ctx || !this.sfxGain) return;
     if (this.ctx.state === 'suspended') void this.ctx.resume();
 
     const now = performance.now();
-    if (now - this.lastRipMs < 55) return;
+    if (now - this.lastRipMs < 58) return;
     this.lastRipMs = now;
+
+    const slot = this.claimVoice('rip_scratch', 55, 1, 0.09);
+    if (!slot || !this.ctx) return;
 
     const p = Math.max(0, Math.min(1, progress));
     const t = this.ctx.currentTime;
 
-    // 1. Short band-passed white-noise foil tear tick
-    if (!this.noiseBuf) {
-      const len = Math.max(1, Math.floor(this.ctx.sampleRate * 0.055));
-      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-      const data = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) {
-        data[i] = (Math.random() * 2 - 1) * (1 - i / len);
-      }
-      this.noiseBuf = buf;
-    }
     const noise = this.ctx.createBufferSource();
-    noise.buffer = this.noiseBuf;
+    noise.buffer = this.getNoiseBuffer();
     const bp = this.ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(2400 + p * 3100, t);
-    bp.Q.setValueAtTime(3.0, t);
+    bp.frequency.setValueAtTime(2200 + p * 2600, t);
+    bp.Q.setValueAtTime(3.2, t);
     const ng = this.ctx.createGain();
     ng.gain.setValueAtTime(0.001, t);
-    ng.gain.linearRampToValueAtTime(0.11 + p * 0.09, t + 0.004);
-    ng.gain.exponentialRampToValueAtTime(0.0008, t + 0.042);
+    ng.gain.linearRampToValueAtTime(0.085 + p * 0.075, t + 0.004);
+    ng.gain.exponentialRampToValueAtTime(0.0008, t + 0.038);
     noise.connect(bp);
     bp.connect(ng);
-    ng.connect(this.sfxGain);
+    ng.connect(slot.bus);
     noise.start(t);
-    noise.stop(t + 0.048);
+    noise.stop(t + 0.045);
 
-    // 2. Crisp rising metallic pentatonic shimmer chime
     const idx = Math.min(PENTATONIC_HZ.length - 1, Math.floor(p * (PENTATONIC_HZ.length - 1)));
     const osc = this.ctx.createOscillator();
     const cg = this.ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(PENTATONIC_HZ[idx] * 2.0, t);
     cg.gain.setValueAtTime(0.0008, t);
-    cg.gain.linearRampToValueAtTime(0.035 + p * 0.05, t + 0.005);
-    cg.gain.exponentialRampToValueAtTime(0.0006, t + 0.065);
+    cg.gain.linearRampToValueAtTime(0.03 + p * 0.045, t + 0.005);
+    cg.gain.exponentialRampToValueAtTime(0.0006, t + 0.06);
     osc.connect(cg);
-    cg.connect(this.sfxGain);
+    cg.connect(slot.bus);
     osc.start(t);
-    osc.stop(t + 0.07);
+    osc.stop(t + 0.068);
   }
 
-  /**
-   * Synthesizes a resonant plucked Chinese Guzheng note (triangle + soft harmonic overtones + lowpass filter envelope).
-   */
-  private playPluckedGuzheng(freq: number, dur: number, vol: number, dest: GainNode, brightness = 1.0): void {
+  /** Synthesizes a shimmering Chinese Guzheng note for pack charge & UI feedback. */
+  public playGuzhengNote(freq: number, dur = 0.65, vol = 0.25): void {
+    const slot = this.claimVoice('guzheng_note', 45, 1, dur);
+    if (!slot) return;
+    this.playPluckedGuzheng(freq, dur, vol, slot.bus, 1.1, 0);
+  }
+
+  /** Rising pentatonic charge chime during mythic card/treasure reveal. */
+  public playRevealChargeStep(step: number, rarity: number): void {
+    const idx = Math.min(PENTATONIC_HZ.length - 1, step + Math.min(3, rarity));
+    const slot = this.claimVoice(`reveal_step:${step}`, 40, 2, 0.55);
+    if (!slot) return;
+    this.playPluckedGuzheng(PENTATONIC_HZ[idx], 0.48, 0.19 + step * 0.038, slot.bus, 1.15, 0);
+  }
+
+  /** Deep Chinese bronze war-drum thud for battle start and dramatic emphasis. */
+  public playWarDrum(vol = 0.42): void {
+    const slot = this.claimVoice('war_drum', 140, 2, 0.45);
+    if (!slot) return;
+    this.playWarDrumInto(vol, 0, slot.bus);
+  }
+
+  // ============================================================================
+  // CLEAN CHINESE ACOUSTIC SYNTHESIS PRIMITIVES
+  // ============================================================================
+
+  private getNoiseBuffer(): AudioBuffer {
+    if (this.noiseBuf || !this.ctx) return this.noiseBuf!;
+    const len = Math.max(1, Math.floor(this.ctx.sampleRate * 0.25));
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - (i / len) * 0.6);
+    }
+    this.noiseBuf = buf;
+    return buf;
+  }
+
+  private playChargeSwellInto(freq: number, dur: number, vol: number, dest: AudioNode): void {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    const lp = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+
+    osc.type = 'sine';
+    osc2.type = 'triangle';
+    osc.frequency.setValueAtTime(freq * 0.75, t);
+    osc.frequency.exponentialRampToValueAtTime(freq * 1.5, t + dur);
+    osc2.frequency.setValueAtTime(freq * 1.125, t);
+    osc2.frequency.exponentialRampToValueAtTime(freq * 2.25, t + dur);
+
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(620, t);
+    lp.frequency.exponentialRampToValueAtTime(2600, t + dur);
+
+    g.gain.setValueAtTime(0.0008, t);
+    g.gain.linearRampToValueAtTime(vol, t + dur * 0.84);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+
+    osc.connect(lp);
+    osc2.connect(lp);
+    lp.connect(g);
+    g.connect(dest);
+
+    osc.start(t);
+    osc2.start(t);
+    osc.stop(t + dur + 0.012);
+    osc2.stop(t + dur + 0.012);
+
+    // Subtle reverse-breath air intake (蓄力吸气) cutting cleanly into the breath gap!
+    const breath = this.ctx.createBufferSource();
+    breath.buffer = this.getNoiseBuffer();
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(520, t);
+    bp.frequency.exponentialRampToValueAtTime(2150, t + dur * 0.92);
+    bp.Q.setValueAtTime(2.6, t);
+    const bg = this.ctx.createGain();
+    bg.gain.setValueAtTime(0.0005, t);
+    bg.gain.linearRampToValueAtTime(Math.min(0.068, vol * 0.42), t + dur * 0.86);
+    bg.gain.exponentialRampToValueAtTime(0.0004, t + dur);
+    breath.connect(bp);
+    bp.connect(bg);
+    bg.connect(dest);
+    breath.start(t);
+    breath.stop(t + dur + 0.01);
+  }
+
+  /** Sculpted tight low-end impact body punch (扎实低频重击 — weight without muddy sub-bleed). */
+  private playSolidImpactThumpInto(
+    vol: number,
+    startOffsetSec: number,
+    startHz: number,
+    dest: AudioNode,
+  ): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + Math.max(0, startOffsetSec);
+    const osc = this.ctx.createOscillator();
+    const lp = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(startHz, t);
+    osc.frequency.exponentialRampToValueAtTime(42, t + 0.16);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(215, t);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(Math.max(0.002, vol), t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0006, t + 0.24);
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(dest);
+    osc.start(t);
+    osc.stop(t + 0.26);
+  }
+
+  /** Characteristic instrument/artifact tail per harmonic family & spotlight tier (特色乐器/法器余韵). */
+  private playFamilyTailInto(
+    profile: VfxSonicProfile,
+    tier: Exclude<SkillSfxTier, 'basic'>,
+    startOffsetSec: number,
+    dest: AudioNode,
+  ): void {
+    const [n0, n1, n2] = profile.tailNotes;
+
+    if (tier === 'treasure') {
+      // Ceremonial 3-note spirit-artifact bell + silk guzheng halo
+      this.playBianzhongBell(PENTATONIC_HZ[n0], 0.84, 0.19, startOffsetSec, dest);
+      this.playJadeQingInto(PENTATONIC_HZ[n1], 0.78, 0.16, startOffsetSec + 0.085, dest, 3900);
+      this.playPluckedGuzheng(PENTATONIC_HZ[n2], 0.88, 0.18, dest, 1.16, startOffsetSec + 0.175);
+      return;
+    }
+
+    switch (profile.family) {
+      case 'jade':
+      case 'water': {
+        // Silky Guzheng + crystalline jade-droplet ripple
+        this.playPluckedGuzheng(PENTATONIC_HZ[n1], 0.62, 0.175, dest, 1.08, startOffsetSec);
+        if (tier === 'exclusive') {
+          this.playJadeQingInto(PENTATONIC_HZ[n2], 0.68, 0.14, startOffsetSec + 0.09, dest, 3800);
+        }
+        break;
+      }
+      case 'blade': {
+        // Pure resonant Damascus sword-singing harmonic (剑鸣清越, warm-capped <= 4300Hz)
+        this.playJadeQingInto(PENTATONIC_HZ[n1], 0.52, 0.145, startOffsetSec, dest, 4200);
+        if (tier === 'exclusive') {
+          this.playJadeQingInto(PENTATONIC_HZ[n2], 0.64, 0.135, startOffsetSec + 0.075, dest, 4300);
+        }
+        break;
+      }
+      case 'thunder': {
+        // Crisp resonant Thunder-Ministry jade-bronze fifth
+        this.playJadeQingInto(PENTATONIC_HZ[n1], 0.56, 0.15, startOffsetSec, dest, 4100);
+        if (tier === 'exclusive') {
+          this.playBianzhongBell(PENTATONIC_HZ[n2], 0.66, 0.16, startOffsetSec + 0.08, dest);
+        }
+        break;
+      }
+      case 'fire': {
+        // Warm ascending flame-bronze gong & bright silk pluck
+        this.playBianzhongBell(PENTATONIC_HZ[n1], 0.62, 0.17, startOffsetSec, dest);
+        if (tier === 'exclusive') {
+          this.playPluckedGuzheng(PENTATONIC_HZ[n2], 0.72, 0.18, dest, 1.2, startOffsetSec + 0.085);
+        }
+        break;
+      }
+      case 'void': {
+        // Deep abyssal shadowed bronze resonance
+        this.playBianzhongBell(PENTATONIC_HZ[n0], 0.74, 0.175, startOffsetSec, dest);
+        if (tier === 'exclusive') {
+          this.playJadeQingInto(PENTATONIC_HZ[n2], 0.68, 0.13, startOffsetSec + 0.095, dest, 3100);
+        }
+        break;
+      }
+      case 'bronze':
+      case 'celestial': {
+        // Regal temple Bianzhong chime + heroic Guzheng resonance on exclusive
+        this.playBianzhongBell(PENTATONIC_HZ[n1], 0.68, 0.18, startOffsetSec, dest);
+        if (tier === 'exclusive') {
+          this.playPluckedGuzheng(PENTATONIC_HZ[n2], 0.76, 0.19, dest, 1.18, startOffsetSec + 0.09);
+        }
+        break;
+      }
+    }
+  }
+
+  /** Crystalline Chinese Jade-Qing (玉磬) stone-chime with pure ringing harmonics & warm lowpass cap. */
+  private playJadeQingInto(
+    freq: number,
+    dur: number,
+    vol: number,
+    startOffsetSec: number,
+    dest: AudioNode,
+    maxCutoffHz = 4000,
+  ): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + Math.max(0, startOffsetSec);
+
+    const f1 = this.ctx.createOscillator();
+    const f2 = this.ctx.createOscillator();
+    const g2 = this.ctx.createGain();
+    const lp = this.ctx.createBiquadFilter();
+    const env = this.ctx.createGain();
+
+    f1.type = 'sine';
+    f2.type = 'sine';
+    f1.frequency.setValueAtTime(freq, t);
+    f2.frequency.setValueAtTime(freq * 2.49, t); // Pure resonant stone-jade overtone
+    g2.gain.value = 0.18;
+
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(Math.min(maxCutoffHz, freq * 4.4), t);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(600, freq * 1.45), t + dur * 0.7);
+
+    env.gain.setValueAtTime(0.0005, t);
+    env.gain.linearRampToValueAtTime(Math.max(0.002, vol), t + 0.006);
+    env.gain.exponentialRampToValueAtTime(0.0004, t + dur);
+
+    f1.connect(lp);
+    f2.connect(g2);
+    g2.connect(lp);
+    lp.connect(env);
+    env.connect(dest);
+
+    f1.start(t);
+    f2.start(t);
+    f1.stop(t + dur + 0.025);
+    f2.stop(t + dur + 0.025);
+  }
+
+  /** Serene high-register celestial glint layered onto Merit treasures (功德清圣高音点缀). */
+  private playMeritHaloInto(startOffsetSec: number, dest: AudioNode): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + Math.max(0, startOffsetSec);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(4300, t);
+    lp.connect(dest);
+
+    const notes = [
+      { f: 880.0, delay: 0.0, dur: 0.46, vol: 0.068 },   // A5 徵
+      { f: 1174.66, delay: 0.085, dur: 0.56, vol: 0.06 }, // D6 清宫
+    ];
+    for (const n of notes) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(n.f, t + n.delay);
+      g.gain.setValueAtTime(0.0004, t + n.delay);
+      g.gain.linearRampToValueAtTime(n.vol, t + n.delay + 0.014);
+      g.gain.exponentialRampToValueAtTime(0.0004, t + n.delay + n.dur);
+      osc.connect(g);
+      g.connect(lp);
+      osc.start(t + n.delay);
+      osc.stop(t + n.delay + n.dur + 0.02);
+    }
+  }
+
+  private playWarDrumInto(vol: number, startOffsetSec: number, dest: AudioNode): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + Math.max(0, startOffsetSec);
+    const osc = this.ctx.createOscillator();
+    const lp = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(118, t);
+    osc.frequency.exponentialRampToValueAtTime(42, t + 0.26);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(260, t);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(Math.max(0.002, vol), t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + 0.36);
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(dest);
+    osc.start(t);
+    osc.stop(t + 0.39);
+  }
+
+  /** Ancient Chinese Bianzhong (编钟) bronze chime: pure fundamental + subtle bell partials. */
+  private playBianzhongBell(
+    freq: number,
+    dur: number,
+    vol: number,
+    startOffsetSec: number,
+    dest: AudioNode,
+  ): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + Math.max(0, startOffsetSec);
+
+    const f1 = this.ctx.createOscillator();
+    const f2 = this.ctx.createOscillator();
+    const f3 = this.ctx.createOscillator();
+    const g2 = this.ctx.createGain();
+    const g3 = this.ctx.createGain();
+    const lp = this.ctx.createBiquadFilter();
+    const env = this.ctx.createGain();
+
+    f1.type = 'sine';
+    f2.type = 'sine';
+    f3.type = 'triangle';
+    f1.frequency.setValueAtTime(freq, t);
+    f2.frequency.setValueAtTime(freq * 2.0, t);
+    f3.frequency.setValueAtTime(freq * 2.756, t); // Classic bronze bell overtone
+
+    g2.gain.value = 0.24;
+    g3.gain.value = 0.1;
+
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(Math.min(5200, freq * 5.2), t);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(480, freq * 1.55), t + dur * 0.72);
+
+    env.gain.setValueAtTime(0.0008, t);
+    env.gain.linearRampToValueAtTime(Math.max(0.002, vol), t + 0.007);
+    env.gain.exponentialRampToValueAtTime(0.0006, t + dur);
+
+    f1.connect(lp);
+    f2.connect(g2);
+    g2.connect(lp);
+    f3.connect(g3);
+    g3.connect(lp);
+    lp.connect(env);
+    env.connect(dest);
+
+    f1.start(t);
+    f2.start(t);
+    f3.start(t);
+    const stopT = t + dur + 0.03;
+    f1.stop(stopT);
+    f2.stop(stopT);
+    f3.stop(stopT);
+  }
+
+  /** Warm plucked Chinese Guzheng note (triangle + gentle harmonics + silk-string filter sweep). */
+  private playPluckedGuzheng(
+    freq: number,
+    dur: number,
+    vol: number,
+    dest: AudioNode,
+    brightness = 1.0,
+    startOffsetSec = 0,
+  ): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + Math.max(0, startOffsetSec);
 
     const osc1 = this.ctx.createOscillator();
     const osc2 = this.ctx.createOscillator();
@@ -296,14 +2111,13 @@ export class SoundEngine {
     osc1.frequency.setValueAtTime(freq, t);
     osc2.frequency.setValueAtTime(freq * 2.0, t);
     osc3.frequency.setValueAtTime(freq * 3.0, t);
-    g2.gain.value = 0.28;
-    g3.gain.value = 0.08;
+    g2.gain.value = 0.25;
+    g3.gain.value = 0.06;
 
-    // Plucked-string lowpass filter envelope: crisp initial silk-string attack settling into warm wooden body
     lp.type = 'lowpass';
-    lp.Q.setValueAtTime(1.35, t);
-    const startCutoff = Math.min(4800, Math.max(900, freq * 5.0 * brightness));
-    const endCutoff = Math.min(startCutoff, Math.max(360, freq * 1.45));
+    lp.Q.setValueAtTime(1.25, t);
+    const startCutoff = Math.min(4400, Math.max(850, freq * 4.6 * brightness));
+    const endCutoff = Math.min(startCutoff, Math.max(360, freq * 1.4));
     lp.frequency.setValueAtTime(startCutoff, t);
     lp.frequency.exponentialRampToValueAtTime(endCutoff, t + dur * 0.65);
 
@@ -326,181 +2140,5 @@ export class SoundEngine {
     osc1.stop(stopT);
     osc2.stop(stopT);
     osc3.stop(stopT);
-  }
-
-  /** Synthesizes a shimmering Chinese Guzheng / Temple Bell note for pack charge & UI feedback. */
-  public playGuzhengNote(freq: number, dur = 0.65, vol = 0.28): void {
-    if (this.settings.muted || !this.ctx || !this.sfxGain) return;
-    this.playPluckedGuzheng(freq, dur, vol, this.sfxGain, 1.15);
-  }
-
-  /** Rising pentatonic charge chime during mythic card reveal (inspired by MythRip charge_step!). */
-  public playRevealChargeStep(step: number, rarity: number): void {
-    const idx = Math.min(PENTATONIC_HZ.length - 1, step + Math.min(3, rarity));
-    this.playGuzhengNote(PENTATONIC_HZ[idx], 0.48, 0.22 + step * 0.048);
-  }
-
-  /** Deep Chinese bronze war-drum thud for ultimate triggers and battle start. */
-  public playWarDrum(vol = 0.48): void {
-    if (this.settings.muted || !this.ctx || !this.sfxGain) return;
-    const now = performance.now();
-    const last = this.lastPlayed.get('__war_drum') ?? 0;
-    if (now - last < 120) return;
-    this.lastPlayed.set('__war_drum', now);
-
-    const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const lp = this.ctx.createBiquadFilter();
-    const g = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(126, t);
-    osc.frequency.exponentialRampToValueAtTime(40, t + 0.28);
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(280, t);
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
-    osc.connect(lp);
-    lp.connect(g);
-    g.connect(this.sfxGain);
-    osc.start(t);
-    osc.stop(t + 0.40);
-  }
-
-  private playBgmDrum(freqStart: number, freqEnd: number, dur: number, vol: number): void {
-    if (!this.ctx || !this.bgmGain) return;
-    const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const lp = this.ctx.createBiquadFilter();
-    const dg = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(freqStart, t);
-    osc.frequency.exponentialRampToValueAtTime(freqEnd, t + dur * 0.78);
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(240, t);
-    dg.gain.setValueAtTime(Math.max(0.001, vol), t);
-    dg.gain.exponentialRampToValueAtTime(0.0008, t + dur);
-    osc.connect(lp);
-    lp.connect(dg);
-    dg.connect(this.bgmGain);
-    osc.start(t);
-    osc.stop(t + dur + 0.02);
-  }
-
-  /** Warm low-pass filtered D2 + A2 pentatonic temple drone pad under the BGM bus. */
-  private startDronePad(): void {
-    if (!this.ctx || !this.bgmGain || this.droneGain) return;
-    const lp = this.ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 280;
-    lp.Q.value = 0.85;
-
-    const dg = this.ctx.createGain();
-    dg.gain.value = 0.0001;
-
-    // D2 (73.42 Hz) root + A2 (110.0 Hz) fifth warm drone voices
-    const rootOsc = this.ctx.createOscillator();
-    const fifthOsc = this.ctx.createOscillator();
-    const fifthGain = this.ctx.createGain();
-    rootOsc.type = 'sine';
-    fifthOsc.type = 'triangle';
-    rootOsc.frequency.value = 73.42;
-    fifthOsc.frequency.value = 110.0;
-    fifthGain.gain.value = 0.34;
-
-    rootOsc.connect(lp);
-    fifthOsc.connect(fifthGain);
-    fifthGain.connect(lp);
-    lp.connect(dg);
-    dg.connect(this.bgmGain);
-
-    rootOsc.start();
-    fifthOsc.start();
-    this.droneFilter = lp;
-    this.droneGain = dg;
-    this.updateDroneProfile();
-  }
-
-  private updateDroneProfile(): void {
-    if (!this.ctx || !this.droneGain || !this.droneFilter) return;
-    const t = this.ctx.currentTime;
-    const silent = this.settings.muted || document.hidden || this.ctx.state !== 'running';
-    const targetGain = silent
-      ? 0.0001
-      : this.bgmMood === 'boss'
-        ? 0.115
-        : this.bgmMood === 'battle'
-          ? 0.095
-          : 0.082;
-    const targetCutoff = this.bgmMood === 'boss' ? 420 : this.bgmMood === 'battle' ? 330 : 255;
-    this.droneGain.gain.setTargetAtTime(targetGain, t, 0.25);
-    this.droneFilter.frequency.setTargetAtTime(targetCutoff, t, 0.25);
-  }
-
-  private startAmbientBgm(): void {
-    if (this.bgmTimer !== null) return;
-    // -1 marks a gentle breath rest so the guzheng phrases naturally
-    const menuMelody = [0, 3, -1, 4, 5, 3, -1, 2, 1, 0, -1, 3, 5, 6, 5, 3];
-    const battleMelody = [0, 0, 3, 4, 5, 4, 3, 2, 3, 5, 7, 5, 4, 3, 2, 0];
-    const bossOstinato = [0, 3, 0, 4, 5, 4, 3, 2, 0, 5, 4, 7, 5, 4, 2, 1];
-
-    const scheduleNext = () => {
-      const intervalMs = this.bgmMood === 'boss' ? 375 : this.bgmMood === 'battle' ? 540 : 730;
-      this.bgmTimer = window.setTimeout(() => {
-        this.tickBgmBeat(menuMelody, battleMelody, bossOstinato);
-        scheduleNext();
-      }, intervalMs);
-    };
-    scheduleNext();
-  }
-
-  private tickBgmBeat(menuMelody: number[], battleMelody: number[], bossOstinato: number[]): void {
-    if (this.settings.muted || !this.ctx || !this.bgmGain || this.ctx.state !== 'running' || document.hidden) {
-      this.updateDroneProfile();
-      return;
-    }
-    this.updateDroneProfile();
-
-    const step = this.bgmStep;
-    const seq = this.bgmMood === 'boss' ? bossOstinato : this.bgmMood === 'battle' ? battleMelody : menuMelody;
-    const noteIdx = seq[step % seq.length];
-
-    if (noteIdx >= 0) {
-      if (this.bgmMood === 'boss') {
-        // Urgent driving low-register ostinato + dramatic high accent every 4 beats
-        const baseFreq = PENTATONIC_HZ[noteIdx] * 0.5;
-        this.playPluckedGuzheng(baseFreq, 0.62, 0.145, this.bgmGain, 1.05);
-        if (step % 4 === 0) {
-          const accentIdx = Math.min(PENTATONIC_HZ.length - 1, noteIdx + 3);
-          this.playPluckedGuzheng(PENTATONIC_HZ[accentIdx], 0.88, 0.085, this.bgmGain, 0.92);
-        }
-      } else if (this.bgmMood === 'battle') {
-        const freq = PENTATONIC_HZ[noteIdx] * 0.5;
-        this.playPluckedGuzheng(freq, 0.95, 0.125, this.bgmGain, 0.92);
-      } else {
-        const freq = PENTATONIC_HZ[noteIdx];
-        this.playPluckedGuzheng(freq, 1.35, 0.092, this.bgmGain, 0.80);
-      }
-    }
-
-    // Bronze war-drum grooves for Battle & Boss moods!
-    if (this.bgmMood === 'battle') {
-      if (step % 4 === 0) {
-        this.playBgmDrum(94, 38, 0.28, 0.19);
-      } else if (step % 8 === 6) {
-        this.playBgmDrum(112, 52, 0.18, 0.11);
-      }
-    } else if (this.bgmMood === 'boss') {
-      // Deeper driving double war-drum groove on 8-beat cycle (0, 2, 4, 6, 7)
-      const beat = step % 8;
-      if (beat === 0 || beat === 4) {
-        this.playBgmDrum(106, 33, 0.30, 0.25);
-      } else if (beat === 2 || beat === 6) {
-        this.playBgmDrum(92, 36, 0.22, 0.18);
-      } else if (beat === 7) {
-        this.playBgmDrum(118, 44, 0.16, 0.16);
-      }
-    }
-
-    this.bgmStep += 1;
   }
 }

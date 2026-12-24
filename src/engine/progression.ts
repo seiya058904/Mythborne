@@ -1,5 +1,6 @@
 import { DEITIES, REALM_NAMES } from '../data/deities';
-import type { OwnedDeity, SaveSlotData } from '../types';
+import { TREASURES, TREASURE_TIER_INFO } from '../data/treasures';
+import type { OwnedDeity, OwnedTreasure, SaveSlotData } from '../types';
 
 export interface ComputedStats {
   hp: number;
@@ -64,7 +65,7 @@ export function computeDeityStats(owned: OwnedDeity): ComputedStats {
   const spd = Math.round(def.baseStats.spd + owned.realm * 3 + (owned.stars - 1) * 2);
   const crit = Math.min(0.85, def.baseStats.crit + (owned.stars - 1) * 0.025 + owned.realm * 0.015);
   const critDmg = def.baseStats.critDmg + (owned.stars - 1) * 0.06 + (owned.skillLv - 1) * 0.04;
-  const power = Math.round(hp * 0.45 + atk * 3.8 + armor * 2.4 + spd * 2 + owned.skillLv * 85);
+  const power = Math.round(hp * 0.45 + atk * 3.8 + armor * 2.4 + spd * 2 + owned.skillLv * 90);
 
   return { hp, atk, def: armor, spd, crit, critDmg, power };
 }
@@ -138,7 +139,63 @@ export function upgradeSkillDeity(save: SaveSlotData, deityId: string): { ok: bo
   save.scroll -= cost.scroll;
   save.gold -= cost.gold;
   owned.skillLv += 1;
-  return { ok: true, msg: `${DEITIES[deityId].name} 技能研习至 Lv.${owned.skillLv}！` };
+  return { ok: true, msg: `${DEITIES[deityId].name} 技能研习至 Lv.${owned.skillLv}（常规/绝技/专属同步强化）！` };
+}
+
+// ==============================================================================
+// SPIRITUAL TREASURE GROWTH (祭炼升级 + 精炼升阶)
+// ==============================================================================
+
+export function getTreasureUpgradeCost(level: number): { essence: number; gold: number } {
+  return {
+    essence: Math.round(18 + level * 12),
+    gold: Math.round(60 + level * 35),
+  };
+}
+
+export function getTreasureRefineCost(refine: number): { shards: number; essence: number; gold: number } {
+  const shardTbl = [0, 15, 35, 60, 100];
+  return {
+    shards: shardTbl[Math.min(4, Math.max(1, refine))],
+    essence: refine * 45,
+    gold: refine * 260,
+  };
+}
+
+export function upgradeTreasureLevel(save: SaveSlotData, treasureId: string): { ok: boolean; msg: string } {
+  const owned: OwnedTreasure | undefined = save.treasures[treasureId];
+  if (!owned) return { ok: false, msg: '未收录该灵宝' };
+  if (owned.level >= 20) return { ok: false, msg: '灵宝已祭炼至满级(Lv.20)' };
+  const cost = getTreasureUpgradeCost(owned.level);
+  if (save.essence < cost.essence || save.gold < cost.gold) {
+    return { ok: false, msg: `灵宝精粹(需${cost.essence})或金币(需${cost.gold})不足` };
+  }
+  save.essence -= cost.essence;
+  save.gold -= cost.gold;
+  owned.level += 1;
+  return { ok: true, msg: `${TREASURES[treasureId]?.name} 祭炼至 Lv.${owned.level}！` };
+}
+
+export function refineTreasure(save: SaveSlotData, treasureId: string): { ok: boolean; msg: string } {
+  const owned: OwnedTreasure | undefined = save.treasures[treasureId];
+  if (!owned) return { ok: false, msg: '未收录该灵宝' };
+  if (owned.refine >= 5) return { ok: false, msg: '已达五阶圆满精炼' };
+  const cost = getTreasureRefineCost(owned.refine);
+  if (owned.shards < cost.shards || save.essence < cost.essence || save.gold < cost.gold) {
+    return { ok: false, msg: `灵宝碎片(需${cost.shards})、精粹(需${cost.essence})或金币不足` };
+  }
+  owned.shards -= cost.shards;
+  save.essence -= cost.essence;
+  save.gold -= cost.gold;
+  owned.refine += 1;
+  return { ok: true, msg: `${TREASURES[treasureId]?.name} 精炼至 ${owned.refine}阶！` };
+}
+
+export function getTreasurePower(owned: OwnedTreasure): number {
+  const def = TREASURES[owned.id];
+  if (!def) return 0;
+  const tierBase = [280, 440, 680, 960][TREASURE_TIER_INFO[def.tier].rank] || 300;
+  return Math.round(tierBase * (1 + (owned.level - 1) * 0.05 + (owned.refine - 1) * 0.16));
 }
 
 export function getFormationPower(save: SaveSlotData): number {
@@ -146,6 +203,11 @@ export function getFormationPower(save: SaveSlotData): number {
   for (const id of save.formation) {
     if (id && save.roster[id]) {
       total += computeDeityStats(save.roster[id]).power;
+    }
+  }
+  for (const tid of save.equippedTreasures || []) {
+    if (tid && save.treasures?.[tid]) {
+      total += getTreasurePower(save.treasures[tid]);
     }
   }
   return total;

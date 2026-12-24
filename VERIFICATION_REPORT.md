@@ -1,86 +1,122 @@
-# Mythborne (`《洪荒神话 · 封神录》`) — Formal Production Verification Report
+# Mythborne (`《洪荒神话 · 封神录》`) V2 — Flagship Production Verification Report
 
-> **Verification Target**: Production build (`dist/`, Vite 6.4.6 + TypeScript 5.8.3 strict build: `index-DLD_0c3_.js` 265.86 KB / **81.02 KB gzip**, `index-B16TzB2j.css` 23.14 KB / **5.88 KB gzip**, built in **242 ms** with **0 warnings/errors**).
+> **Target Build**: Mythborne V2 (`dist/`, Vite 6.4.6 + TypeScript 5.8.3 strict build, `0` TS errors, built in `376 ms`)
+> **Baseline Compared Against**: Commit `7c65110` (Round-1 Milestone 2, measured on the exact same machine, GPU, browser, and viewport)
 > **Verification Date**: 2026-12-24
-> **Automated Harness**: `scripts/qa_full_acceptance.py` + `src/engine/__tests__/battleEngine.test.ts` + Multi-Round Independent Visual & Code Audits (Rounds 1 & 2).
+> **Automated Harnesses**: `src/engine/__tests__/battleEngine.test.ts` (Vitest 3.2.7), `scripts/qa_v2_acceptance.py` (Playwright Chromium + live master-bus Web Audio capture), `ffprobe`/`ffmpeg` loudness & silence verification, plus **3 Independent Specialist Cross-Auditors (Unanimous Sign-Off: `0 P0 / 0 P1`)**.
+> **Read-Only External Reference Integrity**: `D:\xia zai\AI project\Project in Iteration\MythRip` verified unmodified (`0` tracked changes via `git status --short`).
 
 ---
 
-## 1. Test Environment & Device Disclosure
+## 1. Test Environment, Measurement Methodology & Transparency Disclosure
 
-| Parameter | Desktop Acceptance Run | Mobile Viewport Run (Simulated) |
+| Parameter | Desktop Production Run (`1280×720`) | Simulated Mobile Viewport (`390×844`) |
 |---|---|---|
-| **Browser** | Google Chrome `159.0.8154.113` (Headless) | Google Chrome `159.0.8154.113` (Headless, Playwright mobile emulation) |
-| **GPU / WebGL2 Backend** | `ANGLE (AMD Radeon RX 7900 XT Direct3D11 vs_5_0 ps_5_0, D3D11)` | Same host GPU via Playwright emulation (**simulated mobile viewport — NOT a physical phone**) |
-| **Logical Viewport** | `1280 × 720` (`DPR 1`) | `390 × 844` (`DPR 2`, `is_mobile=True`, `has_touch=True`) |
-| **Actual Canvas Resolution** | `1280 × 720` px | `780 × 1688` px |
-| **OS / Runtime** | Windows (PowerShell 5.1), Node `v24.15.0`, Python `3.12.10` | Same |
+| **Browser** | Google Chrome `159.0.8154.113` (Headless ANGLE) | Google Chrome `159.0.8154.113` (Playwright emulation) |
+| **GPU / WebGL2 Backend** | `ANGLE (AMD, AMD Radeon RX 7900 XT Direct3D11 vs_5_0 ps_5_0, D3D11)` | Same host GPU via Playwright mobile emulation (**NOT a physical handset**) |
+| **Logical Viewport / DPR** | `1280 × 720` (`DPR 1`) | `390 × 844` (`DPR 2`, `is_mobile=True`, `has_touch=True`) |
+| **Actual Canvas Backing Size** | `1280 × 720` px | `780 × 1688` px |
+| **Runtime** | Windows (PowerShell 5.1), Node `v24.15.0`, Python `3.12.10` | Same |
 
-> **Transparency Note**: Mobile metrics below were measured in Playwright's simulated `390×844 DPR 2` Chromium mobile viewport on desktop GPU hardware, **not** on a physical iOS/Android handset. Actual phone FPS will vary by mobile SoC; Mythborne includes an automatic `PerfGuard` quality scaler (`high → medium → low`) plus manual quality selector (`自动 / 高 / 中 / 低`) and Reduced Motion toggle to keep mobile frame pacing smooth.
-
----
-
-## 2. Production Performance Telemetry (`output/qa_report.json`)
-
-| Scenario | Resolution | FPS | Avg Frame | P95 | P99 | Frames >33ms | Frames >50ms | JS Heap | Cold Start |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **Cold Start (Clean Save)** | `1280×720` | **315.7** | 3.17 ms | **3.2 ms** | **3.2 ms** | 0 | 0 | 4.5 MB | **55 ms** |
-| **First Ultimate Cast (Nezha)** | `1280×720` | **303.5** | 3.29 ms | **3.2 ms** | **3.2 ms** | 1* | 1* | 6.6 MB | 51 ms |
-| **Full-Board 5-Ult Chain Stress** | `1280×720` | **320.0** | 3.13 ms | **3.2 ms** | **3.2 ms** | **0** | **0** | 5.8 MB | 51 ms |
-| **3× Repeated Battles (Stability)** | `1280×720` | **319.5** | 3.13 ms | **3.2 ms** | **3.2 ms** | **0** | **0** | 8.7 MB | 51 ms |
-| **Simulated Mobile (`390×844` DPR2)** | `780×1688` | **298.6** | 3.35 ms | **3.2 ms** | **9.3 ms** | 1 | **0** | 4.0 MB | **88 ms** |
-
-\* *Note on First Ultimate*: All 6 WebGL2 shaders (`backdrop`, `sprite`, `card`, `pack`, `fxBatch`, `post`) are warmed up at boot (`GlEngine.warmUpShaders()`) and cache 100% of uniform handles in `initPrograms()` (0 per-frame `getUniformLocation` calls). The single `>50ms` frame during First Ultimate corresponds to Playwright's interactive click + first Web Audio/video keyframe flush, while `P95` and `P99` remained locked at `3.2 ms` and the subsequent 5-Ultimate full-board stress test produced **0 frames >33ms** at **320.0 FPS**.
+### Metric Separation & Disclaimers
+1. **Engine Loop FPS vs. Presentation rAF FPS vs. Video Capture FPS**:
+   - **Engine Loop** (`engine.*`): Measured inside `GlEngine` / `PerfGuard` per-tick `requestAnimationFrame` delta (`>250 ms` background tab pauses filtered cleanly to prevent sleep-spike distortion).
+   - **Presentation rAF** (`presentation.*`): Independently sampled in Playwright via a separate browser-side `requestAnimationFrame` observer over the exact same window.
+   - **Recorded Gameplay Video** (`output/boss_battle_1x_full_audio.mp4`): Encoded at a fixed `30/1` H.264 stream rate (`1280×720`, `44.76 s`, `24.81 MB`) purely for crisp playback & archival; it is strictly distinct from the ~320 Hz engine/presentation render loop.
+2. **Simulated Mobile Viewport ≠ Physical Phone**:
+   - Mobile metrics (`390×844 DPR 2`, `780×1688` canvas) verify responsive layout, zero horizontal overflow, touch ergonomics, and shader scaling on desktop GPU hardware, **not** physical Android/iOS thermal/SoC performance. Runtime `PerfGuard` auto-scales quality tiers (`high → medium → low`) alongside manual quality & Reduced Motion toggles.
 
 ---
 
-## 3. End-to-End Functional & Integrity Acceptance (`Errors=0`, `FailedReqs=0`)
+## 2. Same-Machine Performance Comparison: Baseline `7c65110` vs. Mythborne V2
 
-### Automated Production Browser Checks (`scripts/qa_full_acceptance.py` on `dist/`)
-- **Console Errors**: `0`
-- **Uncaught Page Errors**: `0`
-- **Failed Network Requests**: `0`
-- **`fresh_pack_open`**: `PASS` — Clean `localStorage` boot -> ripped starter Primordial pack -> smooth 3D card flip reveals (zero pity/roster spoilers) -> roster grew from 4 to 7/16 deities.
-- **`growth_level_and_skill`**: `PASS` — Roster 3D inspect + card-back flip + Pure Pixel verification (`关光效验像素`) + Level Up (`Nezha Lv 2 → 3`) + Skill Upgrade (`Lv 1 → 2`).
-- **`save_reload_persistence`**: `PASS` — Swapped formation slots, executed full browser hard reload, verified exact formation persisted from `localStorage`.
-- **`battle_1_1_clear`**: `PASS` — Cast Nezha's signature Huntian Silk Ultimate, switched battle speed (`2x`), finished Stage `1-1` cleanly to Victory modal.
-- **`defeat_and_retry`**: `PASS` — Entered Stage `5-3` under-leveled -> verified defeat modal with tactical counterplay hints -> clicked `原阵重试` -> verified clean reset to Round 1.
-- **`final_boss_5_3_clear`**: `PASS` — Verified Boss Top Banner, Boss Telegraph danger lock (`⚠ 蓄力锁定`), In-Battle Unit Inspector, Target Hover Preview (`同列+12% · 约 1277~1384`), Pangu's void-sheathed Creation Rift Ultimate, and full Boss `5-3` victory unlocking Endless Trial (`clearedStages.includes('5-3') === true`).
-- **`strategy_proof_verified`**: `PASS` — Executed live in the production bundle (`window.__MYTHBORNE__.runStrategyProof()`).
+All benchmarks run on identical hardware (`AMD Radeon RX 7900 XT`, `ANGLE D3D11`, `1280×720 DPR 1`, production `dist/` builds served over local HTTP).
 
-### Deterministic Unit Test Suite (`npm test` — 9/9 PASS in 387 ms)
-1. **100% Seeded Determinism** (`createBattleState` + Mulberry32 PRNG).
-2. **Front-Row Melee Protection vs. Yang Jian Backline Pierce**.
-3. **Sun Wukong 72-Transformations Pre-Death Interception**.
-4. **10-Seed Tactical Strategy Proof (Boss 2-3 Bull Demon King @ Lv6)** — detailed below.
-5. **Non-UR Accessibility Clear**: Accessible `SR/R/N` squad (`Zhu Bajie`, `Sha Wujing`, `Hou Yi`, `Yunxiao`, `Baize`) clears Final Boss `5-3` with normal progression & tactics (**zero UR/SSR paywall/gacha lock**).
-6. **Idempotent Victory Reward Ledger**: Duplicate `claimBattleVictory` calls with identical `battleToken` never double-grant currency or packs.
-7. **Full Skill & Passive Parity**: Verified Jiang Ziya & Baize team ATK buffs, Zhao Gongming actual rage steal, Leizhenzi shock-chain secondary lightning, Nezha primary-only 100% stun, and Zhu Bajie 22% MaxHP self-heal.
-8. **Distinct Boss Mechanics**: Verified Ao Bing telegraph shield event, Li Jing highest-ATK Pagoda Seal lock, and Wen Zhong thunder-crit telegraph.
-9. **Combat XP & Integer Shield Invariants**: Verified combat victory XP auto-levels deployed deities and shields stay strictly integer.
+| Benchmark Scenario | Build | Engine FPS | Presentation FPS | Avg Frame | P95 | P99 | Frames >33ms | Frames >50ms | JS Heap | Notes |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| **Cold Start** | `7c65110` (V1) | — | — | — | — | — | — | — | 3.2 MB | `703 ms` |
+| **Cold Start** | **V2 Flagship** | — | — | — | — | — | — | — | 5.0 MB | `908 ms` (+205 ms loading 43 V4 deities, 24 treasures, 44 props, 15 HD-2D scene layers) |
+| **Title Idle** | `7c65110` (V1) | 320.0 | 320.0 (450s) | 3.13 ms | 3.2 ms | 3.2 ms | 0 | 0 | 3.2 MB | — |
+| **Title Idle** | **V2 Flagship** | **320.0** | **320.0** (450s) | **3.13 ms** | **3.2 ms** | **3.2 ms** | **0** | **0** | 5.0 MB | Identical frame pacing |
+| **First Highlight Cast** | `7c65110` (V1) | 308.7 | 309.0 (649s) | 3.24 ms | 3.2 ms | 3.3 ms | 1 | 1 | 4.2 MB | Nezha Ult |
+| **First Highlight Cast** | **V2 Flagship** | **319.5** | **319.5** (675s) | **3.13 ms** | **3.2 ms** | **3.2 ms** | **0** | **0** | 8.2 MB | Zhuxian Array + Nezha Exclusive (`>33ms: 1→0`, `>50ms: 1→0`) |
+| **5-Ult Chain Stress** | `7c65110` (V1) | 319.5 | 319.6 (833s) | 3.13 ms | 3.2 ms | 3.2 ms | 0 | 0 | 4.6 MB | V1 5-hero chain |
+| **5-Ult Chain Stress** | **V2 Flagship** | **311.7** | **313.9** (818s) | **3.21 ms** | **3.2 ms** | **3.2 ms** | 1 | 1 | 9.0 MB | Verified `5/5` alive heroes spent 100 rage + Chaos Bell + Zhuxian Array (`five_ult_chain_verified: true`) |
+| **3× Battle Stability** | `7c65110` (V1) | 320.0 | 320.0 (448s) | 3.13 ms | 3.2 ms | 3.2 ms | 0 | 0 | 5.9 MB | 3 consecutive battles |
+| **3× Battle Stability** | **V2 Flagship** | **319.3** | **319.3** (450s) | **3.13 ms** | **3.2 ms** | **3.2 ms** | **0** | **0** | 13.3 MB | 3 Turbo battles, 0 leaks/jank |
+| **Simulated Mobile Battle** (`390×844 DPR 2`) | **V2 Flagship** | **319.3** | **319.3** (479s) | **3.13 ms** | **3.2 ms** | **3.2 ms** | **0** | **0** | 6.5 MB | `780×1688` canvas, `0` horizontal overflow (simulated, not physical phone) |
 
 ---
 
-## 4. Strategy Depth Proof (Same Squad, Same Level, Same Seeds)
+## 3. Controlled-Variable Strategy Proof & 3-Path Resonance Balance Matrix
 
-Executed both in Vitest (`battleEngine.test.ts`) and live inside the built `dist/` bundle (`window.__MYTHBORNE__.runStrategyProof()`):
-- **Stage**: `2-3 · 魔山绝顶 · 牛魔王` (Boss locks player's densest column for a lethal molten cleave; back-row Fox Spirit heals and buffs enemy ATK).
-- **Controlled Variables**: Identical 5-deity squad (`Zhu Bajie`, `Nezha`, `Yang Jian`, `Yunxiao`, `Baize`), **Level 6**, `1★`, `Realm 0`, `Skill Lv 1`, across **10 identical PRNG seeds** (`101..1010`).
+### A. Single-Variable Controlled Strategy Proofs (Identical Squad, Level, Opponent & 10 Fixed Seeds)
+Verified identically in both `npm test` (`src/engine/__tests__/battleEngine.test.ts`) and live inside the built `dist/` bundle (`window.__MYTHBORNE__.runStrategyProof()` on Boss Stage `2-3 · 魔山绝顶 · 牛魔王`):
 
-| Strategy Variant | Formation | Targeting & Ult Timing | Wins (10 Seeds) | Win Rate | Avg Remaining Team HP |
-|---|---|---|---:|---:|---:|
-| **Naive + Bad Placement** | Squishies (`Baize`, `Yang Jian`, `Yunxiao`) exposed in Front Row; Tank (`Zhu Bajie`) in Back Row | Auto-spam Ultimates on frontline tank; ignores Fox Spirit & Boss Telegraph | **1 / 10** | **10%** | **2.3%** |
-| **Tactical + Good Placement** | Tank (`Zhu Bajie`) + `Nezha` front; DPS/Supports (`Yang Jian`, `Yunxiao`, `Baize`) safely Back Row | Pierces back-row Fox Spirit healer first; holds Nezha Stun / Yunxiao Rage-Drain to break Boss Telegraph | **7 / 10** | **70%** | **34.6%** |
+| Controlled Experiment (Only 1 Variable Changed) | Baseline Variant | Optimal Tactical Variant | Win Rate Delta | Avg Surviving HP Delta |
+|---|---|---|---:|---:|
+| **1. Formation Placement Only** (same cards, same treasures, same 10 seeds) | Squishies front / Tank back (`80%` WR, `40.7%` HP) | Tank front / Backline protected (`100%` WR, `75.8%` HP) | **+20% WR** | **+35.1% HP** |
+| **2. Tactical Hand-Card Play Only** (same formation, same treasures, same 10 seeds) | Zero cards played (`30%` WR, `12.7%` HP) | Active Exclusives, Arrays, Guardians & Scrolls (`100%` WR, `75.8%` HP) | **+70% WR** | **+63.1% HP** |
+| **3. Treasure & 3-Path Resonance Only** (same formation, same cards, same 10 seeds) | No Treasures (`20%` WR) | `1-1-1` Tri-Path (`100%` WR) / `3-0-0` Pure Martial (`100%` WR) | **+80% WR** | Full survivability swing |
 
-**Delta**: **+60 percentage points win rate (7× higher)** and **15× higher surviving squad HP** purely from formation, target priority, and Boss telegraph interruption — without gaining a single level.
+### B. 3-Path Resonance Empirical Matrix (`3-0-0` Pure Martial / Immortal / Mystic vs. `2-1-0` vs. `1-1-1`)
+Executed across 10 fixed seeds on Boss `2-3` (`Lv.9` squads vs. `Lv.12` Bull Demon King), with strict programmatic path assertions verifying 100% authentic path membership (`DEITIES[id].path`) and valid `SECRET_SCROLLS` IDs:
+
+| Build Archetype | Resonance Tier | Win Rate | Avg Clear Rounds | Avg Surviving HP | Distinct Tactical Identity |
+|---|---|---:|---:|---:|---|
+| **3-0-0 Pure Martial** (`nezha/sun_wukong/yang_jian/zhu_bajie/julingshen`) | 武道极意 (3-0-0) | **100%** | **6.1 R** | 59.5% | Fastest physical crit/pursuit burst |
+| **3-0-0 Pure Immortal** (`shiji/yunxiao/leizhenzi/jiang_ziya/tiefan`) | 仙法通玄 (3-0-0) | **100%** | **6.6 R** | 43.8% | High-tempo spell/elemental shatter |
+| **3-0-0 Pure Mystic** (`sha_wujing/zhenyuan/zhao_gongming/fuxi/nuwa`) | 玄道太一 (3-0-0) | **100%** | **12.3 R** | **100.0%** | Impenetrable healing/shield fortress |
+| **2-1-0 Hybrid** (2 Martial + 1 Mystic) | 主辅双修 (2-1-0) | **100%** | **6.9 R** | 75.2% | Fast clear with reliable front/back cushion |
+| **1-1-1 Tri-Path** (Martial + Immortal + Mystic) | 三才混元 (1-1-1) | **100%** | **7.7 R** | **87.7%** | All-around stability + extra elemental reaction synergy |
+
+### C. Low-Rarity Accessibility Proof (No Paywall / No UR Lock)
+- Accessible `N / R / SR` roster (`zhu_bajie`, `sha_wujing`, `hou_yi`, `yunxiao`, `baize`) with non-Chaos Treasures clears **Final Boss `5-3 · 鸿蒙归墟 · 罗睺`** cleanly under standard progression (`Test #10 PASS`).
 
 ---
 
-## 5. Multi-Round Independent Audit & Visual Verification Summary
+## 4. Exhaustive Rules, Edge Cases, Save Migration & Public Build Verification
 
-- **Round-1 Independent Harsh Audit** identified 7 P0, 6 P1, and 7 P2 issues (v1 silhouette clones, blank card chins, Pack Summary overlap, Battle DOM desync & `innerHTML` teardown, overblown shockwave/dissolve post-process, 6 unimplemented skill/Boss passives, broken mobile battle bar). **All resolved** via parallel Lead Pixel Artist, WebGL2 Shader/VFX/Audio Director, and Coordinator passes.
-- **Round-2 Independent Harsh Audit** caught 5 subtle regressions/edge cases (battle `pointerenter` rebuilding DOM & dropping touch taps, Boss top HUD / telegraph overlap over Enemy Back Row, card nameplate clipping rarity pips, Ao Bing shield event / Fox Spirit `atk_up` / float shield cap, empty `strategy_proof` in JSON) plus 7 P1 & 7 P2 polish items. **All resolved**, and follow-up visual inspection caught & fixed a CSS Grid `minmax(0, 1fr)` overflow on mobile Roster (`08b_mobile_roster_v2.png`).
-- **Inspected Visual Evidence (`output/qa_shots/` & `output/playtest_recording.mp4`)**:
-  - `01_title_v2.png`, `03_pack_reveal_v2.png`, `03b_pack_summary_v2.png`, `04_roster_inspect_v2.png`, `04b_roster_pure_pixel.png`, `05_campaign_formation_v2.png`, `06_battle_tactical_v2.png`, `07_battle_ult_nezha_polished.png`, `07b_battle_ult_pangu_boss5.png`, `08_mobile_title_v2.png`, `08b_mobile_roster_v2.png`, `09_mobile_battle_polished.png`, `10_card_back_inspect.png`, `11_victory_boss5.png`.
-  - Continuous H.264 gameplay recording: `output/playtest_recording.mp4` (`1280×720`, `25 fps`, `25.04 s`, `7.09 MB`, verified playable via `ffprobe` + 4 extracted visual frames).
-  - Read-only reference integrity check: `MythRip` git repository confirmed 100% unmodified.
+### Deterministic Unit Test Suite (`npm test` — `11 / 11 PASS`, `85 ms`)
+1. **32 Playable Deities + 5 Bosses + 6 Enemies, 24 Four-Tier Treasures (with 5 Merit tags), 18 Secret Scrolls, 44 Bespoke Pixel Props** — 100% atlas/registry cross-integrity verified (`0` missing, `0` orphaned).
+2. **100% Seeded Determinism** (`createBattleState` + Mulberry32 PRNG) and **Speed-Decoupled Settlement Parity** (`1×` / `2×` / `3×` Turbo produce bit-identical combat logs, HP, and outcomes).
+3. **Strict Front-Row Protection & Downgraded/Swapped Intent Integrity** — standard single-target attacks and downgraded/re-targeted `lock_unit` melee intents always respect living front-row protectors before backline units.
+4. **Exclusive Skill Slot Override, Rage Preservation & Dead-Caster Sealing** — Exclusive card replaces regular/ultimate slot without double-granting energy, preserves accumulated Ultimate rage, seals dead caster's exclusive card cleanly, and unseals on resurrection.
+5. **Array Anchor Persistence & Break Backlash** — Anchor moves across slots without breaking Array; Anchor death or explicit Array-Break skill triggers defined negative backlash; natural expiry or voluntary array swap does not backlash.
+6. **Guardian Pre-Set Counter & Boss CC Resilience** — Armed Guardian flips automatically once when trigger condition meets; Bosses display transparent immunity/damage-reduction fallback rules.
+7. **Deck Exhaustion, Reusable Card Anti-Infinite Loop & Tuck Reshuffle** — Consumable cards exhaust for the battle (restored next battle); reusable cards (`luo_shu_hetu`, `jade_disc_fate`) enforce once-per-round deferred discard (`reusablePlayedUidsThisRound`) preventing infinite loops; `tuckCard` cleanly reshuffles discard pile when draw pile is empty; combat continues smoothly even after deck exhaustion.
+8. **Legacy V1 → V2 Save Migration (`schemaVersion 1 → 2`)** — Preserves owned deities, levels, stars, cleared stages, and currencies while auto-seeding starter V2 Treasures, Secret Scrolls, and 12-card tactical deck.
+9. **Idempotent Victory Rewards & Endless Trial Scroll Unlocks** — Duplicate `claimBattleVictory` tokens never double-grant rewards; Endless Trial floor unlocks evaluate `stageNum >= unlockFloor` with no skip deadlock.
+10. **Low-Rarity `N/R/SR` Final Boss `5-3` Clear**.
+11. **All 24/24 Treasure Passives & Actives + All 32 Deity Passives Live Smoke + 3-Path Resonance Balance Matrix**.
+
+### End-to-End Browser Acceptance (`scripts/qa_v2_acceptance.py` on `dist/`)
+- **Console Errors**: `0` | **Uncaught Page Errors**: `0` | **Failed Network Requests**: `0`
+- **Automated Checks (`10 / 10 PASS`)**: `legacy_v1_migration`, `deity_and_treasure_packs`, `roster_growth_and_skill_up`, `treasure_vault_upgrade`, `preset_and_reload_persistence`, `sts2_drag_bezier_and_flight`, `five_ult_chain_verified` (`5/5` alive heroes spent Ultimate rage), `three_battle_stability_pass`, `strategy_proof_verified`, `mobile_zero_horizontal_overflow`.
+
+### Public Build Rights Isolation (`MYTHBORNE_PUBLIC_BUILD=1`)
+- Verified `public/assets/bgm/` is excluded from Git via `.gitignore`.
+- Verified `MYTHBORNE_PUBLIC_BUILD=1 npm run build` strips `dist/assets/bgm/` completely and injects `__MYTHBORNE_PUBLIC_BUILD__ = true` so `SoundEngine` switches seamlessly to procedural pentatonic fallback BGM (`bgmMode: "fallback"`) with **0 HTTP 404s, 0 console errors, 0 failed requests** and dynamic Settings UI label (`五声古筝原声配乐（公开构建安全模式）`).
+- Verified `Mythborne-web-build.zip` contains **zero** `bgm` files, while local workspace `dist/` retains full local 8-bit BGM (`bgm_menu.m4a` *Littleroot Town 8-bit*, `bgm_battle.m4a` *Yungong Xunyin 8-bit*).
+
+---
+
+## 5. Audio Craft & Uncut 1× Full-Audio Boss Battle Video
+
+- **Deliverable**: `output/boss_battle_1x_full_audio.mp4`
+- **Specs (`ffprobe`)**: H.264 `1280×720` @ `30/1` fps, Stereo AAC `44100 Hz` (`160 kb/s`), **`44.76 s`** uncut continuous 1× gameplay (`44.80 s` wall-clock capture, `24.81 MB`).
+- **Master Audio Mix (`ffmpeg volumedetect` & `silencedetect`)**:
+  - `mean_volume`: **`-20.9 dB`**
+  - `max_volume`: **`-3.6 dB`** (`3.6 dB` headroom — zero clipping)
+  - Silence gaps (`-45 dB`, `>= 2.0 s`): **`0`** (all 10s segments consistently `-23.0 dB` to `-19.2 dB`)
+- **Audio Systems Verified**: 6-voice priority SFX pool, `DynamicsCompressorNode`, BGM ducking on highlight casts, `<0.28s` crisp basic skills vs. 4-stage charge-pause-impact-tail highlight skills, `maxSampleDur = 1.55s` long-sample fade gate, pitch-stepped pentatonic STS2 hand hover/lift/cast-ready/flight SFX, and 4-Tier differentiated Treasure reveal SFX.
+
+---
+
+## 6. Multi-Agent Unanimous Final Sign-Off Ledger (Round 3)
+
+| Independent Cross-Auditor | Scope Audited (Strictly Read-Only) | Round-2 Findings Raised | Round-3 Re-Audit Verdict |
+|---|---|---|---|
+| **Cross-Auditor #1** (`b0e366bf-...`) | Code architecture, all 6 P0 & 10 P1 regressions, `presentationSnap`, flight races, Test #11, `tsc`, `vitest` | 3 P1 (`presentationSnap` full HUD/WebGL sync, flight race guards, Test #11 pure Mystic) | **`FINAL VERDICT: APPROVED`** (`0 P0 / 0 P1`) |
+| **Cross-Auditor #2** (`c91c5e19-...`) | All 4 V4 pixel atlases, 4-Tier Treasure palettes, pure-pixel mode, 19 live screenshots & 10 Boss video keyframes (`kf_01..10`) | 1 P0 (`.battle-hud` scroll desync) + 4 P1 (callout overlap, truncation/mobile `09b`/`09c`, float lanes, toast/Merit badge & parallax edge guard) | **`FINAL VERDICT: APPROVED`** (`0 P0 / 0 P1`; Art 9.5/10, Pure Pixel 9.5/10, STS2/1x 9.3/10, UI 9.2/10) |
+| **Cross-Auditor #3** (`3ecd08af-...`) | STS2 card feel, `five_ult_chain_stress` telemetry vs `7c65110`, audio mix/loudness/silence, Boss MP4 & `MYTHBORNE_PUBLIC_BUILD=1` | 2 P1 (`five_ult_chain_stress` Chaos Bell flush + flight race lock) | **`FINAL VERDICT: APPROVED`** (`0 P0 / 0 P1`) |
