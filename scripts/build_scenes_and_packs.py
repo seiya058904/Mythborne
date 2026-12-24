@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate native 768×432 landscapes and their material maps, life atlas,
+"""Generate the native pixel landscapes and their material maps, life atlas,
 collection dais, sealed packs and the matching card back.
 """
 from __future__ import annotations
@@ -10,6 +10,7 @@ from PIL import Image
 
 import build_battlefields as battlefields
 import build_landscapes as landscapes
+import build_tidecourt as tidecourt
 import build_wrappers
 from pixel_lib import (
     MAT_CLOTH,
@@ -82,14 +83,18 @@ def build_all() -> None:
     landscapes.altar().save(OUT_SCENES / "altar.png", optimize=True)
     sw, sh = landscapes.W, landscapes.H
     overview = Image.new("RGBA", (sw*2+30, sh*3+40), (10,11,16,255))
-    layers = (
-        battlefields.east_sea, battlefields.flame_mountain, battlefields.heaven_gate,
+    builders = (
+        tidecourt.east_sea, battlefields.flame_mountain, battlefields.heaven_gate,
         battlefields.sword_array, battlefields.primordial_chaos, landscapes.sanctum,
     )
-    for i, build in enumerate(layers):
+    for i, build in enumerate(builders):
         # Contact sheet of stationary layers. Moving wildlife, petals and the
         # four suspended swords are drawn from the sprite atlases at runtime.
-        composite = landscapes.save(build.__name__, build())
+        layers = build()
+        still = tidecourt.preview(*layers) if build == tidecourt.east_sea else None
+        composite = landscapes.save(build.__name__, layers, still)
+        if composite.size != (sw,sh):
+            composite = composite.resize((sw,sh), Image.Resampling.NEAREST)
         overview.paste(composite, (10+(i%2)*(sw+10), 10+(i//2)*(sh+10)))
     overview.save(PREVIEW_DIR / "xuanmo_scenes_overview.png")
 

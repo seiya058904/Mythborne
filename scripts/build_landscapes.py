@@ -57,7 +57,7 @@ def mix(rgb: np.ndarray, color: Color | np.ndarray, alpha: np.ndarray) -> np.nda
 
 def glow(img: Image.Image, x: int, y: int, rx: int, ry: int, color: Color, opacity: float) -> None:
     """Short, quantized falloff, preserving alpha at cut-out edges."""
-    box = (max(x-rx, 0), max(y-ry, 0), min(W, x+rx+1), min(H, y+ry+1))
+    box = (max(x-rx, 0), max(y-ry, 0), min(img.width, x+rx+1), min(img.height, y+ry+1))
     if box[2] <= box[0] or box[3] <= box[1]:
         return
     yy, xx = np.mgrid[box[1]:box[3], box[0]:box[2]]
@@ -601,18 +601,22 @@ def sanctum() -> tuple[Image.Image, Image.Image, Image.Image, Image.Image]:
     return far,mid,fg,materials(flow,lamps,rays)
 
 
-def save(name: str, layers: tuple[Image.Image, Image.Image, Image.Image, Image.Image]) -> Image.Image:
+def save(name: str, layers: tuple[Image.Image, Image.Image, Image.Image, Image.Image],
+         composite: Image.Image | None = None) -> Image.Image:
     OUT.mkdir(parents=True, exist_ok=True)
     PROOF.mkdir(parents=True, exist_ok=True)
     far, mid, fg, ink = layers
     assert far.getchannel("A").getextrema() == (255,255)
     for img, key in zip((far.convert("RGB"),mid,fg,ink), ("far", "mid", "fg", "ink")):
-        assert img.size == (W,H)
+        assert img.width == far.width and (img.height == far.height or
+                                          key == "ink" and img.height > far.height)
         img.save(OUT / f"{name}_{key}.png", optimize=True)
-    comp = far.copy()
-    comp.alpha_composite(mid)
-    comp.alpha_composite(fg)
-    comp.resize((W*2,H*2), Image.Resampling.NEAREST).save(PROOF / f"scene_{name}.png")
+    comp = composite
+    if comp is None:
+        comp = far.copy()
+        comp.alpha_composite(mid)
+        comp.alpha_composite(fg)
+    comp.resize((comp.width*2,comp.height*2), Image.Resampling.NEAREST).save(PROOF / f"scene_{name}.png")
     return comp
 
 

@@ -56,6 +56,8 @@ export interface CardRenderItem {
   dangerGlow?: number;
   /** Growth reveal from 0 to 1. Both endpoints leave the original card intact. */
   engraving?: number;
+  /** Stable reflected lane colour, even while a combatant crosses the board. */
+  battleTeam?: 'player' | 'enemy';
 }
 
 export interface PackRenderItem {
@@ -795,7 +797,8 @@ export class GlEngine {
     const focus = title ? -.091 * sw * portrait : 0;
     const horizon = Math.max(0, w * (9 / 16) - h) * .29;
     const limit = (p: number, extent: number) => Math.round(Math.max(-extent, Math.min(extent, p)));
-    const x = limit(focus + dx * .76 + pointerX * 6 + Math.sin(time * .28) * 3, (sw - w) * .5);
+    const skyFocus = scene === 'east_sea' ? -.054 * sw * portrait : focus;
+    const x = limit(skyFocus + dx * .76 + pointerX * 6 + Math.sin(time * .28) * 3, (sw - w) * .5);
     const y = limit(horizon + dy * .76 + pointerY * 4, (sh - h) * .5);
     const mx = limit(focus + dx + pointerX * 13 + Math.sin(time * .34) * 6, (sw - w) * .5);
     const my = limit(horizon + dy + pointerY * 8, (sh - h) * .5);
@@ -857,20 +860,6 @@ export class GlEngine {
         const u = (224 + i%6*48)/512;
         this.drawSpriteTex(life, ox+bx*px, oy+by*py, size, size, phase,
           [u,.8,u+48/512,1], [1,1,1,.87], 0, false);
-      }
-    }
-    if (scene === 'east_sea') {
-      for (let i = 0; i < 9; i++) {
-        const gold = i >= 6;
-        const q = ((time * (gold ? 25 : 17) + i * 17 + (gold ? 106 : 390)) % 824) - 28;
-        const bx = gold ? q : 768 - q;
-        const by = (gold ? 101 : 57) + Math.sin(i*7+q*.034)*8 + Math.cos(q*.019)*9;
-        const frame = (Math.floor(time * 9) + i * 5) % 8;
-        const sy = gold ? .6 : .4;
-        const size = (gold ? 22 : 13) * py;
-        const u = (frame + (gold ? 0 : 1)) / 8;
-        this.drawSpriteTex(life, ox+bx*px, oy+by*py, size, size * .75, Math.sin(q*.04)*.17,
-          [u,sy,u+(gold ? .125 : -.125),sy+.2], [1,1,1,gold ? .67 : .56], 0, false);
       }
     }
     if (title || scene === 'heaven_gate') {
@@ -973,7 +962,17 @@ export class GlEngine {
       const left = Math.round(size * .5 - crop + Math.max(-18, Math.min(18, dx)));
       const right = Math.round(this.width - size * .5 + crop + Math.max(-18, Math.min(18, dx)));
       const base = Math.round(cy + drawH * (1-scale) * .5);
-      this.drawSpriteTex(fgTex, left, base, size, drawH*scale, 0, [0,0,.24,1], [.76,.76,.76,1], 0, false);
+      if (scene === 'east_sea') {
+        // A roof cannot be cropped or re-anchored like a lower branch.
+        // Split at the transparent gap and keep the eaves joined to the sky.
+        const eave = Math.min(this.width*.42, drawW*.27);
+        this.drawSpriteTex(fgTex, eave*.39 + dx*.36, eave*.23 + dy*.32, eave, eave*.63, 0,
+          [0,0,.32,.3584], [.94,.94,.94,1], 0, false);
+        this.drawSpriteTex(fgTex, left, base+drawH*scale*.21, size, drawH*scale*.58,
+          0, [0,.42,.24,1], [.76,.76,.76,1], 0, false);
+      } else {
+        this.drawSpriteTex(fgTex, left, base, size, drawH*scale, 0, [0,0,.24,1], [.76,.76,.76,1], 0, false);
+      }
       this.drawSpriteTex(fgTex, right, base, size, drawH*scale, 0, [.76,0,1,1], [.76,.76,.76,1], 0, false);
     } else {
       this.drawSpriteTex(fgTex, Math.round(this.width*.5+dx), cy, drawW, drawH, 0, [0,0,1,1], [1,1,1,1], 0, false);
