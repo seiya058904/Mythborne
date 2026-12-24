@@ -2,6 +2,7 @@ import { buildEndlessStage, CAMPAIGN_STAGES } from '../data/campaign';
 import { DEITIES } from '../data/deities';
 import { SECRET_SCROLLS } from '../data/scrolls';
 import type { SaveSlotData, StageDef } from '../types';
+import { deityPower } from './power';
 import { computeDeityStats } from './progression';
 
 /** Campaign chapters in V2 are open. Only the endless gate has a prerequisite. */
@@ -31,8 +32,8 @@ export function stagePrizes(save: SaveSlotData, stage: StageDef) {
  * Seat the defender with the best survivability opposite the greatest pressure. */
 export function suggestFormation(s: SaveSlotData, st: StageDef): Array<string | null> {
   const pool = Object.values(s.roster).map(o=>({
-    id:o.id, stats:computeDeityStats(o), role:DEITIES[o.id].role,
-  })).sort((a,b)=>b.stats.power-a.stats.power);
+    id:o.id, power:deityPower(o).total, stats:computeDeityStats(o), role:DEITIES[o.id].role,
+  })).sort((a,b)=>b.power-a.power);
   const formation: Array<string|null> = Array(6).fill(null);
   const tankScore = (v:typeof pool[number]) => v.stats.hp + v.stats.def*6 + (v.role==='tank'?v.stats.hp*.36:0);
   const front = pool.filter(v=>v.role==='tank'||v.role==='warrior').sort((a,b)=>tankScore(b)-tankScore(a)).slice(0,2);

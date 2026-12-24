@@ -1,8 +1,9 @@
 import { getSkillMultiplier, REALM_NAMES } from '../data/deities';
 import { getTreasureActiveMultiplier, getTreasurePassiveValue, TREASURES } from '../data/treasures';
 import type { OwnedDeity, OwnedTreasure, SaveSlotData } from '../types';
+import { deityPower, formationPower, treasurePower } from './power';
 import type { Collection } from './loadout';
-import { advanceGrowth, computeDeityStats, getTreasurePower, growthCap, growthCost, growthRank, type GrowthKind } from './progression';
+import { advanceGrowth, computeDeityStats, growthCap, growthCost, growthRank, type GrowthKind } from './progression';
 
 /** Every level on a path has one price. A quote can describe an unattainable
  * destination, but only the live, independently repriced purchase can change it. */
@@ -20,6 +21,7 @@ export interface GrowthOption {
   title: string;
   rewards: string[];
   gains: Gain[];
+  party: { before:number; after:number };
 }
 export interface Gain {
   label: string;
@@ -56,7 +58,7 @@ export function availableGrowth(s: SaveSlotData, kind: Collection, id: string): 
 }
 
 function deityGains(a: OwnedDeity, b: OwnedDeity): Gain[] {
-  const old = computeDeityStats(a), next = computeDeityStats(b);
+  const old = {power:deityPower(a).total,...computeDeityStats(a)}, next = {power:deityPower(b).total,...computeDeityStats(b)};
   const labels = { power: '战力', hp: '气血', atk: '攻击', def: '防御', spd: '速度', crit: '暴击', critDmg: '暴伤' };
   const gains: Gain[] = (Object.keys(labels) as Array<keyof typeof labels>).map(k => ({
     label: labels[k], before: old[k], after: next[k], percent: k === 'crit' || k === 'critDmg',
@@ -68,7 +70,7 @@ function deityGains(a: OwnedDeity, b: OwnedDeity): Gain[] {
 function treasureGains(a: OwnedTreasure, b: OwnedTreasure): Gain[] {
   const def = TREASURES[a.id];
   const gains: Gain[] = [
-    { label: '战力', before: getTreasurePower(a), after: getTreasurePower(b) },
+    { label: '战力', before: treasurePower(a).total, after: treasurePower(b).total },
     { label: '被动', before: getTreasurePassiveValue(def, a.level, a.refine),
       after: getTreasurePassiveValue(def, b.level, b.refine), percent: true },
   ];
@@ -89,10 +91,11 @@ export function forecastGrowth(s:SaveSlotData,kind:Collection,id:string,chosen=0
   let cost=0;
   for (let i=level;i<target;i++) cost+=growthCost(kind,i);
   const base={kind,id,level,target,cap,reachable,milestone,cost,shortfall:Math.max(0,cost-s.gold)};
-  if(level>=cap) return {...base,title:'圆满',major:false,rewards:[],gains:[]};
+  const before=formationPower(s).total;
+  if(level>=cap) return {...base,party:{before,after:before},title:'圆满',major:false,rewards:[],gains:[]};
   const draft={...s,gold:cost};
-  if(kind==='deity') draft.roster={[id]:{...s.roster[id]}};
-  else draft.treasures={[id]:{...s.treasures[id]}};
+  if(kind==='deity') draft.roster={...s.roster,[id]:{...s.roster[id]}};
+  else draft.treasures={...s.treasures,[id]:{...s.treasures[id]}};
   if(!advanceGrowth(draft,kind,id,target-level))return null;
   const rewards:string[]=[];
   if(kind==='deity'){
@@ -108,7 +111,7 @@ export function forecastGrowth(s:SaveSlotData,kind:Collection,id:string,chosen=0
   const title=kind==='deity'?(major?'突破':'修行'):(major?'进阶':'强化');
   const gains=(kind==='deity'?deityGains(s.roster[id],draft.roster[id]):treasureGains(s.treasures[id],draft.treasures[id]))
     .filter(g=>g.before!==g.after);
-  return {...base,title,rewards,major,gains};
+  return {...base,title,rewards,major,gains,party:{before,after:formationPower(draft).total}};
 }
 
 /** Reject stale buttons including a second click delivered to an old element. */

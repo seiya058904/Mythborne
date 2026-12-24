@@ -7,7 +7,7 @@ import { computeResonance, TREASURES, TREASURE_PACK_TIERS } from '../data/treasu
 import { accessibleStages, nextStage, stagePrizes, suggestFormation } from '../engine/campaignPlan';
 import { computeSynergies } from '../engine/battleEngine';
 import { slotNames, slotsOf, type Collection } from '../engine/loadout';
-import { getFormationPower } from '../engine/progression';
+import { formationPower } from '../engine/power';
 import { applyPreset, saveCurrentAsPreset, saveSlot } from '../engine/saveManager';
 import type { GlEngine } from '../render/glEngine';
 import type { SaveSlotData, StageDef } from '../types';
@@ -136,7 +136,7 @@ export class CampaignView {
     const count=s.formation.filter(Boolean).length;
     const res=computeResonance(s.equippedTreasures);
     return `<div class="arrange-heading"><h3>神将 <small>${count} / 5</small></h3>
-      <span>战力 <strong>${fmt(getFormationPower(s))}</strong></span>
+      <span>战力 <strong>${fmt(formationPower(s).total)}</strong></span>
       <button class="plain" id="btn-auto-form" data-plan="suggest">推荐阵容</button></div>
       ${this.field(s,gl)}
       <div class="arrange-heading"><h3>灵宝</h3><button class="quiet attunement" data-camp-tab="synergy">${res.title.split(' · ')[0]} ›</button></div>

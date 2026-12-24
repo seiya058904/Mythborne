@@ -1,5 +1,5 @@
 import { DEITIES } from '../data/deities';
-import { TREASURES, TREASURE_TIER_INFO } from '../data/treasures';
+import { TREASURES } from '../data/treasures';
 import type { OwnedDeity, OwnedTreasure, SaveSlotData } from '../types';
 
 export interface ComputedStats {
@@ -9,7 +9,6 @@ export interface ComputedStats {
   spd: number;
   crit: number;
   critDmg: number;
-  power: number;
 }
 
 export type GrowthKind = 'deity' | 'treasure';
@@ -67,7 +66,7 @@ export function advanceGrowth(save: SaveSlotData, kind: GrowthKind, id: string, 
 export function computeDeityStats(owned: OwnedDeity): ComputedStats {
   const def = DEITIES[owned.id];
   if (!def) {
-    return { hp: 1000, atk: 120, def: 80, spd: 100, crit: 0.15, critDmg: 1.5, power: 500 };
+    return { hp: 1000, atk: 120, def: 80, spd: 100, crit: 0.15, critDmg: 1.5 };
   }
   const lvScale = 1 + (owned.level - 1) * 0.088;
   const starScale = 1 + (owned.stars - 1) * 0.14;
@@ -80,29 +79,6 @@ export function computeDeityStats(owned: OwnedDeity): ComputedStats {
   const spd = Math.round(def.baseStats.spd + owned.realm * 3 + (owned.stars - 1) * 2);
   const crit = Math.min(0.85, def.baseStats.crit + (owned.stars - 1) * 0.025 + owned.realm * 0.015);
   const critDmg = def.baseStats.critDmg + (owned.stars - 1) * 0.06 + (owned.skillLv - 1) * 0.04;
-  const power = Math.round(hp * 0.45 + atk * 3.8 + armor * 2.4 + spd * 2 + owned.skillLv * 90);
 
-  return { hp, atk, def: armor, spd, crit, critDmg, power };
-}
-
-export function getTreasurePower(owned: OwnedTreasure): number {
-  const def = TREASURES[owned.id];
-  if (!def) return 0;
-  const tierBase = [280, 440, 680, 960][TREASURE_TIER_INFO[def.tier].rank] || 300;
-  return Math.round(tierBase * (1 + (owned.level - 1) * 0.05 + (owned.refine - 1) * 0.16));
-}
-
-export function getFormationPower(save: SaveSlotData): number {
-  let total = 0;
-  for (const id of save.formation) {
-    if (id && save.roster[id]) {
-      total += computeDeityStats(save.roster[id]).power;
-    }
-  }
-  for (const tid of save.equippedTreasures || []) {
-    if (tid && save.treasures?.[tid]) {
-      total += getTreasurePower(save.treasures[tid]);
-    }
-  }
-  return total;
+  return { hp, atk, def: armor, spd, crit, critDmg };
 }

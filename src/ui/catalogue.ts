@@ -5,7 +5,8 @@ import { ALL_TREASURE_IDS, computeResonance, getTreasureActiveMultiplier, getTre
 import { computeSynergies, createBattleState, getFormationDetails, getGuardianDetails, pickBestArrayAnchor } from '../engine/battleEngine';
 import { availableGrowth } from '../engine/growth';
 import { hasCard, slotNames, slotsOf, type Collection } from '../engine/loadout';
-import { computeDeityStats, getFormationPower, growthCap, getTreasurePower } from '../engine/progression';
+import { cardPower, formationPower } from '../engine/power';
+import { computeDeityStats, growthCap } from '../engine/progression';
 import type { GlEngine } from '../render/glEngine';
 import type { SaveSlotData, SkillSpec } from '../types';
 import { fmt, icon, percent } from './insignia';
@@ -44,7 +45,7 @@ export function entry(s: SaveSlotData, kind: Collection, id: string) {
     const role = roleName[d.role], element = ELEMENT_INFO[d.element].name;
     return { ...common, tier: tier.name, rank: d.rarity, color: tier.color, group: path, faction, role,
       tags: [tier.name,path,element,role,faction], subtitle: d.title, level: o?.level ?? 0, grade: o?.stars ?? 0,
-      power: o ? computeDeityStats(o).power : 0, caption: o ? `${REALM_NAMES[o.realm]} · ${o.level} / ${growthCap('deity')} 级` : '基础属性',
+      power: cardPower(s,'deity',id).total, caption: o ? `${REALM_NAMES[o.realm]} · ${o.level} / ${growthCap('deity')} 级` : '基础属性',
       keywords: [d.title,d.lore,role,element,d.basic.name,d.basic.desc,d.ultimate.name,d.ultimate.desc,d.exclusive.skill.name,d.exclusive.skill.desc,d.passive.name,d.passive.desc],
     };
   }
@@ -53,13 +54,13 @@ export function entry(s: SaveSlotData, kind: Collection, id: string) {
     const path = DEITY_PATH_INFO[t.path].name;
     return { ...common, tier: tier.shortName, rank: tier.rank, color: tier.accentColor, group: path, faction: '', role: '',
       tags: [tier.name,path,...(t.isMerit ? ['功德'] : [])], subtitle: t.subtitle, level: o?.level ?? 0, grade: o?.refine ?? 0,
-      power: o ? getTreasurePower(o) : 0, caption: o ? `${o.refine} 阶 · ${o.level} / 20 级` : '基础属性',
+      power: cardPower(s,'treasure',id).total, caption: o ? `${o.refine} 阶 · ${o.level} / 20 级` : '基础属性',
       keywords: [t.subtitle,t.lore,t.activeName,t.activeDesc,t.passiveName,t.passiveDesc,t.active.summary],
     };
   }
   const sc = SECRET_SCROLLS[id], cat = SCROLL_CATEGORY_INFO[sc.category];
   return { ...common, tier: `${sc.cost} 灵力`, rank: sc.cost, color: cat.color, group: cat.shortName, faction: '', role: '',
-    tags: [cat.name, sc.reusable ? '可循环' : '本场消耗'], subtitle: sc.shortTag, level: 0, grade: 0, power: 0,
+    tags: [cat.name, sc.reusable ? '可循环' : '本场消耗'], subtitle: sc.shortTag, level: 0, grade: 0, power: cardPower(s,'scroll',id).total,
     caption: formatScrollUnlockSource(sc.unlockSource), keywords: [sc.desc,sc.shortTag] };
 }
 
@@ -94,7 +95,7 @@ export function sheet(s: SaveSlotData, k: Collection, id: string): Sheet {
       skills: [
         skill('常规', d.basic, `回怒 ${d.basic.rageGain}`),
         skill('绝技', d.ultimate, `${d.ultimate.rageCost} 怒气`),
-        skill('专属', d.exclusive.skill, cycle(d.exclusive.cost,d.exclusive.reusable)),
+        skill('专属', d.exclusive.skill, `${cycle(d.exclusive.cost,d.exclusive.reusable)} · 战力 ${fmt(cardPower(s,k,id).tactic)}`),
         { title: '被动', name: d.passive.name, desc: d.passive.desc },
         { title: '五行', name: ELEMENT_INFO[d.element].name, desc: ELEMENT_INFO[d.element].desc },
       ],
@@ -111,7 +112,7 @@ export function sheet(s: SaveSlotData, k: Collection, id: string): Sheet {
     if (a.healMaxHpRatio) lines.push(`治疗 ${percent(a.healMaxHpRatio*mult)} 气血`);
     if (a.shieldMaxHpRatio) lines.push(`护盾 ${percent(a.shieldMaxHpRatio*mult)} 气血`);
     const skills = [
-      { title: '主动', name: t.activeName, desc: getTreasureActiveDescription(t,level,refine), detail: lines.join(' · '), extra: cycle(a.cost,a.reusable) },
+      { title: '主动', name: t.activeName, desc: getTreasureActiveDescription(t,level,refine), detail: lines.join(' · '), extra: `${cycle(a.cost,a.reusable)} · 战力 ${fmt(cardPower(s,k,id).tactic)}` },
       { title: '被动', name: t.passiveName, desc: t.passiveDesc, detail: passive },
     ];
     return { stats: [['灵力',a.cost],['等级',level],['品阶',refine]], skills, lore: t.lore, source: '前往寻仙开启灵宝匣。' };
@@ -150,7 +151,7 @@ export function deckCost(s: SaveSlotData) {
 export function lineupSummary(s: SaveSlotData, kind: Collection) {
   const deck = deckCost(s);
   if (kind === 'scroll') return `${deck.size} 张 · 均耗 ${fmt(deck.average)} 灵力 · 低费 ${deck.cheap} 张`;
-  const power = `战力 ${fmt(getFormationPower(s))}`;
+  const power = `战力 ${fmt(formationPower(s).total)}`;
   if (kind === 'treasure') return `${power} · ${computeResonance(s.equippedTreasures).title}`;
   const syn = computeSynergies(s.formation.filter((id): id is string => !!id));
   return `${power} · ${syn.filter(v => v.tier).map(v => v.name+v.count).join('、') || '尚无羁绊'}`;
