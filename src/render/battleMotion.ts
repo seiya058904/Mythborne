@@ -177,6 +177,8 @@ export class SkillTrack {
   impactPoint?: Point;
   previousPoint?: Point;
   private previousPose?: ActorPose;
+  private interruptedAt?: number;
+  private resumedAt?: number;
   private side?: number;
   private hand?: number;
   started = false;
@@ -221,8 +223,14 @@ export class SkillTrack {
     this.phase = this.last ? 'recovery' : 'between';
   }
 
+  /** A boss transformation or guardian reveal may last longer than a whole
+   * strike. Pull the attacker back while the intervening event is visible. */
+  yieldToReaction(): void {
+    if (this.phase === 'between') this.interruptedAt ??= this.time;
+  }
+
   /** Begin the next stroke only after all consequences of the previous one. */
-  nextStroke(next?: Point): void {
+  nextStroke(next?: Point, pose?: ActorPose): void {
     this.index++;
     this.previousPoint = this.impactPoint;
     this.impactPoint = undefined;
@@ -236,7 +244,11 @@ export class SkillTrack {
       : moving ? Math.min(0.3, Math.max(0.196, distance / 1680))
       : this.hits.length > 8 ? (repeat ? 0.106 : 0.13)
         : this.hits.length > 4 ? 0.143 : (repeat ? 0.192 : 0.178);
-    this.launchAt = this.time;
+    const resume = this.interruptedAt !== undefined;
+    this.interruptedAt = undefined;
+    this.resumedAt = resume ? this.time : undefined;
+    if (resume && pose) this.previousPose = pose;
+    this.launchAt = this.time + (resume ? 0.085 : 0);
     this.contactAt = this.launchAt + duration;
     this.swung = false;
     this.phase = 'approach';
@@ -253,14 +265,16 @@ export class SkillTrack {
     const travel = this.index > 0 ? 1 : smooth(launch * 1.16);
     const recover = this.phase === 'recovery' ? smooth((this.time - this.contactAt - 0.05) / (this.recovery - 0.055)) : 0;
     const fadeStart = this.phase === 'between' ? 0.38 : 0.07;
-    const fade = 1 - smooth((this.time - this.contactAt - fadeStart) / (this.strong ? 0.32 : 0.19));
+    const retreat = this.interruptedAt === undefined ? 0 : smooth((this.time - this.interruptedAt) / 0.23);
+    const ready = this.resumedAt === undefined ? 1 : smooth((this.time - this.resumedAt) / 0.14);
+    const fade = ready * (1 - retreat) * (1 - smooth((this.time - this.contactAt - fadeStart) / (this.strong ? 0.32 : 0.19)));
     const sweepTarget = this.previousPoint ? lerpPoint(this.previousPoint, target, smooth(launch)) : target;
     const dx = target.x - home.x;
     const dy = target.y - home.y;
     const distance = Math.max(1, Math.hypot(dx, dy));
     const ux = dx / distance;
     const uy = dy / distance;
-    const intensity = (1 - recover) * (reduced ? 0.2 : 1);
+    const intensity = (1 - recover) * (reduced ? 0.2 : 1) * (1 - 0.84 * retreat);
     const anticipation = windup * (1 - travel);
     const strength = this.strong ? 1.42 : 1;
     const actor: ActorPose = { ...home, roll: 0, lift: 0, pulse: 0, tiltX: 0, tiltY: 0 };
@@ -302,8 +316,11 @@ export class SkillTrack {
       const hop = Math.sin(launch * Math.PI) * intensity;
       actor.x = mix(this.previousPose.x, actor.x, shift);
       actor.y = mix(this.previousPose.y, actor.y, shift) - hop * (this.close ? 17 : 3) * scale;
-      actor.lift += hop * (this.close ? 0.95 : 0.18);
-      actor.roll -= hop * (this.close ? 0.16 : 0.036) * side;
+      actor.lift = mix(this.previousPose.lift, actor.lift, shift) + hop * (this.close ? 0.95 : 0.18);
+      actor.roll = mix(this.previousPose.roll, actor.roll, shift) - hop * (this.close ? 0.16 : 0.036) * side;
+      actor.tiltX = mix(this.previousPose.tiltX, actor.tiltX, shift);
+      actor.tiltY = mix(this.previousPose.tiltY, actor.tiltY, shift);
+      actor.pulse = mix(this.previousPose.pulse, actor.pulse, shift);
     }
     return { action: this, actor, target, sweepTarget, home, receivers: [], windup, launch, travel, recover, fade, width, height, scale, side, hand, reduced };
   }

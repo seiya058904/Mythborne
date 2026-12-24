@@ -1,7 +1,8 @@
 import type { FxClipInstance, GlEngine, PropDrawItem, ShockwaveItem } from './glEngine';
-import type { ElementReactionKind, SignatureVfxId, TreasureTier } from '../types';
+import type { ActiveGuardianState, ElementReactionKind, SignatureVfxId, TreasureTier } from '../types';
 import { DEITIES } from '../data/deities';
 import { drawAction, playImpact } from './battleActionFx';
+import { drawFormations, unfoldFormation, type FormationField } from './battleArrayFx';
 import { SkillTrack, type MotionFrame, type Point, type RGB } from './battleMotion';
 
 interface Particle {
@@ -116,6 +117,7 @@ export interface ActivePropFx {
   tint: [number, number, number, number];
   additive?: boolean;
   flipX?: boolean;
+  turnover?: boolean;
   orbitCenter?: { x: number; y: number; rx: number; ry: number; ang0: number; angSpeed: number };
   easeOut?: boolean;
 }
@@ -152,21 +154,6 @@ function resolveColorRgb(color: [number, number, number] | string): [number, num
   return [1.0, 0.86, 0.44];
 }
 
-function resolveArrayPropId(propId: string): string {
-  if (propId.startsWith('prop_')) return propId;
-  switch (propId) {
-    case 'array_zhuxian':
-      return 'prop_array_sword';
-    case 'array_wuxing':
-    case 'array_jiuqu':
-      return 'prop_array_five_elem';
-    case 'array_bagua':
-    case 'array_liangyi':
-    default:
-      return 'prop_array_bagua';
-  }
-}
-
 export class FxSystem {
   private particles: Particle[] = [];
   private rings: RingFx[] = [];
@@ -177,6 +164,8 @@ export class FxSystem {
   private clips: ActiveClip[] = [];
   private props: ActivePropFx[] = [];
   private treasureManifests: TreasureManifestFx[] = [];
+  private deployment = [1, 1];
+  public rebound: { source: Point; target: Point; age: number; duration: number } | null = null;
 
   public shockwaves: ShockwaveItem[] = [];
   public shakeAmp = 0;
@@ -202,6 +191,8 @@ export class FxSystem {
     this.clips.length = 0;
     this.props.length = 0;
     this.treasureManifests.length = 0;
+    this.deployment.fill(1);
+    this.rebound = null;
     this.shockwaves.length = 0;
     this.shakeAmp = 0;
     this.shakeAge = 0;
@@ -573,68 +564,40 @@ export class FxSystem {
     return contact;
   }
 
-  /** Plays Array deployment or dramatic Array Shatter Backlash! */
-  public playArrayDeployed(cx: number, cy: number, anchorX: number, anchorY: number, color: [number, number, number]): void {
-    this.spawnLight(cx, cy + 12, 185, [color[0], color[1], color[2], 0.48], 0.85, true);
-    this.spawnLight(anchorX, anchorY + 14, 112, [1.0, 0.88, 0.44, 0.52], 0.75, true);
-    this.spawnRing(cx, cy, 40, 220, [color[0], color[1], color[2], 0.9], 0.85, 7, true, true, 0.50);
-    this.spawnRing(anchorX, anchorY + 12, 16, 88, [1.0, 0.88, 0.45, 0.95], 0.72, 6, true, true, 0.50);
-    this.spawnBeam(anchorX, anchorY, cx, cy, 20, [1.0, 0.88, 0.46, 0.88], 0.58, 13, true);
-    this.spawnProp({
-      propId: 'prop_talisman_seal',
-      x0: anchorX,
-      y0: anchorY - 8,
-      x1: anchorX,
-      y1: anchorY - 42,
-      arcH: 0,
-      w0: 38,
-      h0: 50,
-      w1: 58,
-      h1: 76,
-      rot0: -0.15,
-      rotSpeed: 0.35,
-      delay: 0,
-      life: 0.72,
-      tint: [1, 1, 1, 0.96],
-      easeOut: true,
-    });
-    this.spawnSparks(anchorX, anchorY, 16, [1.0, 0.92, 0.58, 0.95], 140, 8, 0.65, -45, 'star', true);
+  public playArray(field: FormationField, width: number, height: number, broken: boolean): void {
+    this.deployment[Number(field.isEnemy)] = broken ? 1 : 0;
+    unfoldFormation(this, field, width, height, broken);
   }
 
-  public playArrayBroken(cx: number, cy: number, anchorX: number, anchorY: number): void {
-    this.addShake(11);
-    this.addShockwave(cx, cy, 0.85);
-    this.addFlash(0.28, [1.0, 0.32, 0.24]);
-    this.spawnSlash(cx, cy, 260, 56, -0.35, [0.95, 0.25, 0.22, 0.95], 5, 0.55, false);
-    this.spawnSparks(cx, cy, 30, [1.0, 0.42, 0.28, 0.95], 280, 11, 0.72, 180, 'shard', true);
-    this.spawnSparks(anchorX, anchorY, 18, [0.95, 0.30, 0.25, 0.95], 200, 9, 0.58, 160, 'shard', true);
-  }
-
-  /** Plays Guardian card flip counter-trigger! */
-  public playGuardianFlip(cx: number, cy: number, targetX: number, targetY: number): void {
-    this.addShake(7);
-    this.addShockwave(cx, cy, 0.62);
+  public playGuardianFlip(cx: number, cy: number, targetX: number, targetY: number,
+    trigger?: ActiveGuardianState['trigger'], scale = 1): void {
+    const rescue = trigger === 'on_fatal_hit' || trigger === 'on_enemy_debuff';
+    const color: RGB = rescue ? [0.45, 1, 0.73] : trigger === 'on_enemy_ult' ? [0.68, 0.62, 1] : [1, 0.84, 0.39];
+    this.addShake(rescue ? 3 : 6);
+    this.addShockwave(cx, cy, rescue ? 0.35 : 0.58);
     this.spawnProp({
       propId: 'prop_guardian_seal',
       x0: cx,
-      y0: cy + 20,
+      y0: cy + 20 * scale,
       x1: cx,
-      y1: cy - 16,
+      y1: cy - 16 * scale,
       arcH: 0,
-      w0: 42,
-      h0: 42,
-      w1: 96,
-      h1: 96,
+      w0: 42 * scale,
+      h0: 42 * scale,
+      w1: 96 * scale,
+      h1: 96 * scale,
       rot0: -0.3,
       rotSpeed: 0.6,
+      turnover: true,
       delay: 0,
       life: 0.95,
       tint: [1, 1, 1, 1],
       easeOut: true,
     });
-    this.spawnRing(cx, cy, 18, 128, [1.0, 0.85, 0.40, 0.96], 0.65, 6, true, true);
-    this.spawnBeam(cx, cy, targetX, targetY, 26, [1.0, 0.86, 0.42, 0.92], 0.48, 14, true);
-    this.spawnSparks(cx, cy, 20, [1.0, 0.88, 0.45, 0.95], 200, 8, 0.55, 40, 'star', true);
+    this.spawnRing(cx, cy, 18, 113 * scale, [...color, 0.91], 0.65, 6, true, true);
+    this.spawnBeam(cx, cy, targetX, targetY, 26, [...color, 0.83], 0.57, rescue ? 22 : 13, true);
+    this.spawnRing(targetX, targetY, 9, 65 * scale, [...color, 0.85], 0.59, 5, false, true, rescue ? 1.23 : 0.63);
+    this.spawnSparks(cx, cy, 14, [...color, 0.95], 169 * scale, 7, 0.55, 40, 'star', true);
   }
 
   /** Plays crisp Elemental Reaction combo feedback! */
@@ -686,10 +649,14 @@ export class FxSystem {
   }
 
   public update(dt: number): void {
+    if (this.rebound) this.rebound.age += dt;
     if (this.turbo || this.reducedMotion) {
       this.shakeAmp = this.shakeX = this.shakeY = 0;
       this.screenFlash = this.radialStrength = 0;
       this.shockwaves.length = 0;
+    }
+    for (let i = 0; i < 2; i++) {
+      if (this.deployment[i] < 1) this.deployment[i] = Math.min(1, this.deployment[i] + dt / (this.turbo ? 0.25 : 0.57));
     }
     this.heroDuck = Math.max(0, this.heroDuck - dt * 1.9);
     this.radialStrength = Math.max(0, this.radialStrength - dt * 2.3);
@@ -778,94 +745,10 @@ export class FxSystem {
     }
   }
 
-  /** Renders ground lights AND persistent Formation Array sigils directly onto the Xuan-Mo battlefield floor! */
-  public submitGroundLayer(
-    engine: GlEngine,
-    time: number,
-    activeArrays: Array<{
-      cx: number;
-      cy: number;
-      anchorX: number;
-      anchorY: number;
-      propId: string;
-      color: [number, number, number];
-      isEnemy: boolean;
-    }>,
-  ): void {
-    // 1. Real pixel Formation Array textures on floor (resolved cleanly to prop_array_* keys!)
-    const groundProps: PropDrawItem[] = [];
-    for (const arr of activeArrays) {
-      groundProps.push({
-        propId: resolveArrayPropId(arr.propId),
-        x: arr.cx,
-        y: arr.cy + 8,
-        w: 340,
-        h: 175,
-        rot: Math.sin(time * 0.4) * 0.04,
-        tint: [arr.color[0], arr.color[1], arr.color[2], 0.44 + 0.08 * Math.sin(time * 2.2)],
-        additive: true,
-      });
-    }
-    if (groundProps.length > 0) engine.drawProps(groundProps);
-
-    // 2. Procedural rotating array rune rings + anchor tether beams + perspective elliptical ground light pools
+  public submitGroundLayer(engine: GlEngine, time: number, activeArrays: FormationField[]): void {
     engine.beginFxBatch();
-    for (const arr of activeArrays) {
-      const pulse = 0.55 + 0.18 * Math.sin(time * 2.5);
-      // Soft ambient colored HD-2D light pool illuminating the Xuanmo tiles beneath the active array!
-      engine.pushFxQuad(
-        arr.cx,
-        arr.cy + 10,
-        410,
-        215,
-        [arr.color[0], arr.color[1], arr.color[2], 0.18 * pulse],
-        0,
-        1,
-        0,
-        5,
-        true,
-      );
-      engine.pushFxQuad(
-        arr.cx,
-        arr.cy + 10,
-        360,
-        180,
-        [arr.color[0], arr.color[1], arr.color[2], 0.34 * pulse],
-        0,
-        7,
-        arr.isEnemy ? 2.5 : 0.0,
-        arr.isEnemy ? -1 : 1,
-        true,
-      );
-      // Anchor pillar ground circle
-      engine.pushFxQuad(
-        arr.anchorX,
-        arr.anchorY + 12,
-        126,
-        72,
-        [1.0, 0.86, 0.42, 0.48 * pulse],
-        0,
-        7,
-        1.1,
-        1,
-        true,
-      );
-      // Subtle luminous tether connecting Array Center to Array Anchor!
-      const dx = arr.anchorX - arr.cx;
-      const dy = arr.anchorY - arr.cy;
-      const len = Math.max(12, Math.hypot(dx, dy));
-      engine.pushFxQuad(
-        (arr.cx + arr.anchorX) * 0.5,
-        (arr.cy + arr.anchorY) * 0.5,
-        len,
-        10,
-        [1.0, 0.86, 0.44, 0.32 * pulse],
-        Math.atan2(dy, dx),
-        3,
-        0.5,
-        11.5,
-        true,
-      );
+    if (activeArrays.length) {
+      drawFormations(engine, activeArrays, this.deployment, time, this.reducedMotion, !!this.actionFrame?.action.strong);
     }
 
     for (const l of this.lights) {
@@ -913,7 +796,9 @@ export class FxSystem {
         x = pr.orbitCenter.x + Math.cos(ang) * pr.orbitCenter.rx;
         y = pr.orbitCenter.y + Math.sin(ang) * pr.orbitCenter.ry;
       }
-      const w = pr.w0 + (pr.w1 - pr.w0) * k;
+      const turn = pr.turnover && !this.reducedMotion && !this.turbo
+        ? Math.max(0.06, Math.abs(Math.cos(Math.PI * Math.min(1, rawK / 0.48)))) : 1;
+      const w = (pr.w0 + (pr.w1 - pr.w0) * k) * turn;
       const h = pr.h0 + (pr.h1 - pr.h0) * k;
       const fadeIn = Math.min(1, rawK * 5.0);
       const fadeOut = rawK > 0.72 ? 1 - (rawK - 0.72) / 0.28 : 1;
@@ -1008,6 +893,16 @@ export class FxSystem {
         b.substyle,
         b.additive,
       );
+    }
+
+    if (this.rebound) {
+      const { source, target, age, duration } = this.rebound;
+      const t = Math.min(1, age / duration);
+      const dx = (target.x - source.x) * t;
+      const dy = (target.y - source.y) * t;
+      engine.pushFxQuad(source.x + dx * 0.5, source.y + dy * 0.5, Math.hypot(dx, dy), 19,
+        [0.46, 0.85, 1, 0.81], Math.atan2(dy, dx), 3, 1.2, 12.6, true);
+      engine.pushFxQuad(source.x + dx, source.y + dy, 29, 25, [0.84, 1, 1, 0.91], 0, 0, 0, 2, true);
     }
 
     for (const f of this.flames) {

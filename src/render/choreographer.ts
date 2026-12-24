@@ -3,6 +3,7 @@ import type { BattleEvent, BattleState, BattleSummaryReport, SignatureVfxId, Tre
 import type { FxSystem } from './fxSystem';
 import { SkillTrack, type Cast, type Damage, type RGB } from './battleMotion';
 import { playImpact } from './battleActionFx';
+import { playBossPhase } from './battleResponseFx';
 
 export interface UnitVisualState {
   x: number;
@@ -107,7 +108,10 @@ export class BattleChoreographer {
   public clear(): void {
     this.queue.length = 0;
     this.action = null;
-    if (this.effects) this.effects.actionFrame = null;
+    if (this.effects) {
+      this.effects.actionFrame = null;
+      this.effects.rebound = null;
+    }
     this.effects = null;
     this.waitTimer = this.settleTimer = this.hitstopTimer = 0;
     this.elapsed = this.trailTime = this.frameDt = 0;
@@ -265,6 +269,7 @@ export class BattleChoreographer {
       if (this.activeBanner?.casterUid) this.activeBanner = null;
       a.skipCut();
     }
+    if (fx.rebound) return;
     a.advance(dt);
     if (a.done) {
       const v = visuals.get(a.cast.casterUid);
@@ -342,7 +347,7 @@ export class BattleChoreographer {
       if (a) {
         if (a.phase === 'approach' && !a.atContact) break;
         if (a.phase === 'between' && ev === a.hits[a.index + 1]) {
-          a.nextStroke(visuals.get(ev.targetUid));
+          a.nextStroke(visuals.get(ev.targetUid), fx.actionFrame?.actor);
           this.samplePose(a, visuals, fx, reducedMotion);
           break;
         }
@@ -354,6 +359,17 @@ export class BattleChoreographer {
         if (ev.type === 'cast' || ev.type === 'round_start' || ev.type === 'battle_end' || ev.type === 'action_cancelled') break;
       }
       if (ev.type === 'battle_end' && this.settleTimer > 0) break;
+      // The return strike is a consequence of the hit. Keep the damage event
+      // queued until the counter has physically traversed the gap.
+      if (ev.type === 'damage' && ev.isCounter && !fx.rebound && !fx.turbo && !reducedMotion) {
+        const source = visuals.get(ev.sourceUid), target = visuals.get(ev.targetUid);
+        if (source && target) {
+          const duration = this.waitTimer = 0.14;
+          fx.rebound = { source, target, duration, age: 0 };
+          fx.spawnRing(source.x, source.y, 11, 64, [0.55, 0.93, 1, 0.86], 0.31, 4);
+          break;
+        }
+      }
       this.queue.shift();
       cb.onEventDispatched?.(ev);
       this.dispatchEvent(ev, speed, reducedMotion, skipUltCutscene, state, visuals, fx, cb);
@@ -366,6 +382,15 @@ export class BattleChoreographer {
     const x = (c.x - this.screenW * 0.5) * this.camZoom + this.screenW * 0.5 + this.camOffX;
     const y = (c.y - this.screenH * 0.5) * this.camZoom + this.screenH * 0.5 + this.camOffY;
     cb.onFloatingText({ ...c, x, y });
+  }
+
+  private rescue(cb: ChoreoCallbacks, v: UnitVisualState, targetUid: string, label: string, hp: number): void {
+    const value = '+' + hp;
+    const side = v.x <= this.screenW * 0.5 ? 1 : -1;
+    this.callout(cb, {
+      x: v.x + side * Math.min(114, this.screenW * 0.17), y: v.y + 15,
+      cls: 'ft-heal', emphasis: 'major', targetUid, label, value, text: label + ' ' + value,
+    });
   }
 
   private unitCallout(cb: ChoreoCallbacks, v: UnitVisualState, targetUid: string, cls: string,
@@ -403,6 +428,7 @@ export class BattleChoreographer {
       this.frameDt = 0;
     }
     this.settleTimer = Math.max(this.settleTimer, calloutLifetime(major, false) * 0.9);
+    if (ev.isCounter) fx.rebound = null;
     if (!tv) return;
     const src = visuals.get(ev.sourceUid);
     const dx = src ? tv.x - src.x : 0;
@@ -418,10 +444,9 @@ export class BattleChoreographer {
     tv.hitFlash = fx.reducedMotion ? 0.21 : ev.crit ? 0.78 : ev.isDot ? 0.31 : major ? 0.66 : 0.54;
     tv.scalePulse = fx.reducedMotion ? 0 : major ? -0.094 : -0.042;
     if (!direct && !ev.isDot) {
-      if (ev.isCounter && src) fx.spawnBeam(src.x, src.y, tv.x, tv.y, 18, [...col, 0.93], 0.24, 14);
       fx.spawnLight(tv.x, tv.y + 16, 85, [...col, 0.36], 0.34);
       fx.spawnSparks(tv.x, tv.y, 7, [...col, 0.96], 151, 6, 0.34, 52, 'shard');
-    }
+    } else if (ev.isDot) fx.spawnFlame(tv.x, tv.y + 19, 26, [1, 0.46, 0.16, 0.8], 0.34);
     if (ev.crit) fx.spawnRing(tv.x, tv.y, 12, 71, [1, 0.87, 0.36, 0.87], 0.37, 4);
     if (ev.shieldAbsorbed > 0 && (ev.shieldAfter === 0 || ev.amount > 0)) fx.playShieldBreak(tv.x, tv.y);
 
@@ -446,6 +471,8 @@ export class BattleChoreographer {
     const cy = screenH * 0.44;
     const previousHeal = this.recentHeal;
     this.recentHeal = ev.type === 'heal' && ev.amount > 0 ? ev : undefined;
+    if (ev.type === 'array_deployed' || ev.type === 'array_broken' || ev.type === 'guardian_triggered' ||
+        ev.type === 'phase_transition' || ev.type === 'death_intercept') this.action?.yieldToReaction();
     switch (ev.type) {
       case 'round_start':
       case 'enemy_intents_declared':
@@ -516,53 +543,39 @@ export class BattleChoreographer {
         return;
       }
 
-      case 'array_deployed': {
-        const isEnemy = ev.array.team === 'enemy';
-        const anchorV = visuals.get(ev.array.anchorUid);
-        const ax = anchorV ? anchorV.x : cx;
-        const ay = anchorV ? anchorV.y : (isEnemy ? screenH * 0.27 : screenH * 0.62);
-        const arrCy = isEnemy ? screenH * 0.28 : screenH * 0.60;
-        if (!turbo) {
-          this.activeBanner = {
-            kicker: isEnemy ? '敌方大阵展开' : '主阵成势 · 阵眼定鼎',
-            title: `【${ev.array.name}】`,
-            tag: 'array',
-            accentHex: isEnemy ? '#FF6B78' : '#FFD166',
-            timer: 1.2,
-            maxTimer: 1.2,
-          };
-        }
-        cb.onAudioSfx('array');
-        fx.playArrayDeployed(cx, arrCy, ax, ay, isEnemy ? [0.96, 0.34, 0.48] : [1.0, 0.84, 0.38]);
-        if (anchorV) {
-          this.callout(cb, { text: `阵眼绑定！`, x: anchorV.x, y: anchorV.y - 56, cls: 'ft-crit' });
-        }
-        this.waitTimer = turbo ? 0.26 : 0.63;
-        return;
-      }
-
+      case 'array_deployed':
       case 'array_broken': {
         const isEnemy = ev.array.team === 'enemy';
-        const anchorV = visuals.get(ev.array.anchorUid);
-        const ax = anchorV ? anchorV.x : cx;
-        const ay = anchorV ? anchorV.y : (isEnemy ? screenH * 0.27 : screenH * 0.62);
-        const arrCy = isEnemy ? screenH * 0.28 : screenH * 0.60;
+        const anchor = visuals.get(ev.array.anchorUid);
+        const arrCy = screenH * (isEnemy ? 0.29 : 0.62);
+        const broken = ev.type === 'array_broken';
+        const duration = broken ? 1.35 : 1.2;
         if (!turbo) {
           this.activeBanner = {
-            kicker: `破阵反噬 · ${ev.reason}`,
-            title: `【${ev.array.name} 崩解！】`,
-            tag: 'array_break',
-            accentHex: '#FF5E6C',
-            timer: 1.35,
-            maxTimer: 1.35,
+            kicker: broken ? '破阵反噬 · ' + ev.reason : isEnemy ? '敌方大阵展开' : '主阵成势 · 阵眼定鼎',
+            title: ev.array.name + (broken ? ' · 崩解' : ''),
+            tag: broken ? 'array_break' : 'array',
+            accentHex: broken || isEnemy ? '#FF6B78' : '#FFD166',
+            timer: duration,
+            maxTimer: duration,
           };
-          cb.onDuckBgm(1.2 / speed, 0.38);
-          this.hitstopTimer = reducedMotion ? 0 : 0.054;
+          if (broken) {
+            cb.onDuckBgm(1.2 / speed, 0.38);
+            this.hitstopTimer = reducedMotion ? 0 : 0.054;
+          }
         }
-        cb.onAudioSfx('array_break');
-        fx.playArrayBroken(cx, arrCy, ax, ay);
-        this.callout(cb, { text: ev.backlashText, x: cx, y: arrCy - 26, cls: 'ft-crit' });
-        this.waitTimer = turbo ? 0.3 : 0.74;
+        cb.onAudioSfx(broken ? 'array_break' : 'array');
+        fx.playArray({
+          cx, cy: arrCy, anchorX: anchor?.x ?? cx, anchorY: anchor?.y ?? arrCy,
+          scrollId: ev.array.scrollId, propId: ev.array.propId, isEnemy,
+          color: isEnemy ? [0.96, 0.32, 0.44] : [1, 0.84, 0.36],
+        }, screenW, screenH, broken);
+        if (broken) {
+          this.callout(cb, { text: ev.backlashText, x: cx, y: arrCy - 26, cls: 'ft-status', emphasis: 'minor' });
+        } else if (anchor) {
+          this.callout(cb, { text: '阵眼', x: anchor.x, y: anchor.y - 48, cls: 'ft-buff', emphasis: 'minor' });
+        }
+        this.waitTimer = turbo ? 0.26 : broken ? 0.7 : 0.63;
         return;
       }
 
@@ -589,8 +602,8 @@ export class BattleChoreographer {
         const ty = srcV ? srcV.y : cy;
         if (!turbo) {
           this.activeBanner = {
-            kicker: ev.bossFallback ? '护法翻牌 · Boss霸体替代反制' : '伏置护法 · 翻牌反制！',
-            title: `【${ev.guardian.name}】`,
+            kicker: ev.bossFallback ? '护法反制 · 首领绝技削弱' : ev.savedUid ? '护法现身 · 代受一劫' : '伏置护法 · 翻牌反制',
+            title: ev.guardian.name,
             tag: 'guardian',
             accentHex: '#D8B4FF',
             timer: 1.35,
@@ -600,9 +613,9 @@ export class BattleChoreographer {
           this.hitstopTimer = reducedMotion ? 0 : 0.054;
         }
         cb.onAudioSfx('guardian');
-        fx.playGuardianFlip(gx, gy, tx, ty);
+        fx.playGuardianFlip(gx, gy, tx, ty, ev.guardian.trigger, Math.min(1, screenW / 540, screenH / 630));
         if (ev.savedUid && ev.savedHp && srcV) {
-          this.unitCallout(cb, srcV, ev.savedUid, 'ft-heal', '替死净化', '+' + ev.savedHp, 'major');
+          this.rescue(cb, srcV, ev.savedUid, '替死净化', ev.savedHp);
         } else {
           this.callout(cb, { text: ev.effectText, x: cx, y: cy - 30, cls: 'ft-buff', emphasis: 'minor' });
         }
@@ -616,21 +629,20 @@ export class BattleChoreographer {
         if (!turbo) {
           this.activeBanner = {
             kicker: `${def?.title || ''} · ${def?.name || ''} 形态蜕变`,
-            title: `【${ev.label}】`,
+            title: ev.label,
             tag: 'phase',
             accentHex: '#FF6B78',
             timer: 1.6,
             maxTimer: 1.6,
           };
           cb.onDuckBgm(1.6 / speed, 0.32);
-          if (v) this.focusCameraOn(v.x, v.y, screenW, screenH, 1.08, 1.2, reducedMotion);
+          if (v && !reducedMotion) {
+            this.spotlightUid = ev.uid;
+            this.focusCameraOn(v.x, v.y, screenW, screenH, 1.08, 0.95, false);
+          }
         }
         cb.onAudioSfx('phase');
-        if (v) {
-          fx.addShake(11);
-          fx.addShockwave(v.x, v.y, 0.92);
-          fx.spawnRing(v.x, v.y, 20, 165, [1.0, 0.30, 0.42, 0.95], 0.72, 7, true, true);
-        }
+        if (v) playBossPhase(fx, ev.deityId, v, screenW, screenH);
         this.waitTimer = turbo ? 0.36 : 0.96;
         return;
       }
@@ -716,7 +728,7 @@ export class BattleChoreographer {
         if (tv) {
           fx.spawnRing(tv.x, tv.y, 18, 128, [1, 0.88, 0.36, 0.98], 0.68, 7, true);
           fx.spawnSparks(tv.x, tv.y, 24, [1, 0.90, 0.42, 1], 210, 8, 0.62, -30, 'star');
-          this.unitCallout(cb, tv, ev.targetUid, 'ft-heal', ev.label, '+' + ev.healAmount, 'major');
+          this.rescue(cb, tv, ev.targetUid, ev.label, ev.healAmount);
           cb.onAudioSfx('heal');
         }
         this.waitTimer = turbo ? 0.08 : 0.45;

@@ -3,6 +3,7 @@ import atlas from '../../../public/assets/props_atlas.json';
 import fxAtlas from '../../../public/assets/fx_atlas.json';
 import { DEITIES } from '../../data/deities';
 import { CAMPAIGN_STAGES } from '../../data/campaign';
+import { SECRET_SCROLLS } from '../../data/scrolls';
 import { createFreshSave } from '../../engine/saveManager';
 import { createBattleState, executeArenaRound } from '../../engine/battleEngine';
 import type { BattleEvent, BattleState } from '../../types';
@@ -90,9 +91,50 @@ describe('Causal battle choreography', () => {
     expect(contacts[0]).toBeGreaterThan(1.97);
     expect(contacts[2] - contacts[1]).toBeGreaterThan(0.36);
     expect(s.log.filter(e => e.name === 'impact').map(e => e.time)).toEqual(contacts);
+    const reflected = s.log.filter(e => e.name === 'damage')[1].time;
+    expect(reflected - contacts[0]).toBeGreaterThan(0.19);
+    expect(reflected).toBeLessThan(contacts[1]);
+    expect(s.FX.rebound).toBeNull();
     expect(s.dispatched).toEqual(events);
     expect(s.FX.actionFrame).toBeNull();
     expect(s.director.isBusy()).toBe(false);
+  });
+
+  it('withdraws and rematerializes a weapon around each boss phase without skipping the rest of a combo', () => {
+    const bosses = ['boss_aobing', 'boss_niumowang', 'boss_lijing', 'boss_wenzhong', 'boss_luohou'];
+    for (const deityId of bosses) {
+      const events: BattleEvent[] = [
+        cast('sun_wukong'), hit(),
+        { type: 'phase_transition', uid: 'target', deityId, phase: 2, label: '换相' },
+        { type: 'shield', targetUid: 'target', sourceUid: 'target', amount: 120 },
+        hit(), hit(),
+      ];
+      const s = timeline(events);
+      let withdrew = false;
+      let resumed = false;
+      const poses = new Set<string>();
+      const renderer = {
+        width: 1280, height: 720, propFrames: atlas.frames, fxClips: fxAtlas.clips,
+        beginFxBatch() {}, pushFxQuad() {}, flushFxBatch() {}, drawFxClips() {},
+        drawProps(items: PropDrawItem[]) { items.forEach(p => poses.add(p.propId)); },
+      } as unknown as GlEngine;
+      while (s.director.isBusy() && s.time() < 7) {
+        s.step(1, true);
+        const f = s.FX.actionFrame;
+        if (f && s.dispatched.length === 3 && !f.fade) {
+          withdrew = true;
+          s.FX.submitOverlayFx(renderer, s.time());
+        }
+        if (f?.action.index === 1 && f.fade > 0 && f.fade < 0.9) resumed = true;
+      }
+      expect(withdrew && resumed).toBe(true);
+      expect(poses.size).toBeGreaterThan(0);
+      expect(poses.has('prop_wukong_avatar')).toBe(false);
+      for (const prop of poses) expect(prop in atlas.frames).toBe(true);
+      expect(s.dispatched).toEqual(events);
+      expect(s.log.filter(e => e.name === 'impact')).toHaveLength(3);
+      expect(s.director.isBusy()).toBe(false);
+    }
   });
 
   it('distinguishes anticipation, lunge and return, and never starts the next actor in the recovery pose', () => {
@@ -203,7 +245,7 @@ describe('Causal battle choreography', () => {
       spawn(id, ...args);
     };
     const renderer = {
-      propFrames: atlas.frames, fxClips: fxAtlas.clips,
+      width: 1280, height: 720, propFrames: atlas.frames, fxClips: fxAtlas.clips,
       beginFxBatch() {}, flushFxBatch() {}, drawFxClips() {},
       pushFxQuad(...args: unknown[]) { if (args.flat().some(v => typeof v === 'number' && !Number.isFinite(v))) invalid = true; },
       drawProps(items: PropDrawItem[]) {
@@ -233,9 +275,69 @@ describe('Causal battle choreography', () => {
     fx.playGuardianFlip(312, 414, 634, 213);
     fx.update(0.24);
     fx.submitOverlayFx(renderer, 0.24);
+    for (const scroll of Object.values(SECRET_SCROLLS)) {
+      if (!scroll.arraySpec) continue;
+      fx.submitGroundLayer(renderer, 1.2, [{
+        cx: 640, cy: 446, anchorX: 400, anchorY: 368, scrollId: scroll.id,
+        propId: scroll.arraySpec.propId, color: [1, 0.8, 0.4], isEnemy: false,
+      }]);
+    }
     expect(invalid).toBe(false);
     expect(variants.size).toBe(Object.keys(DEITIES).length);
     expect([...used].sort()).toEqual(Object.keys(atlas.frames).sort());
+  });
+
+  it('keeps formation seals on the floor in portrait, landscape and desktop views, with distinct deployment and break art', () => {
+    for (const [width, height] of [[320, 568], [844, 390], [1280, 720]]) {
+      const items: PropDrawItem[] = [];
+      const renderer = {
+        width, height, propFrames: atlas.frames, beginFxBatch() {}, flushFxBatch() {}, drawFxClips() {},
+        pushFxQuad(...args: unknown[]) {
+          if (args.flat().some(n => typeof n === 'number' && !Number.isFinite(n))) throw Error('Invalid formation geometry');
+        },
+        drawProps(props: PropDrawItem[]) { items.push(...props); },
+      } as unknown as GlEngine;
+      const crests = new Set<string>();
+      for (const scroll of Object.values(SECRET_SCROLLS)) {
+        if (!scroll.arraySpec) continue;
+        for (const isEnemy of [false, true]) {
+          const field = {
+            cx: width * 0.5, cy: height * (isEnemy ? 0.29 : 0.62), anchorX: width * 0.29, anchorY: height * (isEnemy ? 0.35 : 0.57),
+            scrollId: scroll.id, propId: scroll.arraySpec.propId, color: [1, 0.8, 0.4] as [number, number, number], isEnemy,
+          };
+          const fx = new FxSystem();
+          fx.playArray(field, width, height, false);
+          fx.update(0.22);
+          items.length = 0;
+          fx.submitOverlayFx(renderer, 0.22);
+          expect(items.length).toBeGreaterThan(0);
+          crests.add(items[0].propId);
+          items.length = 0;
+          fx.submitGroundLayer(renderer, 0.22, [field]);
+          const start = items[0].w;
+          fx.update(0.75);
+          items.length = 0;
+          fx.submitGroundLayer(renderer, 0.97, [field]);
+          expect(items[0].w).toBeGreaterThan(start);
+          for (const p of items) {
+            expect(p.propId in atlas.frames).toBe(true);
+            expect(p.x - p.w / 2).toBeGreaterThan(0);
+            expect(p.x + p.w / 2).toBeLessThan(width);
+            expect(p.y - p.h / 2).toBeGreaterThan(0);
+            expect(p.y + p.h / 2).toBeLessThan(height);
+          }
+          fx.reducedMotion = true;
+          fx.playArray(field, width, height, true);
+          fx.update(0.2);
+          items.length = 0;
+          fx.submitOverlayFx(renderer, 1.17);
+          expect(items[0].flash).toBe(0);
+          expect(fx.shakeAmp).toBe(0);
+          expect(fx.screenFlash).toBe(0);
+        }
+      }
+      expect(crests.size).toBe(5);
+    }
   });
 
   it('shows a complete final impact before the result at all speeds, with identical unmutated engine events', () => {
