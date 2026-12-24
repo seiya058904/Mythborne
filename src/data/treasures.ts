@@ -182,7 +182,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'fantian_yin',
     lore: '元始天尊采不周山半截神石炼成，赐予广成子镇洞。祭起时山岳倾覆，专克护身金光与严整战阵。',
     passiveName: '不周先声',
-    passiveDesc: '开场为全队各施加生命上限14%的护盾，持续2轮。',
+    passiveDesc: '开场为全队施加护盾，按各自气血上限计算，持续 2 轮。',
     passiveKey: 'battle_start_shield',
     passiveVal: 0.14,
     activeName: '镇岳翻天',
@@ -211,7 +211,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'jin_jiao_scissors',
     lore: '太古阴阳两条蛟龙采天地灵气化形而成，首尾交错如电剪金铁，残敌见之难逃一断。',
     passiveName: '双蛟索命',
-    passiveDesc: '对生命低于40%的敌人造成的直接伤害提高20%。',
+    passiveDesc: '对气血低于 40% 的敌人造成额外直接伤害。',
     passiveKey: 'execute_reaper',
     passiveVal: 0.2,
     activeName: '阴阳双剪',
@@ -238,7 +238,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'feng_huo_banner',
     lore: '以南明离火与巽风道纹织就的军阵法旗，摇旗即召风火连天，最善催动烈焰灼烧。',
     passiveName: '风助火威',
-    passiveDesc: '全队灼烧伤害和对灼烧目标的直接伤害提高30%。',
+    passiveDesc: '提高全队的灼烧伤害，以及对灼烧目标的直接伤害。',
     passiveKey: 'burn_amplify',
     passiveVal: 0.3,
     activeName: '风火卷阵',
@@ -264,7 +264,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'zi_jin_gourd',
     lore: '昆仑山下太上老君摘得的仙藤奇宝，叫人一声敢应便吸魂摄气，令强敌灵力枯竭。',
     passiveName: '壶天聚气',
-    passiveDesc: '战斗中全队回怒提高18%，不影响开场怒气和窃取的怒气。',
+    passiveDesc: '加快全队回怒，开场怒气和窃取的怒气除外。',
     passiveKey: 'rage_accel',
     passiveVal: 0.18,
     activeName: '应声摄灵',
@@ -295,7 +295,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'huang_jin_rope',
     lore: '惧留孙以玄门金蚕神丝祭炼而成的拘神宝索，抛出即自动绕身锁脉，亦能护持道心不受邪祟侵扰。',
     passiveName: '道心辟邪',
-    passiveDesc: '有22%概率抵挡敌人施加的减益。自第2轮起，每轮开始时为一名队友净化1个减益。',
+    passiveDesc: '有机会抵挡敌方减益。从第 2 轮起，每轮开始时为一名队友净化 1 个减益。',
     passiveKey: 'debuff_cleanse_guard',
     passiveVal: 0.22,
     activeName: '金索锁脉',
@@ -325,7 +325,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'yu_jing_bottle',
     lore: '羊脂白玉琢就，内储三光神水与枯木逢春之甘露，滴水可净百毒，余泽更化清光护体。',
     passiveName: '甘露凝盾',
-    passiveDesc: '每次治疗溢出超过12点时，将溢出量的50%转为2轮护盾。慈航道人亲自治疗时改用其被动比例。',
+    passiveDesc: '治疗溢出超过 12 点时，将部分溢出量转为 2 轮护盾。慈航道人亲自治疗时用其被动比例。',
     passiveKey: 'heal_to_shield',
     passiveVal: 0.5,
     activeName: '杨枝洒露',
@@ -353,7 +353,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'xuanyuan_sword',
     lore: '采首山之铜铸成，一面刻日月星辰，一面刻山川草木，蕴藏人族兴盛之功德，乃圣道斩邪第一剑。',
     passiveName: '圣道追芒',
-    passiveDesc: '神将直接攻击暴击后，对存活目标追击一道相当于自身攻击力42%的真实伤害剑气。',
+    passiveDesc: '神将直接攻击暴击后，若目标仍存活，追加一道造成真实伤害的剑气。',
     passiveKey: 'crit_follow_spark',
     passiveVal: 0.42,
     activeName: '人皇断邪',
@@ -380,7 +380,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'jin_gang_zhuo',
     lore: '太上老君过函谷关化胡之先天护身灵宝，水火不侵、善套诸天兵器，守势一转即令强敌反受其挫。',
     passiveName: '玉环反震',
-    passiveDesc: '前排减伤16.8%，受击时以自身48%攻击力反击。',
+    passiveDesc: '前排受到的伤害降低，受击时以自身攻击力反击。',
     passiveKey: 'front_block_counter',
     passiveVal: 0.48,
     activeName: '收兵卸甲',
@@ -407,7 +407,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'dinghai_pearls',
     lore: '通天教主赐予赵公明的先天灵宝，二十四颗宝珠内蕴四海伟力，祭出时五色毫光眩目，水雷交鸣如天河倒悬。',
     passiveName: '四海引雷',
-    passiveDesc: '全队水、雷系直接伤害及水雷感电的反应伤害加成提高32%。',
+    passiveDesc: '提高全队水、雷系直接伤害和水雷感电的反应伤害。',
     passiveKey: 'water_thunder_boost',
     passiveVal: 0.32,
     activeName: '沧溟震雷',
@@ -436,7 +436,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'ba_jiao_fan',
     lore: '昆仑山后自混沌开辟时孕育的先天太阴灵根所生，一扇息火，二扇生风，三扇便吹散漫天法阵与护身灵光。',
     passiveName: '阴风透阵',
-    passiveDesc: '对后排目标造成的直接伤害提高26%。',
+    passiveDesc: '提高对后排目标的直接伤害。',
     passiveKey: 'backline_pierce_bonus',
     passiveVal: 0.26,
     activeName: '千里太阴风',
@@ -464,7 +464,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'luo_shu_hetu',
     lore: '伏羲观龙马负图、神龟献书而演先天八卦，内藏周天星斗运转之秘，布阵推演皆洞悉敌方命门。',
     passiveName: '周天衍阵',
-    passiveDesc: '己方阵法延长1轮。阵法持续提供的攻防、暴击、速度、轮初护盾和反应加成增幅30%。',
+    passiveDesc: '延长己方阵法，增强阵法持续提供的攻防、暴击、速度、轮初护盾和反应加成。',
     passiveKey: 'array_fortify',
     passiveVal: 0.3,
     activeName: '推演天机',
@@ -491,7 +491,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'ren_shen_branch',
     lore: '万寿山五庄观天地灵根所折的一缕先天青枝，三千年一开花，常驻生生不息的乙木造化灵气。',
     passiveName: '先天木息',
-    passiveDesc: '自第2轮起，每轮开始时全队各恢复6%生命。',
+    passiveDesc: '从第 2 轮起，每轮开始时按各自气血上限治疗全队。',
     passiveKey: 'round_start_regen',
     passiveVal: 0.06,
     activeName: '灵根华盖',
@@ -519,7 +519,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'shi_shen_spear',
     lore: '混沌青莲莲茎所化的先天杀伐至宝，枪尖凝聚无尽凶煞破灭法则，专破圣人护体金身，一杀即势不可挡。',
     passiveName: '杀道滚势',
-    passiveDesc: '神将击杀敌人时，全队回复20点怒气，击杀者攻击提高28%，累计上限36%。',
+    passiveDesc: '神将击杀敌人后，全队回复 20 点怒气，击杀者叠加攻击增益。',
     passiveKey: 'kill_momentum',
     passiveVal: 0.28,
     activeName: '穿霄弑神',
@@ -549,7 +549,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'qian_kun_ding',
     lore: '鸿钧道祖分宝岩所赐至宝，能逆转乾坤、化后天为先天，镇压气运之时将一切来袭攻势尽数反炼为己用。',
     passiveName: '鼎镇反炼',
-    passiveDesc: '持盾时攻击提高15.75%，受击后仍持盾时反弹35%所受伤害。',
+    passiveDesc: '持盾时提高攻击。受击后若护盾仍在，反弹部分所受伤害。',
     passiveKey: 'shield_thorns',
     passiveVal: 0.35,
     activeName: '乾坤逆炼',
@@ -577,7 +577,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'zhuxian_sword_map',
     lore: '天道第一杀阵阵图，配诛仙、戮仙、陷仙、绝仙四口宝剑，阵图一展剑气盈空，凡入阵者剑印层叠难逃灰飞烟灭。',
     passiveName: '诛仙剑意',
-    passiveDesc: '打出战斗牌、施放攻击型绝技或专属技时，对一名敌人叠加1层剑印。每层使其受到的直接伤害提高12%，上限3层。',
+    passiveDesc: '打出战斗牌、施放攻击型绝技或专属技时，对一名敌人叠加 1 层剑印，使其受到更多直接伤害。',
     passiveKey: 'sword_intent_stack',
     passiveVal: 0.12,
     activeName: '四剑齐悬',
@@ -607,7 +607,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'pangu_banner',
     lore: '开天斧斧刃所化先天至宝，乃阐教镇教气运之基。一摇可撕裂鸿蒙空间，放出毁天灭地的混沌剑气。',
     passiveName: '混沌剑鸣',
-    passiveDesc: '神将施放攻击型绝技或专属技后，对一名敌人追加自身40%攻击力的剑气。',
+    passiveDesc: '神将施放攻击型绝技或专属技后，向一名敌人追加剑气。',
     passiveKey: 'spell_echo',
     passiveVal: 0.4,
     activeName: '幡裂太虚',
@@ -635,7 +635,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'merit_golden_lotus',
     lore: '混沌青莲莲子所化无上防御功德至宝，端坐莲台之上则万劫不磨、诸邪退避，护持阵眼稳如泰山。',
     passiveName: '莲台镇眼',
-    passiveDesc: '阵眼与当前生命比例最低者减伤22%，每人首次受保护时可抵挡1次眩晕或封法。',
+    passiveDesc: '保护阵眼与当前气血比例最低的神将。每人首次受保护时可抵挡 1 次眩晕或封法。',
     passiveKey: 'anchor_aegis',
     passiveVal: 0.22,
     activeName: '功德护世',
@@ -662,7 +662,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'taiji_scroll',
     lore: '开天斧斧背所化无上功德至宝，展卷化作白玉金桥平定地水火风，一阴一阳逆转危机于无形。',
     passiveName: '阴阳护法',
-    passiveDesc: '护法的护盾、反击、保命和部分回怒效果增幅35%，并按护法种类追加净化、充能或治疗。',
+    passiveDesc: '增强护法的护盾、反击、保命和部分回怒效果，依护法种类追加净化、充能或治疗。',
     passiveKey: 'guardian_empower',
     passiveVal: 0.35,
     activeName: '金桥定地水',
@@ -695,7 +695,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'chaos_bell',
     lore: '又名东皇钟，开天斧所化至高神钟，钟体刻日月星辰、地水火风，钟声一荡可禁锢时空、镇压鸿蒙气运。',
     passiveName: '鸿蒙钟韵',
-    passiveDesc: '每轮首张消耗至少2点灵力的牌返还1点灵力，与三才共鸣的首牌返灵共享每轮1次上限。',
+    passiveDesc: '每轮首张消耗至少 2 点灵力的牌可返灵。与三才共鸣的首牌返灵共享每轮 1 次上限。',
     passiveKey: 'first_card_refund',
     passiveVal: 1,
     activeName: '东皇镇鸿蒙',
@@ -726,7 +726,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'kaiti_axe',
     lore: '盘古大神于混沌中执掌的创世第一神斧，一斧划开清浊阴阳，血战愈烈则开天伟力愈盛。',
     passiveName: '盘古血勇',
-    passiveDesc: '神将生命低于55%时，攻击提高45%。',
+    passiveDesc: '神将气血低于 55% 时提高攻击。',
     passiveKey: 'low_hp_surge',
     passiveVal: 0.45,
     activeName: '一斧开鸿蒙',
@@ -757,7 +757,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'chaos_green_lotus',
     lore: '混沌未开时唯一孕育的创世青莲，三十六瓣莲花各演地水火风本源，一念花开即令五行连携发生质变。',
     passiveName: '青莲衍法',
-    passiveDesc: '全队五行反应增幅45%，触发者额外回复8点怒气。',
+    passiveDesc: '强化全队五行反应，使触发者额外回怒。',
     passiveKey: 'element_reaction_mastery',
     passiveVal: 0.45,
     activeName: '创世灵潮',
@@ -787,7 +787,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'annihilation_mill',
     lore: '混沌归墟深处的毁灭奇宝，磨盘缓转便将护身罡气与法力尽数碾作虚无，专克高盾与高怒强敌。',
     passiveName: '归墟重压',
-    passiveDesc: '自第2轮起，轮初剥离敌方20%当前护盾，削减未满怒敌人10点怒气。已满怒者不受这次削怒影响。对无盾敌人的直接伤害提高18%。',
+    passiveDesc: '从第 2 轮起，轮初剥离敌方当前护盾的 20%，削减未满怒敌人 10 点怒气。对无盾敌人造成额外直接伤害。',
     passiveKey: 'chaos_domination',
     passiveVal: 0.18,
     activeName: '万法归墟碾',
@@ -818,7 +818,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'jade_disc_fate',
     lore: '记载三千大道法则的混沌第一功德至宝，鸿钧合道之根基。碟轮运转则气数重塑，牌库与灵力生生不息。',
     passiveName: '三千大道环',
-    passiveDesc: '全队攻击与生命提高16%，速度提高9.6%，减伤7.2%。自第2轮起，全队每轮开始时回复8点怒气。',
+    passiveDesc: '提高全队攻击、气血与速度，减轻所受伤害。从第 2 轮起，每轮开始全队回复 8 点怒气。',
     passiveKey: 'primordial_cycle',
     passiveVal: 0.16,
     activeName: '天道重演',
@@ -846,7 +846,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'hongmeng_ruler',
     lore: '开天功德玄黄之气凝就的丈天玄尺，杀人不沾因果，护世则金光万丈，乃天地功德与秩序之象征。',
     passiveName: '玄黄功德赐',
-    passiveDesc: '开场全队获得2轮20%减伤。对首领造成的直接伤害提高20%。',
+    passiveDesc: '开场为全队减伤 2 轮。全程提高对首领的直接伤害。',
     passiveKey: 'merit_blessing',
     passiveVal: 0.2,
     activeName: '功德量天',
@@ -923,7 +923,7 @@ export function formatTreasurePassiveValue(t: TreasureDef, level = 1, refine = 1
   const pct = (x = value) => Math.round(x * 10000) / 100 + '%';
   switch (t.passiveKey) {
     case 'first_card_refund': return `返还 ${value} 灵力`;
-    case 'battle_start_shield': return `开场护盾 ${pct()} 气血`;
+    case 'battle_start_shield': return `开场护盾为气血上限的 ${pct()}`;
     case 'crit_follow_spark': return `剑气 ${pct()} 攻击`;
     case 'front_block_counter': return `反击 ${pct()} 攻击 · 前排减伤 ${pct(Math.min(0.25, value * 0.35))}`;
     case 'rage_accel': return `回怒 +${pct()}`;
@@ -941,9 +941,11 @@ export function formatTreasurePassiveValue(t: TreasureDef, level = 1, refine = 1
     case 'spell_echo': return `回响 ${pct()} 攻击`;
     case 'anchor_aegis': return `减伤 ${pct()} · 上限 32%`;
     case 'primordial_cycle': return `攻血 +${pct()} · 速度 +${pct(value * 0.6)} · 减伤 ${pct(value * 0.45)}`;
-    case 'execute_reaper': case 'chaos_domination': case 'backline_pierce_bonus':
-    case 'burn_amplify': case 'water_thunder_boost':
-      return `条件增伤 ${pct()}`;
+    case 'execute_reaper': return `对残血目标增伤 ${pct()}`;
+    case 'chaos_domination': return `对无盾目标增伤 ${pct()}`;
+    case 'backline_pierce_bonus': return `对后排增伤 ${pct()}`;
+    case 'burn_amplify': return `灼烧与对燃烧目标增伤 ${pct()}`;
+    case 'water_thunder_boost': return `水雷与感电 +${pct()}`;
   }
 }
 
