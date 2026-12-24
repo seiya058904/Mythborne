@@ -44,6 +44,7 @@ import build_canopy as canopy
 import build_pilgrims as pilgrims
 import build_sudhana as sudhana
 import build_moonfan as moonfan
+import build_sandalwood as sandalwood
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -3508,6 +3509,8 @@ ALL_CHARACTERS = [
 
 
 ILLUMINATED = {
+    "tang_sanzang": sandalwood.tang_sanzang,
+    "tang_sanzang_awakened": sandalwood.tang_sanzang_awakened,
     "tieshan": moonfan.tieshan,
     "tieshan_awakened": moonfan.tieshan_awakened,
     "hong_haier": sudhana.hong_haier,
