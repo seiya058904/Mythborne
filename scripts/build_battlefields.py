@@ -8,8 +8,8 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from build_landscapes import (
-    W, H, X, Y, COARSE, FINE, STREAKS, Palette, blank, cloud,
-    colors, crag, glow, haze, mask, materials, mix, mountain_sea, noise, paint,
+    W, H, X, Y, COARSE, FINE, STREAKS, Palette, blank,
+    colors, crag, glow, haze, mask, materials, mix, noise, paint,
     pavilion, stepped,
 )
 from pixel_lib import hex_rgb, lerp_rgb
@@ -496,36 +496,6 @@ def lightning(layer: Image.Image, emission: Image.Image, x: int, y: int,
         m.line(path,120)
 
 
-def eclipse(far: Image.Image, x: int, y: int, r: int) -> None:
-    """A red moon, partially occluded. Two engraved circles mark its orbit."""
-    radius = np.hypot(X-x,Y-y)
-    rim = np.hypot(X-x+7,Y-y+13)
-    albedo = .74*COARSE + .23*FINE + .24*STREAKS
-    rgb = np.asarray(far)[:,:,:3]
-    rgb = mix(rgb,hex_rgb("dc303f"),stepped(1-radius/(r*3.1))**2*.76)
-    rgb = mix(rgb,BLOOD[2],stepped(1-np.abs(radius-r)/29)*.64)
-    shadow = stepped((r-rim+albedo*4)/15)
-    surface = .64+albedo*.23-.74*shadow+.23*stepped((radius-r+5)/5)
-    value = paint(surface,colors("3d1430 6d173a af2446 db3748 ff6953 ffce8d"),19)
-    rgb = np.where((radius<=r)[:,:,None],value,rgb)
-    far.paste(Image.fromarray(rgb).convert("RGBA"))
-    d = ImageDraw.Draw(far)
-    for dr,col in ((0,"ff9870"),(4,"e25c5a"),(6,"92314b"),(18,"9e465c"),(21,"993151")):
-        delta = dr+r
-        d.ellipse((x-delta,y-delta,x+delta,y+delta),outline=hex_rgb(col))
-    for j in range(32):
-        a = j*math.pi/16
-        cs,sn = math.cos(a),math.sin(a)
-        u,v = x+round(cs*(r+9)),y+round(sn*(r+9))
-        d.line((u,v,u+round(cs*4),v+round(sn*4)),BLOOD[3])
-        if j%4==0:
-            d.line((u,v,u+round(cs*16),v+round(sn*16)),BLOOD[4])
-            d.polygon([(u-3,v),(u,v-3),(u+3,v),(u,v+3)],BLOOD[3])
-            d.point((u,v),BLOOD[4])
-    d.arc((x-r,y-r,x+r,y+r),13,123,fill=hex_rgb("ffd991"),width=2)
-    glow(far,x+18,y+32,36,27,BLOOD[4],.4)
-
-
 def stele(layer: Image.Image, x: int, y: int, height: int, r: int, seed: int,
           palette: Palette = NIGHT_CLIFF, *, runes: bool = True) -> None:
     d = ImageDraw.Draw(layer)
@@ -582,161 +552,6 @@ def suspended_seals(stage: Image.Image, a: tuple[int,int], b: tuple[int,int],
             u = x+round(tilt*i/h)
             d.line((u-1,y+i,u+2,y+i+1,u,y+i+2),red)
             d.point((u-1,y+i+2),pale)
-
-
-def sword_dais() -> Image.Image:
-    cx,cy = 384,251
-    radius,ry = 365,112
-    # Splintered concentric slate courses on a floating octagonal altar.
-    p,q = X-cx,(Y-cy)*radius/ry
-    angle = np.arctan2(q,p)
-    sector = np.mod(angle+math.pi/8,math.pi/4)-math.pi/8
-    r = np.hypot(p,q)*np.cos(sector)
-    ring = np.floor(r/61)
-    phase = angle*4/math.pi + (ring%2)*.5
-    radius_light = .46 + .13*COARSE + .064*FINE + .039*STREAKS
-    radius_light += (Y<194)*.04 - .09*stepped((Y-252)/120)
-    radius_light += .07*np.cos(angle*5 + ring*7) + .023*np.sin(r*.091+COARSE*11)
-    ridge = r%61
-    radius_light -= .21*(ridge<4) + .16*(phase%1 < .019)
-    radius_light += .11*((ridge>=4)&(ridge<7))
-    palette = colors("090917 111329 1b1e35 24253d 37334b 67304f")
-    rgb = paint(radius_light,palette,32)
-    outer = r + COARSE*6 + FINE*3
-    rgb = mix(rgb,BLOOD[1],stepped(1-(radius-outer)/19)*.8)
-    rgb = mix(rgb,BLOOD[3],stepped(1-(radius-outer)/6)*.79)
-    face = outer<radius
-    base = blank()
-    for i in range(64):
-        theta = math.tau*i/64
-        x,y = cx+round((radius-8)*math.cos(theta)),cy+round((ry-5)*math.sin(theta))
-        if y<cy:
-            continue
-        stele(base,x,y+59,63,19,543+i,runes=False)
-    rgba = np.dstack((rgb,face.astype(np.uint8)*255))
-    rgba[~face,:] = 0
-    base.alpha_composite(Image.fromarray(rgba))
-    haze(base,341,416,hex_rgb("090b19"),.92)
-    tracery = blank()
-    d = ImageDraw.Draw(tracery)
-    def at(r: float, a: float) -> tuple[int,int]:
-        return round(cx+r*math.cos(a)),round(cy+r*math.sin(a)*ry/radius)
-    for size,col,width in ((56,2,1),(61,3,1),(113,2,2),(121,2,1),(235,1,2),
-                           (298,1,4),(305,3,1),(330,2,2),(348,3,1)):
-        d.line([at(size,math.tau*(j+.5)/8) for j in range(9)],(*BLOOD[col],135),width=width)
-    for i in range(4):
-        a = math.pi*i/2 + math.pi/4
-        def align(u: int, v: int) -> tuple[int,int]:
-            px = math.cos(a)*u - math.sin(a)*v
-            py = math.sin(a)*u + math.cos(a)*v
-            return round(cx+px),round(cy+py*ry/radius)
-        shape = [align(u,v) for u,v in ((31,0),(86,-9),(243,-6),(251,-25),(267,-32),
-                  (261,-7),(306,0),(261,7),(267,32),(251,25),(243,6),(86,9),(31,0))]
-        d.polygon(shape,(*BLOOD[1],84),outline=(*BLOOD[3],168))
-        d.line([align(51,0),align(268,0)],(*BLOOD[3],174),width=2)
-        d.line([align(221,-9),align(239,-33),align(269,-47),align(275,-38)],(*BLOOD[2],205))
-        d.line([align(221,9),align(239,33),align(269,47),align(275,38)],(*BLOOD[2],205))
-        d.polygon([align(246,0),align(254,-9),align(262,0),align(254,9)],(*BLOOD[4],154))
-    for i in range(64):
-        a = math.tau*i/64
-        d.line([at(314,a),at(318,a+.018),at(325,a-.016),at(329,a+.013)],(*BLOOD[3],119))
-        if i%2==1:
-            d.line([at(72,a),at(96,a+.01)],(*BLOOD[2],158))
-    for i in range(8):
-        a = math.tau*i/8
-        d.line([at(133,a),at(152,a-.11),at(174,a),at(152,a+.11),at(133,a)],(*BLOOD[2],121))
-        d.line([at(149,a),at(191,a)],(*BLOOD[3],110))
-        for j in range(1,4):
-            r0 = 104+34*j
-            d.line([at(r0,a+.24),at(r0+15,a+.29),at(r0,a+.34)],(*BLOOD[2],101))
-        d.line([at(20,a),at(31,a-.26),at(54,a),at(31,a+.26),at(20,a)],(*BLOOD[3],146))
-        d.line([at(245,a),at(256,a+.04),at(284,a+.04),at(294,a)],(*BLOOD[2],135))
-        d.line([at(245,a),at(256,a-.04),at(284,a-.04),at(294,a)],(*BLOOD[2],135))
-    d.ellipse((cx-11,cy-3,cx+11,cy+3),outline=(*BLOOD[4],164))
-    d.line((cx-2,cy,cx+2,cy),(*BLOOD[4],173))
-    base.alpha_composite(tracery)
-    glow(base,cx,cy,76,25,BLOOD[2],.21)
-    for side in (-1,1):
-        def vertex(u: int,v: int) -> tuple[int,int]:
-            return cx+side*u,v
-        for x,y,h,w in ((199,163,29,6),(259,185,44,9),(332,220,61,12)):
-            stele(base,*vertex(x,y),h,w,x)
-        suspended_seals(base,vertex(199,145),vertex(259,159),9,5,side+77)
-        suspended_seals(base,vertex(259,160),vertex(332,181),16,6,side+182)
-    return base
-
-
-def sword_array() -> Layers:
-    """诛仙古阵. A gibbous blood moon, suspended seals and a storm-lit gorge.
-    The four moving jian are drawn from the weapon atlas in drawLandscape.
-    """
-    rng = Random(473)
-    dark = colors("080b1d 10162e 1c274d 343661 4b3962 915273")
-    cloud_palette = colors("13152d 1e2342 303454 454a71 866884")
-    wind = .52*noise(472,75,16)+.28*COARSE+.2*FINE
-    light = np.exp(-((X-381)/220)**2-((Y-115)/83)**2)
-    val = .016 + .21*wind + .32*stepped(Y/138) + .25*light
-    far = Image.fromarray(paint(val,dark)).convert("RGBA")
-    flow,discharge = mask(),mask()
-    for x in (76,178,236,507,578,708):
-        cloud(far,x,rng.randint(17,75),rng.randint(75,139),rng.randint(26,57),
-              cloud_palette,x+8)
-    for x,y,span,h in ((97,47,48,87),(202,-5,67,138),(545,-2,-52,120),(681,29,-35,120)):
-        lightning(far,discharge,x,y,span,h,x)
-    mountain_sea(far,NIGHT_CLIFF,447,384,169,85)
-    haze(far,61,148,hex_rgb("684070"),.66)
-    eclipse(far,384,74,44)
-    for x,y,k in ((263,84,96),(509,72,105),(444,111,78),(324,124,64)):
-        cloud(far,x,y,k,8,colors("4d2647 592348 6e274d 8f374b be5055"),x,flat=True)
-    for x,y,w,h in ((112,106,93,153),(195,110,126,168),(242,114,64,180),
-                    (321,139,106,143),(415,124,99,176),(563,107,111,164),
-                    (633,87,82,161),(727,96,122,151)):
-        crag(far,x,y,w,h,MOON_CLIFF if 281<x<486 else NIGHT_CLIFF,x,
-             light=1 if x<384 else -1,drift=(x-384)*.00055)
-    for x,y,w,h in ((52,47,117,256),(146,133,112,164),(227,124,127,151),
-                    (509,134,143,167),(666,127,92,184),(725,49,176,226)):
-        crag(far,x,y,w,h,NIGHT_CLIFF,x,flat=.19,light=1 if x<384 else -1)
-    for x,y,h in ((64,115,94),(212,135,53),(237,154,72),(531,145,74),
-                  (562,143,66),(635,130,46),(704,134,113)):
-        crag(far,x,y-1,42,112,NIGHT_CLIFF,x,flat=.54,light=1 if x<384 else -1)
-        stele(far,x,y,h,max(5,h//12),x)
-    haze(far,68,184,hex_rgb("373363"),.67)
-    for side in (-1,1):
-        def pos(u: int,v: int) -> tuple[int,int]:
-            return 384+u*side,v
-        chain(far,pos(318,43),pos(147,108),39,5,NIGHT_RAIL)
-        chain(far,pos(319,26),pos(148,108),28,6,NIGHT_RAIL)
-        suspended_seals(far,pos(298,-5),pos(47,151),42,6,347+side)
-        d = ImageDraw.Draw(far)
-        d.line([pos(321,53),pos(281,53)],NIGHT_RAIL[0],width=4)
-        d.line([pos(321,51),pos(279,51)],NIGHT_RAIL[3])
-        d.line([pos(318,72),pos(297,53)],NIGHT_RAIL[2],width=3)
-        silk_standard(far,*pos(292,53),side,12,103,colors("231128 3b142f 57173a 80173e aa2d40"),torn=True)
-        for u,v in ((82,140),(218,150)):
-            x = 384+side*u
-            # Distinctive pools of light catch the point of each moving sword.
-            hue = ("50d8cd" if side<0 else "a56ded") if u==218 else ("db3843" if side<0 else "9aa3e7")
-            glow(far,x,v,57,47,hex_rgb(hue),.63)
-            m = ImageDraw.Draw(flow)
-            m.line((x,42,x,v),189,width=2)
-            for j in range(10):
-                dx = rng.randint(-14,14)
-                dy = rng.randint(28,v)
-                m.line((x+dx,dy,x+dx,dy+5),rng.randint(100,216))
-    haze(far,151,312,hex_rgb("0a0d20"),.94)
-    fg = blank()
-    for x,side in ((0,1),(767,-1)):
-        def pt(u: int, v: int) -> tuple[int,int]:
-            return x+side*u,v
-        crag(fg,*pt(25,202),139,276,NIGHT_CLIFF,x,light=side,drift=-side*.1)
-        stele(fg,*pt(61,369),146,24,x+37)
-        crag(fg,*pt(72,313),156,162,NIGHT_CLIFF,x+75,light=side)
-        stele(fg,*pt(117,428),140,19,x+101)
-        suspended_seals(fg,pt(-8,114),pt(65,229),46,10,x+973)
-        suspended_seals(fg,pt(62,245),pt(120,302),24,9,x+869)
-        suspended_seals(fg,pt(-20,280),pt(124,351),27,13,x+374)
-    shafts = stepped((167-Y)/86)*light*stepped(wind-.12)
-    return far,sword_dais(),fg,materials(flow,discharge,shafts)
 
 
 VOID = colors("06081a 111330 21234d 403569 724c91 e588ac")

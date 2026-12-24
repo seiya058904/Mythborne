@@ -146,8 +146,8 @@ const STAGE_SHADE: Record<SceneId, readonly [number, number]> = {
   sword_array: [0.32, 0.16], primordial_chaos: [0.37, 0.17],
 };
 const HANGING_SWORDS = [
-  ['prop_sword_luxian', 166, 88], ['prop_sword_zhuxian', 302, 84],
-  ['prop_sword_juexian', 466, 84], ['prop_sword_xianxian', 602, 88],
+  ['prop_sword_luxian', 166, 74], ['prop_sword_zhuxian', 302, 70],
+  ['prop_sword_juexian', 466, 70], ['prop_sword_xianxian', 602, 74],
 ] as const;
 
 interface BackdropUniforms extends BattleSkyUniforms {
@@ -160,6 +160,7 @@ interface BackdropUniforms extends BattleSkyUniforms {
   u_exposure: WebGLUniformLocation | null;
   u_dynamic: WebGLUniformLocation | null;
   u_realm: WebGLUniformLocation | null;
+  u_swordLights: WebGLUniformLocation | null;
 }
 
 interface SpriteUniforms {
@@ -266,6 +267,7 @@ export class GlEngine {
   private progPack!: WebGLProgram;
   private progFxBatch!: WebGLProgram;
   private progReflection!: WebGLProgram;
+  private readonly swordLights = new Float32Array(16);
   private progPost!: WebGLProgram;
   private uBackdrop!: BackdropUniforms;
   private uSprite!: SpriteUniforms;
@@ -448,6 +450,7 @@ export class GlEngine {
       u_exposure: gl.getUniformLocation(this.progBackdrop, 'u_exposure'),
       u_dynamic: gl.getUniformLocation(this.progBackdrop, 'u_dynamic'),
       u_realm: gl.getUniformLocation(this.progBackdrop, 'u_realm'),
+      u_swordLights: gl.getUniformLocation(this.progBackdrop, 'u_swordLights[0]'),
       u_battleTone: gl.getUniformLocation(this.progBackdrop, 'u_battleTone'),
       u_battleCue: gl.getUniformLocation(this.progBackdrop, 'u_battleCue'),
       u_battleStrike: gl.getUniformLocation(this.progBackdrop, 'u_battleStrike'),
@@ -825,6 +828,8 @@ export class GlEngine {
     const y = limit(horizon + dy * .76 + pointerY * 4, (sh - h) * .5);
     const mx = limit(focus + dx + pointerX * 13 + Math.sin(time * .34) * 6, (sw - w) * .5);
     const my = limit(horizon + dy + pointerY * 8, (sh - h) * .5);
+    const px = sw / 768, py = sh / 432;
+    const ox = (w-sw)*.5+x, oy = (h-sh)*.5+y;
     gl.disable(gl.BLEND);
     gl.bindVertexArray(null);
     gl.useProgram(this.progBackdrop);
@@ -847,31 +852,40 @@ export class GlEngine {
     gl.uniform1f(u.u_exposure, exposure);
     gl.uniform1i(u.u_dynamic, dynamic ? 1 : 0);
     gl.uniform1i(u.u_realm, REALM[scene]);
+    if (scene === 'sword_array') {
+      // Reframe all four hanging weapons on narrow devices. Store their exact
+      // positions once, so the corresponding lights follow the same camera.
+      const narrow = w / h < .66;
+      const size = Math.min(96*px, (narrow ? Math.min(128,w*.322) : w*.284)*zoom);
+      for (let i=0; i<HANGING_SWORDS.length; i++) {
+        const [,sx,sy] = HANGING_SWORDS[i];
+        const bob = dynamic ? Math.sin(time*1.42 + sx*.15)*3.4 : 0;
+        const inner = Math.abs(sx-384)<100;
+        const cap = inner ? (narrow ? Math.min(57,w*.12) : w*.274) : w*(narrow ? .448 : .421);
+        const dist = Math.min(Math.abs(sx-384)*px, cap*zoom);
+        this.swordLights[4*i] = 576 + Math.sign(sx-384)*dist*1152/sw;
+        this.swordLights[4*i+1] = (sy+bob+(narrow ? 19 : 0))*1.5;
+        this.swordLights[4*i+2] = size*1152/sw;
+        this.swordLights[4*i+3] = bob*.009;
+      }
+      gl.uniform4fv(u.u_swordLights,this.swordLights);
+    }
     bindBattleSky(gl, u, this.settings.reducedMotion ? undefined : sky);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    const px = sw / 768, py = sh / 432;
-    const ox = (w-sw)*.5+x, oy = (h-sh)*.5+y;
     if (scene === 'sword_array') {
-      // These are physical blades in the landscape. Even the lowest tier
-      // keeps the same silhouettes, locked to the distant plane.
       const tex = this.textures.get('props_atlas');
       if (!tex) return;
-      for (const [id, sx, sy] of HANGING_SWORDS) {
+      for (let i=0; i<HANGING_SWORDS.length; i++) {
+        const [id] = HANGING_SWORDS[i];
         const fr = this.propFrames[id];
         if (!fr) continue;
-        const bob = dynamic ? Math.sin(time*1.42 + sx*.15)*4 : 0;
-        // Keep all four visible on phones. The inner pair moves between the
-        // back-rank cards when the two outer lanes would otherwise vanish.
-        const narrow = w/h < .66;
-        const inner = Math.abs(sx-384)<100;
-        const limit = inner ? (narrow ? Math.min(57,w*.136) : w*.274) : w*.421;
-        const dist = Math.min(Math.abs(sx-384)*px, limit*zoom);
-        const sxScreen = ox+384*px+Math.sign(sx-384)*dist;
-        const syScreen = oy+(sy+bob+(narrow ? 13 : 0))*py;
-        const size = Math.min(111*px, (narrow ? Math.min(128,w*.322) : w*.284)*zoom);
-        this.drawSpriteTex(tex, sxScreen, syScreen, size, size/3, Math.PI*.5+bob*.009,
-          [fr.u0,fr.v0,fr.u1,fr.v1], [.83,.78,.91,narrow ? .83 : .93], 0, false);
+        const unit=sw/1152;
+        const sxScreen=ox+this.swordLights[4*i]*unit;
+        const syScreen=oy+this.swordLights[4*i+1]*unit;
+        const size=this.swordLights[4*i+2]*unit;
+        this.drawSpriteTex(tex, sxScreen, syScreen, size, size/3, Math.PI*.5+this.swordLights[4*i+3],
+          [fr.u0,fr.v0,fr.u1,fr.v1], [.91,.85,.96,w/h < .66 ? .83 : .93], 0, false);
       }
       return;
     }
@@ -989,6 +1003,21 @@ export class GlEngine {
       const left = Math.round(size * .5 - crop + Math.max(-18, Math.min(18, dx)));
       const right = Math.round(this.width - size * .5 + crop + Math.max(-18, Math.min(18, dx)));
       const base = Math.round(cy + drawH * (1-scale) * .5);
+      if (scene === 'heaven_gate' || scene === 'sword_array') {
+        // Horizontal crops of these upper twigs and prayer ropes would leave
+        // them floating across the portal, or on top of the outer swords.
+        // Their upper and lower silhouettes are separated by clear rows.
+        const edge = Math.min(this.width*.48,drawW*.19);
+        for (const side of [-1,1]) {
+          const start = side < 0 ? 0 : .76;
+          const centre = side < 0 ? edge*.35 : this.width-edge*.35;
+          this.drawSpriteTex(fgTex,centre + dx*.29,edge*.26 + dy*.3,edge,edge*.75,0,
+            [start,0,start+.24,.32],[.91,.91,.91,.94],0,false,false,REALM[scene],time);
+          this.drawSpriteTex(fgTex,side < 0 ? left : right,base+drawH*scale*.16,size,drawH*scale*.68,0,
+            [start,.32,start+.24,1],[.76,.76,.76,1],0,false);
+        }
+        return;
+      }
       if (scene === 'east_sea') {
         // A roof cannot be cropped or re-anchored like a lower branch.
         // Split at the transparent gap and keep the eaves joined to the sky.
@@ -1143,11 +1172,11 @@ export class GlEngine {
     if (!card.disableLighting) {
       this.pushFxQuad(x, y + card.h * 0.02, w * 1.23, card.h * 0.08,
         [r, g, b, Math.max(0, 0.18 - lift * 0.11) * fade], 0, 0, 0, -2, false);
-      if ((scene === 'east_sea' || scene === 'heaven_gate') && card.atlasSource !== 'treasure') {
+      if ((scene === 'east_sea' || scene === 'heaven_gate' || scene === 'sword_array') && card.atlasSource !== 'treasure') {
         const fr = this.cardFrames[card.artId];
         if (!fr || Math.cos(yaw) < .1) return;
         const side = card.battleTeam === 'enemy' ? 1 : card.battleTeam === 'player' ? -1 : 0;
-        const strength = scene === 'heaven_gate' ? .41 : .67;
+        const strength = scene === 'heaven_gate' ? .41 : scene === 'sword_array' ? .56 : .67;
         const power = strength * fade * Math.max(0, 1 - lift * .65) * (1 - card.dim * .81);
         const reflectionH = card.h * (scene === 'heaven_gate' ? .46 : .54);
         const tint: [number,number,number,number] = side > 0 ? [1,.29,.27,power]

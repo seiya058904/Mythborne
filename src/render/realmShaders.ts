@@ -271,4 +271,129 @@ vec3 godbeam(vec3 col,vec2 uv) {
   return mix(col,vec3(1.,.953,.742),ray*.213*(1.-smoothstep(102.,347.,p.y)));
 }
 
+
+// Sword pool. Behind the veil of rain, two embedded banks travel in
+// different directions and forks light only their own part of the sky.
+uniform vec4 u_swordLights[4];
+
+vec3 eclipseSky(vec2 uv) {
+  ivec2 point=courtPoint(uv);
+  point.y=min(249,point.y);
+  vec2 p=vec2(point);
+  vec3 col=texelFetch(u_farTex,point,0).rgb;
+  vec2 cloud=p-vec2(178.,79.);
+  vec2 mist=p-vec2(-127.,140.);
+  if (u_dynamic) {
+    vec2 m=texelFetch(u_inkTex,point,0).rg;
+    float t=u_time;
+    cloud.x-=37.*sin(t*.36);
+    cloud.y+=3.7*cos(t*.62-p.x*.01);
+    mist.x+=floor(t*8.);
+    mist.y+=3.2*sin(t*.69+p.x*.012);
+    if (m.x>0.) col+=vec3(.38,.174,.053)*m.x*(.57+.43*sin(t*1.79+p.x*.28));
+    // Long, local, single crest. No simultaneous full-screen flash.
+    if (m.y>0.) {
+      float front=sin(t*1.48+floor(p.x/205.)*2.7);
+      col+=vec3(.48,.56,.72)*m.y*smoothstep(.1,.99,front);
+    }
+    vec2 v=p-vec2(576.,111.);
+    float r=length(v);
+    if (r<88.) {
+      float phase=sin((v.x+.36*v.y)*.062-t*.93)+cos(v.y*.17+t*1.24);
+      float ring=1.-smoothstep(0.,17.,abs(r-67.));
+      col+=vec3(.125,.037,.029)*ring*(.5+.25*phase);
+    }
+  }
+  if (all(greaterThanEqual(cloud,vec2(0.))) && cloud.x<464. && cloud.y<69.) {
+    vec4 red=texelFetch(u_inkTex,ivec2(cloud)+ivec2(0,536),0);
+    col=mix(col,red.rgb,red.a);
+  }
+  if (mist.y>=0. && mist.y<98.) {
+    mist.x=mod(mist.x,688.);
+    vec4 shroud=texelFetch(u_inkTex,ivec2(mist)+ivec2(464,536),0);
+    col=mix(col,shroud.rgb,shroud.a);
+  }
+  return col;
+}
+
+vec4 swordStone(vec2 uv) {
+  ivec2 pt=courtPoint(uv);
+  vec2 p=vec2(pt);
+  float t=u_time;
+  if (u_dynamic && p.y>92. && p.y<190. && abs(abs(p.x-576.)-391.)<19.) {
+    float z=(p.y-92.)/91.;
+    float drift=(sin(t*2.9-4.6*z+sign(p.x-576.))+cos(t*4.84-6.23*z)*.47);
+    pt.x+=int(round(3.*drift*z*(1.-smoothstep(.89,1.12,z))));
+  }
+  vec4 stone=texelFetch(u_midTex,pt,0);
+  if (!u_dynamic || p.y<188. || p.y>=536.) return stone;
+  vec2 ink=texelFetch(u_inkTex,pt,0).ba;
+  if (ink.x>0.) {
+    float align=length((p-vec2(576.,343.))*vec2(1.,1.64));
+    float beat=.5+.5*cos(align*.053-t*2.93);
+    stone.rgb+=vec3(.41,.072,.087)*ink.x*beat;
+  }
+  float wet=smoothstep(.63,.96,ink.y);
+  if (wet>.01) {
+    // Impacts tick at different rates from the falling sheet. Elliptical
+    // ripples catch the blood moon's red light and fade at the bank.
+    vec2 field=p*vec2(1.,2.21);
+    vec2 cell=floor(field/36.);
+    vec2 salt=fract(cell*vec2(.758,.413)+cell.yx*vec2(.163,.697));
+    float stepTime=fract(t*(.91+salt.y*.47)+salt.x*11.);
+    vec2 q=mod(field,36.)-12.-floor(salt*12.);
+    float wave=length(q)-stepTime*10.;
+    float ring=max(0.,1.-abs(wave)*.93)*(1.-stepTime);
+    float glint=.5+.5*cos(t*1.89+p.y*.26+1.5*sin(p.x*.051-t));
+    float centre=1.-smoothstep(20.,126.,abs(p.x-576.)-17.*glint);
+    vec3 moon=mix(vec3(.082,.095,.163),vec3(.236,.098,.125),centre);
+    stone.rgb+=moon*wet*(ring*1.6+glint*.62*(1.-smoothstep(218.,491.,p.y)));
+  }
+  return stone;
+}
+
+vec3 rainAndSwords(vec3 col,vec2 sky,vec2 ground) {
+  vec2 p=vec2(courtPoint(sky));
+  vec2 q=vec2(courtPoint(ground));
+  float t=u_dynamic ? u_time : 0.;
+  if (p.y<239.) {
+    float left=(u_swordLights[0].x+u_swordLights[1].x)*.5;
+    int i=p.x<576. ? (p.x<left ? 0 : 1) : (p.x<1152.-left ? 2 : 3);
+    vec4 pose=u_swordLights[i];
+    float y=p.y-pose.y;
+    float x=p.x-pose.x+pose.w*y;
+    float width=pose.z*.29;
+    if (abs(x)<width) {
+      vec3 tint=i==0 ? vec3(.24,.87,.84) : i==1 ? vec3(1.,.16,.25)
+                    : i==2 ? vec3(.59,.77,1.) : vec3(.74,.31,1.);
+      float z=y-pose.z*.459;
+      float halo=1.-smoothstep(.0,width,abs(x));
+      float life=.74+.21*sin(t*1.92+x*.09+float(i))+.05*cos(t*3.38);
+      float well=1.-smoothstep(.01,width,length(vec2(x,1.32*z)));
+      float stroke=(1.-smoothstep(0.,14.,abs(x)))*(1.-smoothstep(.36,.59,abs(y/pose.z)));
+      float spot=1.-smoothstep(.0,width,length(vec2(x,3.*(q.y-187.))));
+      col+=tint*(.134*stroke+.28*well+.23*spot)*life;
+      if (u_dynamic && z<0. && y>-pose.z*.29 && halo>.35) {
+        float lane=fract(p.x*.631);
+        float phase=fract(p.y*.021+lane*7.+t*(.41+lane*.18));
+        col+=tint*(.51*max(0.,1.-phase*18.)*lane*halo);
+      }
+    }
+  }
+  if (u_dynamic && q.y<538.) {
+    float lane=q.x+floor(q.y*.27);
+    float speed=171.+83.*fract(floor(lane/31.)*.718);
+    vec2 air=vec2(lane,q.y-floor(t*speed));
+    vec2 cell=floor(air/vec2(31.,62.));
+    vec2 rnd=fract(cell*vec2(.141,.739)+cell.yx*vec2(.876,.371));
+    vec2 local=mod(air,vec2(31.,62.))-floor(vec2(1.,14.)+rnd*vec2(29.,34.));
+    if (abs(local.x)<.5 && abs(local.y)<13.) {
+      float alpha=(.24+.67*rnd.y)*(1.-abs(local.y)*.076);
+      alpha*=1.-smoothstep(164.,340.,q.y)*.58;
+      col+=vec3(.087,.106,.147)*alpha;
+    }
+  }
+  return col;
+}
+
 `;

@@ -61,11 +61,7 @@ vec3 illuminate(vec3 col, vec2 uv) {
     float crest = max(0.0, 1.0 - 5.5 * abs(fract(phase) - 0.5));
     col += vec3(.32,.36,.38) * ink.r * crest;
   }
-  if (u_realm == 4 && ink.g > 0.0) {
-    // Local fork illumination with a long rise and fall, no screen flash.
-    float front = sin(t*1.39 + (p.x < 384. ? .12 : 2.4));
-    col += vec3(.35,.39,.59) * ink.g * smoothstep(.18,1.,front);
-  } else if (u_realm == 5 && ink.g > 0.0) {
+  if (u_realm == 5 && ink.g > 0.0) {
     float star = .5 + .5*sin(t*1.93 + p.x*.28 + p.y*.36);
     col += vec3(.42,.53,.68)*ink.g * star;
   } else if (ink.g > 0.0) {
@@ -75,7 +71,6 @@ vec3 illuminate(vec3 col, vec2 uv) {
   if (ink.b > 0.0) {
     float ray = .56 + .25 * cos(p.x * .032 + t * .63) + .19 * sin((p.x + p.y * .12) * .083 - t);
     vec3 tint = u_realm == 1 ? vec3(.14,.34,.32) : vec3(.32,.24,.13);
-    if (u_realm == 4) tint = vec3(.42,.076,.18);
     if (u_realm == 5) tint = vec3(.13,.073,.26);
     col += tint * ink.b * ray;
   }
@@ -110,17 +105,21 @@ void main() {
     fragColor=vec4(battleSky(base,screen,sky,ground,stage.a)*u_exposure,1.);
     return;
   }
+  if (u_realm == 4) {
+    vec4 stage=swordStone(ground);
+    vec3 skyColor=vec3(0.);
+    if (stage.a<1.) skyColor=eclipseSky(sky);
+    vec3 base=rainAndSwords(mix(skyColor,stage.rgb,stage.a),sky,ground);
+    fragColor=vec4(battleSky(base,screen,sky,ground,stage.a)*u_exposure,1.);
+    return;
+  }
   vec4 stage = texture(u_midTex, ground);
   vec3 col = vec3(0.);
   if (stage.a < 1.) {
     col = texture(u_farTex, sky).rgb;
     if (u_dynamic) col = illuminate(col, sky);
   }
-  if (u_dynamic && u_realm == 4 && stage.r > stage.b * 1.25) {
-    vec2 d = floor(ground * vec2(768.,432.)) - vec2(384.,251.);
-    float focus = sin(length(d*vec2(1.,3.25)) * .057 + u_time * 3.5);
-    stage.rgb += vec3(.36,.13,.14) * smoothstep(.25,1.,focus) * stage.r;
-  } else if (u_dynamic && u_realm == 5 && stage.r > stage.b) {
+  if (u_dynamic && u_realm == 5 && stage.r > stage.b) {
     vec2 d = floor(ground * vec2(768.,432.)) - vec2(384.,242.);
     float arc = sin(u_time*.84 + d.x*.018 + d.y*.036);
     stage.rgb += vec3(.33,.21,.085)*stage.r*smoothstep(.35,1.,arc);
@@ -189,6 +188,12 @@ void main() {
     float bell=1.-smoothstep(21.,35.,abs(p.x-1084.));
     uv.x+=round(strand*.062*bell*drift)/1152.;
     flame=bell*.102*drift;
+  } else if (u_weather.x==4. && uv.y<.3 && (uv.x<.145 || uv.x>.855)) {
+    vec2 p=floor(uv*vec2(1152.,648.));
+    float drop=max(0.,p.y-54.);
+    float swing=sin(u_weather.y*2.72+sign(p.x-576.)*1.51-drop*.027);
+    uv.x+=round(drop*.083*swing)/1152.;
+    flame=.12*swing;
   }
   vec4 c = texture(u_tex, uv);
   if (c.a < 0.01) discard;

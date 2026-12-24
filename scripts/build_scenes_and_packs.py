@@ -12,6 +12,7 @@ import build_battlefields as battlefields
 import build_forge as forge
 import build_heaven as heaven
 import build_landscapes as landscapes
+import build_swordcourt as swordcourt
 import build_tidecourt as tidecourt
 import build_wrappers
 from pixel_lib import (
@@ -87,7 +88,7 @@ def build_all() -> None:
     overview = Image.new("RGBA", (sw*2+30, sh*3+40), (10,11,16,255))
     builders = (
         (tidecourt.east_sea, tidecourt.preview), (forge.flame_mountain, forge.preview),
-        (heaven.heaven_gate, heaven.preview), (battlefields.sword_array, None),
+        (heaven.heaven_gate, heaven.preview), (swordcourt.sword_array, swordcourt.preview),
         (battlefields.primordial_chaos, None), (landscapes.sanctum, None),
     )
     for i, (build, preview) in enumerate(builders):
