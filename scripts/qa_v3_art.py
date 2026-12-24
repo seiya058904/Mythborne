@@ -45,6 +45,34 @@ PROJECT = """() => {
           nextFrame:uniform('u_pos'),error:gl.getError()};
 }"""
 
+# Compare the stage and collection on the same grey ground. The near foot is
+# darker than the far shadow. Projection runs outward from a central source.
+CARDS = """() => {
+  const e = window.__MYTHBORNE__.gl, gl = e.gl;
+  const bg=gl.getParameter(gl.COLOR_CLEAR_VALUE), y=325, foot=y+68;
+  const read = (x,y) => {
+    const data = new Uint8Array(4);
+    gl.readPixels(Math.floor(x*e.dpr),e.canvas.height-1-Math.floor(y*e.dpr),1,1,gl.RGBA,gl.UNSIGNED_BYTE,data);
+    return Array.from(data.slice(0,3));
+  };
+  const paint = (scene, right=false, disableLighting=false) => {
+    e.beginScenePass();
+    gl.clearColor(.62,.62,.62,1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    const x=right?e.width-340:340, side=right?1:-1;
+    e.drawCards([{id:'gpu',artId:'sun_wukong',x,y,w:108,h:136,rarity:4,
+      tiltX:0,tiltY:0,flip:0,roll:0,lift:0,hover:0,seed:1,hitFlash:0,activeGlow:0,
+      telegraph:0,dim:0,dissolve:0,frameColor:[1,.8,.2],elemColor:[1,.2,.1],disableLighting,
+    }],1.7,scene);
+    return {rim:read(x+55*side,y),contact:read(x,foot+5)[0],outer:read(x+54*side,foot+20)[0],
+            inner:read(x-54*side,foot+20)[0],hue:read(x,foot+6),portrait:read(x-12,y-11)};
+  };
+  const before=paint(), left=paint('east_sea'), right=paint('east_sea',true), fire=paint('flame_mountain');
+  const plain=paint('east_sea',false,true), plainFire=paint('flame_mountain',false,true), after=paint();
+  gl.clearColor(...bg);
+  return {before,left,right,fire,plain,plainFire,after,error:gl.getError()};
+}"""
+
 RESTORE = """async () => {
   const e = window.__MYTHBORNE__.gl, gl = e.gl;
   const ext = gl.getExtension('WEBGL_lose_context');
@@ -145,6 +173,7 @@ def main() -> None:
         results["initial"] = page.evaluate(PROJECT)
         results["counterFixture"] = page.evaluate(COUNTERS)
         results["landscapes"] = page.evaluate(LANDSCAPES)
+        results["cards"] = page.evaluate(CARDS)
         results["suspended"] = page.evaluate(RESTORE)
         page.wait_for_function(ready)
         results["restored"] = page.evaluate(PROJECT)
@@ -155,6 +184,14 @@ def main() -> None:
     (args.out / "gpu-contracts.json").write_text(report, encoding="utf-8")
     print(report)
     assert results["suspended"] and not errors
+    cards = results["cards"]
+    assert cards["before"] == cards["after"] and cards["error"] == 0
+    for side in ("left", "right"):
+        lit = cards[side]
+        assert lit["contact"] < lit["outer"] < lit["inner"], (side, lit)
+        assert lit["rim"][0] < cards["before"]["rim"][0], (side, lit)
+    assert cards["fire"]["hue"][0] > cards["left"]["hue"][0]
+    assert cards["plain"]["portrait"] == cards["plainFire"]["portrait"]
     counters = results["counterFixture"]
     assert counters["adaptive"] == {"high":"medium", "medium":"low"}[counters["initial"]]
     assert counters["empty"] == [0, 600, 0, 0, 0, 0, 0]

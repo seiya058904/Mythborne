@@ -124,6 +124,15 @@ const MAX_FX_INSTANCES = 2048;
 const REALM: Record<SceneId | 'sanctum', number> = {
   sanctum: 0, east_sea: 1, flame_mountain: 2, heaven_gate: 3, sword_array: 4, primordial_chaos: 5,
 };
+// Reflected colour at the edge of a standing card, and ground projection length
+// in card heights. Sources match the skylight, caldera, gate, moon and vortex.
+const STAGE_LIGHT: Record<SceneId, readonly [number, number, number, number]> = {
+  east_sea: [0.34, 1.00, 0.89, 0.28],
+  flame_mountain: [1.00, 0.45, 0.12, 0.37],
+  heaven_gate: [1.00, 0.85, 0.52, 0.32],
+  sword_array: [1.00, 0.35, 0.48, 0.26],
+  primordial_chaos: [0.68, 0.53, 1.00, 0.31],
+};
 const HANGING_SWORDS = [
   ['prop_sword_luxian', 166, 88], ['prop_sword_zhuxian', 302, 84],
   ['prop_sword_juexian', 466, 84], ['prop_sword_xianxian', 602, 88],
@@ -181,6 +190,7 @@ interface CardUniforms {
   u_frameColor: WebGLUniformLocation | null;
   u_elemColor: WebGLUniformLocation | null;
   u_noLight: WebGLUniformLocation | null;
+  u_stageLight: WebGLUniformLocation | null;
   u_alpha: WebGLUniformLocation | null;
   u_danger: WebGLUniformLocation | null;
 }
@@ -448,6 +458,7 @@ export class GlEngine {
       u_frameColor: gl.getUniformLocation(this.progCard, 'u_frameColor'),
       u_elemColor: gl.getUniformLocation(this.progCard, 'u_elemColor'),
       u_noLight: gl.getUniformLocation(this.progCard, 'u_noLight'),
+      u_stageLight: gl.getUniformLocation(this.progCard, 'u_stageLight'),
       u_alpha: gl.getUniformLocation(this.progCard, 'u_alpha'),
       u_danger: gl.getUniformLocation(this.progCard, 'u_danger'),
     };
@@ -1022,7 +1033,39 @@ export class GlEngine {
     }
   }
 
-  public drawCards(cards: CardRenderItem[], time: number): void {
+  // Reconstruct the bottom centre with the same Z/Y/X rotation and perspective
+  // as CARD_VS. Cards arrive in screen space, including the camera transform.
+  private castBattleShadow(card: CardRenderItem, scene: SceneId, lightX: number): void {
+    const [r, g, b, reach] = STAGE_LIGHT[scene];
+    const yaw = card.flip + card.tiltX;
+    const pitch = card.tiltY;
+    const halfHeight = card.h * 0.5 * (1 + card.lift * 0.08);
+    const dx = -Math.sin(card.roll) * halfHeight;
+    const dy = Math.cos(card.roll) * halfHeight;
+    const z = -Math.sin(yaw) * dx;
+    const depth = dy * Math.sin(pitch) + z * Math.cos(pitch);
+    const lens = Math.max(780, card.w * 4.4);
+    const scale = lens / Math.max(lens - depth, 60);
+    const lift = Math.max(0, Math.min(2, card.lift));
+    const x = card.x + dx * Math.cos(yaw) * scale;
+    const y = card.y + (dy * Math.cos(pitch) - z * Math.sin(pitch)) * scale + card.h * (0.022 + lift * 0.083);
+    const w = Math.max(0.22, Math.abs(Math.cos(yaw))) * card.w * scale;
+    const length = card.h * (reach + lift * 0.065);
+    const ray = Math.max(-1.15, Math.min(1.15, (x - lightX) * 3.1 / this.width));
+    const shear = ray * length - dx * 0.38;
+    const width = w * 1.26 + Math.abs(shear);
+    const fade = (1 - card.dissolve) * (card.alpha ?? 1);
+    this.pushFxQuad(x + shear * 0.5, y + length * 0.39, width, length,
+      [0.01, 0.012, 0.053, (0.58 - lift * 0.12) * fade], 0, 0, shear / width, -3, false);
+    this.pushFxQuad(x, y, w * 1.6, card.h * (0.16 + lift * 0.04),
+      [0.006, 0.01, 0.026, (0.87 - lift * 0.31) * fade], 0, 0, 0, -2, false);
+    if (!card.disableLighting) {
+      this.pushFxQuad(x, y + card.h * 0.02, w * 1.23, card.h * 0.08,
+        [r, g, b, Math.max(0, 0.18 - lift * 0.11) * fade], 0, 0, 0, -2, false);
+    }
+  }
+
+  public drawCards(cards: CardRenderItem[], time: number, scene?: SceneId): void {
     if (!this.ready || cards.length === 0) return;
     const gl = this.gl;
     const deityAtlas = this.textures.get('cards_atlas');
@@ -1033,11 +1076,15 @@ export class GlEngine {
     const backMask = this.textures.get('card_back_mask');
     if (!deityAtlas || !deityMask || !back || !backMask) return;
 
-    // Grounded dynamic 3D drop shadows under every opaque card
+    const lightX = this.worldX + this.width * 0.5 * this.worldScale;
     this.beginFxBatch(false);
     for (const card of cards) {
       const cardAlpha = card.alpha ?? 1.0;
       if (card.dissolve >= 0.92 || cardAlpha < 0.8) continue;
+      if (scene) {
+        this.castBattleShadow(card, scene, lightX);
+        continue;
+      }
       const sizeRef = Math.max(0.65, Math.min(card.w, card.h) / 140);
       const liftClamped = Math.max(0, Math.min(2.0, card.lift));
       const elev = (4.5 + liftClamped * 10.5 + card.hover * 4.5) * sizeRef;
@@ -1072,6 +1119,10 @@ export class GlEngine {
     gl.uniform2f(u.u_res, this.width, this.height);
     gl.uniform1f(u.u_time, time);
     gl.uniform1f(u.u_reducedMotion, this.settings.reducedMotion ? 1.0 : 0.0);
+    if (scene) {
+      const [r, g, b] = STAGE_LIGHT[scene];
+      gl.uniform4f(u.u_stageLight, r, g, b, lightX);
+    } else gl.uniform4f(u.u_stageLight, 0, 0, 0, 0);
 
     let boundSource: 'deity' | 'treasure' | null = null;
 

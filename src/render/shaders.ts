@@ -209,13 +209,28 @@ uniform vec2 u_tilt;    // radians (rotY, rotX)
 uniform float u_flip;   // radians around Y (0=front, PI=back)
 uniform float u_roll;   // Z rotation in radians
 uniform float u_lift;   // extra hover elevation scale
+uniform vec4 u_stageLight; // reflected RGB, source x in screen pixels. Black off stage.
+uniform float u_dissolve;
+uniform float u_noLight;
+uniform float u_alpha;
+flat out vec2 v_extrude;
 out vec2 v_localUv;     // 0..1 across full card
 out float v_facing;     // >0 front, <0 back
 out float v_spinEdge;   // abs(sin(u_flip)) peaks near 90-deg edge-on spin
 
 void main() {
   float scale = 1.0 + u_lift * 0.08;
-  vec2 p2 = a_quad * u_size * scale;
+  // Extend only the silhouette away from the light. The original 108x136
+  // image occupies the same physical area; the slab needs no extra draw.
+  vec2 quad = a_quad;
+  v_extrude = vec2(0.0);
+  if (u_stageLight.r > 0.0 && u_noLight < 0.5 && u_alpha >= 0.8) {
+    float away = clamp((u_pos.x - u_stageLight.w) * 2.5 / u_res.x + u_tilt.x * 1.5, -1.0, 1.0);
+    v_extrude = vec2(away * 0.038, clamp(0.024 + u_tilt.y * 0.044, 0.005, 0.052));
+    v_extrude *= 1.0 - smoothstep(0.0, 0.12, u_dissolve);
+    quad += v_extrude * step(vec2(0.0), v_extrude * a_quad);
+  }
+  vec2 p2 = quad * u_size * scale;
 
   float cr = cos(u_roll);
   float sr = sin(u_roll);
@@ -239,7 +254,7 @@ void main() {
   vec2 ndc = (screen / u_res) * 2.0 - 1.0;
   ndc.y = -ndc.y;
 
-  v_localUv = a_quad + 0.5;
+  v_localUv = quad + 0.5;
   v_facing = cos(ay);
   v_spinEdge = abs(sin(u_flip));
   gl_Position = vec4(ndc, 0.0, 1.0);
@@ -248,6 +263,7 @@ void main() {
 
 export const CARD_FS = `#version 300 es
 precision highp float;
+flat in vec2 v_extrude;
 in vec2 v_localUv;
 in float v_facing;
 in float v_spinEdge;
@@ -275,6 +291,7 @@ uniform float u_reducedMotion;
 uniform vec3 u_frameColor;
 uniform vec3 u_elemColor;
 uniform float u_noLight;
+uniform vec4 u_stageLight;
 uniform float u_alpha;
 uniform float u_danger;
 
@@ -378,6 +395,19 @@ void main() {
   vec2 uv = (px + 0.5) / cardGrid;
 
   vec2 corner = min(px, cardGrid - 1.0 - px);
+  if (min(corner.x, corner.y) < 0.0) {
+    // Laminated bronze edges. Clip the outer corners independently of the
+    // portrait and leave the last pixel as ink against bright floors.
+    vec2 lower = floor((v_localUv - v_extrude) * cardGrid);
+    vec2 under = min(lower, cardGrid - 1.0 - lower);
+    if (under.x + under.y < 2.0) discard;
+    float seam = min(under.x, under.y);
+    float shine = seam == 1.0 ? 0.29 : 0.10;
+    vec3 metal = mix(u_frameColor, u_stageLight.rgb, 0.42);
+    vec3 base = vec3(0.034, 0.029, 0.056) + metal * (seam > 0.0 ? shine : 0.0);
+    fragColor = vec4(base * (1.0 - 0.5 * u_dim), cardAlpha);
+    return;
+  }
   if (!isTreasure && corner.x + corner.y < 2.0) discard;
 
   // Smooth organic burn-wipe dissolve
@@ -932,6 +962,25 @@ void main() {
     }
   }
 
+  if (u_stageLight.r > 0.0 && !unlit && !isTreasure && !isOuterInk) {
+    vec3 light = u_stageLight.rgb;
+    float side = clamp(-v_extrude.x * 26.3, -1.0, 1.0);
+    float facing = (uv.x * 2.0 - 1.0) * side;
+    float top = 1.0 - uv.y;
+    float foot = smoothstep(0.72, 1.0, uv.y);
+    if (isFrame) {
+      float bevel = min(corner.x, corner.y);
+      float key = corner.y <= corner.x ? top : 0.38 + 0.62 * facing;
+      float ridge = bevel <= 2.0 ? 0.54 : (bevel == 5.0 ? 0.20 : 0.04);
+      col *= 1.0 - 0.29 * max(-key, 0.0) - 0.18 * foot;
+      col += light * (ridge * max(key, 0.0) + foot * (bevel == 2.0 ? 0.42 : 0.12));
+    } else if (!isFooter) {
+      // Sparse sky and floor bounce on engraved metal. Cloth, skin and the
+      // portrait background retain their authored colour.
+      float spec = max(mMetal, mHolo * 0.45) * (1.0 - mEmissive);
+      col += light * spec * (0.065 * top * (1.0 + facing) + foot * 0.16);
+    }
+  }
   col = min(col, vec3(1.0));
   if (scorchEdge > 0.5) col *= 0.46;
 
@@ -1072,7 +1121,7 @@ void main() {
 /**
  * 5. Instanced Hard-Pixel Mythic VFX Batch Shader (2,048 Effects in 1 Draw Call!)
  * Modes:
- *   0: Hard-pixel spark / 4-point star (pW>=1.5) / grounded card shadow (pW<=-0.5) / square speck
+ *   0: Hard-pixel spark / 4-point star / card shadow (-1 book, -2 contact, -3 projected)
  *   1: Stepped pixel radial ground light pool
  *   2: Hard-pixel Shock Ring / Bagua Rune Ring (seed>=10)
  *   3: Forked Lightning (<10) / Piercing Laser (10..19) / Flowing Silk Ribbon (20..29) / Dark Void Rift (>=30)
@@ -1148,6 +1197,18 @@ void main() {
         a = v_color.a * tw;
         if (length(ap) < 0.42) rgb = mix(rgb, vec3(1.0, 0.99, 0.94), 0.82);
       }
+    } else if (pW <= -2.5) {
+      // Soft projected rectangle, anchored to the base and spreading out
+      // away from it. seed encodes signed shear as a fraction of width.
+      vec2 q = v_local * 2.0;
+      float progress = q.y * 0.5 + 0.5;
+      float side = abs(q.x - q.y * seed) / max(0.01, 1.0 - abs(seed));
+      float softness = 0.1 + progress * 0.24;
+      float crossFade = 1.0 - smoothstep(0.79 - softness, min(1.0, 0.79 + softness), side);
+      a = v_color.a * crossFade * smoothstep(0.0, 0.11, progress) * (1.0 - smoothstep(0.08, 1.0, progress));
+    } else if (pW <= -1.5) {
+      vec2 q = v_local * 2.0;
+      a = v_color.a * (1.0 - smoothstep(0.06, 1.0, dot(q, q)));
     } else if (pW <= -0.5) {
       vec2 halfS = max(v_size * 0.5, vec2(4.0));
       vec2 edgeDist = halfS - abs(v_local * v_size);
