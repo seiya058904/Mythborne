@@ -270,6 +270,8 @@ export class GlEngine {
   public treasureAtlasW = 400;
   public treasureAtlasH = 240;
   public propFrames: Record<string, AtlasFrame> = {};
+  public propAtlasW = 0;
+  public propAtlasH = 0;
   public fxClips: Record<string, AtlasFrame[]> = {};
   private ready = false;
   private contextLost = false;
@@ -606,6 +608,8 @@ export class GlEngine {
     }
     if (propsMeta && propsMeta.frames) {
       this.propFrames = propsMeta.frames;
+      this.propAtlasW = propsMeta.width;
+      this.propAtlasH = propsMeta.height;
     }
 
     const scenes: SceneId[] = ['east_sea', 'flame_mountain', 'heaven_gate', 'sword_array', 'primordial_chaos'];

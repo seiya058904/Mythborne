@@ -15,6 +15,7 @@ import math
 from pathlib import Path
 from PIL import Image, ImageDraw
 
+import build_armory as armory
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -383,31 +384,6 @@ def _draw_immortal_sword(
 # ==============================================================================
 # 5. WUKONG, PANGU, LUOHOU & WENZHONG PROPS
 # ==============================================================================
-
-def draw_prop_jingu_bang() -> Image.Image:
-    """Colossal Ruyi Jingu Bang (巨大化金箍棒, 96x32, horizontal)."""
-    c = PixelCanvas(96, 32)
-    cy = 16.0
-    c.draw_radial_glow(48, cy, 24, (255, 198, 65), 0.24, mat=None, rings=4)
-    c.set_fg(True)
-    # Heavy crimson-lacquer core shaft
-    c.draw_capsule(10, cy, 86, cy, 5.2, 5.2, "imperial_red", outline=True, metallic=True, dither=0.06)
-    # Chunky beveled Golden Hoops capping BOTH ends (金箍云纹)!
-    c.draw_capsule(5, cy, 24, cy, 6.4, 6.0, "gold", outline=True, metallic=True, dither=0.06)
-    c.draw_capsule(72, cy, 91, cy, 6.0, 6.4, "gold", outline=True, metallic=True, dither=0.06)
-    # Engraved collar rings & Yunlei cloud bands on both golden end-hoops
-    for rx in (24, 34, 62, 72):
-        c.fill_shaded_ellipse(rx, cy, 2.0, 6.6, "pale_gold", outline=True, metallic=True)
-    c.draw_taotie_band(7, 13, 14, 5, "gold", MAT_GOLD)
-    c.draw_taotie_band(75, 13, 14, 5, "gold", MAT_GOLD)
-    # Luminous engraved rune inscriptions along red center shaft
-    for rx in range(38, 59, 4):
-        c.px(rx, int(cy - 1), RAMPS["gold"][4])
-        c.px(rx + 1, int(cy), RAMPS["gold"][3])
-        c.px(rx, int(cy + 1), RAMPS["gold"][3])
-    c.draw_sparkle_stars([(12, 9, 2), (84, 9, 2)], (255, 244, 165))
-    return _finish_prop(c, ink=(34, 10, 12))
-
 
 def draw_prop_pangu_axe() -> Image.Image:
     """Colossal Pangu Chaos Sky-Splitting Battle Axe (盘古开天巨斧, 96x80)."""
@@ -1342,7 +1318,15 @@ ALL_PROPS = [
     ("prop_sword_luxian", lambda: _draw_immortal_sword("jade", (125, 255, 218), "pale_gold", "dark_hair", "luxian")),
     ("prop_sword_xianxian", lambda: _draw_immortal_sword("violet", (224, 152, 255), "silver", "indigo", "xianxian")),
     ("prop_sword_juexian", lambda: _draw_immortal_sword("silver", (240, 250, 255), "pale_gold", "white_robe", "juexian")),
-    ("prop_jingu_bang", draw_prop_jingu_bang),
+    ("prop_jingu_bang", armory.jingu_bang),
+    ("prop_wukong_avatar", armory.wukong_avatar),
+    ("prop_wukong_grip", armory.wukong_grip),
+    ("prop_pangu_banner", armory.pangu_banner),
+    ("prop_bajie_rake", armory.bajie_rake),
+    ("prop_vajra", armory.vajra),
+    ("prop_feihu_lance", armory.feihu_lance),
+    ("prop_moon_spade", armory.moon_spade),
+    ("prop_peach", armory.peach),
     ("prop_pangu_axe", draw_prop_pangu_axe),
     ("prop_chaos_lotus", draw_prop_chaos_lotus),
     ("prop_thunder_whip", draw_prop_thunder_whip),
@@ -1413,7 +1397,7 @@ def build_all() -> None:
         }
 
     atlas.save(OUT_ASSETS / "props_atlas.png", optimize=True)
-    with open(OUT_ASSETS / "props_atlas.json", "w", encoding="utf-8") as f:
+    with open(OUT_ASSETS / "props_atlas.json", "w", encoding="utf-8", newline="\n") as f:
         json.dump({"width": atlas_w, "height": atlas_h, "frames": frames}, f, indent=2)
 
     # Clean 2x visual showcase preview sheet on deep Xuanmo background with subtle cell boxes
