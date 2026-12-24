@@ -47,7 +47,7 @@ export function growthPanel(q:GrowthOption, balance:number) {
       <button data-step-to="${level+1}">单级</button>
       <button data-step-to="${reachable}" ${reachable===level?'disabled':''}>可升至 ${reachable} 级</button></div>
     <div class="estimate">${results(q,balance)}</div>`}
-    <p class="caption" ${maxed?'hidden':''}>${kind==='deity'?'每 10 级自动突破，升星并强化道法。':'每 5 级自动进阶，增强宝术与被动。'}修为来自出征与重复卡牌。</p>
+    <p class="caption" ${maxed?'hidden':''}>${kind==='deity'?'每 10 级突破，40 级满星、道法满级，50 级圆满。':'每 5 级进阶，20 级圆满。固定效果不随等级提升。'}修为来自出征与重复卡牌。</p>
   </div>`;
 }
 
