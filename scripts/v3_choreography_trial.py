@@ -156,6 +156,28 @@ def verify_power(gain, award):
             raise RuntimeError(f"Unreadable or incorrect {prefix} in {award}")
 
 
+def chapters(summary):
+    """Anchor navigation to observed events, never to predicted turn timing."""
+    steps = {label: ms for ms, label in summary["milestones"]}
+    moves = [(ms, kind) for ms, who, kind, _ in summary["actions"] if who == HERO]
+    points = [(steps["plan"] + 200, "应劫条件与战力"),
+              (steps["launch"] - 140, "踏碎凌霄 · 应劫开战")]
+    for kind, title in [("exclusive", "大闹天宫 · 身外化身"), ("ultimate", "法天象地 · 擎天一棒")]:
+        first = next((ms for ms, move in moves if move == kind), None)
+        if first is not None:
+            points.append((first - 160, title))
+    last = next((ms for ms, kind in reversed(moves) if kind == "ultimate"), None)
+    if last is not None and last > max(t for t, _ in points) + 5000:
+        final = [hit for hit in summary["contacts"] if hit[0] >= last and hit[1] == HERO]
+        if len(final) == 3 and all(hit[2] == "ultimate" and hit[5] for hit in final):
+            points.append((last - 160, "大圣三棒连暴"))
+    if summary["contacts"]:
+        points.append((summary["contacts"][-1][0] - 720, "最后一击"))
+    points.extend([(steps["end-fight"] - 140, "证道 · 斗战胜佛"),
+                   (steps["ascended"] - 140, "形态对照与重温")])
+    return [[round(t / 1000, 2), title] for t, title in sorted(points)]
+
+
 def revisit(page):
     tap(page, f".destiny-link[data-destiny={HERO}]", "ascended", 1120)
     if not page.locator(".achieved").is_visible():
@@ -257,6 +279,7 @@ def record(opts):
     verify_power(win["gain"], replay)
     if log["errors"] or win["battle"]["glError"]:
         raise RuntimeError("Inspect the recorded error log")
+    write(out / "chapters.json", chapters(summary))
     print("Verified", opts.take, round(log["duration"] / 1000, 2), "seconds", summary["sound"], flush=True)
 
 
