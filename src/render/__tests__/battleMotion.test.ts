@@ -17,7 +17,8 @@ import { drawAction, drawChargedEdge, meleePose, playImpact } from '../battleAct
 import { cudgelPose, palmSeal } from '../battleWukong';
 import { erlangPose, houndPose } from '../battleErlang';
 import { steedPose } from '../battleFamiliars';
-import { dipperPose } from '../battleSpellFx';
+import { dipperPose, shoulder } from '../battleSpellFx';
+import { imperialPose } from '../battleMandate';
 import { sashPose, trinityPose } from '../battleNezha';
 import { sunBowPose } from '../battleHouyi';
 import { dewPose, dewStream } from '../battleDew';
@@ -364,6 +365,29 @@ describe('Causal battle choreography', () => {
         expect(blade.center.y+Math.sin(blade.angle)*blade.length*45/96).toBeCloseTo(target.y,5);
         track.land(target,contact.actor);
         if (i<hits.length-1) track.nextStroke();
+      }
+    }
+  });
+
+  it('holds the thunder standard under Yuanshi’s fingers and channels its actual eyelet', () => {
+    for (const [w,h] of [[320,568],[844,390],[1280,720],[1920,1080]]) {
+      const field = battleLayout(w,h,false);
+      const home = field.coordinates('player',1);
+      for (const kind of ['ultimate','exclusive'] as const) for (const slot of [0,2,4]) {
+        const track = new SkillTrack(cast('yuanshi',kind),[hit()],false,[],4,5,true);
+        for (const k of [0,.21,.65,1]) {
+          track.time = track.launchAt+(track.contactAt-track.launchAt)*k;
+          const f = track.sample(home,field.coordinates('enemy',slot),w,h,false,field);
+          const p = imperialPose(f,shoulder(f));
+          const dx = Math.cos(p.angle)*p.size/72, dy = Math.sin(p.angle)*p.size/72;
+          const u = Math.cos(p.roll)*p.w/168, v = Math.sin(p.roll)*p.w/168;
+          expect(p.flag.x-40*dy).toBeCloseTo(p.center.x+40*u*f.side-20*v,5);
+          expect(p.flag.y+40*dx).toBeCloseTo(p.center.y+40*v*f.side+20*u,5);
+          expect(p.eyelet.x).toBeCloseTo(p.flag.x+48*dy,5);
+          expect(p.eyelet.y).toBeCloseTo(p.flag.y-48*dx,5);
+          expect(p.orb.x).toBeCloseTo(p.center.x-46*u*f.side+3*v,5);
+          expect(p.orb.y).toBeCloseTo(p.center.y-46*v*f.side-3*u,5);
+        }
       }
     }
   });

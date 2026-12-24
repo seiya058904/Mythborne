@@ -4,6 +4,7 @@ import type { FxSystem } from './fxSystem';
 import { add, bearing, extend, span, Brush, GOLD, INK, IVORY, RED, WHITE, weapon, type WeaponPose } from './battleBrush';
 import { drawSpell, shoulder } from './battleSpellFx';
 import { drawSwordThread } from './battleSwords';
+import { drawJadePearl } from './battleMandate';
 import { drawAvalanche, drawTorrent } from './battleChampions';
 import { drawBinding, drawTrinity, drawWindWheels, trinityPose } from './battleNezha';
 import { drawGaze } from './battleErlang';
@@ -174,6 +175,9 @@ export function drawChargedEdge(gl: GlEngine, f: MotionFrame): void {
   if (action.technique.delivery === 'eye' || action.technique.delivery === 'hound') drawGaze(gl, f);
   if (!reduced && action.awakened && action.strong && action.technique.delivery === 'blade') {
     drawSwordThread(new Brush(gl,f), shoulder(f));
+  }
+  if (!reduced && action.awakened && action.strong && action.cast.deityId === 'yuanshi') {
+    drawJadePearl(new Brush(gl,f), shoulder(f));
   }
   if (action.close && action.phase !== 'approach' && !reduced && action.hits.length) {
     const life = (action.time - action.contactAt) / (action.strong ? .162 : .132);

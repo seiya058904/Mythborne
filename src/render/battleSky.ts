@@ -562,6 +562,8 @@ function aspectOf(f: MotionFrame): number {
     if (f.action.cast.deityId === 'yang_jian') return 11;
     if (f.action.cast.deityId === 'pangu') return 12;
     if (f.action.cast.deityId === 'xingtian') return 13;
+    if (f.action.cast.deityId === 'yuanshi') return 14;
+    if (f.action.cast.deityId === 'tongtian') return 15;
   }
   if (f.action.cast.deityId === 'ao_bing') return TIDE;
   if (f.action.cast.deityId === 'niu_mowang') return RIFT;
@@ -639,6 +641,8 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
   else if (mode == 11) wash = vec3(.19,.22,.55);
   else if (mode == 12) wash = vec3(.128,.543,.523);
   else if (mode == 13) wash = vec3(.807,.171,.081);
+  else if (mode == 14) wash = vec3(.117,.379,.635);
+  else if (mode == 15) wash = vec3(.488,.147,.337);
   vec3 shade = col * (.36 - .28 * limb) + light * (.18 + wash * (.52 + .21 * crown));
   shade += wash * (.035 + .085 * crown) * (1. - groundAlpha * .6);
 
@@ -734,7 +738,7 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
     shade *= 1. - battleLine(delta,.089) * opacity * .82;
     shade += (tone * battleLine(delta,.036) * .61 + vec3(.96,.85,.71) * battleLine(delta,.006)) * opacity;
   }
-  if (mode == 2) {
+  if (mode == 2 || mode == 14) {
     // The storm gathers on the horizon. Lightning descending onto a unit
     // belongs to the physical spell, not the sky behind the other rank.
     float u = p.x + .014 * floor(t * 6.);
@@ -745,6 +749,25 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
     vec3 bolt = tone * battleLine(delta,.051) * .38 + vec3(.91,.97,1.) * battleLine(delta,.0051);
     shade += bolt * (.39 + .43 * power) * extent * (1. - groundAlpha);
     shade += tone * battleLine(local.x,.073) * pulse * .37 * crown;
+    if (mode == 14) {
+      // The two branches chase each other along the storm front before
+      // the standard delivers the energy to a single selected file.
+      float strand = delta + .038 * cos(p.x*43. - 5.*t);
+      shade *= .644 + .204 * crown;
+      shade += vec3(.36,.998,.952) * battleLine(strand,.0073) * (.39+.53*up) * extent * (1.-groundAlpha);
+      float ring = length(local*vec2(.65,2.164));
+      shade += tone * battleLine(ring-.153,.027) * .62 * pulse * groundAlpha;
+    }
+  }
+  if (mode == 15) {
+    // A second pair of crossed blades lights only the ground, leaving
+    // the existing moon and four suspended swords visible in the sky.
+    float axis = abs(abs(local.x) - abs(local.y)*1.017);
+    float reach = 1. - smoothstep(.037,.59,length(local));
+    float steel = battleLine(axis,.0062) + .48 * battleLine(axis,.036);
+    vec3 hard = local.x*local.y > .0 ? vec3(.289,.793,1.) : vec3(.961,.321,.144);
+    shade *= .694 + .19 * crown;
+    shade += hard * steel * pulse * groundAlpha * reach;
   }
   if (mode == 3 || mode == 4) {
     float lane = length((p-start*ratio)*vec2(1.,2.2));

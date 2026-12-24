@@ -103,8 +103,16 @@
 }
 [data-caster="pangu"] .cut-staff::before { top: 34%; }
 [data-caster="yuanshi"].is-avatar .cut-staff {
-  left: 73.80952%; top: 60.63830%; width: 56%; transform-origin: 50% 79.46429%;
-  transform: translate(-50%,-79.46429%) rotate(calc(24deg - var(--progress)*9deg + var(--swing)*51deg));
+  left: 73.80952%; top: 60.63830%; width: 46%; transform-origin: 50% 85.71429%;
+  transform: translate(-50%,-85.71429%) rotate(calc(29deg - var(--progress)*7deg + var(--swing)*44deg));
+}
+[data-caster="yuanshi"].is-avatar .cut-hero::after {
+  content: ""; position: absolute; left: 22.619%; top: 48.4043%; width: 23%; aspect-ratio: 1;
+  transform: translate(-50%,-50%) rotate(calc(var(--progress)*193deg));
+  border-radius: 50%; opacity: calc(.17 + var(--flare)*.8);
+  background: radial-gradient(circle,transparent 39%,#81f4ff75 45%,transparent 51%,#fff5ba 53%,transparent 55%),
+    repeating-conic-gradient(#fffde3 0deg 4deg, transparent 5deg 40deg);
+  mask: radial-gradient(circle,transparent 38%,#000 43% 55%,transparent 65%);
 }
 .cut-blade {
   position: absolute;
