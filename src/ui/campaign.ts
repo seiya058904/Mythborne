@@ -32,6 +32,11 @@ export function chapterBackdrop(stage: StageDef) {
 function actionButton(k: Collection, slot: number) {
   return `data-pick="${k}" data-pick-slot="${slot}"`;
 }
+function mapLevel(stage: StageDef) {
+  const values=stage.enemies.map(v=>v.level);
+  const lo=Math.min(...values),hi=Math.max(...values);
+  return lo===hi ? `敌军 ${lo} 级` : `敌军 ${lo}–${hi} 级`;
+}
 
 export class CampaignView {
   public backdrop: StageDef['scene']='east_sea';
@@ -84,7 +89,7 @@ export class CampaignView {
             return `<button data-select-stage="${st.id}" aria-pressed="${stage.id===st.id}">
               <span class="pinpoint">${done?icon('check'):boss?icon('campaign'):st.stageNum}</span>
               <span><strong>${st.chapter===6?`第 ${st.stageNum} 重天`:st.name.split(' · ')[0]}</strong>
-                <small>推荐 ${st.recommendedLv} 级 · ${done?'已通关':'未首通'}</small></span>
+                <small>${mapLevel(st)} · ${done?'已通关':'未首通'}</small></span>
               ${boss?seal('首领'):''}
             </button>`;
           }).join('')}</div>
@@ -216,7 +221,7 @@ export class CampaignView {
     return `<aside class="scouting lacquer">${corners}
       <div data-scroll="enemy-${stage.id}" class="scout-content">
         <div class="scout-banner" style="${chapterBackdrop(stage)}"><h3>${stage.name}</h3>
-          <small>推荐 ${stage.recommendedLv} 级${stage.enemies.some(e=>e.isBoss)?' · 首领战':''}</small></div>
+          <small>${mapLevel(stage)}${stage.enemies.some(e=>e.isBoss)?' · 首领战':''}</small></div>
         <h4>敌方站位 <small>点选查看招式</small></h4>
         <div class="enemy-grid">${Array.from({length:6},(_,i)=>{
           const u=stage.enemies.find(v=>v.slot===i);

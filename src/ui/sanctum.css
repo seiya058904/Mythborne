@@ -1,0 +1,131 @@
+.title-stage {
+  position:absolute; inset:0;
+  background:linear-gradient(90deg,#001419dc 0%,#051718ae 24%,#101a1726 49%,transparent 66%),
+    linear-gradient(0deg,#0b1517c9,transparent 25%),radial-gradient(ellipse at 80% 60%,transparent 45%,#0c100e3d);
+  display:grid; align-items:center; grid-template-columns:48% 40%; justify-content:space-between;
+}
+.title-stage header {
+  position:absolute; top:max(15px,3vh,env(safe-area-inset-top)); left:max(18px,3.3vw,env(safe-area-inset-left));
+  right:max(18px,3.3vw,env(safe-area-inset-right)); z-index:5; display:flex; justify-content:space-between; align-items:center;
+}
+.title-stage button.player-sign { display:flex; align-items:center; text-align:left; gap:12px; color:var(--moon); font-size:1.08em; }
+.player-sign small { display:block; }
+.player-sign i { display:grid; place-items:center; width:39px; height:39px; border:1px solid var(--gold); background:linear-gradient(#163e3b,#0a2120); box-shadow:inset 0 0 0 3px #0a1a1b,inset 0 0 0 4px #b289405e; transform:rotate(45deg); }
+.player-sign .sigil { transform:rotate(-45deg); }
+.title-stage header button.quiet { background:#0b2022c9; padding:8px 17px; border:1px solid #d2b06799; color:var(--silk); }
+.home-column { align-self:center; display:flex; align-items:center; flex-direction:column; gap:clamp(16px,6vh,96px); padding-top:4vh; }
+.inscription { position:relative; display:flex; flex-direction:column; align-items:center; color:var(--silk); filter:drop-shadow(0 4px 0 #261007) drop-shadow(0 2px 9px #081918); }
+.inscription>div { display:flex; align-items:center; gap:.5em; font:400 min(2.48vw,5.1vh)/1.1 var(--brush); }
+.inscription>div span { letter-spacing:.52em; padding-left:.52em; color:var(--silk); }
+.inscription .cloud { width:1.62em; color:#e2b261; }
+.inscription h1 {
+  font:400 min(12.35vw,22vh)/1.04 var(--brush); display:flex; position:relative;
+  -webkit-text-stroke:.011em #55220b; paint-order:stroke fill; letter-spacing:-.05em;
+}
+.inscription h1>span:not(.seal) {
+  color:#ffdf8a; padding:.08em; margin-inline:-.08em;
+  background:linear-gradient(165deg,#d38931,#fff6c1 23%,#ffcc67 46%,#fff1a0 62%,#da8225 83%,#ffca6e);
+  background-clip:text; -webkit-text-fill-color:transparent; -webkit-text-stroke:0 transparent;
+}
+.inscription h1>span:first-child { transform:rotate(-6deg) translateY(.035em); }
+.inscription h1>span:nth-child(2) { transform:scale(1.14) translateY(-.02em); z-index:1; }
+.inscription h1>span:nth-child(3) { transform:rotate(5deg) translateY(.08em); }
+.inscription h1 .seal { position:absolute; top:8%; right:-.9em; font-size:.15em; letter-spacing:.03em; padding:.18em .08em; transform:rotate(7deg); }
+.home-commands { display:grid; justify-items:stretch; width:min(31vw,51vh,570px); gap:clamp(10px,1.85vh,24px); }
+.home-commands .enter-world.imperial {
+  flex-direction:column; gap:3px; padding:clamp(7px,1.4vh,20px) 10px;
+  background:linear-gradient(#fffbc6,#e6b252 58%,#62300c 88%,#d18c30);
+}
+.home-commands .enter-world span { font:400 clamp(26px,min(3.25vw,5.9vh),62px)/1.05 var(--brush); display:flex; align-items:center; gap:.26em; letter-spacing:.09em; }
+.home-commands .enter-world .sigil { width:.74em; height:.74em; }
+.home-commands .enter-world small { color:#623509; letter-spacing:.08em; font-weight:600; }
+.home-links { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+.home-links button {
+  display:grid; place-items:center; gap:.22em; border:1px solid #ceac64b5; padding:.75em .2em;
+  background:radial-gradient(ellipse at 50% 15%,#27544de8,#0a1f21eb 79%);
+  box-shadow:inset 0 0 0 2px #0a191a,inset 0 0 0 3px #d4b66b40,0 3px 9px #0613187d;
+}
+.home-links button:hover { background:#225445; border-color:var(--silk); transform:translateY(-3px); }
+.home-links .sigil { width:clamp(24px,3.8vh,48px); height:auto; }
+.home-links b { font-size:1.15em; color:var(--silk); }
+.home-links .vermillion { position:absolute; top:9px; right:10px; }
+.home-commands p { font-size:var(--reading); color:#e2dcbd; text-align:center; text-shadow:0 1px 4px #000; }
+.home-relic {
+  display:grid; align-content:center; justify-self:center; width:82%; height:100%; gap:2.5vh; padding-top:5vh; grid-template-rows:min(39vw,62vh) auto;
+}
+.home-relic .exhibit button#showpiece-slot { height:75%; width:84%; }
+.home-relic .exhibit .halo { width:min(106%,56vh); opacity:.56; }
+.home-relic .altar { width:96%; }
+.showpiece-switch {
+  display:flex; align-items:center; justify-content:center; justify-self:center; gap:10px;
+  background:linear-gradient(90deg,transparent,#091a1bdb 18% 82%,transparent);
+  color:var(--silk); text-align:center; padding:5px 10px;
+}
+.showpiece-switch .quiet:last-child .sigil { transform:scaleX(-1); }
+#title-showcase-label { min-width:min(16vw,28vh); display:grid; line-height:1.2; }
+#title-showcase-label strong { font:400 clamp(22px,2vw,40px)/1.2 var(--brush); }
+#title-showcase-label span { font-size:var(--small); color:var(--paper); }
+
+@media (max-width:1000px) {
+  .title-stage { grid-template-columns:50% 44%; }
+  .home-commands { width:40vw; }
+  .inscription h1 { font-size:min(13.5vw,21vh); }
+  .home-column { gap:clamp(14px,4vh,40px); padding-top:9vh; }
+  .home-commands p { font-size:14px; }
+  .home-links button { padding:.55em .14em; }
+  .showpiece-switch { padding:3px; gap:0; }
+}
+@media(max-height:540px) and (orientation:landscape) {
+  .title-stage header { top:8px; }
+  .title-stage .player-sign i,.player-sign small { display:none; }
+  .title-stage button.player-sign,.title-stage header button.quiet { font-size:14px; min-height:34px; padding:4px 9px; }
+  .home-column { gap:3vh; padding-top:9vh; }
+  .inscription h1 { font-size:22vh; }
+  .home-commands { gap:6px; width:min(41vw,83vh); }
+  .home-links button { padding:5px 0; gap:2px; }
+  .home-links b { font-size:14px; }
+  .home-links .sigil { width:19px; }
+  .home-links small,.home-commands p { display:none; }
+  .home-commands .enter-world.imperial { flex-direction:row; padding:6px; min-height:43px; gap:10px; }
+  .home-commands .enter-world span { font-size:22px; }
+  .home-commands .enter-world small { font-size:12px; }
+  .home-relic { grid-template-rows:58vh auto; gap:3px; }
+  #title-showcase-label strong { font-size:20px; }
+}
+@media(max-aspect-ratio: 1/1) {
+  .title-stage {
+    background:linear-gradient(#05191780,transparent 36% 46%,#061719ea 89%);
+    grid-template-columns:100%; grid-template-rows: minmax(0,1fr) minmax(0,2fr) minmax(0,1.4fr);
+    padding:clamp(55px,8vh,98px) 10px max(12px,env(safe-area-inset-bottom)); gap:1vh;
+  }
+  .title-stage header { top:max(8px,env(safe-area-inset-top)); }
+  .title-stage header button.player-sign { font-size:14px; gap:9px; }
+  .title-stage header button.quiet { padding:5px 9px; }
+  .player-sign i { width:29px; height:29px; }
+  .home-column { display:contents; }
+  .inscription { grid-row:1; align-self:center; }
+  .inscription>div { font-size:2.93vh; }
+  .inscription h1 { font-size:min(25vw,12.7vh); }
+  .home-relic { height:100%; width:min(70vw,45vh); gap:0; padding:0; grid-template-rows:minmax(0,1fr) auto; grid-row:2; }
+  .home-relic .exhibit { width:100%; justify-self:center; }
+  .home-relic .exhibit button#showpiece-slot { width:71%; height:68%; }
+  .home-relic .exhibit .halo { width:92%; }
+  .home-relic .altar { width:min(83%,29vh); }
+  .home-relic .showpiece-switch { padding:0; gap:10px; }
+  #title-showcase-label { min-width:125px; }
+  #title-showcase-label strong { font-size:clamp(19px,2.8vh,34px); }
+  #title-showcase-label span { display:none; }
+  .home-commands { grid-row:3; justify-self:center; width:min(88vw,56vh); gap:1.3vh; }
+  .home-commands .enter-world.imperial { flex-direction:row; gap:4vw; min-height:clamp(47px,7.3vh,76px); padding-block:6px; }
+  .home-commands .enter-world span { font-size:clamp(23px,3.45vh,41px); }
+  .home-links .sigil { width:clamp(19px,3.4vh,40px); }
+  .home-links button { padding:clamp(5px,1.1vh,20px) 2px; gap:2px; }
+  .home-links b { font-size:clamp(15px,2vh,21px); }
+  .home-commands p { font-size:clamp(13px,1.7vh,18px); }
+}
+@media(max-height:650px) and (max-aspect-ratio:1/1) {
+  .home-commands p { display:none; }
+  .title-stage { grid-template-rows: 1fr 1.93fr 1.25fr; padding-bottom:8px; }
+  .home-links button { padding-block:5px; }
+  .home-commands .enter-world.imperial { min-height:44px; }
+}

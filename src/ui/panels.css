@@ -1,0 +1,68 @@
+.paper-modal {
+  background:transparent; color:var(--paper); width:min(880px,95vw); max-height:95dvh; max-width:96vw;
+  padding:0; margin:auto; border:none; overflow:visible;
+}
+.paper-modal:has(.sheet-retreat) { width:min(480px,94vw); }
+.paper-modal::backdrop { background:#030e12ba; backdrop-filter:blur(4px); }
+.paper-modal[open] { animation:paper-in .16s ease-out; }
+@keyframes paper-in { from { opacity:0; transform:translateY(12px) scale(.99); } }
+.paper-card {
+  display:flex; flex-direction:column; min-height:0; max-height:92dvh;
+  padding:clamp(14px,1.7vw,27px); background-color:#0a1a1c;
+}
+.paper-card>header,.paper-card>footer,.profile-info,.profile-actions,.setting-choice,.setting-check,.sound-slider,.pile summary {
+  display:flex; align-items:center; gap:12px; min-width:0;
+}
+.paper-card>header { flex:none; justify-content:space-between; gap:10px; border-bottom:1px solid var(--edge); padding-bottom:9px; }
+.paper-card>header .quiet { padding:4px; }
+.paper-card .paper-content { padding:14px 8px; min-height:0; overflow:auto; }
+.paper-card>footer { justify-content:flex-end; padding-top:14px; border-top:1px solid var(--edge); }
+.paper-card>footer [role=status] { margin-right:auto; color:var(--silk); font-size:var(--small); }
+.paper-card>footer .plain { padding-inline:24px; white-space:nowrap; }
+.preferences { display:grid; grid-template-columns:1.18fr 1fr; gap:clamp(16px,2.4vw,33px); }
+.preferences h3,.paper-card h3 { color:var(--silk); font-weight:600; margin-block:7px; display:flex; align-items:center; gap:9px; }
+.paper-card h3 .sigil { width:19px; }
+.preferences .setting-check { cursor:pointer; padding-block:10px; justify-content:space-between; border-bottom:1px solid var(--hair); }
+.setting-check small,.preferences small { display:block; margin-top:3px; }
+.setting-check input {
+  flex:none; appearance:none; cursor:pointer; width:46px; height:26px; border-radius:15px;
+  background:#0a1213; border:1px solid #747c71; display:flex; align-items:center;
+}
+.setting-check input:checked { background:#236751; border-color:var(--jade); }
+.setting-check input::before { content:""; display:block; margin:3px; background:var(--pale); width:17px; height:17px;
+  border-radius:50%; box-shadow:0 2px 3px #071514a6; transition:transform .17s; }
+.setting-check input:checked::before { transform:translateX(21px); background:var(--silk); }
+.setting-choice { justify-content:space-between; padding-top:6px; flex-wrap:wrap; }
+.setting-choice>div { display:flex; gap:4px; }
+.setting-choice button { min-height:41px; min-width:46px; padding-inline:10px; color:var(--pale); border:1px solid var(--hair); background:#081618; }
+.setting-choice button[aria-pressed=true] { color:var(--moon); background:#225643; border-color:var(--gold); }
+.preferences .sound-slider { padding-block:7px; }
+.sound-slider input { flex:1; min-width:50px; min-height:33px; accent-color:var(--gold); cursor:pointer; }
+.sound-slider output { min-width:3em; text-align:end; font-size:var(--small); color:var(--gold); }
+.paper-card .hint { margin:15px 0; color:var(--pale); }
+.paper-content>.hint:first-child { margin-top:0; }
+.profile { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; border:1px solid var(--hair); background:#071517ad; margin-top:9px; padding:13px; gap:8px; }
+.profile.current { border-color:var(--gold); background:#22342dca; }
+.profile-info .seal { flex:none; font-size:18px; }
+.profile-info small { font-size:var(--small); }
+.profile-actions { gap:4px; flex-wrap:wrap; margin-left:auto; }
+.profile-actions .quiet.erase { color:var(--cinnabar); }
+.restore { padding:10px; }
+.restore .notice { margin:16px 0; }
+.pile details { border-bottom:1px solid var(--hair); padding:10px 6px; }
+.pile summary { justify-content:space-between; cursor:pointer; }
+.pile summary::before { content:"◆"; font-size:10px; color:var(--brass); }
+.pile summary b { flex:1; }
+.pile details p { margin:6px 0 0 20px; }
+@media(max-width:740px) {
+  .preferences { grid-template-columns:1fr; gap:8px; }
+  .paper-card .paper-content { padding:8px 5px; }
+  .paper-card>header,.paper-card>footer { padding-block:4px; }
+  .profile { padding:9px; }
+  .profile-actions button.quiet { padding-inline:6px; }
+  .paper-card>footer .plain { padding-inline:13px; }
+}
+@media(max-height:490px) {
+  .paper-card { padding:9px 12px; max-height:96dvh; }
+  .paper-card>header, .paper-card>footer { padding-block:2px; }
+}

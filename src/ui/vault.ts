@@ -1,0 +1,301 @@
+import { DEITIES, DEITY_PATH_INFO, RARITY_INFO } from '../data/deities';
+import { PACK_TIERS } from '../data/packs';
+import { TREASURES, TREASURE_PACK_TIERS, TREASURE_TIER_INFO, TREASURE_TIER_ORDER } from '../data/treasures';
+import { openBoosterPack, openTreasureVault } from '../engine/saveManager';
+import type { SaveSlotData } from '../types';
+import type { MythborneApp } from './app';
+import { portrait } from './catalogue';
+import { alertDot, corners, fmt, headline, pedestal, seal, token } from './insignia';
+import { astrolabe } from './ornament';
+import './vault.css';
+
+type GodPack = keyof typeof PACK_TIERS;
+type RelicPack = keyof typeof TREASURE_PACK_TIERS;
+type Draw = { kind:'treasure'|'deity'; id:string; name:string; subtitle:string; newCard:boolean;
+  rank:number; color:string; shards:number; essence:number };
+const gain = (item:Draw) => item.newCard ? '新收录' :
+  `碎片 +${item.shards}${item.essence?` · 精粹 +${item.essence}`:''}`;
+const seals = ['bronze','epic','primordial'] as const;
+const boxSeals = ['postnatal','innate','chaos_vault'] as const;
+const shades = ['#c7e8cd','#dfb3ff','#ffd471'];
+
+export class Vault {
+  mode: 'deity'|'treasure'='deity';
+  phase:'idle'|'ripping'|'revealing'|'summary'='idle';
+  deityTierId:GodPack='primordial';
+  treasureTierId:RelicPack='chaos_vault';
+  ripProgress=0;
+  dissolve=0;
+  items: Draw[]=[];
+  revealIdx=0;
+  flipped=false;
+  cardFlip=Math.PI;
+  private timer=0;
+  private turnAt=0;
+  private announced=false;
+  private charge=0;
+  private confirm=false;
+  private rules=false;
+  private releasing=false;
+  private openingAt=0;
+
+  reset() {
+    this.phase='idle';
+    this.ripProgress=this.dissolve=0;
+    this.rules=this.confirm=this.releasing=false;
+  }
+  get tierNum() { return this.mode==='deity'?seals.indexOf(this.deityTierId):boxSeals.indexOf(this.treasureTierId); }
+  private choice(s: SaveSlotData) {
+    const hero=this.mode==='deity';
+    const pack=hero?PACK_TIERS[this.deityTierId]:TREASURE_PACK_TIERS[this.treasureTierId];
+    const free=hero?s.freePacks[this.deityTierId]:s.freeTreasurePacks[this.treasureTierId];
+    const count='cardsPerPack' in pack?pack.cardsPerPack:pack.itemsPerPack;
+    const currency:'gold'|'jade'=pack.costGold?'gold':'jade';
+    const currencyName=pack.costGold?'金币':'灵玉';
+    const cost=pack.costGold||pack.costJade;
+    const missing=Math.max(0,cost-s[currency]);
+    return { hero,pack,free,count,currency,currencyName,cost,missing } as const;
+  }
+
+  private open(host: MythborneApp) {
+    if (this.phase!=='idle'||this.rules||performance.now()-this.openingAt<400) return;
+    const { free, missing, currencyName }=this.choice(host.save);
+    if (!free && missing) { host.showToast(`还差 ${missing} ${currencyName}，出征可获得。`); this.ripProgress=0; return; }
+    if (!free && !this.confirm) {
+      this.confirm=true; this.ripProgress=0; host.renderUi(); return;
+    }
+    const items: Draw[]=[];
+    if (this.mode==='deity') {
+      const r=openBoosterPack(host.save,this.deityTierId);
+      if (!r.ok || !r.pulls) { host.showToast(r.msg||'无法启封'); return; }
+      for (const p of r.pulls) {
+        const d=DEITIES[p.deityId], tier=RARITY_INFO[d.rarity];
+        items.push({ kind:'deity',id:d.id,name:d.name,rank:d.rarity,color:tier.color,newCard:p.isNew,shards:p.shardsGained,
+          essence:0,subtitle:`${tier.name} · ${DEITY_PATH_INFO[d.path].name} · ${d.title}` });
+      }
+    } else {
+      const r=openTreasureVault(host.save,this.treasureTierId);
+      if (!r.ok || !r.pulls) { host.showToast(r.msg||'无法启匣'); return; }
+      for (const p of r.pulls) {
+        const t=TREASURES[p.treasureId], tier=TREASURE_TIER_INFO[t.tier];
+        items.push({ kind:'treasure',id:t.id,name:t.name,rank:tier.rank,color:tier.accentColor,newCard:p.isNew,
+          shards:p.shardsGained,essence:p.essenceGained,subtitle:`${tier.name} · ${DEITY_PATH_INFO[t.path].name}${t.isMerit?' · 功德':''}` });
+      }
+    }
+    this.openingAt=performance.now();
+    this.items=items; this.phase='ripping'; this.confirm=false;
+    this.dissolve=0; this.ripProgress=1;
+    host.sound.play('pack_explode',.66);
+    this.burst(host,'#ffdb8b',false);
+    host.renderUi();
+  }
+
+  private burst(host:MythborneApp, hex:string, rare:boolean) {
+    if (host.settings.reducedMotion) return;
+    const rect=document.getElementById('showpiece-slot')?.getBoundingClientRect();
+    if (!rect) return;
+    const x=rect.x+rect.width/2, y=rect.y+rect.height/2;
+    const col=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
+    host.fx.addShockwave(x,y,rare ? .74 : .52);
+    host.fx.spawnSparks(x,y,rare?42:24,[col[0],col[1],col[2],1],Math.min(320,rect.height*.84),8,rare ? .86 : .56,56,'star',true);
+  }
+
+  private reveal(host:MythborneApp, idx:number) {
+    this.revealIdx=idx; this.timer=0; this.flipped=this.announced=false;
+    this.turnAt=0; this.charge=0;
+    this.phase=idx>=this.items.length?'summary':'revealing';
+    this.cardFlip=Math.PI;
+    host.renderUi();
+  }
+  advance(host: MythborneApp) {
+    if (this.phase!=='revealing') return;
+    if (!this.flipped) {
+      this.flipped=true;
+      this.turnAt=this.timer;
+    } else if (this.timer-this.turnAt>.28) this.reveal(host,this.revealIdx+1);
+  }
+  update(dt:number,host:MythborneApp) {
+    if (this.phase==='ripping') {
+      this.dissolve+=dt*(host.settings.reducedMotion?5:2.1);
+      if (this.dissolve>=1) this.reveal(host,0);
+    } else if (this.phase==='revealing') {
+      this.timer+=dt;
+      const item=this.items[this.revealIdx];
+      if (!this.flipped) {
+        if (host.settings.fastReveal && this.timer>.19) this.advance(host);
+        if (this.charge<2 && this.timer>.084+this.charge*.19) host.sound.playRevealChargeStep(++this.charge,item.rank);
+        return;
+      }
+      const elapsed=this.timer-this.turnAt;
+      const t=Math.min(1,elapsed/(host.settings.reducedMotion ? .1 : .39));
+      this.cardFlip=Math.PI*(.5+.5*Math.cos(Math.PI*t));
+      if (!this.announced && t>=.5) {
+        this.announced=true;
+        if (item.kind==='deity') host.sound.play(`reveal_${item.rank}` as 'reveal_0',.78);
+        else { const d=TREASURES[item.id]; host.sound.playTreasureReveal(d.tier,!!d.isMerit); }
+        this.burst(host,item.color,item.rank>=3);
+        host.renderUi();
+      }
+      if (host.settings.fastReveal && elapsed>(item.rank>=3?1.12:.87)) this.reveal(host,this.revealIdx+1);
+    }
+    if (this.releasing) {
+      this.ripProgress*=Math.exp(-dt*18);
+      if (this.ripProgress<.001) { this.ripProgress=0; this.releasing=false; }
+    }
+  }
+
+  private choices(s:SaveSlotData) {
+    const {hero,pack}=this.choice(s);
+    const levels=hero?Object.values(PACK_TIERS):Object.values(TREASURE_PACK_TIERS);
+    return `<div class="offerings lacquer">${corners}
+      <div class="book-tabs">${(['deity','treasure'] as const).map(k=>{
+        const hasGift=Object.values(k==='deity'?s.freePacks:s.freeTreasurePacks).some(n=>n>0);
+        return `<button data-pack-mode="${k}" aria-pressed="${k===this.mode}">${k==='deity'?'寻神将':'启灵宝'}${hasGift?alertDot('可免费开启'):''}</button>`;
+      }).join('')}</div>
+      <div class="tiers" data-scroll="packs-${this.mode}">${levels.map((v,i)=>{
+        const free='cardsPerPack' in v?s.freePacks[v.id]:s.freeTreasurePacks[v.id];
+        return `<button data-select-${this.mode}-pack="${v.id}" style="--tone:${shades[i]}" aria-pressed="${v.id===pack.id}">
+          <img src="./assets/pack_${seals[i]}.png" alt=""><div><b>${v.name}</b><p>${v.subtitle}</p>
+            <span>${free?`免费 ×${free}`:v.costGold?token('gold')+v.costGold:token('jade')+v.costJade}</span></div></button>`;
+      }).join('')}</div>
+    </div>`;
+  }
+
+  private odds(s:SaveSlotData) {
+    const {hero,pack}=this.choice(s);
+    const rates='cardsPerPack' in pack ? pack.weights.map((v,i)=>[Object.values(RARITY_INFO)[i].name,v,Object.values(RARITY_INFO)[i].color] as const):
+      TREASURE_TIER_ORDER.map(t=>[TREASURE_TIER_INFO[t].name,pack.weights[t],TREASURE_TIER_INFO[t].accentColor] as const);
+    const pity=hero?[['仙品以上',s.pityEpic,5],['神品以上',s.pityLegend,15]] as const:
+      [['先天至宝以上',s.treasurePitySupreme,6],['混沌至宝',s.treasurePityChaos,20]] as const;
+    return `<aside class="vault-odds lacquer">${corners}
+      <div data-scroll="rates-${this.mode}">
+        ${headline(pack.name)}
+        <h4>基础概率</h4>
+        ${rates.map(([name,rate,color])=>`<div class="odds-line"><span style="color:${color}">${name}</span>
+          <i style="--amount:${rate}%;--tone:${color}"></i><b>${rate}%</b></div>`).join('')}
+        <h4>保底进度</h4>
+        ${pity.map(([name,n,goal])=>`<div class="pity"><p>${name}<strong>${n} / ${goal}</strong></p>
+          <span>最多再获 ${Math.max(1,goal-n)} ${hero?'张':'件'}必得</span></div>`).join('')}
+        <small>同类各档共享进度，抽中相应品阶或更高品阶后重计。保底会改变实际概率，优先抽取尚未收录的藏品。</small>
+        <p class="caption">重复获得转为${hero?'神魂碎片':'灵宝碎片和精粹'}。</p>
+      </div>
+      <button class="plain" data-rules>返回启封</button>
+    </aside>`;
+  }
+
+  render(host:MythborneApp) {
+    const {save:s,gl}=host;
+    const {pack,hero,free,count,currency,cost,missing,currencyName}=this.choice(s);
+    if (this.phase==='summary') {
+      const total=this.items.filter(o=>o.newCard).length;
+      return `<main class="workbench harvest interactive">
+        <div class="sum-heading">${headline(hero?'群英入卷':'宝光归藏')}<p>新收录 ${total} · 重复 ${this.items.length-total}　已收入图鉴</p></div>
+        <div class="prizes" data-scroll="prizes" tabindex="0">${this.items.map((item,i)=>`<button data-reward="${item.id}"
+          style="--tone:${item.color};--delay:${i*.09}s" class="prize-card">
+          ${item.newCard?seal('新获'):''}
+          ${portrait(gl,item.kind,item.id)}
+          <strong>${item.name}</strong><small>${item.subtitle}</small>
+          <span>${gain(item)}</span></button>`).join('')}</div>
+        <div class="pair"><button class="plain" id="btn-pack-again">返回启匣</button>
+          <button class="imperial" data-nav="${hero?'roster':'treasures'}">前往${hero?'神将':'灵宝'}图鉴</button></div>
+      </main>`;
+    }
+    const idle=this.phase==='idle';
+    const it=this.phase==='revealing' && this.items[this.revealIdx];
+    const current=it && this.announced;
+    const next=this.revealIdx===this.items.length-1;
+    const costText=free?`免费 × ${free}`:`${token(currency)} ${fmt(cost)}`;
+    return `<main class="workbench vault interactive ${idle?'sealed-vault':'revealing'} ${this.rules?'view-odds':''}"
+        style="--tone:${it&&current?it.color:shades[this.tierNum]}">
+      ${idle?this.choices(s):''}
+      <section class="vessel">
+        <div class="exhibit">
+          <div class="halo">${astrolabe}</div>
+          <button id="showpiece-slot" class="${idle?'rip-target':''}" aria-label="${idle?'向右划开封印':'翻牌'}"
+            ${this.phase==='ripping'?'disabled':''}></button>
+          ${pedestal}
+        </div>
+        <div class="vessel-caption">
+          ${it ? `<div class="reveal-title ${current?'spirit-born':''}">
+            <h2>${current?it.name:'静候显形'}</h2>
+            <p>${current?it.subtitle:`${this.revealIdx+1} / ${this.items.length}`}</p>
+            <span>${current?gain(it):''}</span></div>` : `<h2>${pack.name}</h2><span>${idle?'向右划开封印 ››':'封印已开'}</span>`}
+        </div>
+      </section>
+      ${idle?this.odds(s):''}
+      <footer class="open-controls">
+        ${idle? `<div class="price-caption">
+          <b>${!free&&missing?`还差 ${fmt(missing)} ${currencyName}` : free ? `每次获得 ${count} ${hero?'张神将':'件灵宝'}` : `持有 ${token(currency)} ${fmt(s[currency])}`}</b>
+          <button class="quiet" data-rules>概率与保底</button></div>
+          <div class="open-pair">
+          ${this.confirm?'<button class="plain" data-vault-cancel>取消</button>':''}
+          <button class="imperial" id="btn-rip-pack" ${missing&&!free?'disabled':''}>
+            ${this.confirm?'确认消耗':hero?'召神启卷':'开匣寻宝'} <span>${costText}</span></button></div>` :
+          it ? `<div class="progress-beads" aria-label="第 ${this.revealIdx+1} 件，共 ${this.items.length} 件">
+             ${this.items.map((o,i)=>`<i style="--hue:${i<this.revealIdx||i===this.revealIdx&&current?o.color:'#66736b'}" class="${i===this.revealIdx?'now':''}"></i>`).join('')}</div>
+            <div class="open-pair"><button class="plain" id="btn-reveal-skip">全部翻开</button>
+            <button class="imperial" id="btn-reveal-next">${current?(next?'查看总览':hero?'下一张':'下一件'):'翻牌'}</button></div>`:''}
+      </footer>
+    </main>`;
+  }
+
+  bind(host: MythborneApp) {
+    const root=document.querySelector<HTMLElement>('.vault, .harvest');
+    if (!root) return;
+    root.onclick=e=>{
+      const btn=(e.target as Element).closest('button');
+      if (!btn || btn.disabled) return;
+      const b=btn.dataset;
+      if (b.nav) return;
+      if (b.reward) {
+        host.navigate(this.mode==='deity'?'roster':'treasures',{focus:b.reward});
+        return;
+      }
+      if (b.packMode || b.selectDeityPack || b.selectTreasurePack) {
+        if (b.packMode) this.mode=b.packMode as Vault['mode'];
+        if (b.selectDeityPack) this.deityTierId=b.selectDeityPack as GodPack;
+        if (b.selectTreasurePack) this.treasureTierId=b.selectTreasurePack as RelicPack;
+        host.sound.play('ui_tab',.55);
+        this.reset();
+      } else if (b.rules!=null) this.rules=!this.rules;
+      else if (b.vaultCancel!=null) this.confirm=false;
+      else switch(btn.id) {
+        case 'btn-rip-pack': this.open(host); return;
+        case 'btn-reveal-next': this.advance(host); return;
+        case 'showpiece-slot':
+          if (this.phase==='revealing') this.advance(host);
+          else if (e.detail===0 && !this.confirm) this.open(host);
+          return;
+        case 'btn-reveal-skip': this.phase='summary'; break;
+        case 'btn-pack-again': this.reset(); break;
+        default:return;
+      }
+      host.renderUi();
+    };
+    const hit=root.querySelector<HTMLButtonElement>('.rip-target');
+    if (!hit || this.confirm) return;
+    hit.onpointerdown=e=>{
+      if (this.phase!=='idle' || !e.isPrimary || e.button!==0) return;
+      hit.setPointerCapture(e.pointerId);
+      this.releasing=false;
+      const distance=Math.max(82,Math.min(235,hit.clientWidth*.82));
+      const stop=()=>{
+        hit.onpointermove=hit.onpointerup=hit.onpointercancel=hit.onlostpointercapture=null;
+        this.releasing=true;
+      };
+      hit.onpointermove=v=>{
+        const progress=Math.min(1,Math.max(0,v.clientX-e.clientX)/distance);
+        if (progress>this.ripProgress) {
+          host.sound.playRipScratch(progress);
+          if (!host.settings.reducedMotion) host.fx.spawnPackTearSparks(v.clientX,v.clientY,[1,.75,.34]);
+        }
+        this.ripProgress=progress;
+      };
+      hit.onpointercancel=hit.onlostpointercapture=stop;
+      hit.onpointerup=()=>{
+        stop();
+        if (this.ripProgress>=.6) { this.releasing=false; this.open(host); }
+      };
+    };
+  }
+}

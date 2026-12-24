@@ -1,0 +1,184 @@
+.workbench.vault {
+  grid-template-columns:minmax(263px,28fr) minmax(266px,44fr) minmax(251px,28fr);
+  grid-template-rows:minmax(0,1fr) auto; grid-template-areas:"offers center rules" "offers controls rules";
+  gap:clamp(9px,1.3vw,24px);
+  background:linear-gradient(0deg,#0a171aae,transparent 38%);
+}
+.offerings,.vault-odds {
+  grid-area:offers; padding:clamp(13px,1.4vw,27px); display:flex;
+  flex-direction:column; align-self:center; width:100%; max-height:100%; min-height:0;
+}
+.offerings .book-tabs { margin-bottom:13px; }
+.offerings .book-tabs button { font-size:1.2em; font-weight:600; }
+.tiers { overflow:auto; display:grid; gap:clamp(9px,1.4vh,20px); }
+.tiers button {
+  display:flex; align-items:center; gap:10px; color:var(--paper); min-height:clamp(110px,17vh,194px);
+  border:1px solid var(--hair); padding:clamp(6px,1.12vw,18px); text-align:left;
+  background:linear-gradient(105deg,color-mix(in srgb,var(--tone) 12%,#0e1b1c),#071516);
+}
+.tiers button:hover { border-color:var(--tone); }
+.tiers button[aria-pressed=true] {
+  border-color:var(--tone); box-shadow:inset 0 0 0 2px #071213,inset 0 0 0 3px color-mix(in srgb,var(--tone) 50%,transparent);
+  background:radial-gradient(ellipse at left,color-mix(in srgb,var(--tone) 23%,#132324),#172222 90%);
+}
+.tiers img { display:block; image-rendering:pixelated; width:clamp(41px,5vw,83px); transform:rotate(-7deg); filter:drop-shadow(3px 4px 2px #030c0c); }
+.tiers button[aria-pressed=true] img { transform:rotate(-3deg); filter:drop-shadow(0 0 9px color-mix(in srgb,var(--tone) 35%,transparent)); }
+.tiers button b { color:var(--tone); font:400 clamp(21px,1.78vw,40px)/1.15 var(--brush); }
+.tiers button p { color:var(--pale); font-size:var(--small); margin:5px 0; }
+.tiers button span { color:var(--silk); font-weight:600; }
+.vault-odds { grid-area:rules; }
+.vault-odds .rubric { justify-content:center; }
+.vault-odds>[data-scroll] { min-height:0; overflow:auto; padding:8px 4px; }
+.vault-odds h4 { margin:20px 0 8px; color:var(--gold); font-size:1.1em; border-bottom:1px solid var(--edge); padding-bottom:7px; }
+.vault-odds button[data-rules],.price-caption button[data-rules] { display:none; }
+.odds-line { display:flex; align-items:center; gap:10px; line-height:2.16; }
+.odds-line span { min-width:5em; font-weight:600; filter:brightness(1.2); }
+.odds-line b { width:3em; text-align:right; }
+.odds-line i { flex:1; height:6px; background:linear-gradient(90deg,var(--tone) var(--amount),#263232 var(--amount)); }
+.pity { display:flex; justify-content:space-between; flex-wrap:wrap; gap:4px; color:var(--paper); padding:5px 0; align-items:center; }
+.pity strong { margin-left:7px; color:var(--gold); }
+.pity span { font-size:var(--small); }
+.vault-odds small { display:block; margin-top:8px; }
+.vault-odds .caption { margin-top:11px; color:var(--pale); }
+.vessel {
+  grid-area:center; align-self:center; justify-self:center; height:min(100%,78vh); width:min(100%,69vh);
+  min-height:0; display:grid; grid-template-rows:minmax(0,1fr) auto;
+}
+.vault .exhibit { min-height:0; container-type:size; }
+.vault .exhibit #showpiece-slot { height:72%; width:min(84%,65cqh); z-index:1; touch-action:none; }
+.vault .exhibit .rip-target { cursor:grab; }
+.vault .exhibit .halo { width:min(108%,87cqh); color:var(--tone); }
+.vault .exhibit .altar { width:min(85%,78cqh); }
+.vessel-caption {
+  position:relative; color:var(--moon); text-align:center; margin-top:1%;
+  background:linear-gradient(90deg,transparent,#091716da 24% 76%,transparent);
+  padding:6px 3px; text-shadow:0 2px 3px #120f08;
+}
+.vessel-caption h2,.reveal-title h2 { font:400 clamp(27px,2.62vw,49px)/1.2 var(--brush); color:var(--tone); }
+.reveal-title { color:var(--paper); text-shadow:0 2px 4px #030709; }
+.reveal-title span { color:var(--jade); font-weight:600; display:block; min-height:1.55em; }
+.reveal-title.spirit-born { animation:restore-card .33s ease-out; }
+@keyframes restore-card { from { filter:brightness(1.5); transform:translateY(6px) scale(.91); opacity:.4; } }
+.open-controls { grid-area:controls; display:grid; align-content:center; justify-items:stretch; gap:8px; min-height:91px; }
+.price-caption { display:flex; justify-content:center; align-items:center; gap:12px; text-shadow:0 1px 4px #130906; }
+.price-caption b { background:#081a1cd1; border-block:1px solid var(--hair); padding:4px 17px; }
+.open-pair { display:flex; justify-content:center; gap:10px; }
+.open-pair .imperial { flex:1; max-width:min(90%,386px); }
+.open-pair button:only-child { min-height:60px; font-size:1.36em!important; }
+.open-pair .imperial span { display:inline-flex; align-items:center; font-size:.9em; gap:3px; }
+.open-pair .imperial .token { filter:drop-shadow(0 1px 1px #73301289); }
+.revealing.vault { grid-template-columns:minmax(0,1fr) minmax(300px,45vw) minmax(0,1fr); }
+.progress-beads { display:flex; gap:14px; justify-content:center; align-items:center; height:23px; }
+.progress-beads i { transform:rotate(45deg); background:var(--hue); border:1px solid #ebc573; width:11px; height:11px; box-shadow:0 0 0 1px #422719; }
+.progress-beads i.now { width:15px; height:15px; box-shadow:0 0 9px var(--gold); }
+.workbench.harvest {
+  max-width:100%; background:linear-gradient(#061213a6,#09171985,#051718de); grid-template-rows:auto minmax(0,1fr) auto;
+  justify-items:center; gap:14px; padding:clamp(15px,5vh,69px) var(--space);
+}
+.sum-heading { text-align:center; text-shadow:0 2px 4px #041619; }
+.sum-heading .rubric { justify-content:center; font-size:clamp(34px,4vw,74px); margin-bottom:10px; }
+.prizes { display:flex; width:100%; min-height:0; justify-content:center; align-items:safe center; overflow:auto; gap:clamp(8px,1.4vw,22px); padding:10px; }
+.prizes .prize-card {
+  padding:11px; flex:0 1 17%; max-width:320px; display:flex; flex-direction:column; align-items:center;
+  background:radial-gradient(ellipse at 50% 8%,color-mix(in srgb,var(--tone) 33%,#141817),#0a1617 82%);
+  box-shadow:inset 0 0 0 3px #0a1717,inset 0 0 0 4px #d6b78159,0 6px 11px #061718ab;
+  border:1px solid var(--tone); animation:deal-gifts .57s var(--delay) cubic-bezier(.16,.85,.3,1) backwards;
+}
+.prize-card .artwork { width:min(96%,30vh); margin-bottom:9px; }
+.prize-card .seal { position:absolute; top:-4px; right:8px; font-size:19px; }
+.prize-card strong { font:400 clamp(21px,1.73vw,38px)/1.2 var(--brush); color:var(--tone); }
+.prize-card span:last-child { color:var(--silk); margin:10px 0; }
+.prizes .prize-card:hover { filter:brightness(1.16); transform:translateY(-5px); }
+@keyframes deal-gifts { from { opacity:0; transform:perspective(850px) translateY(40px) rotateY(-84deg); } }
+
+@media(max-width:1100px) {
+  .workbench.vault { --space:12px; }
+  .offerings,.vault-odds { padding:13px; }
+  .tiers img { width:42px; }
+  .odds-line span { min-width:4.3em; }
+  .open-pair .imperial { max-width:none; }
+}
+@media(max-width:930px) {
+  .workbench.vault.sealed-vault { grid-template-columns:minmax(256px,41fr) minmax(0,59fr); grid-template-areas:"offers center" "offers controls"; gap:8px; }
+  .vault .vault-odds { display:none; }
+  .vault.view-odds :is(.vessel,.open-controls,.offerings) { display:none; }
+  .vault.view-odds .vault-odds { display:flex; grid-area:1/1/-1/-1; justify-self:center; max-width:540px; }
+  .vault-odds button[data-rules],.price-caption button[data-rules] { display:flex; }
+  .price-caption button[data-rules] { color:var(--silk); background:#091819d9; border:1px solid var(--hair); font-size:var(--small); }
+  .price-caption { gap:6px; }
+  .price-caption b { padding:5px; }
+  .prizes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-content:safe center; padding:7px; }
+  .prizes .prize-card { max-width:none; padding:8px; height:100%; justify-content:center; }
+  .prizes .artwork { width:min(97%,16vh); }
+  .prizes .prize-card span:last-child { font-size:var(--small); margin:4px 0; }
+}
+@media(max-width:660px) and (orientation:portrait) {
+  .workbench.vault.sealed-vault {
+    grid-template-columns:100%; grid-template-rows:auto minmax(0,1fr) auto; grid-template-areas:"offers" "center" "controls";
+    --space:8px;
+  }
+  .offerings { padding:5px 10px 10px; }
+  .offerings .book-tabs { margin-bottom:6px; }
+  .offerings .book-tabs button { min-height:40px; padding:7px; font-size:16px; }
+  .tiers { grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
+  .tiers button { min-height:65px; text-align:center; justify-content:center; padding:5px; }
+  .tiers button b { font:600 15px/1.3 var(--font-ui); display:block; margin-bottom:4px; }
+  .tiers img,.tiers p { display:none; }
+  .tiers button span { font-size:14px; }
+  .vault .vessel { width:100%; }
+  .open-controls { gap:5px; }
+  .open-pair { margin-inline:3px; }
+  .open-pair button:only-child { min-height:49px; font-size:18px!important; }
+  .price-caption { justify-content:space-around; }
+  .workbench.vault.revealing { grid-template-columns:100%; grid-template-areas:"center" "controls"; }
+  .progress-beads { margin-bottom:6px; }
+  .workbench.harvest { padding:13px 8px; gap:7px; }
+  .sum-heading .rubric { margin-bottom:5px; font-size:29px; }
+  .sum-heading p { font-size:13px; }
+  .prizes { grid-template-columns:repeat(2,minmax(0,1fr)); padding:6px; }
+  .prizes .prize-card .artwork { width:min(64%,11vh); margin-bottom:3px; }
+  .prize-card strong { font-size:20px; }
+  .prize-card small { font-size:12px; }
+  .prize-card .seal { font-size:14px; }
+  .prize-card span:last-child { margin:3px 0; }
+}
+@media(max-height:510px) and (orientation:landscape) {
+  .workbench.vault { --space:7px; gap:4px; }
+  .workbench.vault.sealed-vault { grid-template-columns:minmax(192px,40fr) minmax(0,60fr); gap:5px; }
+  .offerings { padding:5px 9px 9px; }
+  .offerings .book-tabs { margin:0 0 5px; }
+  .offerings .book-tabs button { min-height:34px; padding:5px; font-size:15px; }
+  .tiers { gap:5px; }
+  .tiers button { min-height:56px; padding:4px 10px; }
+  .tiers button b { font-size:21px; }
+  .tiers button span { display:block; font-size:13px; }
+  .tiers button p { display:none; }
+  .tiers img { width:30px; }
+  .vessel-caption h2 { font-size:20px; }
+  .sealed-vault .vessel-caption { display:none; }
+  .open-controls { gap:5px; min-height:0; }
+  .open-pair button:only-child { min-height:40px; font-size:17px!important; padding:3px 6px; }
+  .price-caption button[data-rules] { min-height:33px; }
+  .vault.revealing { grid-template-columns:1fr .86fr; grid-template-areas:"center controls"; grid-template-rows:100%; }
+  .vault.revealing .vessel { height:100%; }
+  .open-pair .imperial { padding-inline:7px; }
+  .workbench.harvest { gap:4px; padding:6px 10px; }
+  .sum-heading .rubric { font-size:23px; margin:0; }
+  .sum-heading p { font-size:13px; }
+  .prizes { display:flex; align-items:safe center; }
+  .prizes .prize-card { padding:6px; flex:1; height:auto; }
+  .prize-card strong { font-size:18px; }
+  .prize-card small { font-size:12px; }
+  .prize-card .seal { font-size:13px; }
+}
+
+@media(max-width:660px) and (max-height:740px) and (orientation:portrait) {
+  .harvest .prizes { grid-template-columns:minmax(0,1fr); gap:6px; }
+  .harvest .prizes .prize-card { display:grid; grid-template-columns:48px 1fr; grid-auto-rows:auto;
+    align-items:center; justify-items:start; column-gap:10px; padding:6px 10px; text-align:left; }
+  .harvest .prizes .prize-card .artwork { grid-row:1/4; width:42px; margin:0; }
+  .harvest .prize-card .seal { top:50%; right:10px; transform:translateY(-50%); }
+  .harvest .prize-card .seal~:is(strong,small) { padding-right:28px; }
+  .harvest .prize-card strong { font-size:18px; }
+  .harvest .prize-card span:last-child { font-size:12px; margin:0; }
+}

@@ -1,20 +1,20 @@
+import { GamePanel, type PanelKind } from './panels';
+import { Vault } from './vault';
 import { CampaignView } from './campaign';
+import { sanctum, showcaseLabel } from './sanctum';
 import { CollectionView } from './collection';
 import { alertDot, fmt, icon, seal, token } from './insignia';
 import { availableGrowth } from '../engine/growth';
 import { BattlePresentation } from './battlePresentation';
 import { SoundEngine, type SkillSfxTier } from '../audio/soundEngine';
 import { CAMPAIGN_STAGES } from '../data/campaign';
-import { DEITIES, DEITY_PATH_INFO, ELEMENT_INFO, PLAYABLE_DEITY_IDS, RARITY_INFO } from '../data/deities';
-import { PACK_TIERS, type PullOutcome } from '../data/packs';
-import { ALL_SCROLL_IDS } from '../data/scrolls';
+import { DEITIES, DEITY_PATH_INFO, ELEMENT_INFO, RARITY_INFO } from '../data/deities';
+import { PACK_TIERS } from '../data/packs';
 import {
-  ALL_TREASURE_IDS,
   PATH_INFO,
   TREASURE_PACK_TIERS,
   TREASURE_TIER_INFO,
   TREASURES,
-  type TreasurePullOutcome,
 } from '../data/treasures';
 import {
   createBattleState,
@@ -29,13 +29,9 @@ import {
 import {
   claimBattleVictory,
   createFreshSave,
-  deleteSlot,
   getActiveSlotIndex,
-  listAllSlots,
   loadOrCreateSlot,
   loadSettings,
-  openBoosterPack,
-  openTreasureVault,
   persistSettings,
   saveSlot,
   setActiveSlotIndex,
@@ -88,40 +84,6 @@ function presentationSnapshot(st: BattleState) {
 
 type ScreenId = 'title' | 'packs' | 'roster' | 'treasures' | 'campaign' | 'battle' | 'scrolls';
 
-interface PackRevealItem {
-  kind: 'deity' | 'treasure';
-  id: string;
-  name: string;
-  subtitle: string;
-  rarity: number;
-  cardMode: number;
-  isMerit: boolean;
-  isNew: boolean;
-  shardsGained: number;
-  essenceGained: number;
-  frameHex: string;
-  elemHex: string;
-}
-
-interface PackSession {
-  mode: 'deity' | 'treasure';
-  phase: 'idle' | 'ripping' | 'revealing' | 'summary';
-  deityTierId: 'bronze' | 'epic' | 'primordial';
-  treasureTierId: 'postnatal' | 'innate' | 'chaos_vault';
-  ripProgress: number;
-  dissolve: number;
-  items: PackRevealItem[];
-  revealIdx: number;
-  revealTimer: number;
-  chargeStepPlayed: number;
-  flipped: boolean;
-  cardFlip: number;
-  flipTarget: number;
-  flipCrossedMid: boolean;
-  pointerDragging: boolean;
-  dragStartX: number;
-}
-
 function hexToRgb01(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
   return [
@@ -173,8 +135,9 @@ export class MythborneApp {
   private toastLayer!: HTMLElement;
 
   public screen: ScreenId = 'title';
-  private modal: 'none' | 'settings' | 'slots' | 'piles' = 'none';
-  private showPerfHud = false;
+  private modal: 'none' | PanelKind = 'none';
+  private panel=new GamePanel();
+  public showPerfHud = false;
 
   // Pointer tracking for 3D card tilt
   private normPtrX = 0;
@@ -193,26 +156,20 @@ export class MythborneApp {
   ];
   private titleTimer = 0;
   private titleShowcaseIdx = 0;
+  private titleTurn = 0;
+  private titleDirection = 1;
+
+  private changeShowcase(direction: number) {
+    this.titleDirection=direction;
+    this.titleTimer=0;
+    this.titleTurn=this.settings.reducedMotion?0:.48;
+    this.titleShowcaseIdx=(this.titleShowcaseIdx+direction+this.titleShowcaseList.length)%this.titleShowcaseList.length;
+    const label = document.getElementById('title-showcase-label');
+    if (label) label.innerHTML=showcaseLabel(this.titleShowcaseList[this.titleShowcaseIdx]);
+  }
 
   // Pack / Treasure Vault Altar
-  private packSession: PackSession = {
-    mode: 'deity',
-    phase: 'idle',
-    deityTierId: 'primordial',
-    treasureTierId: 'chaos_vault',
-    ripProgress: 0,
-    dissolve: 0,
-    items: [],
-    revealIdx: 0,
-    revealTimer: 0,
-    chargeStepPlayed: 0,
-    flipped: false,
-    cardFlip: Math.PI,
-    flipTarget: Math.PI,
-    flipCrossedMid: false,
-    pointerDragging: false,
-    dragStartX: 0,
-  };
+  private packSession = new Vault();
 
   // Roster & Treasure Collection Inspect State
   private book = new CollectionView();
@@ -295,7 +252,7 @@ export class MythborneApp {
     this.toastLayer = document.getElementById('toast-layer')!;
 
     this.gl = new GlEngine(canvas, this.settings);
-    this.bindGlobalEvents(canvas);
+    this.bindGlobalEvents();
     this.renderUi();
 
     await this.gl.loadAllAssets();
@@ -317,28 +274,7 @@ export class MythborneApp {
     };
   }
 
-  private getThumbBgCss(kind: 'deity' | 'treasure', artId: string): string {
-    if (kind === 'treasure') {
-      const fr = this.gl.treasureFrames[artId];
-      if (fr) {
-        const bx = (fr.x / Math.max(1, this.gl.treasureAtlasW - fr.w)) * 100;
-        const by = (fr.y / Math.max(1, this.gl.treasureAtlasH - fr.h)) * 100;
-        const sx = (this.gl.treasureAtlasW / fr.w) * 100;
-        const sy = (this.gl.treasureAtlasH / fr.h) * 100;
-        return `background-image:url('./assets/treasures_atlas.png');background-position:${bx.toFixed(2)}% ${by.toFixed(2)}%;background-size:${sx.toFixed(1)}% ${sy.toFixed(1)}%;`;
-      }
-      return `background:linear-gradient(135deg,#2a263d,#15141f);`;
-    }
-    const fr = this.gl.cardFrames[artId] || this.gl.cardFrames.sun_wukong;
-    if (!fr) return '';
-    const bx = (fr.x / Math.max(1, this.gl.cardAtlasW - fr.w)) * 100;
-    const by = (fr.y / Math.max(1, this.gl.cardAtlasH - fr.h)) * 100;
-    const sx = (this.gl.cardAtlasW / fr.w) * 100;
-    const sy = (this.gl.cardAtlasH / fr.h) * 100;
-    return `background-image:url('./assets/cards_atlas.png');background-position:${bx.toFixed(2)}% ${by.toFixed(2)}%;background-size:${sx.toFixed(1)}% ${sy.toFixed(1)}%;`;
-  }
-
-  private bindGlobalEvents(canvas: HTMLCanvasElement): void {
+  private bindGlobalEvents(): void {
     window.addEventListener('resize', () => {
       this.gl.resize();
       this.measureShowcase();
@@ -355,51 +291,15 @@ export class MythborneApp {
       this.normPtrX = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
       this.normPtrY = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
 
-      if (this.screen === 'packs' && this.packSession.pointerDragging && this.packSession.phase === 'idle') {
-        const dx = Math.max(0, e.clientX - this.packSession.dragStartX);
-        const prog = Math.min(1, dx / Math.min(260, window.innerWidth * 0.34));
-        if (prog > this.packSession.ripProgress) {
-          this.packSession.ripProgress = prog;
-          this.sound.playRipScratch(prog);
-          this.fx.spawnPackTearSparks(e.clientX, e.clientY, [1.0, 0.82, 0.38]);
-          if (prog >= 0.82) {
-            this.packSession.pointerDragging = false;
-            this.triggerPackOpen();
-          }
-        }
-      }
-    });
-
-    canvas.addEventListener('pointerdown', (e) => {
-      if (this.screen === 'packs') {
-        if (this.packSession.phase === 'idle') {
-          this.packSession.pointerDragging = true;
-          this.packSession.dragStartX = e.clientX;
-        } else if (this.packSession.phase === 'revealing') {
-          this.advancePackReveal();
-        }
-      } else if (this.screen === 'title') {
-        this.titleShowcaseIdx = (this.titleShowcaseIdx + 1) % this.titleShowcaseList.length;
-        this.sound.play('ui_tab', 0.55);
-        this.renderUi();
-      }
-    });
-
-    window.addEventListener('pointerup', () => {
-      if (this.packSession.pointerDragging && this.packSession.phase === 'idle') {
-        this.packSession.pointerDragging = false;
-        if (this.packSession.ripProgress > 0.35) this.triggerPackOpen();
-        else this.packSession.ripProgress = 0;
-      }
     });
 
     window.addEventListener('keydown', (e) => {
       if (e.key === 'F3') {
-        this.showPerfHud = !this.showPerfHud;
-        this.renderUi();
-      } else if (e.key === 'Escape' && this.modal !== 'none') {
-        this.modal = 'none';
-        this.renderUi();
+        e.preventDefault();
+        this.togglePerf();
+        if (this.modal==='settings') this.panel.refresh(this);
+      } else if (this.modal!=='none') {
+        return;
       } else if (e.key === 'Escape' && ['roster','treasures','scrolls'].includes(this.screen)) {
         if (!this.book.back(this)) this.navigate('campaign');
       } else if (e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) {
@@ -415,7 +315,7 @@ export class MythborneApp {
         }
       } else if (e.code === 'Space' && this.screen === 'packs' && this.packSession.phase === 'revealing') {
         e.preventDefault();
-        this.advancePackReveal();
+        this.packSession.advance(this);
       }
     });
   }
@@ -426,6 +326,56 @@ export class MythborneApp {
     el.textContent = msg;
     this.toastLayer.replaceChildren(el);
     setTimeout(() => el.remove(), 2200);
+  }
+
+  public togglePerf() {
+    this.showPerfHud=!this.showPerfHud;
+    document.getElementById('perf-hud')?.remove();
+    if (this.showPerfHud) this.uiLayer.insertAdjacentHTML('beforeend','<div id="perf-hud"></div>');
+  }
+
+  public switchSave(slot:number) {
+    const selected=loadOrCreateSlot(slot);
+    if (slotIssue(slot)) { this.showToast('此存档暂时无法载入'); return; }
+    const remembered=setActiveSlotIndex(slot);
+    this.save=selected;
+    this.campaign.reset(this.save);
+    this.dismissPanel();
+    this.navigate('title');
+    this.showToast(remembered?`已载入本地存档 ${slot+1}`:'已载入，未能记住选中的存档。');
+  }
+
+  private openPanel(tab:PanelKind) {
+    this.modal=tab;
+    this.panel.show(tab,this);
+  }
+
+  public dismissPanel() {
+    this.modal='none';
+    this.panel.hide();
+    const mode=this.uiLayer.querySelector<HTMLButtonElement>('[data-plan="mode"]');
+    if (mode) {
+      mode.setAttribute('aria-pressed',String(this.settings.autoPlayCards));
+      mode.textContent=this.settings.autoPlayCards?'智能出牌':'手动出牌';
+    }
+    if (this.screen==='battle') {
+      this.syncControls();
+      this.syncBattleHud();
+    }
+  }
+
+  private syncControls() {
+    const btn=document.getElementById('btn-toggle-auto');
+    if (btn) {
+      btn.classList.toggle('btn-gold',this.battleAutoPlay);
+      btn.setAttribute('aria-pressed',String(this.battleAutoPlay));
+      btn.textContent=this.battleAutoPlay?'智能出牌':'手动出牌';
+    }
+    this.uiLayer.querySelectorAll<HTMLElement>('[data-set-speed]').forEach(b=>{
+      const active=Number(b.dataset.setSpeed)===this.settings.battleSpeed;
+      b.classList.toggle('btn-gold',active);
+      b.setAttribute('aria-pressed',String(active));
+    });
   }
 
   public setAutoPlay(auto:boolean) {
@@ -464,127 +414,9 @@ export class MythborneApp {
       if (flightLayer) flightLayer.innerHTML = '';
       this.sound.setBgmMood('menu');
     }
-    if (next === 'packs') {
-      this.packSession.phase = 'idle';
-      this.packSession.ripProgress = 0;
-      this.packSession.dissolve = 0;
-    }
+    if (next === 'packs') this.packSession.reset();
     this.sound.play('ui_tab', 0.6);
     this.renderUi();
-  }
-
-  // ============================================================================
-  // PACK & TREASURE VAULT OPENING FLOW
-  // ============================================================================
-
-  public triggerPackOpen(): void {
-    if (this.packSession.phase !== 'idle') return;
-    const items: PackRevealItem[] = [];
-
-    if (this.packSession.mode === 'deity') {
-      const res = openBoosterPack(this.save, this.packSession.deityTierId);
-      if (!res.ok || !res.pulls) {
-        this.sound.play('ui_error', 0.7);
-        this.showToast(res.msg || '无法开启卡包');
-        this.packSession.ripProgress = 0;
-        return;
-      }
-      for (const p of res.pulls as PullOutcome[]) {
-        const d = DEITIES[p.deityId];
-        items.push({
-          kind: 'deity',
-          id: p.deityId,
-          name: d.name,
-          subtitle: `${d.title} · ${DEITY_PATH_INFO[d.path].name}`,
-          rarity: d.rarity,
-          cardMode: 0,
-          isMerit: false,
-          isNew: p.isNew,
-          shardsGained: p.shardsGained,
-          essenceGained: 0,
-          frameHex: RARITY_INFO[d.rarity].color,
-          elemHex: ELEMENT_INFO[d.element].color,
-        });
-      }
-    } else {
-      const res = openTreasureVault(this.save, this.packSession.treasureTierId);
-      if (!res.ok || !res.pulls) {
-        this.sound.play('ui_error', 0.7);
-        this.showToast(res.msg || '无法开启灵宝匣');
-        this.packSession.ripProgress = 0;
-        return;
-      }
-      for (const p of res.pulls as TreasurePullOutcome[]) {
-        const t = TREASURES[p.treasureId];
-        const ti = TREASURE_TIER_INFO[t.tier];
-        items.push({
-          kind: 'treasure',
-          id: p.treasureId,
-          name: t.name,
-          subtitle: `${ti.name} · ${PATH_INFO[t.path].name}${t.isMerit ? ' · 功德' : ''}`,
-          rarity: ti.rank,
-          cardMode: treasureTierToCardMode(t.tier),
-          isMerit: !!t.isMerit,
-          isNew: p.isNew,
-          shardsGained: p.shardsGained,
-          essenceGained: p.essenceGained,
-          frameHex: ti.borderColor,
-          elemHex: PATH_INFO[t.path].badgeColor,
-        });
-      }
-    }
-
-    this.packSession.items = items;
-    this.packSession.phase = 'ripping';
-    this.packSession.ripProgress = 1;
-    this.packSession.dissolve = 0;
-    this.sound.play('pack_explode', 0.82);
-    this.fx.addShake(9);
-    this.fx.addShockwave(this.gl.width * 0.5, this.gl.height * 0.44, 0.82);
-    this.fx.spawnSparks(this.gl.width * 0.5, this.gl.height * 0.44, 32, [1.0, 0.84, 0.36, 1], 280, 9, 0.65, 90, 'star', true);
-    this.renderUi();
-  }
-
-  private beginCardReveal(idx: number): void {
-    const ps = this.packSession;
-    if (idx >= ps.items.length) {
-      ps.phase = 'summary';
-      this.renderUi();
-      return;
-    }
-    ps.revealIdx = idx;
-    ps.revealTimer = 0;
-    ps.chargeStepPlayed = 0;
-    ps.flipped = false;
-    ps.cardFlip = Math.PI;
-    ps.flipTarget = Math.PI;
-    ps.flipCrossedMid = false;
-    this.renderUi();
-  }
-
-  public advancePackReveal(): void {
-    const ps = this.packSession;
-    if (ps.phase !== 'revealing') return;
-    if (!ps.flipped) {
-      ps.flipped = true;
-      ps.flipTarget = 0;
-      const item = ps.items[ps.revealIdx];
-      if (item.kind === 'treasure') {
-        const tdef = TREASURES[item.id];
-        this.sound.playTreasureReveal(tdef?.tier || 'postnatal', !!tdef?.isMerit);
-      } else {
-        const rarKey = `reveal_${Math.min(4, Math.max(0, item.rarity))}` as 'reveal_0';
-        this.sound.play(rarKey, 0.85);
-      }
-      if (item.rarity >= 2 || item.cardMode >= 3) {
-        this.fx.addShake(item.cardMode === 4 || item.rarity >= 4 ? 10 : 6);
-        this.fx.addShockwave(this.gl.width * 0.5, this.gl.height * 0.43, 0.72);
-        this.fx.spawnSparks(this.gl.width * 0.5, this.gl.height * 0.43, 24, [...hexToRgb01(item.frameHex), 1], 240, 8, 0.6, 50, 'star', true);
-      }
-      this.renderUi();
-    } else {
-      this.beginCardReveal(ps.revealIdx + 1);
-    }
   }
 
   // ============================================================================
@@ -1087,6 +919,7 @@ export class MythborneApp {
     if (this.screen !== 'battle' || !this.battleState) this.fx.update(dt);
 
     // Ambient floating dust motes on battlefield
+    if (this.screen==='battle' && this.modal!=='none') return;
     this.ambientTimer += dt;
     if (this.ambientTimer > (this.screen === 'battle' ? 0.24 : 0.55)) {
       this.ambientTimer = 0;
@@ -1095,12 +928,10 @@ export class MythborneApp {
     }
 
     if (this.screen === 'title') {
-      this.titleTimer += dt;
-      if (this.titleTimer > 6.5) {
-        this.titleTimer = 0;
-        this.titleShowcaseIdx = (this.titleShowcaseIdx + 1) % this.titleShowcaseList.length;
-        const lbl = document.getElementById('title-showcase-label');
-        if (lbl) lbl.textContent = this.getTitleShowcaseLabel();
+      this.titleTurn=Math.max(0,this.titleTurn-dt);
+      if (this.modal==='none' && !this.settings.reducedMotion && !document.querySelector('.home-relic:is(:hover,:focus-within)')) {
+        this.titleTimer+=dt;
+        if (this.titleTimer>=8) this.changeShowcase(1);
       }
     }
 
@@ -1113,25 +944,9 @@ export class MythborneApp {
       this.inspectTiltY += (tY - this.inspectTiltY) * Math.min(1, dt * 9);
     }
 
-    if (this.screen === 'packs') {
-      const ps = this.packSession;
-      if (ps.phase === 'ripping') {
-        ps.dissolve += dt * 2.1;
-        if (ps.dissolve >= 1.0) {
-          ps.phase = 'revealing';
-          this.beginCardReveal(0);
-        }
-      } else if (ps.phase === 'revealing') {
-        ps.cardFlip += (ps.flipTarget - ps.cardFlip) * Math.min(1, dt * 11);
-        if (!ps.flipped && this.settings.fastReveal) {
-          ps.revealTimer += dt;
-          if (ps.revealTimer > 0.24) this.advancePackReveal();
-        }
-      }
-    }
+    if (this.screen === 'packs' && this.modal==='none') this.packSession.update(dt,this);
 
     if (this.screen === 'battle' && this.battleState) {
-      if (this.modal !== 'none') return;
       this.choreo.update(
         dt,
         this.settings.battleSpeed,
@@ -1376,12 +1191,19 @@ export class MythborneApp {
 
       if (this.screen === 'title') {
         const show = this.titleShowcaseList[this.titleShowcaseIdx];
-        const isMob = gl.width <= 900;
-        const cardH = isMob ? Math.min(255, gl.height * 0.30) : Math.min(390, gl.height * 0.54);
-        const cardW = cardH * (show.kind === 'treasure' ? 96 / 112 : 108 / 136);
-        const cx = isMob ? gl.width * 0.5 : gl.width * 0.71;
-        const cy = isMob ? gl.height * 0.77 : gl.height * 0.49;
-        gl.drawCards([this.makeShowcaseCardItem(show.kind, show.id, cx, cy, cardW, cardH, this.normPtrX * 0.25 + Math.sin(this.time * 0.9) * 0.09, -this.normPtrY * 0.2 + Math.cos(this.time * 0.7) * 0.06, 0, false)], this.time);
+        const box=this.showcaseBox;
+        if (box && box.width>0) {
+          const ratio=show.kind==='treasure'?96/112:108/136;
+          const h=Math.min(box.height,box.width/ratio), idle=this.settings.reducedMotion?0:1;
+          const ease=(this.titleTurn/.48)**3;
+          const x=box.left+box.width/2+ease*h*this.titleDirection*.23;
+          const y=box.top+box.height/2+Math.sin(this.time*1.9)*h*.015*idle;
+          const card=this.makeShowcaseCardItem(show.kind,show.id,x,y,h*ratio,h,
+            (this.normPtrX*.26+Math.sin(this.time*.85)*.095)*idle,(-this.normPtrY*.2+Math.cos(this.time*.7)*.055)*idle,
+            this.titleDirection*ease*1.42,false);
+          card.lift+=ease*.15;
+          gl.drawCards([card],this.time);
+        }
       } else if (this.screen === 'roster' || this.screen === 'treasures') {
         const box = this.showcaseBox, k = this.screen==='roster' ? 'deity' : 'treasure';
         if (box && box.width > 0 && box.height > 0) {
@@ -1393,15 +1215,14 @@ export class MythborneApp {
         }
       } else if (this.screen === 'packs') {
         const ps = this.packSession;
-        const cx = gl.width * 0.5;
-        const cy = gl.height * 0.43;
-        if (ps.phase === 'idle' || ps.phase === 'ripping') {
-          const packH = Math.min(320, gl.height * 0.46);
+        const rect=this.showcaseBox;
+        const cx=rect?rect.left+rect.width/2:gl.width/2;
+        const cy=rect?rect.top+rect.height/2:gl.height/2;
+        const tilt=this.settings.reducedMotion ? 0:1;
+        if (rect?.height && (ps.phase==='idle'||ps.phase==='ripping')) {
+          const packH = Math.min(rect.height,rect.width*92/64);
           const packW = packH * (64 / 92);
-          const tierNum =
-            ps.mode === 'deity'
-              ? (ps.deityTierId === 'bronze' ? 0 : ps.deityTierId === 'epic' ? 1 : 2)
-              : (ps.treasureTierId === 'postnatal' ? 0 : ps.treasureTierId === 'innate' ? 1 : 2);
+          const tierNum = ps.tierNum;
           const packItem: PackRenderItem = {
             tierKey: tierNum === 0 ? 'pack_bronze' : tierNum === 1 ? 'pack_epic' : 'pack_primordial',
             tierNum,
@@ -1409,8 +1230,8 @@ export class MythborneApp {
             y: cy,
             w: packW,
             h: packH,
-            tiltX: this.normPtrX * 0.22,
-            tiltY: -this.normPtrY * 0.16,
+            tiltX: this.normPtrX * 0.22 * tilt,
+            tiltY: -this.normPtrY * 0.16 * tilt,
             roll: ps.ripProgress * 0.08,
             lift: 0.35 + ps.ripProgress * 0.4,
             rip: ps.ripProgress,
@@ -1418,12 +1239,12 @@ export class MythborneApp {
             glowCol: tierNum === 0 ? [0.62, 0.80, 0.76] : tierNum === 1 ? [0.76, 0.50, 1.0] : [1.0, 0.82, 0.36],
           };
           gl.drawPacks([packItem], this.time);
-        } else if (ps.phase === 'revealing' && ps.items[ps.revealIdx]) {
+        } else if (rect?.height && ps.phase === 'revealing' && ps.items[ps.revealIdx]) {
           const it = ps.items[ps.revealIdx];
-          const cardH = Math.min(350, gl.height * 0.5);
+          const cardH = Math.min(rect.height,rect.width*(it.kind==='treasure'?112/96:136/108));
           const cardW = cardH * (it.kind === 'treasure' ? 96 / 112 : 108 / 136);
           gl.drawCards(
-            [this.makeShowcaseCardItem(it.kind, it.id, cx, cy, cardW, cardH, this.normPtrX * 0.24, -this.normPtrY * 0.18, ps.cardFlip, false)],
+            [this.makeShowcaseCardItem(it.kind, it.id, cx, cy, cardW, cardH, this.normPtrX * 0.24 * tilt, -this.normPtrY * 0.18 * tilt, ps.cardFlip, false)],
             this.time,
           );
         }
@@ -1507,39 +1328,18 @@ export class MythborneApp {
     };
   }
 
-  private getTitleShowcaseLabel(): string {
-    const show = this.titleShowcaseList[this.titleShowcaseIdx];
-    if (show.kind === 'treasure') {
-      const t = TREASURES[show.id];
-      return `✦ 3D灵宝材质展台：${t.name}（${TREASURE_TIER_INFO[t.tier].name}·${TREASURE_TIER_INFO[t.tier].styleName}${t.isMerit ? '·功德' : ''}）— 点击切换`;
-    }
-    const d = DEITIES[show.id];
-    return `✦ 3D像素视差展台：${d.name} · ${d.title}（${DEITY_PATH_INFO[d.path].name}）— 移动指针赏立体视差`;
-  }
-
-  // ============================================================================
-  // UI RENDERING (All 6 Unified Screens + Modals)
-  // ============================================================================
-
   public renderUi(): void {
     const parts: string[] = [];
     if (this.screen !== 'title' && this.screen !== 'battle') {
       parts.push(this.renderTopNav());
     }
-    if (this.screen === 'title') parts.push(this.renderTitleScreen());
-    else if (this.screen === 'packs') parts.push(this.renderPacksScreen());
+    if (this.screen === 'title') parts.push(sanctum(this.save,this.campaign.current(this.save),this.titleShowcaseList[this.titleShowcaseIdx]));
+    else if (this.screen === 'packs') parts.push(this.packSession.render(this));
     else if (['roster','treasures','scrolls'].includes(this.screen)) parts.push(this.book.render(this.gl,this.save));
     else if (this.screen === 'campaign') parts.push(this.campaign.render(this));
     else if (this.screen === 'battle') parts.push(this.renderBattleScreen());
 
-    if (this.modal === 'settings') parts.push(this.renderSettingsModal());
-    else if (this.modal === 'slots') parts.push(this.renderSlotsModal());
-    else if (this.modal === 'piles') parts.push(this.renderPilesModal());
-
-    if (this.showPerfHud) {
-      parts.push(`<div id="perf-hud" style="position:fixed;bottom:6px;left:6px;padding:3px 8px;background:rgba(0,0,0,0.8);color:#7ce8ff;font-family:monospace;font-size:11px;z-index:95;">Perf</div>`);
-    }
-
+    if (this.showPerfHud) parts.push('<div id="perf-hud"></div>');
     const issue = slotIssue(this.save.slotIndex);
     if (issue) parts.push(`<aside class="save-warning" role="alert">${issue}</aside>`);
     const root = this.uiLayer;
@@ -1588,150 +1388,9 @@ export class MythborneApp {
       <button class="wordmark" data-nav="title" aria-label="返回首页">封神录${seal('洪荒')}</button>
       <nav aria-label="主导航">${tabs.map(([id,name])=>`<button class="nav-tab ${active===id?'active':''}" data-nav="${id}" ${active===id?'aria-current="page"':''}>
         ${icon(id)}${name}${id==='packs'&&total?`<span class="free-badge">${total}</span>`:growth[id]?alertDot('可成长'):''}</button>`).join('')}</nav>
-      <div class="funds"><span title="金币">${token('gold')}${fmt(s.gold)}</span><span title="仙玉">${token('jade')}${fmt(s.jade)}</span></div>
+      <div class="funds"><span title="金币">${token('gold')}${fmt(s.gold)}</span><span title="灵玉">${token('jade')}${fmt(s.jade)}</span></div>
       <button class="quiet cog" data-open-modal="settings" aria-label="设置">${icon('settings')}</button>
     </header>`;
-  }
-
-  private renderTitleScreen(): string {
-    const ownedD = Object.keys(this.save.roster).length;
-    const ownedT = Object.keys(this.save.treasures).length;
-    const freeTotal =
-      Object.values(this.save.freePacks).reduce((a, b) => a + b, 0) +
-      Object.values(this.save.freeTreasurePacks).reduce((a, b) => a + b, 0);
-
-    return `
-      <div class="title-wrap">
-        <div class="title-left">
-          <h1 class="title-logo">洪荒神话</h1>
-          <div class="title-sub">封神录 · 旗舰像素战术出牌与自动演武 RPG</div>
-          <p class="title-desc">
-            执掌 <b>${PLAYABLE_DEITY_IDS.length}</b> 位三系神话神将与 <b>${ALL_TREASURE_IDS.length}</b> 件四阶灵宝，构筑专属 12 张战术牌库。战前布阵、阵眼立阵、护法反制、上拖出牌，观赏神将携真实像素兵器与法相精彩演武！
-          </p>
-          <div class="title-stats">
-            <span class="title-stat-chip">存档 <strong>${this.save.playerName}</strong></span>
-            <span class="title-stat-chip">神将 <strong>${ownedD}/${PLAYABLE_DEITY_IDS.length}</strong></span>
-            <span class="title-stat-chip">灵宝 <strong>${ownedT}/${ALL_TREASURE_IDS.length}</strong></span>
-            <span class="title-stat-chip">秘卷 <strong>${this.save.unlockedScrolls.length}/${ALL_SCROLL_IDS.length}</strong></span>
-            <span class="title-stat-chip">战役 <strong>${this.save.clearedStages.filter((s) => !s.startsWith('endless')).length}/15</strong></span>
-          </div>
-          <div class="title-actions">
-            <button class="btn btn-gold btn-hero" data-nav="campaign">启程 · 踏入洪荒</button>
-            <button class="btn btn-crimson" data-nav="packs">寻仙启匣 ${freeTotal > 0 ? `(赠${freeTotal})` : ''}</button>
-            <button class="btn btn-violet" data-nav="treasures">灵宝藏珍阁</button>
-            <button class="btn" data-nav="roster">神将图鉴养成</button>
-            <button class="btn" data-open-modal="slots">本地存档槽 (3)</button>
-            <button class="btn" data-open-modal="settings" style="grid-column:span 2;">画质 / 音效 / 速度设置</button>
-          </div>
-        </div>
-        <div></div>
-      </div>
-      <div class="title-showcase-bar" id="title-showcase-label">${this.getTitleShowcaseLabel()}</div>
-    `;
-  }
-
-  private renderPacksScreen(): string {
-    const ps = this.packSession;
-    const isDeity = ps.mode === 'deity';
-    const pityTxt = isDeity
-      ? `仙品保底 <b>${this.save.pityEpic}/5</b> · 神品/洪荒保底 <b>${this.save.pityLegend}/15</b>`
-      : `先天至宝保底 <b>${this.save.treasurePitySupreme}/6</b> · 混沌至宝保底 <b>${this.save.treasurePityChaos}/20</b>`;
-
-    let bottomHtml = '';
-    if (ps.phase === 'idle') {
-      const tiers = isDeity
-        ? (['bronze', 'epic', 'primordial'] as const).map((tid) => {
-            const t = PACK_TIERS[tid];
-            const free = this.save.freePacks[tid] || 0;
-            return `
-              <div class="pack-tier-card ${ps.deityTierId === tid ? 'active' : ''}" data-select-deity-pack="${tid}">
-                <div class="pt-name">${t.name}</div>
-                <div class="pt-sub">${t.subtitle}</div>
-                <div class="pt-cost">${free > 0 ? `免费赠送 ×${free}` : t.costGold > 0 ? `${t.costGold} 金币` : `${t.costJade} 灵玉`}</div>
-              </div>
-            `;
-          })
-        : (['postnatal', 'innate', 'chaos_vault'] as const).map((tid) => {
-            const t = TREASURE_PACK_TIERS[tid];
-            const free = this.save.freeTreasurePacks[tid] || 0;
-            return `
-              <div class="pack-tier-card ${ps.treasureTierId === tid ? 'active' : ''}" data-select-treasure-pack="${tid}">
-                <div class="pt-name">${t.name}</div>
-                <div class="pt-sub">${t.subtitle}</div>
-                <div class="pt-cost">${free > 0 ? `免费启匣 ×${free}` : t.costGold > 0 ? `${t.costGold} 金币` : `${t.costJade} 灵玉`}</div>
-              </div>
-            `;
-          });
-
-      bottomHtml = `
-        <div class="pack-tier-row">${tiers.join('')}</div>
-        <div style="display:flex;gap:10px;align-items:center;">
-          <button class="btn btn-gold" id="btn-rip-pack" style="padding:10px 28px;font-size:15px;">
-            ${isDeity ? '✦ 划开封印 · 召神启卷' : '✦ 破印启匣 · 显化灵宝'}
-          </button>
-          <span style="color:var(--text-sub);font-size:12px;">或按住卡包向右拖拽撕封</span>
-        </div>
-      `;
-    } else if (ps.phase === 'revealing' && ps.items[ps.revealIdx]) {
-      const it = ps.items[ps.revealIdx];
-      bottomHtml = `
-        <div class="pack-reveal-hud">
-          ${
-            ps.flipped
-              ? `<div style="font-size:18px;font-weight:900;color:${it.frameHex};">${it.name} ${it.isNew ? '<span style="color:#6ce0c5;font-size:12px;">[新收录!]</span>' : `<span style="color:#ffd166;font-size:12px;">[转化碎片+${it.shardsGained}${it.essenceGained ? ` 精粹+${it.essenceGained}` : ''}]</span>`}</div>
-                 <div style="color:var(--text-sub);font-size:12px;">${it.subtitle}</div>`
-              : `<div style="font-size:15px;color:var(--gold-peak);">点击画布或下方按钮翻开第 ${ps.revealIdx + 1}/${ps.items.length} 张</div>`
-          }
-          <div style="display:flex;gap:10px;margin-top:4px;">
-            <button class="btn btn-gold" id="btn-reveal-next">${ps.flipped ? (ps.revealIdx + 1 >= ps.items.length ? '查看总览' : '下一张') : '翻牌显形'}</button>
-            <button class="btn btn-sm" id="btn-reveal-skip">全部翻开</button>
-          </div>
-        </div>
-      `;
-    }
-
-    const summaryOverlay =
-      ps.phase === 'summary'
-        ? `
-        <div class="pack-summary-overlay">
-          <h2 class="modal-title" style="justify-content:center;">${isDeity ? '✦ 召神圣卷 · 启封收获 ✦' : '✦ 灵宝秘匣 · 破印收获 ✦'}</h2>
-          <div class="pack-summary-grid">
-            ${ps.items
-              .map(
-                (it) => `
-                <div class="summary-card-chip" style="border-color:${it.frameHex};">
-                  <div class="thumb-art" style="${this.getThumbBgCss(it.kind, it.id)}"></div>
-                  <div style="font-weight:800;color:${it.frameHex};font-size:13px;">${it.name}</div>
-                  <div style="font-size:11px;color:var(--text-sub);">${it.subtitle}</div>
-                  <div style="font-size:11px;color:${it.isNew ? '#6ce0c5' : '#ffd166'};font-weight:700;">
-                    ${it.isNew ? '★ 新收录' : `碎片 +${it.shardsGained}${it.essenceGained ? ` · 精粹+${it.essenceGained}` : ''}`}
-                  </div>
-                </div>
-              `,
-              )
-              .join('')}
-          </div>
-          <div style="display:flex;gap:12px;">
-            <button class="btn btn-gold" id="btn-pack-again">继续启封</button>
-            <button class="btn" data-nav="${isDeity ? 'roster' : 'treasures'}">前往${isDeity ? '神将养成' : '灵宝藏珍阁'}</button>
-          </div>
-        </div>
-      `
-        : '';
-
-    return `
-      <div class="packs-wrap">
-        <div class="packs-top-bar">
-          <div class="pack-mode-tabs">
-            <button class="btn ${isDeity ? 'btn-gold' : ''}" data-pack-mode="deity">神将圣卷 (${Object.values(this.save.freePacks).reduce((a, b) => a + b, 0)} 赠)</button>
-            <button class="btn ${!isDeity ? 'btn-violet' : ''}" data-pack-mode="treasure">灵宝启匣 (${Object.values(this.save.freeTreasurePacks).reduce((a, b) => a + b, 0)} 赠)</button>
-          </div>
-          <div class="packs-pity">${pityTxt}</div>
-        </div>
-        <div class="pack-bottom-bar">${bottomHtml}</div>
-      </div>
-      ${summaryOverlay}
-    `;
   }
 
   private renderBattleScreen(): string {
@@ -1870,110 +1529,6 @@ export class MythborneApp {
       </div>
     `;
   }
-
-  private renderSettingsModal(): string {
-    const s = this.settings;
-    return `
-      <div class="modal-backdrop" data-close-modal="1">
-        <div class="modal-card" onclick="event.stopPropagation()">
-          <h2 class="modal-title"><span>⚙ 画质与音效设置</span><button class="btn btn-xs" data-close-modal="1">关闭</button></h2>
-          <label style="display:flex;justify-content:space-between;align-items:center;">
-            <span>总音量 (${Math.round(s.masterVol * 100)}%)</span>
-            <input type="range" id="set-master" min="0" max="1" step="0.05" value="${s.masterVol}" />
-          </label>
-          <label style="display:flex;justify-content:space-between;align-items:center;">
-            <span>背景配乐 (${Math.round(s.bgmVol * 100)}%) — ${this.sound.getBgmMode() === 'fallback' ? '五声古筝原声配乐（公开构建安全模式）' : '非战斗《未白镇》 / 战斗《云宫迅音》'}</span>
-            <input type="range" id="set-bgm" min="0" max="1" step="0.05" value="${s.bgmVol}" />
-          </label>
-          <label style="display:flex;justify-content:space-between;align-items:center;">
-            <span>战斗音效 (${Math.round(s.sfxVol * 100)}%)</span>
-            <input type="range" id="set-sfx" min="0" max="1" step="0.05" value="${s.sfxVol}" />
-          </label>
-          <label style="display:flex;justify-content:space-between;align-items:center;">
-            <span>静音</span>
-            <input type="checkbox" id="set-muted" ${s.muted ? 'checked' : ''} />
-          </label>
-          <label style="display:flex;justify-content:space-between;align-items:center;">
-            <span>减少闪光与震屏 (无障碍舒适模式)</span>
-            <input type="checkbox" id="set-reduced" ${s.reducedMotion ? 'checked' : ''} />
-          </label>
-          <label style="display:flex;justify-content:space-between;align-items:center;">
-            <span>跳过绝技长镜头特写</span>
-            <input type="checkbox" id="set-skip-ult" ${s.skipUltCutscene ? 'checked' : ''} />
-          </label>
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span>渲染画质</span>
-            <div style="display:flex;gap:6px;">
-              ${(['auto', 'high', 'medium', 'low'] as const)
-                .map((q) => `<button class="btn btn-xs ${s.quality === q ? 'btn-gold' : ''}" data-set-qual="${q}">${q}</button>`)
-                .join('')}
-            </div>
-          </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span>性能监控 HUD (F3)</span>
-            <button class="btn btn-xs" id="btn-toggle-perf">${this.showPerfHud ? '隐藏' : '显示'}</button>
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
-  private renderSlotsModal(): string {
-    const slots = listAllSlots();
-    return `
-      <div class="modal-backdrop" data-close-modal="1">
-        <div class="modal-card" onclick="event.stopPropagation()">
-          <h2 class="modal-title"><span>❖ 本地存档槽 (兼容V1旧档自动迁移)</span><button class="btn btn-xs" data-close-modal="1">关闭</button></h2>
-          ${[0, 1, 2]
-            .map((i) => {
-              const sl = slots[i];
-              const active = this.save.slotIndex === i;
-              return `
-                <div class="panel-box" style="padding:10px;display:flex;justify-content:space-between;align-items:center;border-color:${active ? 'var(--gold-bright)' : ''};">
-                  <div>
-                    <div style="font-weight:800;color:var(--gold-peak);">槽位 ${i + 1}${active ? ' [当前]' : ''}</div>
-                    <div style="font-size:11px;color:var(--text-sub);">${sl ? `神将 ${Object.keys(sl.roster).length}/32 · 灵宝 ${Object.keys(sl.treasures).length}/24 · 已破关 ${sl.clearedStages.length}` : '空白存档'}</div>
-                  </div>
-                  <div style="display:flex;gap:6px;">
-                    <button class="btn btn-sm btn-gold" data-switch-slot="${i}">${sl ? '载入' : '新建'}</button>
-                    ${sl ? `<button class="btn btn-sm btn-crimson" data-reset-slot="${i}">重置</button>` : ''}
-                  </div>
-                </div>
-              `;
-            })
-            .join('')}
-        </div>
-      </div>
-    `;
-  }
-
-  private renderPilesModal(): string {
-    const st = this.battleState;
-    if (!st) return '';
-    return `
-      <div class="modal-backdrop" data-close-modal="1">
-        <div class="modal-card" onclick="event.stopPropagation()">
-          <h2 class="modal-title"><span>📜 本场牌库与消耗区</span><button class="btn btn-xs" data-close-modal="1">关闭</button></h2>
-          <div style="font-weight:700;color:#7ce8ff;">待抽牌库 (${st.drawPile.length})</div>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;font-size:11px;">
-            ${st.drawPile.map((c) => `<span class="res-pill">${c.name} (${c.cost}灵${c.sealed ? '·封存' : ''})</span>`).join('') || '<span style="color:#666;">已抽空</span>'}
-          </div>
-          <div style="font-weight:700;color:#ffb899;">本场消耗区 (${st.exhaustPile.length} — 下场战斗恢复)</div>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;font-size:11px;">
-            ${st.exhaustPile.map((c) => `<span class="res-pill" style="opacity:0.75;">${c.name}</span>`).join('') || '<span style="color:#666;">暂无</span>'}
-          </div>
-          <div style="font-weight:700;color:#6ce0c5;">可循环弃牌堆 (${st.discardPile.length})</div>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;font-size:11px;">
-            ${st.discardPile.map((c) => `<span class="res-pill">${c.name}</span>`).join('') || '<span style="color:#666;">暂无</span>'}
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
-  // ============================================================================
-  // ZERO-DESYNC BATTLE OVERLAY & FAN HAND SYNC
-  // ============================================================================
 
   private mountBattleUnitOverlays(): void {
     const host = document.getElementById('battle-units-layer');
@@ -2266,162 +1821,46 @@ export class MythborneApp {
 
     this.uiLayer.querySelectorAll<HTMLElement>('[data-open-modal]').forEach((el) => {
       el.addEventListener('click', () => {
-        this.modal = el.dataset.openModal as 'settings' | 'slots';
-        this.renderUi();
+        this.openPanel(el.dataset.openModal as PanelKind);
       });
     });
 
-    this.uiLayer.querySelectorAll<HTMLElement>('[data-close-modal]').forEach((el) => {
-      el.addEventListener('click', () => {
-        this.modal = 'none';
-        this.renderUi();
-      });
+    this.uiLayer.querySelectorAll<HTMLButtonElement>('[data-show]').forEach(el=>el.onclick=()=>{
+      if (el.dataset.show==='open') {
+        const o=this.titleShowcaseList[this.titleShowcaseIdx];
+        this.navigate(o.kind==='deity'?'roster':'treasures',{focus:o.id});
+      } else {
+        this.changeShowcase(el.dataset.show==='next'?1:-1);
+        this.sound.playCardLift();
+      }
     });
 
-    // Packs Screen
-    this.uiLayer.querySelectorAll<HTMLElement>('[data-pack-mode]').forEach((el) => {
-      el.addEventListener('click', () => {
-        this.packSession.mode = el.dataset.packMode as 'deity' | 'treasure';
-        this.packSession.phase = 'idle';
-        this.packSession.ripProgress = 0;
-        this.renderUi();
-      });
-    });
-    this.uiLayer.querySelectorAll<HTMLElement>('[data-select-deity-pack]').forEach((el) => {
-      el.addEventListener('click', () => {
-        this.packSession.deityTierId = el.dataset.selectDeityPack as 'bronze' | 'epic' | 'primordial';
-        this.renderUi();
-      });
-    });
-    this.uiLayer.querySelectorAll<HTMLElement>('[data-select-treasure-pack]').forEach((el) => {
-      el.addEventListener('click', () => {
-        this.packSession.treasureTierId = el.dataset.selectTreasurePack as 'postnatal' | 'innate' | 'chaos_vault';
-        this.renderUi();
-      });
-    });
-    document.getElementById('btn-rip-pack')?.addEventListener('click', () => this.triggerPackOpen());
-    document.getElementById('btn-reveal-next')?.addEventListener('click', () => this.advancePackReveal());
-    document.getElementById('btn-reveal-skip')?.addEventListener('click', () => {
-      this.packSession.phase = 'summary';
-      this.renderUi();
-    });
-    document.getElementById('btn-pack-again')?.addEventListener('click', () => {
-      this.packSession.phase = 'idle';
-      this.packSession.ripProgress = 0;
-      this.packSession.dissolve = 0;
-      this.renderUi();
-    });
-
+    if (this.screen==='packs') this.packSession.bind(this);
     this.book.bind(this.uiLayer,this);
 
     if (this.screen === 'campaign') this.campaign.bind(this);
 
     // Battle Screen Controls (in-place toggle so active cinematic banners & HandFan drag state are NEVER wiped!)
     document.getElementById('btn-execute-arena')?.addEventListener('click', () => this.handleExecuteArena());
-    document.getElementById('btn-toggle-auto')?.addEventListener('click', (e) => {
-      this.cardSearch = null;
-      this.battleAutoPlay = !this.battleAutoPlay;
-      this.settings.autoPlayCards = this.battleAutoPlay;
-      persistSettings(this.settings);
-      const btn = e.currentTarget as HTMLElement | null;
-      if (btn) {
-        btn.classList.toggle('btn-gold', this.battleAutoPlay);
-        btn.textContent = `${this.battleAutoPlay ? '智能出牌' : '手动出牌'}`;
-      }
+    document.getElementById('btn-toggle-auto')?.addEventListener('click', () => {
+      this.setAutoPlay(!this.battleAutoPlay);
+      this.syncControls();
     });
-    this.uiLayer.querySelectorAll<HTMLElement>('[data-set-speed]').forEach((el) => {
-      el.addEventListener('click', () => {
-        this.settings.battleSpeed = Number(el.dataset.setSpeed) as 1 | 2 | 3;
+    this.uiLayer.querySelectorAll<HTMLElement>('[data-set-speed]').forEach(el => {
+      el.onclick=()=>{
+        this.settings.battleSpeed=Number(el.dataset.setSpeed) as 1|2|3;
         persistSettings(this.settings);
-        this.uiLayer.querySelectorAll<HTMLElement>('[data-set-speed]').forEach((b) => {
-          b.classList.toggle('btn-gold', Number(b.dataset.setSpeed) === this.settings.battleSpeed);
-        });
-      });
+        this.syncControls();
+      };
     });
-    document.getElementById('btn-retreat')?.addEventListener('click', () => this.navigate('campaign'));
+    document.getElementById('btn-retreat')?.addEventListener('click', () => this.openPanel('retreat'));
     document.getElementById('btn-retry-battle')?.addEventListener('click', () => {
       if (this.battleStage) this.startBattle(this.battleStage);
     });
-    document.getElementById('btn-open-draw-pile')?.addEventListener('click', () => {
-      this.modal = 'piles';
-      this.renderUi();
-    });
-    document.getElementById('btn-open-exhaust-pile')?.addEventListener('click', () => {
-      this.modal = 'piles';
-      this.renderUi();
-    });
-
-    // Settings Modal
-    document.getElementById('set-master')?.addEventListener('input', (e) => {
-      this.settings.masterVol = Number((e.target as HTMLInputElement).value);
-      this.sound.applySettings(this.settings);
-      persistSettings(this.settings);
-    });
-    document.getElementById('set-bgm')?.addEventListener('input', (e) => {
-      this.settings.bgmVol = Number((e.target as HTMLInputElement).value);
-      this.sound.applySettings(this.settings);
-      persistSettings(this.settings);
-    });
-    document.getElementById('set-sfx')?.addEventListener('input', (e) => {
-      this.settings.sfxVol = Number((e.target as HTMLInputElement).value);
-      this.sound.applySettings(this.settings);
-      persistSettings(this.settings);
-    });
-    document.getElementById('set-muted')?.addEventListener('change', (e) => {
-      this.settings.muted = (e.target as HTMLInputElement).checked;
-      this.sound.applySettings(this.settings);
-      persistSettings(this.settings);
-    });
-    document.getElementById('set-reduced')?.addEventListener('change', (e) => {
-      this.settings.reducedMotion = (e.target as HTMLInputElement).checked;
-      this.fx.reducedMotion = this.settings.reducedMotion;
-      this.handFan.setReducedMotion(this.settings.reducedMotion);
-      persistSettings(this.settings);
-    });
-    document.getElementById('set-skip-ult')?.addEventListener('change', (e) => {
-      this.settings.skipUltCutscene = (e.target as HTMLInputElement).checked;
-      persistSettings(this.settings);
-    });
-    this.uiLayer.querySelectorAll<HTMLElement>('[data-set-qual]').forEach((el) => {
-      el.addEventListener('click', () => {
-        this.settings.quality = el.dataset.setQual as SettingsData['quality'];
-        this.gl.applySettings(this.settings);
-        persistSettings(this.settings);
-        this.renderUi();
-      });
-    });
-    document.getElementById('btn-toggle-perf')?.addEventListener('click', () => {
-      this.showPerfHud = !this.showPerfHud;
-      this.renderUi();
-    });
-
-    // Slots Modal
-    this.uiLayer.querySelectorAll<HTMLElement>('[data-switch-slot]').forEach((el) => {
-      el.addEventListener('click', () => {
-        const idx = Number(el.dataset.switchSlot);
-        setActiveSlotIndex(idx);
-        this.save = loadOrCreateSlot(idx);
-        this.campaign.reset(this.save);
-        this.modal = 'none';
-        this.showToast(`已切换至存档槽 ${idx + 1}`);
-        this.renderUi();
-      });
-    });
-    this.uiLayer.querySelectorAll<HTMLElement>('[data-reset-slot]').forEach((el) => {
-      el.addEventListener('click', () => {
-        const idx = Number(el.dataset.resetSlot);
-        if (!window.confirm(`确定重置存档 ${idx + 1}？将清空该档收藏与战役进度。`)) return;
-        if (!deleteSlot(idx)) { this.showToast('无法重置存档'); return; }
-        if (this.save.slotIndex === idx) { this.save = loadOrCreateSlot(idx); this.campaign.reset(this.save); }
-        this.showToast(`已重置存档槽 ${idx + 1}`);
-        this.renderUi();
-      });
-    });
+    for (const id of ['btn-open-draw-pile','btn-open-exhaust-pile']) {
+      document.getElementById(id)?.addEventListener('click',()=>this.openPanel('piles'));
+    }
   }
-
-  // ============================================================================
-  // DETERMINISTIC VERIFICATION & TELEMETRY HOOKS (For Production QA & Proofs!)
-  // ============================================================================
 
   public getPerfSnapshot(): PerfSnapshot {
     return this.gl.getPerfSnapshot();

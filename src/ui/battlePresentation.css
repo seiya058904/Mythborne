@@ -10,7 +10,7 @@
   --progress: 0; --intro: 0; --outro: 0; --swing: 0; --flare: 0;
 }
 .battle-edict {
-  position: absolute; top: 13%; left: 50%; transform: translateX(-50%);
+  position: absolute; top: 77%; left: 50%; transform: translate(-50%,-50%);
   width: min(570px,96vw); text-align: center; padding: 6px 16px 10px;
   background: linear-gradient(90deg,transparent,#081217eb 24% 76%,transparent);
   border-block: 1px solid; border-image: linear-gradient(90deg,transparent,var(--accent),transparent) 1;

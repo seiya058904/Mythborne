@@ -177,6 +177,11 @@ button:is(.plain,.quiet,.imperial):hover:enabled { filter:brightness(1.19) satur
 @media(max-width:370px) { .court { padding-inline:4px; } .court .wordmark { font-size:21px; } }
 @media(max-height:500px) { :root { --court-h:50px; --space:7px; } }
 @media(prefers-reduced-motion:reduce) {
-  :is(.workbench,.paper-modal,.title-stage,.court,.settlement) * { animation-duration:.001ms!important; animation-iteration-count:1!important; transition-duration:0s!important; }
+  :is(.workbench,.paper-modal,.title-stage,.court,.settlement) * { animation:none!important; transition:none!important; }
+  .growth-receipt>i { display:none; }
 }
-body.calm :is(.workbench,.paper-modal,.title-stage,.court,.settlement) * { animation-duration:.001ms!important; animation-iteration-count:1!important; transition-duration:0s!important; }
+body.calm :is(.workbench,.paper-modal,.title-stage,.court,.settlement) * { animation:none!important; transition:none!important; }
+body.calm .growth-receipt>i { display:none; }
+
+#perf-hud { position:fixed; bottom:6px; left:6px; padding:4px 9px; background:#03080cdc; color:#7ce8ff;
+  font:12px/1.4 monospace; z-index:95; pointer-events:none; max-width:calc(100vw - 12px); }
