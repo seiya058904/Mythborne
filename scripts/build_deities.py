@@ -42,6 +42,7 @@ import build_thunderbird as thunderbird
 import build_blacktide as blacktide
 import build_canopy as canopy
 import build_pilgrims as pilgrims
+import build_sudhana as sudhana
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -3506,6 +3507,8 @@ ALL_CHARACTERS = [
 
 
 ILLUMINATED = {
+    "hong_haier": sudhana.hong_haier,
+    "hong_haier_awakened": sudhana.hong_haier_awakened,
     "zhu_bajie_awakened": pilgrims.zhu_bajie_awakened,
     "sha_wujing": pilgrims.sha_wujing,
     "sha_wujing_awakened": pilgrims.sha_wujing_awakened,
