@@ -83,6 +83,56 @@ function arrayCard(effectKey: ArraySpec['effectKey'], preferredPath: ArraySpec['
   return { propId, desc, arraySpec: { propId, preferredPath, effectKey, ...detail } };
 }
 
+type GuardianSpec = NonNullable<SecretScrollDef['guardianSpec']>;
+
+/** The Taiji Scroll adds a different benefit to each guardian. Only the listed
+ * percentages scale. Integer rage gains follow the battle engine's rounding. */
+export function describeGuardian(key: GuardianSpec['effectKey'], boost = 0) {
+  const pct = (base: number, cap = Infinity) => Math.round(Math.min(cap, base * (1 + boost)) * 100) / 100 + '%';
+  switch (key) {
+    case 'jin_guang_shield': {
+      const triggerDesc = '敌方施放整排、纵列或全体范围技时触发。';
+      const effectDesc = `全队各获生命上限${pct(22)}的护盾，反震施法者，造成其面板攻击力${pct(55)}的真实伤害。`
+        + (boost ? '全队各净化1个减益并回复10点怒气。' : '');
+      return { triggerDesc, effectDesc, desc: triggerDesc + effectDesc, shortTag: '敌群攻触发 · 金光护盾反震',
+        bossFallbackDesc: '对首领同样生效。' };
+    }
+    case 'ding_hai_counter': {
+      const effectDesc = '打断普通敌人的本次绝技，已消耗的怒气不返还。'
+        + (boost ? '打断成功时，全队各净化1个减益并回复12点怒气。' : '');
+      const bossFallbackDesc = `首领免疫打断，改为降低本次绝技直接伤害${pct(38, 55)}，使其防御降低25%，持续2轮。`;
+      return { triggerDesc: '敌方施放绝技时触发。', effectDesc, bossFallbackDesc,
+        desc: effectDesc + bossFallbackDesc, shortTag: '打断绝技 · 削弱首领' };
+    }
+    case 'qimen_intercept': {
+      const triggerDesc = '敌方单体攻击瞄准后排时触发。';
+      const effectDesc = `当前生命值最高的前排神将承受攻击，本次减伤25%，并以自身${pct(85)}攻击力反击。`
+        + (boost ? '若敌人仍可行动，全队各回复10点怒气。' : '');
+      const bossFallbackDesc = `对首领同样生效。前排无人时，后排各获生命上限${pct(28)}的护盾。`;
+      return { triggerDesc, effectDesc, bossFallbackDesc, shortTag: '敌切后触发 · 强转前排反击',
+        desc: triggerDesc + effectDesc + bossFallbackDesc };
+    }
+    case 'qingxin_mirror': {
+      const effectDesc = `抵挡敌方即将施加的1个减益，清除全队已有的减益，全队回复${Math.round(15 * (1 + boost))}点怒气。`
+        + (boost ? '全队各恢复自身生命上限的8%。' : '');
+      return { triggerDesc: '敌方对己方施加减益时触发。', effectDesc, desc: effectDesc,
+        shortTag: '抵挡减益 · 净化回怒', bossFallbackDesc: '能抵挡首领技能施加的首个减益。后续减益仍会生效，不解除阵法压制。' };
+    }
+    case 'tishen_straw_doll': {
+      const triggerDesc = '任一己方神将受到致命伤时触发。';
+      const effectDesc = `恢复至${pct(28, 45)}生命，清除减益并获得生命上限${pct(22)}的护盾。`
+        + (boost ? '获救者回复15点怒气。' : '');
+      return { triggerDesc, effectDesc, desc: triggerDesc + effectDesc,
+        shortTag: `免死 · 保留${pct(28, 45)}生命`, bossFallbackDesc: '能抵挡首领的致命一击。若为连击，后续攻击仍会生效。' };
+    }
+  }
+}
+
+function guardianCard(effectKey: GuardianSpec['effectKey'], trigger: GuardianSpec['trigger']) {
+  const { desc, shortTag, ...detail } = describeGuardian(effectKey);
+  return { desc, shortTag, guardianSpec: { trigger, effectKey, ...detail } };
+}
+
 export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
   // ---------------------------------------------------------------------------
   // 8 张通用神通 (art)
@@ -312,15 +362,7 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     reusable: false,
     unlockSource: 'starter',
     artId: 'guard_jinguang',
-    shortTag: '敌群攻触发 · 金光护盾反震',
-    desc: '敌方施放整排、纵列或全体攻击时，全队各获得生命上限22%的护盾，并反震施法者。',
-    guardianSpec: {
-      trigger: 'on_enemy_aoe',
-      triggerDesc: '敌方施放整排、纵列或全体范围技时触发',
-      effectDesc: '己方全队获得生命上限22%的护盾，并反震施法者，造成其面板攻击力55%的真实伤害。',
-      bossFallbackDesc: '对首领同样生效。',
-      effectKey: 'jin_guang_shield',
-    },
+    ...guardianCard('jin_guang_shield', 'on_enemy_aoe'),
   },
 
   guard_dinghai: {
@@ -331,15 +373,7 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     reusable: false,
     unlockSource: 'starter',
     artId: 'guard_dinghai',
-    shortTag: '打断绝技 · 削弱首领',
-    desc: '在敌方绝技命中前打断。若施法者为首领，则降低本次绝技直接伤害38%，并施加25%破甲，持续2轮。',
-    guardianSpec: {
-      trigger: 'on_enemy_ult',
-      triggerDesc: '敌方施放绝技时触发。',
-      effectDesc: '打断普通敌人的本次绝技，已消耗的怒气不返还。',
-      bossFallbackDesc: '首领免疫打断，改为降低本次绝技直接伤害38%，使其防御降低25%，持续2轮。',
-      effectKey: 'ding_hai_counter',
-    },
+    ...guardianCard('ding_hai_counter', 'on_enemy_ult'),
   },
 
   guard_qimen: {
@@ -350,15 +384,7 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     reusable: false,
     unlockSource: 'stage:2-1',
     artId: 'guard_qimen',
-    shortTag: '敌切后触发 · 强转前排反击',
-    desc: '敌方单体攻击瞄准后排时，令前排代为承受并反击。若前排无人，后排各获得生命上限28%的护盾。',
-    guardianSpec: {
-      trigger: 'on_backline_hit',
-      triggerDesc: '敌方单体攻击瞄准后排时触发。',
-      effectDesc: '当前生命值最高的前排神将承受攻击，本次减伤25%，并以自身85%攻击力反击。',
-      bossFallbackDesc: '对首领同样生效。前排无人时，后排各获得生命上限28%的护盾。',
-      effectKey: 'qimen_intercept',
-    },
+    ...guardianCard('qimen_intercept', 'on_backline_hit'),
   },
 
   guard_qingxin: {
@@ -369,15 +395,7 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     reusable: false,
     unlockSource: 'stage:4-1',
     artId: 'guard_qingxin',
-    shortTag: '抵挡减益 · 净化回怒',
-    desc: '抵挡敌方即将施加的1个减益，随即清除全队已有的减益，全队回复15点怒气。',
-    guardianSpec: {
-      trigger: 'on_enemy_debuff',
-      triggerDesc: '敌方对己方施加减益时触发。',
-      effectDesc: '抵挡本次1个减益，清除全队已有的减益，每人回复15点怒气。后续减益仍会生效。',
-      bossFallbackDesc: '能抵挡首领技能施加的减益，不解除阵法压制。',
-      effectKey: 'qingxin_mirror',
-    },
+    ...guardianCard('qingxin_mirror', 'on_enemy_debuff'),
   },
 
   guard_tishen: {
@@ -388,15 +406,7 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     reusable: false,
     unlockSource: 'stage:4-3',
     artId: 'guard_tishen',
-    shortTag: '免死 · 保留28%生命',
-    desc: '任一己方神将受到致命伤时，草人代死，使其恢复至28%生命，清除减益并获得生命上限22%的护盾。',
-    guardianSpec: {
-      trigger: 'on_fatal_hit',
-      triggerDesc: '任意己方神将即将承受致命伤害时触发',
-      effectDesc: '保留28%生命，清除减益，立刻获得生命上限22%的护盾。',
-      bossFallbackDesc: '能抵挡首领的致命一击。若为连击，后续攻击仍会生效。',
-      effectKey: 'tishen_straw_doll',
-    },
+    ...guardianCard('tishen_straw_doll', 'on_fatal_hit'),
   },
 };
 

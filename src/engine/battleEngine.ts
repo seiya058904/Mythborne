@@ -1,5 +1,5 @@
 import { DEITIES, FACTION_INFO, getElementModifier, getSkillDescription, getSkillMultiplier } from '../data/deities';
-import { describeFormation, SECRET_SCROLLS } from '../data/scrolls';
+import { describeFormation, describeGuardian, SECRET_SCROLLS } from '../data/scrolls';
 import { computeResonance, getTreasureActiveDescription, getTreasureActiveMultiplier, getTreasurePassiveValue, TREASURES } from '../data/treasures';
 import { computeDeityStats } from './progression';
 import { forecastCrit, isForecast, searchTurn, type AutoPlan } from './autoPlanner';
@@ -194,6 +194,13 @@ function activeFormation(state: BattleState, scrollId: string, anchor: BattleUni
     effectKey, turnsLeft: spec.duration, propId, backlashDesc: spec.backlashDesc,
     teamBonusDesc: spec.teamBonusDesc, anchorBonusDesc: spec.anchorBonusDesc,
   };
+}
+
+export function getGuardianDetails(state: TreasureLoadout, scrollId: string) {
+  const spec = SECRET_SCROLLS[scrollId]?.guardianSpec;
+  if (!spec) return null;
+  const boost = getTeamTreasurePassive(state, 'guardian_empower')?.val ?? 0;
+  return describeGuardian(spec.effectKey, boost);
 }
 
 function getTeamArray(state: BattleState, team: 'player' | 'enemy'): ActiveArrayState | null {
@@ -1267,7 +1274,7 @@ function declareEnemyIntents(state: BattleState, events: BattleEvent[]): void {
       fallbackRule,
       isDanger: willUlt || (enemy.isBoss && skill.target !== 'front_enemy'),
       bossCounterNote: enemy.isBoss
-        ? '首领霸体，眩晕和封法转为降攻20%、破甲15%两轮。定海镇魂印改为降低本次绝技伤害38%，破甲25%两轮。'
+        ? '首领霸体，眩晕和封法转为降攻20%、破甲15%两轮。触发定海镇魂印时，' + getGuardianDetails(state, 'guard_dinghai')!.bossFallbackDesc
         : undefined,
     };
     enemy.intent = intent;
@@ -1454,9 +1461,11 @@ export function createBattleState(
   }
 
   const chosenScrolls = new Set((save.deckScrolls || []).slice(0, 4));
+  const loadout = { equippedTreasureIds, equippedTreasureLevels };
   for (const sid of chosenScrolls) {
     const sdef = SECRET_SCROLLS[sid];
     if (!sdef) continue;
+    const guardian = getGuardianDetails(loadout, sid);
     deck.push({
       uid: `c_${cardSeq++}_scroll_${sid}`,
       category: sdef.category,
@@ -1464,8 +1473,8 @@ export function createBattleState(
       name: sdef.name,
       cost: sdef.cost,
       reusable: !!sdef.reusable,
-      desc: getFormationDetails({ equippedTreasureIds, equippedTreasureLevels }, sid)?.desc ?? sdef.desc,
-      shortTag: sdef.shortTag,
+      desc: getFormationDetails(loadout, sid)?.desc ?? guardian?.desc ?? sdef.desc,
+      shortTag: guardian?.shortTag ?? sdef.shortTag,
       artId: sdef.artId,
     });
   }
@@ -2086,15 +2095,16 @@ export function playCard(state: BattleState, cardUid: string): { ok: boolean; re
 
   // 4. GUARDIAN CARD -> Sets armed reactive counter on the Guardian Altar!
   if (card.category === 'guardian' && sdef.guardianSpec) {
+    const info = getGuardianDetails(state, sdef.id)!;
     const g: ActiveGuardianState = {
       scrollId: sdef.id,
       name: sdef.name,
       team: 'player',
       trigger: sdef.guardianSpec.trigger,
       effectKey: sdef.guardianSpec.effectKey,
-      triggerDesc: sdef.guardianSpec.triggerDesc,
-      effectDesc: sdef.guardianSpec.effectDesc,
-      bossFallbackDesc: sdef.guardianSpec.bossFallbackDesc,
+      triggerDesc: info.triggerDesc,
+      effectDesc: info.effectDesc,
+      bossFallbackDesc: info.bossFallbackDesc,
       triggered: false,
     };
     state.playerGuardian = g;
@@ -2296,7 +2306,7 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
             triggerSourceUid: actor.uid,
             cancelledAction: false,
             bossFallback: true,
-            effectText: `定海镇魂·首领绝技减伤${Math.round((1 - bossDamageNerf) * 100)}%并破甲！`,
+            effectText: `定海镇魂·首领绝技减伤${Math.round((1 - bossDamageNerf) * 10000) / 100}%并破甲！`,
           });
           addStatus(state, actor, 'guardian', { kind: 'def_down', turns: 2, value: 0.25 }, events);
         } else {
@@ -2326,7 +2336,7 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
           triggerSourceUid: actor.uid,
           cancelledAction: false,
           bossFallback: false,
-          effectText: `金光护体：全队展开${Math.round(22 * gMult)}%护盾并反震！`,
+          effectText: `金光护体·全队展开${Math.round(2200 * gMult) / 100}%护盾并反震！`,
         });
         for (const ally of state.units.filter((u) => u.alive && u.team === 'player')) {
           addStatus(state, ally, 'guardian', { kind: 'shield', turns: 2, value: Math.round(ally.maxHp * 0.22 * gMult) }, events);
@@ -2364,7 +2374,7 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
             triggerSourceUid: actor.uid,
             cancelledAction: false,
             bossFallback: false,
-            effectText: `奇门截影·紧急护佑：为后排展开${Math.round(28 * gMult)}%护盾！`,
+            effectText: `奇门截影·后排获得${Math.round(2800 * gMult) / 100}%护盾！`,
           });
           for (const ally of state.units.filter((u) => u.alive && u.team === 'player' && !isFrontRow(u))) {
             addStatus(state, ally, 'guardian', { kind: 'shield', turns: 2, value: Math.round(ally.maxHp * 0.28 * gMult) }, events);

@@ -4,7 +4,7 @@ import { DEITIES, PLAYABLE_DEITY_IDS, getSkillDescription, getSkillMultiplier } 
 import { SECRET_SCROLLS } from '../../data/scrolls';
 import { ALL_TREASURE_IDS, TREASURES, formatTreasurePassiveValue, getTreasureActiveDescription, getTreasureActiveMultiplier, getTreasurePassiveValue } from '../../data/treasures';
 import type { BattleState, BattleUnit, StatusKind } from '../../types';
-import { createBattleState, executeArenaRound, getEffectiveAtk, getFormationDetails, getShieldTotal, getStatus, pickBestArrayAnchor, playCard, previewCardPlay } from '../battleEngine';
+import { createBattleState, executeArenaRound, getEffectiveAtk, getFormationDetails, getGuardianDetails, getShieldTotal, getStatus, pickBestArrayAnchor, playCard, previewCardPlay } from '../battleEngine';
 import { createFreshSave } from '../saveManager';
 
 function fixture(ids: (string | null)[], options: {
@@ -267,6 +267,24 @@ describe('Turn economy, status lifetimes and reactions', () => {
 });
 
 describe('Displayed values and their combat sources', () => {
+  it('quotes each empowered guardian consistently on the card and in the armed slot, including caps', () => {
+    for (const [id, expected] of [
+      ['guard_dinghai', '51.3%'], ['guard_jinguang', '29.7%'], ['guard_qimen', '114.75%'],
+      ['guard_qingxin', '20点怒气'], ['guard_tishen', '37.8%'],
+    ]) {
+      const { state } = fixture(['nezha'], { relics: ['taiji_scroll'], scrolls: [id] });
+      const details = getGuardianDetails(state, id)!;
+      expect(details.desc).toContain(expected);
+      expect([...state.hand, ...state.drawPile].find((c) => c.sourceId === id)?.desc).toEqual(details.desc);
+      arm(state, id);
+      expect(state.playerGuardian?.effectDesc).toEqual(details.effectDesc);
+      expect(state.playerGuardian?.bossFallbackDesc).toEqual(details.bossFallbackDesc);
+    }
+    const { state } = fixture(['nezha'], { relics: ['taiji_scroll'], treasureLevel: 20, refine: 5 });
+    expect(getGuardianDetails(state, 'guard_dinghai')!.desc).toContain('55%');
+    expect(getGuardianDetails(fixture(['nezha']).state, 'guard_dinghai')!.desc).toContain('38%');
+  });
+
   it('shows the equipped Hetu bonus on cards and active formations without gifting it to the opponent', () => {
     const { state, allies: [hero] } = fixture(['yunxiao'], { relics: ['luo_shu_hetu'], scrolls: ['array_zhuxian'] });
     const info = getFormationDetails(state, 'array_zhuxian')!;
