@@ -111,6 +111,12 @@ describe('Causal battle choreography', () => {
     const events = [cast('sun_wukong'), hit(), counter, hit(), hit()];
     const s = timeline(events);
     const contacts: number[] = [];
+    const cue = s.callbacks.onAudioCue;
+    const accents: [number | undefined, boolean | undefined][] = [];
+    s.callbacks.onAudioCue = (...args) => {
+      if (args[0] === 'impact') accents.push([args[3], args[4]]);
+      cue?.(...args);
+    };
     let count = 0;
     for (let i = 0; i < 600 && s.director.isBusy(); i++) {
       s.step(1, false, false, i % 11 === 8 ? 0.091 : 1 / 72);
@@ -136,6 +142,7 @@ describe('Causal battle choreography', () => {
     expect(contacts[0]).toBeGreaterThan(1.97);
     expect(contacts[2] - contacts[1]).toBeGreaterThan(0.36);
     expect(s.log.filter(e => e.name === 'impact').map(e => e.time)).toEqual(contacts);
+    expect(accents).toEqual([[0, false], [1, false], [2, true]]);
     const reflected = s.log.filter(e => e.name === 'damage')[1].time;
     expect(reflected - contacts[0]).toBeGreaterThan(0.19);
     expect(reflected).toBeLessThan(contacts[1]);

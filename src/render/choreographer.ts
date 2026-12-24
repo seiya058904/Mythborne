@@ -64,7 +64,8 @@ const verticalPan = (height: number) => Math.min(36, height * 0.055);
 export interface ChoreoCallbacks {
   onFloatingText: (callout: FloatingCallout) => void;
   onAudioSkill: (vfx: string, tier: 'basic' | 'ultimate' | 'exclusive' | 'treasure') => void;
-  onAudioCue?: (cue: 'charge' | 'swing' | 'impact', vfx: SignatureVfxId, tier: 'basic' | 'ultimate' | 'exclusive') => void;
+  onAudioCue?: (cue: 'charge' | 'swing' | 'impact', vfx: SignatureVfxId, tier: 'basic' | 'ultimate' | 'exclusive',
+    index?: number, last?: boolean) => void;
   onAudioSfx: (kind: 'hit' | 'crit' | 'heal' | 'shield' | 'death' | 'array' | 'array_break' | 'guardian' | 'reaction' | 'phase', extra?: string) => void;
   onDuckBgm: (durationSec: number, ratio?: number) => void;
   onBattleEnded: (winner: 'player' | 'enemy', rounds: number, report: BattleSummaryReport) => void;
@@ -512,7 +513,9 @@ export class BattleChoreographer {
     const col: RGB = ev.crit ? [1, 0.88, 0.39] : direct ? a.technique.color : [0.65, 0.85, 1];
     if (a && direct && fx.actionFrame) {
       playImpact(fx, fx.actionFrame);
-      if (!fx.turbo && (!a.index || a.technique.delivery === 'avatar')) cb.onAudioCue?.('impact', a.cast.vfx, a.cast.skillKind);
+      if (!fx.turbo && (!a.index || a.technique.delivery === 'avatar')) {
+        cb.onAudioCue?.('impact', a.cast.vfx, a.cast.skillKind, a.index, a.last);
+      }
       a.land(fx.actionFrame.target, fx.actionFrame.actor);
       this.frameDt = 0;
     }
