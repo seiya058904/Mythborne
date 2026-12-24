@@ -46,6 +46,7 @@ import build_sudhana as sudhana
 import build_moonfan as moonfan
 import build_sandalwood as sandalwood
 import build_southerngate as gate
+import build_faultlords as faultlords
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -3510,6 +3511,8 @@ ALL_CHARACTERS = [
 
 
 ILLUMINATED = {
+    "enemy_fire_demon": faultlords.enemy_fire_demon,
+    "enemy_chaos_fiend": faultlords.enemy_chaos_fiend,
     "boss_lijing": gate.boss_lijing,
     "enemy_sky_guard": gate.enemy_sky_guard,
     "tang_sanzang": sandalwood.tang_sanzang,
