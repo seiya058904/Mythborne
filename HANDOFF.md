@@ -1,84 +1,10 @@
-# Mythborne (《洪荒神话 · 封神录》) — V2 Flagship Living Engineering Handoff
+# Mythborne V3 · 工作交接
 
-> **Last Updated**: 2026-12-24 17:50 (+09:00) — **ALL 3 INDEPENDENT CROSS-AUDITORS UNANIMOUSLY SIGNED OFF (`APPROVED`, `0 P0 / 0 P1`)**
-> **Workspace**: `D:\xia zai\AI project\Project in Iteration\Mythborne`
-> **Baseline Commit**: `7c65110` (Round-1 Milestone 2)
-> **External Read-Only Reference**: `D:\xia zai\AI project\Project in Iteration\MythRip` (verified unmodified; `0` tracked changes)
+## 恢复点 0 · 2026-12-24 20:56 JST
 
----
-
-## 1. Final Delivery & Unanimous Sign-Off Status
-
-- **Unanimous Multi-Agent Gate**: **PASSED (3/3 `APPROVED`, `0 P0 / 0 P1`)**
-  - **Cross-Auditor #1 (`b0e366bf-259b-4c5d-a77e-838784a93454` — Code, Rules & Architecture)**: `FINAL VERDICT: APPROVED` (`0 P0 / 0 P1`)
-  - **Cross-Auditor #2 (`c91c5e19-0b6a-4982-bce2-3ab4ce5a2093` — Visual & Frame-by-Frame Critic)**: `FINAL VERDICT: APPROVED` (`0 P0 / 0 P1`; Static Pixel Art 9.5/10, Pure-Pixel 9.5/10, STS2 & 1× Battle 9.3/10, UI/Mobile 9.2/10)
-  - **Cross-Auditor #3 (`3ecd08af-0459-4881-a32c-2dfba5166bdc` — Feel, Audio & Engineering Perf)**: `FINAL VERDICT: APPROVED` (`0 P0 / 0 P1`)
-- **Automated Verification**:
-  - `npx tsc --noEmit`: **0 errors**
-  - `npm test` (`vitest run`): **11 / 11 PASS** (`85 ms`)
-  - `scripts/qa_v2_acceptance.py` (Desktop `1280×720` + Simulated Mobile `390×844 DPR 2`): **10 / 10 checks PASS**, `0` console errors, `0` uncaught page errors, `0` failed requests.
-- **Deliverables Ready Locally (NO `git push`, deploy, or publish performed)**:
-  - Full local source + clean Git commit on `master` (local 8-bit BGM strictly excluded via `.gitignore`).
-  - Full local production web build in `dist/` (includes local 8-bit BGM `bgm_menu.m4a` & `bgm_battle.m4a`).
-  - Public-safe offline package `Mythborne-web-build.zip` (built with `MYTHBORNE_PUBLIC_BUILD=1`, verified **0** `bgm` files, zero HTTP 404s, automatic pentatonic fallback BGM).
-  - Uncut 1× full-audio Boss battle video `output/boss_battle_1x_full_audio.mp4` (`44.76 s`, H.264 `1280×720 30fps`, stereo AAC `44100 Hz`, `mean -20.9 dB / max -3.6 dB`, `0` silence gaps) + 10 extracted keyframes `output/video_keyframes_final/kf_01..10.png`.
-  - Complete reports & docs: `VERIFICATION_REPORT.md`, `README.md`, `THIRD_PARTY_LICENSES.md`, `HANDOFF.md`.
-
----
-
-## 2. Architecture & Flagship V2 Achievements
-
-### A. Collector-Grade Pixel Art V4 & HD-2D Environments
-- **43 Characters (32 Playable Deities + 5 Bosses + 6 V4 Enemies)**: `scripts/build_deities.py` → `public/assets/cards_atlas.png` + `cards_mask_atlas.png` + `cards_atlas.json` (43/43 exact `artId` match).
-- **24 Four-Tier Spiritual Treasures**: `scripts/build_treasures.py` → `public/assets/treasures_atlas.png` + `treasures_mask_atlas.png` + `treasures_atlas.json` + 24 transparent `64×64` PNGs (`public/assets/treasures/*.png`). Strict 4-Tier palettes (`postnatal` matte bronze-jade `B=0`; `innate` violet-cloud; `supreme` vermilion-gold + 3.5s sweep; `chaos` abyssal + 1px prism `#7CE8FF/#D7AEFF/#FFE394` + 4-corner star flares) + 5 crisp `#FCEBA6` Merit (`功`) seals. Native `96×112` card rendering in `src/render/shaders.ts` with depth-jump parallax edge guard (`abs(candMask.a - rawMask.a) < 0.36`).
-- **44 Bespoke Transparent Pixel Battle Props**: `scripts/build_props.py` → `public/assets/props_atlas.png` + `.json` (44/44 wired in combat, `0` missing, `0` unused).
-- **5 Upgraded HD-2D Xuan-Mo Battlefields**: `scripts/build_scenes_and_packs.py` → 15 parallax layers (`_far/_mid/_fg`) keeping `#12131A–#1B1822` Xuan-Mo tone with rich mythic architecture and atmosphere.
-
-### B. Slay-the-Spire-2–Caliber Card Feel & Causal Choreography
-- **`src/ui/cardFlight.ts` & `src/ui/handFan.ts`**:
-  - Keyed DOM reconciliation, staggered deal-in from Draw Pile, deferred deal queue during Arena execution, 3D tilt/glare, neighbor parting, pooled 3-curve SVG cubic Bezier targeting arcs, pointed sword-qi comet flight with diamond phantoms + WebGL GPU spark trail (`fx.spawnCardFlightStep` / `fx.spawnCardFlightBurst`), Tuck & Exhaust flights, and complete non-truncated short block reasons (`formatShortBlockReason`).
-  - Full in-flight race protection (`setCardInFlight`, `isCardInFlight`, `battleSessionSeq`, `Space`/Execute/screen guards, container-remount drag cleanup).
-- **`src/render/choreographer.ts` & `src/ui/app.ts`**:
-  - Full **Causal Presentation Snapshot** (`presentationSnap`) keeping round, spirit, pile counts, arrays, guardian, unit HP/shield/rage/statuses/intents, Boss phase bar, inspector popover, and WebGL telegraphs/arrays 100% causally synchronized during `1×`/`2×` playback while remaining decoupled from deterministic settlement (`1×`/`2×`/`3×` bit-identical outcomes).
-  - Per-`targetUid` floating text lanes anchored above unit cards (`y - 52 - lane * 23`) so enemy names and HP bars are never obscured; `overflow: clip` + `scrollTop = 0` guard eliminating implicit `.battle-hud` scroll drift.
-
-### C. Core Tactical Gameplay, Balance & Audio
-- **5 Combat Card Categories, 18 Secret Scrolls, 3-Path Resonance (`3-0-0` / `2-1-0` / `1-1-1`)**:
-  - Authentic 10-seed empirical matrix on Stage `2-3` (`Lv.9` vs `Lv.12` Bull Demon King):
-    - `3-0-0` Pure Martial: `100%` WR, `6.1` avg rounds, `59.5%` avg HP
-    - `3-0-0` Pure Immortal: `100%` WR, `6.6` avg rounds, `43.8%` avg HP
-    - `3-0-0` Pure Mystic: `100%` WR, `12.3` avg rounds, `100.0%` avg HP
-    - `2-1-0` Hybrid: `100%` WR, `6.9` avg rounds, `75.2%` avg HP
-    - `1-1-1` Tri-Path: `100%` WR, `7.7` avg rounds, `87.7%` avg HP
-- **Audio Engine (`src/audio/soundEngine.ts`)**:
-  - Local 8-bit BGM (`bgm_menu.m4a` *Littleroot Town 8-bit*, `bgm_battle.m4a` *Yungong Xunyin 8-bit*) isolated from Git and stripped cleanly under `MYTHBORNE_PUBLIC_BUILD=1` with zero-404 procedural fallback.
-  - Pitch-stepped pentatonic card SFX, 4-Tier Treasure reveal SFX, 4-stage highlight skill SFX, `maxSampleDur = 1.55s` long-sample fade gate, 6-voice priority pool, `DynamicsCompressorNode`, BGM ducking, and real-time master-bus audio capture.
-
----
-
-## 3. Multi-Agent Contributions, Audit History & Rejected Attempts
-
-- **Production Subagents**:
-  - `e4a06ff6-...`: Pixel Art V4 framework (`pixel_lib.py`), 4 benchmark treasures, 6 flagship deities + 2 Bosses, initial props & scenes.
-  - `842fc035-...`: 24 Treasures data/resonance, 18 Secret Scrolls, V2 audio engine foundation.
-  - `685f62c5-...`: All 43 characters (`build_deities.py`, 2 visual polish rounds).
-  - `833a15e1-...`: All 24 treasures (`build_treasures.py`, strict B=0 postnatal + 5 Merit seals, 2 polish rounds).
-  - `fb02c607-...`: STS2 card feel, SVG Bezier targeting arcs & flight engine (`cardFlight.ts`, `handFan.ts`).
-  - `709a80c3-...`: 44 pixel props, deepened 5 HD-2D scenes, shaders & 4-beat choreography (`build_props.py`, `build_scenes_and_packs.py`, `shaders.ts`, `fxSystem.ts`, `choreographer.ts`).
-  - `be0356b4-...`: V4 upgrade of all 6 basic enemies + STS2 pitch-stepped & 4-Tier treasure audio.
-- **Independent Audit Rounds (ALL Blocking Defects Closed)**:
-  - **Round 1 (`01b2164f-...`)**: Found 6 P0 + 10 P1 defects (treasure/deity passive wiring, reusable card anti-loop, front-row protection on downgraded/swapped intents, endless skip unlock, causal presentation snapshot, public-build 404 isolation, Mystic 3-0-0 balance) — **100% fixed by Coordinator**.
-  - **Round 2 (`b0e366bf-...`, `c91c5e19-...`, `3ecd08af-...`)**: Found 1 Visual P0 (`.battle-hud` implicit scroll) + 9 P1s (full `presentationSnap` WebGL/HUD wiring, card flight race guards, `five_ult_chain_stress` Chaos Bell flush, callout overlap/z-index, `formatShortBlockReason`, per-`targetUid` float lanes, toast/Merit badge & mobile `09b`/`09c`, Test #11 authentic 5-Mystic) — **100% fixed by Coordinator**.
-  - **Round 3 (`b0e366bf-...`, `c91c5e19-...`, `3ecd08af-...`)**: Unanimous **`3/3 APPROVED` (`0 P0 / 0 P1`)**.
-- **Failed / Rejected Attempts Logged**:
-  - *Xiangwangxing* Hi-Res → 8-bit pitch-resynthesis (`scripts/try_xiangwang_8bit.py`): rejected due to polyphonic pitch jitter (`tonal_concentration 0.7805` vs native `0.9362`); excluded from repository commit.
-  - First-pass rectangular CSS stretch on `launchCardFlight`: spotted visually in `06d_battle_card_flight_trail.png`, upgraded to pointed mythic sword-qi comet with diamond phantoms.
-
----
-
-## 4. Safe Resumption / Next-Iteration Ideas (Non-Blocking)
-- All Round-2 flagship deliverables and unanimous audit gates are **100% COMPLETE**.
-- Optional future P2 polish ideas noted by Visual Critic #2:
-  1. Ultra-slim non-battle toast bar or bottom-corner toast placement on Campaign screen so rapid upgrade notifications never graze the secondary sub-tab top border (`05_campaign_formation_v2.png`).
-  2. Slight extra horizontal lane spread (`±24px`) for simultaneous multi-status procs on high-reaction burst frames (`kf_06.png`).
-  3. On-device physical Android/iOS mobile profiling if migrating to mobile distribution.
+- 本地 main 起点及 git ls-remote 实测 origin/main 均为 1dac05db，父提交 7d15e0b。起点工作区无改动，V2 交接可用 `git show 1dac05db:HANDOFF.md`。不得推送、发布、部署、加依赖，MythRip 只读，音乐不得进入公开产物、Git 或公开影像。
+- 用户授权同模型多代理、V3 大迭代、正式构建、离线包、真实录像与本地提交。主代理负责主界面、布阵、图鉴、选择与成长、存档、音效、战斗 HUD / Cut-in / 手牌衔接、集成与验收。art 负责像素素材、GL 及着色器，choreography 负责时序、动作与 FX，tactics 负责自动决策、引擎正确性、数值与策略实证。各自只提交本人文件。
+- 已用 git archive 在 output/v3/v2 重建只含公开内容的 V2，原始新档与桌面、手机实测截图在 output/v3/before，脚本 output/v3/baseline.py。V2 的 11 个用例通过。第一版测试会重复发现解压到 output 的测试，已将测试命令限定 src。包版本从 2.0.0 和锁文件中遗留的 1.0.0 统一成 3.0.0，不变更依赖。Chrome + Python Playwright 1.63.0，Node 24.15.0，Vite 6.4.6，Vitest 3.2.7，TS 5.9.3。
+- 实测观察：标题页只有网点衬底与功能说明。布阵页空白和微小按钮并存，候选/装备需要来回区分。旧存档的空秘卷会被擅自补满。旧验收脚本会排除超过 250 ms 的帧和无效测量回填 16.6，V3 不沿用。旧公开插件硬编码 dist 后删音乐，改为从源头只拷贝允许的内容。
+- 已对齐契约：战斗快照覆盖所有速度，BattleEvent 添加事后气血、护盾、有效伤害、状态和替身字段。单一演出时钟由 choreographer 推进战斗 FX 与单位。投影对 FX 用世界坐标，对卡面和 HUD 用屏幕坐标。新档默认智能出牌，旧档保留手动选择。
+- 下步验证：先跑通灵宝候选、悟空强技及东海成品样段，再推广。保留旧版对照，覆盖满收藏/新档/迁移/手机/缩放、完整实时战斗和尾击、同机多轮帧间隔与开销、多速度一致、策略和元始天尊多种子替换。最终构建和解包再验，检查差异和本地历史。正式证据写入 VERIFICATION_REPORT.md。当前尚未验收 V3。

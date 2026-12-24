@@ -494,7 +494,7 @@ export interface SettingsData {
   fastReveal: boolean;
   skipUltCutscene: boolean;
   quality: 'auto' | 'high' | 'medium' | 'low';
-  autoPlayCards?: boolean;       // Optional full-auto card helper
+  autoPlayCards?: boolean;       // Smart play by default. Manual control is opt-in.
 }
 
 export interface SaveSlotData {
@@ -677,6 +677,8 @@ export type BattleEvent =
   | {
       type: 'guardian_triggered';
       guardian: ActiveGuardianState;
+      savedUid?: string;
+      savedHp?: number;
       triggerSourceUid: string;
       cancelledAction: boolean;
       bossFallback: boolean;
@@ -701,6 +703,9 @@ export type BattleEvent =
       targetUid: string;
       amount: number;
       shieldAbsorbed: number;
+      hpAfter?: number;
+      shieldAfter?: number;
+      effective?: number;        // Actual HP removed, excluding overkill
       crit: boolean;
       elementMod: 'advantage' | 'resist' | 'neutral';
       isTrue?: boolean;
@@ -718,8 +723,8 @@ export type BattleEvent =
       bonusValue: number;
     }
   | { type: 'heal'; sourceUid: string; targetUid: string; amount: number }
-  | { type: 'shield'; sourceUid: string; targetUid: string; amount: number }
-  | { type: 'status'; targetUid: string; kind: StatusKind; applied: boolean; label: string }
+  | { type: 'shield'; sourceUid: string; targetUid: string; amount: number; shieldAfter?: number }
+  | { type: 'status'; targetUid: string; kind: StatusKind; applied: boolean; label: string; statusesAfter?: StatusEffect[] }
   | { type: 'rage'; targetUid: string; delta: number; value: number }
   | { type: 'death_intercept'; targetUid: string; label: string; healAmount: number }
   | { type: 'death'; targetUid: string; killerUid: string }
@@ -752,6 +757,8 @@ export interface BattleState {
   cardsPlayedThisRound: number;
   reusablePlayedUidsThisRound: string[]; // Anti-infinite-loop guard: each reusable card playable once per round
   nextRoundSpiritPenalty: number;        // Wuxing array break backlash penalty
+  nextSpiritBonus?: number;
+  roundProcs?: Record<string, number>;
   ccImmunityUsedUids: string[];          // Merit Golden Lotus first-CC immunity tracker
   zhaoWealthStacks: number;              // Zhao Gongming passive wealth stacks
   // Arrays & Guardians (max 1 active primary array & max 1 armed guardian per team)
