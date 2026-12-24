@@ -165,7 +165,7 @@ export class BattleChoreographer {
         Object.assign(g, p.point(g.x, g.y));
       }
     }
-    fx.reflow(p);
+    fx.reflow(p, width, height);
     if (this.action) {
       const center = (id?: string) => {
         const v = id && visuals.get(id);
@@ -834,6 +834,13 @@ export class BattleChoreographer {
       case 'death': {
         const tv = visuals.get(ev.targetUid);
         if (tv) {
+          // Intercepts and revivals never enter the finishing pose. Wait for
+          // the last dispatched death even if several units fall in a sweep.
+          const final = this.queue.at(-1)?.type === 'battle_end' &&
+            !this.queue.some(step => step.type === 'damage' || step.type === 'death' || step.type === 'cast');
+          if (final && !turbo && !reducedMotion) {
+            fx.impacts.finish(tv.x, tv.y, screenW, screenH, fx.actionFrame);
+          }
           fx.playDeathShatter(tv.x, tv.y);
           this.unitCallout(cb, tv, ev.targetUid, 'ft-status', '陨落', '', 'minor');
           cb.onAudioSfx('death');

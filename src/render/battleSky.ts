@@ -28,6 +28,64 @@ export const BATTLE_STROKE_GLSL = `
       rgb = mix(rgb, vec3(1.,.92,.48), .74 * (1. - t));
       a = v_color.a * coverage * (1. - t * .81);
     }
+  } else if (mode < 10.5) {
+    // Stone fractures stay attached to the point of contact as the rim
+    // travels out. Straight segments change direction at the same joints.
+    float sector = theta * 1.750704 + pW;
+    float spoke = floor(sector);
+    float along = r * 6.;
+    float joint = floor(along);
+    float id = spoke * 19. + joint;
+    float k = mix(hash1(id),hash1(id + 1.),fract(along));
+    float bend = fract(sector) - .5 + (k - .5) * .33;
+    float fracture = min(abs(bend), abs(bend + .28 * fract(along)) + .012);
+    float reach = .59 + .38 * hash1(spoke + 8.);
+    float rim = .32 + .62 * smoothstep(-.04,.46,seed);
+    float w = .027 + .053 * (1. - r);
+    float edge = abs(r - rim + .026 * (k - .5));
+    bool rock = r < reach && r < rim && fracture < w;
+    bool ring = edge < .028 * (1. - seed) && k > .25;
+    if (rock || ring) {
+      if (ring) {
+        rgb = mix(rgb, vec3(1.,.98,.74), .46);
+      } else if (fracture > w * .48) {
+        rgb = vec3(.054,.025,.055);
+      } else {
+        rgb *= (1.42 - r * .6) * (1. - .67 * seed);
+      }
+      a = v_color.a;
+    } else if (r < rim * .77) {
+      rgb = vec3(.066,.016,.039);
+      a = v_color.a * .58 * (1. - r);
+    }
+  } else if (mode < 11.5) {
+    // One impact has a broad broken brush head and a counterstroke,
+    // both printing into the same wedge. Keep the weapon face clear.
+    float lane = theta * 2.705634 + .37;
+    float nib = floor(lane);
+    float grit = hash1(nib + 9.);
+    float f = fract(lane) - .46 + .16 * (grit - .5);
+    float extent = .4 + .6 * grit;
+    float drive = smoothstep(-.07,.45,seed);
+    float tip = extent * (.68 + .32 * drive);
+    float root = .045 + seed * seed * .59;
+    float cap = max(.0,(tip - r) / tip);
+    float edge = abs(f + .08 * r) * r;
+    float spread = (.042 + .085 * hash1(nib)) * cap;
+    if (r < root || r > tip || edge > spread) discard;
+    if (edge > spread * .8) {
+      rgb = vec3(.078,.02,.053);
+    } else if (edge < spread * .29 || r < root + .09) {
+      rgb = mix(rgb, vec3(1.,1.,.9), .9);
+    } else if (edge > spread * .45 && grit < .5) discard;
+    a = v_color.a * smoothstep(-.02,.115,r - root);
+  } else {
+    // Split shards have a hot cut edge and a charcoal face.
+    float plane = abs(q.x + .23 * q.y) + abs(q.y) * .61;
+    if (plane > .85 || q.y < -.84) discard;
+    if (plane < .62 && q.y > -.61) rgb = vec3(.084,.033,.056);
+    else rgb = mix(rgb,vec3(1.,.86,.46),.28);
+    a = v_color.a;
   }
 `;
 
@@ -91,7 +149,8 @@ export function castSky(frame: MotionFrame, zoom: number, offsetX: number, offse
   // Only the first and last beats carry a wide light pulse. The others
   // retain the floor mark and a small pool immediately below the weapon.
   const strike = a.phase === 'approach' ? 0 : 1 - smooth((a.time - a.contactAt) / 0.46);
-  const weight = windup * (1 - recover) * (0.47 + 0.53 * Math.max(frame.fade, 1 - recover));
+  const weight = windup * (1 - recover) * (a.phase === 'recovery' ?
+    0.47 + 0.53 * Math.max(frame.fade, 1 - recover) : 0.34 + 0.66 * frame.fade);
   return {
     tone: a.technique.color, weight,
     time: a.time - a.windupAt, aspect: width / height, grade: a.grade * 0.25, mode: aspectOf(frame),

@@ -1,0 +1,155 @@
+import { GOLD, IVORY, bearing } from './battleBrush';
+import { castSky, type BattleSky } from './battleSky';
+import { motionScale, smooth, type ArenaProjection, type MotionFrame, type Point, type RGB } from './battleMotion';
+import type { GlEngine } from './glEngine';
+
+interface Print extends Point {
+  age: number;
+  radius: number;
+  tone: RGB;
+  angle: number;
+  foot: number;
+  body: boolean;
+  last: boolean;
+  index: number;
+}
+
+interface Release extends Point {
+  age: number;
+  width: number;
+  height: number;
+  home: Point;
+  light: BattleSky;
+}
+
+/** A hit is consumed once, even if the pose is re-sampled on resize.
+ * All fragments run on the stopped effect clock. Only a confirmed final
+ * casualty carries the current cast's light beyond the end of the pose. */
+export class BattleImpact {
+  private marks: Print[] = [];
+  private release?: Release;
+
+  clear(): void {
+    this.marks.length = 0;
+    this.release = undefined;
+  }
+
+  reflow(p: ArenaProjection, width: number, height: number): void {
+    for (const mark of this.marks) {
+      Object.assign(mark, p.point(mark.x, mark.y));
+      mark.radius *= p.scale;
+      mark.foot *= p.scale;
+    }
+    const c = this.release;
+    if (c) {
+      Object.assign(c, p.point(c.x, c.y), { width, height });
+      c.home = p.point(c.home.x, c.home.y);
+    }
+  }
+
+  land(f: MotionFrame): void {
+    const { action: a, actor, target, scale, arena } = f;
+    const { color, delivery } = a.technique;
+    const heavy = a.strong && (!a.index || a.last);
+    const body = a.close || delivery === 'avatar' || delivery === 'tower';
+    if (!body && !heavy) return;
+    // Keep the centre of a formation readable as a large spell sweeps through it.
+    const size = arena ? Math.min(scale * 1.29, arena.unitH / 131) : scale;
+    const force = (heavy ? a.last ? 1.48 : 1.23 : a.strong ? .94 : .71) * (a.damagedUids.size > 1 ? .83 : 1);
+    this.marks.push({
+      x: target.x, y: target.y, age: 0,
+      foot: (arena?.unitH ?? scale * 138) * .40,
+      radius: 129 * size * force, tone: color, angle: bearing(actor, target),
+      body: body && heavy, last: heavy && a.last, index: a.index,
+    });
+    if (this.marks.length > 6) this.marks.shift();
+  }
+
+  finish(x: number, y: number, width: number, height: number, f: MotionFrame | null): void {
+    this.release = {
+      x, y, width, height, age: 0, home: f ? { ...f.home } : { x, y },
+      light: f && castSky(f, 1, 0, 0) || {
+        mode: 0, grade: 0, tone: GOLD,
+        time: 0, weight: 0, aspect: width / height, windup: 1, launch: 1,
+        startX: 0, startY: 0, endX: 0, endY: 0, impact: 0, finish: 0,
+      },
+    };
+  }
+
+  update(dt: number): void {
+    for (let i = this.marks.length - 1; i >= 0; i--) {
+      const m = this.marks[i];
+      if ((m.age += dt) >= (m.body ? .77 : .26)) this.marks.splice(i, 1);
+    }
+    if (this.release && (this.release.age += dt) >= 1.14) this.release = undefined;
+  }
+
+  sky(zoom: number, dx: number, dy: number): BattleSky | undefined {
+    const c = this.release;
+    if (!c) return;
+    const { age, width, height, light } = c;
+    const x = (n: number) => (n / width - .5) * zoom + .5 + dx / width;
+    const y = (n: number) => (n / height - .5) * zoom + .5 + dy / height;
+    return {
+      ...light, time: light.time + age, aspect: width / height,
+      weight: Math.max(light.weight, .78 * smooth(age / .19)) * (1 - smooth((age - .26) / .88)),
+      impact: light.impact * (1 - smooth(age / .43)), finish: age / 1.14,
+      startX: x(c.home.x), startY: y(c.home.y), endX: x(c.x), endY: y(c.y),
+    };
+  }
+
+  ground(gl: GlEngine): void {
+    for (const m of this.marks) {
+      if (!m.body) continue;
+      const w = m.radius * 2.49;
+      const phase = m.age / .77;
+      gl.pushFxQuad(m.x, m.y + m.foot, w, w * .34,
+        [...m.tone, .99 * (1 - smooth((phase - .34) / .66))], 0, 10, phase, m.index * .337, false);
+    }
+  }
+
+  overlay(gl: GlEngine): void {
+    for (const m of this.marks) {
+      const t = m.age / (m.body ? .25 : .19);
+      if (t < 1) {
+        const w = m.radius * 1.98;
+        gl.pushFxQuad(m.x, m.y, w, w * .80, [...m.tone, (1 - smooth(t)) * (m.body ? .98 : .86)],
+          m.angle + m.index * .21, 11, t, 1, false);
+      }
+      if (m.body) this.debris(gl, m);
+    }
+    if (this.release) this.ascend(gl, this.release);
+  }
+
+  private debris(gl: GlEngine, m: Print): void {
+    const count = m.last ? 13 : 9;
+    for (let i = 0; i < count; i++) {
+      const k = (i * .618033 + .11) % 1;
+      const t = m.age / (.34 + .37 * k);
+      if (t > 1) continue;
+      const dir = i % 2 ? 1 : -1;
+      const w = m.radius * (.028 + .084 * k);
+      const x = m.x + dir * m.radius * (.08 + t * (.62 + (i % 3) * .32));
+      const y = m.y + m.foot * .77 - m.radius * ((.32 + k * .38) * 4 * t * (1 - t) - .10 * t);
+      gl.pushFxQuad(x, y, w, w * 1.46, [...m.tone, 1 - smooth((t - .67) / .33)],
+        t * dir * (3.4 + k * 3.8), 12, 0, 0, false);
+    }
+  }
+
+  private ascend(gl: GlEngine, c: Release): void {
+    const unit = motionScale(c.width, c.height);
+    // Two helices lift gold off the dissolving card, then unravel into embers.
+    for (let i = 0; i < 30; i++) {
+      const seed = (i * .618033 + .23) % 1;
+      const t = (c.age - .32 * seed) / .8;
+      if (t <= 0 || t >= 1) continue;
+      const phase = t * 4.7 + i * Math.PI + seed * 1.43;
+      const x = c.x + Math.sin(phase) * unit * (26 + seed * 35 + t * 46);
+      const y = c.y + (65 - 88 * seed) * unit - unit * (267 + seed * 133) * t * t;
+      const size = unit * (5 + 11 * seed) * (1 - t * .58);
+      const alpha = smooth(t / .19) * (1 - smooth((t - .54) / .46));
+      gl.pushFxQuad(x, y, size, size * (1 + t * 1.3), [...(i % 3 ? IVORY : c.light.tone), alpha],
+        .21 * Math.cos(phase), 0, seed, 2, true);
+    }
+  }
+}

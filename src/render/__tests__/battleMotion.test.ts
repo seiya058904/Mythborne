@@ -500,8 +500,15 @@ describe('Causal battle choreography', () => {
     for (const speed of [1, 2, 3] as const) {
       const s = timeline(ev, state);
       let dissolved = 0;
+      let release = 0;
+      let carry = false;
       while (s.director.isBusy() && s.time() < 9) {
         s.step(speed);
+        const sky = s.FX.sky(1, 0, 0);
+        if (sky?.finish) {
+          release ||= s.time();
+          carry ||= !s.FX.actionFrame;
+        }
         if (!dissolved && [...s.visuals.values()].some(v => v.dissolve >= 0.95)) dissolved = s.time();
       }
       expect(s.director.isBusy()).toBe(false);
@@ -510,12 +517,36 @@ describe('Causal battle choreography', () => {
       const hit = s.log.find(x => x.name === 'damage')!.time;
       const result = s.log.find(x => x.name === 'result')!.time;
       const death = s.log.find(x => x.name === 'death')!.time;
+      if (speed !== 3) {
+        expect(release).toBeGreaterThan(death);
+        expect(release).toBeLessThan(dissolved);
+        expect(carry).toBe(true);
+      } else expect(release).toBe(0);
+      expect(s.FX.sky(1, 0, 0)).toBeUndefined();
       expect(dissolved - death).toBeGreaterThan(0.52 / calloutSpeed(speed));
       expect(dissolved).toBeLessThan(result);
       const expected = calloutLifetime(true, false) * 0.9 / calloutSpeed(speed);
       expect(result - hit).toBeGreaterThanOrEqual(expected - 1e-6);
       expect(result - hit).toBeLessThan(expected + 0.03);
       expect(JSON.stringify([state, ev])).toBe(original);
+    }
+  });
+
+  it('never signals a finish for an ordinary kill, rescue or reduced motion', () => {
+    const death: BattleEvent = { type: 'death', targetUid: 'target', killerUid: 'actor' };
+    const rescue: BattleEvent = { type: 'death_intercept', targetUid: 'target', label: '金蝉脱壳', healAmount: 71 };
+    for (const last of [death, rescue]) {
+      const s = timeline([cast('sun_wukong'), hit(), last]);
+      while (s.director.isBusy() && s.time() < 6) {
+        s.step();
+        expect(s.FX.sky(1, 0, 0)?.finish ?? 0).toBe(0);
+      }
+      expect(s.dispatched.at(-1)).toBe(last);
+    }
+    const s = timeline([cast('sun_wukong'), hit(), death]);
+    while (s.director.isBusy() && s.time() < 6) {
+      s.step(1, false, true);
+      expect(s.FX.sky(1, 0, 0)).toBeUndefined();
     }
   });
 

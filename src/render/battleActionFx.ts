@@ -305,6 +305,7 @@ export function playImpact(fx: FxSystem, f: MotionFrame): void {
     fx.spawnSparks(p.x, p.y, strong ? 16 : 7, [...color, 0.96], 130, 7, 0.55, -110, 'star');
     return;
   }
+  if (!fx.reducedMotion && !fx.turbo) fx.impacts.land(f);
   if (delivery === 'avatar') {
     const { angle } = cudgelPose(f, 1);
     const direction = action.index % 2 && !final ? -1 : 1;

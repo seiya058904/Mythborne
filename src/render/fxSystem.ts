@@ -3,6 +3,7 @@ import type { ActiveGuardianState, ElementReactionKind, SignatureVfxId, Treasure
 import { DEITIES } from '../data/deities';
 import { drawAction, playImpact } from './battleActionFx';
 import { castSky } from './battleSky';
+import { BattleImpact } from './battleImpact';
 import { drawFormations, unfoldFormation, type FormationField } from './battleArrayFx';
 import { SkillTrack, type ArenaProjection, type MotionFrame, type Point, type RGB } from './battleMotion';
 
@@ -156,6 +157,7 @@ function resolveColorRgb(color: [number, number, number] | string): [number, num
 }
 
 export class FxSystem {
+  readonly impacts = new BattleImpact();
   private particles: Particle[] = [];
   private rings: RingFx[] = [];
   private beams: BeamFx[] = [];
@@ -183,14 +185,16 @@ export class FxSystem {
   public actionFrame: MotionFrame | null = null;
 
   public sky(zoom: number, offsetX: number, offsetY: number) {
-    if (this.actionFrame && !this.turbo && !this.reducedMotion) {
-      return castSky(this.actionFrame, zoom, offsetX + this.shakeX, offsetY + this.shakeY);
-    }
+    if (this.turbo || this.reducedMotion) return;
+    const x = offsetX + this.shakeX, y = offsetY + this.shakeY;
+    return this.impacts.sky(zoom, x, y) ?? (this.actionFrame ? castSky(this.actionFrame, zoom, x, y) : undefined);
   }
 
   /** Map all live emitters to the resized board without advancing their clocks.
    * Rebound endpoints are live unit references and move with those units. */
-  public reflow({ point, scale }: ArenaProjection): void {
+  public reflow(p: ArenaProjection, width: number, height: number): void {
+    const { point, scale } = p;
+    this.impacts.reflow(p, width, height);
     const move = (p: Point) => {
       Object.assign(p, point(p.x, p.y));
     };
@@ -222,6 +226,7 @@ export class FxSystem {
   }
 
   public clear(): void {
+    this.impacts.clear();
     this.particles.length = 0;
     this.rings.length = 0;
     this.beams.length = 0;
@@ -689,6 +694,8 @@ export class FxSystem {
   }
 
   public update(dt: number): void {
+    if (this.turbo || this.reducedMotion) this.impacts.clear();
+    else this.impacts.update(dt);
     if (this.rebound) this.rebound.age += dt;
     if (this.turbo || this.reducedMotion) {
       this.shakeAmp = this.shakeX = this.shakeY = 0;
@@ -801,6 +808,7 @@ export class FxSystem {
       drawFormations(engine, activeArrays, this.deployment, time, this.reducedMotion, !!this.actionFrame?.action.strong);
     }
 
+    this.impacts.ground(engine);
     for (const l of this.lights) {
       const k = l.t / l.life;
       const fade = 1 - k * k;
@@ -885,6 +893,7 @@ export class FxSystem {
 
     // 4. Instanced Hard-Pixel VFX Batch (Rings, Beams, Ink Slashes, Blade Arcs, Flames, Shards, Stars)
     engine.beginFxBatch();
+    this.impacts.overlay(engine);
 
     for (const sl of this.slashes) {
       const k = sl.t / sl.life;
