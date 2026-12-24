@@ -1,4 +1,4 @@
-import { REALM_NAMES } from '../data/deities';
+import { getSkillMultiplier, REALM_NAMES } from '../data/deities';
 import { getTreasureActiveMultiplier, getTreasurePassiveValue, TREASURES } from '../data/treasures';
 import type { OwnedDeity, OwnedTreasure, SaveSlotData } from '../types';
 import type { Collection } from './loadout';
@@ -86,7 +86,7 @@ function deityGains(a: OwnedDeity, b: OwnedDeity): Gain[] {
     label: labels[k], before: old[k], after: next[k], percent: k === 'crit' || k === 'critDmg',
   }));
   gains.push({ label: '等级上限', before: getLevelCap(a.realm), after: getLevelCap(b.realm) },
-    { label: '道法倍率', before: 1 + .08 * (a.skillLv - 1), after: 1 + .08 * (b.skillLv - 1), percent: true });
+    { label: '道法倍率', before: getSkillMultiplier(a.skillLv), after: getSkillMultiplier(b.skillLv), percent: true });
   return gains;
 }
 

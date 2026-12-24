@@ -1,18 +1,18 @@
+import { CollectionView } from './collection';
+import { alertDot, fmt, icon, seal, token } from './insignia';
+import { availableGrowth } from '../engine/growth';
 import { BattlePresentation } from './battlePresentation';
 import { SoundEngine, type SkillSfxTier } from '../audio/soundEngine';
 import { buildEndlessStage, CAMPAIGN_STAGES, CHAPTER_INFO } from '../data/campaign';
-import { DEITIES, DEITY_PATH_INFO, ELEMENT_INFO, FACTION_INFO, PLAYABLE_DEITY_IDS, RARITY_INFO, REALM_NAMES } from '../data/deities';
+import { DEITIES, DEITY_PATH_INFO, ELEMENT_INFO, PLAYABLE_DEITY_IDS, RARITY_INFO } from '../data/deities';
 import { PACK_TIERS, type PullOutcome } from '../data/packs';
 import { ALL_SCROLL_IDS, formatScrollUnlockSource, SCROLL_CATEGORY_INFO, SECRET_SCROLLS } from '../data/scrolls';
 import {
   ALL_TREASURE_IDS,
   computeResonance,
-  getTreasurePassiveValue,
-  MERIT_BADGE_INFO,
   PATH_INFO,
   TREASURE_PACK_TIERS,
   TREASURE_TIER_INFO,
-  TREASURE_TIER_ORDER,
   TREASURES,
   type TreasurePullOutcome,
 } from '../data/treasures';
@@ -28,21 +28,8 @@ import {
   tuckCard,
 } from '../engine/battleEngine';
 import {
-  breakthroughDeity,
   computeDeityStats,
-  getBreakthroughCost,
   getFormationPower,
-  getLevelCap,
-  getLevelUpCost,
-  getSkillUpCost,
-  getStarUpCost,
-  getTreasureRefineCost,
-  getTreasureUpgradeCost,
-  levelUpDeity,
-  refineTreasure,
-  starUpDeity,
-  upgradeSkillDeity,
-  upgradeTreasureLevel,
 } from '../engine/progression';
 import {
   applyPreset,
@@ -82,8 +69,6 @@ import type {
   CardPlayPreview,
   CombatCardInstance,
   ElementReactionKind,
-  FactionId,
-  PathType,
   SaveSlotData,
   SettingsData,
   SignatureVfxId,
@@ -108,7 +93,7 @@ function presentationSnapshot(st: BattleState) {
   };
 }
 
-type ScreenId = 'title' | 'packs' | 'roster' | 'treasures' | 'campaign' | 'battle';
+type ScreenId = 'title' | 'packs' | 'roster' | 'treasures' | 'campaign' | 'battle' | 'scrolls';
 
 interface PackRevealItem {
   kind: 'deity' | 'treasure';
@@ -237,15 +222,13 @@ export class MythborneApp {
   };
 
   // Roster & Treasure Collection Inspect State
-  private selectedDeityId = 'nezha';
-  private rosterPathFilter: 'all' | PathType = 'all';
-  private rosterFactionFilter: 'all' | FactionId = 'all';
-  private selectedTreasureId = 'chaos_bell';
-  private treasureTierFilter: 'all' | TreasureTier = 'all';
-  private treasurePathFilter: 'all' | PathType = 'all';
-  private inspectFlipped = false;
+  private book = new CollectionView();
   private inspectFlipAngle = 0;
-  private inspectPurePixelMode = false;
+  private showcaseBox: DOMRect | null = null;
+  private showcaseWatcher = new ResizeObserver(() => this.measureShowcase());
+  private measureShowcase() {
+    this.showcaseBox = document.getElementById('showpiece-slot')?.getBoundingClientRect() ?? null;
+  }
   private inspectTiltX = 0;
   private inspectTiltY = 0;
 
@@ -367,6 +350,7 @@ export class MythborneApp {
   private bindGlobalEvents(canvas: HTMLCanvasElement): void {
     window.addEventListener('resize', () => {
       this.gl.resize();
+      this.measureShowcase();
       if (this.screen === 'battle' && this.battleState) {
         this.layoutBattleVisuals();
       }
@@ -425,6 +409,10 @@ export class MythborneApp {
       } else if (e.key === 'Escape' && this.modal !== 'none') {
         this.modal = 'none';
         this.renderUi();
+      } else if (e.key === 'Escape' && ['roster','treasures','scrolls'].includes(this.screen)) {
+        if (!this.book.back(this)) this.navigate('campaign');
+      } else if (e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) {
+        return;
       } else if (e.code === 'Space' && this.screen === 'battle' && this.battleState && this.modal === 'none') {
         e.preventDefault();
         if (this.choreo.isBusy()) {
@@ -449,7 +437,16 @@ export class MythborneApp {
     setTimeout(() => el.remove(), 2200);
   }
 
-  public navigate(next: ScreenId): void {
+  public seek(kind: 'deity' | 'treasure') {
+    this.packSession.mode = kind;
+    this.navigate('packs');
+  }
+
+  public navigate(next: ScreenId, options?: Parameters<CollectionView['open']>[2]): void {
+    if (next==='roster'||next==='treasures'||next==='scrolls') {
+      this.book.open(this.save, next==='roster'?'deity':next==='treasures'?'treasure':'scroll', options);
+      this.inspectFlipAngle = 0;
+    }
     this.presentation.clear();
     this.cardSearch = null;
     this.screen = next;
@@ -1110,10 +1107,10 @@ export class MythborneApp {
     }
 
     if (this.screen === 'roster' || this.screen === 'treasures') {
-      const targetFlip = this.inspectFlipped ? Math.PI : 0;
+      const targetFlip = this.book.flipped ? Math.PI : 0;
       this.inspectFlipAngle += (targetFlip - this.inspectFlipAngle) * Math.min(1, dt * 10);
-      const tX = this.inspectPurePixelMode ? 0 : this.normPtrX * 0.28;
-      const tY = this.inspectPurePixelMode ? 0 : -this.normPtrY * 0.22;
+      const tX = this.book.pixel || this.settings.reducedMotion ? 0 : this.normPtrX * 0.28;
+      const tY = this.book.pixel || this.settings.reducedMotion ? 0 : -this.normPtrY * 0.22;
       this.inspectTiltX += (tX - this.inspectTiltX) * Math.min(1, dt * 9);
       this.inspectTiltY += (tY - this.inspectTiltY) * Math.min(1, dt * 9);
     }
@@ -1215,7 +1212,7 @@ export class MythborneApp {
       const hud = document.getElementById('perf-hud');
       if (hud) {
         const snap = this.gl.getPerfSnapshot();
-        hud.textContent = `FPS ${snap.fps} | Avg ${snap.avgMs}ms | P95 ${snap.p95Ms}ms | P99 ${snap.p99Ms}ms | >33ms:${snap.longFrames33} | ${snap.qualityTier}`;
+        hud.textContent = `近 ${snap.sampleCount} 帧 | FPS ${snap.fps} | 均值 ${snap.avgMs}ms | P95 ${snap.p95Ms}ms | P99 ${snap.p99Ms}ms | >33.4ms ${snap.longFrames33} | >50ms ${snap.longFrames50} | ${snap.qualityTier}`;
       }
     }
   }
@@ -1249,6 +1246,7 @@ export class MythborneApp {
         cy: number;
         anchorX: number;
         anchorY: number;
+        scrollId: string;
         propId: string;
         color: [number, number, number];
         isEnemy: boolean;
@@ -1260,6 +1258,7 @@ export class MythborneApp {
           cy: gl.height * 0.62,
           anchorX: (av ? av.x : gl.width * 0.5),
           anchorY: (av ? av.y : gl.height * 0.62),
+          scrollId: dispAG.playerArray.scrollId,
           propId: dispAG.playerArray.propId,
           color: [1.0, 0.84, 0.36],
           isEnemy: false,
@@ -1272,6 +1271,7 @@ export class MythborneApp {
           cy: gl.height * 0.29,
           anchorX: (av ? av.x : gl.width * 0.5),
           anchorY: (av ? av.y : gl.height * 0.29),
+          scrollId: dispAG.enemyArray.scrollId,
           propId: dispAG.enemyArray.propId,
           color: [0.96, 0.32, 0.44],
           isEnemy: true,
@@ -1380,26 +1380,15 @@ export class MythborneApp {
         const cx = isMob ? gl.width * 0.5 : gl.width * 0.71;
         const cy = isMob ? gl.height * 0.77 : gl.height * 0.49;
         gl.drawCards([this.makeShowcaseCardItem(show.kind, show.id, cx, cy, cardW, cardH, this.normPtrX * 0.25 + Math.sin(this.time * 0.9) * 0.09, -this.normPtrY * 0.2 + Math.cos(this.time * 0.7) * 0.06, 0, false)], this.time);
-      } else if (this.screen === 'roster') {
-        const isMob = gl.width <= 900;
-        const cardH = isMob ? Math.min(188, gl.height * 0.23) : Math.min(365, gl.height * 0.52);
-        const cardW = cardH * (108 / 136);
-        const cx = gl.width * 0.5;
-        const cy = isMob ? 404 : gl.height * 0.47;
-        gl.drawCards(
-          [this.makeShowcaseCardItem('deity', this.selectedDeityId, cx, cy, cardW, cardH, this.inspectTiltX, this.inspectTiltY, this.inspectFlipAngle, this.inspectPurePixelMode)],
-          this.time,
-        );
-      } else if (this.screen === 'treasures') {
-        const isMob = gl.width <= 900;
-        const cardH = isMob ? Math.min(184, gl.height * 0.22) : Math.min(360, gl.height * 0.52);
-        const cardW = cardH * (96 / 112);
-        const cx = gl.width * 0.5;
-        const cy = isMob ? 404 : gl.height * 0.47;
-        gl.drawCards(
-          [this.makeShowcaseCardItem('treasure', this.selectedTreasureId, cx, cy, cardW, cardH, this.inspectTiltX, this.inspectTiltY, this.inspectFlipAngle, this.inspectPurePixelMode)],
-          this.time,
-        );
+      } else if (this.screen === 'roster' || this.screen === 'treasures') {
+        const box = this.showcaseBox, k = this.screen==='roster' ? 'deity' : 'treasure';
+        if (box && box.width > 0 && box.height > 0) {
+          const ratio = k==='deity' ? 108/136 : 96/112;
+          const h = Math.min(box.height, box.width / ratio);
+          const bloom = this.settings.reducedMotion || this.book.pixel ? 0 : Math.sin(this.time * 1.85)*h*.012;
+          gl.drawCards([this.makeShowcaseCardItem(k,this.book.id,box.left+box.width/2,box.top+box.height/2+bloom,
+            h*ratio,h,this.inspectTiltX,this.inspectTiltY,this.inspectFlipAngle,this.book.pixel)],this.time);
+        }
       } else if (this.screen === 'packs') {
         const ps = this.packSession;
         const cx = gl.width * 0.5;
@@ -1537,8 +1526,7 @@ export class MythborneApp {
     }
     if (this.screen === 'title') parts.push(this.renderTitleScreen());
     else if (this.screen === 'packs') parts.push(this.renderPacksScreen());
-    else if (this.screen === 'roster') parts.push(this.renderRosterScreen());
-    else if (this.screen === 'treasures') parts.push(this.renderTreasuresScreen());
+    else if (['roster','treasures','scrolls'].includes(this.screen)) parts.push(this.book.render(this.gl,this.save));
     else if (this.screen === 'campaign') parts.push(this.renderCampaignScreen());
     else if (this.screen === 'battle') parts.push(this.renderBattleScreen());
 
@@ -1552,8 +1540,30 @@ export class MythborneApp {
 
     const issue = slotIssue(this.save.slotIndex);
     if (issue) parts.push(`<aside class="save-warning" role="alert">${issue}</aside>`);
-    this.uiLayer.innerHTML = parts.join('');
+    const root = this.uiLayer;
+    const entering = root.dataset.screen!==this.screen;
+    const scroll = new Map([...root.querySelectorAll<HTMLElement>('[data-scroll]')].map(el=>[el.dataset.scroll,[el.scrollTop,el.scrollLeft]]));
+    const focused = document.activeElement;
+    const selectors = focused instanceof HTMLElement && root.contains(focused) ?
+      (focused.id ? '#' + CSS.escape(focused.id) : [...focused.attributes].filter(a=>a.name.startsWith('data-'))
+        .map(a=>`[${a.name}="${CSS.escape(a.value)}"]`).join('')) : '';
+    root.dataset.screen = this.screen;
+    document.body.classList.toggle('calm',this.settings.reducedMotion);
+    root.innerHTML = parts.join('');
     this.bindUiEvents();
+    if (!entering) {
+      root.querySelectorAll<HTMLElement>('[data-scroll]').forEach(el=>{
+        const prev = scroll.get(el.dataset.scroll);
+        if (prev) { el.scrollTop=prev[0]; el.scrollLeft=prev[1]; }
+      });
+      if (selectors) root.querySelector<HTMLElement>(selectors)?.focus({preventScroll:true});
+    } else if (!this.settings.reducedMotion) {
+      root.querySelector('.workbench')?.animate([{ opacity:.2, transform:'translateY(7px)' },{ opacity:1, transform:'translateY(0)' }],190);
+    }
+    this.showcaseWatcher.disconnect();
+    const stand = document.getElementById('showpiece-slot');
+    if (stand) this.showcaseWatcher.observe(stand);
+    this.measureShowcase();
 
     if (this.screen === 'battle' && this.battleState) {
       this.battleUnitDomMap.clear();
@@ -1563,32 +1573,22 @@ export class MythborneApp {
   }
 
   private renderTopNav(): string {
-    const freeDeityPacks = Object.values(this.save.freePacks).reduce((a, b) => a + b, 0);
-    const freeTreasurePacks = Object.values(this.save.freeTreasurePacks).reduce((a, b) => a + b, 0);
-    const totalFree = freeDeityPacks + freeTreasurePacks;
-    const ownedD = Object.keys(this.save.roster).length;
-    const ownedT = Object.keys(this.save.treasures).length;
-
-    return `
-      <header class="top-nav">
-        <div class="nav-brand" data-nav="title">⚔ 洪荒神话 · 封神录</div>
-        <div class="nav-tabs">
-          <button class="nav-tab ${this.screen === 'campaign' ? 'active' : ''}" data-nav="campaign">征战布阵</button>
-          <button class="nav-tab ${this.screen === 'packs' ? 'active' : ''}" data-nav="packs">
-            寻仙启匣${totalFree > 0 ? `<span class="nav-badge">${totalFree}</span>` : ''}
-          </button>
-          <button class="nav-tab ${this.screen === 'roster' ? 'active' : ''}" data-nav="roster">神将 (${ownedD}/${PLAYABLE_DEITY_IDS.length})</button>
-          <button class="nav-tab ${this.screen === 'treasures' ? 'active' : ''}" data-nav="treasures">灵宝 (${ownedT}/${ALL_TREASURE_IDS.length})</button>
-        </div>
-        <div class="res-bar">
-          <span class="res-pill">金 <b>${this.save.gold}</b></span>
-          <span class="res-pill">玉 <b>${this.save.jade}</b></span>
-          <span class="res-pill">丹 <b>${this.save.elixir}</b></span>
-          <span class="res-pill">粹 <b>${this.save.essence}</b></span>
-          <button class="btn btn-sm" data-open-modal="settings">设置</button>
-        </div>
-      </header>
-    `;
+    const s = this.save;
+    const total = [...Object.values(s.freePacks),...Object.values(s.freeTreasurePacks)].reduce((a,b)=>a+b,0);
+    const tabs = [['campaign','出征'],['packs','寻仙'],['roster','神将'],['treasures','灵宝']] as const;
+    const growth = {
+      campaign:false, packs:false,
+      roster: Object.keys(s.roster).some(id => availableGrowth(s,'deity',id).length),
+      treasures: Object.keys(s.treasures).some(id => availableGrowth(s,'treasure',id).length),
+    };
+    const active = this.screen==='scrolls'?'campaign':this.screen;
+    return `<header class="court interactive">
+      <button class="wordmark" data-nav="title" aria-label="返回首页">封神录${seal('洪荒')}</button>
+      <nav aria-label="主导航">${tabs.map(([id,name])=>`<button class="nav-tab ${active===id?'active':''}" data-nav="${id}" ${active===id?'aria-current="page"':''}>
+        ${icon(id)}${name}${id==='packs'&&total?`<span class="free-badge">${total}</span>`:growth[id]?alertDot('可成长'):''}</button>`).join('')}</nav>
+      <div class="funds"><span title="金币">${token('gold')}${fmt(s.gold)}</span><span title="仙玉">${token('jade')}${fmt(s.jade)}</span></div>
+      <button class="quiet cog" data-open-modal="settings" aria-label="设置">${icon('settings')}</button>
+    </header>`;
   }
 
   private renderTitleScreen(): string {
@@ -1729,275 +1729,6 @@ export class MythborneApp {
         <div class="pack-bottom-bar">${bottomHtml}</div>
       </div>
       ${summaryOverlay}
-    `;
-  }
-
-  private renderRosterScreen(): string {
-    const filtered = PLAYABLE_DEITY_IDS.filter((id) => {
-      const d = DEITIES[id];
-      if (this.rosterPathFilter !== 'all' && d.path !== this.rosterPathFilter) return false;
-      if (this.rosterFactionFilter !== 'all' && d.faction !== this.rosterFactionFilter) return false;
-      return true;
-    }).sort((a, b) => {
-      const oa = this.save.roster[a] ? 1 : 0;
-      const ob = this.save.roster[b] ? 1 : 0;
-      return ob - oa || DEITIES[b].rarity - DEITIES[a].rarity;
-    });
-
-    const d = DEITIES[this.selectedDeityId] || DEITIES.nezha;
-    const owned = this.save.roster[d.id];
-    const stats = owned
-      ? computeDeityStats(owned)
-      : { ...d.baseStats, power: Math.round(d.baseStats.hp * 0.45 + d.baseStats.atk * 3.8) };
-    const lvCost = owned ? getLevelUpCost(owned.level) : null;
-    const starCost = owned ? getStarUpCost(owned.stars) : null;
-    const brkCost = owned ? getBreakthroughCost(owned.realm) : null;
-    const skCost = owned ? getSkillUpCost(owned.skillLv) : null;
-
-    return `
-      <div class="collection-wrap">
-        <div class="panel-box collection-list-panel">
-          <div class="filter-row">
-            ${(['all', 'martial', 'immortal', 'mystic'] as const)
-              .map(
-                (p) =>
-                  `<button class="filter-pill ${this.rosterPathFilter === p ? 'active' : ''}" data-filter-path="${p}">${p === 'all' ? '全三系' : DEITY_PATH_INFO[p].name}</button>`,
-              )
-              .join('')}
-          </div>
-          <div class="filter-row">
-            ${(['all', 'primordial', 'chan', 'jie', 'west'] as const)
-              .map(
-                (f) =>
-                  `<button class="filter-pill ${this.rosterFactionFilter === f ? 'active' : ''}" data-filter-faction="${f}">${f === 'all' ? '全阵营' : FACTION_INFO[f].name}</button>`,
-              )
-              .join('')}
-          </div>
-          <div class="collection-grid">
-            ${filtered
-              .map((id) => {
-                const it = DEITIES[id];
-                const ow = this.save.roster[id];
-                const deployed = this.save.formation.includes(id);
-                return `
-                  <div class="unit-thumb ${this.selectedDeityId === id ? 'selected' : ''} ${ow ? '' : 'unowned'}" data-select-deity="${id}">
-                    ${deployed ? `<span class="thumb-badge">上阵</span>` : ''}
-                    <span class="thumb-path-dot" style="color:${DEITY_PATH_INFO[it.path].color}">${DEITY_PATH_INFO[it.path].short}</span>
-                    <div class="thumb-art" style="${this.getThumbBgCss('deity', it.artId)}"></div>
-                    <div class="thumb-name" style="color:${RARITY_INFO[it.rarity].color}">${it.name}</div>
-                    <div class="thumb-meta">${ow ? `Lv.${ow.level} · ${ow.stars}★` : '未收录'}</div>
-                  </div>
-                `;
-              })
-              .join('')}
-          </div>
-        </div>
-
-        <div class="inspect-stage-col">
-          <div class="inspect-controls">
-            <div class="inspect-nameplate">${d.name} · ${RARITY_INFO[d.rarity].name} · ${DEITY_PATH_INFO[d.path].name} · ${ELEMENT_INFO[d.element].name}系</div>
-            <div style="display:flex;gap:8px;">
-              <button class="btn btn-sm" id="btn-inspect-flip">翻转赏卡背</button>
-              <button class="btn btn-sm ${this.inspectPurePixelMode ? 'btn-gold' : ''}" id="btn-inspect-pure">
-                ${this.inspectPurePixelMode ? '✓ 纯像素静态检视中' : '关光效验像素'}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div class="panel-box panel-gold detail-panel">
-          <div class="detail-head">
-            <div>
-              <h2 class="detail-name">${d.name}</h2>
-              <div class="detail-title">${d.title} · ${FACTION_INFO[d.faction].name}</div>
-            </div>
-            <span style="padding:3px 8px;border:1px solid ${DEITY_PATH_INFO[d.path].color};color:${DEITY_PATH_INFO[d.path].color};font-weight:800;white-space:nowrap;flex-shrink:0;">
-              ${DEITY_PATH_INFO[d.path].name}
-            </span>
-          </div>
-          <div style="color:var(--text-sub);font-size:12px;line-height:1.5;">${d.lore}</div>
-          <div style="font-size:12px;color:var(--gold-peak);">
-            ${owned ? `Lv.${owned.level}/${getLevelCap(owned.realm)} · ${owned.stars}★ · 【${REALM_NAMES[owned.realm]}】 · 技Lv.${owned.skillLv} · 战力 ${stats.power}` : '尚未收录（可通过寻仙启匣获得）'}
-          </div>
-          <div class="stat-grid">
-            <div class="stat-cell"><span>气血</span><b>${stats.hp}</b></div>
-            <div class="stat-cell"><span>攻击</span><b>${stats.atk}</b></div>
-            <div class="stat-cell"><span>防御</span><b>${stats.def}</b></div>
-            <div class="stat-cell"><span>速度</span><b>${stats.spd}</b></div>
-            <div class="stat-cell"><span>暴击</span><b>${Math.round(stats.crit * 100)}%</b></div>
-            <div class="stat-cell"><span>暴伤</span><b>${Math.round(stats.critDmg * 100)}%</b></div>
-          </div>
-          ${
-            owned && lvCost && starCost && brkCost && skCost
-              ? `
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-              <button class="btn btn-gold btn-sm" id="btn-lv-up">升级+1 (丹${lvCost.elixir}/金${lvCost.gold})</button>
-              <button class="btn btn-sm" id="btn-lv-up5">连升 +5 级</button>
-              <button class="btn btn-sm" id="btn-star-up">升星 (${owned.shards}/${starCost.shards}碎)</button>
-              <button class="btn btn-sm" id="btn-breakthrough">突破 (石${brkCost.spiritStone}/Lv.${brkCost.reqLevel})</button>
-              <button class="btn btn-jade btn-sm" id="btn-skill-up" style="grid-column:span 2;">
-                研习三技 Lv.${owned.skillLv}→${Math.min(5, owned.skillLv + 1)} (残卷${skCost.scroll}/金${skCost.gold})
-              </button>
-            </div>
-          `
-              : ''
-          }
-          <div class="skill-card">
-            <div class="sk-title"><span>【被动】${d.passive.name}</span><span>常驻</span></div>
-            <div>${d.passive.desc}</div>
-          </div>
-          <div class="skill-card">
-            <div class="sk-title"><span>【常规技】${d.basic.name}</span><span>自动 · +${d.basic.rageGain}怒</span></div>
-            <div>${d.basic.desc}</div>
-          </div>
-          <div class="skill-card" style="border-left-color:#9c5ce8;">
-            <div class="sk-title"><span>【能量绝技】${d.ultimate.name}</span><span>满100怒自动</span></div>
-            <div>${d.ultimate.desc}</div>
-          </div>
-          <div class="skill-card sk-exclusive">
-            <div class="sk-title"><span>【神将专属牌】${d.exclusive.skill.name}</span><span>${d.exclusive.cost}灵力 · 覆盖本轮行动</span></div>
-            <div>${d.exclusive.skill.desc}</div>
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
-  private renderTreasuresScreen(): string {
-    const filtered = ALL_TREASURE_IDS.filter((id) => {
-      const t = TREASURES[id];
-      if (this.treasureTierFilter !== 'all' && t.tier !== this.treasureTierFilter) return false;
-      if (this.treasurePathFilter !== 'all' && t.path !== this.treasurePathFilter) return false;
-      return true;
-    }).sort((a, b) => {
-      const oa = this.save.treasures[a] ? 1 : 0;
-      const ob = this.save.treasures[b] ? 1 : 0;
-      return ob - oa || TREASURE_TIER_INFO[TREASURES[b].tier].rank - TREASURE_TIER_INFO[TREASURES[a].tier].rank;
-    });
-
-    const t = TREASURES[this.selectedTreasureId] || TREASURES.chaos_bell;
-    const ti = TREASURE_TIER_INFO[t.tier];
-    const owned = this.save.treasures[t.id];
-    const eqIdx = this.save.equippedTreasures.indexOf(t.id);
-    const res = computeResonance(this.save.equippedTreasures);
-    const upCost = owned ? getTreasureUpgradeCost(owned.level) : null;
-    const refCost = owned ? getTreasureRefineCost(owned.refine) : null;
-    const passVal = owned ? getTreasurePassiveValue(t, owned.level, owned.refine) : t.passiveVal;
-
-    return `
-      <div class="collection-wrap">
-        <div class="panel-box collection-list-panel">
-          <div class="filter-row">
-            <button class="filter-pill ${this.treasureTierFilter === 'all' ? 'active' : ''}" data-filter-ttier="all">全四阶</button>
-            ${TREASURE_TIER_ORDER.map(
-              (tier) =>
-                `<button class="filter-pill ${this.treasureTierFilter === tier ? 'active' : ''}" data-filter-ttier="${tier}" style="color:${TREASURE_TIER_INFO[tier].accentColor}">${TREASURE_TIER_INFO[tier].shortName}</button>`,
-            ).join('')}
-          </div>
-          <div class="filter-row">
-            ${(['all', 'martial', 'immortal', 'mystic'] as const)
-              .map(
-                (p) =>
-                  `<button class="filter-pill ${this.treasurePathFilter === p ? 'active' : ''}" data-filter-tpath="${p}">${p === 'all' ? '全三系' : PATH_INFO[p].name}</button>`,
-              )
-              .join('')}
-          </div>
-          <div class="collection-grid">
-            ${filtered
-              .map((id) => {
-                const it = TREASURES[id];
-                const itTier = TREASURE_TIER_INFO[it.tier];
-                const ow = this.save.treasures[id];
-                const equipped = this.save.equippedTreasures.includes(id);
-                return `
-                  <div class="unit-thumb ${this.selectedTreasureId === id ? 'selected' : ''} ${ow ? '' : 'unowned'}" data-select-treasure="${id}" style="border-color:${this.selectedTreasureId === id ? itTier.accentColor : itTier.borderColor};">
-                    ${equipped ? `<span class="thumb-badge">携行</span>` : ''}
-                    <span class="thumb-path-dot" style="color:${PATH_INFO[it.path].badgeColor}">${PATH_INFO[it.path].emblem}</span>
-                    <div class="thumb-art" style="${this.getThumbBgCss('treasure', it.artId)}"></div>
-                    <div class="thumb-name" style="color:${itTier.textColor}">${it.name}</div>
-                    <div class="thumb-meta">${itTier.shortName}${it.isMerit ? '·功德' : ''} ${ow ? `Lv.${ow.level}` : '未获'}</div>
-                  </div>
-                `;
-              })
-              .join('')}
-          </div>
-        </div>
-
-        <div class="inspect-stage-col">
-          <div class="inspect-controls">
-            <div class="inspect-nameplate" style="border-color:${ti.borderColor};color:${ti.textColor};">
-              ${t.name} · ${ti.name}（${ti.styleName}）${t.isMerit ? ` · <span style="color:${MERIT_BADGE_INFO.color}">功德</span>` : ''}
-            </div>
-            <div style="display:flex;gap:8px;">
-              <button class="btn btn-sm" id="btn-inspect-flip">翻转赏宝背</button>
-              <button class="btn btn-sm ${this.inspectPurePixelMode ? 'btn-gold' : ''}" id="btn-inspect-pure">
-                ${this.inspectPurePixelMode ? '✓ 纯像素静态检视中' : '关光效验像素'}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div class="panel-box panel-gold detail-panel">
-          <div class="detail-head">
-            <div>
-              <h2 class="detail-name" style="color:${ti.accentColor};">${t.name}</h2>
-              <div class="detail-title">${t.subtitle} · ${ti.name}（${ti.styleName}）${t.isMerit ? ' · 功德至宝' : ''}</div>
-            </div>
-            <span style="padding:3px 8px;border:1px solid ${PATH_INFO[t.path].badgeColor};color:${PATH_INFO[t.path].badgeColor};font-weight:800;white-space:nowrap;flex-shrink:0;">${PATH_INFO[t.path].name}</span>
-          </div>
-          <div style="color:var(--text-sub);font-size:12px;line-height:1.5;">${t.lore}</div>
-          ${
-            owned && upCost && refCost
-              ? `
-            <div style="font-size:12px;color:var(--gold-peak);">
-              Lv.${owned.level}/20 · 精炼 ${owned.refine}阶 · 碎片 ${owned.shards} · ${t.passiveKey === 'first_card_refund' ? `每轮首张高费牌返还 ${Math.max(1, Math.round(passVal))} 灵力` : `当前被动系数 ${(passVal * 100).toFixed(0)}%`}
-            </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-              <button class="btn btn-gold btn-sm" id="btn-t-up">祭炼+1 (粹${upCost.essence}/金${upCost.gold})</button>
-              <button class="btn btn-violet btn-sm" id="btn-t-ref">精炼 (${owned.shards}/${refCost.shards}碎)</button>
-            </div>
-          `
-              : `<div style="color:#ffb3b3;font-size:12px;">尚未收录，前往「寻仙启匣 → 灵宝启匣」获取！</div>`
-          }
-          <div class="skill-card" style="border-left-color:${ti.borderColor};">
-            <div class="sk-title"><span>【整场被动】${t.passiveName}</span><span>主动消耗后仍生效</span></div>
-            <div>${t.passiveDesc}</div>
-          </div>
-          <div class="skill-card sk-exclusive">
-            <div class="sk-title"><span>【灵宝主动牌】${t.activeName}</span><span>${t.active.cost}灵力 · ${t.active.reusable ? '可循环' : '消耗'}</span></div>
-            <div>${t.activeDesc}</div>
-          </div>
-
-          <div style="font-weight:800;color:var(--gold-peak);font-size:12px;">战前携行灵宝槽（点击装配 / 卸下）</div>
-          <div class="treasure-equip-bar">
-            ${[0, 1, 2]
-              .map((idx) => {
-                const curId = this.save.equippedTreasures[idx];
-                const cur = curId ? TREASURES[curId] : null;
-                return `
-                  <button class="treasure-slot-btn ${cur ? 'filled' : ''}" data-equip-tslot="${idx}">
-                    <span style="color:var(--text-sub);font-size:10px;">灵宝槽 ${idx + 1}</span>
-                    <b style="color:${cur ? TREASURE_TIER_INFO[cur.tier].accentColor : '#666'}">${cur ? cur.name : '空置'}</b>
-                    <span style="font-size:10px;color:${cur ? PATH_INFO[cur.path].badgeColor : '#666'}">${cur ? PATH_INFO[cur.path].name : owned ? (eqIdx === idx ? '点击卸下' : '点击装配') : '—'}</span>
-                  </button>
-                `;
-              })
-              .join('')}
-          </div>
-
-          <div class="resonance-box">
-            <div style="font-weight:800;color:#e5d1ff;margin-bottom:3px;">✦ 三系共鸣：${res.title}</div>
-            <div style="color:var(--text-sub);font-size:11px;">${res.summary}</div>
-            ${(['martial', 'immortal', 'mystic'] as PathType[])
-              .map((p) => {
-                const lb = res.perPathBonus[p].label;
-                return lb ? `<div style="font-size:11px;color:${PATH_INFO[p].badgeColor};">• ${lb}</div>` : '';
-              })
-              .join('')}
-            ${res.triSynergyBonus ? `<div style="font-size:11px;color:#ffd166;font-weight:700;">★ ${res.triSynergyBonus.label}</div>` : ''}
-          </div>
-        </div>
-      </div>
     `;
   }
 
@@ -2788,119 +2519,7 @@ export class MythborneApp {
       this.renderUi();
     });
 
-    // Roster Screen
-    this.uiLayer.querySelectorAll<HTMLElement>('[data-filter-path]').forEach((el) => {
-      el.addEventListener('click', () => {
-        this.rosterPathFilter = el.dataset.filterPath as 'all' | PathType;
-        this.renderUi();
-      });
-    });
-    this.uiLayer.querySelectorAll<HTMLElement>('[data-filter-faction]').forEach((el) => {
-      el.addEventListener('click', () => {
-        this.rosterFactionFilter = el.dataset.filterFaction as 'all' | FactionId;
-        this.renderUi();
-      });
-    });
-    this.uiLayer.querySelectorAll<HTMLElement>('[data-select-deity]').forEach((el) => {
-      el.addEventListener('click', () => {
-        this.selectedDeityId = el.dataset.selectDeity!;
-        this.inspectFlipped = false;
-        this.renderUi();
-      });
-    });
-    document.getElementById('btn-inspect-flip')?.addEventListener('click', () => {
-      this.inspectFlipped = !this.inspectFlipped;
-      this.sound.play('ui_swoosh', 0.5);
-    });
-    document.getElementById('btn-inspect-pure')?.addEventListener('click', () => {
-      this.inspectPurePixelMode = !this.inspectPurePixelMode;
-      this.renderUi();
-    });
-    document.getElementById('btn-lv-up')?.addEventListener('click', () => {
-      const r = levelUpDeity(this.save, this.selectedDeityId, 1);
-      saveSlot(this.save);
-      this.showToast(r.msg);
-      this.renderUi();
-    });
-    document.getElementById('btn-lv-up5')?.addEventListener('click', () => {
-      const r = levelUpDeity(this.save, this.selectedDeityId, 5);
-      saveSlot(this.save);
-      this.showToast(r.msg);
-      this.renderUi();
-    });
-    document.getElementById('btn-star-up')?.addEventListener('click', () => {
-      const r = starUpDeity(this.save, this.selectedDeityId);
-      saveSlot(this.save);
-      this.showToast(r.msg);
-      this.renderUi();
-    });
-    document.getElementById('btn-breakthrough')?.addEventListener('click', () => {
-      const r = breakthroughDeity(this.save, this.selectedDeityId);
-      saveSlot(this.save);
-      this.showToast(r.msg);
-      this.renderUi();
-    });
-    document.getElementById('btn-skill-up')?.addEventListener('click', () => {
-      const r = upgradeSkillDeity(this.save, this.selectedDeityId);
-      saveSlot(this.save);
-      this.showToast(r.msg);
-      this.renderUi();
-    });
-
-    // Treasures Screen
-    this.uiLayer.querySelectorAll<HTMLElement>('[data-filter-ttier]').forEach((el) => {
-      el.addEventListener('click', () => {
-        this.treasureTierFilter = el.dataset.filterTtier as 'all' | TreasureTier;
-        this.renderUi();
-      });
-    });
-    this.uiLayer.querySelectorAll<HTMLElement>('[data-filter-tpath]').forEach((el) => {
-      el.addEventListener('click', () => {
-        this.treasurePathFilter = el.dataset.filterTpath as 'all' | PathType;
-        this.renderUi();
-      });
-    });
-    this.uiLayer.querySelectorAll<HTMLElement>('[data-select-treasure]').forEach((el) => {
-      el.addEventListener('click', () => {
-        this.selectedTreasureId = el.dataset.selectTreasure!;
-        this.inspectFlipped = false;
-        this.renderUi();
-      });
-    });
-    document.getElementById('btn-t-up')?.addEventListener('click', () => {
-      const r = upgradeTreasureLevel(this.save, this.selectedTreasureId);
-      saveSlot(this.save);
-      this.showToast(r.msg);
-      this.renderUi();
-    });
-    document.getElementById('btn-t-ref')?.addEventListener('click', () => {
-      const r = refineTreasure(this.save, this.selectedTreasureId);
-      saveSlot(this.save);
-      this.showToast(r.msg);
-      this.renderUi();
-    });
-    this.uiLayer.querySelectorAll<HTMLElement>('[data-equip-tslot]').forEach((el) => {
-      el.addEventListener('click', () => {
-        const idx = Number(el.dataset.equipTslot);
-        const cur = this.save.equippedTreasures[idx];
-        if (cur === this.selectedTreasureId) {
-          this.save.equippedTreasures[idx] = null;
-          this.showToast(`已卸下 ${TREASURES[cur].name}`);
-        } else if (this.save.treasures[this.selectedTreasureId]) {
-          // Remove from other slot if already equipped there
-          for (let i = 0; i < 3; i++) {
-            if (this.save.equippedTreasures[i] === this.selectedTreasureId) this.save.equippedTreasures[i] = null;
-          }
-          this.save.equippedTreasures[idx] = this.selectedTreasureId;
-          this.showToast(`已将 ${TREASURES[this.selectedTreasureId].name} 装配至灵宝槽 ${idx + 1}`);
-        } else {
-          this.showToast('尚未收录该灵宝');
-          return;
-        }
-        saveSlot(this.save);
-        this.renderUi();
-      });
-    });
+    this.book.bind(this.uiLayer,this);
 
     // Campaign, Formation, Deck & Presets
     this.uiLayer.querySelectorAll<HTMLElement>('[data-select-ch]').forEach((el) => {

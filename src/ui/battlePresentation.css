@@ -158,6 +158,11 @@
 #fx-text-layer .ft-crit span { color: #fff3cd; }
 #fx-text-layer .ft-adv { color: #ffad71; }
 #fx-text-layer .ft-heal { color: #73ffc2; }
+#fx-text-layer .ft-heal small {
+  display: block; width: fit-content; margin: 1px auto 0; padding: .12em .45em;
+  font: 800 clamp(13px,1.22vw,22px)/1.2 var(--font-ui);
+  color: #a8efff; background: linear-gradient(90deg, transparent, #0a283fee 16% 84%, transparent);
+}
 #fx-text-layer .ft-shield { color: #83eaff; }
 #fx-text-layer .ft-buff { color: #ffdf84; }
 #fx-text-layer .ft-chain, #fx-text-layer .ft-status { color: #e2baff; }

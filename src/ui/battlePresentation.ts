@@ -1,5 +1,5 @@
 import { DEITIES } from '../data/deities';
-import type { CinematicBanner, FloatingCallout } from '../render/choreographer';
+import { calloutLifetime, calloutSpeed, type CinematicBanner, type FloatingCallout } from '../render/choreographer';
 import type { GlEngine } from '../render/glEngine';
 import type { ElementType, SettingsData } from '../types';
 import { astrolabe, cloud, escapeHtml, sprite } from './ornament';
@@ -53,12 +53,14 @@ export class BattlePresentation {
   private banner: CinematicBanner | null = null;
   private host?: HTMLElement;
   private hits = new Map<string, { count: number; total: number; x: number; y: number; element: HTMLElement }>();
+  private lastHealing?: HTMLElement;
   private readonly numbers = new Set<{
     element: HTMLElement; age: number; life: number; x: number; y: number; width: number; height: number;
     major: boolean;
   }>();
 
   clear(): void {
+    this.lastHealing = undefined;
     this.hits.clear();
     this.host?.replaceChildren();
     this.host = undefined;
@@ -68,6 +70,7 @@ export class BattlePresentation {
   }
 
   beginAction(): void {
+    this.lastHealing = undefined;
     this.hits.clear();
   }
 
@@ -91,7 +94,7 @@ export class BattlePresentation {
       style.setProperty('--flare', settings.reducedMotion ? '0' : Math.max(0, 1 - Math.abs(t - 0.32) * 6).toFixed(2));
     }
     for (const n of this.numbers) {
-      n.age += dt * (settings.battleSpeed === 3 ? 2.45 : settings.battleSpeed);
+      n.age += dt * calloutSpeed(settings.battleSpeed);
       const t = n.age / n.life;
       if (t >= 1) {
         n.element.remove();
@@ -107,7 +110,16 @@ export class BattlePresentation {
   }
 
   callout(layer: HTMLElement, c: FloatingCallout, width: number, height: number): void {
+    if (c.pairedWithHeal && c.targetUid && this.lastHealing?.dataset.target === c.targetUid) {
+      const ward = document.createElement('small');
+      ward.textContent = `护盾 ${c.value}`;
+      this.lastHealing.append(ward);
+      for (const n of this.numbers) if (n.element === this.lastHealing) n.height += width < 700 ? 19 : 26;
+      this.lastHealing = undefined;
+      return;
+    }
     const el = document.createElement('div');
+    this.lastHealing = c.cls === 'ft-heal' ? el : undefined;
     const major = c.emphasis === 'major' || c.emphasis === 'critical' || c.cls.includes('ft-heavy');
     const minor = c.emphasis === 'minor' || (!c.value && !/[+-]\d/.test(c.text));
     el.className = `float-text ${c.cls} ${major ? 'ft-major' : minor ? 'ft-minor' : ''}`;
@@ -163,6 +175,6 @@ export class BattlePresentation {
     layer.append(el);
     if (hit) this.hits.set(hit, { count, total, x, y, element: el });
     this.numbers.add({ element: el, x, y, width: w, height: h, age: 0, major,
-      life: major ? 1.95 : minor ? 1.05 : 1.46 });
+      life: calloutLifetime(major, minor) });
   }
 }
