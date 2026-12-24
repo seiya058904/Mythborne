@@ -3,6 +3,8 @@
 Mythborne (`《洪荒神话 · 封神录》`) is an original web game built in TypeScript + WebGL2 + Web Audio.
 The V3 character atlas has 63 original pixel portraits. There are 26 playable heroes in two forms and 11 enemy or boss portraits. The 24 four-tier treasures, weapons, avatars, arrays, scroll insignia, five layered battlefields, sanctum, card back, gameplay code, choreography and procedural music were made for this project. See section 2 below for the specific OpenDuelyst shader techniques, effects and sound assets used in the game.
 
+The [two-hero trial](docs/hero-trial.md) uses original AI-assisted portraits and battle figures created for this project. Both forms of Sun Wukong and Nezha, their material masks and their foreground hand layers are stored in `art/hero-trial/`.
+
 The V3 interface combines original AI-assisted artwork created specifically for this project with procedural pixel and material work. Dedicated source sheets under `public/assets/ui/` supply lacquer, brush strokes, silk, reliefs, seals, title lettering, weapons, treasure cases and shrine architecture. The game composes the controls, text, cards, individual layers and animations at runtime. Commercial game footage and full-screen design studies used during development are excluded from the game and offline archive.
 
 ---
