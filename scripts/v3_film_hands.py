@@ -153,9 +153,13 @@ def inspect_touch(page,out):
     assert page.locator('.card-preview-callout.armed').count()==0
     page.wait_for_timeout(300)
     page.touchscreen.tap(*point(page,0))
+    tuck=[]
+    start_contact_sheet(page,tuck)
     page.locator('[data-card-order=tuck]').click()
     page.wait_for_function('game.battleState.tuckUsedThisRound')
     page.wait_for_timeout(660)
+    page.stop_sheet()
+    tuck_sheet=export_contact_sheet(tuck,out,'tuck-'+str(w))
     session=page.context.new_cdp_session(page)
     def touch(kind,x=0,y=0):
         points=[{'id':1,'x':x,'y':y}] if kind in ['touchMove','touchStart'] else []
@@ -193,7 +197,7 @@ def inspect_touch(page,out):
     page.stop_sheet()
     assert not page.evaluate("uid=>game.battleState.hand.some(c=>c.uid===uid)",target)
     assert page.evaluate('game.battleState.totalCardsPlayed')==1
-    return {'target':target,'scrolled':scrolled,'plays':1,'sheet':export_contact_sheet(film,out,'drag-'+str(page.viewport_size['width']))}
+    return {'target':target,'scrolled':scrolled,'plays':1,'tuck':tuck_sheet,'sheet':export_contact_sheet(film,out,'drag-'+str(w))}
 
 
 if __name__ == '__main__':

@@ -2,6 +2,7 @@ import { DEITY_PATH_INFO } from '../data/deities';
 import { SCROLL_CATEGORY_INFO } from '../data/scrolls';
 import { TREASURE_TIER_INFO } from '../data/treasures';
 import type { CombatCardInstance } from '../types';
+import { assetUrl } from '../assets';
 
 export interface CardFlightRect {
   x: number;
@@ -78,6 +79,25 @@ function easeInOutQuad(t: number): number {
 function lerpAngleDeg(fromDeg: number, toDeg: number, t: number): number {
   const delta = ((((toDeg - fromDeg) % 360) + 540) % 360) - 180;
   return fromDeg + delta * t;
+}
+
+// The aiming ribbon and departing spear use the same arch. In narrow portrait
+// scenes the upper controls stay in frame, even for the far enemy rank.
+function cardArch(start:Vec2, end:Vec2, spread=0) {
+  const dx=end.x-start.x, dy=end.y-start.y, distance=Math.hypot(dx,dy);
+  const side=start.x<innerWidth*.5?-1:1;
+  const bend=side*clamp(distance*.26,26,124)+spread;
+  const ceiling=Math.min(38,innerHeight*.072);
+  return {
+    p1:{
+      x:clamp(start.x+dx*.185+bend*.62,20,innerWidth-20),
+      y:Math.max(ceiling,start.y-clamp(distance*.58,58,390)),
+    },
+    p2:{
+      x:clamp(start.x+dx*.742+bend*.57,20,innerWidth-20),
+      y:Math.max(ceiling,Math.min(start.y-24,end.y-clamp(distance*.21,27,134))),
+    },
+  };
 }
 
 function evalCubicBezier(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2, t: number): Vec2 {
@@ -585,28 +605,13 @@ export class CardTargetingArcOverlay {
 
       const x1 = tgt.x;
       const y1 = tgt.y;
-      const dx = x1 - x0;
-      const dy = y1 - y0;
-      const dist = Math.hypot(dx, dy);
-
-      // Sculpted Slay-the-Spire-2 upward cubic Bézier arc
       const fanSpreadOffset =
         this.activeTargets.length > 1
           ? (i - (this.activeTargets.length - 1) / 2) * 34
           : 0;
-      const lift1 = clamp(dist * 0.44, 92, 235);
-      const lift2 = clamp(dist * 0.22, 42, 130);
-
       const p0: Vec2 = { x: x0, y: y0 };
-      const p1: Vec2 = {
-        x: x0 + dx * 0.14 + fanSpreadOffset,
-        y: y0 - lift1,
-      };
-      const p2: Vec2 = {
-        x: x1 - dx * 0.22 + fanSpreadOffset * 0.35,
-        y: Math.min(y0 - 36, y1 - lift2),
-      };
       const p3: Vec2 = { x: x1, y: y1 };
+      const {p1,p2}=cardArch(p0,p3,fanSpreadOffset);
 
       const pathD = `M ${p0.x.toFixed(1)} ${p0.y.toFixed(1)} C ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}, ${p3.x.toFixed(1)} ${p3.y.toFixed(1)}`;
 
@@ -836,19 +841,10 @@ export function launchCardFlight(opts: CardFlightOptions): Promise<void> {
   const totalMs = reduced ? 150 : Math.max(190,Math.round(baseDurMs/speed));
 
   const liftH=clamp(18+dist*.097,26,opts.fromRect.h*.5);
-  const side = cx0 < window.innerWidth * 0.5 ? -1 : 1;
-  const bend = clamp(dist * 0.24, 38, 128) * side;
-
-  const p0: Vec2 = { x: cx0 + (toX - cx0) * 0.03, y: cy0 - liftH };
-  const p1: Vec2 = {
-    x: p0.x + (toX - p0.x) * 0.26 + bend * 0.72,
-    y: Math.min(p0.y, toY) - clamp(dist * 0.22, 46, 130),
-  };
-  const p2: Vec2 = {
-    x: p0.x + (toX - p0.x) * 0.78 + bend * 0.22,
-    y: toY - clamp(dist * 0.08, 16, 54),
-  };
+  const p0: Vec2 = { x: cx0 + (toX - cx0) * 0.03, y: Math.max(opts.fromRect.h*.53,cy0 - liftH) };
   const p3: Vec2 = { x: toX, y: toY };
+  const {p1,p2}=cardArch(p0,p3);
+  const reachScale=clamp((dist+liftH)/(opts.fromRect.h*1.6),.32,1);
 
   const targetLeanRot = clamp((toX - cx0) * 0.035, -14, 14);
   const { root: cardEl, content: contentEl, sheen: sheenEl } = buildFlightCardShell(
@@ -1005,7 +1001,13 @@ export function launchCardFlight(opts: CardFlightOptions): Promise<void> {
         const sx = lerp(1.07,0.42,morph);
         const stretch = Math.sin(rawU * Math.PI * 0.78);
         const tipCompress = lerp(1.0, 0.52, smoothstep(0.76, 1.0, rawU));
-        const sy = lerp(1.10,1.23,stretch)*tipCompress;
+        const sy = lerp(1.10,1.23,stretch)*tipCompress*lerp(1,reachScale,morph);
+        // Track the leading point. Following the centre of an elongated card
+        // would let the blade pass through the target before onArrive.
+        const reach=opts.fromRect.h*sy*.49*smoothstep(.27,.77,rawU);
+        const angle=rot*Math.PI/180;
+        pos.x-=reach*Math.sin(angle);
+        pos.y+=reach*Math.cos(angle);
 
         setCardTransform(pos.x, pos.y, rot, sx, sy);
         const changeover=smoothstep(0.02,0.49,rawU);
@@ -1132,10 +1134,16 @@ export function launchTuckFlight(
 
   if(fromRect.face) {
     const face=cloneFace(fromRect.face);
-    face.style.backfaceVisibility='hidden';
+    const back=document.createElement('img');
+    back.src=assetUrl('./assets/card_back.png');
+    back.alt='';
+    back.style.cssText='position:absolute;inset:0;width:100%;height:100%;transform:rotateY(180deg) translateZ(1px);backface-visibility:hidden';
+    face.style.cssText+=';backface-visibility:hidden;transform:translateZ(1px);transition:none';
+    cardEl.style.transformStyle='preserve-3d';
+    cardEl.style.willChange='transform';
     cardEl.style.setProperty('--fan-w',`${fromRect.w}px`);
     cardEl.style.setProperty('--fan-h',`${fromRect.h}px`);
-    cardEl.append(face);
+    cardEl.replaceChildren(face,back);
   }
   const pilePulse = document.createElement('div');
   pilePulse.className = 'cf-pile-pulse';
@@ -1155,10 +1163,10 @@ export function launchTuckFlight(
   layer.append(cardEl, pilePulse);
 
   const p0: Vec2 = { x: cx0, y: cy0 };
-  const p1: Vec2 = { x: lerp(cx0, toX, 0.25), y: cy0 + 42 };
-  const p2: Vec2 = { x: lerp(cx0, toX, 0.72), y: Math.max(cy0, toY) + 34 };
+  const p1: Vec2 = { x: lerp(cx0, toX, 0.25), y: cy0 - (reducedMotion?0:fromRect.h*.46) };
+  const p2: Vec2 = { x: lerp(cx0, toX, 0.72), y: toY - (reducedMotion?0:fromRect.h*.31) };
   const p3: Vec2 = { x: toX, y: toY };
-  const totalMs = reducedMotion ? 100 : 275;
+  const totalMs = reducedMotion ? 100 : 335;
 
   return new Promise<void>((resolve) => {
     const startMs = clock();
@@ -1172,13 +1180,14 @@ export function launchTuckFlight(
 
       if (flightP < 1) {
         const pos = evalCubicBezier(p0, p1, p2, p3, u);
-        const rot = lerp(initRot, -108, u);
+        const rot = lerp(initRot, reducedMotion ? 0 : -23, u);
         const flipY = reducedMotion ? 0 : lerp(0, 180, smoothstep(0.1, 0.85, u));
         const sc = lerp(1.0, 0.22, u);
         const tx = pos.x - fromRect.w * 0.5;
         const ty = pos.y - fromRect.h * 0.5;
         cardEl.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg) rotateY(${flipY.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
-        cardEl.style.opacity = lerp(1, 0.35, smoothstep(0.65, 1, u)).toFixed(3);
+        // Changing parent opacity would flatten the two 3D faces.
+        if (!fromRect.face) cardEl.style.opacity = lerp(1, 0.35, smoothstep(0.65, 1, u)).toFixed(3);
 
         if (ghosts.length > 0) {
           trail.unshift({ x: pos.x, y: pos.y, rot, sc });

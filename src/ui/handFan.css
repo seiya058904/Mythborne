@@ -59,6 +59,13 @@
   background:linear-gradient(116deg,transparent 25%,#ffe5ac1c 43%,#fff5c04a 48%,transparent 62%);
   transform:translateX(var(--glint,0%)); transition:transform .11s ease-out;
 }
+.hc-glare::after {
+  content:''; position:absolute; inset:0;
+  box-shadow:inset 0 2px #fff3bf,inset 0 -1px #ffce76,inset 0 0 10px #ffce7678;
+}
+.hand-card.cast-ready .hc-glare::after {
+  box-shadow:inset 0 2px #fffbe8,inset 0 -1px #bcfff3,inset 0 0 13px #37ffe681;
+}
 .hc-seal {
   display:none; right:8%; top:19%; padding:.25em; font-weight:700; letter-spacing:.03em;
   color:#ffe4be; border:2px solid #ff9860; background:#60190f; transform:rotate(-11deg);
