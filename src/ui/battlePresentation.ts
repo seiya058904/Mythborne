@@ -1,9 +1,10 @@
+import { assetUrl } from '../assets';
 import { DEITIES } from '../data/deities';
 import { deityAspect } from '../data/apotheosis';
 import { weaponMount } from '../render/ceremonialWeapons';
 import { battlePropId, PATH_CREST } from '../render/battleBrush';
 import { calloutLifetime, calloutSpeed, type BattleChoreographer, type CinematicBanner, type FloatingCallout, type UnitVisualState } from '../render/choreographer';
-import { formationCaption, motionScale, smooth, type ArenaProjection, type Point } from '../render/battleMotion';
+import { techniqueFor, formationCaption, motionScale, smooth, type ArenaProjection, type Point } from '../render/battleMotion';
 import type { FxSystem } from '../render/fxSystem';
 import { battleLayout, type BattleLayout } from './battleLayout';
 import type { GlEngine } from '../render/glEngine';
@@ -140,6 +141,40 @@ const project = (p: Point, lens: Lens, width: number, height: number) => ({
 // Cut-in animation progress comes entirely from the combat clock. Switching
 // speed, pausing, and returning from a hidden tab preserve the current pose.
 export class BattlePresentation {
+  // CSS rasterizes its own image resources independently of WebGL textures.
+  // Decode the shared plates on the way into planning. Keep only the props
+  // that can be raised by the two line-ups, including the boss forms.
+  private brushes = new Map<string, HTMLImageElement>();
+
+  prepare(cast: readonly string[], settings: SettingsData) {
+    const paths = new Set(['ui/enamel', 'ui/inks', 'ui/jewels', 'ui/writ', 'ui/aureoles', 'cards_atlas']);
+    if (settings.battleSpeed !== 3 && !settings.skipUltCutscene) {
+      for (const name of ['ui/cinnabar','ui/washes','cards_figure_atlas','props_atlas']) paths.add(name);
+      for (const deityId of cast) {
+        const d = DEITIES[deityId];
+        if (!d) continue;
+        for (const skillKind of ['ultimate','exclusive'] as const) {
+          const skill = skillKind === 'ultimate' ? d.ultimate : d.exclusive.skill;
+          const technique = techniqueFor({ type:'cast', casterUid:'', targetUids:[], deityId,
+            skillKind, skillName:skill.name, vfx:skill.vfx });
+          const item = weaponMount(deityId === 'yang_jian' ? 'prop_tri_glaive' : technique.prop);
+          if (item) paths.add('ui/' + item.key);
+        }
+      }
+    }
+    for (const path of this.brushes.keys()) if (!paths.has(path)) this.brushes.delete(path);
+    for (const path of paths) {
+      if (this.brushes.has(path)) continue;
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = assetUrl(`./assets/${path}.png`);
+      this.brushes.set(path, img);
+      void img.decode().catch(() => {
+        if (this.brushes.get(path) === img) this.brushes.delete(path);
+      });
+    }
+  }
+
   /** Space reserved by the fixed controls. Set with the board on resize. */
   headerBottom=58;
   private banner: CinematicBanner | null = null;

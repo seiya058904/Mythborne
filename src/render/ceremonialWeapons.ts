@@ -5,7 +5,7 @@ type Axis = [number, number, number, number];
 type UV = [number, number, number, number];
 type Size = [number, number];
 
-export const armourySheets = ['pillars','axes','dawn'] as const;
+export const armourySheets = ['pillars','axes','dawn','glaives','tempest'] as const;
 type Sheet = typeof armourySheets[number];
 
 function mount(key: Sheet, [sw, sh]: Size, [x, y, w, h]: Axis, [a, b, c, d]: Axis,
@@ -20,11 +20,17 @@ function mount(key: Sheet, [sw, sh]: Size, [x, y, w, h]: Axis, [a, b, c, d]: Axi
   const reflected: UV = [uv[2], uv[1], uv[0], uv[3]];
   const style = `left:${(dx + .5) * 100}%;top:${(dy + .5) * 100}%;width:${sx * 100}%;height:${sy * 100}%;`
     + `transform:translate(-50%,-50%) rotate(${turn}rad);background:var(--${key}) `
-    + `${100 * x / (sw - w)}% ${100 * y / (sh - h)}% / ${100 * sw / w}% ${100 * sh / h}% no-repeat;`;
+    + `${100 * x / Math.max(1, sw - w)}% ${100 * y / Math.max(1, sh - h)}% / ${100 * sw / w}% ${100 * sh / h}% no-repeat;`;
   return { key, turn, sx, sy, dx, dy, uv, reflected, style };
 }
 
-const mounts: Record<string, ReturnType<typeof mount>> = {
+const mounts: Partial<Record<string, ReturnType<typeof mount>>> = {
+  prop_banana_fan: mount('tempest', [1752,897], [0,0,748,897], [72,769,723,63], [80,64], [11,56,71,12], .83),
+  prop_wind_thunder_wing: mount('tempest', [1752,897], [768,0,984,897], [1265,477,1664,16], [96,64], [48,35,85,6], .68),
+  prop_fire_spear: mount('glaives', [1672,941], [39,53,1594,171], [307,131,1613,131], [96,48], [16,24,94,24], 2.65),
+  prop_fire_spear_awakened: mount('glaives', [1672,941], [39,276,1594,171], [307,360,1613,360], [96,48], [16,24,94,24], 2.47),
+  prop_tri_glaive: mount('glaives', [1672,941], [39,476,1594,183], [307,570,1613,570], [96,48], [16,24,94,24], 2.6),
+  prop_tri_glaive_awakened: mount('glaives', [1672,941], [39,699,1594,188], [307,789,1613,789], [96,48], [16,24,94,24], 2.63),
   prop_houyi_bow: mount('dawn', [1254,1254], [270,0,781,1003], [427,111,427,889], [64,80], [18,11,18,69]),
   prop_sun_arrow: mount('dawn', [1254,1254], [44,1016,1172,213], [121,1116,1188,1116], [96,32], [8,16,93,16], 1.42),
   prop_pangu_axe: mount('axes', [1774,887], [1,0,888,885], [132,705,885,292], [96,80], [12,69,90,35]),

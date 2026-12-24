@@ -5,10 +5,14 @@
 .battle-edict {
   position: absolute; top: 77%; left: 50%; transform: translate(-50%,-50%);
   width: min(570px,96vw); text-align: center; padding: 6px 16px 10px;
-  background: linear-gradient(90deg,transparent,#081217eb 24% 76%,transparent);
-  border-block: 1px solid; border-image: linear-gradient(90deg,transparent,var(--accent),transparent) 1;
+  background: var(--inks) 99.6% .4% / 625% 625% no-repeat;
+  border-block: 1px solid transparent;
   text-shadow: 0 2px 4px #000;
 }
+.battle-edict::before, .battle-edict::after {
+  content:""; position:absolute; inset:0 0 auto; height:1px; background:var(--inks) 99.6% 99.6% / 625% 625% no-repeat;
+}
+.battle-edict::after { top:auto; bottom:0; }
 .battle-edict small { color: var(--accent); font: 700 14px var(--font-ui); letter-spacing: .15em; }
 .battle-edict strong { display: block; color: #fff2cd; font: 400 clamp(22px,3vw,38px) var(--brush); }
 .cut-in, .cut-shadow, .cut-angle, .cut-motes { position: absolute; inset: 0; }
@@ -20,15 +24,15 @@
 }
 .cut-in.from-east { --sign: -1; --side: 77%; }
 .cut-shadow {
-  background: linear-gradient(#01040e33,#040611ad 18%,#070512df 48%,#030817bd 85%,#03061342);
+  background: var(--inks) 79.76% .4% / 625% 625% no-repeat;
 }
 .cut-angle { transform: rotate(calc(-5deg * var(--sign))); }
-.cut-in[data-element="water"] { --realm: 0% 0%; }
-.cut-in[data-element="fire"] { --realm: 50% 0%; }
-.cut-in[data-element="wood"] { --realm: 100% 0%; }
-.cut-in[data-element="metal"] { --realm: 0% 100%; }
-.cut-in[data-element="thunder"] { --realm: 50% 100%; }
-.cut-in[data-element="earth"] { --realm: 100% 100%; }
+.cut-in[data-element="water"] { --tone:59.92%; --realm: 0% 0%; }
+.cut-in[data-element="fire"] { --tone:79.76%; --realm: 50% 0%; }
+.cut-in[data-element="wood"] { --tone:20.24%; --realm: 100% 0%; }
+.cut-in[data-element="metal"] { --tone:.4%; --realm: 0% 100%; }
+.cut-in[data-element="thunder"] { --tone:99.6%; --realm: 50% 100%; }
+.cut-in[data-element="earth"] { --tone:40.08%; --realm: 100% 100%; }
 /* Dry, irregular gilding wraps the chromatic ink. The writing surface
    slides more slowly than the paper and trailing glints. */
 .cut-paper, .cut-stroke {
@@ -38,13 +42,13 @@
 }
 .cut-paper b, .cut-paper i {
   position: absolute; inset: 0;
-  mask-image: linear-gradient(175deg,transparent 14%,#000b 26%,#000 39% 66%,transparent 85%);
+  mask:var(--inks) .4% 20.24% / 625% 625% no-repeat;
 }
 .cut-paper b {
   opacity: .91;
-  background: radial-gradient(ellipse at var(--side) 50%,var(--accent), transparent 47%),
-    linear-gradient(90deg, var(--ink) 10%, color-mix(in srgb,var(--ink) 47%,#06061f) 55%,var(--ink));
+  background:var(--inks) var(--tone) 40.08% / 625% 625% no-repeat;
 }
+.from-east .cut-paper b { transform:scaleX(-1); }
 .cut-paper i {
   inset: 14% 0;
   background: var(--washes) var(--realm) / 303% 202% no-repeat;
@@ -55,14 +59,14 @@
   transform: translateX(calc(var(--shift) - var(--sign) * (var(--progress) - .5) * 22vw))
     scale(-1.1,-1.12);
   opacity: calc(.45 + var(--flare) * .32);
-  mask-image: linear-gradient(transparent,#000 8%,transparent 18% 84%,#000 96%,transparent);
+  mask:var(--inks) 20.24% 20.24% / 625% 625% no-repeat;
 }
 .cut-in.is-awakened .cut-paper::after {
   content: ""; position: absolute; inset: 0;
   opacity: calc(.31 + var(--flare) * .38);
-  background: linear-gradient(119deg,transparent 18%,var(--prism),#fffaac 46%,var(--prism) 49%,transparent 79%)
-    calc(var(--progress) * -120% + 124%) 50% / 217% 100% no-repeat;
-  mask-image: linear-gradient(transparent 8%,#000 19%,transparent 41% 60%,#000 81%,transparent 96%);
+  transform:translateX(calc(var(--progress)*72% - 36%));
+  background:var(--inks) 20.24% 59.92% / 625% 625% no-repeat;
+  mask:var(--inks) 40.08% 20.24% / 625% 625% no-repeat;
 }
 .cut-wheel {
   position: absolute; left: var(--side); top: 49%; width: min(60vw,85vh);
@@ -75,8 +79,7 @@
   position: absolute; width: min(39vw,66vh); left: var(--side); top: 49%;
   transform: translate(calc(-50% + var(--shift) + (var(--progress) - .5) * 3vw * var(--sign)),-49%)
              rotate(calc(5deg * var(--sign))) scale(calc(1 + .13 * var(--progress)));
-  mask-image: linear-gradient(175deg,#000 61%,#000b 80%,transparent 94%),
-    linear-gradient(to right,transparent,#000 8% 92%,transparent);
+  mask:var(--inks) 59.92% 20.24% / 625% 625% no-repeat,var(--inks) 79.76% 20.24% / 625% 625% no-repeat;
   mask-composite: intersect;
 }
 .cut-hero div, .cut-relic div { width: 100%; image-rendering: pixelated; }
@@ -90,7 +93,7 @@
 .is-avatar { --side: 24%; }
 .is-avatar .cut-hero { top: 52%; mask: none; }
 .is-avatar .cut-hero div {
-  mask-image: linear-gradient(175deg, #000 68%, #000d 83%, transparent 95%);
+  mask:var(--inks) 99.6% 20.24% / 625% 625% no-repeat;
   filter: drop-shadow(3px 1px #ffde87) drop-shadow(-6px 6px #450b14);
 }
 /* The same 69 / 96, 50 / 112 fist and 12 / 96 staff grip as the WebGL pose.
@@ -112,10 +115,7 @@
   content: ""; position: absolute; top: 50%; left: calc(14% + var(--progress) * 88%);
   width: 34%; aspect-ratio: .7; transform: translate(-50%,-50%) rotate(-14deg);
   opacity: calc(var(--flare)*1.35);
-  background:
-    radial-gradient(ellipse 2% 45%,#fff,#ffdc76 29%,transparent 100%),
-    radial-gradient(ellipse 48% 3%,#fff,#ffd860 37%,transparent 100%),
-    radial-gradient(closest-side,#fffdec,#ffad37a8 20%,transparent 93%);
+  background:var(--inks) .4% 59.92% / 625% 625% no-repeat;
 }
 .is-avatar .cut-flare { display: none; }
 [data-caster="pangu"].is-avatar { --side: 21%; }
@@ -134,9 +134,7 @@
   content: ""; position: absolute; left: 22.619%; top: 48.4043%; width: 23%; aspect-ratio: 1;
   transform: translate(-50%,-50%) rotate(calc(var(--progress)*193deg));
   border-radius: 50%; opacity: calc(.17 + var(--flare)*.8);
-  background: radial-gradient(circle,transparent 39%,#81f4ff75 45%,transparent 51%,#fff5ba 53%,transparent 55%),
-    repeating-conic-gradient(#fffde3 0deg 4deg, transparent 5deg 40deg);
-  mask: radial-gradient(circle,transparent 38%,#000 43% 55%,transparent 65%);
+  background:var(--inks) 20.24% 79.76% / 625% 625% no-repeat;
 }
 .cut-blade {
   position: absolute;
@@ -188,8 +186,8 @@
 .from-east .cut-name { inset: 47% 46% auto 5%; }
 .cut-name::before {
   content: ""; position: absolute; z-index: -1; inset: -12% -8% -17%;
-  background: radial-gradient(ellipse at 53% 57%,#180914c4 4%,#170b1166 42%, transparent 70%);
-  mask-image: linear-gradient(90deg, transparent,#000 17%);
+  background:var(--inks) 40.08% 59.92% / 625% 625% no-repeat;
+  mask:var(--inks) 79.76% 99.6% / 625% 625% no-repeat;
 }
 .cut-credit {
   font-size: clamp(15px,1.65vw,32px); line-height: 1.4; letter-spacing: .14em;
@@ -212,7 +210,7 @@
    Emboss over opaque type so an omitted highlight never erases a character. */
 .cut-title span::after {
   content: attr(data-glyph); position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(162deg,#fff7ca 22%,#ffce62 58%,#fff0a2 66%,#ee9939 90%);
+  background: var(--inks) 59.92% 59.92% / 625% 625% no-repeat;
   background-clip: text; color: transparent;
 }
 .cut-title i {
@@ -222,7 +220,7 @@
 }
 .cut-rule {
   position: relative; width: 91%; height: 3px; margin: 5px auto 0;
-  background: linear-gradient(90deg,transparent,#f9b74d 24%,#fff99d 62%,transparent);
+  background: var(--inks) 79.76% 59.92% / 625% 625% no-repeat;
 }
 .cut-rule .cloud { width: 12%; position: absolute; top: 0; right: 12%; transform: translateY(-50%); color: #e9ac55; }
 /* The rotating medallion sits behind the actual grip and weapon. All layers
@@ -237,14 +235,14 @@
 .is-awakened .cut-wheel { opacity: .94; }
 .is-awakened .cut-wheel svg { opacity: .34; }
 .is-awakened .cut-rule {
-  background: linear-gradient(118deg,transparent,#fdd667 23%,#fffdeb 33%,var(--prism) 45%,#f6b34b 57%,#ffe67e 74%,transparent);
+  background: var(--inks) 99.6% 79.76% / 625% 625% no-repeat;
 }
 .is-awakened .cut-credit b { color: #fff5cd; }
 .cut-rule b {
   position: absolute; top: .35em; left: 50%; transform: translateX(-50%); white-space: nowrap;
   font: 600 clamp(13px,min(1.84vw,3.6vh),32px)/1.3 var(--font-display); letter-spacing: .16em;
   color: #fff0bb; text-shadow: 0 2px 3px #210c19, 0 0 4px #180518;
-  background: linear-gradient(90deg, transparent,#130512db 22%,#140a15d1 78%, transparent);
+  background: var(--inks) .4% 79.76% / 625% 625% no-repeat;
   padding: .1em 1.7em .12em;
 }
 .cut-rule b::before, .cut-rule b::after { content: "◆"; margin: 0 .5em; color: var(--prism); font-size: .65em; }
@@ -257,16 +255,20 @@
 }
 .cut-relic.long-arm { width: min(44vw,85vh); top: 73%; left: calc(var(--side) + var(--sign) * 14%); }
 .cut-relic.upright { left: calc(var(--side) + var(--sign) * 10.5%); top: 70%; }
+[data-caster="leizhenzi"] .cut-relic.long-arm {
+  left:44%; top:74%; width:min(30vw,53vh);
+  transform:translate(calc(-50% - var(--swing)*42vw),calc(-50% + var(--swing)*19vh))
+    rotate(calc(-4deg - var(--swing)*41deg)) scale(calc(.74 + var(--progress)*.32));
+}
 .from-east .cut-relic div { transform: scaleX(-1); }
 .cut-flare {
   position: absolute; opacity: var(--flare); width: 24vw; height: 24vw;
   left: calc(var(--side) + var(--sign) * 13%); top: 59%; transform: translate(-50%,-50%);
-  background: radial-gradient(ellipse 3% 49%,#fff,#fed362 30%,transparent 92%),
-    radial-gradient(ellipse 50% 3%,#fff,#ffcb49 24%,transparent),radial-gradient(closest-side,#fff,#ffa221a0 16%,transparent 82%);
+  background:var(--inks) .4% 59.92% / 625% 625% no-repeat;
 }
 .cut-motes b {
   width: calc(3px + var(--i) * 1px); height: calc(3px + var(--i) * 1px);
-  position: absolute; background:linear-gradient(141deg,#ffb021,#fffbd0 45%,#c88426); box-shadow: 0 0 7px #ff9a2b;
+  position: absolute; background:var(--inks) 99.6% 59.92% / 625% 625% no-repeat; box-shadow: 0 0 7px #ff9a2b;
   transform: translate(calc((var(--progress) - .4) * (8vw + var(--i) * 12vw) * var(--sign)),calc(var(--progress) * -5vh))
     rotate(calc(13deg + var(--i) * var(--progress) * 94deg)) scaleX(2.25) rotateX(calc(var(--progress) * 440deg + var(--i) * 36deg));
 }
@@ -304,7 +306,7 @@
 #fx-text-layer .ft-major { --number: clamp(39px,4.8vw,84px); z-index: 2; }
 #fx-text-layer .ft-major span {
   width: fit-content; margin: 0 auto .09em; padding: .08em .51em;
-  background: linear-gradient(90deg,transparent,#200c0bdb 12% 88%,transparent);
+  background: var(--inks) .4% 99.6% / 625% 625% no-repeat;
 }
 #fx-text-layer .ft-major span[data-full] { transform: none; }
 #fx-text-layer .ft-heavy, #fx-text-layer .ft-crit { color: #ffce56; }
@@ -318,7 +320,7 @@
 #fx-text-layer .ft-heal small {
   display: block; width: fit-content; margin: 1px auto 0; padding: .12em .45em;
   font: 800 clamp(13px,1.22vw,22px)/1.2 var(--font-ui);
-  color: #a8efff; background: linear-gradient(90deg, transparent, #0a283fee 16% 84%, transparent);
+  color: #a8efff; background: var(--inks) 20.24% 99.6% / 625% 625% no-repeat;
 }
 #fx-text-layer .ft-shield { color: #83eaff; }
 @media (max-width: 470px), (max-height: 415px) {
@@ -337,13 +339,13 @@
 #fx-text-layer .ft-heal.ft-compact small { font-size: 11px; padding: 0 .16em; }
 #fx-text-layer .ft-caption b {
   padding: 0 .64em; white-space: nowrap;
-  background: linear-gradient(90deg, transparent, #080e19e6 10% 90%, transparent);
+  background: var(--inks) 40.08% 99.6% / 625% 625% no-repeat;
 }
 #fx-text-layer .ft-caption i { font-style: normal; }
 #fx-text-layer .ft-follow {
   display: block; width: fit-content; margin: 1px auto 0; padding: .04em .42em;
   color: #f0d5ff; font: 800 clamp(13px,1.15vw,20px)/1.2 var(--font-ui);
-  background: linear-gradient(90deg, transparent, #2d0c44e6 12% 88%, transparent);
+  background: var(--inks) 59.92% 99.6% / 625% 625% no-repeat;
 }
 #fx-text-layer .ft-major span.ft-brief {
   margin-bottom: 0; padding: 0 .2em; line-height: 1.08;
@@ -388,11 +390,11 @@
   .cut-wheel { width: 94vw; top: 42%; }
   .cut-name, .from-east .cut-name {
     inset: 56% 4% auto; z-index: 2;
-    background: radial-gradient(ellipse, #120909ed 18%, transparent 82%);
+    background: var(--inks) 40.08% 79.76% / 625% 625% no-repeat;
   }
   .cut-name::before {
-    background: linear-gradient(100deg,transparent,#210d13c4 14%,#230b11b8 63%,transparent 93%);
-    mask-image: linear-gradient(transparent,#000 21% 78%,transparent);
+    background: var(--inks) 59.92% 79.76% / 625% 625% no-repeat;
+    mask:var(--inks) 79.76% 79.76% / 625% 625% no-repeat;
   }
   .cut-title span { -webkit-text-stroke: .01em #ffd575; }
   .cut-title { filter: drop-shadow(0 2px #2f100c) drop-shadow(0 0 4px #120408); }
@@ -407,6 +409,10 @@
     width: min(56vw,37vh);
     transform: translate(calc(-50% + var(--sign) * var(--swing) * 38vw),-50%)
       rotate(calc(var(--sign) * (-52deg - var(--swing) * 67deg)));
+  }
+  [data-caster="leizhenzi"] .cut-relic.long-arm {
+    left:77%; top:42%; width:min(42vw,28vh);
+    transform:translate(calc(-50% + var(--swing)*28vw),-50%) rotate(-12deg);
   }
   #fx-text-layer .float-text { --number: clamp(18px,5.6vw,27px); }
   #fx-text-layer .ft-major { --number: clamp(24px,8vw,40px); }
