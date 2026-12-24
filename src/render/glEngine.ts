@@ -1051,13 +1051,13 @@ export class GlEngine {
   }
 
   /** The crown and its light must be behind the moving card even when it is flipped edge-on. */
-  public drawAureole(kind:'sky'|'lotus'|'dragon'|'tide',x:number,y:number,diameter:number,angle:number,opacity:number,light=false) {
+  public drawAureole(kind:'sky'|'lotus'|'dragon'|'tide',x:number,y:number,diameter:number,angle:number,opacity:number,light=false,worldSpace=false) {
     const tex=this.textures.get('aureoles');
     if(!tex || opacity<=0)return;
     // The four motifs are hand-painted. The horizontal gutter is 14px above center.
     const right=kind==='lotus'||kind==='tide', lower=kind==='dragon'||kind==='tide';
     this.drawSpriteTex(tex,x,y,diameter,diameter,angle,
-      [right ? .501 : 0, lower ? .488 : 0, right ? 1 : .498, lower ? 1 : .484],[1,1,1,opacity],0,light);
+      [right ? .501 : 0, lower ? .488 : 0, right ? 1 : .498, lower ? 1 : .484],[1,1,1,opacity],0,light,worldSpace);
   }
 
   public drawSpriteTex(
