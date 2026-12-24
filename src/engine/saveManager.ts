@@ -2,6 +2,7 @@ import { PACK_TIERS, rollPackCards, type PullOutcome } from '../data/packs';
 import { DEITIES } from '../data/deities';
 import { SECRET_SCROLLS, STARTER_SCROLL_IDS } from '../data/scrolls';
 import { rollTreasurePack, TREASURE_PACK_TIERS, TREASURES, type TreasurePullOutcome } from '../data/treasures';
+import { stagePrizes } from './campaignPlan';
 import { getLevelCap } from './progression';
 import type { OwnedDeity, OwnedTreasure, SaveSlotData, SettingsData, SquadPreset, StageDef } from '../types';
 
@@ -414,7 +415,7 @@ export function openTreasureVault(
   return { ok: true, pulls };
 }
 
-export function saveCurrentAsPreset(save: SaveSlotData, name: string, presetId?: string): SquadPreset {
+export function saveCurrentAsPreset(save: SaveSlotData, name: string, presetId?: string): SquadPreset | null {
   const cleanName = name.trim().slice(0, 14) || `预设 ${save.presets.length + 1}`;
   const existing = presetId ? save.presets.find((p) => p.id === presetId) : undefined;
   if (existing) {
@@ -425,14 +426,17 @@ export function saveCurrentAsPreset(save: SaveSlotData, name: string, presetId?:
     saveSlot(save);
     return existing;
   }
+  if (presetId || save.presets.length >= 5) return null;
+  const seed = Date.now();
+  let suffix = 0;
+  while (save.presets.some(p=>p.id===`preset_${seed + suffix}`)) suffix++;
   const next: SquadPreset = {
-    id: `preset_${Date.now()}`,
+    id: `preset_${seed + suffix}`,
     name: cleanName,
     formation: [...save.formation],
     treasures: [...save.equippedTreasures],
     deckScrolls: [...save.deckScrolls],
   };
-  if (save.presets.length >= 5) save.presets.shift();
   save.presets.push(next);
   saveSlot(save);
   return next;
@@ -487,21 +491,13 @@ export function claimBattleVictory(
   save.claimedRewards.push(battleToken);
   if (save.claimedRewards.length > 120) save.claimedRewards.splice(0, save.claimedRewards.length - 120);
 
-  const isFirst = !save.clearedStages.includes(stage.id);
+  const { gold, jade, elixir, spiritStone, scroll, essence, bonusPack, bonusTreasurePack,
+    firstClear: isFirst, unlocks } = stagePrizes(save, stage);
   if (isFirst) save.clearedStages.push(stage.id);
   if (stage.id.startsWith('endless-')) {
     const fl = Number(stage.id.replace('endless-', '')) || 1;
     if (fl >= save.endlessFloor) save.endlessFloor = fl + 1;
   }
-
-  const gold = stage.rewards.gold;
-  const jade = stage.rewards.jade + (isFirst ? stage.rewards.firstClearJade : 0);
-  const elixir = stage.rewards.elixir;
-  const spiritStone = stage.rewards.spiritStone;
-  const scroll = stage.rewards.scroll;
-  const essence = stage.rewards.essence ?? Math.round(stage.rewards.gold * 0.14);
-  const bonusPack = isFirst ? stage.rewards.firstClearPack : undefined;
-  const bonusTreasurePack = isFirst ? stage.rewards.firstClearTreasurePack : undefined;
 
   save.gold += gold;
   save.jade += jade;
@@ -513,21 +509,8 @@ export function claimBattleVictory(
   if (bonusTreasurePack) save.freeTreasurePacks[bonusTreasurePack] = (save.freeTreasurePacks[bonusTreasurePack] || 0) + 1;
   save.totalWins += 1;
 
-  // Unlock Secret Scrolls bound to this stage / endless milestone (backward-compatible for skipped endless floors!)
-  const unlockedScrollNames: string[] = [];
-  for (const sdef of Object.values(SECRET_SCROLLS)) {
-    if (save.unlockedScrolls.includes(sdef.id)) continue;
-    const matchStage = sdef.unlockSource === `stage:${stage.id}`;
-    const matchEndless =
-      stage.id.startsWith('endless-') &&
-      sdef.unlockSource.startsWith('endless:') &&
-      stage.stageNum >= (Number(sdef.unlockSource.slice(8)) || 1);
-    const matchExplicit = isFirst && stage.rewards.firstClearScrollId === sdef.id;
-    if (matchStage || matchEndless || matchExplicit) {
-      save.unlockedScrolls.push(sdef.id);
-      unlockedScrollNames.push(sdef.name);
-    }
-  }
+  const unlockedScrollNames = unlocks.map(v=>v.name);
+  save.unlockedScrolls.push(...unlocks.map(v=>v.id));
 
   // Bonus combat XP for deployed deities
   const xpGain = Math.round(stage.rewards.elixir * 0.85);

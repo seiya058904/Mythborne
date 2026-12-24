@@ -23,7 +23,7 @@ export function cardName(kind: Collection, id: string | null) {
 export function portrait(gl: GlEngine, kind: Collection, id: string) {
   if (kind === 'scroll') {
     const s = SECRET_SCROLLS[id];
-    const prop = gl.propFrames[s.arraySpec?.propId ?? s.propId ?? ''];
+    const prop = gl.propFrames[`prop_scroll_${id}`] ?? gl.propFrames[s.arraySpec?.propId ?? s.propId ?? ''];
     return prop ? `<i class="artwork" style="${sprite(prop)}"></i>` :
       `<i class="artwork manuscript" style="color:${SCROLL_CATEGORY_INFO[s.category].color}">${icon('scroll')}<b>${s.name[0]}</b></i>`;
   }

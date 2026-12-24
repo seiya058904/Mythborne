@@ -1,15 +1,15 @@
+import { CampaignView } from './campaign';
 import { CollectionView } from './collection';
 import { alertDot, fmt, icon, seal, token } from './insignia';
 import { availableGrowth } from '../engine/growth';
 import { BattlePresentation } from './battlePresentation';
 import { SoundEngine, type SkillSfxTier } from '../audio/soundEngine';
-import { buildEndlessStage, CAMPAIGN_STAGES, CHAPTER_INFO } from '../data/campaign';
+import { CAMPAIGN_STAGES } from '../data/campaign';
 import { DEITIES, DEITY_PATH_INFO, ELEMENT_INFO, PLAYABLE_DEITY_IDS, RARITY_INFO } from '../data/deities';
 import { PACK_TIERS, type PullOutcome } from '../data/packs';
-import { ALL_SCROLL_IDS, formatScrollUnlockSource, SCROLL_CATEGORY_INFO, SECRET_SCROLLS } from '../data/scrolls';
+import { ALL_SCROLL_IDS } from '../data/scrolls';
 import {
   ALL_TREASURE_IDS,
-  computeResonance,
   PATH_INFO,
   TREASURE_PACK_TIERS,
   TREASURE_TIER_INFO,
@@ -17,7 +17,6 @@ import {
   type TreasurePullOutcome,
 } from '../data/treasures';
 import {
-  computeSynergies,
   createBattleState,
   executeArenaRound,
   getShieldTotal,
@@ -28,11 +27,6 @@ import {
   tuckCard,
 } from '../engine/battleEngine';
 import {
-  computeDeityStats,
-  getFormationPower,
-} from '../engine/progression';
-import {
-  applyPreset,
   claimBattleVictory,
   createFreshSave,
   deleteSlot,
@@ -43,7 +37,6 @@ import {
   openBoosterPack,
   openTreasureVault,
   persistSettings,
-  saveCurrentAsPreset,
   saveSlot,
   setActiveSlotIndex,
   slotIssue,
@@ -233,10 +226,7 @@ export class MythborneApp {
   private inspectTiltY = 0;
 
   // Campaign, Formation & Deck Editor
-  private selectedChapter = 1;
-  private selectedStageId = '1-1';
-  private selectedFormSlot: number | null = null;
-  private campaignSubTab: 'formation' | 'deck' = 'formation';
+  private campaign = new CampaignView();
 
   // Battle Runtime State
   public battleState: BattleState | null = null;
@@ -273,6 +263,7 @@ export class MythborneApp {
   public async init(): Promise<void> {
     this.settings = loadSettings();
     this.save = loadOrCreateSlot(getActiveSlotIndex());
+    this.campaign.reset(this.save);
     this.sound = new SoundEngine(this.settings);
     this.fx.reducedMotion = this.settings.reducedMotion;
     this.battleAutoPlay = !!this.settings.autoPlayCards;
@@ -433,8 +424,15 @@ export class MythborneApp {
     const el = document.createElement('div');
     el.className = 'toast-item';
     el.textContent = msg;
-    this.toastLayer.appendChild(el);
+    this.toastLayer.replaceChildren(el);
     setTimeout(() => el.remove(), 2200);
+  }
+
+  public setAutoPlay(auto:boolean) {
+    this.cardSearch = null;
+    this.battleAutoPlay = auto;
+    this.settings.autoPlayCards = auto;
+    persistSettings(this.settings);
   }
 
   public seek(kind: 'deity' | 'treasure') {
@@ -1370,7 +1368,11 @@ export class MythborneApp {
       this.fx.submitOverlayFx(gl, this.time);
       gl.drawParallaxForeground(st.scene, this.time, shakeX, shakeY, this.normPtrX * 0.5, this.normPtrY * 0.5, this.choreo.camZoom, this.choreo.camOffX, this.choreo.camOffY);
     } else {
-      gl.drawSanctum(this.time, this.normPtrX, this.normPtrY, this.screen);
+      if (this.screen==='campaign') {
+        const scene = this.campaign.backdrop;
+        gl.drawParallaxBattlefield(scene,this.time,0,0,this.normPtrX*.66,this.normPtrY*.66);
+        gl.drawParallaxForeground(scene,this.time,0,0,this.normPtrX*.66,this.normPtrY*.66);
+      } else gl.drawSanctum(this.time, this.normPtrX, this.normPtrY, this.screen);
 
       if (this.screen === 'title') {
         const show = this.titleShowcaseList[this.titleShowcaseIdx];
@@ -1527,7 +1529,7 @@ export class MythborneApp {
     if (this.screen === 'title') parts.push(this.renderTitleScreen());
     else if (this.screen === 'packs') parts.push(this.renderPacksScreen());
     else if (['roster','treasures','scrolls'].includes(this.screen)) parts.push(this.book.render(this.gl,this.save));
-    else if (this.screen === 'campaign') parts.push(this.renderCampaignScreen());
+    else if (this.screen === 'campaign') parts.push(this.campaign.render(this));
     else if (this.screen === 'battle') parts.push(this.renderBattleScreen());
 
     if (this.modal === 'settings') parts.push(this.renderSettingsModal());
@@ -1729,215 +1731,6 @@ export class MythborneApp {
         <div class="pack-bottom-bar">${bottomHtml}</div>
       </div>
       ${summaryOverlay}
-    `;
-  }
-
-  private renderCampaignScreen(): string {
-    const unlockedEndless = this.save.clearedStages.includes('5-3');
-    const stages =
-      this.selectedChapter === 6
-        ? (this.save.endlessFloor > 1
-            ? [buildEndlessStage(this.save.endlessFloor - 1), buildEndlessStage(this.save.endlessFloor)]
-            : [buildEndlessStage(this.save.endlessFloor)])
-        : CAMPAIGN_STAGES.filter((s) => s.chapter === this.selectedChapter);
-    const activeStage = stages.find((s) => s.id === this.selectedStageId) || stages[0];
-    this.selectedStageId = activeStage.id;
-
-    const deployedIds = this.save.formation.filter((x): x is string => !!x);
-    const synergies = computeSynergies(deployedIds);
-    const res = computeResonance(this.save.equippedTreasures);
-    const formPower = getFormationPower(this.save);
-    const deckCount = deployedIds.length + this.save.equippedTreasures.filter(Boolean).length + this.save.deckScrolls.length;
-
-    return `
-      <div class="campaign-wrap">
-        <div class="panel-box campaign-left">
-          <div class="chapter-tabs">
-            ${[1, 2, 3, 4, 5]
-              .map(
-                (ch) =>
-                  `<button class="filter-pill ${this.selectedChapter === ch ? 'active' : ''}" data-select-ch="${ch}">第${ch}章</button>`,
-              )
-              .join('')}
-            <button class="filter-pill ${this.selectedChapter === 6 ? 'active' : ''}" data-select-ch="6" ${unlockedEndless ? '' : 'disabled title="通关5-3解锁"'}>
-              无尽试炼${unlockedEndless ? `(${this.save.endlessFloor}重)` : '🔒'}
-            </button>
-          </div>
-          <div style="font-weight:800;color:var(--gold-peak);font-size:14px;">
-            ${this.selectedChapter === 6 ? '混沌无尽试炼 · 终局进阶挑战' : CHAPTER_INFO[this.selectedChapter].title}
-          </div>
-          <div style="display:flex;flex-direction:column;gap:6px;">
-            ${stages
-              .map((st) => {
-                const cleared = this.save.clearedStages.includes(st.id);
-                const hasBoss = st.enemies.some((e) => e.isBoss);
-                return `
-                  <div class="stage-item ${activeStage.id === st.id ? 'selected' : ''}" data-select-stage="${st.id}">
-                    <div>
-                      <div style="font-weight:800;color:${hasBoss ? '#ff99a2' : 'var(--text-main)'};">
-                        ${st.id} · ${st.name} ${hasBoss ? '<span style="font-size:10px;color:#ffd166;">[BOSS]</span>' : ''}
-                      </div>
-                      <div style="font-size:11px;color:var(--text-sub);">推荐 Lv.${st.recommendedLv} · 金${st.rewards.gold} 玉${st.rewards.jade}</div>
-                    </div>
-                    <span style="font-size:11px;color:${cleared ? '#6ce0c5' : '#888'};">${cleared ? '✓ 已破关' : '未首通'}</span>
-                  </div>
-                `;
-              })
-              .join('')}
-          </div>
-          <div class="stage-preview-box">
-            <div style="font-weight:800;color:var(--gold-bright);">战前情报 · 敌方机制预览</div>
-            <div style="color:#ffd8dc;">${activeStage.bossMechanicSummary || activeStage.tacticalTip}</div>
-            <div style="color:var(--text-sub);">${activeStage.tacticalTip}</div>
-            ${activeStage.enemyArrayId ? `<div style="color:#ff8c94;font-weight:700;">⚠ 敌方开场自带主阵：${SECRET_SCROLLS[activeStage.enemyArrayId]?.name}（携带破阵卡可触发重度反噬！）</div>` : ''}
-          </div>
-          <button class="btn btn-gold" id="btn-launch-battle" style="padding:12px;font-size:16px;letter-spacing:2px;margin-top:auto;">
-            ⚔ 出征 · 开阵演武 (战力 ${formPower})
-          </button>
-        </div>
-
-        <div class="panel-box panel-gold campaign-right">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
-            <div style="display:flex;gap:6px;">
-              <button class="btn btn-sm ${this.campaignSubTab === 'formation' ? 'btn-gold' : ''}" data-camp-tab="formation">2×3 阵容与灵宝 (${deployedIds.length}/5)</button>
-              <button class="btn btn-sm ${this.campaignSubTab === 'deck' ? 'btn-gold' : ''}" data-camp-tab="deck">12张实战牌库编辑 (${deckCount}/12)</button>
-            </div>
-            <div style="display:flex;gap:5px;align-items:center;">
-              ${this.save.presets
-                .map((pr) => `<button class="btn btn-xs" data-load-preset="${pr.id}" title="一键载入预设">${pr.name}</button>`)
-                .join('')}
-              <button class="btn btn-xs btn-jade" id="btn-save-preset">+存预设</button>
-              <button class="btn btn-xs" id="btn-auto-form">智能布阵</button>
-            </div>
-          </div>
-
-          ${
-            this.campaignSubTab === 'formation'
-              ? `
-            <div class="form-grid-pair">
-              <div>
-                <div style="font-size:12px;font-weight:700;color:var(--gold-peak);margin-bottom:5px;">己方阵型（上3前排护后排 · 下3后排）</div>
-                <div class="grid-2x3">
-                  ${[0, 1, 2, 3, 4, 5]
-                    .map((slot) => {
-                      const did = this.save.formation[slot];
-                      const d = did ? DEITIES[did] : null;
-                      const ow = did ? this.save.roster[did] : null;
-                      return `
-                        <div class="form-slot ${d ? 'filled' : ''} ${this.selectedFormSlot === slot ? 'selected' : ''}" data-form-slot="${slot}">
-                          <span style="position:absolute;top:2px;left:4px;font-size:9px;color:var(--text-dim);">${slot <= 2 ? `前${slot + 1}` : `后${slot - 2}`}</span>
-                          ${
-                            d && ow
-                              ? `<div class="slot-mini-art" style="${this.getThumbBgCss('deity', d.artId)}"></div>
-                                 <div style="font-size:11px;font-weight:700;color:${RARITY_INFO[d.rarity].color};">${d.name}</div>
-                                 <div style="font-size:9px;color:${DEITY_PATH_INFO[d.path].color};">${DEITY_PATH_INFO[d.path].short} · Lv.${ow.level}</div>`
-                              : `<span style="font-size:11px;color:#555;">点击空位布阵</span>`
-                          }
-                        </div>
-                      `;
-                    })
-                    .join('')}
-                </div>
-              </div>
-
-              <div>
-                <div style="font-size:12px;font-weight:700;color:#ff99a2;margin-bottom:5px;">敌方镜像布阵（上3敌后排 · 下3敌前排）</div>
-                <div class="grid-2x3">
-                  ${[0, 1, 2, 3, 4, 5]
-                    .map((slot) => {
-                      const sp = activeStage.enemies.find((e) => e.slot === slot);
-                      const d = sp ? DEITIES[sp.deityId] : null;
-                      return `
-                        <div class="form-slot enemy-slot ${d ? 'filled' : ''}">
-                          <span style="position:absolute;top:2px;left:4px;font-size:9px;color:#7a4e56;">${slot <= 2 ? `敌后${slot + 1}` : `敌前${slot - 2}`}</span>
-                          ${
-                            d && sp
-                              ? `<div class="slot-mini-art" style="${this.getThumbBgCss('deity', d.artId)}"></div>
-                                 <div style="font-size:11px;font-weight:700;color:${sp.isBoss ? '#ffd166' : '#ffb8be'};">${d.name}${sp.isBoss ? '★' : ''}</div>
-                                 <div style="font-size:9px;color:var(--text-sub);">Lv.${sp.level} · ${ELEMENT_INFO[d.element].name}</div>`
-                              : `<span style="font-size:10px;color:#3d3038;">—</span>`
-                          }
-                        </div>
-                      `;
-                    })
-                    .join('')}
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <div style="font-size:11px;color:var(--text-sub);margin-bottom:4px;">点击上方格位后再点下方神将上阵/换位（再次点击已上阵神将可下阵）：</div>
-              <div class="bench-strip">
-                ${Object.keys(this.save.roster)
-                  .sort((a, b) => DEITIES[b].rarity - DEITIES[a].rarity || this.save.roster[b].level - this.save.roster[a].level)
-                  .map((id) => {
-                    const d = DEITIES[id];
-                    const ow = this.save.roster[id];
-                    const dep = this.save.formation.includes(id);
-                    return `
-                      <div class="bench-chip ${dep ? 'deployed' : ''}" data-bench-deity="${id}">
-                        <span style="font-weight:700;color:${RARITY_INFO[d.rarity].color};">${d.name}</span>
-                        <span style="font-size:10px;color:${DEITY_PATH_INFO[d.path].color};">${DEITY_PATH_INFO[d.path].short}·Lv.${ow.level}</span>
-                      </div>
-                    `;
-                  })
-                  .join('')}
-              </div>
-            </div>
-
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-              <div class="resonance-box">
-                <div style="font-weight:800;color:#e5d1ff;">✦ 灵宝三系共鸣：${res.title}</div>
-                <div style="display:flex;gap:6px;margin:5px 0;">
-                  ${this.save.equippedTreasures
-                    .map((tid, idx) => {
-                      const t = tid ? TREASURES[tid] : null;
-                      return `<span style="padding:3px 7px;background:#13141d;border:1px solid ${t ? TREASURE_TIER_INFO[t.tier].borderColor : '#444'};font-size:11px;color:${t ? TREASURE_TIER_INFO[t.tier].accentColor : '#777'};">${idx + 1}.${t ? t.name : '空'}</span>`;
-                    })
-                    .join('')}
-                  <button class="btn btn-xs btn-violet" data-nav="treasures">更换灵宝</button>
-                </div>
-                <div style="font-size:11px;color:var(--text-sub);">${res.summary}</div>
-              </div>
-              <div class="panel-box" style="padding:8px 10px;font-size:11px;">
-                <div style="font-weight:800;color:var(--gold-peak);margin-bottom:4px;">阵营羁绊</div>
-                ${
-                  synergies
-                    .map(
-                      (s) =>
-                        `<div style="color:${s.tier > 0 ? '#ffd166' : 'var(--text-dim)'};">• ${s.name} (${s.count})：${s.bonusText}</div>`,
-                    )
-                    .join('') || '<div style="color:#666;">暂无</div>'
-                }
-              </div>
-            </div>
-          `
-              : `
-            <div style="font-size:12px;color:var(--text-sub);line-height:1.5;">
-              初始 12 张牌库由 <b>${deployedIds.length} 张上阵神将专属牌</b> + <b>${this.save.equippedTreasures.filter(Boolean).length} 张灵宝主动牌</b> + <b>最多 4 张自选秘卷</b> 组成（当前已选 ${this.save.deckScrolls.length}/4）：
-            </div>
-            <div class="deck-scroll-grid">
-              ${ALL_SCROLL_IDS.map((sid) => {
-                const s = SECRET_SCROLLS[sid];
-                const unlocked = this.save.unlockedScrolls.includes(sid);
-                const picked = this.save.deckScrolls.includes(sid);
-                const cat = SCROLL_CATEGORY_INFO[s.category];
-                return `
-                  <div class="scroll-pick-card ${picked ? 'picked' : ''} ${unlocked ? '' : 'locked'}" data-toggle-scroll="${sid}">
-                    <div style="display:flex;justify-content:space-between;align-items:center;">
-                      <b style="color:${cat.color};">${s.name}</b>
-                      <span style="color:var(--gold-bright);font-weight:800;">${s.cost}灵</span>
-                    </div>
-                    <div style="font-size:10px;color:#b8c0d8;">${cat.shortName} · ${s.reusable ? '可循环' : '消耗'} · ${s.shortTag}</div>
-                    <div style="font-size:10px;color:var(--text-sub);">${unlocked ? s.desc.slice(0, 38) + (s.desc.length > 38 ? '…' : '') : `🔒 ${formatScrollUnlockSource(s.unlockSource)}`}</div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          `
-          }
-        </div>
-      </div>
     `;
   }
 
@@ -2521,125 +2314,7 @@ export class MythborneApp {
 
     this.book.bind(this.uiLayer,this);
 
-    // Campaign, Formation, Deck & Presets
-    this.uiLayer.querySelectorAll<HTMLElement>('[data-select-ch]').forEach((el) => {
-      el.addEventListener('click', () => {
-        this.selectedChapter = Number(el.dataset.selectCh);
-        this.renderUi();
-      });
-    });
-    this.uiLayer.querySelectorAll<HTMLElement>('[data-select-stage]').forEach((el) => {
-      el.addEventListener('click', () => {
-        this.selectedStageId = el.dataset.selectStage!;
-        this.renderUi();
-      });
-    });
-    this.uiLayer.querySelectorAll<HTMLElement>('[data-camp-tab]').forEach((el) => {
-      el.addEventListener('click', () => {
-        this.campaignSubTab = el.dataset.campTab as 'formation' | 'deck';
-        this.renderUi();
-      });
-    });
-    this.uiLayer.querySelectorAll<HTMLElement>('[data-form-slot]').forEach((el) => {
-      el.addEventListener('click', () => {
-        const slot = Number(el.dataset.formSlot);
-        if (this.selectedFormSlot !== null && this.selectedFormSlot !== slot) {
-          const tmp = this.save.formation[slot];
-          this.save.formation[slot] = this.save.formation[this.selectedFormSlot];
-          this.save.formation[this.selectedFormSlot] = tmp;
-          this.selectedFormSlot = null;
-          saveSlot(this.save);
-          this.renderUi();
-        } else {
-          this.selectedFormSlot = this.selectedFormSlot === slot ? null : slot;
-          this.renderUi();
-        }
-      });
-    });
-    this.uiLayer.querySelectorAll<HTMLElement>('[data-bench-deity]').forEach((el) => {
-      el.addEventListener('click', () => {
-        const did = el.dataset.benchDeity!;
-        const existingIdx = this.save.formation.indexOf(did);
-        if (existingIdx >= 0) {
-          if (this.selectedFormSlot !== null) {
-            const tmp = this.save.formation[this.selectedFormSlot];
-            this.save.formation[this.selectedFormSlot] = did;
-            this.save.formation[existingIdx] = tmp;
-            this.selectedFormSlot = null;
-          } else {
-            this.save.formation[existingIdx] = null;
-          }
-        } else {
-          const deployedCnt = this.save.formation.filter(Boolean).length;
-          const targetSlot = this.selectedFormSlot !== null ? this.selectedFormSlot : this.save.formation.findIndex((x) => x === null);
-          if (targetSlot < 0 || (deployedCnt >= 5 && this.save.formation[targetSlot] === null)) {
-            this.showToast('最多同时上阵 5 名神将，请先点击格位替换或下阵一名');
-            return;
-          }
-          this.save.formation[targetSlot] = did;
-          this.selectedFormSlot = null;
-        }
-        saveSlot(this.save);
-        this.renderUi();
-      });
-    });
-    this.uiLayer.querySelectorAll<HTMLElement>('[data-toggle-scroll]').forEach((el) => {
-      el.addEventListener('click', () => {
-        const sid = el.dataset.toggleScroll!;
-        if (!this.save.unlockedScrolls.includes(sid)) return;
-        const idx = this.save.deckScrolls.indexOf(sid);
-        if (idx >= 0) this.save.deckScrolls.splice(idx, 1);
-        else if (this.save.deckScrolls.length < 4) this.save.deckScrolls.push(sid);
-        else {
-          this.showToast('自选秘卷上限为 4 张，请先取消 1 张');
-          return;
-        }
-        saveSlot(this.save);
-        this.renderUi();
-      });
-    });
-    document.getElementById('btn-save-preset')?.addEventListener('click', () => {
-      const p = saveCurrentAsPreset(this.save, `预设·${this.save.presets.length + 1}`);
-      this.showToast(`已保存【${p.name}】（阵容+灵宝+牌库）`);
-      this.renderUi();
-    });
-    this.uiLayer.querySelectorAll<HTMLElement>('[data-load-preset]').forEach((el) => {
-      el.addEventListener('click', () => {
-        if (applyPreset(this.save, el.dataset.loadPreset!)) {
-          this.showToast('已一键载入阵容、灵宝与牌库预设！');
-          this.renderUi();
-        }
-      });
-    });
-    document.getElementById('btn-auto-form')?.addEventListener('click', () => {
-      const owned = Object.values(this.save.roster).sort((a, b) => computeDeityStats(b).power - computeDeityStats(a).power).slice(0, 5);
-      const tanks = owned.filter((o) => DEITIES[o.id].role === 'tank' || DEITIES[o.id].role === 'warrior').slice(0, 2);
-      const rest = owned.filter((o) => !tanks.includes(o));
-      const form: Array<string | null> = [null, null, null, null, null, null];
-      const frontSlots = [0, 1, 2];
-      const backSlots = [3, 4, 5];
-      let fi = 0;
-      let bi = 0;
-      for (const t of tanks) form[frontSlots[fi++]] = t.id;
-      for (const r of rest) {
-        if (bi < backSlots.length) form[backSlots[bi++]] = r.id;
-        else if (fi < frontSlots.length) form[frontSlots[fi++]] = r.id;
-      }
-      this.save.formation = form;
-      saveSlot(this.save);
-      this.showToast('已按前排坦克/武者 + 后排法辅智能排阵！');
-      this.renderUi();
-    });
-    document.getElementById('btn-launch-battle')?.addEventListener('click', () => {
-      const stages =
-        this.selectedChapter === 6
-          ? (this.save.endlessFloor > 1
-              ? [buildEndlessStage(this.save.endlessFloor - 1), buildEndlessStage(this.save.endlessFloor)]
-              : [buildEndlessStage(this.save.endlessFloor)])
-          : CAMPAIGN_STAGES.filter((s) => s.chapter === this.selectedChapter);
-      const stage = stages.find((s) => s.id === this.selectedStageId) || stages[0];
-      this.startBattle(stage);
-    });
+    if (this.screen === 'campaign') this.campaign.bind(this);
 
     // Battle Screen Controls (in-place toggle so active cinematic banners & HandFan drag state are NEVER wiped!)
     document.getElementById('btn-execute-arena')?.addEventListener('click', () => this.handleExecuteArena());
@@ -2726,6 +2401,7 @@ export class MythborneApp {
         const idx = Number(el.dataset.switchSlot);
         setActiveSlotIndex(idx);
         this.save = loadOrCreateSlot(idx);
+        this.campaign.reset(this.save);
         this.modal = 'none';
         this.showToast(`已切换至存档槽 ${idx + 1}`);
         this.renderUi();
@@ -2736,7 +2412,7 @@ export class MythborneApp {
         const idx = Number(el.dataset.resetSlot);
         if (!window.confirm(`确定重置存档 ${idx + 1}？将清空该档收藏与战役进度。`)) return;
         if (!deleteSlot(idx)) { this.showToast('无法重置存档'); return; }
-        if (this.save.slotIndex === idx) this.save = loadOrCreateSlot(idx);
+        if (this.save.slotIndex === idx) { this.save = loadOrCreateSlot(idx); this.campaign.reset(this.save); }
         this.showToast(`已重置存档槽 ${idx + 1}`);
         this.renderUi();
       });

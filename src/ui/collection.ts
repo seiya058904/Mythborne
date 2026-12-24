@@ -63,7 +63,7 @@ export class CollectionView {
     this.id = options.focus || (slot != null ? slots[slot] : this.last[kind]) || slots.find(Boolean) ||
       allIds[kind].find(id => entry(save,kind,id).owned) || allIds[kind][0];
     this.compactDetail = !!options.focus;
-    this.page = options.grow ? 'grow' : 'detail';
+    this.page = options.grow ? 'grow' : (slot!=null && slots[slot] && options.focus && this.id!==slots[slot] ? 'compare':'detail');
   }
 
   private list(items: Entry[], gl: GlEngine) {
@@ -93,7 +93,8 @@ export class CollectionView {
     const hasFilters = Object.values(f).some(Boolean);
     return `<section class="lacquer catalogue">${corners}
       <div class="shelf-head">${headline(this.picker ? `选择${label}` : `${label}图鉴`)}
-        <span>已获 <b>${items.filter(i=>i.owned).length}</b> / ${items.length}</span></div>
+        ${this.picker ? `<button class="quiet editing-now" data-book="selected">${slotNames[k][this.picker.slot]} · 查看位置 ›</button>` :
+        `<span>已获 <b>${items.filter(i=>i.owned).length}</b> / ${items.length}</span>`}</div>
       <div class="catalogue-filters">
         <label class="query">${icon('search')}<input id="book-search" type="search" maxlength="50" aria-label="搜索名称或技能" placeholder="名称或效果" value="${esc(f.query)}"></label>
         ${opts('status',states)}${opts('order',options)}
@@ -270,7 +271,7 @@ export class CollectionView {
   public back(host: Host): boolean {
     if (this.picker?.from==='campaign') { host.navigate('campaign'); return true; }
     if (this.picker) { this.picker = null; this.page='detail'; }
-    else if (this.compactDetail && matchMedia('(max-width: 900px)').matches) this.compactDetail = false;
+    else if (this.compactDetail && matchMedia('(max-width: 900px), (max-height:555px) and (orientation:landscape)').matches) this.compactDetail = false;
     else if (this.pin) { this.pin = ''; this.page='detail'; }
     else return false;
     host.renderUi();
