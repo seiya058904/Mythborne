@@ -1,6 +1,11 @@
 import './ui/styles.css';
 import './ui/imperial.css';
+import { assetUrl } from './assets';
 import { MythborneApp } from './ui/app';
+
+for (const atlas of ['regalia', 'waves']) {
+  document.documentElement.style.setProperty(`--${atlas}`, `url("${assetUrl(`./assets/ui/${atlas}.png`)}")`);
+}
 
 const opening = document.querySelector<HTMLDialogElement>('#opening')!;
 const copy = opening.querySelector('p')!;
