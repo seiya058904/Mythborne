@@ -12,7 +12,7 @@ import { arenaProjection } from '../../ui/battlePresentation';
 import type { BattleEvent, BattleState } from '../../types';
 import { BattleChoreographer, calloutLifetime, calloutSpeed, type ChoreoCallbacks, type FloatingCallout, type UnitVisualState } from '../choreographer';
 import { FxSystem } from '../fxSystem';
-import { SkillTrack, type Cast, type Damage } from '../battleMotion';
+import { formationCaption, SkillTrack, type Cast, type Damage } from '../battleMotion';
 import { cudgelPose, drawAction, meleePose, playImpact } from '../battleActionFx';
 import type { GlEngine, PropDrawItem } from '../glEngine';
 
@@ -64,6 +64,19 @@ function timeline(events: BattleEvent[], state?: BattleState) {
 }
 
 describe('Causal battle choreography', () => {
+  it('keeps a team caption between its HP track and the next row across both field orientations', () => {
+    for (const [w, h] of [[320, 568], [568, 320], [667, 375], [844, 390], [1280, 720], [2560, 1440]]) {
+      for (const boss of [true, false]) for (const team of ['enemy', 'player'] as const) {
+        const field = battleLayout(w, h, boss);
+        const center = formationCaption(field, team);
+        const a = field.coordinates(team, 1), b = field.coordinates(team, 4);
+        expect(center.x).toBe((a.x + b.x) / 2);
+        expect(center.y - 5).toBeGreaterThan(Math.min(a.y, b.y) + field.unitH * .50 + 4);
+        expect(center.y + 5).toBeLessThan(Math.max(a.y, b.y) - field.unitH * .50);
+      }
+    }
+  });
+
   it('rotates all slot centers and a stopped cudgel without advancing time or triggering a second hit', () => {
     const sizes = [[844, 390], [390, 844], [2560, 1440], [320, 568], [568, 320], [1280, 720]];
     for (const boss of [false, true]) {
@@ -113,8 +126,10 @@ describe('Causal battle choreography', () => {
     const contacts: number[] = [];
     const cue = s.callbacks.onAudioCue;
     const accents: [number | undefined, boolean | undefined][] = [];
+    const swings: typeof accents = [];
     s.callbacks.onAudioCue = (...args) => {
       if (args[0] === 'impact') accents.push([args[3], args[4]]);
+      if (args[0] === 'swing') swings.push([args[3], args[4]]);
       cue?.(...args);
     };
     let count = 0;
@@ -143,6 +158,7 @@ describe('Causal battle choreography', () => {
     expect(contacts[2] - contacts[1]).toBeGreaterThan(0.36);
     expect(s.log.filter(e => e.name === 'impact').map(e => e.time)).toEqual(contacts);
     expect(accents).toEqual([[0, false], [1, false], [2, true]]);
+    expect(swings).toEqual(accents);
     const reflected = s.log.filter(e => e.name === 'damage')[1].time;
     expect(reflected - contacts[0]).toBeGreaterThan(0.19);
     expect(reflected).toBeLessThan(contacts[1]);

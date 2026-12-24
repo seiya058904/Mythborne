@@ -215,11 +215,14 @@
   #fx-text-layer .ft-heal:has(small) b { font-size: min(18px,var(--number)); }
   #fx-text-layer .ft-heal small { grid-column: 1 / -1; font-size: clamp(11px,2vw,13px); padding: 0 .28em; }
 }
-@media (min-aspect-ratio: 123/100) and (max-width: 640px) {
-  #fx-text-layer .ft-heal:has(small) { display: block; }
-  #fx-text-layer .ft-heal:has(small) span { display: none; }
-  #fx-text-layer .ft-heal small { font-size: 11px; }
+#fx-text-layer .ft-heal.ft-compact:has(small) { display: block; }
+#fx-text-layer .ft-heal.ft-compact:has(small) span { position:absolute; clip-path: inset(50%); }
+#fx-text-layer .ft-heal.ft-compact small { font-size: 11px; padding: 0 .16em; }
+#fx-text-layer .ft-caption b {
+  padding: 0 .64em; white-space: nowrap;
+  background: linear-gradient(90deg, transparent, #080e19e6 10% 90%, transparent);
 }
+#fx-text-layer .ft-caption i { font-style: normal; }
 #fx-text-layer .ft-buff { color: #ffdf84; }
 #fx-text-layer .ft-chain, #fx-text-layer .ft-status { color: #e2baff; }
 #fx-text-layer .ft-dot { color: #ff9671; }

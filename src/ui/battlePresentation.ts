@@ -1,6 +1,6 @@
 import { DEITIES } from '../data/deities';
 import { calloutLifetime, calloutSpeed, type BattleChoreographer, type CinematicBanner, type FloatingCallout, type UnitVisualState } from '../render/choreographer';
-import { motionScale, smooth, type ArenaProjection, type Point } from '../render/battleMotion';
+import { formationCaption, motionScale, smooth, type ArenaProjection, type Point } from '../render/battleMotion';
 import type { FxSystem } from '../render/fxSystem';
 import { battleLayout, type BattleLayout } from './battleLayout';
 import type { GlEngine } from '../render/glEngine';
@@ -82,6 +82,8 @@ export function arenaProjection(from: BattleLayout, to: BattleLayout): ArenaProj
 
 interface FloatingNumber {
   element: HTMLElement;
+  captionTeam?: FloatingCallout['captionTeam'];
+  compact?: boolean;
   pin?: { world: Point; offsetX: number; offsetY: number; left: number; top: number };
   age: number;
   life: number;
@@ -109,6 +111,7 @@ export class BattlePresentation {
   private host?: HTMLElement;
   private hits = new Map<string, { count: number; total: number; x: number; y: number; element: HTMLElement }>();
   private lastHealing?: HTMLElement;
+  private captions = new Map<string, FloatingNumber>();
   private readonly numbers = new Set<FloatingNumber>();
 
   reflow(previous: BattleLayout, board: BattleLayout, gl: GlEngine, settings: SettingsData,
@@ -125,7 +128,10 @@ export class BattlePresentation {
     this.numbers.clear();
     for (const n of visible) {
       const v = visuals.get(n.element.dataset.target ?? '');
-      if (n.pin && v) {
+      if (n.pin && n.captionTeam) {
+        n.pin.world = formationCaption(board, n.captionTeam);
+        Object.assign(n, project(n.pin.world, choreo, board.width, board.height));
+      } else if (n.pin && v) {
         n.pin.world = { x: v.baseX, y: v.baseY - board.unitH * .19 };
         Object.assign(n, project(n.pin.world, choreo, board.width, board.height));
       } else reanchor(n);
@@ -139,6 +145,7 @@ export class BattlePresentation {
   }
 
   clear(): void {
+    this.captions.clear();
     this.lastHealing = undefined;
     this.hits.clear();
     this.host?.replaceChildren();
@@ -150,6 +157,7 @@ export class BattlePresentation {
   }
 
   beginAction(): void {
+    this.captions.clear();
     this.lastHealing = undefined;
     this.hits.clear();
   }
@@ -191,7 +199,7 @@ export class BattlePresentation {
         dx = n.x - n.pin.left;
         dy = n.y - n.pin.top;
       }
-      const distance=n.pin ? clamp(gl.height * .029, 8, 31) : gl.height<=520?(n.major?17:11):(n.major?46:26);
+      const distance=n.captionTeam ? 0 : n.pin ? clamp(gl.height * .029, 8, 31) : gl.height<=520?(n.major?17:11):(n.major?46:26);
       const lift = n.lift = settings.reducedMotion ? 0 : Math.min(
         Math.max(0,n.y-this.headerBottom-n.height/2-5), distance*(1-(1-t)**2));
       const enter = n.major && !n.pin ? .79 : .64;
@@ -200,13 +208,28 @@ export class BattlePresentation {
       // Earlier recipients settle quietly while the most recent number
       // takes focus. Keep all amounts readable through the health sweep.
       const settle = n.pin && n.major ? smooth((n.age - .15) / .33) : 0;
-      const scale = size * (settings.reducedMotion ? 1 : 1 - .18 * settle);
+      const scale = Math.min(n.compact ? 1.065 : 1.2, size) * (settings.reducedMotion ? 1 : 1 - .18 * settle);
       n.element.style.transform = `translate3d(calc(-50% + ${dx.toFixed(1)}px),calc(-50% + ${(dy-lift).toFixed(1)}px),0) scale(${scale.toFixed(3)})`;
       n.element.style.opacity = (cinematic ? 0 : Math.min(1 - .10 * settle, (1 - t) * 4)).toFixed(2);
     }
   }
 
   callout(layer: HTMLElement, c: FloatingCallout, width: number, height: number): void {
+    const caption = c.captionTeam;
+    const existing = caption && this.captions.get(caption);
+    if (existing && this.numbers.has(existing) && existing.age < .45) {
+      const body = existing.element.querySelector('b')!;
+      const prefix = c.text.split(' · ')[0] + ' · ';
+      const next = body.textContent?.startsWith(prefix) ? c.text.slice(prefix.length) : c.text;
+      if (!body.textContent?.split(' · ').includes(next)) {
+        const item = document.createElement('i');
+        item.className = c.cls;
+        item.textContent = next;
+        body.append(' · ', item);
+      }
+      existing.age = Math.min(.1, existing.age);
+      return;
+    }
     if (c.pairedWithHeal && c.targetUid && this.lastHealing?.dataset.target === c.targetUid) {
       const ward = document.createElement('small');
       ward.textContent = `护盾 ${c.value}`;
@@ -249,9 +272,11 @@ export class BattlePresentation {
     text.textContent = aid&&previous?`+${total}`:c.value || c.text;
     el.append(text);
     const number: FloatingNumber = { element: el, x: previous && !c.anchor ? previous.x : c.x, y: previous && !c.anchor ? previous.y : c.y,
+      captionTeam: c.captionTeam,
       pin: c.anchor && { world: c.anchor, left: 0, top: 0, offsetX: 0, offsetY: 0 },
       width: 0, height: 0, age: 0, major, minor, lift: 0, life: calloutLifetime(major, minor) };
     this.place(number, width, height);
+    if (caption) this.captions.set(caption, number);
     layer.append(el);
     if (hit) this.hits.set(hit, { count, total, x: number.x, y: number.y, element: el });
   }
@@ -267,6 +292,9 @@ export class BattlePresentation {
       (major?clamp(.048*width,39,84):clamp(.028*width,26,46));
     if (number.pin) {
       const { lane } = battleLayout(width, height, false);
+      number.compact = lane < 101;
+      el.classList.toggle('ft-compact', number.compact);
+      el.classList.toggle('ft-caption', !!number.captionTeam);
       px = Math.min(px, Math.max(17, Math.min(lane * .343, lane * 1.53 / text.length)));
       el.style.setProperty('--number', px.toFixed(2) + 'px');
     }
@@ -285,6 +313,7 @@ export class BattlePresentation {
     const dx=Math.min(w+5,width*.18), dy=h+5;
     const sign=x0>width/2?-1:1;
     for(const [ox,oy] of [[0,0],[0,-1],[0,1],[1,0],[-1,0],[.65,.72],[-.65,.72],[.65,-.72],[-.65,-.72],[0,1.75],[0,-1.75]]) {
+      if (number.captionTeam && (ox || oy)) break;
       if (number.pin && (ox !== 0 || Math.abs(oy) > 1)) continue;
       const vx=clamp(x0+ox*dx*sign,w/2+6,width-w/2-6);
       const vy=clamp(y0+oy*dy,floor,height-h/2-5);

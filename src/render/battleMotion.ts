@@ -20,6 +20,16 @@ export interface ArenaProjection {
   scale: number;
   switched: boolean;
 }
+
+/** The front rank is on different sides of slot 0 for the two teams.
+ * Anchor a shared status in the empty band, away from either HP track. */
+export function formationCaption(field: ArenaShape, team: 'player' | 'enemy'): Point {
+  const a = field.coordinates(team, 1), b = field.coordinates(team, 4);
+  return {
+    x: (a.x + b.x) / 2,
+    y: (a.y + b.y) / 2 + field.unitH * .02 + 1,
+  };
+}
 export const motionScale = (w: number, h: number) => Math.max(0.55, Math.min(1.23, w / 570, h / 705));
 export type RGB = [number, number, number];
 export type Delivery = 'sweep' | 'thrust' | 'cleave' | 'avatar' | 'arrow' | 'blade' | 'orb'

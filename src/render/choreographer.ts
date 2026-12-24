@@ -1,7 +1,7 @@
 import { DEITIES, ELEMENT_INFO } from '../data/deities';
 import type { BattleEvent, BattleState, BattleSummaryReport, SignatureVfxId, TreasureTier } from '../types';
 import type { FxSystem } from './fxSystem';
-import { SkillTrack, type ArenaProjection, type ArenaShape, type Cast, type Damage, type RGB } from './battleMotion';
+import { formationCaption, SkillTrack, type ArenaProjection, type ArenaShape, type Cast, type Damage, type RGB } from './battleMotion';
 import { playImpact } from './battleActionFx';
 import { playBossPhase } from './battleResponseFx';
 import { RelicCast } from './battleRelic';
@@ -50,6 +50,7 @@ export interface FloatingCallout {
   emphasis?: 'minor' | 'normal' | 'major' | 'critical';
   /** World-space formation point for a multi-target number. */
   anchor?: { x: number; y: number };
+  captionTeam?: 'player' | 'enemy';
   pairedWithHeal?: boolean;
 }
 
@@ -365,7 +366,7 @@ export class BattleChoreographer {
       a.swung = true;
       this.spotlightUid = null;
       if (!fx.turbo && (!a.index || a.technique.delivery === 'avatar')) {
-        if (cb.onAudioCue) cb.onAudioCue('swing', a.cast.vfx, a.cast.skillKind);
+        if (cb.onAudioCue) cb.onAudioCue('swing', a.cast.vfx, a.cast.skillKind, a.index, a.last);
         else if (!a.index) cb.onAudioSkill(a.cast.vfx, a.cast.skillKind);
       }
       if (a.strong && !fx.turbo) {
@@ -839,18 +840,12 @@ export class BattleChoreographer {
           const groupSize = this.action?.statusSummary.get(ev) ?? this.relic?.statusSummary.get(ev);
           if (groupSize === 0) return;
           if (groupSize) {
-            const enemies = state.units.find(u => u.uid === ev.targetUid)?.team === 'enemy';
-            const receivers = this.action?.damagedUids.has(ev.targetUid)
-              ? [...this.action.damagedUids].map(uid => visuals.get(uid)?.baseY ?? 0)
-              : (fx.actionFrame?.receivers ?? []).map(v => v.y);
-            const field = this.arena;
-            const center = this.formationCenter(enemies ? 'enemy' : 'player');
-            const y = field?.split ? field.coordinates(enemies ? 'enemy' : 'player', 1).y + field.unitH * 0.72 + 19 :
-              Math.min(screenH * (enemies ? 0.433 : 0.82), Math.max(tv.baseY, ...receivers) + (screenH < 520 ? 35 : 51));
+            const team = state.units.find(u => u.uid === ev.targetUid)?.team ?? 'player';
+            const anchor = this.arena ? formationCaption(this.arena, team) : { x: cx, y: tv.baseY + 51 };
             const label = ev.label === '攻+' ? '攻击提升' : ev.label === '防+' ? '防御提升' :
               ev.label === '速+' ? '速度提升' : ev.label === '攻-' ? '攻击降低' :
                 ev.label === '速-' ? '速度降低' : ev.label;
-            this.callout(cb, { text: groupSize + ' 人 · ' + label, x: center.cx, y,
+            this.callout(cb, { text: groupSize + ' 人 · ' + label, ...anchor, anchor, captionTeam: team,
               cls: buff ? 'ft-buff' : 'ft-status', emphasis: 'minor' });
           } else {
             this.unitCallout(cb, tv, ev.targetUid, buff ? 'ft-buff' : 'ft-status', ev.label, '', 'minor');
