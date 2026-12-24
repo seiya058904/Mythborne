@@ -163,6 +163,9 @@
     rotate(calc(30deg + var(--i) * var(--progress) * 60deg)) scaleX(2.5);
 }
 .battle-unit-ov.in-action { opacity: .15; }
+@media (max-aspect-ratio: 123/100), (width < 536px) {
+  .skirmish:has(> #cinematic-banner-host.unfolding-relic) .battle-unit-ov:not(.is-gone) { opacity: .15; }
+}
 .battle-unit-ov.out-of-focus { opacity: .06; }
 .skirmish.focusing .battle-unit-ov.has-responded:not(.is-gone) { opacity: .88; }
 .skirmish.focusing .battle-unit-ov.contact-target:not(.has-responded) .bu-plate { opacity: .36; }
@@ -200,6 +203,19 @@
   color: #a8efff; background: linear-gradient(90deg, transparent, #0a283fee 16% 84%, transparent);
 }
 #fx-text-layer .ft-shield { color: #83eaff; }
+@media (max-width: 470px), (max-height: 415px) {
+  #fx-text-layer .ft-heal:has(small) {
+    display: grid; grid-template-columns: auto auto; align-items: center; column-gap: .12em;
+  }
+  #fx-text-layer .ft-heal:has(small) span { font-size: clamp(10px,2vw,12px); }
+  #fx-text-layer .ft-heal:has(small) b { font-size: min(18px,var(--number)); }
+  #fx-text-layer .ft-heal small { grid-column: 1 / -1; font-size: clamp(11px,2vw,13px); padding: 0 .28em; }
+}
+@media (min-aspect-ratio: 123/100) and (max-width: 640px) {
+  #fx-text-layer .ft-heal:has(small) { display: block; }
+  #fx-text-layer .ft-heal:has(small) span { display: none; }
+  #fx-text-layer .ft-heal small { font-size: 11px; }
+}
 #fx-text-layer .ft-buff { color: #ffdf84; }
 #fx-text-layer .ft-chain, #fx-text-layer .ft-status { color: #e2baff; }
 #fx-text-layer .ft-dot { color: #ff9671; }

@@ -1,9 +1,10 @@
 import type { FxClipInstance, GlEngine, PropDrawItem, ShockwaveItem } from './glEngine';
-import type { ActiveGuardianState, ElementReactionKind, SignatureVfxId, TreasureTier } from '../types';
+import type { ActiveGuardianState, ElementReactionKind, SignatureVfxId } from '../types';
 import { DEITIES } from '../data/deities';
 import { drawAction, drawChargedEdge, playImpact } from './battleActionFx';
 import { castSky } from './battleSky';
 import { BattleImpact } from './battleImpact';
+import type { RelicCast } from './battleRelic';
 import { drawFormations, unfoldFormation, type FormationField } from './battleArrayFx';
 import { SkillTrack, type ArenaProjection, type MotionFrame, type Point, type RGB } from './battleMotion';
 
@@ -124,18 +125,6 @@ export interface ActivePropFx {
   easeOut?: boolean;
 }
 
-interface TreasureManifestFx {
-  treasureArtId: string;
-  x: number;
-  y: number;
-  t: number;
-  life: number;
-  tier: TreasureTier;
-  targets: Point[];
-  contact: number;
-  color: RGB;
-}
-
 const MAX_PARTICLES = 420;
 const MAX_RINGS = 34;
 const MAX_BEAMS = 26;
@@ -166,7 +155,7 @@ export class FxSystem {
   private flames: FlameFx[] = [];
   private clips: ActiveClip[] = [];
   private props: ActivePropFx[] = [];
-  private treasureManifests: TreasureManifestFx[] = [];
+  private treasureManifests: RelicCast[] = [];
   private deployment = [1, 1];
   public rebound: { source: Point; target: Point; age: number; duration: number } | null = null;
 
@@ -199,8 +188,8 @@ export class FxSystem {
       Object.assign(p, point(p.x, p.y));
     };
     for (const list of [this.particles, this.rings, this.lights, this.flames,
-      this.slashes, this.clips, this.shockwaves, this.treasureManifests]) list.forEach(move);
-    for (const p of this.treasureManifests) p.targets.forEach(move);
+      this.slashes, this.clips, this.shockwaves]) list.forEach(move);
+    for (const tm of this.treasureManifests) tm.reflow(p, width, height);
     for (const p of this.rings) { p.r0 *= scale; p.r1 *= scale; }
     for (const p of [...this.lights, ...this.flames]) p.r *= scale;
     for (const p of [...this.slashes, ...this.clips]) { p.w *= scale; p.h *= scale; }
@@ -580,33 +569,15 @@ export class FxSystem {
     }
   }
 
-  /** Plays 4-Tier Treasure Manifestation & Seal-Break in center of battlefield! */
-  public playTreasureManifest(
-    treasureArtId: string,
-    tier: TreasureTier,
-    cx: number,
-    cy: number,
-    targets: Array<{ x: number; y: number }>,
-  ): number {
-    this.heroDuck = 0.85;
-
-    const tierCol: Record<TreasureTier, [number, number, number]> = {
-      postnatal: [0.62, 0.80, 0.76], // 青铜古玉冷光
-      innate: [0.68, 0.42, 0.96],    // 紫霄玄光
-      supreme: [1.00, 0.80, 0.35],   // 朱漆曜金
-      chaos: [0.68, 0.92, 1.00],     // 归墟鸿蒙星白虹彩
-    };
-    const col = tierCol[tier];
-    const contact = this.turbo ? 0.42 : 0.77;
-    this.treasureManifests.push({ treasureArtId, x: cx, y: cy, t: 0, life: contact + 0.29, tier, targets, contact, color: col });
-    this.spawnRing(cx, cy, 24, 150, [col[0], col[1], col[2], 0.95], 0.75, 7, true, true);
-    this.spawnLight(cx, cy, 150, [col[0], col[1], col[2], 0.55], 0.85, true);
-    if (tier === 'supreme' || tier === 'chaos') {
-      this.spawnSparks(cx, cy, 24, [col[0], col[1], col[2], 0.95], 230, 9, 0.65, 20, 'star', true);
-    } else {
-      this.spawnSparks(cx, cy, 12, [col[0], col[1], col[2], 0.85], 150, 6, 0.48, 30, 'shard', true);
-    }
-    return contact;
+  public playTreasureManifest(rel: RelicCast): void {
+    this.heroDuck = .85;
+    this.treasureManifests.push(rel);
+    const { color, x, y, size, cast } = rel;
+    const rich = cast.tier === 'supreme' || cast.tier === 'chaos';
+    this.spawnRing(x, y, size * .34, size * .93, [...color, .91], rel.contact, 5, true, true);
+    this.spawnLight(x, y, size * 1.24, [...color, .66], rel.contact + .07);
+    this.spawnSparks(x, y, rich ? 18 : 10, [...color, .88], size * 1.44,
+      size * .044, .59, 26, rich ? 'star' : 'shard', true);
   }
 
   public playArray(field: FormationField, width: number, height: number, broken: boolean): void {
@@ -767,13 +738,12 @@ export class FxSystem {
       const before = tm.t;
       tm.t += dt;
       if (before < tm.contact && tm.t >= tm.contact) {
-        if (tm.tier === 'supreme' || tm.tier === 'chaos') {
-          this.addShockwave(tm.x, tm.y, tm.tier === 'chaos' ? 0.83 : 0.62);
-          this.addShake(tm.tier === 'chaos' ? 9 : 6);
+        if (tm.cast.tier === 'supreme' || tm.cast.tier === 'chaos') {
+          this.addShockwave(tm.x, tm.y, tm.cast.tier === 'chaos' ? 0.83 : 0.62);
+          this.addShake(tm.cast.tier === 'chaos' ? 9 : 6);
         }
-        for (const tg of tm.targets) this.spawnRing(tg.x, tg.y, 12, 64, [...tm.color, 0.83], 0.39, 4);
       }
-      if (tm.t >= tm.life) this.treasureManifests.splice(i, 1);
+      if (tm.done) this.treasureManifests.splice(i, 1);
     }
 
     for (let i = this.rings.length - 1; i >= 0; i--) {
@@ -809,6 +779,7 @@ export class FxSystem {
     }
 
     this.impacts.ground(engine);
+    for (const tm of this.treasureManifests) tm.ground(engine, this.turbo || this.reducedMotion);
     for (const l of this.lights) {
       const k = l.t / l.life;
       const fade = 1 - k * k;
@@ -881,15 +852,7 @@ export class FxSystem {
       drawAction(engine, clock, this.actionFrame);
     }
 
-    // 3. Treasure relic manifestations!
-    for (const tm of this.treasureManifests) {
-      const k = tm.t / tm.life;
-      const pop = this.reducedMotion ? 1 : k < 0.22 ? 0.5 + (k / 0.22) * 0.65 : k < 0.75 ? 1.15 - (k - 0.22) * 0.15 : 1.07 + (k - 0.75) * 0.4;
-      const alpha = k < 0.15 ? k / 0.15 : k > 0.76 ? 1 - (k - 0.76) / 0.24 : 1;
-      const hoverY = this.reducedMotion ? 0 : Math.sin(tm.t * 5.0) * 5;
-      const flash = !this.reducedMotion && !this.turbo && k < 0.16 ? 0.72 * (1 - k / 0.16) : 0;
-      engine.drawTreasureManifest(tm.treasureArtId, tm.x, tm.y + hoverY, 96 * pop, 112 * pop, 0, [1, 1, 1, alpha], flash);
-    }
+    for (const tm of this.treasureManifests) tm.body(engine, this.turbo || this.reducedMotion);
 
     // 4. Instanced Hard-Pixel VFX Batch (Rings, Beams, Ink Slashes, Blade Arcs, Flames, Shards, Stars)
     engine.beginFxBatch();
@@ -972,18 +935,7 @@ export class FxSystem {
       engine.pushFxQuad(f.x, f.y, rad * 2 + 10, rad * 2 + 10, [f.color[0], f.color[1], f.color[2], f.color[3] * fade], 0, 4, f.seed, k, true);
     }
 
-    for (const tm of this.treasureManifests) {
-      const k = Math.min(1, Math.max(0, (tm.t / tm.contact - 0.57) / 0.43));
-      const fade = 1 - Math.max(0, tm.t - tm.contact) / (tm.life - tm.contact);
-      if (k <= 0) continue;
-      for (const tg of tm.targets) {
-        const dx = (tg.x - tm.x) * k * k;
-        const dy = (tg.y - tm.y) * k * k;
-        engine.pushFxQuad(tm.x + dx * 0.5, tm.y + dy * 0.5, Math.hypot(dx, dy), 26, [...tm.color, fade * 0.75],
-          Math.atan2(dy, dx), 3, 1.7, 13, true);
-        engine.pushFxQuad(tm.x + dx, tm.y + dy, 24, 24, [...tm.color, fade], 0, 0, 0, 2, true);
-      }
-    }
+    for (const tm of this.treasureManifests) tm.overlay(engine, this.turbo || this.reducedMotion);
 
     const duck = 1.0 - this.heroDuck * 0.28;
     for (const p of this.particles) {

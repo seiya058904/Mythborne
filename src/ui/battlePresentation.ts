@@ -142,6 +142,7 @@ export class BattlePresentation {
     this.lastHealing = undefined;
     this.hits.clear();
     this.host?.replaceChildren();
+    this.host?.classList.remove('unfolding-relic');
     this.host = undefined;
     this.banner = null;
     this.numbers.forEach(n => n.element.remove());
@@ -157,11 +158,13 @@ export class BattlePresentation {
     if (this.banner !== b || (b && !this.host?.isConnected)) {
       this.banner = b;
       this.host = document.getElementById('cinematic-banner-host') ?? undefined;
+      this.host?.classList.remove('unfolding-relic');
       if (this.host) this.host.innerHTML = b ? nameplate(b, gl) : '';
     }
     const cinematic = b && (b.tag === 'ultimate' || b.tag === 'exclusive');
     if (b && this.host) {
       const age = clamp(1 - b.timer / b.maxTimer, 0, 1);
+      if (b.tag === 'treasure') this.host.classList.toggle('unfolding-relic', !settings.reducedMotion && age < .456);
       const fade = Math.min(1, age * 15, (1 - age) * 9);
       const t = settings.reducedMotion ? 0.5 : age;
       const style = this.host.style;
@@ -207,7 +210,10 @@ export class BattlePresentation {
       const ward = document.createElement('small');
       ward.textContent = `护盾 ${c.value}`;
       this.lastHealing.append(ward);
-      for (const n of this.numbers) if (n.element === this.lastHealing) n.height += width < 700 ? 19 : 26;
+      for (const n of this.numbers) if (n.element === this.lastHealing) {
+        n.height += width <= 470 || height <= 415 ? 3 : width < 700 ? 19 : 26;
+        n.width = Math.max(n.width, (width <= 470 || height <= 415 ? 11 : 14) * ward.textContent.length * .83);
+      }
       this.lastHealing = undefined;
       return;
     }
@@ -267,7 +273,7 @@ export class BattlePresentation {
     const caption=el.querySelector('span')?.textContent||'';
     const w=Math.min(width-14,Math.max(44,caption.length*labelPx*.93+6,
       text.length*(minor?labelPx:px*.61)+9));
-    const ward = el.querySelector('small') ? (width < 700 ? 19 : 26) : 0;
+    const ward = el.querySelector('small') ? (width <= 470 || height <= 415 ? 3 : width < 700 ? 19 : 26) : 0;
     const h=minor?labelPx*1.3:px+(caption?labelPx*1.2:0)+3+ward;
     const floor=this.headerBottom+h/2+5;
     const x0=clamp(number.x,w/2+6,width-w/2-6);

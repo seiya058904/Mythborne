@@ -4,6 +4,7 @@ import type { FxSystem } from './fxSystem';
 import { SkillTrack, type ArenaProjection, type ArenaShape, type Cast, type Damage, type RGB } from './battleMotion';
 import { playImpact } from './battleActionFx';
 import { playBossPhase } from './battleResponseFx';
+import { RelicCast } from './battleRelic';
 
 export interface UnitVisualState {
   x: number;
@@ -85,6 +86,7 @@ const TIER_LABEL: Record<TreasureTier, { name: string; hex: string }> = {
 export class BattleChoreographer {
   private queue: BattleEvent[] = [];
   private action: SkillTrack | null = null;
+  private relic?: RelicCast;
   private effects: FxSystem | null = null;
   private waitTimer = 0;
   private settleTimer = 0;
@@ -121,6 +123,7 @@ export class BattleChoreographer {
   public clear(): void {
     this.queue.length = 0;
     this.action = null;
+    this.relic = undefined;
     if (this.effects) {
       this.effects.actionFrame = null;
       this.effects.rebound = null;
@@ -426,6 +429,15 @@ export class BattleChoreographer {
         if (ev.type === 'cast' || ev.type === 'round_start' || ev.type === 'battle_end' || ev.type === 'action_cancelled') break;
       }
       if (ev.type === 'battle_end' && this.settleTimer > 0) break;
+      if (this.relic?.pending.has(ev)) {
+        const delay = this.relic.waitFor(ev, fx.turbo || reducedMotion);
+        if (delay > .0001) {
+          this.waitTimer = delay;
+          break;
+        }
+        const impact = this.relic.arrive(ev);
+        if (impact) fx.spawnRing(impact.x, impact.y, 12, 64, [...this.relic.color, .83], .39, 4);
+      }
       // The return strike is a consequence of the hit. Keep the damage event
       // queued until the counter has physically traversed the gap.
       if (ev.type === 'damage' && ev.isCounter && !fx.rebound && !fx.turbo && !reducedMotion) {
@@ -471,7 +483,8 @@ export class BattleChoreographer {
     const mobile = this.screenW < 700 || this.screenH < 520;
     const group = this.action && value.startsWith('+') &&
       (this.action.hits.length > 1 || this.action.groupSupport && this.action.recipientUids.includes(targetUid));
-    const area = this.action && this.action.damagedUids.size > 1 && this.action.damagedUids.has(targetUid);
+    const area = this.action && this.action.damagedUids.size > 1 && this.action.damagedUids.has(targetUid) ||
+      this.relic && this.relic.targets.size > 1 && this.relic.targets.has(targetUid);
     const side = v.x > this.screenW * 0.5 ? -1 : 1;
     const space = Math.min(v.x, this.screenW - v.x);
     const wing = mobile ? Math.min(66, this.screenW * 0.19) : 89;
@@ -540,7 +553,8 @@ export class BattleChoreographer {
       ev.crit ? 'ft-crit' : strong ? 'ft-heavy' : ev.elementMod === 'advantage' || ev.isCounter ? 'ft-adv' : 'ft-dmg';
     this.unitCallout(cb, tv, ev.targetUid, cls, label, value, ev.crit ? 'critical' : major ? 'major' : 'normal');
     cb.onAudioSfx(ev.crit ? 'crit' : 'hit');
-    this.waitTimer = fx.turbo ? 0.008 : secondary ? 0.065 : direct ? 0.024 : 0.098;
+    const outgoing = ev.sourceUid === 'treasure' && this.relic?.pending.size;
+    this.waitTimer = fx.turbo ? 0.008 : secondary ? 0.065 : direct || outgoing ? 0.024 : 0.098;
   }
 
   private dispatchEvent(ev: BattleEvent, speed: 1 | 2 | 3, reducedMotion: boolean, skipUltCutscene: boolean,
@@ -552,6 +566,9 @@ export class BattleChoreographer {
     const cy = screenH * 0.44;
     const previousHeal = this.recentHeal;
     this.recentHeal = ev.type === 'heal' && ev.amount > 0 ? ev : undefined;
+    if (ev.type === 'card_played' || ev.type === 'cast' || ev.type === 'round_start' || ev.type === 'battle_end') {
+      this.relic = undefined;
+    }
     if (ev.type === 'array_deployed' || ev.type === 'array_broken' || ev.type === 'guardian_triggered' ||
         ev.type === 'phase_transition' || ev.type === 'death_intercept') this.action?.yieldToReaction();
     switch (ev.type) {
@@ -593,10 +610,8 @@ export class BattleChoreographer {
 
       case 'treasure_cast': {
         const tierMeta = TIER_LABEL[ev.tier];
-        const targets = ev.targetUids
-          .map((uid) => visuals.get(uid))
-          .filter((v): v is UnitVisualState => !!v)
-          .map((v) => ({ x: v.x, y: v.y }));
+        const refine = state.equippedTreasureLevels?.[ev.treasureId]?.refine ?? 1;
+        this.relic = new RelicCast(ev, this.queue, visuals, screenW, screenH, refine, turbo);
         if (!turbo) {
           this.activeBanner = {
             kicker: `${tierMeta.name}${ev.isMerit ? ' · 功德加持' : ''}`,
@@ -610,16 +625,18 @@ export class BattleChoreographer {
           this.focusCameraOn(cx, cy, screenW, screenH, ev.tier === 'chaos' ? 1.07 : 1.04, 1.05, reducedMotion);
         }
         cb.onAudioSkill(ev.vfx, 'treasure');
-        this.waitTimer = fx.playTreasureManifest(ev.treasureId, ev.tier, cx, screenH * 0.465, targets);
+        fx.playTreasureManifest(this.relic);
+        this.waitTimer = this.relic.contact;
         return;
       }
 
       case 'treasure_passive': {
         const v = ev.targetUid ? visuals.get(ev.targetUid) : null;
-        const tx = v ? v.x : cx;
-        const ty = v ? v.y - 54 : cy + 60;
+        const field = this.formationCenter('player');
+        const tx = v ? v.x : field.cx;
+        const ty = v ? v.y - 54 : field.cy + (this.arena?.unitH ?? 117) * .99;
         fx.spawnRing(tx, ty + 30, 12, 58, [1.0, 0.86, 0.44, 0.78], 0.42, 4, true, true);
-        this.callout(cb, { text: `灵宝·${ev.label}`, x: tx, y: ty, cls: 'ft-buff' });
+        this.callout(cb, { text: `灵宝·${ev.label}`, x: tx, y: ty, cls: 'ft-buff', emphasis: 'minor' });
         this.waitTimer = 0.14;
         return;
       }
@@ -782,7 +799,8 @@ export class BattleChoreographer {
           (previousHeal.sourceUid === ev.sourceUid || ev.sourceUid === 'treasure');
         a?.responded.add(ev.targetUid);
         const group = a && a.supportEvents?.has(ev) && a.recipientUids.includes(ev.targetUid);
-        const cues = a && (group || ev.sourceUid === a.cast.casterUid) ? a.supportCues : undefined;
+        const cues = a && (group || ev.sourceUid === a.cast.casterUid) ? a.supportCues :
+          ev.sourceUid === 'treasure' ? this.relic?.cues : undefined;
         const key = ev.type + ':' + ev.targetUid;
         const repeat = cues?.has(key);
         const major = a?.support && a.strong && !paired && !group;
@@ -815,7 +833,7 @@ export class BattleChoreographer {
         const tv = visuals.get(ev.targetUid);
         if (tv && ev.label) {
           const buff = ['atk_up', 'def_up', 'spd_up', 'crit_up', 'undying', 'regen', 'thorns', 'taunt'].includes(ev.kind);
-          const groupSize = this.action?.statusSummary.get(ev);
+          const groupSize = this.action?.statusSummary.get(ev) ?? this.relic?.statusSummary.get(ev);
           if (groupSize === 0) return;
           if (groupSize) {
             const enemies = state.units.find(u => u.uid === ev.targetUid)?.team === 'enemy';

@@ -4,8 +4,9 @@ import fxAtlas from '../../../public/assets/fx_atlas.json';
 import { DEITIES } from '../../data/deities';
 import { CAMPAIGN_STAGES } from '../../data/campaign';
 import { SECRET_SCROLLS } from '../../data/scrolls';
+import { ALL_TREASURE_IDS } from '../../data/treasures';
 import { createFreshSave } from '../../engine/saveManager';
-import { createBattleState, executeArenaRound } from '../../engine/battleEngine';
+import { createBattleState, executeArenaRound, playCard } from '../../engine/battleEngine';
 import { battleLayout } from '../../ui/battleLayout';
 import { arenaProjection } from '../../ui/battlePresentation';
 import type { BattleEvent, BattleState } from '../../types';
@@ -547,6 +548,60 @@ describe('Causal battle choreography', () => {
     while (s.director.isBusy() && s.time() < 6) {
       s.step(1, false, true);
       expect(s.FX.sky(1, 0, 0)).toBeUndefined();
+    }
+  });
+
+  it('lands each relic ray on its ordered recipient without delaying a full-health ally or mutating card results', () => {
+    for (const id of ALL_TREASURE_IDS) {
+      const save = createFreshSave(0);
+      save.equippedTreasures = [id, null, null];
+      save.treasures[id] = { id, level: 20, refine: 5, shards: 0 };
+      const enemies = Array.from({ length: 6 }, (_, slot) =>
+        ({ deityId: 'enemy_yaksha', slot, level: 15, hpMult: 8, atkMult: .7 }));
+      const { state } = createBattleState({ ...CAMPAIGN_STAGES[0], enemies }, save, 2719);
+      for (const u of state.units) if (u.team === 'player' && u.slot > 0) u.hp = Math.ceil(u.maxHp * .54);
+      const cards = [...state.drawPile, ...state.hand];
+      const relic = cards.find(c => c.sourceId === id)!;
+      state.hand = [relic];
+      state.drawPile = cards.filter(c => c !== relic);
+      state.spirit = 6;
+      const { events, ok } = playCard(state, relic.uid);
+      expect(ok, id).toBe(true);
+      const original = JSON.stringify([state, events]);
+      for (const speed of [1, 2, 3] as const) {
+        const s = timeline(events, state);
+        let castAt = 0;
+        const firstHits: number[] = [];
+        const seen = new Set<string>();
+        while (s.director.isBusy() && s.time() < 6) {
+          const before = s.dispatched.length;
+          s.step(speed);
+          for (const e of s.dispatched.slice(before)) {
+            if (e.type === 'treasure_cast') castAt = s.time();
+            if (!castAt || !('targetUid' in e) || !e.targetUid || seen.has(e.targetUid)) continue;
+            if (e.type === 'damage' || e.type === 'shield' || e.type === 'heal') {
+              firstHits.push(s.time());
+              seen.add(e.targetUid);
+            }
+          }
+        }
+        expect(s.director.isBusy(), id).toBe(false);
+        expect(s.dispatched, id).toEqual(events);
+        expect(castAt).toBeGreaterThan(0);
+        if (speed !== 3 && firstHits.length) expect(firstHits[0] - castAt).toBeGreaterThanOrEqual(.769 / speed);
+        if (id === 'dinghai_pearls' && speed !== 3) {
+          expect(firstHits).toHaveLength(6);
+          for (let i = 1; i < firstHits.length; i++) expect(firstHits[i] - firstHits[i - 1]).toBeGreaterThan(.095 / speed);
+        }
+        expect(JSON.stringify([state, events])).toBe(original);
+        s.FX.update(1);
+        let lateRelic = false;
+        s.FX.submitOverlayFx({
+          fxClips: {}, propFrames: {}, drawFxClips() {}, drawProps() {}, drawTreasureManifest() { lateRelic = true; },
+          beginFxBatch() {}, pushFxQuad() {}, flushFxBatch() {},
+        } as unknown as GlEngine, s.time());
+        expect(lateRelic, id).toBe(false);
+      }
     }
   });
 

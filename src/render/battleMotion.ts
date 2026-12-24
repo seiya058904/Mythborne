@@ -178,7 +178,7 @@ function appendStatus(groups: Map<string, Status[]>, ev: Status): void {
 
 /** The same secondary effect across a whole row is legible once. Keep
  * action-denying effects such as a stun or seal over each card. */
-function summarizeHarm(queue: readonly BattleEvent[], targets: Set<string>, summary: Map<Status, number>): void {
+export function summarizeHarm(queue: readonly BattleEvent[], targets: Set<string>, summary: Map<Status, number>): void {
   const groups = new Map<string, Status[]>();
   for (const ev of queue) {
     if (ev.type === 'cast' || ev.type === 'round_start' || ev.type === 'action_cancelled' || ev.type === 'battle_end') break;
@@ -188,7 +188,7 @@ function summarizeHarm(queue: readonly BattleEvent[], targets: Set<string>, summ
   summarize(groups, targets.size, summary);
 }
 
-function summarizeSupport(recipients: readonly string[], queue: readonly BattleEvent[], start: number,
+export function summarizeSupport(recipients: readonly string[], queue: readonly BattleEvent[], start: number,
   summary: Map<Status, number>): Set<BattleEvent> | undefined {
   const pending = new Set<BattleEvent>();
   const affected = new Set<string>();
