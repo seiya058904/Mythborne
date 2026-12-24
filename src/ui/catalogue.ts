@@ -129,11 +129,11 @@ export function sheet(s: SaveSlotData, k: Collection, id: string): Sheet {
   const { state } = createBattleState(CAMPAIGN_STAGES[0], s, 1);
   const g = getGuardianDetails(state,id);
   const skills: Capability[] = [{ title: SCROLL_CATEGORY_INFO[sc.category].shortName, name: sc.name,
-    desc: g?.desc??sc.desc, extra: cycle(sc.cost, sc.reusable) }];
+    desc: g ? '先伏置，满足条件时自动触发。一次只能伏置一张护法。' : sc.desc, extra: cycle(sc.cost, sc.reusable) }];
   if (a) {
     const anchor = pickBestArrayAnchor(state,'player',a.preferredPath);
     const detail = getFormationDetails(state,id)!;
-    skills[0].desc=detail.desc;
+    skills[0].desc='布阵即生效，主动换阵或自然到期均不会反噬。';
     skills.push({ title:'全队', name:'阵中增益', desc:detail.teamBonusDesc, extra: `${detail.duration} 轮` },
       { title:'阵眼', name: anchor ? `预计 · ${DEITIES[anchor.deityId].name}` : '暂无人选', desc:detail.anchorBonusDesc,
         extra: a.preferredPath === 'any' ? '不限道途' : `优先${DEITY_PATH_INFO[a.preferredPath].name}`,

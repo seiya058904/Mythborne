@@ -1,3 +1,5 @@
+import { SECRET_SCROLLS } from '../data/scrolls';
+import { scrollPairs } from './scrollPairs';
 import { formationPower } from '../engine/power';
 import { partyPreview, powerMark, type PowerDisplay } from './powerDisplay';
 import { computeResonance } from '../data/treasures';
@@ -85,7 +87,9 @@ export class CollectionView {
     return `<section class="display-stage">
       <div class="exhibit">
         ${scroll?`<div class="halo">${astrolabe}</div>`:''}
-        ${scroll ? `<div class="scroll-relic" style="color:${o.color}">${portrait(gl,'scroll',o.id)}</div>` :
+        ${scroll ? `<div class="scroll-relic" data-scroll-type="${SECRET_SCROLLS[o.id].category}" style="color:${o.color}" aria-hidden="true">
+          <i class="brocade"></i><i class="scroll-spool"></i><div class="mandala">${portrait(gl,'scroll',o.id)}</div>
+          <i class="pole-star"></i><i class="pole-star"></i></div>` :
           `<button id="showpiece-slot" data-book="flip" aria-label="翻转卡面"></button>`}
         ${pedestal}
       </div>
@@ -131,14 +135,36 @@ export class CollectionView {
     </div>`;
   }
 
-  private details(o: Entry, s: SaveSlotData) {
+  private companions(o: Entry, s: SaveSlotData, gl: GlEngine) {
+    return `<section class="scroll-school"><h4>${cloud} 妙用相生 ${cloud}</h4>
+      ${scrollPairs(o.id).map(({ id, note }) => {
+        const partner = entry(s, 'scroll', id);
+        return `<button data-scroll-pair="${id}" aria-label="查看${partner.name}">
+          <i style="color:${partner.color}">${portrait(gl,'scroll',id)}</i>
+          <b>${partner.name}<small>${partner.tier}</small><em>${partner.where || (partner.owned ? '已得' : '未解锁')}</em></b>
+          <span>${note}</span>
+        </button>`;
+      }).join('')}
+    </section>`;
+  }
+
+  private details(o: Entry, s: SaveSlotData, gl: GlEngine) {
     const k = this.kind, d = sheet(s,k,o.id);
+    if (k==='scroll') {
+      const [lead, ...rules] = d.skills;
+      const sc = SECRET_SCROLLS[o.id];
+      return `<header class="incantation"><b>${sc.cost}</b> 灵力 <strong style="color:${o.color}">${o.tags[0]}</strong>
+          <span>${sc.reusable?'每轮限用一次':'本场限用一次'}</span></header>
+        ${rules.length ? rules.map(ability).join('') + `<p class="caption">${lead.desc}</p>` :
+          `<p class="verse">${lead.desc.replace(/(?:本场只能使用1次|每轮可用1次)。$/, '')}</p>`}
+        ${this.companions(o,s,gl)}`;
+    }
     const skills = d.skills.map(ability).join('');
     const lv = k==='deity' ? s.roster[o.id]?.skillLv : o.level;
     return `<div class="tokens"><strong style="color:${o.color}">${o.tags[0]}</strong>${o.tags.slice(1).map(v=>`<span>${v}</span>`).join('')}</div>
       <div class="stat-line">${d.stats.map(([name,v,formatted])=>`<span>${name}<b>${formatted || fmt(v)}</b></span>`).join('')}</div>
       ${o.owned ? '' : `<div class="notice">未解锁 · ${d.source}</div>`}
-      ${k==='scroll'?'':`<p class="caption">${k==='deity'?`道法 ${lv || 1} 级`:'宝术'} · 青字为当前数值</p>`}
+      <p class="caption">${k==='deity'?`道法 ${lv || 1} 级`:'宝术'} · 青字为当前数值</p>
       ${skills}${d.lore?`<blockquote>${d.lore}</blockquote>`:''}`;
   }
 
@@ -224,7 +250,7 @@ export class CollectionView {
           ${edit?.info || ''}
           ${k==='deity' && !p && !comparison?destinyLink(s,gl,o.id):''}
           ${comparison?this.comparison(s,current!,o.id,gl):
-            (p?this.identity(o):'')+(active?growthPanel(active,s.gold):this.details(o,s))}
+            (p?this.identity(o):'')+(active?growthPanel(active,s.gold):this.details(o,s,gl))}
         </div>
         </div>
         <footer class="ledger-buttons">
@@ -286,6 +312,22 @@ export class CollectionView {
     const main = root.querySelector<HTMLElement>('.collection');
     if (!main) return;
     const s = host.save, k=this.kind;
+    const exhibit = main.querySelector<HTMLElement>('.exhibit');
+    const silk = exhibit?.querySelector<HTMLElement>('.scroll-relic');
+    if (exhibit && silk && !host.settings.reducedMotion && matchMedia('(prefers-reduced-motion:no-preference)').matches) {
+      exhibit.onpointermove = event => {
+        if (event.pointerType === 'touch') return;
+        const box = exhibit.getBoundingClientRect();
+        const x = (event.clientX - box.left) / box.width - .5;
+        const y = (event.clientY - box.top) / box.height - .5;
+        silk.style.setProperty('--tilt-x', (-y * 13).toFixed(2) + 'deg');
+        silk.style.setProperty('--tilt-y', (x * 24).toFixed(2) + 'deg');
+      };
+      exhibit.onpointerleave = () => {
+        silk.style.removeProperty('--tilt-x');
+        silk.style.removeProperty('--tilt-y');
+      };
+    }
     const growth=main.querySelector<HTMLInputElement>('.level-range');
     const base=growth?forecastGrowth(s,k,this.id,this.targetLevel):null;
     const choose=(level:number)=>{
@@ -304,15 +346,16 @@ export class CollectionView {
       if (!button) return;
       const b=button.dataset, p=this.picker, list=slotsOf(s,k);
       if(b.destiny){host.showDestiny(b.destiny);return;}
-      if (b.candidate) {
-        this.id=b.candidate;
+      const candidate = b.candidate || b.scrollPair;
+      if (candidate) {
+        this.id=candidate;
         this.last[k]=this.id;
         this.flipped=false;
         this.compactDetail=true;
         this.targetLevel=0;
         if (p) this.restoreCandidate(p,false);
         const comparing = p?list[p.slot]:this.pin;
-        if (comparing && comparing!==this.id) this.page='compare';
+        if (comparing && comparing!==this.id && !b.scrollPair) this.page='compare';
         else if (this.page!=='grow'|| !entry(s,k,this.id).owned) this.page='detail';
         host.sound.playCardLift();
       } else if (b.bookTab) {
@@ -391,7 +434,20 @@ export class CollectionView {
       }
       host.sound.playCardHover();
       host.renderUi();
-      if(compact()) {
+      if (b.scrollPair) {
+        const updated = root.querySelector('.collection')!;
+        const reader = updated.querySelector('.reading')!;
+        const folio = updated.querySelector('.folio')!;
+        reader.scrollTo(0,0);
+        folio.scrollTo(0,0);
+        if (p) {
+          // In a picker, land on the partner, past the already visible swap forecast.
+          const title = reader.querySelector('.entry-title');
+          const parent = folio.clientHeight > 0 ? folio : reader;
+          if (title) parent.scrollBy(0, title.getBoundingClientRect().top - parent.getBoundingClientRect().top - 4);
+        }
+        updated.querySelector<HTMLButtonElement>('.book-tabs [aria-pressed=true]')?.focus({ preventScroll:true });
+      } else if(compact()) {
         const target=b.candidate ? '.book-tabs [aria-pressed=true]' :
           b.book==='pin'||b.book==='back' ? `[data-candidate="${this.id}"]` : '';
         if(target)root.querySelector<HTMLButtonElement>(target)?.focus({preventScroll:true});
