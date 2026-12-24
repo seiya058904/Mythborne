@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the real formation drag and native scroll paths in an isolated V3 build.
+"""Verify real formation gestures, replacement rolls and reload in an isolated V3 build.
 
 Generate the mature fixture using v3_film_cast.js first.
 python -X utf8 scripts/qa_v3_swipe.py --web dist --cast casting-take-02 --name swipe-check
@@ -20,7 +20,7 @@ SNAP="""()=>{
   const g=window.__MYTHBORNE__,c=document.querySelector('.squad-content');
   return {screen:g.screen,picker:g.book.picker,id:g.book.id,party:g.save.formation,
     power:document.querySelector('[data-squad-total]')?.textContent,
-    events:window.__dragEvents.splice(0),ghost:!!document.querySelector('.moving-card'),
+    events:window.__dragEvents?.splice(0),ghost:!!document.querySelector('.moving-card'),
     commit:document.querySelector('[data-book=commit]')?.innerText.trim(),
     scroll:c&&[c.scrollTop,c.clientHeight,c.scrollHeight]};
 }"""
@@ -95,15 +95,45 @@ def replay(browser, origin, size, save, out):
         page.wait_for_timeout(370)
         return unchanged()
 
-    def inspect_power(same):
+    def inspect_power(same,expected=None):
         r=page.locator('.proposal .power-compare').evaluate(POWER)
         assert len(r)==4 and all(k['lines']==1 and k['contained'] for k in r),r
         label,old,new,delta=[k['text'] for k in r]
-        assert label=='全阵' and old==before['power'] and (old==new)==same,r
+        assert label=='全阵' and old==(expected or before['power']) and (old==new)==same,r
         if not same:
             number=lambda s:int(s.replace(',','').replace('−','-'))
             assert number(new)-number(old)==number(delta),r
         return r
+
+    def commit(hero,direction,old):
+        press('[data-form-slot="0"]')
+        press('[data-candidate='+hero+']')
+        page.wait_for_timeout(460)
+        record=log[direction]=dict(preview=inspect_power(False,old))
+        target=record['preview'][2]['text']
+        # The old downward gradient painted a solid box on top of all digits
+        # while they were rolling. A screenshot of the final header misses it.
+        press('[data-book=commit]')
+        counter=page.locator('.power-rise.'+direction+' .power-digits .counting')
+        counter.wait_for(state='attached')
+        page.wait_for_timeout(360)
+        record['roll']=counter.evaluate("""el=>({
+          text:el.textContent,background:getComputedStyle(el).backgroundImage,
+          children:el.childElementCount,visible:el.getBoundingClientRect().width>0
+        })""")
+        page.screenshot(path=out/('power-'+direction+'.png'))
+        pulse=record['roll']
+        assert pulse['background']=='none' and pulse['children']>1 and pulse['visible'],pulse
+        page.wait_for_function("v=>document.querySelector('[data-squad-total]')?.textContent===v",arg=target)
+        record['confirmed']=page.evaluate(SNAP)
+        assert record['confirmed']['party'][0]==hero,record
+        page.reload(wait_until='domcontentloaded',timeout=30000)
+        page.wait_for_function(READY,timeout=30000)
+        press('[data-nav=campaign]')
+        page.wait_for_timeout(740)
+        record['reloaded']=page.evaluate(SNAP)
+        assert record['reloaded']['party']==record['confirmed']['party'] and record['reloaded']['power']==target,record
+        return target
 
     try:
         page.goto(origin,wait_until='domcontentloaded',timeout=30000)
@@ -161,7 +191,12 @@ def replay(browser, origin, size, save, out):
             elif w==320:
                 raise AssertionError('Expected a scrollable narrow squad')
         assert not log['errors'] and len(log['nav'])==1,log['errors']
-        print(size,'three drags, cancellation, six-digit power and scroll checks passed',flush=True)
+        if w in (320,1366):
+            lower=commit('tang_sanzang','down',before['power'])
+            restored=commit(save['formation'][0],'up',lower)
+            assert restored==before['power']
+            assert not log['errors'] and len(log['nav'])==3,log['errors']
+        print(size,'gesture and power checks passed',flush=True)
     except Exception:
         page.screenshot(path=out/'interruption.png')
         raise
