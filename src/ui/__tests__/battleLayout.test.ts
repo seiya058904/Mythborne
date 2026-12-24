@@ -25,6 +25,9 @@ describe('Opposing squads, boss gauge and fan hand share one usable area',()=>{
         }
         expect(at('player',2).x+m.unitW).toBeLessThan(at('enemy',0).x);
         expect(at('player',0).y).toBeGreaterThan(at('player',3).y);
+        expect(at('enemy',3).y).toBeGreaterThan(at('enemy',0).y);
+        expect(at('player',1).x).toBeGreaterThan(at('player',4).x);
+        expect(at('enemy',4).x).toBeLessThan(at('enemy',1).x);
         continue;
       }
       expect(at('enemy',0).y-u,`${w}×${h} upper`).toBeGreaterThanOrEqual(m.top);

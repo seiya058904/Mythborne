@@ -23,8 +23,8 @@ export function battleLayout(w:number, h:number, boss:boolean) {
   const coordinates=(team:'player'|'enemy', slot:number)=>{
     const enemy=team==='enemy', row=(slot<3?0:1)+(enemy?0:2);
     if (split) {
-      const front=slot<3;
-      const side=(enemy?1:-1)*Math.min(w*(front?.258:.242),h*(front?.476:.45));
+      const front=enemy?slot>=3:slot<3;
+      const side=(enemy?1:-1)*Math.min(w*(front?.242:.258),h*(front?.45:.476));
       return { x:Math.round(w/2+side+((slot%3)-1)*lane*(front?1:.953)),
         y:Math.round(arenaTop+pitch*(front?1.49:.49)) };
     }

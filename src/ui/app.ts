@@ -1119,7 +1119,7 @@ export class MythborneApp {
         const elemCol = hexToRgb01(ELEMENT_INFO[def.element].color);
         const isAnchor = dispAG.playerArray?.anchorUid === u.uid || dispAG.enemyArray?.anchorUid === u.uid || this.hoveredCardPreview?.anchorUid === u.uid;
         const isDim = this.choreo.spotlightUid && this.choreo.spotlightUid !== u.uid ? this.choreo.spotlightDim : 0;
-        const szMult = (u.isBoss ? 1.12 : this.board.split && du.slot>=3 ? .954 : 1) * (1 + v.scalePulse) * this.choreo.camZoom;
+        const szMult = (u.isBoss ? 1.12 : this.board.split && (u.team==='player'?du.slot>=3:du.slot<3) ? .954 : 1) * (1 + v.scalePulse) * this.choreo.camZoom;
         const drawX = (v.x - gl.width * 0.5) * this.choreo.camZoom + gl.width * 0.5 + this.choreo.camOffX + shakeX;
         const drawY = (v.y - gl.height * 0.5) * this.choreo.camZoom + gl.height * 0.5 + this.choreo.camOffY + shakeY;
 
@@ -1153,6 +1153,7 @@ export class MythborneApp {
 
         cards.push({
           id: u.uid,
+          battleTeam: u.team,
           artId: def.artId,
           x: drawX,
           y: drawY,
@@ -1466,7 +1467,7 @@ export class MythborneApp {
       el.style.display = 'block';
       const sx = (v.x - w * 0.5) * zoom + w * 0.5 + this.choreo.camOffX + this.fx.shakeX;
       const sy = (v.y - h * 0.5) * zoom + h * 0.5 + this.choreo.camOffY + this.fx.shakeY;
-      const mult=(u.isBoss?1.12:this.board.split && disp.slot>=3?.954:1)*zoom*(1+v.scalePulse);
+      const mult=(u.isBoss?1.12:this.board.split && (u.team==='player'?disp.slot>=3:disp.slot<3)?.954:1)*zoom*(1+v.scalePulse);
       el.classList.toggle('in-action', u.uid === this.choreo.actingUid);
       el.classList.toggle('out-of-focus', this.choreo.highlighting && u.uid !== this.choreo.focusTargetUid);
       el.classList.toggle('contact-target', u.uid === this.choreo.focusTargetUid);
