@@ -53,6 +53,7 @@ type SfxPriority = 0 | 1 | 2 | 3;
 
 interface ActiveVoiceSlot {
   id: number;
+  key: string;
   priority: SfxPriority;
   startedAt: number;
   expiresAt: number;
@@ -142,6 +143,11 @@ export class SoundEngine {
     this.masterGain.gain.setTargetAtTime(masterTarget, t, 0.03);
     this.sfxGain.gain.setTargetAtTime(Math.max(0, settings.sfxVol * 0.84), t, 0.03);
     this.bgmGain.gain.setTargetAtTime(Math.max(0, settings.bgmVol * 0.54), t, 0.08);
+    if (settings.muted || settings.sfxVol === 0 || settings.masterVol === 0) {
+      for (const slot of [...this.activeVoices]) {
+        if (slot.key === 'power' || slot.key === 'growth') this.fadeVoice(slot);
+      }
+    }
     this.updateVisibilityAndDrone();
   }
 
@@ -576,6 +582,18 @@ export class SoundEngine {
     }
   }
 
+  /** Fade the entire bus, including any notes already scheduled for a later beat. */
+  private fadeVoice(slot: ActiveVoiceSlot): void {
+    const index = this.activeVoices.indexOf(slot);
+    if (!this.ctx || slot.released || index < 0) return;
+    const t = this.ctx.currentTime;
+    slot.bus.gain.cancelScheduledValues(t);
+    slot.bus.gain.setTargetAtTime(0.0001, t, 0.006);
+    slot.onSteal?.();
+    this.activeVoices.splice(index, 1);
+    window.setTimeout(() => this.releaseVoice(slot), 32);
+  }
+
   /**
    * Acquires a voice slot under the strict MAX_SFX_VOICES (6) ceiling.
    * Enforces per-key cooldown merging and steals the oldest lowest-priority voice
@@ -586,15 +604,20 @@ export class SoundEngine {
     cooldownMs: number,
     priority: SfxPriority,
     estimatedDurSec: number,
+    replaceEarlier = false,
   ): ActiveVoiceSlot | null {
-    if (this.settings.muted || !this.ctx || !this.sfxGain) return null;
+    if (this.settings.muted || this.settings.sfxVol === 0 || this.settings.masterVol === 0 || !this.ctx || !this.sfxGain) return null;
     if (this.ctx.state === 'suspended') void this.ctx.resume();
 
     const nowMs = performance.now();
-    const last = this.lastPlayed.get(cooldownKey) ?? 0;
-    if (nowMs - last < cooldownMs) return null;
+    const last = this.lastPlayed.get(cooldownKey);
+    if (last !== undefined && nowMs - last < cooldownMs) return null;
 
     this.pruneExpiredVoices(nowMs);
+    if (replaceEarlier) {
+      const previous = this.activeVoices.find(v => v.key === cooldownKey);
+      if (previous) this.fadeVoice(previous);
+    }
 
     if (this.activeVoices.length >= MAX_SFX_VOICES) {
       // Locate oldest lowest-priority active voice
@@ -616,15 +639,7 @@ export class SoundEngine {
         return null;
       }
 
-      // Smooth 18ms steal fade so there is zero click
-      const t = this.ctx.currentTime;
-      victim.bus.gain.cancelScheduledValues(t);
-      victim.bus.gain.setTargetAtTime(0.0001, t, 0.006);
-      victim.onSteal?.();
-      const victimToDrop = victim;
-      window.setTimeout(() => this.releaseVoice(victimToDrop), 32);
-      const vIdx = this.activeVoices.indexOf(victim);
-      if (vIdx >= 0) this.activeVoices.splice(vIdx, 1);
+      this.fadeVoice(victim);
     }
 
     this.lastPlayed.set(cooldownKey, nowMs);
@@ -635,6 +650,7 @@ export class SoundEngine {
     const durMs = Math.max(80, Math.ceil(estimatedDurSec * 1000) + 60);
     const slot: ActiveVoiceSlot = {
       id: ++this.voiceSeq,
+      key: cooldownKey,
       priority,
       startedAt: nowMs,
       expiresAt: nowMs + durMs,
@@ -1708,7 +1724,7 @@ export class SoundEngine {
   }
 
   public playGrowth(major: boolean): void {
-    const voice = this.claimVoice('growth', 85, major ? 3 : 2, major ? 1.25 : 0.5);
+    const voice = this.claimVoice('growth', 85, major ? 3 : 2, major ? 1.25 : 0.5, true);
     if (!voice) return;
     const { bus } = voice;
     this.playPluckedGuzheng(PENTATONIC_HZ[4], 0.38, 0.16, bus, 1.1, 0);
@@ -1720,6 +1736,24 @@ export class SoundEngine {
       this.playJadeQingInto(PENTATONIC_HZ[8], 0.72, 0.13, 0.26, bus);
       this.playMeritHaloInto(0.32, bus);
     }
+  }
+
+  /** Call once when the power counter starts. The jade strike coincides with
+   * the displayed total, independently of any growth sound at the purchase. */
+  public playPower(up: boolean, major: boolean, milestone: boolean): void {
+    const landing = major ? 0.810 : 0.450;
+    const voice = this.claimVoice('power', 0, major || milestone ? 3 : 2, landing + 0.52, true);
+    if (!voice) return;
+    const { bus } = voice;
+    if (!up) {
+      this.playPluckedGuzheng(PENTATONIC_HZ[2], 0.12, 0.049, bus, 0.78, landing - 0.095);
+      this.playJadeQingInto(PENTATONIC_HZ[0], 0.305, 0.086, landing, bus, 1900);
+      return;
+    }
+    this.playPluckedGuzheng(PENTATONIC_HZ[major ? 5 : 4], 0.16, 0.062, bus, 1.08, landing - 0.115);
+    this.playJadeQingInto(PENTATONIC_HZ[major ? 8 : 7], major ? 0.46 : 0.35, major ? 0.118 : 0.099, landing, bus);
+    if (major) this.playJadeQingInto(PENTATONIC_HZ[3], 0.32, 0.048, landing, bus);
+    if (milestone) this.playJadeQingInto(PENTATONIC_HZ[0] * 4, 0.23, 0.065, landing + 0.117, bus);
   }
 
   public playOutcome(victory:boolean):void {
