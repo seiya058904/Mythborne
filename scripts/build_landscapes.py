@@ -680,3 +680,138 @@ def build_life() -> None:
         atlas.paste(crane(frame,True),(64*frame,48))
     atlas.paste(cloud_scroll(), (0,192))
     atlas.save(OUT / "life.png",optimize=True)
+
+
+def altar() -> Image.Image:
+    """Hanging bronze dais for the collection. Top centre (144, 26), 250 × 46.
+
+    Cylindrical coordinates keep the fretwork continuous around the front.
+    The card and its moving light ring are separate layers in the game.
+    """
+    bronze = colors("100f1b 1b1a20 33262a 523327 7d4d30 b67835 e7a94b fbd670 fff69b fffff1")
+    jade = colors("111826 14282d 223c3c 39615a 75845f c9b471 f7e697")
+    y,x = np.mgrid[0:90,0:288]
+    q = (x-144)/125
+    front = np.sqrt(np.maximum(0,1-q*q))
+    depth = np.round(y-26-front*23)
+    phi = np.arcsin(np.clip(q,-1,1))
+    lit = .87+.11*np.cos(phi*4)+.05*np.sin(phi*17)
+    grain = (COARSE[:90,:288]-.5)*.12 + (FINE[:90,:288]-.5)*.11
+    speck = (np.random.default_rng(106).random(x.shape)-.5)*.08
+    plate = np.interp(depth,
+        [-1,0,1,2,3,4,5,6,8,10,17,18,19,22,23,24,26,27,29,32],
+        [.8,.84,.99,.72,.59,.36,.25,.51,.26,.13,.20,.47,.34,.19,.09,.47,.24,.11,.31,.06])
+    phase = (phi/np.pi*16+.5) % 1
+    width = abs(phase-.5)
+    deep = (depth>6)&(depth<23)
+    plate += grain + speck
+    plate[deep] += (np.sin(phi*48)[deep]+1)*.026
+    # Meander relief and deep, bevelled column seams.
+    u = np.round(width*22)
+    v = depth-7
+    def fret(z: np.ndarray) -> np.ndarray:
+        return (((u<=8)&(z==2)) | ((u==8)&(z>=2)&(z<=12)) | ((u>=2)&(u<=8)&(z==12)) |
+                ((u==2)&(z>=6)&(z<=12)) | ((u>=2)&(u<=5)&(z==6)) | ((u==5)&(z>=6)&(z<=9)))
+
+    plate[fret(v-1)] = .34
+    plate[fret(v)] = .57
+    plate[width>.456] *= .33
+    plate[(width>.37)&(width<.414)] += .17
+    plate[(width>.41)&(depth<4)] += .10
+    plate[(width>.42)&(depth>24)] += .23
+    base = paint(plate*lit,bronze,35)
+    rim = ((np.abs(q)<=1)&(depth>=-1)&(depth<=29+2*front))
+    rim &= (np.abs(q)<.98)|(depth<23)
+    rim &= (np.abs(q)<.94)|(depth<26)
+    rgba = np.dstack((base,rim.astype(np.uint8)*255))
+    # Eight enamel panels and a gilt trigram ring on the sloping top.
+    py = (y-26)/23
+    radius = np.hypot(q,py)
+    face = radius<=1
+    angle = np.arctan2(py,q)
+    bands = np.interp(radius,
+        [0,.17,.19,.21,.25,.27,.30,.38,.40,.43,.49,.51,.56,.61,.62,.70,.73,.75,
+         .79,.81,.83,.90,.92,.94,.96,.99,1],
+        [1,.73,.98,.72,.9,.57,.76,.61,1,.62,.75,.92,.62,.49,.88,.71,.94,.43,
+         .38,.8,.45,.31,.32,.79,.62,.26,.76])
+    t = np.floor(angle*4/np.pi+.5).astype(int)%8
+    seg = np.abs(np.mod(angle*4/np.pi+.5,1)-.5)
+    trigram = np.take([7,6,2,4,0,1,5,3],t)
+    for k in range(3):
+        ring = (np.abs(radius-(.54+k*.065))<.021)&(seg<.32)
+        bands[ring&(((trigram >> k)&1==1)|(seg>.06))]=.92
+    bands[(radius>.42)&(radius<.78)&(seg>.477)] = .24
+    bands[(radius>.44)&(radius<.78)&(seg>.423)&(seg<=.46)] = .85
+    bands[(radius>.84)&(np.abs(np.sin(angle*24))<.14)] = .24
+    enamel = (radius>.77)&(radius<.925)&(seg<.406)
+    value = bands + grain + speck + np.maximum(0,1-radius*2)*.07
+    value -= np.where((radius>.45)&(radius<.75)&(bands<.85), .21, 0)
+    metal = paint(value,bronze,42)
+    tint = paint(value,jade,26)
+    metal[enamel] = tint[enamel]
+    rgba[face,:3] = metal[face]
+    rgba[face,3] = 255
+    rgba[rgba[:,:,3]==0] = 0
+    img = Image.fromarray(rgba)
+    d = ImageDraw.Draw(img)
+    ink, deep, rust, brass, gold, light, white = [bronze[i] for i in (0,2,4,5,6,7,9)]
+    # Symmetrical taotie clasp suspended from the front rail.
+    for side in (-1,1):
+        def p(*xy: int) -> list[tuple[int,int]]:
+            return [(144+side*dx,dy) for dx,dy in zip(xy[::2],xy[1::2])]
+        d.polygon(p(0,48,39,47,40,59,34,64,33,78,16,78,10,84,0,86),deep,outline=ink)
+        d.line(p(0,49,37,48,38,58,32,63,31,76,13,76,9,82,0,83),brass,width=3)
+        d.line(p(0,48,37,47,39,57,34,61),gold)
+        d.line(p(0,52,32,51,32,58,27,63,11,63,6,58,6,52),rust,width=3)
+        d.line(p(6,52,33,51,32,58,27,62,13,62,8,58),gold)
+        d.line(p(10,54,28,54,25,58,16,58,14,56,19,56),brass,width=2)
+        d.line(p(11,54,28,53),light)
+        d.line(p(11,60,16,60,17,61),light)
+        d.line(p(9,66,17,70,26,70,26,65,21,65,21,68),rust,width=2)
+        d.line(p(8,64,17,69,25,69,25,64,22,64),gold)
+        d.line(p(29,64,28,73,12,73,9,69,7,71,8,75,0,79),brass,width=2)
+        d.line(p(11,74,6,70,0,70),light)
+        d.line(p(6,52,6,60,1,68,1,76),rust,width=3)
+        d.line(p(5,53,5,60,0,67,0,74),gold)
+        d.line(p(36,45,36,50,39,51),light)
+        d.line(p(7,50,11,50,15,49,32,49),light)
+        d.line(p(12,51,25,51),white)
+        d.line(p(16,55,25,55,23,57),gold)
+        d.line(p(12,54,17,59,24,59),light)
+        d.line(p(10,63,19,63,25,65),ink)
+        d.line(p(32,62,32,72,23,73),gold)
+        d.line(p(38,50,37,57,33,60),white)
+        d.line(p(7,68,8,75,4,81,1,81),gold,width=2)
+        d.line(p(12,68,13,75,10,78),rust)
+        d.line(p(7,69,7,74,4,78),light)
+        d.line(p(14,76,30,76),rust)
+        # Pair of carved dragon handles. Keep their inside edges clear of the card.
+        d.polygon(p(114,19,107,10,115,13,116,6,121,11,130,9,140,15,142,22,
+                    135,24,132,19,128,20,130,25,134,31,133,39,122,45,117,35),
+                  deep,outline=ink)
+        d.line(p(119,34,124,30,127,30,131,35,127,40,124,35,126,34),brass,width=2)
+        d.line(p(120,33,124,29,128,30,131,33),light)
+        d.line(p(113,14,120,17,127,12,134,13,140,18,139,21,135,20),gold,width=2)
+        d.line(p(114,10,122,14,129,10,135,13),light)
+        d.line(p(116,7,122,17,123,21,120,25,125,27),brass,width=2)
+        d.line(p(118,17,122,18,132,15,137,18),rust,width=2)
+        d.line(p(124,18,128,16),white)
+        d.line(p(126,19,129,24,135,24),gold)
+        d.line(p(118,17,117,24,124,28,127,26),gold)
+        d.line(p(120,17,120,21,122,23,125,22),rust)
+        d.line(p(119,28,124,26,130,29,132,35),brass)
+        d.line(p(126,18,130,18,134,16),gold)
+        d.line(p(127,35,126,37,124,36),light)
+    d.polygon([(144,48),(150,55),(144,64),(138,55)],brass,outline=gold)
+    d.polygon([(144,51),(147,55),(144,60),(141,55)],jade[3],outline=ink)
+    d.line((142,55,144,52,146,55),hex_rgb("7bf8c8"))
+    d.point((143,54),white)
+    # Upper rim light and lower cast shadow on the projecting clasp.
+    pixels = np.array(img)
+    relief = np.abs(x-144) < np.interp(y,[47,55,66,76,79,85],[35,38,34,32,12,5])
+    relief &= (y>=47)&(y<=85)&(pixels[:,:,3]>0)
+    relief_shade = np.interp(y,[47,51,56,58,64,69,77,85],[1.18,1.46,1.22,.97,1.03,.84,.68,.58])
+    relief_shade += .15*np.cos((x-144)*.25)+grain+speck
+    pixels[relief,:3] = np.clip(pixels[relief,:3]*relief_shade[relief,None],0,255)
+    img = Image.fromarray(pixels)
+    return img

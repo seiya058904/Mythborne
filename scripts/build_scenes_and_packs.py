@@ -910,6 +910,7 @@ def build_all() -> None:
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
     landscapes.save("sanctum", landscapes.sanctum())
     landscapes.build_life()
+    landscapes.altar().save(OUT_SCENES / "altar.png", optimize=True)
 
     scene_builders = [
         ("east_sea", build_scene_east_sea),
