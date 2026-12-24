@@ -39,6 +39,7 @@ import build_river as river
 import build_unbroken as unbroken
 import build_investiture as investiture
 import build_thunderbird as thunderbird
+import build_blacktide as blacktide
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -3503,6 +3504,8 @@ ALL_CHARACTERS = [
 
 
 ILLUMINATED = {
+    "shen_gongbao": blacktide.shen_gongbao,
+    "shen_gongbao_awakened": blacktide.shen_gongbao_awakened,
     "leizhenzi": thunderbird.leizhenzi,
     "leizhenzi_awakened": thunderbird.leizhenzi_awakened,
     "enemy_thunder_warden": thunderbird.enemy_thunder_warden,
