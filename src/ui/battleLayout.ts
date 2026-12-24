@@ -3,35 +3,44 @@
 const clamp=(x:number, min:number, max:number) => Math.max(min,Math.min(max,x));
 export function battleLayout(w:number, h:number, boss:boolean) {
   const short=h<=520 && w>h;
-  const stack=w<=710 && !short;
+  const split=w>=536 && w/h>=1.23;
+  const stack=w<=710 && !short && !split;
   const twoTiers=boss && (stack || w<815);
   const top=(short?44:stack?48:clamp(h*.07,55,78))+(twoTiers?29:0);
   const fanHeight=Math.round(short?clamp(h*.215,60,110):stack?clamp(h*.166,83,167):clamp(h*.214,105,246));
   const dock=fanHeight+(stack?60:short?10:20);
-  const remaining=h-top-dock;
-  const pitch=remaining/4.12;
-  const lane=Math.min((w>=1050 && !short?.194:.291)*w,h*(short?.545:.335),352);
-  const lateral=!stack && lane>=135 && (short||pitch<102);
+  const arenaTop=split?Math.max(top+7,h*.266):top;
+  const remaining=h-arenaTop-dock;
+  const pitch=remaining/(split?2:4.12);
+  const lane=split?Math.min(.118*w,.228*h):Math.min((w>=1050 && !short?.194:.291)*w,h*(short?.545:.335),352);
+  const lateral=!split && !stack && lane>=135 && (short||pitch<102);
   // Boss zoom, engraved base plate and intent flag must all fit a lane.
-  const unitH=Math.min((pitch-(lateral?3:13))/1.12,lane*.88,213);
+  const unitH=split?Math.max(19,Math.min((pitch-(short?17:25))/1.12,lane*1.005,390)):
+    Math.min((pitch-(lateral?3:13))/1.12,lane*.88,213);
   const unitW=Math.max(15,unitH*108/136);
   const handW=Math.round(Math.min(short?104:stack?114:181,fanHeight*(short?.91:stack?.731:.742)));
   const sides=short?clamp(w*.163,68,135):stack?0:clamp(w*.144,108,226);
   const coordinates=(team:'player'|'enemy', slot:number)=>{
     const enemy=team==='enemy', row=(slot<3?0:1)+(enemy?0:2);
+    if (split) {
+      const front=slot<3;
+      const side=(enemy?1:-1)*Math.min(w*(front?.258:.242),h*(front?.476:.45));
+      return { x:Math.round(w/2+side+((slot%3)-1)*lane*(front?1:.953)),
+        y:Math.round(arenaTop+pitch*(front?1.49:.49)) };
+    }
     return {
       x:Math.round(w/2+((slot%3)-1)*lane-(lateral?Math.min(36,lane*.132):0)),
       y:Math.round(top+pitch*(row+.5+(enemy?0:.12))),
     };
   };
-  return { width:w,height:h,short,stack,top,fanHeight,dock,pitch,lane,lateral,unitW,unitH,handW,sides,coordinates };
+  return { width:w,height:h,short,stack,split,top,arenaTop,fanHeight,dock,pitch,lane,lateral,unitW,unitH,handW,sides,coordinates };
 }
 export type BattleLayout = ReturnType<typeof battleLayout>;
 
 export function layoutVars(l:BattleLayout) {
   return Object.entries({
     'fan-h':l.fanHeight,'fan-w':l.handW,'dock-h':l.dock,'deck-wing':l.sides,
-    'lane':l.lane,'row-h':l.pitch,'header-h':l.top,'card-w':l.unitW,'card-h':l.unitH,
+    'arena-top':l.arenaTop,'lane':l.lane,'row-h':l.pitch,'header-h':l.top,'card-w':l.unitW,'card-h':l.unitH,
   }).map(([k,v])=>`--${k}:${v.toFixed(1)}px`).join(';');
 }
 

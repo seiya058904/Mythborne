@@ -7,12 +7,26 @@ const screens = [
   [720,540],[768,1024],[1024,768],[1180,820],[1366,768],
   [1440,810],[1280,720],[1920,1080],[2560,1440],[3440,1440],[3840,2160],
 ];
-describe('Four ranks, boss gauge and fan hand share one usable area',()=>{
+describe('Opposing squads, boss gauge and fan hand share one usable area',()=>{
   it('fits battle and boss sprites between the fixed controls and the deck',()=>{
     for(const [w,h] of screens) for (const boss of [false,true]){
       const m=battleLayout(w,h,boss);
       const at=m.coordinates;
       const u=m.unitH*.5*(boss?1.12:1);
+      if(m.split) {
+        const cards=['enemy','player'].flatMap(team=>Array.from({length:6},(_,i)=>at(team as 'enemy'|'player',i)));
+        for(const c of cards) {
+          expect(c.y-u).toBeGreaterThanOrEqual(m.top);
+          expect(c.y+u).toBeLessThanOrEqual(h-m.dock);
+          for(const other of cards) if(c!==other) {
+            expect(Math.abs(c.y-other.y)>2*u || Math.abs(c.x-other.x)>m.unitW*1.12,
+              `${w}×${h} distinct hero silhouettes`).toBe(true);
+          }
+        }
+        expect(at('player',2).x+m.unitW).toBeLessThan(at('enemy',0).x);
+        expect(at('player',0).y).toBeGreaterThan(at('player',3).y);
+        continue;
+      }
       expect(at('enemy',0).y-u,`${w}×${h} upper`).toBeGreaterThanOrEqual(m.top);
       expect(at('player',5).y+u,`${w}×${h} lower`).toBeLessThanOrEqual(h-m.dock);
       expect(at('enemy',3).y+u).toBeLessThan(at('player',0).y-u);
