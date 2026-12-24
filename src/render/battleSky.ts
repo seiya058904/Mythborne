@@ -193,7 +193,7 @@ export const BATTLE_STROKE_GLSL = `
       } else if (rim > .91 && funnel && line < -.26) rgb = deep;
       a = v_color.a * (.71 + .19 * z);
     }
-  } else {
+  } else if (mode < 19.5) {
     // Nezha's sash alternates between a fluttering length of brocade
     // and the visible front turns of a helix wrapped around the victim.
     // Both share the same two gold selvages and moving satin highlights.
@@ -232,6 +232,21 @@ export const BATTLE_STROKE_GLSL = `
     else if (abs(edge - .25) < .06 && cos(flow * 11.) > .35) shade = vec3(1.,.62,.15);
     rgb = shade;
     a = v_color.a * .968;
+  } else {
+    // A tapered ink silhouette behind the point, a gold foil edge and
+    // a white core. The spear must already be in contact to draw it.
+    float life = 1. - pW;
+    float spike = pow(max(0.,cos(theta * 4.05 + .28)),9.);
+    float tooth = pow(max(0.,cos(theta * 11. + seed)),13.);
+    float spark = pow(max(0.,cos(theta * 7. - .56)),8.);
+    float burst = .112 + spike * .694 + tooth * .275 + spark * .307;
+    float polar = r / min(.98,burst * (.84 + pW * .5));
+    if (polar > 1.31 || r < pW * .22) discard;
+    if (polar > 1.) rgb = vec3(.103,.025,.035);
+    else if (polar > .73) rgb = vec3(.99,.249,.018);
+    else if (polar > .49) rgb = vec3(1.,.838,.211);
+    else rgb = vec3(1.,.989,.815);
+    a = v_color.a * life;
   }
 `;
 
@@ -272,7 +287,7 @@ export function bindBattleSky(gl: WebGL2RenderingContext, u: BattleSkyUniforms, 
 
 /** Each world is lit by the ability's own clock. The sky continues to
  * unfold between strokes while the contact light follows the actual target. */
-const SUN = 0, RIFT = 1, STORM = 2, TIDE = 3, LOTUS = 4, ECLIPSE = 5, FLAME = 6;
+const SUN = 0, RIFT = 1, STORM = 2, TIDE = 3, LOTUS = 4, ECLIPSE = 5, FLAME = 6, SAMADHI = 7;
 
 function aspectOf(f: MotionFrame): number {
   switch (f.action.technique.delivery) {
@@ -282,7 +297,8 @@ function aspectOf(f: MotionFrame): number {
     case 'orb': case 'wind': case 'water': return TIDE;
     case 'heal': case 'ward': case 'music': case 'mirror': return LOTUS;
     case 'seal': case 'tower': case 'void': return ECLIPSE;
-    case 'fire': case 'trinity': case 'silk': return FLAME;
+    case 'fire': return FLAME;
+    case 'trinity': case 'silk': return SAMADHI;
     default: return f.action.technique.motif === 'windfire' ? FLAME : SUN;
   }
 }
@@ -458,6 +474,16 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
     float phase = dot(floor(ground * vec2(768.,432.)), vec2(.12,-.043));
     float lava = abs(sin(phase + t * 1.81 + sin(phase * 1.6 - t)));
     shade += vec3(1.,.31,.035) * smoothstep(.79,1.,lava) * light * (.36 + .41 * grade);
+  }
+  if (mode == 7) {
+    // Keep the gold points of the hero and spear brighter than the moon,
+    // banners and fire. The red light only catches the floor near the hit.
+    float far = smoothstep(.088,.72, length(local * vec2(.66,1.)));
+    float ink = (.36 + .17 * throwK + .22 * far) * (.77 + .23 * up);
+    shade = mix(shade, shade * vec3(.28,.17,.29), ink);
+    float ray = local.y - local.x * .168;
+    float dash = battleLine(ray, .028) + battleLine(ray, .092) * .43;
+    shade += tone * dash * pulse * .4 * (1. - smoothstep(.046,.53,abs(local.x)));
   }
   float field = 1. - smoothstep(.03,.43 + .12*grade,distanceToHit);
   shade += tone * field * field * (.044 + .095 * throwK + .45 * pulse);

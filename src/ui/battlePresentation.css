@@ -76,7 +76,7 @@
 }
 /* The same 69 / 96, 50 / 112 fist and 12 / 96 staff grip as the WebGL pose.
    A perspective rotation brings the forward cap closer to the viewer. */
-.cut-staff, .cut-grip {
+.cut-staff, .cut-grip, .cut-ring {
   position: absolute; inset: 0 auto auto 0; width: 100%;
   background-repeat: no-repeat; image-rendering: pixelated;
 }
@@ -99,6 +99,20 @@
     radial-gradient(closest-side,#fffdec,#ffad37a8 20%,transparent 93%);
 }
 .is-avatar .cut-flare { display: none; }
+.is-trinity .cut-hero { top: 50%; width: min(41vw,76vh); }
+.is-trinity .cut-staff {
+  left: 72.91667%; top: 64.88095%; width: 108%;
+  transform-origin: 16.66667% 50%;
+  transform: translate(-16.66667%,-50%)
+    rotate(calc(18deg - var(--progress) * 7deg - var(--swing) * 56deg))
+    perspective(min(73vw,129vh)) rotateY(-36deg)
+    scale(calc(1 - var(--swing) * .65),.64);
+}
+.cut-ring {
+  left: 15.625%; top: 69.04762%; width: 40.3%;
+  transform: translate(-50%,-50%) rotate(calc(-280deg * var(--progress)));
+  filter: drop-shadow(0 0 4px #ffba48);
+}
 .from-east .cut-hero div { transform: scaleX(-1); }
 .cut-name {
   position: absolute; z-index: 2; inset: 47% 5% auto 46%; color: #ffedaf;
@@ -193,6 +207,7 @@
   width: fit-content; margin: 0 auto .09em; padding: .08em .51em;
   background: linear-gradient(90deg,transparent,#200c0bdb 12% 88%,transparent);
 }
+#fx-text-layer .ft-major span[data-full] { transform: none; }
 #fx-text-layer .ft-heavy, #fx-text-layer .ft-crit { color: #ffce56; }
 #fx-text-layer .ft-crit b {
   color: #ffdb6b; -webkit-text-stroke-color: #601809;
@@ -254,6 +269,12 @@
   .cut-hero { width: min(62vw,44vh); top: 40%; }
   .is-avatar .cut-hero { top: 39%; }
   .cut-staff { width: 72%; }
+  .is-trinity .cut-hero { top: 36%; width: min(70vw,54vh); left: 40%; }
+  .is-trinity .cut-staff {
+    width: 74%;
+    transform: translate(-16.66667%,-50%) rotate(calc(-37deg - var(--progress) * 9deg + var(--swing) * 56deg))
+      scale(calc(1 - var(--swing) * .71),.76);
+  }
   .cut-wheel { width: 94vw; top: 42%; }
   .cut-name, .from-east .cut-name {
     inset: 56% 4% auto; z-index: 2;

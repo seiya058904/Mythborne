@@ -264,6 +264,16 @@ function meleeStroke(b: Brush): void {
  * and blade. Unlike a second weapon sprite it cannot change its reach. */
 export function drawChargedEdge(gl: GlEngine, f: MotionFrame): void {
   const { action, fade, windup, reduced, launch } = f;
+  if (action.technique.delivery === 'trinity' && action.phase !== 'approach' && !reduced) {
+    const elapsed = action.time - action.contactAt;
+    const life = elapsed / (action.last ? .174 : .109);
+    if (life < 1) {
+      const p = trinityPose(f, 1);
+      const size = (f.arena?.unitH ?? 134 * f.scale) * (action.last ? 1.73 : action.index ? 1.04 : 1.38);
+      // Leave the flash where the spear landed while the shaft withdraws.
+      gl.pushFxQuad(f.target.x, f.target.y, size, size, [...IVORY, 1], p.angle, 20, action.index, life, false);
+    }
+  }
   if (action.grade < 2 || reduced || !action.strong || fade * windup < .02) return;
   const { delivery, color } = action.technique;
   const staff = delivery === 'avatar';
@@ -392,7 +402,7 @@ export function playImpact(fx: FxSystem, f: MotionFrame): void {
     fx.spawnSparks(p.x, p.y, 10, [...IVORY, 1], 282, 7, 0.43, 55, 'star');
     fx.addShockwave(p.x, p.y, final ? 0.91 : 0.65);
     fx.addRadialBlur(p.x, p.y, final ? 0.32 : 0.19);
-    fx.addFlash(final ? 0.105 : 0.062, color);
+    fx.addFlash(delivery === 'trinity' || delivery === 'silk' ? .036 : final ? 0.105 : 0.062, color);
   }
   fx.addShake(strong ? final ? 11 : first ? 7 : 3.4 : 2.65);
 }

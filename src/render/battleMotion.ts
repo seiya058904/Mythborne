@@ -23,11 +23,16 @@ export interface ArenaProjection {
 
 /** The front rank is on different sides of slot 0 for the two teams.
  * Anchor a shared status in the empty band, away from either HP track. */
-export function formationCaption(field: ArenaShape, team: 'player' | 'enemy'): Point {
+export function formationCaption(field: ArenaShape, team: 'player' | 'enemy', clearWeapon = false): Point {
   const a = field.coordinates(team, 1), b = field.coordinates(team, 4);
+  // A spear sweep already occupies the normal gap with the running totals.
+  // Use the sky above the formation, or the centre seam in portrait.
+  const seam = team === 'enemy' ? Math.max(a.y,b.y) + field.unitH * .71 + 5
+    : Math.min(a.y,b.y) - field.unitH * .71 - 5;
+  const sky = Math.max((field.top ?? 44) + 14, Math.min(a.y,b.y) - field.unitH * .62 - 9);
   return {
     x: (a.x + b.x) / 2,
-    y: (a.y + b.y) / 2 + field.unitH * .02 + 1,
+    y: clearWeapon ? field.split ? sky : seam : (a.y + b.y) / 2 + field.unitH * .02 + 1,
   };
 }
 export const motionScale = (w: number, h: number) => Math.max(0.55, Math.min(1.23, w / 570, h / 705));
@@ -231,6 +236,7 @@ export class SkillTrack {
   readonly groupSupport: boolean;
   readonly recipientUids: readonly string[];
   readonly statusSummary = new Map<Status, number>();
+  readonly selfBoosts = new Set<Status['kind']>();
   readonly supportEvents?: Set<BattleEvent>;
   readonly supportCues = new Set<string>();
   readonly responded = new Set<string>();
@@ -403,10 +409,10 @@ export class SkillTrack {
       const draw = this.technique.delivery === 'arrow';
       const leap = this.technique.delivery === 'silk';
       const gather = (draw || leap ? -21 : -10) * anticipation;
-      const release = (this.technique.delivery === 'avatar' ? 29 : leap ? 43 : 13) * travel;
+      const release = (this.technique.delivery === 'avatar' ? 29 : leap ? arena?.split ? 35 : 6 : 13) * travel;
       actor.x += ux * (gather + release) * intensity;
       actor.y += (uy * (gather + release) - windup * (draw ? 0 : 13)) * intensity;
-      if (leap) actor.y -= 36 * scale * Math.sin(Math.PI * travel) * intensity;
+      if (leap) actor.y -= (arena?.split ? 36 : 15) * scale * Math.sin(Math.PI * travel) * intensity;
       actor.roll = (-0.11 * anticipation + 0.1 * travel) * side * intensity;
       actor.lift = windup * strength * intensity;
       actor.tiltX = (0.26 * anticipation - 0.12 * travel) * side * intensity;

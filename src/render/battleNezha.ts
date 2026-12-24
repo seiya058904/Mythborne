@@ -82,7 +82,7 @@ export function trinityPose(f: MotionFrame, k: number) {
   return {
     avatar: center, w, roll, pivot, angle, width: shaft, pull, outgoing,
     center: extend(pivot, angle, shaft * 32 / 96), tip: extend(pivot, angle, length),
-    ring: anchor(43, 97), silk: anchor(161, 68), feet: anchor(96, 151),
+    ring: anchor(30, 116), silk: anchor(161, 68), feet: anchor(96, 151),
     crown: anchor(96, 60), knot: anchor(21, 54),
   };
 }
@@ -95,24 +95,28 @@ export function drawTrinity(b: Brush): void {
   const alpha = fade * smooth(windup * 1.22);
   const time = reduced ? 0 : action.time;
   const heel = add(feet, 0, w * .084);
+  const halo = alpha * (1 - (action.index ? .35 : .34 * launch));
   b.quad(heel, w * 1.21, w * .24, INK, .76 * alpha, 0, 1, 4, false);
-  b.quad(crown, w * 1.66, w * 1.56, RED, alpha * .66, 0, 1, 6);
-  b.crest(crown, w * 1.29, GOLD, alpha * .91);
+  b.quad(crown, w * .98, w * .98, INK, alpha * .9, 0, 1, 2, false);
+  b.quad(crown, w * 1.63, w * 1.51, RED, halo * .38, 0, 1, 6);
+  b.crest(crown, w * 1.29, GOLD, halo * .79);
   for (let i = 0; i < 12; i++) {
     const angle = TAU * (i / 12) + time * .21;
     const petal = extend(crown, angle, w * .395);
-    b.quad(petal, w * .137, w * .306, i % 2 ? GOLD : RED, alpha * .61, angle + Math.PI / 2, 8, 1);
+    b.quad(petal, w * .156, w * .359, i % 2 ? GOLD : RED, halo * .53, angle + Math.PI / 2, 8, 1);
   }
   const sash = add(p.knot, -side * w * (.312 + .09 * p.pull), w * .165);
   silk(b, p.silk, sash, w * .461, .94 * alpha, side, 1.04);
   silk(b, p.silk, add(sash, side * w * .186, -.273 * w), w * .389, .92 * alpha, -side, .77);
-  b.arc(crown, w * .463, .24 + time, 2.98, GOLD, .91 * alpha, .051);
-  b.arc(crown, w * .464, .24 + Math.PI + time, 2.98, GOLD, .91 * alpha, .051);
+  b.arc(crown, w * .463, .24 + time, 2.98, GOLD, .86 * halo, .051);
+  b.arc(crown, w * .464, .24 + Math.PI + time, 2.98, GOLD, .86 * halo, .051);
   wheels(b, feet, w * .187, w * .259, alpha, p.roll * .41);
-  b.sprite('prop_universe_ring', ring, w * .33, -time * 2.1, alpha);
   const spear = () => b.sprite('prop_fire_spear', p.center, p.width, p.angle, alpha);
   if (!f.arena?.split) spear();
   b.sprite('prop_nezha_avatar', avatar, w, p.roll, alpha, false, side < 0);
+  // A 19 / 64 centreline radius puts the upper-right edge in the
+  // left fist at (43, 97) while the ring hangs free of the armour.
+  b.sprite('prop_universe_ring', ring, w * .403, -time * 2.1, alpha);
   if (!reduced && launch > .23) {
     const lag = trinityPose(f, Math.max(0, launch - .236));
     const delta = Math.atan2(Math.sin(p.angle - lag.angle), Math.cos(p.angle - lag.angle));
@@ -143,14 +147,16 @@ export function sashPose(f: MotionFrame) {
   const { action: a, actor, side, scale, arena, sweepTarget, launch, width } = f;
   const grip = add(actor, side * (arena?.unitW ?? 86 * scale) * .41, scale * -17);
   const release = a.index ? 1 : smooth(launch);
-  const crown = arena?.split ? { x: width * .492, y: f.height * .367 } :
-    add(grip, side * width * .081, -35 * scale);
+  const crown = arena?.split ? { x: width * .492, y: f.height * .367 } : {
+    x: width * (.5 + side * .354), y: f.height * .495,
+  };
   const source = lerpPoint(grip, crown, f.windup);
   const start = a.previousPoint ?? source;
   const target = a.previousPoint ? f.target : sweepTarget;
   const beat = a.index ? smooth(launch) : release;
   const sweep = Math.sin(beat * Math.PI) * (f.reduced ? .09 : 1);
-  const tip = add(lerpPoint(start, target, beat), 0, -sweep * scale * (arena?.split ? 79 : 24));
+  const bend = arena?.split ? 0 : side * Math.min(.121 * width, scale * 76);
+  const tip = add(lerpPoint(start, target, beat), sweep * bend, -sweep * scale * (arena?.split ? 79 : 24));
   return { grip, source, start, tip, release };
 }
 

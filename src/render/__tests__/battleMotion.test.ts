@@ -13,7 +13,7 @@ import type { BattleEvent, BattleState } from '../../types';
 import { BattleChoreographer, calloutLifetime, calloutSpeed, type ChoreoCallbacks, type FloatingCallout, type UnitVisualState } from '../choreographer';
 import { FxSystem } from '../fxSystem';
 import { formationCaption, SkillTrack, type Cast, type Damage } from '../battleMotion';
-import { cudgelPose, drawAction, meleePose, playImpact } from '../battleActionFx';
+import { cudgelPose, drawAction, drawChargedEdge, meleePose, playImpact } from '../battleActionFx';
 import { dipperPose } from '../battleSpellFx';
 import { sashPose, trinityPose } from '../battleNezha';
 import type { GlEngine, PropDrawItem } from '../glEngine';
@@ -75,6 +75,9 @@ describe('Causal battle choreography', () => {
         expect(center.x).toBe((a.x + b.x) / 2);
         expect(center.y - 5).toBeGreaterThan(Math.min(a.y, b.y) + field.unitH * .50 + 4);
         expect(center.y + 5).toBeLessThan(Math.max(a.y, b.y) - field.unitH * .50);
+        const offWeapon = formationCaption(field, team, true);
+        if (field.split || team === 'player') expect(offWeapon.y).toBeLessThan(Math.min(a.y, b.y) - field.unitH * .41);
+        else expect(offWeapon.y).toBeGreaterThan(Math.max(a.y, b.y) + field.unitH * .60);
       }
     }
   });
@@ -319,6 +322,42 @@ describe('Causal battle choreography', () => {
       expect(cues).toEqual(targets.flatMap((_, i) => ['swing', 'impact'].map(c => [c, i, i === targets.length - 1].join(':'))));
       expect(s.dispatched).toEqual(ev);
     }
+  });
+
+  it('lights the actual spear point on contact only and merges consecutive critical blessings without dropping events', () => {
+    const events: BattleEvent[] = [cast('nezha', 'exclusive')];
+    for (let i = 0; i < 6; i++) {
+      events.push({ ...hit(), crit: true });
+      events.push({ type: 'status', targetUid: 'actor', kind: 'atk_up', applied: true, label: '攻+' });
+      events.push({ type: 'status', targetUid: 'actor', kind: 'spd_up', applied: true, label: '速+' });
+    }
+    const s = timeline(events);
+    s.director.arena = battleLayout(1280, 720, false);
+    const gl = { pushFxQuad(x: number, y: number, _w: number, _h: number, _color: number[], _roll: number, mode: number) {
+      if (mode === 20) {
+        const f = s.FX.actionFrame!;
+        expect(f.action.phase).not.toBe('approach');
+        expect(s.dispatched.filter(e => e.type === 'damage')).toHaveLength(f.action.index + 1);
+        expect(x).toBeCloseTo(f.target.x, 5);
+        expect(y).toBeCloseTo(f.target.y, 5);
+        strokes.add(f.action.index);
+      }
+    } } as unknown as GlEngine;
+    const strokes = new Set<number>();
+    let maxDim = 0;
+    while (s.director.isBusy() && s.time() < 8) {
+      s.step();
+      const dim = s.director.dimFor('bystander');
+      expect(dim).toBeGreaterThanOrEqual(0);
+      expect(dim).toBeLessThanOrEqual(1);
+      maxDim = Math.max(maxDim, dim);
+      const f = s.FX.actionFrame;
+      if (f) drawChargedEdge(gl, f);
+    }
+    expect(maxDim).toBeGreaterThan(.72);
+    expect([...strokes]).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(s.dispatched).toEqual(events);
+    expect(s.callouts.filter(n => n.targetUid === 'actor').map(n => n.text)).toEqual(['攻击↑ · 速度↑']);
   });
 
   it('bridges column changes from the previous contact without mirroring or moving the handle across the board', () => {

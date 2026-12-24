@@ -23,14 +23,16 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
   const enemy = b.team === 'enemy';
   const propId = b.propId || d.signatureProp;
   const weapon = gl.propFrames[propId ?? ''];
-  const avatar = d.id === 'sun_wukong' && gl.propFrames.prop_wukong_avatar;
-  const grip = avatar && weapon && gl.propFrames.prop_wukong_grip;
+  const trinity = d.id === 'nezha' && b.tag === 'exclusive';
+  const avatar = trinity ? gl.propFrames.prop_nezha_avatar : d.id === 'sun_wukong' && gl.propFrames.prop_wukong_avatar;
+  const grip = avatar && weapon && gl.propFrames[trinity ? 'prop_nezha_grip' : 'prop_wukong_grip'];
+  const ring = avatar && trinity && gl.propFrames.prop_universe_ring;
   const hero = avatar ? sprite(avatar) : sprite(gl.cardFrames[d.artId], 'cards');
   const title = b.title.replace(/[【】]/g, '').trim();
   const chars = [...title].map((c, i) => `<span style="--i:${i}" data-glyph="${escapeHtml(c)}">${escapeHtml(c)}</span>`).join('');
   const sweep = weapon && weapon.w > weapon.h * 1.45;
   const upright = weapon && weapon.h > weapon.w * 1.25;
-  return `<div class="cut-in ${enemy ? 'from-east' : ''} ${avatar ? 'is-avatar' : ''}"
+  return `<div class="cut-in ${enemy ? 'from-east' : ''} ${avatar ? 'is-avatar' : ''} ${trinity ? 'is-trinity' : ''}"
     data-caster="${d.id}" data-element="${d.element}" style="--ink:${pigments[d.element]};--accent:${b.accentHex};--count:${Math.max(5, title.length)}">
     <div class="cut-shadow"></div>
     <div class="cut-angle">
@@ -39,6 +41,7 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
       <div class="cut-wheel">${astrolabe}</div>
       <div class="cut-hero">
         <div style="${hero}"></div>
+        ${ring ? `<i class="cut-ring" style="${sprite(ring)}"></i>` : ''}
         ${grip ? `<i class="cut-staff" style="${sprite(weapon)}"></i><i class="cut-grip" style="${sprite(grip)}"></i>` : ''}
       </div>
       <div class="cut-name">
@@ -85,6 +88,8 @@ interface FloatingNumber {
   follow?: HTMLElement;
   captionTeam?: FloatingCallout['captionTeam'];
   compact?: boolean;
+  raiseOverWeapon?: boolean;
+  rise?: number;
   pin?: { world: Point; offsetX: number; offsetY: number; left: number; top: number; maxLift: number };
   age: number;
   life: number;
@@ -130,7 +135,7 @@ export class BattlePresentation {
     for (const n of visible) {
       const v = visuals.get(n.element.dataset.target ?? '');
       if (n.pin && n.captionTeam) {
-        n.pin.world = formationCaption(board, n.captionTeam);
+        n.pin.world = formationCaption(board, n.captionTeam, n.raiseOverWeapon);
         Object.assign(n, project(n.pin.world, choreo, board.width, board.height));
       } else if (n.pin && v) {
         n.pin.world = { x: v.baseX, y: v.baseY - board.unitH * .19 };
@@ -201,8 +206,9 @@ export class BattlePresentation {
         dy = n.y - n.pin.top;
       }
       const distance=n.pin ? n.pin.maxLift * (n.follow ? .28 : 1) : gl.height<=520?(n.major?17:11):(n.major?46:26);
+      const rise = n.rise ? n.rise * (.76 + .24 * smooth(n.age / .15)) : 0;
       const lift = n.lift = settings.reducedMotion ? 0 : Math.min(
-        Math.max(0,n.y-this.headerBottom-n.height/2-5), distance*(1-(1-t)**2));
+        Math.max(0,n.y-this.headerBottom-n.height/2-5), rise + distance*(1-(1-t)**2));
       const enter = n.major && !n.pin ? .79 : .64;
       const size = settings.reducedMotion ? 1 :
         t < 0.07 ? enter + (1.2 - enter) * t / .07 : 1 + 0.2 * Math.exp(-(t - 0.07) * 14) * Math.cos((t - 0.07) * 23);
@@ -318,7 +324,7 @@ export class BattlePresentation {
     el.append(text);
     if (follow) el.append(follow);
     const number: FloatingNumber = { element: el, x: previous && !c.anchor ? previous.x : c.x, y: previous && !c.anchor ? previous.y : c.y,
-      captionTeam: c.captionTeam, follow,
+      captionTeam: c.captionTeam, follow, raiseOverWeapon: c.raiseOverWeapon,
       pin: c.anchor && { world: c.anchor, left: 0, top: 0, offsetX: 0, offsetY: 0, maxLift: 0 },
       width: 0, height: 0, age: 0, major, minor, lift: 0, life: calloutLifetime(major, minor) };
     this.place(number, width, height);
@@ -342,6 +348,7 @@ export class BattlePresentation {
       const board = battleLayout(width, height, false);
       lane = board.lane;
       number.pin.maxLift = number.captionTeam ? 0 : Math.min(31, board.unitH * .105);
+      number.rise = number.raiseOverWeapon && !number.captionTeam ? board.unitH * (board.split ? .46 : .18) : 0;
       number.compact = lane < 101;
       el.classList.toggle('ft-compact', number.compact);
       el.classList.toggle('ft-caption', !!number.captionTeam);

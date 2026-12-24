@@ -69,11 +69,13 @@ CALLOUTS = r"""() => {
   return numbers.map(n=>{
     const r=n.getBoundingClientRect(), b=n.querySelector('b')?.getBoundingClientRect();
     const extra=n.querySelector('small')?.getBoundingClientRect();
+    const label=n.querySelector('span')?.getBoundingClientRect();
     const v=n.dataset.target && document.querySelector('.battle-unit-ov[data-uid="'+CSS.escape(n.dataset.target)+'"]');
     const bar=v && v.querySelector('.bu-hp-track')?.getBoundingClientRect();
     return {target:n.dataset.target, text:n.textContent, main:n.querySelector('b')?.textContent,
       paired:n.querySelector('small')?.textContent, opacity:Number(getComputedStyle(n).opacity),
       rect:[r.left,r.top,r.right,r.bottom], digits:b&&[b.left,b.top,b.right,b.bottom],
+      label:n.querySelector('span')?.textContent, title:label&&[label.left,label.top,label.right,label.bottom],
       extra:extra&&[extra.left,extra.top,extra.right,extra.bottom],
       hp:bar && [bar.left,bar.top,bar.right,bar.bottom]};
   });
@@ -81,7 +83,7 @@ CALLOUTS = r"""() => {
 
 
 def overlaps(notes):
-    """Measure rendered amounts and shared captions, ignoring shadows and fades."""
+    """Measure amounts, combo totals and shared captions, ignoring shadows and fades."""
     boxes, tracks = [], {}
     for n in notes:
         if n.get('hp'):
@@ -92,6 +94,8 @@ def overlaps(notes):
             boxes.append((n['main'], n['digits']))
         if n.get('extra'):
             boxes.append((n['paired'], n['extra']))
+        if n.get('title') and '击' in n.get('label', '') and re.search('[0-9]', n['label']):
+            boxes.append((n['label'], n['title']))
     result = []
     for (a, r), (b, s) in combinations(boxes + [('hp:' + uid, bar) for uid, bar in tracks.items()], 2):
         if a.startswith('hp:'):

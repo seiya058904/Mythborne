@@ -51,6 +51,7 @@ export interface FloatingCallout {
   /** World-space formation point for a multi-target number. */
   anchor?: { x: number; y: number };
   captionTeam?: 'player' | 'enemy';
+  raiseOverWeapon?: boolean;
   pairedWithHeal?: boolean;
 }
 
@@ -511,8 +512,9 @@ export class BattleChoreographer {
       minor ? 20 + lane * 20 : (mobile ? 42 : 54) + lane * (mobile ? 21 : 29);
     const text = label && value ? label + ' ' + value : label || value;
     const anchor = cluster ? { x: v.baseX, y: v.baseY - dy } : undefined;
+    const raiseOverWeapon = this.action?.technique.delivery === 'trinity' && !chain && value.startsWith('-');
     this.callout(cb, { x: anchor?.x ?? v.x + dx, y: anchor?.y ?? v.y - dy,
-      text, cls, targetUid, label, value, emphasis, pairedWithHeal, anchor });
+      text, cls, targetUid, label, value, emphasis, pairedWithHeal, anchor, raiseOverWeapon });
   }
 
   private damage(ev: Damage, visuals: Map<string, UnitVisualState>, fx: FxSystem, cb: ChoreoCallbacks): void {
@@ -848,16 +850,32 @@ export class BattleChoreographer {
       case 'status': {
         const tv = visuals.get(ev.targetUid);
         if (tv && ev.label) {
+          const a = this.action;
+          if (a && a.cast.deityId === 'nezha' && a.cast.casterUid === ev.targetUid && ev.applied &&
+              (ev.kind === 'atk_up' || ev.kind === 'spd_up')) {
+            // A critical strike refreshes two boons, sometimes six times in
+            // the same attack. Keep all snapshots but show one caption.
+            if (a.selfBoosts.has(ev.kind)) return;
+            a.selfBoosts.add(ev.kind);
+            const next = this.queue[0];
+            if (next?.type === 'status' && next.applied && next.targetUid === ev.targetUid &&
+                (next.kind === 'atk_up' || next.kind === 'spd_up') && !a.selfBoosts.has(next.kind)) return;
+            const text = a.selfBoosts.size === 2 ? '攻击↑ · 速度↑' : ev.kind === 'atk_up' ? '攻击↑' : '速度↑';
+            this.callout(cb, { text, cls: 'ft-buff', emphasis: 'minor', targetUid: ev.targetUid,
+              x: tv.baseX, y: tv.baseY + (this.arena?.unitH ?? 116) * .42 });
+            return;
+          }
           const buff = ['atk_up', 'def_up', 'spd_up', 'crit_up', 'undying', 'regen', 'thorns', 'taunt'].includes(ev.kind);
           const groupSize = this.action?.statusSummary.get(ev) ?? this.relic?.statusSummary.get(ev);
           if (groupSize === 0) return;
           if (groupSize) {
             const team = state.units.find(u => u.uid === ev.targetUid)?.team ?? 'player';
-            const anchor = this.arena ? formationCaption(this.arena, team) : { x: cx, y: tv.baseY + 51 };
+            const raiseOverWeapon = a?.technique.delivery === 'trinity';
+            const anchor = this.arena ? formationCaption(this.arena, team, raiseOverWeapon) : { x: cx, y: tv.baseY + 51 };
             const label = ev.label === '攻+' ? '攻击提升' : ev.label === '防+' ? '防御提升' :
               ev.label === '速+' ? '速度提升' : ev.label === '攻-' ? '攻击降低' :
                 ev.label === '速-' ? '速度降低' : ev.label;
-            this.callout(cb, { text: groupSize + ' 人 · ' + label, ...anchor, anchor, captionTeam: team,
+            this.callout(cb, { text: groupSize + ' 人 · ' + label, ...anchor, anchor, captionTeam: team, raiseOverWeapon,
               cls: buff ? 'ft-buff' : 'ft-status', emphasis: 'minor' });
           } else {
             const mark = ev.kind === 'sword_mark' && ev.applied && this.action?.strong &&
