@@ -3609,6 +3609,11 @@ def build_all() -> None:
 
     color_atlas.save(OUT_ASSETS / "cards_atlas.png", optimize=True)
     mask_atlas.save(OUT_ASSETS / "cards_mask_atlas.png", optimize=True)
+    # Indexed transparency makes the same-cut silhouette available to CSS
+    # without canvas readback, material sampling or another frame manifest.
+    silhouettes = mask_atlas.getchannel("A").point([int(a >= 89) for a in range(256)])
+    silhouettes.putpalette((0, 0, 0, 255, 255, 255))
+    silhouettes.save(OUT_ASSETS / "cards_figure_atlas.png", bits=1, transparency=0, optimize=True)
     with open(OUT_ASSETS / "cards_atlas.json", "w", encoding="utf-8") as f:
         json.dump({"width": atlas_w, "height": atlas_h, "frames": meta_frames}, f, indent=2)
 
