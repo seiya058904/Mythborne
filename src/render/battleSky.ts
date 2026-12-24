@@ -127,17 +127,31 @@ export const BATTLE_STROKE_GLSL = `
     // A bolted joint retains a narrow white core and a dark blue sheath.
     // The taper closes towards the branch tips; consecutive components meet.
     float s = clamp(q.x * .5 + .5,0.,1.);
-    float d = abs(q.y + .044 * sin(s * 16. + seed) * (1. - q.x * q.x));
-    float w = pW * (.64 + .46 * (1. - s));
-    if (d > w) discard;
-    if (d < w * .25) {
-      rgb = vec3(.92,.98,1.);
-    } else if (d < w * .48) {
-      rgb = mix(rgb, vec3(.70,.75,1.),.51);
+    float extent = smoothstep(17.,173.,v_size.x);
+    float n = clamp(v_size.x / 47., 1., 9.);
+    float sway = abs(fract(s * n - seed * .591) - .5) - .25;
+    float ripple = abs(fract(s * n * 2.418 + seed * .876 + .17) - .5) - .25;
+    float serration = abs(fract(s * n * 4.361 - seed * 1.392) - .5) - .25;
+    float wave = (1. - q.x*q.x) * (.048 + .815 * extent);
+    float displacement = (sway * 1.373 + ripple * .716 + serration * .42) * wave;
+    float local = q.y + displacement;
+    float d = abs(local);
+    float w = max(.084, pW * (.771 + .322 * (1. - s)) * (.875 - .533 * extent));
+    float branch = abs(local * sign(sway + .035) + .013 + wave * .532 + .367 * ripple);
+    if (extent > .096 && d > w && branch < .041 + w * .096) {
+      rgb = mix(rgb,vec3(.956,.947,1.),.41);
+      a = v_color.a * extent * (.267 + .563 * wave);
     } else {
-      rgb *= vec3(.39,.32,.95);
+    if (d > w) discard;
+    if (d < max(w * .193,1.94 / v_size.y)) {
+      rgb = vec3(.92,.98,1.);
+    } else if (d < w * .454) {
+      rgb = mix(rgb, vec3(.73,.789,1.),.46);
+    } else {
+      rgb *= vec3(.447,.371,.914);
     }
-    a = v_color.a * (1. - smoothstep(w * .62,w,d));
+    a = v_color.a * (1. - smoothstep(w * .39,w,d));
+    }
   } else if (mode < 16.5) {
     // Thin coiling light rides a weapon's axis without concealing
     // the engraving on the shaft or the hand holding it.

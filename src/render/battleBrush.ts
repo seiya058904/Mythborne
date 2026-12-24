@@ -124,7 +124,7 @@ export class Brush {
     const l = span(a, b);
     if (l < .01 || alpha < .01) return;
     this.gl.pushFxQuad((a.x + b.x) / 2, (a.y + b.y) / 2, l + Math.min(7, .25 * l), width,
-      [...color, clamp(alpha)], bearing(a, b), 15, this.frame.action.time, force, false);
+      [...color, clamp(alpha)], bearing(a, b), 15, this.frame.reduced || this.quiet ? 0 : this.frame.action.time, force, false);
   }
 
   /** Both directions terminate at the physical tip. */
