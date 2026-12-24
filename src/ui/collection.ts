@@ -4,7 +4,7 @@ import { computeResonance } from '../data/treasures';
 import { forecastGrowth, purchaseGrowth } from '../engine/growth';
 import { propose, slotNames, slotsOf, type Collection } from '../engine/loadout';
 import { saveSlot } from '../engine/saveManager';
-import type { GlEngine } from '../render/glEngine';
+import type { CardRenderItem, GlEngine } from '../render/glEngine';
 import type { SaveSlotData } from '../types';
 import { allIds, cardName, entry, kindLabel, lineupSummary, portrait, sheet, wornLabel, type Capability, type Entry } from './catalogue';
 import { growthPanel, cultivationButton, adjustGrowth } from './growthPanel';
@@ -12,6 +12,7 @@ import { GrowthEffect } from './growthEffect';
 import { alertDot, fmt, icon, pedestal, seal } from './insignia';
 import { astrolabe, cloud } from './ornament';
 import { BookShelf } from './bookShelf';
+import { ArtRoom } from './artRoom';
 import './collection.css';
 
 interface Host {
@@ -47,6 +48,7 @@ export class CollectionView {
   private compactDetail = false;
   private pin = '';
   private shelf = new BookShelf();
+  public room?: ArtRoom;
   private targetLevel=0;
   private last: Partial<Record<Collection,string>> = {};
 
@@ -56,6 +58,8 @@ export class CollectionView {
     this.flipped = false;
     this.targetLevel=0;
     this.shelf.reset();
+    if(this.room)this.pixel=this.room.initialPixel;
+    this.room=undefined;
     const slot = options.slot;
     this.picker = slot == null ? null : { slot, from:'campaign', remove:false };
     const slots = slotsOf(save, kind);
@@ -69,7 +73,7 @@ export class CollectionView {
     const scroll = this.kind==='scroll';
     return `<section class="display-stage">
       <div class="exhibit">
-        <div class="halo">${astrolabe}</div>
+        ${scroll?`<div class="halo">${astrolabe}</div>`:''}
         ${scroll ? `<div class="scroll-relic" style="color:${o.color}">${portrait(gl,'scroll',o.id)}</div>` :
           `<button id="showpiece-slot" data-book="flip" aria-label="翻转卡面"></button>`}
         ${pedestal}
@@ -77,9 +81,34 @@ export class CollectionView {
       <div class="stage-caption">
         <span>${cloud}${o.subtitle}${cloud}</span>
         ${scroll ? '' : `<div class="pair"><button class="plain" id="btn-flip" data-book="flip">${icon('compare')} 翻面</button>
-          <button class="plain" id="btn-pixel" data-book="pixel" aria-pressed="${this.pixel}">${this.pixel?'恢复光效':'原画鉴赏'}</button></div>`}
+          <button class="plain" id="btn-pixel" data-book="pixel" aria-pressed="${this.pixel}">${this.pixel?'开启光效':'原画'}</button>
+          <button class="plain" data-book="expand">${icon('expand')} 鉴赏</button></div>`}
       </div>
     </section>`;
+  }
+
+  public present(gl:GlEngine,card:CardRenderItem,time:number,calm:boolean) {
+    const t=calm?0:time;
+    if(!card.disableLighting) {
+      const room=!!this.room;
+      const size=card.h*(room?1.44:1.19);
+      const power=this.growthEffect.intensity();
+      if(room) {
+        gl.drawAureole('sky',card.x,card.y,size,-t*.065,.86);
+        gl.drawAureole('lotus',card.x,card.y,size*1.09,t*.052,.29,true);
+      } else {
+        gl.drawAureole('sky',card.x,card.y,size,t*.042,.62+power*.23);
+        if(power>0) {
+          gl.drawAureole(this.kind==='deity'?'lotus':'tide',card.x,card.y,size*(1.02+power*.24),-power*.61,power*.87);
+          gl.drawAureole('sky',card.x,card.y,size*1.13,-t*.49,power*.54,true);
+        }
+      }
+    }
+    if(!calm) {
+      if(this.room)this.room.pose(card);
+      else this.growthEffect.illuminate(card);
+    }
+    gl.drawCards([card],time);
   }
 
   private identity(o: Entry) {
@@ -153,6 +182,7 @@ export class CollectionView {
   }
 
   public render(gl: GlEngine, s: SaveSlotData) {
+    if(this.room)return this.room.render(gl,this.pixel);
     const k=this.kind, p=this.picker;
     const items = allIds[k].map(id=>entry(s,k,id));
     const o = items.find(e=>e.id === this.id)!;
@@ -203,6 +233,15 @@ export class CollectionView {
   }
 
   public back(host: Host, committed=false): boolean {
+    if(this.room) {
+      const original=this.room;
+      this.flipped=original.initialFlip;
+      this.pixel=original.initialPixel;
+      this.room=undefined;
+      host.renderUi();
+      original.restore(document.body);
+      return true;
+    }
     if (!committed && this.shelf.collapse(document.body)) return true;
     if (this.picker?.from==='campaign') { host.navigate('campaign'); return true; }
     if (this.picker) {
@@ -220,6 +259,16 @@ export class CollectionView {
   }
 
   public bind(root: HTMLElement, host: Host) {
+    const room=root.querySelector<HTMLElement>('.art-room');
+    if(room && this.room) {
+      this.room.bind(room,{
+        exit:()=>this.back(host),
+        flip:()=>{ this.flipped=!this.flipped; host.sound.playCardLift(); },
+        lighting:()=>{ this.pixel=!this.pixel; host.sound.playCardHover(); host.renderUi(); },
+        turn:()=>{ this.flipped=false; host.sound.playCardLift(); host.renderUi(); },
+      });
+      return;
+    }
     const main = root.querySelector<HTMLElement>('.collection');
     if (!main) return;
     const s = host.save, k=this.kind;
@@ -284,6 +333,9 @@ export class CollectionView {
         case 'cancel': this.back(host); return;
         case 'flip': this.flipped=!this.flipped; host.sound.playCardLift(); return;
         case 'pixel': this.pixel=!this.pixel; break;
+        case 'expand':
+          this.room=new ArtRoom(this.shelf.sequence(k,this.id),this.id,this.flipped,this.pixel,main);
+          break;
         case 'pin':
           this.pin=this.pin?'':this.id;
           this.page='detail';

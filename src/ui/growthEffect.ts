@@ -54,6 +54,13 @@ export class GrowthEffect {
     setTimeout(()=>receipt.remove(),major?2860:2080);
   }
 
+  intensity() {
+    const last=this.last;
+    if(!last?.receipt.isConnected)return 0;
+    const t=(performance.now()-last.at)/(last.major?2040:870);
+    return t<0||t>=1 ? 0 : Math.sin(t*Math.PI)**2*(last.major?1:.34);
+  }
+
   illuminate(card: CardRenderItem) {
     const last=this.last;
     if (!last?.receipt.isConnected || card.disableLighting) return;

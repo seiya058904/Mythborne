@@ -969,11 +969,13 @@ export class MythborneApp {
 
     if (this.screen === 'roster' || this.screen === 'treasures') {
       const targetFlip = this.book.flipped ? Math.PI : 0;
-      this.inspectFlipAngle += (targetFlip - this.inspectFlipAngle) * Math.min(1, dt * 10);
-      const tX = this.book.pixel || this.settings.reducedMotion ? 0 : this.normPtrX * 0.28;
-      const tY = this.book.pixel || this.settings.reducedMotion ? 0 : -this.normPtrY * 0.22;
-      this.inspectTiltX += (tX - this.inspectTiltX) * Math.min(1, dt * 9);
-      this.inspectTiltY += (tY - this.inspectTiltY) * Math.min(1, dt * 9);
+      this.inspectFlipAngle += (targetFlip - this.inspectFlipAngle) * (this.settings.reducedMotion ? 1 : Math.min(1, dt * 10));
+      if (this.book.pixel || this.settings.reducedMotion) {
+        this.inspectTiltX = this.inspectTiltY = 0;
+      } else {
+        this.inspectTiltX += (this.normPtrX * .28 - this.inspectTiltX) * Math.min(1, dt * 9);
+        this.inspectTiltY += (-this.normPtrY * .22 - this.inspectTiltY) * Math.min(1, dt * 9);
+      }
     }
 
     if (this.screen === 'packs' && this.modal==='none') this.packSession.update(dt,this);
@@ -1254,10 +1256,9 @@ export class MythborneApp {
           const ratio = k==='deity' ? 108/136 : 96/112;
           const h = Math.min(box.height, box.width / ratio);
           const bloom = this.settings.reducedMotion || this.book.pixel ? 0 : Math.sin(this.time * 1.85)*h*.012;
-          const card=this.makeShowcaseCardItem(k,this.book.id,box.left+box.width/2,box.top+box.height/2+bloom,
+          const card=this.makeShowcaseCardItem(k,this.book.room?.current.id??this.book.id,box.left+box.width/2,box.top+box.height/2+bloom,
             h*ratio,h,this.inspectTiltX,this.inspectTiltY,this.inspectFlipAngle,this.book.pixel);
-          if(!this.settings.reducedMotion) this.book.growthEffect.illuminate(card);
-          gl.drawCards([card],this.time);
+          this.book.present(gl,card,this.time,this.settings.reducedMotion);
         }
       } else if (this.screen === 'packs') {
         const ps = this.packSession;
@@ -1459,6 +1460,9 @@ export class MythborneApp {
       } else if(b.resultTab||b.resultNext) {
         this.campaign.prepare(b.resultNext||this.battleStage!.id,b.resultTab==='deck'?'deck':'formation');
         this.navigate('campaign');
+      } else if(b.resultScroll && this.save.unlockedScrolls.includes(b.resultScroll)) {
+        this.campaign.prepare(this.battleStage!.id,'deck');
+        this.navigate('scrolls',{focus:b.resultScroll});
       } else if(b.resultHero) {
         const id=b.resultHero;
         this.navigate('roster',{focus:id,grow:true});

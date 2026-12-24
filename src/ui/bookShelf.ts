@@ -112,6 +112,13 @@ export class BookShelf {
     </section>`;
   }
 
+  sequence(k:Collection,id:string) {
+    const list=findCards(this.items,k,this.filters);
+    const active=this.items.find(o=>o.id===id);
+    if(active && !list.includes(active))list.unshift(active);
+    return list;
+  }
+
   collapse(root:HTMLElement) {
     if(!this.expanded)return false;
     root.querySelector<HTMLButtonElement>('[data-book=filters]')?.click();
