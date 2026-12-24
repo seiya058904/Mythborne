@@ -1748,6 +1748,18 @@ export class SoundEngine {
     }
   }
 
+  public playOutcome(victory:boolean):void {
+    const voice=this.claimVoice('outcome',350,3,1.95);
+    if (!voice) return;
+    const { bus }=voice;
+    this.duckBgm(1.64,.4);
+    this.playWarDrumInto(.24,0,bus);
+    const notes=victory?[0,2,4,5,8]:[4,2,0];
+    notes.forEach((v,i)=>this.playPluckedGuzheng(PENTATONIC_HZ[v],.72,.155,bus,1.06,.07+i*(victory?.118:.24)));
+    this.playBianzhongBell(PENTATONIC_HZ[victory?5:0],1.18,.14,.56,bus);
+    if(victory) this.playJadeQingInto(PENTATONIC_HZ[7],.7,.1,.71,bus);
+  }
+
   /** Semantic alias for `playSkillSfx` exposing the refined 4-stage narrative cue directly. */
   public playSkillCue(
     vfx: SignatureVfxId,

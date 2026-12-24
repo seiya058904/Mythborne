@@ -63,6 +63,11 @@ export class CampaignView {
     this.pending=null;
     this.proposal=null;
   }
+  prepare(id:string,tab:Section) {
+    this.select(id);
+    this.tab=tab;
+    this.pane='squad';
+  }
   current(s:SaveSlotData) {
     return accessibleStages(s).find(st=>st.id===this.selection) ?? nextStage(s);
   }

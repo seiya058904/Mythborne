@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  createFreshSave, deleteSlot, listAllSlots, loadOrCreateSlot, loadSettings, loadSlot,
+  claimBattleVictory, createFreshSave, deleteSlot, listAllSlots, loadOrCreateSlot, loadSettings, loadSlot,
   migrateSaveSlot, openBoosterPack, openTreasureVault, persistSettings, saveSlot, slotIssue,
   previewBackup, slotBackupText,
 } from '../saveManager';
+
+import { CAMPAIGN_STAGES } from '../../data/campaign';
 
 const key = 'mythborne_save_v1_slot_0';
 let db: Map<string, string>;
@@ -85,6 +87,30 @@ describe('Local slots', () => {
     failure.mockRestore();
     expect(saveSlot(live)).toBe(true);
     expect(slotIssue(0)).toBeUndefined();
+  });
+});
+
+describe('战利品', () => {
+  it('reports XP only for eligible deployed heroes and never pays twice on a repeated token after reload', () => {
+    const s = loadOrCreateSlot(0);
+    const ids = s.formation.filter((id):id is string=>!!id);
+    const [capped,ready] = ids;
+    s.roster[capped].level = 10;
+    s.roster[ready].level = 1;
+    s.roster[ready].xp = 94;
+    const st = CAMPAIGN_STAGES[0];
+    const receipt = claimBattleVictory(s,st,'victory-1');
+    const xp = Math.round(st.rewards.elixir*.85);
+    expect(receipt.firstClear).toBe(true);
+    expect(receipt.experience).toEqual(Object.fromEntries(ids.slice(1).map(id=>[id,xp])));
+    expect(receipt.leveledUpIds).toEqual([ready]);
+    expect(s.roster[ready]).toMatchObject({level:2,xp:xp-1});
+    expect(s.roster[capped]).toMatchObject({level:10,xp:0});
+    const again=loadSlot(0)!;
+    expect(claimBattleVictory(again,st,'victory-1')).toMatchObject({gold:0,jade:0,alreadyClaimed:true});
+    expect(again).toEqual(s);
+    expect(claimBattleVictory(again,st,'victory-2')).toMatchObject({firstClear:false,jade:st.rewards.jade});
+    expect(loadSlot(0)!.totalWins).toBe(2);
   });
 });
 

@@ -52,11 +52,11 @@ export class CollectionView {
   private action: GrowthAction | null = null;
   private last: Partial<Record<Collection,string>> = {};
 
-  public open(save: SaveSlotData, kind: Collection, options: { slot?: number; focus?: string; grow?: boolean } = {}) {
+  public open(save: SaveSlotData, kind: Collection, options: { slot?: number; focus?: string; grow?: boolean; lesson?: GrowthAction } = {}) {
     this.kind = kind;
     this.pin = '';
     this.flipped = false;
-    this.action = null;
+    this.action = options.lesson??null;
     this.filter = blank();
     const slot = options.slot;
     this.picker = slot == null ? null : { slot, from:'campaign', remove:false };

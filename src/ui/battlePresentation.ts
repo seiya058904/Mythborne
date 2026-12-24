@@ -128,11 +128,12 @@ export class BattlePresentation {
     const minor = c.emphasis === 'minor' || (!c.value && !/[+-]\d/.test(c.text));
     el.className = `float-text ${c.cls} ${major ? 'ft-major' : minor ? 'ft-minor' : ''}`;
     if (c.targetUid) el.dataset.target = c.targetUid;
-    const hit = c.targetUid && c.value?.startsWith('-') && !['ft-chain', 'ft-dot'].includes(c.cls)
-      && !c.label?.startsWith('反震') ? c.targetUid : undefined;
+    const aid=(c.cls==='ft-heal'||c.cls==='ft-shield') && c.value?.startsWith('+') && !c.pairedWithHeal;
+    const hit = c.targetUid && (aid || c.value?.startsWith('-') && !['ft-chain', 'ft-dot'].includes(c.cls)
+      && !c.label?.startsWith('反震')) ? `${aid?c.cls:'hit'}-${c.targetUid}` : undefined;
     const previous = hit && this.hits.get(hit);
     const count = previous ? previous.count + 1 : 1;
-    const total = (previous ? previous.total : 0) - Number(c.value || 0);
+    const total = (previous ? previous.total : 0) + Math.abs(Number(c.value || 0));
     if (previous) {
       for (const n of this.numbers) {
         if (n.element === previous.element) {
@@ -144,11 +145,12 @@ export class BattlePresentation {
     }
     if ((c.label || previous) && c.value) {
       const label = document.createElement('span');
-      label.textContent = previous ? `${count} 连击 · 共 ${total}${c.label ? ' ' + c.label : ''}` : c.label!;
+      label.textContent = previous ? aid ? `${c.cls==='ft-shield'?'护盾':'治疗'} ×${count}` :
+        `${count} 连击 · 共 ${total}${c.label ? ' ' + c.label : ''}` : c.label!;
       el.append(label);
     }
     const text = document.createElement('b');
-    text.textContent = c.value || c.text;
+    text.textContent = aid&&previous?`+${total}`:c.value || c.text;
     el.append(text);
     const narrow = width<=height;
     // Repeated blows update one cluster at the same target, leaving room
@@ -159,7 +161,7 @@ export class BattlePresentation {
     const labelPx=clamp(.0116*width,13,20);
     const caption=el.querySelector('span')?.textContent||'';
     const w=Math.min(width-14,Math.max(44,caption.length*labelPx*.93+6,
-      (c.value||c.text).length*(minor?labelPx:px*.61)+9));
+      text.textContent.length*(minor?labelPx:px*.61)+9));
     const h=minor?labelPx*1.3:px+(caption?labelPx*1.2:0)+3;
     const floor=this.headerBottom+h/2+5;
     const x0=clamp(previous?previous.x:c.x,w/2+6,width-w/2-6);

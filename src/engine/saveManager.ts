@@ -501,6 +501,7 @@ export interface ClaimedRewardSummary {
   bonusTreasurePack?: 'postnatal' | 'innate' | 'chaos_vault';
   unlockedScrollNames?: string[];
   leveledUpIds?: string[];
+  experience?: Record<string, number>;
   alreadyClaimed?: boolean;
 }
 
@@ -548,12 +549,14 @@ export function claimBattleVictory(
   // Bonus combat XP for deployed deities
   const xpGain = Math.round(stage.rewards.elixir * 0.85);
   const leveledUpIds: string[] = [];
+  const experience:Record<string,number>={};
   for (const id of save.formation) {
     if (!id) continue;
     const owned = save.roster[id];
     if (!owned) continue;
     const cap = getLevelCap(owned.realm);
     if (owned.level >= cap) continue;
+    experience[id]=xpGain;
     owned.xp = (owned.xp || 0) + xpGain;
     let xpNeed = Math.round(60 + owned.level * 35);
     while (owned.xp >= xpNeed && owned.level < cap) {
@@ -564,5 +567,5 @@ export function claimBattleVictory(
     }
   }
   saveSlot(save);
-  return { gold, jade, elixir, spiritStone, scroll, essence, firstClear: isFirst, bonusPack, bonusTreasurePack, unlockedScrollNames, leveledUpIds };
+  return { gold, jade, elixir, spiritStone, scroll, essence, firstClear: isFirst, bonusPack, bonusTreasurePack, unlockedScrollNames, leveledUpIds, experience };
 }

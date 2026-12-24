@@ -11,11 +11,10 @@ import { accessibleStages, stagePrizes } from '../engine/campaignPlan';
 import { BattlePresentation } from './battlePresentation';
 import { SoundEngine, type SkillSfxTier } from '../audio/soundEngine';
 import { CAMPAIGN_STAGES } from '../data/campaign';
-import { DEITIES, DEITY_PATH_INFO, ELEMENT_INFO, RARITY_INFO } from '../data/deities';
-import { PACK_TIERS } from '../data/packs';
+import { DEITIES, ELEMENT_INFO, RARITY_INFO } from '../data/deities';
+import { followingStage, settlement, selectMetric, type Result } from './settlement';
 import {
   PATH_INFO,
-  TREASURE_PACK_TIERS,
   TREASURE_TIER_INFO,
   TREASURES,
 } from '../data/treasures';
@@ -184,12 +183,7 @@ export class MythborneApp {
   // UI is driven by dispatched events at every speed, including fast forward.
   private presentationSnap: ReturnType<typeof presentationSnapshot> | null = null;
   private hudDirty = false;
-  private battleResult: {
-    winner: 'player' | 'enemy';
-    rounds: number;
-    report: BattleSummaryReport;
-    reward?: ClaimedRewardSummary;
-  } | null = null;
+  private battleResult: Result|null=null;
 
   // Frame loop
   private time = 0;
@@ -383,8 +377,7 @@ export class MythborneApp {
 
   public seekScroll(id:string) {
     const stage=accessibleStages(this.save).find(st=>stagePrizes(this.save,st).unlocks.some(sc=>sc.id===id));
-    this.campaign.select(stage?.id??'5-3');
-    this.campaign.tab='deck';
+    this.campaign.prepare(stage?.id??'5-3','deck');
     this.navigate('campaign');
     this.showToast(stage?`通关 ${stage.id} 可获得这张秘卷`:'先通关 5-3，再挑战无尽试炼。');
   }
@@ -404,6 +397,7 @@ export class MythborneApp {
     this.fxTextLayer.replaceChildren();
     this.toastLayer.replaceChildren();
     if (next !== 'battle') {
+      this.battleResult=null;
       this.battleSessionSeq += 1;
       this.battleState = null;
       this.presentationSnap = null;
@@ -882,6 +876,9 @@ export class MythborneApp {
           reward = claimBattleVictory(this.save, this.battleStage, this.battleToken);
         }
         this.battleResult = { winner, rounds, report, reward };
+        if(winner==='player') this.campaign.select(followingStage(this.save,this.battleStage!).id);
+        this.sound.setBgmMood('menu');
+        this.sound.playOutcome(winner==='player');
         this.renderUi();
       },
       onStateVisualDirty: () => {
@@ -1392,73 +1389,35 @@ export class MythborneApp {
   }
 
   private renderBattleScreen(): string {
-    if (this.battleResult) return this.renderBattleResultModal();
+    if(this.battleResult) return settlement(this.save,this.gl,this.battleStage!,this.battleResult);
     return battleScreen(this.battleStage!,this.battleState!,this.board);
   }
 
-  private renderBattleResultModal(): string {
-    const res = this.battleResult!;
-    const win = res.winner === 'player';
-    const maxDealt = Math.max(1, ...res.report.unitReports.map((u) => u.dealt));
-
-    return `
-      <div class="modal-backdrop">
-        <div class="modal-card">
-          <h2 class="modal-title" style="color:${win ? '#ffd166' : '#ff7b82'};">
-            <span>${win ? '✦ 演武大捷 · 凯旋封神 ✦' : '❖ 阵势失利 · 整军再战 ❖'}</span>
-            <span style="font-size:13px;color:var(--text-sub);">共 ${res.rounds} 轮</span>
-          </h2>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--text-sub);">
-            <span>出牌 <b>${res.report.cardsPlayed}</b></span>
-            <span>专属技 <b>${res.report.exclusivesPlayed}</b></span>
-            <span>灵宝显形 <b>${res.report.treasuresActivated}</b></span>
-            <span>立阵 <b>${res.report.arraysDeployed}</b></span>
-            <span>护法反制 <b>${res.report.guardiansTriggered}</b></span>
-            <span>五行连携 <b>${res.report.reactionsTriggered}</b></span>
-          </div>
-          ${
-            win && res.reward && !res.reward.alreadyClaimed
-              ? `
-            <div class="panel-box" style="padding:10px;border-color:var(--border-gold);font-size:12px;">
-              <div style="font-weight:800;color:var(--gold-peak);margin-bottom:4px;">${res.reward.firstClear ? '★ 首通丰厚战利品' : '战利品收获'}</div>
-              <div>金币 +${res.reward.gold} · 灵玉 +${res.reward.jade} · 灵气丹 +${res.reward.elixir} · 灵宝精粹 +${res.reward.essence} · 灵石 +${res.reward.spiritStone} · 残卷 +${res.reward.scroll}</div>
-              ${res.reward.bonusPack ? `<div style="color:#ffd166;margin-top:3px;">★ 首通加赠神将卡包：${PACK_TIERS[res.reward.bonusPack].name} ×1</div>` : ''}
-              ${res.reward.bonusTreasurePack ? `<div style="color:#d7aeff;margin-top:3px;">★ 首通加赠灵宝秘匣：${TREASURE_PACK_TIERS[res.reward.bonusTreasurePack].name} ×1</div>` : ''}
-              ${res.reward.unlockedScrollNames?.length ? `<div style="color:#6ce0c5;margin-top:3px;">★ 解锁新秘卷：【${res.reward.unlockedScrollNames.join('】【')}】</div>` : ''}
-            </div>
-          `
-              : !win && this.battleStage
-                ? `<div class="panel-box" style="padding:10px;border-color:#a8242e;font-size:12px;color:#ffd0d4;">策略提示：${this.battleStage.tacticalTip}</div>`
-                : ''
-          }
-          <div style="font-weight:800;color:var(--gold-peak);font-size:13px;">战后神将演武战报</div>
-          <div style="display:flex;flex-direction:column;gap:6px;">
-            ${res.report.unitReports
-              .map((ur) => {
-                const supportVal = ur.healed + ur.shielded;
-                const maxMetric = Math.max(1, maxDealt, ...res.report.unitReports.map((x) => x.healed + x.shielded));
-                const dmgPct = Math.round((ur.dealt / maxMetric) * 100);
-                const healPct = Math.min(100 - dmgPct, Math.round((supportVal / maxMetric) * 100));
-                return `
-                <div class="report-row">
-                  <span style="color:${DEITY_PATH_INFO[ur.path].color};font-weight:700;">${ur.name}${ur.alive ? '' : '(陨)'}</span>
-                  <div class="report-bar-track">
-                    <div class="report-bar-fill" style="width:${dmgPct}%"></div>
-                    ${healPct > 0 ? `<div class="report-bar-heal" style="width:${healPct}%"></div>` : ''}
-                  </div>
-                  <span style="text-align:right;color:var(--text-sub);">伤${ur.dealt} · 疗${supportVal}</span>
-                </div>
-              `;
-              })
-              .join('')}
-          </div>
-          <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:6px;">
-            <button class="btn" id="btn-retry-battle">原阵再战</button>
-            <button class="btn btn-gold" data-nav="campaign">返回征战布阵</button>
-          </div>
-        </div>
-      </div>
-    `;
+  private bindResult() {
+    const frame=this.uiLayer.querySelector<HTMLElement>('.settlement');
+    if(!frame)return;
+    frame.onclick=e=>{
+      const btn=(e.target as Element).closest('button');
+      if(!btn)return;
+      const b=btn.dataset,reward=this.battleResult?.reward;
+      if(b.measure) {
+        selectMetric(frame,b.measure);
+        this.sound.playCardHover();
+      } else if(b.resultTab||b.resultNext) {
+        this.campaign.prepare(b.resultNext||this.battleStage!.id,b.resultTab==='deck'?'deck':'formation');
+        this.navigate('campaign');
+      } else if(b.resultHero) {
+        const id=b.resultHero;
+        this.navigate('roster',{focus:id,grow:true,lesson:b.lessonKey==='realm'?'realm':undefined});
+      } else if(b.resultGift==='deity' && reward?.bonusPack) {
+        this.packSession.deityTierId=reward.bonusPack;
+        this.seek('deity');
+      } else if(b.resultGift==='treasure'&&reward?.bonusTreasurePack) {
+        this.packSession.treasureTierId=reward.bonusTreasurePack;
+        this.seek('treasure');
+      }
+    };
+    frame.querySelector<HTMLElement>('.outcome-frame')?.focus({preventScroll:true});
   }
 
   private mountBattleUnitOverlays(): void {
@@ -1609,6 +1568,7 @@ export class MythborneApp {
     });
 
     if (this.screen==='packs') this.packSession.bind(this);
+    if(this.screen==='battle'&&this.battleResult) this.bindResult();
     this.book.bind(this.uiLayer,this);
 
     if (this.screen === 'campaign') this.campaign.bind(this);
