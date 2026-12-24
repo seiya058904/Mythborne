@@ -1,3 +1,4 @@
+// Historical progression study at 5bac559. For reproduction use that revision. See docs/v3-strategy.md.
 /** Test-only history loader and fixed-condition battle harness. Never imported by the client. */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';

@@ -1,3 +1,4 @@
+// Historical progression study at 5bac559. For reproduction use that revision. See docs/v3-strategy.md.
 /**
  * Replay fixed, first-encounter campaign snapshots with only enemy deployment and multipliers changed.
  * Run V3_FIXTURES=1 scripts/v3_strategy_economy.ts first. Compare cells within a row.

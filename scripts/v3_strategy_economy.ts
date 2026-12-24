@@ -1,3 +1,4 @@
+// Historical progression study at 5bac559. For reproduction use that revision. See docs/v3-strategy.md.
 /** Fresh-file campaign, repeated rewards, reload and resource audit. No browser or actual saves.
  * Run with node_modules/.bin/vite-node scripts/v3_strategy_economy.ts.
  */

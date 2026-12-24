@@ -1,3 +1,4 @@
+// Historical progression study at 5bac559. For reproduction use that revision. See docs/v3-strategy.md.
 /** Change just the selected scrolls at each fresh no-pack save's first visit to
  * Endless 18. Repeat the generated battle seed and three additional seeds. */
 import { readFileSync } from 'node:fs';

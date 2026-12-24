@@ -1,3 +1,4 @@
+// Historical progression study at 5bac559. For reproduction use that revision. See docs/v3-strategy.md.
 /** Natural draws and autoplay. Hold the first two relics fixed in each encounter,
  * then replace the last one and the selected formation scroll independently. */
 import { ALL_SCROLL_IDS, SECRET_SCROLLS } from '../src/data/scrolls';

@@ -1,3 +1,4 @@
+// Historical progression study at 5bac559. For reproduction use that revision. See docs/v3-strategy.md.
 /** Post-hoc, paired replays of disagreements. Never imported by the planner. */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

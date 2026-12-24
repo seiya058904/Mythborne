@@ -1,3 +1,4 @@
+// Historical progression study at 5bac559. For reproduction use that revision. See docs/v3-strategy.md.
 /** One process at a time, with isolated options for each experiment.
  * node scripts/v3_strategy_verify.mjs                  # read-only tree, writes output/v3/tactics
  * node scripts/v3_strategy_verify.mjs --write-tables   # also refresh docs/v3-strategy/

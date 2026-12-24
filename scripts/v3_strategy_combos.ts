@@ -1,3 +1,4 @@
+// Historical progression study at 5bac559. For reproduction use that revision. See docs/v3-strategy.md.
 /** One-turn interventions. Hand and spirit are fixed, draws are disabled by emptying the piles.
  * Never pool these laboratory scenarios with the natural paired win-rate study. */
 import { baseline, live, loadBaseline, mean, onePly, output, round, squad, stage } from './v3_strategy_tools';

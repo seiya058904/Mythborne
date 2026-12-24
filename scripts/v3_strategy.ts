@@ -1,3 +1,4 @@
+// Historical progression study at 5bac559. For reproduction use that revision. See docs/v3-strategy.md.
 /** Same-engine paired policy audit. Run with node_modules/.bin/vite-node scripts/v3_strategy.ts. */
 import { baseline, firstCandidate, live, loadBaseline, mean, onePly, output, percentile, play, round, squad, stage, type Policy, type Squad } from './v3_strategy_tools';
 

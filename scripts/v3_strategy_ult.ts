@@ -1,3 +1,4 @@
+// Historical progression study at 5bac559. For reproduction use that revision. See docs/v3-strategy.md.
 /** Paired first-ultimate probes. Run with node_modules/.bin/vite-node scripts/v3_strategy_ult.ts */
 import { DEITIES } from '../src/data/deities';
 import type { BattleEvent, StageDef } from '../src/types';

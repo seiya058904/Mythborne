@@ -1,3 +1,4 @@
+// Historical progression study at 5bac559. For reproduction use that revision. See docs/v3-strategy.md.
 /** Matched role substitutions, separate from the exhaustive interaction fixture. */
 import { DEITIES, PLAYABLE_DEITY_IDS } from '../src/data/deities';
 import { baseline, formation, live, loadBaseline, mean, output, play, roleSlots, round, squad, stage } from './v3_strategy_tools';

@@ -1,3 +1,4 @@
+// Historical progression study at 5bac559. For reproduction use that revision. See docs/v3-strategy.md.
 import type { StageDef } from '../src/types';
 import { round, stage } from './v3_strategy_tools';
 export const encounters = ['3-2', '3-3', '4-2', '5-2'] as const;

@@ -1,3 +1,4 @@
+// Historical progression study at 5bac559. For reproduction use that revision. See docs/v3-strategy.md.
 /** Full 32 × 2024 × 5 × 3 controlled interaction audit. Not a win-rate test.
  * Run via node_modules/.bin/vite-node scripts/v3_strategy_matrix.ts.
  * V3_SAMPLE=1 for a smoke run. Set V3_FROM_HERO=<0-based index> to resume unchanged inputs.
