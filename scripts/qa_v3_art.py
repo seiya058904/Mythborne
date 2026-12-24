@@ -137,6 +137,8 @@ COURTS = """() => {
       silk:[272,118,32,60],gilt:[591,364,88,48],jade:[691,409,120,63]},
     sword_array:{moon:[563,47,133,109],storm:[356,47,94,83],
       sword:[474,134,69,66],pool:[531,244,237,52],veil:[328,117,174,42]},
+    primordial_chaos:{hart:[266,107,69,34],sphere:[963,77,45,65],
+      orbit:[501,73,258,109],wheel:[493,348,239,95],stars:[72,44,174,65]},
   };
   const render=(id,t)=>{
     e.beginScenePass();

@@ -1,18 +1,16 @@
-"""Chapter-specific playable stages. Coordinates are in native pixels."""
+"""Carved ornaments and small structures shared by the battle painters.
+
+The bronze mask still uses its original 768-pixel construction template.
+All other helpers accept their destination and native coordinates directly.
+"""
 from __future__ import annotations
 
 import math
 from random import Random
 
-import numpy as np
 from PIL import Image, ImageDraw
 
-from build_landscapes import (
-    W, H, X, Y, COARSE, FINE, STREAKS, Palette, blank,
-    colors, crag, glow, haze, mask, materials, mix, noise, paint,
-    pavilion, stepped,
-)
-from pixel_lib import hex_rgb, lerp_rgb
+from build_landscapes import W, Palette, colors, glow
 
 Layers = tuple[Image.Image, Image.Image, Image.Image, Image.Image]
 
@@ -554,7 +552,6 @@ def suspended_seals(stage: Image.Image, a: tuple[int,int], b: tuple[int,int],
             d.point((u-1,y+i+2),pale)
 
 
-VOID = colors("06081a 111330 21234d 403569 724c91 e588ac")
 CELESTIAL = colors("182039 283758 445079 685896 987583 ffbd77")
 ORBIT = colors("30213e 73394c ac5e48 e19a52 ffe790 fffcd2")
 
@@ -603,221 +600,3 @@ def arc_orbit(dst: Image.Image, x: int, y: int, a: int, b: int, tilt: float, wid
             d.ellipse((px-3,py-3,px+3,py+3),bronze,outline=gold)
             d.polygon([(px,py-3),(px+2,py),(px,py+3),(px-2,py)],CELESTIAL[2])
             d.point((px-1,py-1),light)
-
-
-def cosmos() -> tuple[Image.Image, Image.Image, Image.Image,np.ndarray]:
-    """Airbrushed nebula, broken armillary orbits and a torus of hot dust."""
-    dx,dy = X-384,Y-85
-    cs,sn = math.cos(-.215),math.sin(-.215)
-    u,v = dx*cs+dy*sn,-dx*sn+dy*cs
-    radius = np.hypot(dx,dy)
-    theta = np.arctan2(dy,dx)
-    dust = noise(399,51,25)*.42 + COARSE*.25 + FINE*.17 + noise(744,3,2)*.16
-    bend = v+29*np.sin(u*.022)+57*(noise(474,76,44)-.5)
-    band = np.exp(-((bend/72)**2)) * (.33+dust*.68)
-    swirl = .5 + .5*np.sin(theta*4 + radius*.049 + dust*6)
-    level = .032 + .12*dust + band*(.07 + .72*dust + swirl*.18)
-    blue = colors("04061a 080d29 1a2653 254979 3978a4 71b5b7 92dccc dce5cf")
-    pink = colors("060717 0e0c25 231742 45235f 6e3177 974590 db7198 ffca9a")
-    rgb = mix(paint(level,blue),paint(level,pink),stepped((u+278)/418 + swirl*.22 + dust*.25))
-    far = Image.fromarray(rgb).convert("RGBA")
-    glow(far,416,84,193,131,hex_rgb("bb487c"),.37)
-    rng = Random(361)
-    stars = mask()
-    d,m = ImageDraw.Draw(far),ImageDraw.Draw(stars)
-    # A few hand-placed lunar mansions surrounded by much fainter stars.
-    for points in (
-        [(62,48),(91,61),(134,47),(165,74),(184,71),(216,98)],
-        [(562,22),(587,39),(644,34),(682,70),(665,111),(612,84),(644,34)],
-        [(114,248),(143,234),(213,253),(260,231),(272,256)],
-    ):
-        d.line(points,hex_rgb("46537d"))
-        for x,y in points:
-            d.line((x-2,y,x+2,y),hex_rgb("afabd3"))
-            d.line((x,y-2,x,y+2),hex_rgb("afabd3"))
-            d.point((x,y),hex_rgb("fff7c8"))
-            m.line((x-1,y,x+1,y),220)
-            m.line((x,y-1,x,y+1),220)
-    for i in range(2360):
-        x,y = rng.randrange(W),rng.randrange(H)
-        color = rng.choice(colors("39395e 513970 4d6292 8a74a6 6f689c 9198ba b28aa5 847a9f"))
-        d.point((x,y),color)
-        if i%4==0:
-            m.point((x,y),rng.randint(121,249))
-        if i%29==0:
-            k = rng.randint(2,4)
-            d.line((x-k+1,y,x+k-1,y),color)
-            d.line((x,y-k,x,y+k),color)
-            d.point((x,y),hex_rgb("f7ecbf"))
-            glow(far,x,y,8,8,hex_rgb("9d75d6"),.42)
-            m.line((x-1,y,x+1,y),193)
-            m.line((x,y-2,x,y+2),193)
-    # Broken metallic orbit, mostly behind the whirlpool.
-    for x,y,a,b,tilt,w,t0,t1 in (
-        (383,94,231,69,-.33,3,2.65,4.41),(383,94,231,69,-.33,3,4.66,6.23),
-        (383,94,235,73,-.33,1,2.92,4.38),(383,94,237,71,-.33,1,4.62,6.21),
-        (384,84,167,53,.41,3,2.14,3.09),(384,84,167,53,.41,3,3.26,6.27),
-        (384,84,167,53,.41,3,.16,1.04),
-    ):
-        arc_orbit(far,x,y,a,b,tilt,w,t0,t1,decorated=w>1)
-
-    # A bright accretion torus crosses the dark centre, viewed nearly edge-on.
-    rgb = np.asarray(far)[:,:,:3]
-    arc = np.exp(-((radius-44)/24)**2)
-    lobe = np.exp(-((radius-44)/8)**2)
-    halo = .5 + .33*np.sin(radius*.9+theta*6+dust*3) + .29*swirl
-    rgb = mix(rgb,hex_rgb("f46da2"),stepped(arc*halo)*.83)
-    rgb = mix(rgb,hex_rgb("ffcb95"),stepped(lobe*halo)*.81)
-    rgb = mix(rgb,hex_rgb("06041a"),stepped((45-radius)/4))
-    ring = stepped(1-np.abs(radius-41)/4)
-    rgb = mix(rgb,hex_rgb("fc906b"),ring)
-    rgb = mix(rgb,hex_rgb("fff9ac"),stepped(1-np.abs(radius-41)/1.7))
-    # The lower lip is pulled towards the centre under the disc.
-    bow = np.exp(-((u/49)**2))*12
-    d = v-bow
-    swath = np.exp(-((u/170)**2)) * stepped(1-np.abs(d)/(26+np.abs(u)*.13))
-    streak = .51+.24*np.cos(d*.84+u*.03) + .15*np.sin(d*3.5+dust*4) + .27*dust
-    covering = stepped((swath*streak-.018)*1.47)
-    temper = stepped(.72*streak + .55*swath - .09*np.abs(d)/22)
-    palette = colors("3d1b56 733052 b14c5f d96755 f88d52 ffc765 fffcc3")
-    rgb = mix(rgb,paint(temper,palette),covering)
-    stream = stepped((1-np.abs(d)/4.8))*stepped((306-np.abs(u))/139)
-    rgb = mix(rgb,hex_rgb("ffe39c"),stream*.89)
-    rgb = mix(rgb,hex_rgb("fffcef"),stepped(1-np.abs(d)/1.65)*swath)
-    far = Image.fromarray(rgb).convert("RGBA")
-    # The mask shares the exact native coordinates of the spiral edge.
-    flow = stepped(arc*halo*.81 + swath*streak + stream*.37)
-    stars = Image.fromarray((np.asarray(stars)*stepped((radius-51)/19)).astype(np.uint8))
-    nebula = stepped(band*.67 + .15*swirl*stepped((radius-51)/32))
-    return far,Image.fromarray((flow*255).astype(np.uint8)),stars,nebula
-
-
-def observatory_floor() -> Image.Image:
-    """A cracked, twelve-petal astronomical disc inlaid with orbit grooves."""
-    cx,cy = 384,242
-    dx = X-cx
-    dy = (Y-cy)*3.12
-    r = np.hypot(dx,dy)
-    theta = np.arctan2(dy,dx)
-    # Layered gold and dark enamel inlaid between pale stone leaves.
-    field = .33 + .17*COARSE + .06*FINE + .025*STREAKS
-    field += (.048+.04*np.sin(r*.043))*np.cos(theta*12)
-    field += .079*stepped(1-r/225)
-    field -= .097*stepped((Y-260)/100)
-    field += .085*np.cos(theta*6-r*.04 + COARSE*1.15)
-    field -= .13*stepped(1-abs(np.sin(theta*12 + r*.006))*r*.056)
-    field -= .127*stepped(1-(r%62)/4)
-    field += .044*stepped(1-np.abs((r%62)-4)/3)
-    rgb = paint(field,colors("0a0b1e 131532 222247 343162 453e72 704d85"),39)
-    sheen = .15*np.cos(theta*17) + .12*np.cos(theta*9-r*.092) + .14*COARSE
-    metal = colors("25223b 52415c 755573 946062 d79864 f3be76")
-    cast = .43+sheen
-    trace = np.zeros_like(X)
-    for radius,w in ((25,2),(39,2),(75,3),(113,2),(164,4),(182,3),(239,4),
-                     (248,3),(289,3),(307,2),(314,3),(337,4),(349,3)):
-        trace = np.maximum(trace,stepped(1-np.abs(r-radius)/(w+.86)))
-    angle = np.mod(theta+math.pi/12,math.pi/6)-math.pi/12
-    reach = r*np.sin(angle)
-    span = r*np.cos(angle)
-    # The contour of each lotus petal bends back towards its tip.
-    petal = np.maximum(0,np.sin(stepped((span-46)/179)*math.pi))**.74
-    vein = stepped(1-abs(np.abs(reach)-petal*27)/2.3)*stepped((span-42)/26)*stepped((230-span)/22)
-    veins = stepped(1-abs(np.abs(reach)-petal*23)/1.8)*stepped((span-71)/31)*stepped((202-span)/22)
-    trace = np.maximum(trace,vein)
-    trace = np.maximum(trace,.64*veins)
-    ticks = (r>251)&(r<282)&(np.abs(np.sin(theta*72))<.25)
-    trace = np.where(ticks,.53,trace)
-    rgb = mix(rgb,paint(cast,metal,23),trace*.74)
-    rgb = mix(rgb,hex_rgb("ffaa6b"),stepped(1-abs(r-313)/3)*.56)
-    rgb = mix(rgb,hex_rgb("b458d2"),stepped(1-abs(r-243)/4)*.42)
-    # Broken outer segments expose the sky and the separate gilded rim.
-    wedge = (r>303)&(r<351)&(np.abs(reach)>7+4*FINE)
-    disk = (r<=297) | wedge
-    dx_edge = (1-stepped(np.abs(reach)/7))*stepped((r-164)/45)
-    rgb = mix(rgb,hex_rgb("121325"),dx_edge*.74)
-    rgb = mix(rgb,hex_rgb("ad92ee"),stepped(1-abs(r-297)/2.5)*.56)
-    rgba = np.dstack((rgb,disk.astype(np.uint8)*255))
-    rgba[~disk,:] = 0
-    top = Image.fromarray(rgba)
-    stage = blank()
-    # Deep bronze sides receive narrow, cool reflections from the rift.
-    for step in range(34,0,-1):
-        c = lerp_rgb(hex_rgb("08091d"),hex_rgb("312548"),1-step/34)
-        if step in (3,12,29):
-            c = hex_rgb("7a4862")
-        if step==13:
-            c = hex_rgb("b5735e")
-        stage.paste(c,(0,step,W,H+step),top.getchannel("A"))
-    stage.alpha_composite(top)
-    line = blank()
-    d = ImageDraw.Draw(line)
-    for i in range(12):
-        a = math.tau*i/12
-        def point(u: float,v: float = 0) -> tuple[int,int]:
-            x = u*math.cos(a)-v*math.sin(a)
-            y = u*math.sin(a)+v*math.cos(a)
-            return cx+round(x),cy+round(y/3.12)
-        d.line([point(63),point(133),point(149,7),point(153),point(147,-6),point(131)],
-               (*ORBIT[2],142))
-        d.line([point(199,11),point(224),point(201,-11)],(*ORBIT[3],144))
-        d.polygon([point(252),point(268,14),point(283),point(268,-14)],
-                  (*ORBIT[1],167),outline=(*ORBIT[3],191))
-        d.line([point(256),point(269,9),point(277),point(269,-9),point(256)],(*ORBIT[4],125))
-        d.polygon([point(262),point(268,4),point(274),point(268,-4)],(*VOID[-1],145))
-        d.line([point(302,26),point(323,49),point(329,55)],(*ORBIT[3],175))
-        for s in (-1,1):
-            d.line([point(315,s*28),point(335,s*28),point(340,s*34),
-                    point(332,s*45),point(327,s*38)],(*ORBIT[3],135))
-    stage.alpha_composite(line)
-    glow(stage,cx,cy,49,14,ORBIT[3],.47)
-    return stage
-
-
-def primordial_chaos() -> Layers:
-    """混沌太虚. A broken armillary, twelve dark petals and an open rift."""
-    far,flow,stars,nebula = cosmos()
-    debris = blank()
-    for x,y,w,h in ((61,74,125,122),(182,128,77,76),(274,111,52,89),
-                    (471,118,68,71),(572,90,82,107),(689,65,118,163)):
-        side = 1 if x<384 else -1
-        crag(debris,x,y,w,h,CELESTIAL,x,light=side,drift=side*.11,flat=.6,floating=True)
-        # One continuous broken plinth supports the former temple stones.
-        d = ImageDraw.Draw(debris)
-        z = w//3
-        d.polygon([(x-z,y+2),(x+z,y),(x+z-3,y+6),(x+z//3,y+11),
-                   (x-z+2,y+6)],CELESTIAL[1])
-        d.line((x-z,y+1,x+z,y),CELESTIAL[4],width=2)
-        d.line((x-z+2,y+2,x+z-3,y+2),CELESTIAL[0])
-        if w>70:
-            if w>90:
-                pavilion(debris,x,y,w//5,2,colors("161432 31203c 642c52 2c2750 543c76 8e5269 ce835f f5c87a"),x)
-            else:
-                stele(debris,x,y,47,8,x,CELESTIAL)
-        for sign in (-1,1):
-            stele(debris,x+sign*w//4,y+3,w//4+(8 if side==sign else 0),max(3,w//17),
-                  x+sign,CELESTIAL,runes=False)
-    for obj in (flow,stars):
-        obj.paste(0,(0,0,W,H),debris.getchannel("A"))
-    nebula *= (1-np.asarray(debris)[:,:,3]/255)
-    far.alpha_composite(debris)
-    haze(far,107,227,hex_rgb("181637"),.63)
-    for side in (-1,1):
-        x = 384+side*299
-        crag(far,x,207,94,108,VOID,x,light=-side,drift=side*.05,flat=.39,floating=True)
-    stage = observatory_floor()
-    fg = blank()
-    for x,side in ((0,1),(W-1,-1)):
-        def pos(u: int,v: int) -> tuple[int,int]:
-            return x+side*u,v
-        crag(fg,*pos(25,260),149,245,VOID,x+31,light=side,drift=side*.14)
-        crag(fg,*pos(87,353),112,136,VOID,x+551,light=side,drift=side*.08)
-        if side>0:
-            arc_orbit(fg,-26,319,153,98,-.37,11,0,1.93)
-            arc_orbit(fg,-26,319,153,98,-.37,11,4.44,6.16)
-            arc_orbit(fg,-26,319,141,90,-.37,2,4.28,6.19,decorated=False)
-        else:
-            arc_orbit(fg,W+26,319,153,98,.37,11,1.25,2.99)
-            arc_orbit(fg,W+26,319,153,98,.37,11,3.14,4.92)
-            arc_orbit(fg,W+26,319,141,90,.37,2,3.24,4.82,decorated=False)
-    haze(fg,303,428,hex_rgb("0b0b20"),.61)
-    return far,stage,fg,materials(flow,stars,nebula)

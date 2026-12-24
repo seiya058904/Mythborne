@@ -8,10 +8,10 @@ from pathlib import Path
 
 from PIL import Image
 
-import build_battlefields as battlefields
 import build_forge as forge
 import build_heaven as heaven
 import build_landscapes as landscapes
+import build_observatory as observatory
 import build_swordcourt as swordcourt
 import build_tidecourt as tidecourt
 import build_wrappers
@@ -89,7 +89,7 @@ def build_all() -> None:
     builders = (
         (tidecourt.east_sea, tidecourt.preview), (forge.flame_mountain, forge.preview),
         (heaven.heaven_gate, heaven.preview), (swordcourt.sword_array, swordcourt.preview),
-        (battlefields.primordial_chaos, None), (landscapes.sanctum, None),
+        (observatory.primordial_chaos, observatory.preview), (landscapes.sanctum, None),
     )
     for i, (build, preview) in enumerate(builders):
         # Contact sheet of stationary layers. Moving wildlife, petals and the

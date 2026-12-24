@@ -396,4 +396,81 @@ vec3 rainAndSwords(vec3 col,vec2 sky,vec2 ground) {
   return col;
 }
 
+
+// Primordial Chaos. Rounded angular flow in the corona and a linear
+// countercurrent crossing the aperture. The rotating brass sight below
+// is authored separately from the fixed celestial chart on the floor.
+vec3 cosmosSky(vec2 uv) {
+  ivec2 pt=courtPoint(uv);
+  vec2 p=vec2(pt);
+  vec3 col=texelFetch(u_farTex,pt,0).rgb;
+  if (!u_dynamic || pt.y>=596) return col;
+  vec2 ink=texelFetch(u_inkTex,pt,0).rg;
+  float t=u_time;
+  if (ink.r>0.) {
+    vec2 d=p-vec2(576.,128.);
+    float r=length(d);
+    float lane=.225*d.x+.974*d.y;
+    float crossing=1.-smoothstep(5.,39.,abs(lane-18.*exp(-d.x*d.x*.000133)));
+    float roll=atan(d.y,d.x+.0001)*7.+r*.21;
+    float arc=sin(roll+t*1.48+1.93*sin(r*.12-t*.62));
+    float swirl=.46+.32*sin(t*2.77-d.x*.056+lane*.34)+.22*cos(lane*.81-t*1.79+d.x*.11);
+    float stream=mix(.51+.48*arc,swirl,crossing);
+    vec3 tint=mix(vec3(.24,.114,.12),vec3(.34,.21,.079),crossing);
+    col+=tint*ink.x*stream;
+    float drift=1.-smoothstep(3.,12.,abs(r-83.));
+    col+=vec3(.104,.048,.081)*drift*smoothstep(.37,.87,arc);
+  }
+  if (ink.g>0.) {
+    float phase=.48+.29*sin(t*1.9+p.x*.451)+.23*cos(t*2.47+p.y*.71);
+    col+=vec3(.34,.43,.62)*ink.g*phase;
+  }
+  return col;
+}
+
+vec4 wheelPixel(ivec2 p) {
+  // Four strips of a single 256 x 256 image.
+  ivec2 uv=ivec2((p.y/64)*256+p.x,596+(p.y%64));
+  vec4 pixel=texelFetch(u_inkTex,uv,0);
+  return vec4(pixel.rgb*pixel.a,pixel.a);
+}
+
+vec4 observatory(vec2 uv) {
+  ivec2 pixel=courtPoint(uv);
+  vec2 p=vec2(pixel);
+  vec4 stage=texelFetch(u_midTex,pixel,0);
+  if (stage.a==0. || p.y>=596.) return stage;
+  float t=u_dynamic ? u_time : 0.;
+  if (u_dynamic) {
+    float ink=texelFetch(u_inkTex,pixel,0).b;
+    if (ink>0.) {
+      float beat=.54+.26*sin(t*2.22+p.x*.08)+.19*cos(t*1.6+p.y*.116);
+      stage.rgb+=(p.y<185. ? vec3(.28,.53,.65) : vec3(.24,.152,.079))*ink*beat;
+    }
+  }
+  if (abs(p.x-576.)<174. && abs(p.y-345.)<67.) {
+    float depth=p.y-345.;
+    vec2 surface=vec2(p.x-576.,depth/.326)*(.79/(1.+depth/966.));
+    float distance=length(surface);
+    if (distance<122.) {
+      float yaw=t*.093;
+      vec2 a=vec2(cos(yaw),sin(yaw));
+      vec2 b=vec2(-a.y,a.x);
+      vec2 pos=vec2(dot(surface,a),dot(surface,b))+128.;
+      // Native pixels span several texels in depth on the sloping ledge.
+      // Sample either side of the pixel centre to keep the small moving
+      // vanes legible at the far rim as well as directly beneath the hub.
+      vec2 slope=vec2(a.y,b.y)*.76;
+      vec4 wheel=.5*(wheelPixel(ivec2(pos-slope+.5))+wheelPixel(ivec2(pos+slope+.5)));
+      stage.rgb=stage.rgb*(1.-wheel.a*.72)+wheel.rgb*.72;
+      if (u_dynamic) {
+        float dim=1.-smoothstep(92.,124.,distance);
+        float shimmer=.53+.27*sin(t*.97+distance*.057)+.19*cos(t*1.19+pos.x*.07);
+        stage.rgb+=vec3(.058,.091,.172)*shimmer*dim*(1.-wheel.a*.7);
+      }
+    }
+  }
+  return stage;
+}
+
 `;
