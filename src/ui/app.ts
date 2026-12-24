@@ -1,4 +1,6 @@
 import { battleLayout, type BattleLayout } from './battleLayout';
+import { BattleArrival } from './battleArrival';
+import { displayedIntent, intentDiagram } from './battleIntent';
 import { battleScreen, battleOrders, battleDossier, resizeArena, syncWings, syncUnitPlate, updateBoss, currentCardDetail, mountUnitPlate } from './battleHud';
 import { GamePanel, type PanelKind } from './panels';
 import { Vault } from './vault';
@@ -181,6 +183,7 @@ export class MythborneApp {
   private hoveredCardPreview: CardPlayPreview | null = null;
   private inspectedBattleUid: string | null = null;
   private board!: BattleLayout;
+  private arrival = new BattleArrival();
   private battleVisuals = new Map<string, UnitVisualState>();
   private battleUnitDomMap = new Map<string, HTMLElement>();
   // UI is driven by dispatched events at every speed, including fast forward.
@@ -334,6 +337,7 @@ export class MythborneApp {
   }
 
   private openPanel(tab:PanelKind) {
+    this.clearIntent();
     this.handFan.cancel();
     this.modal=tab;
     this.panel.show(tab,this);
@@ -359,9 +363,9 @@ export class MythborneApp {
     arena?.style.setProperty('--rate',String(calloutSpeed(this.settings.battleSpeed)));
     const btn=document.getElementById('btn-toggle-auto');
     if (btn) {
-
       btn.setAttribute('aria-pressed',String(this.battleAutoPlay));
       btn.textContent=this.battleAutoPlay?'智能出牌':'手动出牌';
+      btn.title=this.battleAutoPlay?'切换到手动出牌':'切换到智能出牌';
     }
     const cycle=document.getElementById('cycle-speed');
     if (cycle) cycle.textContent=['1×','2×','极速'][this.settings.battleSpeed-1];
@@ -369,6 +373,13 @@ export class MythborneApp {
       const active=Number(b.dataset.setSpeed)===this.settings.battleSpeed;
       b.setAttribute('aria-pressed',String(active));
     });
+  }
+
+  private setBattleSpeed(rate:1|2|3) {
+    this.settings.battleSpeed=rate;
+    this.sound.applySettings(this.settings);
+    persistSettings(this.settings);
+    this.syncControls();
   }
 
   public setAutoPlay(auto:boolean) {
@@ -406,6 +417,7 @@ export class MythborneApp {
     this.fxTextLayer.replaceChildren();
     this.toastLayer.replaceChildren();
     if (next !== 'battle') {
+      this.arrival.finish();
       this.battleResult=null;
       this.battleSessionSeq += 1;
       this.battleState = null;
@@ -467,7 +479,9 @@ export class MythborneApp {
 
     this.measureBattle();
     this.initBattleVisuals();
+    this.arrival.finish();
     this.renderUi();
+    this.arrival.begin(this.uiLayer.querySelector<HTMLElement>('.skirmish')!,!this.settings.reducedMotion && this.settings.battleSpeed<3);
     // Apply battle-start opening buffs instantly so player can immediately interact with Fan Hand!
     this.choreo.enqueue(events);
     this.choreo.flushRemaining(this.battleVisuals, this.battleState, this.makeChoreoCallbacks());
@@ -475,6 +489,7 @@ export class MythborneApp {
   }
 
   private measureBattle() {
+    this.clearIntent();
     this.board=battleLayout(this.gl.width,this.gl.height,!!this.battleState?.units.some(u=>u.isBoss));
     this.choreo.arena=this.board;
     this.presentation.headerBottom=this.board.top;
@@ -529,7 +544,11 @@ export class MythborneApp {
   private getDisplayUnit(u: BattleUnit) {
     if (this.presentationSnap && this.choreo.isBusy()) {
       const snap = this.presentationSnap.units.get(u.uid);
-      if (snap) return snap;
+      if (snap) {
+        if(!snap.intent) return snap;
+        const intent=displayedIntent(snap.intent,id=>this.presentationSnap?.units.get(id)?.slot);
+        return intent===snap.intent?snap:{...snap,intent};
+      }
     }
     return {
       slot: u.slot,
@@ -539,7 +558,7 @@ export class MythborneApp {
       rage: u.rage,
       alive: u.alive,
       bossPhase: u.bossPhase,
-      intent: u.intent,
+      intent: u.intent && displayedIntent(u.intent,id=>this.battleState?.units.find(v=>v.uid===id)?.slot),
       plannedAction: u.plannedAction,
       statuses: u.statuses,
     };
@@ -961,6 +980,10 @@ export class MythborneApp {
 
     if (this.screen === 'battle' && this.battleState) {
       this.battleTime+=dt*1000;
+      if(this.arrival.active) {
+        if(this.settings.reducedMotion||this.settings.battleSpeed===3||this.choreo.isBusy()||this.handFan.isCardInFlight()) this.arrival.finish();
+        else this.arrival.advance(dt*this.settings.battleSpeed,this.board,this.battleState,this.fx,this.sound);
+      }
       this.choreo.update(
         dt,
         this.settings.battleSpeed,
@@ -1160,24 +1183,27 @@ export class MythborneApp {
           });
         }
 
+        const arriving=this.arrival.pose(u,this.board);
+        const scale=arriving?.scale??1;
         cards.push({
           id: u.uid,
           battleTeam: u.team,
           artId: def.artId,
-          x: drawX,
-          y: drawY,
-          w: baseW * szMult,
-          h: baseH * szMult,
+          x: drawX+(arriving?.x??0),
+          y: drawY+(arriving?.y??0),
+          w: baseW * szMult * scale,
+          h: baseH * szMult * scale,
           rarity: def.rarity,
           tiltX: v.tiltX + (this.settings.reducedMotion ? 0 : this.normPtrX * 0.08),
-          tiltY: v.tiltY - (this.settings.reducedMotion ? 0 : this.normPtrY * 0.06),
-          flip: 0,
-          roll: v.roll,
+          tiltY: v.tiltY - (this.settings.reducedMotion ? 0 : this.normPtrY * 0.06)+(arriving?.tilt??0),
+          flip: arriving?.flip??0,
+          roll: v.roll+(arriving?.roll??0),
+          alpha: arriving?.opacity??1,
           lift: v.lift + (du.plannedAction === 'exclusive' ? 0.35 : 0),
           hover: this.inspectedBattleUid === u.uid ? 0.9 : 0,
           seed: v.seed,
           hitFlash: v.hitFlash,
-          activeGlow: du.plannedAction === 'exclusive' ? 0.95 : du.plannedAction === 'ultimate' ? 0.55 : 0,
+          activeGlow: du.plannedAction === 'exclusive' ? 0.95 : du.plannedAction === 'ultimate' ? 0.55 : arriving?.light??0,
           telegraph: u.team === 'enemy' && du.intent?.isDanger ? 0.85 : 0,
           dangerGlow: u.team === 'player' && dangerSlots.has(du.slot) ? 0.9 : 0,
           anchorGlow: isAnchor ? 1.0 : 0,
@@ -1443,6 +1469,18 @@ export class MythborneApp {
     frame.querySelector<HTMLElement>('.outcome-frame')?.focus({preventScroll:true});
   }
 
+  private clearIntent() {
+    document.getElementById('battle-intent-layer')?.replaceChildren();
+  }
+
+  private showIntent(u:BattleUnit) {
+    const layer=document.getElementById('battle-intent-layer');
+    if (!layer || this.modal!=='none' || this.arrival.active || this.choreo.isBusy() || this.handFan.isCardInFlight()
+      || this.hoveredCardPreview || this.battleState?.phase!=='player_planning') return;
+    const unit=this.getDisplayUnit(u);
+    if(unit.alive && unit.intent) layer.innerHTML=intentDiagram(unit.intent,unit.slot,this.board);
+  }
+
   private mountBattleUnitOverlays(): void {
     const host = document.getElementById('battle-units-layer');
     if (!host || !this.battleState) return;
@@ -1451,6 +1489,11 @@ export class MythborneApp {
       const el=document.createElement('button');
       mountUnitPlate(el,u);
       el.onclick=()=>this.inspectBattle(u.uid);
+      if(u.team==='enemy') {
+        el.onpointerenter=e=>{if(e.pointerType==='mouse') this.showIntent(u);};
+        el.onfocus=()=>{if(el.matches(':focus-visible')) this.showIntent(u);};
+        el.onpointerleave=el.onblur=()=>this.clearIntent();
+      }
       host.appendChild(el);
       this.battleUnitDomMap.set(u.uid, el);
     }
@@ -1482,12 +1525,16 @@ export class MythborneApp {
       el.classList.toggle('out-of-focus', this.choreo.highlighting && u.uid !== this.choreo.focusTargetUid);
       el.classList.toggle('contact-target', u.uid === this.choreo.focusTargetUid);
       el.classList.toggle('has-responded',this.choreo.hasResponded(u.uid));
-      const px=sx-this.board.unitW*.5, py=sy-this.board.unitH*.5;
-      el.style.transform=`translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0) scale(${mult.toFixed(3)})`;
+      const arriving=this.arrival.pose(u,this.board);
+      if(arriving) el.style.opacity=String(arriving.plate);
+      else if(el.style.opacity) el.style.removeProperty('opacity');
+      const px=sx-this.board.unitW*.5+(arriving?.x??0), py=sy-this.board.unitH*.5+(arriving?.y??0);
+      el.style.transform=`translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0) scale(${(mult*(arriving?.scale??1)).toFixed(3)})`;
     }
   }
 
   private syncBattleHud(): void {
+    this.clearIntent();
     this.hudDirty = false;
     const st = this.battleState;
     if (!st || this.battleResult) return;
@@ -1500,7 +1547,11 @@ export class MythborneApp {
     if (roundEl) roundEl.textContent = `第 ${snap ? snap.round : st.round} 轮`;
 
     const orbEl = document.getElementById('spirit-orb-num');
-    if (orbEl) orbEl.textContent = snap ? `${snap.spirit}/${snap.maxSpirit}` : `${st.spirit}/${st.maxSpirit}`;
+    if (orbEl) {
+      const {spirit,maxSpirit}=snap??st;
+      orbEl.textContent=`${spirit}/${maxSpirit}`;
+      orbEl.parentElement?.style.setProperty('--spirit',String(Math.min(1,spirit/Math.max(1,maxSpirit))));
+    }
     const drawEl = document.getElementById('draw-pile-cnt');
     if (drawEl) drawEl.textContent = String(snap ? snap.drawCount : st.drawPile.length);
     const exhEl = document.getElementById('exhaust-pile-cnt');
@@ -1542,6 +1593,7 @@ export class MythborneApp {
 
   private syncPreviewCalloutAndRings(): void {
     const p = this.hoveredCardPreview;
+    if(p) this.clearIntent();
     const host = document.getElementById('card-preview-callout-host');
     if (host) {
       const st=this.battleState;
@@ -1605,18 +1657,12 @@ export class MythborneApp {
       this.syncBattleHud();
     });
     document.getElementById('cycle-speed')?.addEventListener('click',()=>{
-      this.settings.battleSpeed=(this.settings.battleSpeed%3+1) as 1|2|3;
-      persistSettings(this.settings);
-      this.syncControls();
+      this.setBattleSpeed((this.settings.battleSpeed%3+1) as 1|2|3);
     });
     this.uiLayer.querySelectorAll<HTMLButtonElement>('[data-battle-unit]').forEach(el=>el.onclick=()=>this.inspectBattle(el.dataset.battleUnit));
     if (this.screen==='battle') this.syncControls();
     this.uiLayer.querySelectorAll<HTMLElement>('[data-set-speed]').forEach(el => {
-      el.onclick=()=>{
-        this.settings.battleSpeed=Number(el.dataset.setSpeed) as 1|2|3;
-        persistSettings(this.settings);
-        this.syncControls();
-      };
+      el.onclick=()=>this.setBattleSpeed(Number(el.dataset.setSpeed) as 1|2|3);
     });
     document.getElementById('btn-retreat')?.addEventListener('click', () => this.openPanel('retreat'));
     document.getElementById('btn-retry-battle')?.addEventListener('click', () => {
