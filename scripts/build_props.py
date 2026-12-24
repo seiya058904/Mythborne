@@ -22,6 +22,7 @@ import build_lotus as lotus
 import build_celestialeye as erlang
 import build_bestiary as beasts
 import build_blacktide as blacktide
+import build_dragonpair as dragons
 import build_earthmother as earth
 import build_primordial as origin
 import build_sectmaster as sect
@@ -1036,6 +1037,8 @@ ALL_PROPS = [
     ("prop_celestial_book", beasts.celestial_book),
     ("prop_black_tiger", beasts.black_tiger),
     ("prop_black_panther", blacktide.black_panther),
+    ("prop_ice_dragon", dragons.ice_dragon),
+    ("prop_samadhi_dragon", dragons.samadhi_dragon),
     ("prop_snow_bull", beasts.snow_bull),
     ("prop_earth_serpent", earth.earth_serpent),
     ("prop_pangu_avatar_awakened", origin.pangu_avatar_awakened),

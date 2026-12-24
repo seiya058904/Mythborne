@@ -40,6 +40,7 @@ import build_unbroken as unbroken
 import build_investiture as investiture
 import build_thunderbird as thunderbird
 import build_blacktide as blacktide
+import build_canopy as canopy
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -3504,6 +3505,8 @@ ALL_CHARACTERS = [
 
 
 ILLUMINATED = {
+    "ao_bing": canopy.ao_bing,
+    "ao_bing_awakened": canopy.ao_bing_awakened,
     "shen_gongbao": blacktide.shen_gongbao,
     "shen_gongbao_awakened": blacktide.shen_gongbao_awakened,
     "leizhenzi": thunderbird.leizhenzi,
