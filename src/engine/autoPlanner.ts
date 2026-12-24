@@ -126,8 +126,12 @@ function reserveCost(state: BattleState, card: CombatCardInstance) {
         !state.units.some((u) => u.team === 'player' && !u.alive)) cost += 0.55;
   }
   const breaksArray = card.sourceId === 'art_break_array' || skill?.breakArray || TREASURES[card.sourceId]?.active.breakArray;
-  if (breaksArray && !state.enemyArray && state.units.some((u) => u.alive && u.isBoss && u.bossPhase < u.bossMaxPhases)) {
-    cost += card.sourceId === 'art_break_array' ? 0.35 : 0.13;
+  // A phase change can put up fresh shields or an array. Keep the one-use
+  // shield breaker in reserve when the current array is about to expire.
+  if (breaksArray && state.units.some((u) => u.alive && u.isBoss && u.bossPhase < u.bossMaxPhases)) {
+    const future = card.sourceId === 'art_break_array' ? 0.55 : 0.16;
+    if (!state.enemyArray) cost += future;
+    else if (state.enemyArray.turnsLeft === 1) cost += future * 0.5;
   }
   return cost;
 }

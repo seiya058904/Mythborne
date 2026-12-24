@@ -61,6 +61,16 @@ describe('Public-information turn search', () => {
     expect(proposed(active)).toEqual(['art_spirit_breath', 'art_break_array']);
   });
 
+  it('holds a single-use shield breaker for a phase change when the array will expire naturally', () => {
+    const s = position('3-3', ['art_break_array']);
+    s.spirit = 2;
+    expect(proposed(s)).toEqual(['art_break_array']);
+    s.enemyArray!.turnsLeft = 1;
+    expect(proposed(s)).toEqual([]);
+    s.units.find((u) => u.isBoss)!.bossPhase = 2;
+    expect(proposed(s)).toEqual(['art_break_array']);
+  });
+
   it('accounts for next round’s draw capacity without reading the remaining card identities', () => {
     const { state } = createBattleState(CAMPAIGN_STAGES[11], createFreshSave(0), 182);
     const pool = [...state.hand, ...state.drawPile];
