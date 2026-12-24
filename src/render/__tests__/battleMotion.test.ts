@@ -16,6 +16,7 @@ import { formationCaption, SkillTrack, type Cast, type Damage } from '../battleM
 import { drawAction, drawChargedEdge, meleePose, playImpact } from '../battleActionFx';
 import { cudgelPose, palmSeal } from '../battleWukong';
 import { erlangPose, houndPose } from '../battleErlang';
+import { steedPose } from '../battleFamiliars';
 import { dipperPose } from '../battleSpellFx';
 import { sashPose, trinityPose } from '../battleNezha';
 import { sunBowPose } from '../battleHouyi';
@@ -348,6 +349,46 @@ describe('Causal battle choreography', () => {
         }
       }
     }
+  });
+
+  it('bridges the shoulders and horn of a steed under either facing and rotation', () => {
+    for (const side of [-1,1]) for (const turn of [-.4,.12,.27]) {
+      const tip = {x:406,y:289};
+      const a = steedPose(tip,238,turn,side,true);
+      const b = steedPose(a.shoulder,238,turn,side,false);
+      for (const k of ['nose','center','fore','hind'] as const) {
+        expect(a[k].x).toBeCloseTo(b[k].x,5);
+        expect(a[k].y).toBeCloseTo(b[k].y,5);
+      }
+      expect(a.nose.x).toBeCloseTo(tip.x,5);
+      expect(a.nose.y).toBeCloseTo(tip.y,5);
+    }
+  });
+
+  it('separates an early rear-rank shockwave and pins a charging attacker’s own recovery to its slot', () => {
+    const events: BattleEvent[] = [
+      { ...cast('niu_mowang','exclusive'),targetUids:['target','rear'] },hit(),
+      { ...hit('rear'), isReaction:true, bonusLabel:'余震', amount:132 },
+      { type:'heal',sourceUid:'actor',targetUid:'actor',amount:48 },hit('rear'),
+    ];
+    const s=timeline(events);
+    const field=s.director.arena=battleLayout(320,568,false);
+    const home = field.coordinates('player',1);
+    s.visuals.set('actor',visual(home.x,home.y));
+    s.visuals.set('target',visual(160,168));
+    s.visuals.set('rear',visual(160,86));
+    let pinned=false;
+    while(s.director.isBusy() && s.time()<7) {
+      s.step();
+      if(s.director.pinSelfPlate('actor')) pinned=true;
+      expect(s.director.pinSelfPlate('rear')).toBe(false);
+    }
+    expect(pinned).toBe(true);
+    expect(s.director.pinSelfPlate('actor')).toBe(false);
+    const received=s.callouts.filter(n=>n.targetUid==='rear');
+    expect(received.map(n=>n.value)).toEqual(['-132','-703']);
+    expect(received[0].anchor).toEqual(received[1].anchor);
+    expect(s.callouts.find(n=>n.targetUid==='actor')?.anchor?.x).toBe(home.x);
   });
 
   it('pours one uninterrupted stream from the inverted dipper onto every subsequent target', () => {

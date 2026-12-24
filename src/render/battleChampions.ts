@@ -1,5 +1,6 @@
 import { clamp, lerpPoint, smooth, type MotionFrame, type Point } from './battleMotion';
 import { add, bearing, extend, GOLD, INK, IVORY, RED, span, TAU, type Brush } from './battleBrush';
+import { thunderMount, whiteBull } from './battleFamiliars';
 
 const ICE: [number, number, number] = [.5, .964, 1];
 const COPPER: [number, number, number] = [.8, .272, .042];
@@ -74,6 +75,7 @@ export function drawAvalanche(b: Brush, grip: Point, tip: Point, alpha: number):
   b.beam(grip, tip, COPPER, .66 * alpha, size * .72, 22, false);
   b.quad(ground, size * 1.53, size * .32, GOLD, .73 * alpha, 0, 2, 4);
   if (!action.strong) return;
+  if (action.awakened) whiteBull(b,tip,alpha);
   b.beam(home, edge, RED, .66 * alpha, size * .378, 22);
   for (const sign of [-1, 1]) {
     const center = add(actor, sign * size * .674, -size * .581);
@@ -106,6 +108,7 @@ export function drawThunderCourt(b: Brush, source: Point): void {
   if (action.strong) b.crest(source, size * 1.99, color, alpha);
   b.quad(source, size * 2.05, size * 2.12, INK, .94 * alpha, 0, 1, 14, false);
   const spread = twin ? smooth(windup * 1.44 - .47) : 0;
+  if (action.strong && action.awakened) thunderMount(b,source,alpha);
   b.sprite(prop, source, size, turn, alpha * (1 - spread));
   const joint = add(source, 0, -size * .064);
   for (const sign of [-1,1]) {

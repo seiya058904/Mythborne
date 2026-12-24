@@ -109,6 +109,12 @@ export class BattleChoreographer {
   public get focusTargetUid(): string | null { return this.action?.targetUid ?? null; }
   public get highlighting(): boolean { return !!this.action?.strong && !this.effects?.turbo; }
   public hasResponded(uid: string): boolean { return this.action?.responded.has(uid) ?? false; }
+  /** A mobile attacker can trigger a heal while it is over the enemy row.
+   * Keep its own HP and heal together at the vacated formation slot. */
+  public pinSelfPlate(uid: string): boolean {
+    const a = this.action;
+    return !!a?.close && a.cast.casterUid === uid && a.targetUid !== uid && a.responded.has(uid);
+  }
   /** Keep the engraved rim and its board reflection on the same exposure.
    * Ease out the current victim as the spear approaches it. */
   public dimFor(uid: string): number {
@@ -121,10 +127,12 @@ export class BattleChoreographer {
       return Math.max(base, .268 * f.windup * (1 - f.recover));
     }
     const delivery = f.action.technique.delivery;
+    const familiar = f.action.technique.motif === 'insight' || f.action.awakened &&
+      ['niu_mowang','wen_zhong','zhao_gongming','shen_gongbao'].includes(f.action.cast.deityId);
     if (delivery !== 'trinity' && delivery !== 'silk' && delivery !== 'arrow' && delivery !== 'avatar' &&
-        delivery !== 'eye' && delivery !== 'hound' && f.action.technique.motif !== 'dew') return base;
+        delivery !== 'eye' && delivery !== 'hound' && !familiar && f.action.technique.motif !== 'dew') return base;
     const a = f.action;
-    const manifested = delivery === 'trinity' || delivery === 'avatar' || delivery === 'eye' || delivery === 'hound';
+    const manifested = familiar || delivery === 'trinity' || delivery === 'avatar' || delivery === 'eye' || delivery === 'hound';
     const caster = manifested ? .12 + .814 * smooth((f.windup - .52) / .46) : .23;
     const exposure = uid === a.cast.casterUid ? caster :
       uid === a.targetUid ? .76 - f.launch * .44 : a.responded.has(uid) ? .61 : .87;
@@ -517,8 +525,8 @@ export class BattleChoreographer {
     const lane = previous && this.elapsed - previous.last < 0.79 ? (previous.idx + 1) % 3 : 0;
     this.floatLanes.set(key, { idx: lane, last: this.elapsed });
     const mobile = this.screenW < 700 || this.screenH < 520;
-    const group = this.action && value.startsWith('+') &&
-      (this.action.hits.length > 1 || this.action.groupSupport && this.action.recipientUids.includes(targetUid));
+    const group = this.action && value.startsWith('+') && (this.pinSelfPlate(targetUid) ||
+      this.action.hits.length > 1 || this.action.groupSupport && this.action.recipientUids.includes(targetUid));
     const area = this.action && this.action.damagedUids.size > 1 && this.action.damagedUids.has(targetUid) ||
       this.relic && this.relic.targets.size > 1 && this.relic.targets.has(targetUid);
     const side = v.x > this.screenW * 0.5 ? -1 : 1;
@@ -526,7 +534,8 @@ export class BattleChoreographer {
     const wing = mobile ? Math.min(66, this.screenW * 0.19) : 89;
     // Split reaction names and their eventual bonus onto opposite shoulders.
     // A whole-row attack stays close to each victim, away from the row behind.
-    const cluster = !!(group || area) && (!minor || cls === 'ft-chain');
+    const cluster = !!(group || area || chain && this.action?.strong && !this.action.damagedUids.has(targetUid))
+      && (!minor || cls === 'ft-chain');
     const dx = cluster ? 0 : chain ? (space < wing + 31 ? side : -side) * wing :
       minor ? side * (area ? wing * 0.56 : wing) : [0, 16, -16][lane];
     const dy = cluster ? (this.arena?.unitH ?? 104) * .19 : chain ? (mobile ? 13 : 32) :

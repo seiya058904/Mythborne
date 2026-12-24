@@ -2,6 +2,7 @@ import { lerpPoint, mix, smooth, type MotionFrame, type Point, type RGB } from '
 import { drawSunBow } from './battleHouyi';
 import { drawDew } from './battleDew';
 import { drawErlang } from './battleErlang';
+import { drawBook, tigerMount } from './battleFamiliars';
 import { drawScales, drawSutra, drawThunderCourt } from './battleChampions';
 import { add, bearing, extend, GEMS, GOLD, INK, IVORY, RED, span, TAU, WHITE, type Brush } from './battleBrush';
 
@@ -261,6 +262,7 @@ function sphere(b: Brush): void {
   const { prop, color, motif } = a.technique;
   const alpha = windup * fade;
   const origin = shoulder(f);
+  if (a.awakened && a.strong && a.cast.deityId === 'zhao_gongming') tigerMount(b,origin,alpha);
   if (motif === 'lasso') return dragonRope(b, origin, alpha);
   const count = 24;
   const clock = a.time * (reduced ? 0.2 : 2.45);
@@ -415,6 +417,7 @@ function elements(b: Brush): void {
       b.star(fire, flameSize * 0.45, IVORY, alpha);
     }
   } else if (delivery === 'water') {
+    if (a.strong && a.awakened && motif === 'curse') tigerMount(b,start,alpha,true);
     b.sprite(prop, start, size * (motif === 'curse' ? 0.65 : 0.86), motif === 'tide' ? angle : -side * (0.18 + 0.56 * launch), alpha);
     const count = a.strong ? 3 : 1;
     for (let i = 0; i < count; i++) {
@@ -543,6 +546,7 @@ export function drawSpell(b: Brush): void {
   const { action: a, actor, windup, launch, fade, scale, reduced } = f;
   const { delivery, color } = a.technique;
   if (a.technique.motif === 'dew') return drawDew(b);
+  if (a.strong && a.technique.motif === 'insight') return drawBook(b,shoulder(f,48));
   if (delivery === 'eye' || delivery === 'hound') return drawErlang(b);
   if (a.cast.deityId === 'tang_sanzang') return drawSutra(b, shoulder(f, 28));
   if (a.cast.deityId === 'wen_zhong') return drawThunderCourt(b, shoulder(f, 35));

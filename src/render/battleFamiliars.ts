@@ -1,0 +1,173 @@
+import { clamp, lerpPoint, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
+import { add, extend, GOLD, INK, IVORY, TAU, WHITE, type Brush } from './battleBrush';
+
+const TEAL: RGB = [.178,.916,.728];
+const FROST: RGB = [.46,.873,1];
+const LAPIS: RGB = [.174,.135,.433];
+type Beast = 'prop_black_tiger' | 'prop_snow_bull' | 'prop_mo_qilin';
+
+/** The three mounts use a 128 x 96 plane and share the same named joints.
+ * Moving the nose to a contact point must also carry shoulders and feet. */
+export function steedPose(anchor: Point, width: number, roll: number, side: number, nose: boolean) {
+  const joint = (x:number,y:number) => {
+    const dx = (x - 64) * width * side / 128, dy = (y - 48) * width / 128;
+    return {x:dx * Math.cos(roll) - dy * Math.sin(roll), y:dx * Math.sin(roll) + dy * Math.cos(roll)};
+  };
+  const hinge = nose ? joint(123,31) : joint(58,29);
+  const center = add(anchor,-hinge.x,-hinge.y);
+  const point = (x:number,y:number) => {
+    const p = joint(x,y);
+    return add(center,p.x,p.y);
+  };
+  return { center, width, roll, nose:point(123,31), shoulder:point(58,29),
+    fore:point(87,84), hind:point(27,81), tail:point(8,44) };
+}
+
+function conjure(b: Brush, mount: Beast, p: ReturnType<typeof steedPose>, tone: RGB, alpha: number, tint = WHITE) {
+  const { side, action, launch, reduced } = b.frame;
+  b.figure(mount,p.center,p.width,p.roll,alpha,side < 0,tint);
+  const w = p.width, t = reduced ? 0 : action.time * 3.57;
+  const foot = lerpPoint(p.fore,p.hind,.45);
+  b.quad(foot,w*1.13,w*.163,INK,alpha*.963,0,1,.26,false);
+  b.quad(foot,w*.926,w*.199,tone,alpha*.691,0,2,5);
+  if (reduced || b.quiet) return;
+  for (const toe of [p.fore,p.hind]) {
+    const trample = extend(toe,p.roll,-side*w*(.382 + .271 * Math.sin(launch*Math.PI)));
+    b.beam(trample,toe,tone,alpha*.711,w*.136,16);
+    b.star(toe,w*.123,IVORY,alpha*.747);
+  }
+  for (let i=0; i<3; i++) {
+    const phase = i - 1;
+    const end = add(p.tail, -side*w*(.28 + .157*Math.sin(t + i)), w * (.082*phase+.068*Math.cos(t + i)));
+    b.beam(end, p.tail, i % 2 ? GOLD : tone, alpha * .542, w * .073, 23);
+  }
+}
+
+/** The charge ends at the horn, underneath the iron staff. */
+export function whiteBull(b: Brush, tip: Point, alpha: number) {
+  const f = b.frame;
+  const { actor, side, launch, windup, arena, action, reduced } = f;
+  const w = Math.min(f.width * .478, (arena?.unitH ?? f.scale*148) * 1.265);
+  const horn = lerpPoint(add(actor,side*w*.458,w*.152),tip,action.index ? 1 : smooth(launch * 1.07));
+  const roll = side * (reduced ? -.06 : -.182 + .226 * launch - .12 * Math.sin(launch*Math.PI));
+  const p = steedPose(horn,w * (.704 + .296*windup),roll,side,true);
+  b.quad(p.center,w*1.71,w*.839,INK,.84*alpha,0,1,4,false);
+  conjure(b,'prop_snow_bull',p,IVORY,alpha);
+  b.arc(p.nose,w * .28,roll + side * .842,side * 2.16,GOLD,alpha*.728,.177);
+  b.star(p.nose,w*.188,IVORY,alpha);
+}
+
+export function thunderMount(b: Brush, origin: Point, alpha: number) {
+  const { action, side, launch, windup, arena, width, scale, reduced } = b.frame;
+  const w = Math.min(width * .414, (arena?.unitH ?? scale * 144) * 1.425);
+  const recoil = reduced ? 0 : Math.sin(launch*Math.PI);
+  const shoulder = add(origin,-side * w*.198, w * (.244 - .116 * recoil));
+  const p = steedPose(shoulder,w * (.68 + .32 * windup),side * (.07 - .121 * recoil),side,false);
+  conjure(b,'prop_mo_qilin',p,FROST,alpha);
+  const horn = add(p.nose, -side * w * .138, -w * (.39 + .049 * Math.sin(action.time*4)));
+  b.lightning(horn,p.nose,FROST,alpha,w * .206,.422);
+  b.lightning(origin,horn,GOLD,.72*alpha,w*.149,.438);
+  b.star(p.nose,w*.181,IVORY,alpha);
+}
+
+export function tigerMount(b: Brush, origin: Point, alpha: number, night = false) {
+  const { action, side, windup, launch, arena, width, reduced, scale } = b.frame;
+  const w = Math.min(width*.428, (arena?.unitH ?? scale * 133)*1.384);
+  const stride = reduced ? 0 : Math.sin(Math.PI*launch);
+  const shoulder = add(origin, -side*w * (.181 - .127*stride), w*(.194 - .105*stride));
+  const p = steedPose(shoulder,w * (.632 + windup*.368),side*(.05 - .145*stride),side,false);
+  conjure(b,'prop_black_tiger',p, night ? LAPIS : GOLD,alpha,night ? [.633,.662,.954] : WHITE);
+  if (night) {
+    b.quad(p.center,w*1.77,w*1.14,LAPIS,alpha*.88,0,1,2,false);
+    b.arc(p.center,w*.371,action.time,4.926,FROST,alpha*.762,.053);
+    return;
+  }
+  const whip = add(p.shoulder,0,w*-.079);
+  const turn = side * (.419 - .278 * Math.cos(launch * Math.PI));
+  b.sprite('prop_thunder_whip',whip,w * .745,turn,alpha);
+  b.star(p.nose,w*.129,IVORY,alpha);
+}
+
+function antlers(b: Brush, origin: Point, size: number, alpha: number) {
+  const { windup, reduced, action } = b.frame;
+  const t = reduced ? 0 : action.time;
+  for (const sign of [-1,1]) {
+    const base = add(origin, sign*size*.285, -size*.234);
+    const bend = add(origin, sign*size*.517, -size*.429);
+    const tip = add(origin, sign*size*.615, -size*(.721 + .049*Math.sin(t*2)));
+    const active = lerpPoint(bend,tip,smooth(windup));
+    for (const [a,p] of [[base,bend],[bend,active]]) {
+      b.beam(a,p,TEAL,alpha*.97,size*.141,19,false);
+      b.beam(a,p,IVORY,alpha*.79,size*.043,12);
+    }
+    for (const n of [0,1]) {
+      const branch = lerpPoint(base,active,.33 + n*.31);
+      const bud = add(branch,sign*size*(.077-n*.188),size*-.172);
+      b.beam(branch,bud,TEAL,alpha*.88,size*.063,19);
+      b.quad(bud,size*.133,size*.058,IVORY,alpha,-Math.PI/2,28,0,false);
+    }
+    b.star(active,size*.111,IVORY,alpha);
+  }
+}
+
+function pageFlight(origin: Point, end: Point, k: number, lift: number) {
+  return add(lerpPoint(origin, end, smooth(k)),0,-Math.sin(k*Math.PI)*lift);
+}
+
+/** Bai Ze casts an individual leaf at each enemy, then sends ink back
+ * through the open book. Only a real heal can light an allied page. */
+export function drawBook(b: Brush, origin: Point) {
+  const f: MotionFrame = b.frame;
+  const { action, side, scale, windup, launch, fade, target, reduced, arena } = f;
+  const ex = action.cast.skillKind === 'exclusive';
+  const color = ex ? FROST : TEAL;
+  const alpha = windup * fade;
+  const t = reduced ? 0 : action.time;
+  const w = Math.min(f.width * .422,(arena?.unitH ?? scale * 143) * (ex ? 1.08 : 1.258));
+  const center = add(origin,0,w * (.131 + .035 * Math.sin(t*3.2)));
+  const shine = alpha * (1 - smooth((action.time - action.contactAt)/.384));
+  b.crest(center,w*1.719,color,alpha);
+  b.quad(center,w*1.87,w*1.265,INK,alpha*.919,0,1,2,false);
+  if (action.awakened) antlers(b,center,w,alpha);
+  const open = .57 + .43 * smooth(windup);
+  const roll = side * (-.18 + .231 * open) + .061*Math.sin(t*2.03);
+  b.figure('prop_celestial_book',center,w * open,roll,alpha,side<0);
+  const hinge = add(center,0,-w*.164);
+  const many = action.hits.length;
+  const orbit = w * .611;
+  for (let i=0; i<many; i++) {
+    if (i < action.index) continue;
+    const current = i === action.index;
+    const a = -(i + 1) * Math.PI / (many + 1);
+    const seat = add(hinge,Math.cos(a)*orbit,Math.sin(a)*orbit*.842);
+    const source = lerpPoint(hinge,seat,windup);
+    const paper = current ? pageFlight(source,target,launch,w*.225) : source;
+    const pulse = current ? smooth(launch * 2) : 0;
+    const sw = w*(.133 + pulse * .181);
+    const tilt = mixRotation(a,side,pulse,t+i);
+    b.sprite(ex ? 'prop_third_eye' : 'prop_talisman_seal',paper,sw,tilt,current ? shine : alpha);
+    if (current) {
+      const k = action.index ? 1 : launch;
+      b.beam(hinge,paper,color,alpha*(.273+.58*k),w*.136,22);
+      if (launch > .18) {
+        const past = pageFlight(source,target,clamp(launch-.276),w*.225);
+        b.beam(past,paper,IVORY,shine*.82,w*.091,19);
+      }
+      b.star(paper,sw*.851,IVORY,shine);
+      if (action.phase !== 'approach') b.quad(target,w*.915,w*.915,color,shine,t,29,0,false);
+    }
+  }
+  if (action.phase === 'recovery') {
+    for (const uid of action.recipientUids) {
+      if (!action.responded.has(uid)) continue;
+      const ally = f.receivers[action.recipientUids.indexOf(uid)];
+      if (!ally) continue;
+      b.beam(hinge,ally,color,alpha*.625,w*.076,23);
+      b.quad(ally,w*.714,w*.217,color,alpha,.041,2,3);
+    }
+  }
+}
+
+function mixRotation(a: number, side: number, k: number, t: number) {
+  return (a + Math.PI / 2) * .68 * (1 - k) + side * k * TAU + .131 * Math.sin(t * 2.08);
+}

@@ -129,6 +129,7 @@ export class BattlePresentation {
   private banner: CinematicBanner | null = null;
   private host?: HTMLElement;
   private hits = new Map<string, { count: number; total: number; x: number; y: number; element: HTMLElement }>();
+  private leadingBonus = new Map<string, FloatingNumber>();
   private lastHealing?: HTMLElement;
   private captions = new Map<string, FloatingNumber>();
   private readonly numbers = new Set<FloatingNumber>();
@@ -164,6 +165,7 @@ export class BattlePresentation {
   }
 
   clear(): void {
+    this.leadingBonus.clear();
     this.captions.clear();
     this.lastHealing = undefined;
     this.hits.clear();
@@ -176,6 +178,7 @@ export class BattlePresentation {
   }
 
   beginAction(): void {
+    this.leadingBonus.clear();
     this.captions.clear();
     this.lastHealing = undefined;
     this.hits.clear();
@@ -313,6 +316,20 @@ export class BattlePresentation {
     const count = previous ? previous.count + 1 : 1;
     const total = (previous ? previous.total : 0) + Math.abs(Number(c.value || 0));
     let follow: HTMLElement | undefined;
+    // A shockwave from the front rank can strike a rear enemy *before*
+    // the weapon gets there. Keep the bonus visible immediately and hand
+    // it off to the later, larger callout without adding it to the combo.
+    const ahead = c.targetUid && this.leadingBonus.get(c.targetUid);
+    if (c.targetUid && ahead && c.anchor && !aid && hit && this.numbers.has(ahead)) {
+      this.leadingBonus.delete(c.targetUid);
+      this.numbers.delete(ahead);
+      ahead.element.remove();
+      follow = document.createElement('small');
+      follow.className = 'ft-follow';
+      follow.dataset.effect = ahead.element.querySelector('span')?.textContent || '连携';
+      follow.dataset.amount = String(Math.abs(Number(ahead.element.querySelector('b')?.textContent || 0)));
+      follow.textContent = follow.dataset.effect + ' -' + follow.dataset.amount;
+    }
     if (previous) {
       for (const n of this.numbers) {
         if (n.element === previous.element) {
@@ -343,6 +360,7 @@ export class BattlePresentation {
       pin: c.anchor && { world: c.anchor, left: 0, top: 0, offsetX: 0, offsetY: 0, maxLift: 0 },
       width: 0, height: 0, age: 0, major, minor, lift: 0, life: calloutLifetime(major, minor) };
     this.place(number, width, height);
+    if (c.targetUid && c.cls === 'ft-chain' && c.value && c.anchor) this.leadingBonus.set(c.targetUid,number);
     if (caption) this.captions.set(caption, number);
     layer.append(el);
     if (hit) this.hits.set(hit, { count, total, x: number.x, y: number.y, element: el });
