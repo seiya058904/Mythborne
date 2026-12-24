@@ -43,10 +43,9 @@
 }
 .verdict-crown::before {
   content:""; position:absolute; inset:-53%;
-  background:repeating-conic-gradient(from 17deg,transparent 0deg 6deg,var(--light) 7deg,transparent 9deg 14deg),
-    radial-gradient(ellipse,var(--glow),transparent 58%);
-  mask-image:radial-gradient(circle,black,transparent 68%); opacity:.45;
+  background:var(--crest) left center/200% 100% no-repeat; opacity:.45;
 }
+.lost .verdict-crown::before { background-position:right center; }
 .verdict-crown b {
   position:absolute; z-index:2; top:45%; left:47.5%; width:5%; height:10%; opacity:0;
   clip-path:polygon(50% 0,68% 40%,100% 50%,68% 57%,50% 100%,34% 58%,0 50%,34% 42%);

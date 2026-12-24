@@ -98,9 +98,45 @@ def tile():
     ]
 
 
+def victory_light():
+    """Phoenix and lotus coronas. The sparks stay separate animated elements."""
+    sheet=Image.new('RGBA',(1024,512))
+    y,x=np.mgrid[-512:512,-512:512]+.5
+    r=np.hypot(x,y)*math.sqrt(2)/1024
+    angle=np.arctan2(x,-y)
+    # Twenty-six regular rays, each with a narrow highlight and a softer side.
+    t=(angle*26/math.tau-.71+.5)%1-.5
+    shafts=(1-np.abs(t)/np.where(t<0,.08,.16)).clip(0,1)
+    shafts*=.88+.12*np.cos(angle*5)
+    glint=(1-np.abs(t-.37)/.028).clip(0,1)*.34
+    top=np.maximum(shafts,glint)
+    core=(1-r/.58).clip(0,1)
+    alpha=top+core*(1-top)
+    falloff=(1-r/.68).clip(0,1)
+    def coverage(channel):
+        layer=Image.fromarray(channel.astype('float32'))
+        return np.asarray(layer.resize((512,512),Image.Resampling.LANCZOS)).clip(0,1)
+    # Preserve smooth transparency but avoid encoding near-invisible colour
+    # noise in the antialiased edges of the spokes.
+    mask=coverage(alpha*falloff)
+    ratio=coverage(top*falloff)/np.maximum(1e-6,mask)
+    weight=(np.minimum(1,ratio)*12).round()[:,:,None]/12
+    for i,(light,glow) in enumerate([('ffdf74','f26c19'),('d6ffff','49b9fb')]):
+        bright,deep=(np.array(list(bytes.fromhex(c))) for c in (light,glow))
+        data=np.empty((*mask.shape,4),dtype='uint8')
+        data[:,:,:3]=(bright*weight+deep*(1-weight)).round()
+        # Display opacity is .45, so 128 alpha steps stay under one code
+        # value per step even over a full-contrast backdrop.
+        data[:,:,3]=(mask*127).round()*2
+        data[data[:,:,3]==0]=0
+        sheet.paste(Image.fromarray(data),(512*i,0))
+    return sheet
+
+
 if __name__=='__main__':
     # Each 200 x 100 cell is 96% paint plus a 2% extruded edge on all sides.
     # Thus the CSS size is 625% and the positions are (2 + 100*n) / 504.
     rows=[[np.pad(a,((2,2),(4,4),(0,0)),mode='edge') for a in row] for row in tile()]
     result=np.concatenate([np.concatenate(row,axis=1) for row in rows],axis=0)
     Image.fromarray(result).save(OUT,optimize=True)
+    victory_light().save(OUT.with_name('crest.png'),optimize=True)
