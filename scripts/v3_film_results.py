@@ -109,6 +109,23 @@ def inspect(page,key,out,sheet=False):
         assert all(item['dx']<=1 for item in geom),(w,key,geom)
         if w>=1280:
             assert geom[1]['dy']<=1,(w,key,geom)
+        jump=page.locator('[data-result-jump]')
+        if w in (393,320):
+            assert jump.is_visible()
+            await_position="""()=>{
+              const tab=document.querySelector('.metric-selector [aria-pressed=true]');
+              const r=tab.getBoundingClientRect();
+              return document.activeElement===tab && r.top>0 && r.bottom<innerHeight;
+            }"""
+            jump.tap()
+            page.wait_for_function(await_position,timeout=2200)
+            page.wait_for_timeout(445)
+            page.screenshot(path=out/f'{key}-{w}-jump.png')
+            page.locator('[data-measure=taken]').tap()
+            assert page.locator('.settlement').get_attribute('data-score')=='taken'
+            page.locator('[data-measure=dealt]').tap()
+        elif w>=1024:
+            assert not jump.is_visible()
         if w in (393,844,320):
             page.locator('.outcome-frame').evaluate('el=>el.scrollTop=el.scrollHeight')
             page.wait_for_timeout(180)
@@ -124,7 +141,18 @@ def inspect(page,key,out,sheet=False):
         total=sum(u[m] for u in report['unitReports'])+report.get(card_fields[m],0)
         assert int(btn.locator('strong').inner_text().replace(',',''))==total
         shown=page.locator(f'.war-row [data-value="{m}"] strong').all_text_contents()
-        assert [int(x.replace(',','')) for x in shown]==[u[m] for u in report['unitReports']]+[report.get(card_fields[m],0)]
+        values=[u[m] for u in report['unitReports']]+[report.get(card_fields[m],0)]
+        assert [int(x.replace(',','')) for x in shown]==values
+        bars=page.locator(f'.war-row [data-value="{m}"]').evaluate_all("""nodes=>nodes.map(el=>({
+          ratio:parseFloat(el.querySelector('i>i').style.getPropertyValue('--p')),
+          peak:el.hasAttribute('data-peak'),track:el.querySelector('i').clientWidth,
+          readable:el.querySelector('em')?.textContent || ''
+        }))""")
+        assert max(b['track'] for b in bars)-min(b['track'] for b in bars)<=1,(m,bars)
+        for bar,value in zip(bars,values,strict=True):
+            assert abs(bar['ratio']-(value/total if total else 0))<1e-6
+            assert bar['peak']==bool(value and value==max(values))
+            assert ('%' in bar['readable'])==bool(value)
         if m=='healed':
             page.wait_for_timeout(610)
             page.screenshot(path=out/f'{key}-healing.png')

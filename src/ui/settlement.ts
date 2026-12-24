@@ -9,6 +9,7 @@ import type { BattleSummaryReport, SaveSlotData, StageDef } from '../types';
 import { cardName,portrait } from './catalogue';
 import { alertDot,fmt,icon,jewel,seal } from './insignia';
 import { powerMark } from './powerDisplay';
+import { escapeHtml } from './ornament';
 import './settlement.css';
 
 export type Result = {
@@ -36,6 +37,15 @@ export function contributions(report:BattleSummaryReport) {
     peaks[k]=Math.max(row[k],peaks[k]);
   }
   return {rows,totals,peaks};
+}
+
+/** Round shares without labelling a nonzero contribution as zero, or a near-solo as 100%. */
+export function contributionShare(value:number,total:number) {
+  if (!value||!total) return '';
+  if (value===total) return '100%';
+  const share=value*100/total;
+  if (share<1) return '<1%';
+  return share>99?'>99%':Math.round(share)+'%';
 }
 export function followingStage(s:SaveSlotData,stage:StageDef) {
   const path=accessibleStages(s);
@@ -76,7 +86,7 @@ function prizeSummary(s:SaveSlotData,gl:GlEngine,r:ClaimedRewardSummary) {
       ${portrait(gl,'deity',id,'card',s.roster[id]?.awakened)}
       <span><strong>${cardName('deity',id)}</strong>
         <small>${r.duplicate?`重复 · ${fmt(r.duplicate)} <span>修为已计入</span>`:'首通新获神将'}</small></span>
-      <b>详情 ›</b></button>`:
+      <b>${r.duplicate?'详情':'查看并上阵'} ›</b></button>`:
     `<h3>${r.firstClear?'首通奖励':'战利品'}${!warning?`<small>${icon('check')}已入库</small>`:''}</h3>`;
   return `${heading}
     <div class="spoils">${coin('gold','修为')}${coin('jade','灵玉')}</div>
@@ -102,8 +112,13 @@ function ledger(s:SaveSlotData,gl:GlEngine,r:BattleSummaryReport) {
       <div class="war-rows" data-scroll="results">${rows.map((f,i)=>{
         const u=r.unitReports[i],id=u?.deityId;
         const hasAction=id&&availableGrowth(s,'deity',id).length;
-        const bars=keys.map(k=>`<span class="measure score ${k}" data-value="${k}">
-          <i><i style="--p:${peaks[k]?f[k]/peaks[k]:0}"></i></i><strong>${fmt(f[k])}</strong></span>`).join('');
+        const bars=keys.map(k=>{
+          const value=f[k], total=totals[k];
+          const lead=value>0&&value===peaks[k];
+          return `<span class="measure score ${k}" data-value="${k}"${lead?' data-peak':''}${value>=100000?' data-wide':''}>
+            <i aria-hidden="true"><i style="--p:${total?value/total:0}"></i></i><strong>${fmt(value)}</strong>
+            ${value?`<em>${lead?'<span>最高</span>':''}占 ${escapeHtml(contributionShare(value,total))}</em>`:''}</span>`;
+        }).join('');
         if(!u)return `<div class="war-row card-outcome">
           <span class="ledger-art">${jewel('scroll')}</span><span class="unit-outcome"><b>战术牌</b><small>灵宝与秘卷</small></span>${bars}</div>`;
         const health=u.alive?`余血 ${u.hpPct?u.hpPct+'%':'&lt;1%'}`:'离场';
@@ -129,10 +144,11 @@ export function settlement(s:SaveSlotData,gl:GlEngine,stage:StageDef,result:Resu
     <div class="outcome-frame" tabindex="-1" aria-label="${stage.name} · ${verdict} · 本局战报">
       <section class="outcome-intro">
         <div class="war-verdict">
-          <div class="verdict-crown" aria-hidden="true"><i></i></div>
+          <div class="verdict-crown" aria-hidden="true"><i></i>${Array.from({length:10},(_,i)=>`<b style="--ray:${(i*36)-18}deg;--wait:${285+i%3*61}ms"></b>`).join('')}</div>
           <h1>${verdict}${seal(won&&reward?.firstClear?'首胜':'封神')}</h1>
           <h2>${label}</h2>
           <span>第 ${r.rounds} 轮　·　${survived} / ${r.unitReports.length} 名神将在阵</span>
+          <button data-result-jump="ledger" aria-label="查看演武战报">看战报 ↓</button>
         </div>
         <section class="outcome-rewards" style="--land-x:${((stage.chapter-1)%3)*50}%;--land-y:${stage.chapter>3?100:0}%">
           ${won&&reward?prizeSummary(s,gl,reward):advice(s,stage,r)}
