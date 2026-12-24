@@ -1956,7 +1956,7 @@ export const DEITIES: Record<string, DeityDef> = {
         power: 2.4,
         pierceFront: true,
         vfx: 'boss_chaos_lotus',
-        propId: 'prop_chaos_lotus',
+        propId: 'prop_godslayer',
       },
     },
   },

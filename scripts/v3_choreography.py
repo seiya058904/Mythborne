@@ -265,6 +265,7 @@ PROBE = r"""async () => {
     prop_iron_staff:[45/96,0],prop_bajie_rake:[45/96,0],prop_sun_arrow:[45/96,0],
     prop_dragon_lance:[46/96,0],prop_khakkhara:[46/96,0],prop_vajra:[45/96,0],
     prop_xiaotian_hound:[37/80,-11/80],prop_fire_chariot:[37/80,-8/80],
+    prop_godslayer:[46/96,0],
   };
   function checkTip(weapon,v) {
     if (!weapon) fail('missing weapon on contact');
@@ -329,6 +330,9 @@ PROBE = r"""async () => {
     if (m.technique.delivery==='silk') {
       const ring=props.findLast(p=>p.propId==='prop_universe_ring');
       if (!ring || Math.hypot(ring.x-v.x,ring.y-v.y)>.01) fail('sash ring missed the receiver');
+    }
+    if (m.cast.deityId==='boss_luohou' && m.strong && m.last) {
+      checkTip(props.findLast(p=>p.propId==='prop_godslayer'),v);
     }
     if (m.technique.motif==='convoy') {
       // The leading chariot carries two additional silhouette passes.

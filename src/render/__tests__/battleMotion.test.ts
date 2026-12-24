@@ -17,7 +17,7 @@ import { drawAction, drawChargedEdge, meleePose, playImpact } from '../battleAct
 import { cudgelPose, palmSeal } from '../battleWukong';
 import { erlangPose, houndPose } from '../battleErlang';
 import { steedPose } from '../battleFamiliars';
-import { dipperPose, shoulder } from '../battleSpellFx';
+import { dipperPose, godslayerPose, shoulder } from '../battleSpellFx';
 import { imperialPose } from '../battleMandate';
 import { sashPose, trinityPose } from '../battleNezha';
 import { sunBowPose } from '../battleHouyi';
@@ -402,6 +402,41 @@ describe('Causal battle choreography', () => {
               }
             }
           }
+        }
+      }
+    }
+  });
+
+  it('launches one physical Godslayer on the last lotus petal and drives it through each column hit', () => {
+    for (const [width, height] of [[320, 568], [844, 390], [1920, 1080]]) {
+      const board = battleLayout(width, height, true);
+      for (const kind of ['ultimate', 'exclusive'] as const) {
+        const track = new SkillTrack(cast('boss_luohou', kind), [hit('one'), hit('two')], false);
+        const home = board.coordinates('enemy', 4);
+        const heart = { x: width * .5, y: height * .375 };
+        for (const slot of [1, 4]) {
+          const target = board.coordinates('player', slot);
+          if (slot === 4) track.nextStroke(target);
+          track.time = track.contactAt;
+          const f = track.sample(home, target, width, height, false, board);
+          const spear = godslayerPose(f, heart, 182);
+          const point = avatarJoint(spear.center, spear.width, spear.angle, 1, 96, 48, 94, 24);
+          const grip = avatarJoint(spear.center, spear.width, spear.angle, 1, 96, 48, 16, 24);
+          expect(point.x).toBeCloseTo(target.x, 5);
+          expect(point.y).toBeCloseTo(target.y, 5);
+          expect(grip.x).toBeCloseTo(spear.hand.x, 5);
+          expect(grip.y).toBeCloseTo(spear.hand.y, 5);
+          const visible: string[] = [];
+          drawAction({
+            width, height, propFrames: atlas.frames, drawAureole() {}, beginFxBatch() {},
+            flushFxBatch() {}, pushFxQuad() {},
+            drawProps(items: PropDrawItem[]) {
+              visible.push(...items.filter(it => it.tint.slice(0, 3).every(c => c === 1)).map(it => it.propId));
+            },
+          } as unknown as GlEngine, track.time, f);
+          expect(visible).toContain('prop_chaos_lotus');
+          expect(visible.filter(id => id === 'prop_godslayer')).toHaveLength(kind === 'exclusive' || track.last ? 1 : 0);
+          track.land(target, f.actor);
         }
       }
     }

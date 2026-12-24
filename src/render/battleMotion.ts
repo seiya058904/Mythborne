@@ -101,7 +101,7 @@ export function techniqueFor(cast: Cast): Technique {
     case 'boss_niumowang': return mode('sweep', 'iron_staff', SCARLET, 'bull');
     case 'boss_lijing': return mode(strong ? 'tower' : 'sweep', strong ? 'pagoda_tower' : 'sword_juexian', GOLD, 'tower');
     case 'boss_wenzhong': return mode('bolt', 'thunder_whip', VIOLET, 'whips');
-    case 'boss_luohou': return mode('void', 'chaos_lotus', VIOLET, 'lotus');
+    case 'boss_luohou': return mode('void', ex ? 'godslayer' : 'chaos_lotus', VIOLET, 'lotus');
     case 'enemy_yaksha': return mode('thrust', 'tri_glaive', AZURE, 'fork');
     case 'enemy_fire_demon': return mode('sweep', 'sword_zhuxian', SCARLET, 'ember');
     case 'enemy_sky_guard': return mode(ex ? 'ward' : 'shield', 'xingtian_shield', GOLD, 'brace');

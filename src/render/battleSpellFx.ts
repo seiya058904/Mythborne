@@ -334,6 +334,49 @@ function invertDipper(b: Brush): void {
   b.star(tip, size * .36, IVORY, alpha);
 }
 
+/** The last lotus petal becomes a spear. In the exclusive attack the
+ * same weapon stays in the world as it travels down the column. */
+export function godslayerPose(f: MotionFrame, heart: Point, size: number) {
+  const { action, launch, windup, reduced, side } = f;
+  const pierce = action.cast.skillKind === 'exclusive';
+  const continuous = pierce && action.index > 0;
+  const target = continuous ? f.sweepTarget : f.target;
+  const dir = bearing(heart, target);
+  const k = continuous ? 1 : launch ** (pierce ? 1.57 : 1.191);
+  const turn = reduced ? 0 : side * (pierce ? .989 : .421) * (1 - smooth(k * 1.26));
+  // A vertical spear would run behind the front ally's HP and damage.
+  // Bank into the gap, then aim along the tangent into the rear rank.
+  const lateral = !reduced && !continuous && f.arena && !f.arena.split &&
+      Math.abs(target.x - heart.x) < f.width * .131 ?
+    Math.min(f.width * .134, span(heart, target) * .214) : 0;
+  const tangent = add(heart, Math.PI * lateral * Math.cos(Math.PI * k), 0);
+  const angle = (lateral ? bearing(tangent, target) : dir) - turn;
+  const width = Math.min(size * (pierce ? 1.585 : 1.294), f.width * .667) *
+    (pierce ? .441 + .559 * windup : .224 + .776 * smooth(launch * 1.413));
+  const start = extend(heart, angle, width * (pierce ? .349 : .246));
+  const tip = add(lerpPoint(start, target, k), -lateral * Math.sin(Math.PI * k), 0);
+  const center = extend(tip, angle, -width * 46 / 96);
+  const hand = extend(tip, angle, -width * 78 / 96);
+  return { center, hand, tip, angle, width };
+}
+
+function godslayer(b: Brush, heart: Point, size: number, alpha: number): void {
+  const f = b.frame;
+  const { center, hand, tip, angle, width } = godslayerPose(f, heart, size);
+  const color = f.action.technique.color;
+  const wash: RGB = [1, .116, .447];
+  const plume = extend(hand, angle, -width * .53);
+  b.beam(plume, tip, color, alpha * .73, width * .429, 23);
+  b.wisp(plume, tip, wash, alpha * .88, width * .106);
+  for (const side of [-1, 1]) {
+    const blade = extend(center, angle + side * 1.237, width * .219);
+    b.wisp(blade, tip, wash, alpha, width * .061);
+    if (!f.reduced) b.lightning(hand, blade, color, alpha * .723, width * .121, .327);
+  }
+  b.figure('prop_godslayer', center, width, angle, alpha, false);
+  b.star(tip, width * .216, IVORY, alpha);
+}
+
 /** A black lotus opens in the empty lane. Its own twelve petals, not
  * twelve extra impacts, form the wheel. One thorn peels away per victim. */
 function blackLotus(b: Brush, start: Point, alpha: number): void {
@@ -371,7 +414,9 @@ function blackLotus(b: Brush, start: Point, alpha: number): void {
       }
     }
   }
-  b.figure(a.technique.prop, center, w, 0, alpha, false);
+  b.figure('prop_chaos_lotus', center, w, 0, alpha, false);
+  if (a.cast.skillKind === 'exclusive') return godslayer(b, heart, w, alpha);
+  if (a.strong && a.last) return godslayer(b, heart, w, alpha * smooth(launch * 2.79));
   const k = launch ** 1.341;
   if (k <= .001) return;
   // The point, head and violet vapour turn together, including strikes
