@@ -9,7 +9,7 @@
  *   4-channel physical Material Masks + 4-Tier Treasure Material System + Mythic Ink/Blade/Array FX).
  */
 
-import { BATTLE_SKY_GLSL } from './battleSky';
+import { BATTLE_SKY_GLSL, BATTLE_STROKE_GLSL } from './battleSky';
 
 export const FULLSCREEN_VS = `#version 300 es
 precision highp float;
@@ -1263,7 +1263,9 @@ void main() {
 
   vec2 p = floor((v_local + 0.5) * v_size / 3.0) * 3.0 + 1.5 - v_size * 0.5;
 
-  if (mode < 0.5) {
+  if (mode >= 8.5) {
+    ${BATTLE_STROKE_GLSL}
+  } else if (mode < 0.5) {
     if (pW >= 1.5) {
       vec2 ap = abs(v_local * 2.0);
       float star = min(max(ap.x, ap.y * 3.4), max(ap.y, ap.x * 3.4));
