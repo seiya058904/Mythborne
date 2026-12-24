@@ -1,12 +1,12 @@
 import { clamp, lerpPoint, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
-import { add, bearing, extend, GOLD, INK, IVORY, TAU, WHITE, type Brush } from './battleBrush';
+import { add, bearing, extend, GOLD, INK, IVORY, TAU, type Brush } from './battleBrush';
 
 const TEAL: RGB = [.178,.916,.728];
 const FROST: RGB = [.46,.873,1];
 const LAPIS: RGB = [.174,.135,.433];
-type Beast = 'prop_black_tiger' | 'prop_snow_bull' | 'prop_mo_qilin';
+type Beast = 'prop_black_tiger' | 'prop_snow_bull' | 'prop_mo_qilin' | 'prop_black_panther';
 
-/** The three mounts use a 128 x 96 plane and share the same named joints.
+/** All four mounts use a 128 x 96 plane and share the same named joints.
  * Moving the nose to a contact point must also carry shoulders and feet. */
 export function steedPose(anchor: Point, width: number, roll: number, side: number, nose: boolean) {
   const joint = (x:number,y:number) => {
@@ -23,9 +23,9 @@ export function steedPose(anchor: Point, width: number, roll: number, side: numb
     fore:point(87,84), hind:point(27,81), tail:point(8,44) };
 }
 
-function conjure(b: Brush, mount: Beast, p: ReturnType<typeof steedPose>, tone: RGB, alpha: number, tint = WHITE) {
+function conjure(b: Brush, mount: Beast, p: ReturnType<typeof steedPose>, tone: RGB, alpha: number) {
   const { side, action, launch, reduced } = b.frame;
-  b.figure(mount,p.center,p.width,p.roll,alpha,side < 0,tint);
+  b.figure(mount,p.center,p.width,p.roll,alpha,side < 0);
   const w = p.width, t = reduced ? 0 : action.time * 3.57;
   const foot = lerpPoint(p.fore,p.hind,.45);
   b.quad(foot,w*1.13,w*.163,INK,alpha*.963,0,1,.26,false);
@@ -76,7 +76,7 @@ export function tigerMount(b: Brush, origin: Point, alpha: number, night = false
   const stride = reduced ? 0 : Math.sin(Math.PI*launch);
   const shoulder = add(origin, -side*w * (.181 - .127*stride), w*(.194 - .105*stride));
   const p = steedPose(shoulder,w * (.632 + windup*.368),side*(.05 - .145*stride),side,false);
-  conjure(b,'prop_black_tiger',p, night ? LAPIS : GOLD,alpha,night ? [.633,.662,.954] : WHITE);
+  conjure(b,night?'prop_black_panther':'prop_black_tiger',p, night ? LAPIS : GOLD,alpha);
   if (night) {
     b.quad(p.center,w*1.77,w*1.14,LAPIS,alpha*.88,0,1,2,false);
     b.arc(p.center,w*.371,action.time,4.926,FROST,alpha*.762,.053);

@@ -98,7 +98,7 @@ export function techniqueFor(cast: Cast): Technique {
     case 'baize': return mode('mirror', strong ? 'celestial_book' : 'talisman_seal', JADE, 'insight');
 
     case 'boss_aobing': return mode(strong ? 'water' : 'sweep', 'tri_glaive', AZURE, 'tide');
-    case 'boss_niumowang': return mode('sweep', 'jingu_bang', SCARLET, 'bull');
+    case 'boss_niumowang': return mode('sweep', 'iron_staff', SCARLET, 'bull');
     case 'boss_lijing': return mode(strong ? 'tower' : 'sweep', strong ? 'pagoda_tower' : 'sword_juexian', GOLD, 'tower');
     case 'boss_wenzhong': return mode('bolt', 'thunder_whip', VIOLET, 'whips');
     case 'boss_luohou': return mode('void', 'chaos_lotus', VIOLET, 'lotus');

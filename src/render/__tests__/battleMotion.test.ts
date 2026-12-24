@@ -217,6 +217,18 @@ describe('Causal battle choreography', () => {
     expect(s.director.isBusy()).toBe(false);
   });
 
+  it('plants the Bull King’s iron cap, not the Monkey King’s staff tip, at the strike point', () => {
+    for (const tier of ['basic','ultimate'] as const) {
+      const track = new SkillTrack(cast('boss_niumowang',tier), [hit()], false);
+      expect(track.technique.prop).toBe('prop_iron_staff');
+      const goal = { x:192, y:271 };
+      track.time=track.contactAt;
+      const contact=meleePose(track.sample({ x:1033,y:156 },goal,1280,720,false),1);
+      expect(contact.center.x+Math.cos(contact.angle)*contact.width*45/96).toBeCloseTo(goal.x,4);
+      expect(contact.center.y+Math.sin(contact.angle)*contact.width*45/96).toBeCloseTo(goal.y,4);
+    }
+  });
+
   it('withdraws and rematerializes a weapon around each boss phase without skipping the rest of a combo', () => {
     const bosses = ['boss_aobing', 'boss_niumowang', 'boss_lijing', 'boss_wenzhong', 'boss_luohou'];
     for (const deityId of bosses) {

@@ -22,7 +22,9 @@ export function meleePose(f: MotionFrame, k: number): WeaponPose {
     (a.technique.motif === 'genesis' ? a.cast.skillKind === 'exclusive' : a.cast.skillKind === 'ultimate');
   const rake = a.strong && a.technique.motif === 'river';
   const returnSwing = rake && a.cast.skillKind === 'ultimate';
-  const arc = rake ? returnSwing ? a.index ? -.492 : -1.018 : 1.811 :
+  const bull = a.technique.motif === 'bull';
+  const arc = bull ? a.strong ? 1.822 : -.812 :
+    rake ? returnSwing ? a.index ? -.492 : -1.018 : 1.811 :
     thrust ? 0.18 : heavy ? crosscut ? -.613 : 1.76 : 1.4;
   const swing = (a.index === 0 ? 1 - k ** 2.3 : Math.sin(k * Math.PI)) * arc * (f.reduced ? 0.26 : 1);
   let pivot = extend(actor, base - side * 0.6, 12 * scale);
@@ -36,7 +38,7 @@ export function meleePose(f: MotionFrame, k: number): WeaponPose {
   const axeLength = f.arena?.split ? Math.min(211 * scale, f.width * .182) : 130 * scale;
   // Hold a readable blade length during the rush. Interpolating the first
   // few frames against the entire battlefield would inflate a short spear.
-  const held = heavy && a.strong ? axeLength : (rake ? 148 : thrust ? 87 : heavy ? 118 : 94) * scale;
+  const held = heavy && a.strong ? axeLength : (bull ? a.strong ? 177 : 128 : rake ? 148 : thrust ? 87 : heavy ? 118 : 94) * scale;
   const distance = span(pivot,target);
   const reach = mix(held, Math.min(distance, held * 1.54), draw) +
     Math.max(0,distance - held * 1.54) * smooth((draw - .39) / .61);
@@ -142,7 +144,19 @@ function meleeStroke(b: Brush): void {
     drawRiverGuard(b, strike, alpha);
   } else if (action.strong && (motif === 'prayer' || motif === 'fork')) {
     b.beam(f.home, strike.tip, [0.39, 0.74, 1], 0.73 * alpha, 57 * scale, 25);
-  } else if (motif === 'bull' || motif === 'ember') {
+  } else if (motif === 'bull') {
+    const head = extend(strike.tip,strike.angle,-strike.width*.084);
+    const trail = extend(head,strike.angle,-strike.width*.521);
+    b.quad(head,strike.width*.899,strike.width*.768,RED,alpha*.864,strike.angle,1,11);
+    b.wisp(trail,head,GOLD,alpha*.799,strike.width*.087);
+    if (action.strong) {
+      for (const dir of [-1,1]) {
+        const tongue = extend(head,strike.angle+dir*2.48,strike.width*.226);
+        b.quad(tongue,strike.width*.292,strike.width*.628,RED,alpha*.819,
+          strike.angle-side*1.338+dir*.341,4,.13);
+      }
+    }
+  } else if (motif === 'ember') {
     b.quad(strike.tip, 59 * scale, 78 * scale, RED, 0.77 * alpha, 0, 4, 0.1);
     b.beam(actor, strike.tip, RED, alpha, 26, 14);
   }
@@ -168,7 +182,7 @@ function meleeStroke(b: Brush): void {
       b.beam(strike.pivot, strike.tip, IVORY, alpha * through * .828, strike.width * .196, 16);
     }
   }
-  b.figure(prop, strike.center, strike.width, strike.angle, alpha, false, motif === 'bull' ? [0.86, 0.55, 0.69] : WHITE);
+  b.figure(prop, strike.center, strike.width, strike.angle, alpha, false, WHITE);
   if (giant) drawTitanGrip(b,alpha);
   b.star(strike.tip, scale * (11 + 18 * launch), IVORY, 0.88 * alpha);
 }
