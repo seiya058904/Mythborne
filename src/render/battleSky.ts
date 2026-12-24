@@ -360,7 +360,7 @@ export const BATTLE_STROKE_GLSL = `
     else if (d > width * .79 && d <= width) rgb *= .293;
     else if (d > width) rgb = mix(rgb,vec3(.96,.97,1.),.362);
     a = v_color.a * (d > width ? .774 : 1.);
-  } else {
+  } else if (mode < 31.5) {
     // The brow opens around a dark vertical pupil. Refracted gold and
     // cobalt edges are carried by the same silhouette as the eye.
     float aperture = (1. - q.x * q.x) * (.079 + .737 * pW);
@@ -375,6 +375,31 @@ export const BATTLE_STROKE_GLSL = `
     else rgb = mix(vec3(.386,.697,.985),vec3(.988,.998,.984),1. - d);
     if (length(vec2(q.x + .09, q.y * .59 + .13)) < .062) rgb = vec3(1.);
     a = v_color.a;
+  } else if (mode < 32.5) {
+    // The edge glides along five short line segments sampled from the
+    // actual tip. It forks into smaller filaments at the rear.
+    float k = clamp(seed + (v_local.x + .5) * .2,0.,1.);
+    float w = .091 + .437 * k;
+    float d = abs(q.y);
+    float y = q.y * sign(pW);
+    float trace = abs(y - w * 1.257 - .053 * sin(k * 8.74));
+    if (d > w && trace > .039) discard;
+    if (d > w) rgb = mix(rgb,vec3(.969,.938,.749),.414);
+    else if (d > w * .76) rgb *= vec3(.23,.193,.27);
+    else if (d < w * .181) rgb = mix(rgb,vec3(1.,.979,.742),.824);
+    else rgb = mix(rgb,vec3(.368,.196,.177),.187);
+    a = v_color.a * smoothstep(.0,.257,k);
+  } else {
+    // Two unequal chisel strokes frame the instant of a physical hit.
+    float arc = pow(abs(cos(theta)),18.);
+    float thorn = pow(max(.0,cos(5. * theta + seed + .31)),17.);
+    float t = .098 + .553 * arc + .321 * thorn;
+    float edge = r / max(.06,t * (.93 + pW * .53));
+    if (edge > 1. || r < pW * .184) discard;
+    if (edge > .837) rgb = vec3(.103,.045,.049);
+    else if (edge < .397) rgb = vec3(1.,.984,.822);
+    else if (edge < .521) rgb = mix(rgb,vec3(1.,.878,.403),.514);
+    a = v_color.a * (1. - pW);
   }
 `;
 

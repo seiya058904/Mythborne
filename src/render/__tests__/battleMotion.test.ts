@@ -241,6 +241,43 @@ describe('Causal battle choreography', () => {
     expect(s.director.isBusy()).toBe(false);
   });
 
+  it('traces a moving blade from earlier poses without modifying the combat clock or overshooting the contact', () => {
+    for (const [w,h] of [[1280,720], [320,568], [844,390]]) {
+      const board = battleLayout(w,h,false);
+      const actor = board.coordinates('player',3), target = board.coordinates('enemy',2);
+      for (const id of ['yang_jian','nezha','pangu','ao_bing','niu_mowang']) {
+        const t = new SkillTrack(cast(id,'basic'), [hit()], false);
+        for (const quiet of [false,true]) {
+          const trail: Array<{x:number;y:number}> = [];
+          const gl = {
+            propFrames:atlas.frames, beginFxBatch() {}, flushFxBatch() {}, drawProps() {},
+            pushFxQuad(x:number,y:number,_w:number,_h:number,_c:number[],_r:number,mode:number) {
+              if (mode === 32) trail.push({x,y});
+              if (mode === 33) throw Error('Contact stroke cannot fire before a landed hit');
+            },
+          } as unknown as GlEngine;
+          t.time = t.launchAt + .741 * (t.contactAt - t.launchAt);
+          const before = t.time;
+          const f = t.sample(actor,target,w,h,false,board);
+          drawAction(gl,t.time,f,quiet);
+          drawChargedEdge(gl,f);
+          expect(t.time).toBe(before);
+          expect(t.phase).toBe('approach');
+          expect(t.sample(actor,target,w,h,false,board).actor).toEqual(f.actor);
+          if (quiet) expect(trail).toHaveLength(0);
+          else {
+            expect(trail.length).toBeGreaterThan(1);
+            expect(trail[0]).not.toEqual(trail.at(-1));
+          }
+          t.time = t.contactAt;
+          const p = meleePose(t.sample(actor,target,w,h,false,board),1);
+          expect(p.tip.x).toBeCloseTo(target.x,4);
+          expect(p.tip.y).toBeCloseTo(target.y,4);
+        }
+      }
+    }
+  });
+
   it('keeps the raised staff in frame with a fixed grip in narrow and wide arenas', () => {
     for (const [w, h] of [[390, 844], [320, 568], [844, 390], [568, 320], [1280, 720], [1440, 900], [1920, 1080]]) {
       for (const col of [0.22, 0.5, 0.78]) {

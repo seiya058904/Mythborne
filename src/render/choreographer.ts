@@ -115,7 +115,11 @@ export class BattleChoreographer {
     const f = this.effects?.actionFrame;
     if (f?.reduced || this.effects?.turbo) return 0;
     const base = this.spotlightUid && this.spotlightUid !== uid ? this.spotlightDim : 0;
-    if (!f || !f.action.strong) return base;
+    if (!f) return base;
+    if (!f.action.strong) {
+      if (!f.action.close || uid === f.action.cast.casterUid || uid === f.action.targetUid) return base;
+      return Math.max(base, .268 * f.windup * (1 - f.recover));
+    }
     const delivery = f.action.technique.delivery;
     if (delivery !== 'trinity' && delivery !== 'silk' && delivery !== 'arrow' && delivery !== 'avatar' &&
         delivery !== 'eye' && delivery !== 'hound' && f.action.technique.motif !== 'dew') return base;
@@ -396,6 +400,12 @@ export class BattleChoreographer {
       if (a.strong && !fx.turbo) {
         this.focusCameraOn(f.target.x, f.target.y, this.screenW, this.screenH, a.support ? 1.045 : 1.105,
           a.contactAt - a.time + 0.21, reduced);
+      } else if (!fx.turbo && a.close && f.arena?.split && f.height > 470) {
+        // A small push, centred between the footsteps and the contact.
+        const lead = .064;
+        this.focusCameraOn(f.width * .5 + (f.target.x - f.width * .5) * lead,
+          f.height * .45 + (f.target.y - f.height * .45) * lead, f.width, f.height,
+          a.technique.delivery === 'cleave' ? 1.052 : 1.033, a.contactAt - a.time + .11, reduced);
       }
     }
     if (a.atContact && !a.hits.length) {

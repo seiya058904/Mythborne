@@ -225,6 +225,11 @@
 .battle-unit-ov.in-action { opacity: .15; }
 @media (max-aspect-ratio: 123/100), (width < 536px) {
   .skirmish:has(> #cinematic-banner-host.unfolding-relic) .battle-unit-ov:not(.is-gone) { opacity: .15; }
+  /* In a vertical field the approach passes under the victim's HP bar.
+     Restore it at the exact event where the amount changes. */
+  .skirmish:not(.focusing) .battle-unit-ov.enemy.contact-target:not(.has-responded) .bu-plate {
+    opacity: .34;
+  }
 }
 .battle-unit-ov.out-of-focus { opacity: .06; }
 .skirmish.focusing .battle-unit-ov.has-responded:not(.is-gone) { opacity: .88; }

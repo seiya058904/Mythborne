@@ -289,8 +289,8 @@ export class SkillTrack {
     this.cutIn = showCut && this.strong ? 1.16 + Math.min(0.18, Math.max(0, cast.skillName.length - 6) * 0.036) : 0;
     this.windupAt = Math.max(0, this.cutIn - 0.19);
     const heavy = this.technique.delivery === 'cleave' || this.technique.delivery === 'avatar';
-    const gather = this.strong ? (heavy ? 0.48 : 0.4) : (heavy ? 0.28 : 0.22);
-    const swing = this.strong ? (heavy ? 0.49 : 0.44) : (this.close ? 0.32 : 0.35);
+    const gather = this.strong ? (heavy ? 0.48 : 0.4) : heavy ? .313 : this.close ? .254 : .226;
+    const swing = this.strong ? (heavy ? 0.49 : 0.44) : heavy ? .391 : this.technique.delivery === 'thrust' ? .342 : .369;
     this.launchAt = this.windupAt + gather;
     this.firstContact = this.contactAt = this.launchAt + swing;
     this.recovery = this.strong ? 0.58 : (this.close ? 0.4 : 0.34);
@@ -299,7 +299,7 @@ export class SkillTrack {
   get atContact(): boolean { return this.phase === 'approach' && this.time >= this.contactAt; }
   get accentedStroke(): boolean {
     const motion = this.technique.delivery;
-    return !this.index || motion === 'avatar' || motion === 'trinity' || motion === 'silk' || motion === 'arrow';
+    return !this.index || motion === 'avatar' || motion === 'trinity' || motion === 'silk' || motion === 'arrow' || motion === 'hound';
   }
   get last(): boolean { return this.index + 1 >= this.hits.length; }
   get done(): boolean { return this.phase === 'recovery' && this.time >= this.contactAt + this.recovery; }
@@ -368,16 +368,21 @@ export class SkillTrack {
     this.phase = 'approach';
   }
 
-  sample(home: Point, target: Point, width: number, height: number, reduced: boolean, arena?: ArenaShape): MotionFrame {
+  sample(home: Point, target: Point, width: number, height: number, reduced: boolean, arena?: ArenaShape,
+    sampleLaunch?: number): MotionFrame {
     const scale = motionScale(width, height);
     // Keep the same weapon hand for the whole action. Choosing it again on a
     // column change would mirror the performer through the target in one frame.
     const side = this.side ??= target.x >= width * 0.5 - Math.min(22, width * 0.06) ? 1 : -1;
     const hand = this.hand ??= Math.abs(target.x - home.x) > 94 ? Math.sign(target.x - home.x) : home.x > width * 0.5 ? -1 : 1;
     const windup = smooth((this.time - this.windupAt) / (this.firstContact - this.windupAt) * 2.2);
-    const launch = clamp((this.time - this.launchAt) / (this.contactAt - this.launchAt));
-    const travel = this.index > 0 ? 1 : smooth(launch * 1.16);
-    const recover = this.phase === 'recovery' ? smooth((this.time - this.contactAt - 0.05) / (this.recovery - 0.055)) : 0;
+    const launch = sampleLaunch ?? clamp((this.time - this.launchAt) / (this.contactAt - this.launchAt));
+    const thrust = this.technique.delivery === 'thrust';
+    const cleave = this.technique.delivery === 'cleave';
+    const travel = this.index > 0 ? 1 : thrust ? smooth((launch - .067) * 1.233) :
+      cleave ? smooth(launch * 1.081) : smooth(launch * 1.179);
+    const recover = this.phase === 'recovery' && sampleLaunch === undefined ?
+      smooth((this.time - this.contactAt - 0.05) / (this.recovery - 0.055)) : 0;
     const fadeStart = this.phase === 'between' ? 0.38 : 0.07;
     const retreat = this.interruptedAt === undefined ? 0 : smooth((this.time - this.interruptedAt) / 0.23);
     const ready = this.resumedAt === undefined ? 1 : smooth((this.time - this.resumedAt) / 0.14);
@@ -399,17 +404,20 @@ export class SkillTrack {
       // shrinks the haft just as its heavy head meets the foe.
       const giant = arena?.split && this.strong && this.technique.delivery === 'cleave';
       const reach = giant ? Math.min(width * .208, 257 * scale) :
-        arena?.split ? Math.max(38, Math.min(130 * scale, arena.unitW * 1.24)) : (width < 700 ? 67 : 78);
+        arena?.split ? Math.max(38, Math.min((cleave ? 188 : 159) * scale, arena.unitW * (cleave ? 1.54 : 1.352))) :
+          (width < 700 ? 67 : 78);
       const stride = Math.max(0, distance - reach);
-      const lunge = -17 * strength * anticipation + stride * travel;
-      const sidestep = (Math.sin(Math.PI * travel) * Math.min(27, distance * 0.125) +
+      const lunge = -(thrust ? 23 : 17) * strength * anticipation + stride * travel;
+      const hop = Math.sin(Math.PI * travel);
+      const upswing = hop * (cleave ? 39 : thrust ? 11 : 21) * scale;
+      const sidestep = (hop * Math.min(thrust ? 11 : 23, distance * 0.125) +
         Math.min(84, width * 0.12) * travel * Math.abs(uy)) * side * (uy < 0 ? 1 : -1);
       actor.x += (ux * lunge + uy * sidestep) * intensity;
-      actor.y += (uy * lunge - ux * sidestep) * intensity;
-      actor.roll = side * (-0.16 * anticipation + 0.19 * travel) * intensity;
-      actor.lift = (windup * 0.32 + Math.sin(travel * Math.PI) * 1.58) * intensity;
-      actor.pulse = (0.09 * travel - 0.055 * anticipation) * intensity;
-      actor.tiltX = (0.33 * anticipation - 0.3 * Math.sin(travel * Math.PI)) * side * intensity;
+      actor.y += (uy * lunge - ux * sidestep - upswing + anticipation * (thrust ? 9 : 5)) * intensity;
+      actor.roll = side * (-.174 * anticipation + .176 * travel + (cleave ? -.143 : thrust ? .137 : -.036) * hop) * intensity;
+      actor.lift = (windup * .32 + hop * (thrust ? 1.04 : 1.61)) * intensity;
+      actor.pulse = (.112 * travel - .068 * anticipation + .11 * hop) * intensity;
+      actor.tiltX = (.33 * anticipation - .3 * hop) * side * intensity;
       actor.tiltY = (-0.21 * travel + 0.3 * anticipation) * intensity;
     } else if (this.support) {
       const rise = windup * intensity;

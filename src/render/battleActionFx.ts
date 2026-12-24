@@ -25,7 +25,12 @@ export function meleePose(f: MotionFrame, k: number): WeaponPose {
   if (f.reduced && span(pivot, target) > 136 * scale) pivot = extend(target, base + Math.PI, 136 * scale);
   const draw = a.index ? 1 - Math.sin(k * Math.PI) * 0.13 : k ** 2.25;
   const axeLength = f.arena?.split ? Math.min(211 * scale, f.width * .182) : 130 * scale;
-  const reach = mix(heavy && a.strong ? axeLength : (thrust ? 58 : 77) * scale, span(pivot, target), draw);
+  // Hold a readable blade length during the rush. Interpolating the first
+  // few frames against the entire battlefield would inflate a short spear.
+  const held = heavy && a.strong ? axeLength : (thrust ? 87 : heavy ? 118 : 94) * scale;
+  const distance = span(pivot,target);
+  const reach = mix(held, Math.min(distance, held * 1.54), draw) +
+    Math.max(0,distance - held * 1.54) * smooth((draw - .39) / .61);
   const angle = bearing(pivot, target) - side * swing;
   const length = reach * (1 - f.recover * 0.48);
   const point = prop === 'prop_jingu_bang' ? 95 :
@@ -45,7 +50,68 @@ export function meleePose(f: MotionFrame, k: number): WeaponPose {
   return shape;
 }
 
+/** The four portions of the wake share deterministic time samples. The
+ * moving pivot is just as important as the angle when the actor dashes. */
+function wake(b: Brush, pose: WeaponPose, alpha: number) {
+  const f = b.frame;
+  const { action: a, launch, home, target, height, width, arena, scale } = f;
+  const { color, delivery, prop } = a.technique;
+  const heavy = delivery === 'cleave', stab = delivery === 'thrust';
+  const live = alpha * (1 - smooth((a.time - a.contactAt) / .183));
+  if (live < .027 || launch < .059 || f.reduced || b.quiet) return;
+  const reach = (heavy ? .417 : stab ? .284 : .364) * Math.min(1, launch * 1.94);
+  const w = (arena?.unitH ?? 126 * scale) * (heavy ? .613 : stab ? .324 : .494);
+  const count = 5;
+  let front = pose;
+  for (let i = 1; i <= count; i++) {
+    const k = Math.max(0, launch - reach * i/count);
+    const before = a.sample(home,target,width,height,false,arena,k);
+    const tail = meleePose(before,k);
+    const center = lerpPoint(tail.tip,front.tip,.5);
+    const length = span(tail.tip,front.tip);
+    if (length > .674) {
+      const angle = bearing(tail.tip,front.tip);
+      b.gl.pushFxQuad(center.x,center.y,length + Math.min(6*scale,length*.27),w,
+        [...color, live * (1.011 - .152 * i)], angle, 32, 1 - i/count, stab ? -1 : 1, false);
+    }
+    if (i === 2 || i === 4) {
+      b.sprite(prop,tail.center,tail.width,tail.angle,live * (i === 2 ? .23 : .116),true,false,color);
+    }
+    front = tail;
+    if (k <= 0) break;
+  }
+}
 
+function rush(b: Brush, alpha: number) {
+  const f = b.frame;
+  const { action: a, launch, actor, home, windup, scale, arena } = f;
+  const { delivery, color } = a.technique;
+  if (a.index || f.reduced || b.quiet) return;
+  const h = arena?.unitH ?? scale * 142;
+  const foot = add(actor,0,h * .438);
+  const planted = add(home,0,h * .45);
+  const recoil = Math.sin(Math.PI * f.travel);
+  const dust = smooth(launch * 5) * (1 - smooth((launch - .47) * 2.32));
+  const vanish = windup * (1 - smooth((launch - .15) * 1.53));
+  if (vanish > .03) {
+    b.quad(planted,h * .98,h * .184,color,vanish * .763,0,2,3);
+    b.quad(planted,h * 1.32,h * .236,INK,vanish * .687,0,2,3,false);
+  }
+  if (launch < .04 || alpha < .04) return;
+  const direction = bearing(home,actor), travel = span(home,actor);
+  if (travel > h * .127 && dust > .045) {
+    const back = extend(foot,direction,-Math.min(travel,1.412*h));
+    for (const sign of [-1,1]) {
+      const source = add(back,0, h * (.038 + sign * .071));
+      const end = extend(foot, direction, h * .088);
+      b.beam(source,end,color,alpha * .762 * dust,h * .103,15);
+    }
+    const skid = extend(actor,direction,-Math.min(travel,h * 1.565));
+    b.beam(add(skid,0,-h * .253),actor,color,alpha * .671 * recoil,h * .147,13);
+    if (delivery === 'thrust') b.beam(skid,actor,IVORY,alpha * .742 * recoil,h * .064,16);
+  }
+  b.quad(foot, h * 1.194, h * .224, color, alpha * f.travel * .714,0,2,4);
+}
 
 function meleeStroke(b: Brush): void {
   const f = b.frame;
@@ -61,6 +127,8 @@ function meleeStroke(b: Brush): void {
     b.sprite(prop, shield, w, side * (0.16 - launch * 0.24), alpha);
     return;
   }
+  rush(b,alpha);
+  wake(b,strike,alpha);
   if (motif === 'windfire') {
     drawWindWheels(b, alpha);
   } else if (motif === 'frost' || motif === 'torrent') {
@@ -90,12 +158,14 @@ function meleeStroke(b: Brush): void {
         b.arc(strike.pivot, reach * 1.13, end, delta * .71, IVORY, .77 * opacity, .049);
       }
     }
-    for (let i = 1; i <= 3; i++) {
-      const tail = meleePose(f, Math.max(0, launch - i * 0.054));
-      b.sprite(prop, tail.center, tail.width, tail.angle, (0.31 - 0.07 * i) * alpha, true, false, color);
+    if (!b.quiet && launch > .385 && action.technique.delivery === 'thrust') {
+      const through = smooth((launch - .372) / .573) * (1 - smooth((action.time - action.contactAt) / .172));
+      const hub = extend(strike.tip, strike.angle, -strike.width * .235);
+      b.quad(hub, strike.width * .298, strike.width * .499, color, alpha * through, strike.angle, 2, 3);
+      b.beam(strike.pivot, strike.tip, IVORY, alpha * through * .828, strike.width * .196, 16);
     }
   }
-  b.sprite(prop, strike.center, strike.width, strike.angle, alpha, false, false, motif === 'bull' ? [0.86, 0.55, 0.69] : WHITE);
+  b.figure(prop, strike.center, strike.width, strike.angle, alpha, false, motif === 'bull' ? [0.86, 0.55, 0.69] : WHITE);
   b.star(strike.tip, scale * (11 + 18 * launch), IVORY, 0.88 * alpha);
 }
 
@@ -104,6 +174,15 @@ function meleeStroke(b: Brush): void {
 export function drawChargedEdge(gl: GlEngine, f: MotionFrame): void {
   const { action, fade, windup, reduced, launch } = f;
   if (action.technique.delivery === 'eye' || action.technique.delivery === 'hound') drawGaze(gl, f);
+  if (action.close && action.phase !== 'approach' && !reduced && action.hits.length) {
+    const life = (action.time - action.contactAt) / (action.strong ? .162 : .132);
+    if (life < 1) {
+      const heavy = action.technique.delivery === 'cleave';
+      const size = (f.arena?.unitH ?? 138 * f.scale) * (action.strong ? 1.487 : heavy ? 1.304 : .986);
+      const angle = bearing(f.actor, f.target) + f.side * (action.technique.delivery === 'thrust' ? .03 : .73);
+      gl.pushFxQuad(f.target.x,f.target.y,size,size, [...action.technique.color,.916], angle,33,action.index,life,false);
+    }
+  }
   if (action.technique.delivery === 'trinity' && action.phase !== 'approach' && !reduced) {
     const elapsed = action.time - action.contactAt;
     const life = elapsed / (action.last ? .174 : .109);
