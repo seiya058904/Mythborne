@@ -17,6 +17,7 @@ import { cudgelPose, drawAction, drawChargedEdge, meleePose, playImpact } from '
 import { dipperPose } from '../battleSpellFx';
 import { sashPose, trinityPose } from '../battleNezha';
 import { sunBowPose } from '../battleHouyi';
+import { dewPose, dewStream } from '../battleDew';
 import type { GlEngine, PropDrawItem } from '../glEngine';
 
 function cast(id: string, tier: Cast['skillKind'] = 'ultimate'): Cast {
@@ -422,6 +423,47 @@ describe('Causal battle choreography', () => {
         expect(cues).toEqual(victims.flatMap((_, i) => ['swing', 'impact'].map(c => [c, i, i === victims.length - 1].join(':'))));
       }
     }
+  });
+
+  it('waters the fallen slot before the living group without counting it toward the later party buff', () => {
+    const events: BattleEvent[] = [
+      { ...cast('guanyin', 'exclusive'), targetUids: ['actor', 'friend'] },
+      { type: 'status', targetUid: 'fallen', kind: 'regen', label: '归阵', applied: true },
+      { type: 'heal', targetUid: 'fallen', sourceUid: 'actor', amount: 2906 },
+    ];
+    for (const id of ['actor', 'friend']) {
+      events.push({ type: 'heal', targetUid: id, sourceUid: 'actor', amount: 961 });
+      events.push({ type: 'status', targetUid: id, kind: 'def_up', label: '护体', applied: true });
+    }
+    const s = timeline(events);
+    const field = s.director.arena = battleLayout(1280, 720, false);
+    s.visuals.set('fallen', visual(190, 470));
+    s.visuals.set('friend', visual(475, 480));
+    const blooms: string[] = [];
+    s.FX.impacts.bloom = (id, _p, _size, revival) => {
+      const e = s.dispatched.at(-1)!;
+      expect(e.type === 'heal' && e.targetUid).toBe(id);
+      blooms.push(id + (revival ? '*' : ''));
+    };
+    let emitted = false;
+    while (s.director.isBusy() && s.time() < 5) {
+      s.step();
+      const f = s.FX.actionFrame;
+      if (emitted || !f || f.launch !== 1) continue;
+      expect(f.action.targetUid).toBe('fallen');
+      expect(f.action.recipientUids).toEqual(['fallen', 'actor', 'friend']);
+      const { tip, side } = dewPose(f);
+      for (const end of f.receivers) {
+        expect(dewStream(tip, end, 0, field.unitH, side)).toEqual(tip);
+        expect(dewStream(tip, end, 1, field.unitH, side)).toEqual({ x: end.x, y: end.y });
+      }
+      emitted = true;
+    }
+    expect(emitted).toBe(true);
+    expect(blooms).toEqual(['fallen*', 'actor', 'friend']);
+    expect(s.dispatched).toEqual(events);
+    expect(s.callouts.filter(n => n.targetUid === 'fallen').map(n => n.text)).toEqual(['复活归阵 +2906']);
+    expect(s.callouts.filter(n => n.captionTeam).map(n => n.text)).toEqual(['2 人 · 护体']);
   });
 
   it('bridges column changes from the previous contact without mirroring or moving the handle across the board', () => {

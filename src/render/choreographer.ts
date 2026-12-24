@@ -114,7 +114,7 @@ export class BattleChoreographer {
     const base = this.spotlightUid && this.spotlightUid !== uid ? this.spotlightDim : 0;
     if (!f || !f.action.strong) return base;
     const delivery = f.action.technique.delivery;
-    if (delivery !== 'trinity' && delivery !== 'silk' && delivery !== 'arrow') return base;
+    if (delivery !== 'trinity' && delivery !== 'silk' && delivery !== 'arrow' && f.action.technique.motif !== 'dew') return base;
     const a = f.action;
     const exposure = uid === a.cast.casterUid ? .23 :
       uid === a.targetUid ? .76 - f.launch * .44 : a.responded.has(uid) ? .61 : .87;
@@ -825,8 +825,12 @@ export class BattleChoreographer {
           ev.sourceUid === 'treasure' ? this.relic?.cues : undefined;
         const key = ev.type + ':' + ev.targetUid;
         const repeat = cues?.has(key);
-        const major = a?.support && a.strong && !paired && !group;
+        const revival = ev === a?.revival;
+        const major = revival || a?.support && a.strong && !paired && !group;
         if (heal) {
+          if (!turbo && !reducedMotion && !repeat && (revival || a?.technique.motif === 'dew')) {
+            fx.impacts.bloom(ev.targetUid, tv, this.arena?.unitH ?? 111, revival);
+          }
           fx.spawnSparks(tv.x, tv.y, repeat ? 3 : 8, [0.35, 0.96, 0.62, 0.95], 95, 6, 0.45, -55, 'star');
           fx.spawnLight(tv.x, tv.y, 82, [0.32, 0.97, 0.6, repeat ? 0.24 : 0.47], 0.45);
         } else {
@@ -838,7 +842,7 @@ export class BattleChoreographer {
           }
         }
         this.unitCallout(cb, tv, ev.targetUid, heal ? 'ft-heal' : 'ft-shield',
-          heal ? '治疗' : '护盾', '+' + ev.amount, major ? 'major' : 'normal', paired || undefined);
+          revival ? '复活归阵' : heal ? '治疗' : '护盾', '+' + ev.amount, major ? 'major' : 'normal', paired || undefined);
         // Charges from a repeated rage siphon and team wards share a single
         // cue, while the actual granted amounts remain individual events.
         if (!cues?.has(ev.type)) cb.onAudioSfx(ev.type);
@@ -855,6 +859,7 @@ export class BattleChoreographer {
         const tv = visuals.get(ev.targetUid);
         if (tv && ev.label) {
           const a = this.action;
+          if (ev === a?.revivalStatus) return; // The heal displays the joint caption and actual restored amount.
           if (a && a.cast.deityId === 'nezha' && a.cast.casterUid === ev.targetUid && ev.applied &&
               (ev.kind === 'atk_up' || ev.kind === 'spd_up')) {
             // A critical strike refreshes two boons, sometimes six times in

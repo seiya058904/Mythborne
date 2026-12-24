@@ -235,6 +235,9 @@ export class SkillTrack {
   readonly support: boolean;
   readonly groupSupport: boolean;
   readonly recipientUids: readonly string[];
+  /** A resurrection is emitted before the original list of living allies is healed. */
+  readonly revival?: Extract<BattleEvent, { type: 'heal' }>;
+  readonly revivalStatus?: Status;
   readonly statusSummary = new Map<Status, number>();
   readonly selfBoosts = new Set<Status['kind']>();
   readonly supportEvents?: Set<BattleEvent>;
@@ -272,13 +275,26 @@ export class SkillTrack {
     this.damagedUids = new Set(this.hits.map(hit => hit.targetUid));
     if (this.damagedUids.size >= 3) summarizeHarm(queue, this.damagedUids, this.statusSummary);
     const recipients = this.support ? cast.targetUids : allies;
+    if (this.support && cast.skillKind === 'exclusive') {
+      for (let i = 0; i + 1 < queue.length; i++) {
+        const ev = queue[i], next = queue[i + 1];
+        if (ev.type === 'cast' || ev.type === 'battle_end' || ev.type === 'round_start') break;
+        if (ev.type === 'status' && ev.kind === 'regen' && ev.applied && !recipients.includes(ev.targetUid) &&
+            next.type === 'heal' && next.targetUid === ev.targetUid && next.sourceUid === cast.casterUid) {
+          this.revival = next;
+          this.revivalStatus = ev;
+          break;
+        }
+      }
+    }
     if (recipients.length > 1) {
       const finalHit = this.hits.at(-1);
       const start = finalHit ? queue.indexOf(finalHit) + 1 : 0;
       this.supportEvents = summarizeSupport(recipients, queue, start, this.statusSummary);
     }
     this.groupSupport = !!this.supportEvents;
-    this.recipientUids = this.support || this.groupSupport ? recipients : [];
+    this.recipientUids = this.revival ? [this.revival.targetUid, ...recipients] :
+      this.support || this.groupSupport ? recipients : [];
     this.cutIn = showCut && this.strong ? 1.16 + Math.min(0.18, Math.max(0, cast.skillName.length - 6) * 0.036) : 0;
     this.windupAt = Math.max(0, this.cutIn - 0.19);
     const heavy = this.technique.delivery === 'cleave' || this.technique.delivery === 'avatar';
@@ -296,7 +312,9 @@ export class SkillTrack {
   }
   get last(): boolean { return this.index + 1 >= this.hits.length; }
   get done(): boolean { return this.phase === 'recovery' && this.time >= this.contactAt + this.recovery; }
-  get targetUid(): string { return this.hits[this.index]?.targetUid ?? this.cast.targetUids[0] ?? this.cast.casterUid; }
+  get targetUid(): string {
+    return this.hits[this.index]?.targetUid ?? this.revival?.targetUid ?? this.cast.targetUids[0] ?? this.cast.casterUid;
+  }
 
   advance(dt: number): void {
     // Always render the contact frame, even after a slow frame or a live speed switch.

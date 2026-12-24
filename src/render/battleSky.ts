@@ -257,10 +257,46 @@ export const BATTLE_STROKE_GLSL = `
     else if (r > .63) rgb = vec3(1.,.925,.504);
     else rgb = mix(vec3(1.,.791,.147),vec3(.98,.267,.017),smoothstep(.27,.65,r));
     a = v_color.a;
-  } else {
+  } else if (mode < 22.5) {
     // A continuous two-tone cord, down to the ends of both nocks. A
     // tapered beam would leave a gap where the two halves meet.
     rgb = abs(v_local.y) < .23 ? vec3(1.,.955,.762) : vec3(.365,.119,.033);
+    a = v_color.a;
+  } else if (mode < 23.5) {
+    // Pear-shaped dew. Its liquid meniscus leads the trajectory.
+    vec2 uv = (floor(v_local * 18.) + .5) / 9.;
+    float x = uv.x * .5 + .5;
+    float edge = abs(uv.y) / max(.01, 2.29 * x * sqrt(max(0., 1. - x)));
+    if (edge > 1.) discard;
+    vec3 deep = mix(vec3(.021,.113,.235), rgb, .13);
+    vec3 foam = vec3(.917,1.,.942);
+    rgb = mix(deep, rgb, .45 + .48 * uv.y);
+    if (edge > .8) rgb = mix(rgb,foam,.72);
+    if (edge > .97) rgb = deep;
+    if (length(uv - vec2(.46,-.28)) < .19 || length(uv - vec2(.19,-.41)) < .08) rgb = foam;
+    a = v_color.a;
+  } else if (mode < 24.5) {
+    float stripe = abs(v_local.y);
+    rgb = stripe > .412 ? vec3(.033,.217,.289) : stripe < .14 ? vec3(.845,1.,.932) : rgb;
+    a = v_color.a;
+  } else {
+    // A lotus unfolds from the base of a healed card. Index each petal
+    // by angle and trace its midrib and two edges without overdraw.
+    vec2 bud = vec2(abs(q.x), (.83 - q.y) * .5);
+    if (bud.y < 0.) discard;
+    float open = smoothstep(.0,.43,seed);
+    float stepA = .217 + .225 * open;
+    float n = min(3.,floor(atan(bud.x,bud.y + .001) / stepA + .5));
+    float phi = n * stepA;
+    vec2 axis = vec2(sin(phi),cos(phi));
+    float t = dot(axis, bud) / (.884 + .041 * open - n * .033);
+    float v = abs(dot(vec2(axis.y,-axis.x),bud)) / max(.016, .87 * (1. - t) * t);
+    if (t < .0 || t > 1. || v > 1.) discard;
+    vec3 dark = pW > .5 ? vec3(.467,.086,.105) : vec3(.042,.219,.262);
+    vec3 light = pW > .5 ? vec3(1.,.934,.511) : vec3(.787,.987,.856);
+    rgb = mix(dark, v_color.rgb, .104 + .87 * t);
+    if (v > .79 || t > .82 || (v < .137 && t > .31)) rgb = mix(rgb, light, .84);
+    if (v > .94 || t < .14) rgb = dark;
     a = v_color.a;
   }
 `;

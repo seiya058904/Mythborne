@@ -1,5 +1,6 @@
 import { lerpPoint, mix, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
 import { drawSunBow } from './battleHouyi';
+import { drawDew } from './battleDew';
 import { add, bearing, extend, GEMS, GOLD, INK, IVORY, RED, span, TAU, WHITE, type Brush } from './battleBrush';
 
 /** In a side-on battle strong spell props unfold in the open air between
@@ -624,7 +625,7 @@ function blessing(b: Brush): void {
     else if (motif === 'prayer') b.sprite(prop, pos, 19 * scale, angle, alpha);
     else if (motif === 'peach') b.quad(pos, 13 * scale, 24 * scale, color, alpha, angle, 8, 0);
     else if (tao) b.quad(pos, 29 * scale, 29 * scale, i ? IVORY : INK, alpha, 0, 1, 5, !!i);
-    else b.star(pos, 26 * scale, motif === 'dew' ? color : IVORY, alpha);
+    else b.star(pos, 26 * scale, IVORY, alpha);
     if (launch > 0) b.beam(start, pos, stone ? GEMS[i] : color, 0.53 * alpha, 14, 11);
   }
   if (launch <= 0) return;
@@ -642,6 +643,7 @@ export function drawSpell(b: Brush): void {
   const f = b.frame;
   const { action: a, actor, windup, launch, fade, scale, reduced } = f;
   const { delivery, color } = a.technique;
+  if (a.technique.motif === 'dew') return drawDew(b);
   if (a.strong && !['seal', 'tower', 'chime'].includes(delivery)) {
     const p = shoulder(f, a.support ? 31 : delivery === 'eye' || delivery === 'hound' ? 48 : 19);
     const alpha = fade * windup;

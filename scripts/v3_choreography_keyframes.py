@@ -116,6 +116,7 @@ def main():
     parser.add_argument('--realms', default='0,4', help='realm indices, 0..4')
     parser.add_argument('--relics', default='', help='comma-separated relic ids, e.g. dinghai_pearls,chaos_bell')
     parser.add_argument('--refines', default='1,5')
+    parser.add_argument('--revive', action='store_true', help='start revival skills with one fallen ally')
     parser.add_argument('--beats', default='gather,rush1,impact1,impact3,group,fall15,charge,contact1,contact5')
     parser.add_argument('--css-ms', type=int, default=0,
                         help='optional real-time delay for CSS transitions while simulation is stopped')
@@ -135,8 +136,9 @@ def main():
         for grade in map(int, options.realms.split(',')):
             if not 0 <= grade <= 4:
                 parser.error('realm must be between 0 and 4')
+            revive = options.revive and kind == 'exclusive' and actor in ('guanyin', 'nuwa')
             profiles.append(dict(id=actor, kind=kind, fixture='tail' if route == 'tail' else None,
-                                 realm=grade, name=f'{route}-{grade}'))
+                                 realm=grade, revive=revive, name=f'{route}-{grade}'))
     for relic in filter(None, options.relics.split(',')):
         for refine in map(int, options.refines.split(',')):
             if not 1 <= refine <= 5:

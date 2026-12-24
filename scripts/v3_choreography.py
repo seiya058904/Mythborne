@@ -211,6 +211,11 @@ PROBE = r"""async () => {
       actor.plannedAction = kind;
       if (kind==='exclusive') playCard(id);
       for (const u of st.units.filter(u=>u.team===actor.team)) u.hp = Math.ceil(u.maxHp*.54);
+      if (p.revive) {
+        const fallen=st.units.find(u=>u.team===actor.team && u!==actor);
+        Object.assign(fallen, {hp:0, alive:false});
+        a.battleVisuals.get(fallen.uid).dissolve=1;
+      }
     } else if (react) {
       Object.assign(actor,{crit:0,spd:600,rage:0,plannedAction:'basic',hp:Math.ceil(actor.maxHp*.54)});
       foe.statuses.push({kind:react[1],value:.04,turns:2,stacks:1,sourceId:actor.uid});

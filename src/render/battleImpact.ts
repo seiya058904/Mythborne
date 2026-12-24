@@ -35,11 +35,13 @@ interface Shell extends Point {
 export class BattleImpact {
   private marks: Print[] = [];
   private shields: Shell[] = [];
+  private blossoms: Array<Shell & { revival: boolean }> = [];
   private release?: Release;
 
   clear(): void {
     this.marks.length = 0;
     this.shields.length = 0;
+    this.blossoms.length = 0;
     this.release = undefined;
   }
 
@@ -49,7 +51,7 @@ export class BattleImpact {
       mark.radius *= p.scale;
       mark.foot *= p.scale;
     }
-    for (const shield of this.shields) {
+    for (const shield of [...this.shields, ...this.blossoms]) {
       Object.assign(shield, p.point(shield.x, shield.y));
       shield.size *= p.scale;
     }
@@ -63,6 +65,11 @@ export class BattleImpact {
   guard(uid: string, p: Point, size: number, tone?: RGB): void {
     if (this.shields.some(s => s.uid === uid)) return;
     this.shields.push({ uid, x: p.x, y: p.y, size, tone: tone ?? [.23, .74, 1], age: 0 });
+  }
+
+  bloom(uid: string, p: Point, size: number, revival: boolean): void {
+    if (this.blossoms.some(s => s.uid === uid)) return;
+    this.blossoms.push({ uid, x: p.x, y: p.y, size, tone: revival ? GOLD : [.27, .97, .83], age: 0, revival });
   }
 
   land(f: MotionFrame): void {
@@ -95,6 +102,10 @@ export class BattleImpact {
   }
 
   update(dt: number): void {
+    for (let i = this.blossoms.length - 1; i >= 0; i--) {
+      const flower = this.blossoms[i];
+      if ((flower.age += dt) > (flower.revival ? 1.03 : .64)) this.blossoms.splice(i, 1);
+    }
     for (let i = this.shields.length - 1; i >= 0; i--) {
       if ((this.shields[i].age += dt) > .74) this.shields.splice(i, 1);
     }
@@ -130,6 +141,22 @@ export class BattleImpact {
   }
 
   overlay(gl: GlEngine): void {
+    for (const flower of this.blossoms) {
+      const { x, y, size, age, tone, revival } = flower;
+      const t = age / (revival ? 1.03 : .64);
+      const w = size * (revival ? 1.36 : .991) * (.53 + .47 * smooth(t * 4.5));
+      const opacity = 1 - smooth((t - .51) / .49);
+      gl.pushFxQuad(x, y + size * .201, w, w * .477, [...tone, opacity], 0, 25, t, revival ? 1 : 0, false);
+      gl.pushFxQuad(x, y + size * .28, w * 1.21, w * .36, [...tone, opacity * .82], 0, 1, 0, 7, true);
+      if (revival) {
+        const d = size * (.94 + .4 * smooth(t * 1.72));
+        gl.pushFxQuad(x, y, d, d, [...tone, opacity * .86], 0, 14, t * 3, 4, true);
+        for (const sign of [-1, 1]) {
+          gl.pushFxQuad(x + sign * size * .324, y - size * .13, size * 1.75, size * .19,
+            [...tone, opacity * .86], -Math.PI / 2, 3, t, 13, true);
+        }
+      }
+    }
     for (const s of this.shields) {
       const q = s.age / .74;
       const size = s.size * (1.08 + .23 * smooth(q * 4.7) - .08 * smooth((q - .3) * 2.8));
