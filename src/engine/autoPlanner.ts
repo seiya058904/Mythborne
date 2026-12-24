@@ -36,6 +36,7 @@ function publicPosition(state: BattleState, adverse = false): Projection {
     units: state.units.map((u) => ({
       uid: u.uid, deityId: u.deityId, team: u.team, slot: u.slot,
       level: u.level, stars: u.stars, realm: u.realm, skillLv: u.skillLv,
+      awakened: u.team === 'player' && u.awakened === true,
       path: u.path, element: u.element, isBoss: u.isBoss, bossPhase: u.bossPhase, bossMaxPhases: u.bossMaxPhases,
       maxHp: u.maxHp, hp: u.hp, atk: u.atk, def: u.def, spd: u.spd, crit: u.crit, critDmg: u.critDmg,
       rage: u.rage, alive: u.alive, statuses: u.statuses.map((s) => ({ ...s })),

@@ -117,6 +117,25 @@ describe('Two forms, one public combat queue', () => {
     reversed.drawPile.reverse();
     expect(planAutoTurn(reversed)).toEqual(first);
   });
+
+  it('saves a lethal pearl only when the visible staff pursuit can finish all three foes', () => {
+    const {state, hero, foes} = stage(['sun_wukong'], [3,4,5], {relics:['dinghai_pearls']});
+    const pearl = draw(state, 'dinghai_pearls');
+    state.spirit = pearl.cost;
+    hero.rage = 100;
+    for (const foe of foes) foe.hp = 1;
+    expect(previewCardPlay(state, pearl.uid).playable).toBe(true);
+    // Keep stats, level, deck and RNG identical. Only the public gift differs.
+    for (const awakened of [false,true]) {
+      hero.awakened = awakened;
+      const before = structuredClone(state);
+      const plan = planAutoTurn(state);
+      expect(state).toEqual(before);
+      expect(plan.sequence).toEqual(awakened ? [] : [pearl.uid]);
+      executeArenaRound(before);
+      expect(before.winner === 'player').toBe(awakened);
+    }
+  });
 });
 
 describe('The three signature transformations', () => {

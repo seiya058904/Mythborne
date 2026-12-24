@@ -29,7 +29,7 @@ describe('Public-information turn search', () => {
       Object.defineProperty(state, field, { get: forbid });
     }
     for (const u of state.units.filter((u) => u.team === 'enemy')) {
-      for (const field of ['exclusiveOverride', 'plannedAction']) Object.defineProperty(u, field, { get: forbid });
+      for (const field of ['exclusiveOverride', 'plannedAction', 'awakened']) Object.defineProperty(u, field, { get: forbid });
     }
     for (const zone of ['drawPile', 'discardPile'] as const) {
       state[zone] = new Proxy(state[zone], {
