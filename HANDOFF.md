@@ -151,3 +151,16 @@
 - `output/v3/after` 两个实际视窗到结算招募与证道预览无错误。`films/final-swipe` 五个触屏尺寸、十五次滑动，320 和 1366 确认并刷新 297,569 → 230,325 → 297,569。`splash-final` 含模拟素材 404 后重试、无并行扩展与 GL 恢复。26bbdb5 修复离线测例自身的 CSP eval 依赖，未放宽离线页策略。没有默认 1243 headless shell，改用已安装 Chromium 158 与 Chrome 159，断网实打并重载，24 音效、2 字体、0 网络请求。
 - `output/v3/rehearsals-a` 三份试演样本独立于包。来源只取试录前置状态，改展示名方便识别。实测空槽导入前取消、确认、再导出、重载，原槽逐字不变。31ffac8 更新说明与整幅实机帧。两处临时 Vite 5189 与 5191 已按创建时的命令行核对 PID 停止。远端 main 仍为 1dac05db，MythRip 为 5422c46，无跟踪文件改动。
 - 接续 `scripts/v3_screening.{py,html}`，三条预览可用，正式页等另两条实录及美术校样后再生成。19:09–19:34 UTC 战术组独占采样，19:35–19:38 美术组。等候期间编写实机优先的验收说明、设计出处及离线放映交互检查，禁止混录个人版或旧版。
+
+## 恢复点 23 · 2026-12-25 04:21 JST
+
+- 交叉看片后发现修行文案会让人误以为 50 级再升星、玉碟回灵也会成长。**正式交付改用 1f67cb8**，公开 `output/v3/crown-web`（117 个文件，87,429,230 B，027cd6fcd8cc0b420bada6c8c49ab2bfe87c716a9ba3478cfe5ef95721280aa9），包 `output/v3/edition/Mythborne-3.0.0-offline.zip`（88,867,820 B，6d6e17accd810917fcb4855894ab758c52bd7871b4cc2f9fc07fa1300dae525b）。crown-pc 含本地音乐，已重做打包失败反例。23 组 249 项通过。
+- `scripts/qa_v3_captions.py` 与 `output/v3/captions.json` 在两个编译结果之间精确替换两个中文常量和 HTML 脚本路径。另 115 文件内容、JS 其余字节、HTML 其余字节相同。故保留三个与训练页无关的完整战斗原片，均明确 93e0d2b 录制，三条记录置于 `output/v3/films/{final-trio,wukong-legend,final-fresh}`。训练页两条带养成的影片另在末版重录，不再引用 sunrise、jade-atlas 的成绩作为终版。禁止改既有录像产物。
+- 已用正式包断网在 Chrome 159 和 Chromium 158 实打首关各一场，均 1 回合，重载、24 音效、两字体、无外发均过。三份带独立名称的样本在 `output/v3/rehearsals`，从山门空槽分别完成预览取消、确认导入、再导出、重载。正式同机呈现 4 对已出，`films/final-presentation`。性能、策略与美术正式取证只用 crown-web。放映页仍待所有素材重建和离线逐帧测试。
+- 后续主线在战术与美术组专用窗口后，录制 `dawn`、`agate`，生成 `screens`、`morning-stills`、`agate-stills`、`edge-swipe`、`startup`，投影索引与 `scripts/v3_screening.py`，离线验证 `scripts/qa_v3_screening.py --name reviewing`。研究说明、验收与最后交接在写。未批准任何线上操作。
+
+## 恢复点 24 · 2026-12-25 04:38 JST
+
+- 使用 1f67cb8 重拍完成 `dawn`（52.058 s）和 `agate`（75.343 s）。两条均未剪，音视频原包、时间戳一致，战力重载分别为 22,343 与 264,741。同路静帧 `films/morning-stills` 与 `films/agate-stills`，另有 `screens` 16 张桌面、18 张窄屏全视窗。`edge-swipe` 五尺寸十五次触控，`startup` 断图重试与 WebGL 丢失恢复均通过。最终同种子对照与每次演出查证见 `docs/v3-films.md`、`docs/v3-strategy-live.md` 和 `docs/v3-choreography.md`。
+- `art/goldProofs/index.html` 正式画册 44 页 88 张回读，另见 `docs/v3-art.md` 及 `art/goldTextures/textures.json`，主纹理按 RGBA8 约 191.34 MiB。美术独立复核指出换将对比滚到底有一行技能名恰好经过固定行边界，可向上滚看全。其余专项已结束，录制时不并发启动其他渲染。
+- 追加四支应劫阵容。`scripts/v3_film_realms.js` 在满藏试演档中预置关卡、修为和选队，使用培养、实战模拟、试炼与发奖规则完成形态，再筛选可见强技的种子。`realms-storm`、`realms-flame`、`realms-west`、`realms-stars` 记录输入，`storm` 和 `flame` 已在 1× 以正常出征完整重现，另两局在录制。下一步是四队断网导入、合集离线验收、竖屏同局、全片解码与复盘。产品代码仍冻结，未推送。

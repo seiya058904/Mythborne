@@ -135,8 +135,8 @@ def run(args):
 
 if __name__=='__main__':
     cli=argparse.ArgumentParser(description=__doc__)
-    cli.add_argument('--web',default='output/v3/gold-web')
-    cli.add_argument('--name',default='after')
+    cli.add_argument('--web',default='output/v3/crown-web')
+    cli.add_argument('--name',default='screens')
     args=cli.parse_args()
     if not re.fullmatch('[a-zA-Z0-9_-]+',args.name):
         cli.error('Choose a fresh folder in output/v3')
