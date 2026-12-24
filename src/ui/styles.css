@@ -1,3 +1,15 @@
+/* One calligraphic face in two local subsets, shared by the register and battlefield. */
+@font-face {
+  font-family: "Ma Shan Zheng";
+  src: url('/assets/type/ma-shan-zheng.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: "Ma Shan Zheng Extended";
+  src: url('/assets/type/ma-shan-zheng-extended.woff2') format('woff2');
+  font-display: swap;
+}
+
 /* Viewport, accessible HTML overlay and feedback layers. */
 :root {
   --bg-ink-0: #12131a;
@@ -5,6 +17,7 @@
   --gold-peak: #fff3b0;
   --text-main: #f3ede2;
   --font-display: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'SimSun', Georgia, serif;
+  --brush: "Ma Shan Zheng", "Ma Shan Zheng Extended", "STKaiti", "KaiTi", "Kaiti SC", var(--font-display);
   --font-ui: 'PingFang SC', 'Microsoft YaHei UI', 'Noto Sans SC', system-ui, sans-serif;
 }
 

@@ -42,4 +42,4 @@ With `MYTHBORNE_PUBLIC_BUILD=1` the build emits only the reviewed art, data, typ
 
 ## 5. Chinese display lettering
 
-The local Ma Shan Zheng WOFF2 subset is copyright 2018 The Ma Shan Zheng Project Authors. It was served by [Google Fonts](https://fonts.google.com/specimen/Ma+Shan+Zheng) for the game's Chinese headings and ability names. Its [SIL Open Font License 1.1](public/assets/type/OFL.txt) ships alongside it. The game makes no requests to a font service.
+The two local Ma Shan Zheng WOFF2 subsets are copyright 2018 The Ma Shan Zheng Project Authors. They were served by [Google Fonts](https://fonts.google.com/specimen/Ma+Shan+Zheng) for the game's Chinese headings and ability names. The [SIL Open Font License 1.1](public/assets/type/OFL.txt) ships alongside both files. The game makes no requests to a font service.
