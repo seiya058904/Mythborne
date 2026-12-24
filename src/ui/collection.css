@@ -141,28 +141,9 @@
 .duet-header .artwork { width:32px; }
 .duet-header strong { color:var(--silk); }
 .duet-header p { font-size:var(--small); }
-.training { display:grid; gap:6px; }
-.lessons { display:flex; flex-wrap:wrap; gap:4px; }
-.training .lesson { flex:1; display:flex; justify-content:center; align-items:center; min-height:46px;
-  border:1px solid var(--hair); padding:7px 6px; white-space:nowrap; background:#0d1c1c; }
-.training .lesson[aria-pressed=true] { background:linear-gradient(90deg,#22473d,#132721); border-color:var(--gold); }
-.training .lesson:hover { border-color:var(--edge); }
-.training .lesson[aria-pressed=true] b { color:var(--silk); }
-.training .lesson .vermillion { position:absolute; top:-2px; right:-2px; }
-.ledger-buttons .imperial[data-purchase] { flex-wrap:wrap; gap:3px 9px; font-size:1.08em; line-height:1.2; }
-.bill { display:flex; font-size:var(--small); gap:5px; align-items:center; letter-spacing:0; }
-.bill span { display:inline-flex; gap:2px; align-items:center; }
-.bill .token { width:1.2em; height:1.2em; filter:drop-shadow(0 1px 1px #682e2280); }
-.estimate { padding:7px 12px 11px; background:#060e0e62; margin-top:5px; }
-.estimate h4 { display:flex; justify-content:space-between; gap:5px; margin-block:5px; color:var(--silk); }
-.estimate h4 small { font-weight:400; }
-.estimate p { padding:4px 0; border-top:1px solid var(--hair); display:flex; gap:8px; }
-.estimate p b { margin-left:auto; }
 .gain-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10em),1fr)); gap:4px; font-size:var(--small); }
 .gain-list del { text-decoration:none; color:var(--pale); }
 .gain-list strong { color:var(--jade); }
-.estimate .cap-next { display:inline-flex; margin:8px 0; }
-.estimate .cap-next .sigil { width:1.2em; }
 @media(max-width:1150px) {
   .workbench.collection { gap:10px; padding:11px; --pad:12px; }
   .shelf-head .rubric { font-size:22px; }
@@ -205,7 +186,6 @@
   .reading { padding-left:3px; }
   .growing .entry-title .tokens { display:none; }
   .growing .entry-title { padding-block:2px 6px; }
-  .training .lesson { font-size:14px; }
 }
 @media(max-width:370px) {
   .shelf { grid-template-columns:repeat(3,minmax(0,1fr)); }

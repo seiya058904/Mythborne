@@ -13,9 +13,9 @@ export function gainList(gains: Gain[]) {
 
 function celestialMarks(option:GrowthOption,rank:number) {
   if (!option.major) return '';
-  if (option.key==='realm') return `<div class="realm-gate">${astrolabe}${astrolabe}</div>`;
-  return `<div class="rising-rank" aria-hidden="true">${Array.from({length:rank},(_,i)=>
-    `<i style="--ordinal:${i};--arc:${Math.abs(i-(rank-1)/2)}">${option.key==='star'?icon('star'):'<b></b>'}</i>`).join('')}</div>`;
+  const gate=option.kind==='deity'?`<div class="realm-gate">${astrolabe}${astrolabe}</div>`:'';
+  return `${gate}<div class="rising-rank" aria-hidden="true">${Array.from({length:rank},(_,i)=>
+    `<i style="--ordinal:${i};--arc:${Math.abs(i-(rank-1)/2)}">${option.kind==='deity'?icon('star'):'<b></b>'}</i>`).join('')}</div>`;
 }
 
 // Feedback is tied to the specific rendered transaction. Switching items, rerendering
@@ -31,9 +31,9 @@ export class GrowthEffect {
     const receipt=document.createElement('div');
     const power=gains.find(g=>g.label==='战力');
     const delta=power?fmt(power.after-power.before):'';
-    receipt.className=`growth-receipt ${major?'ascended':''} rite-${option.key}`;
+    receipt.className=`growth-receipt ${major?'ascended':''} rite-${option.kind==='deity'?'realm':'refine'}`;
     receipt.setAttribute('role','status');
-    const title=`${option.title} · ${option.next.split('→').pop()!.trim()}`;
+    const title=`${option.title} · ${major&&option.rewards.length?option.rewards[0]:option.target+' 级'}`;
     receipt.innerHTML=`${quiet?'':celestialMarks(option,rank)}
       <div class="reward-banner">
         ${headline(title)}

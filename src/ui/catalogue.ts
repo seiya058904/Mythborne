@@ -5,7 +5,7 @@ import { ALL_TREASURE_IDS, computeResonance, getTreasureActiveMultiplier, getTre
 import { computeSynergies, createBattleState, getFormationDetails, getGuardianDetails, pickBestArrayAnchor } from '../engine/battleEngine';
 import { availableGrowth } from '../engine/growth';
 import { hasCard, slotNames, slotsOf, type Collection } from '../engine/loadout';
-import { computeDeityStats, getFormationPower, getLevelCap, getTreasurePower } from '../engine/progression';
+import { computeDeityStats, getFormationPower, growthCap, getTreasurePower } from '../engine/progression';
 import type { GlEngine } from '../render/glEngine';
 import type { SaveSlotData, SkillSpec } from '../types';
 import { fmt, icon, percent } from './insignia';
@@ -44,7 +44,7 @@ export function entry(s: SaveSlotData, kind: Collection, id: string) {
     const role = roleName[d.role], element = ELEMENT_INFO[d.element].name;
     return { ...common, tier: tier.name, rank: d.rarity, color: tier.color, group: path, faction, role,
       tags: [tier.name,path,element,role,faction], subtitle: d.title, level: o?.level ?? 0, grade: o?.stars ?? 0,
-      power: o ? computeDeityStats(o).power : 0, caption: o ? `${REALM_NAMES[o.realm]} · ${o.level} / ${getLevelCap(o.realm)} 级` : '基础属性',
+      power: o ? computeDeityStats(o).power : 0, caption: o ? `${REALM_NAMES[o.realm]} · ${o.level} / ${growthCap('deity')} 级` : '基础属性',
       keywords: [d.title,d.lore,role,element,d.basic.name,d.basic.desc,d.ultimate.name,d.ultimate.desc,d.exclusive.skill.name,d.exclusive.skill.desc,d.passive.name,d.passive.desc],
     };
   }
@@ -53,7 +53,7 @@ export function entry(s: SaveSlotData, kind: Collection, id: string) {
     const path = DEITY_PATH_INFO[t.path].name;
     return { ...common, tier: tier.shortName, rank: tier.rank, color: tier.accentColor, group: path, faction: '', role: '',
       tags: [tier.name,path,...(t.isMerit ? ['功德'] : [])], subtitle: t.subtitle, level: o?.level ?? 0, grade: o?.refine ?? 0,
-      power: o ? getTreasurePower(o) : 0, caption: o ? `精炼 ${o.refine} 阶 · ${o.level} / 20 级` : '基础属性',
+      power: o ? getTreasurePower(o) : 0, caption: o ? `${o.refine} 阶 · ${o.level} / 20 级` : '基础属性',
       keywords: [t.subtitle,t.lore,t.activeName,t.activeDesc,t.passiveName,t.passiveDesc,t.active.summary],
     };
   }
@@ -98,7 +98,7 @@ export function sheet(s: SaveSlotData, k: Collection, id: string): Sheet {
         { title: '被动', name: d.passive.name, desc: d.passive.desc },
         { title: '五行', name: ELEMENT_INFO[d.element].name, desc: ELEMENT_INFO[d.element].desc },
       ],
-      lore: d.lore, source: '可在寻仙中获得神将及其神魂碎片。',
+      lore: d.lore, source: '前往寻仙开启神将卷。',
     };
   }
   if (k === 'treasure') {
@@ -114,7 +114,7 @@ export function sheet(s: SaveSlotData, k: Collection, id: string): Sheet {
       { title: '主动', name: t.activeName, desc: getTreasureActiveDescription(t,level,refine), detail: lines.join(' · '), extra: cycle(a.cost,a.reusable) },
       { title: '被动', name: t.passiveName, desc: t.passiveDesc, detail: passive },
     ];
-    return { stats: [['灵力',a.cost],['等级',level],['精炼',refine]], skills, lore: t.lore, source: '可在灵宝秘匣中获得灵宝及其碎片。' };
+    return { stats: [['灵力',a.cost],['等级',level],['品阶',refine]], skills, lore: t.lore, source: '前往寻仙开启灵宝匣。' };
   }
   const sc = SECRET_SCROLLS[id], a = sc.arraySpec;
   const { state } = createBattleState(CAMPAIGN_STAGES[0], s, 1);

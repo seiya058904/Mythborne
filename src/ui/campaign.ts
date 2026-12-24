@@ -21,7 +21,7 @@ type Pane = 'route'|'squad'|'enemy';
 type Section = 'formation'|'deck'|'synergy'|'presets';
 const sectionName = { formation:'布阵', deck:'牌库', synergy:'共鸣', presets:'预设' };
 const screens = { deity:'roster', treasure:'treasures', scroll:'scrolls' } as const;
-export const prizeValues = { gold:'金币', jade:'灵玉', elixir:'灵气丹', spiritStone:'灵石', scroll:'残卷', essence:'精粹' };
+export const prizeValues = { gold:'修为', jade:'灵玉' };
 export function prizeList(r: Record<keyof typeof prizeValues,number>) {
   return `<div class="spoils">${(Object.keys(prizeValues) as (keyof typeof prizeValues)[]).map(k=>
     `<span title="${prizeValues[k]}">${token(k)}<em>${prizeValues[k]}</em><b>${fmt(r[k])}</b></span>`).join('')}</div>`;

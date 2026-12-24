@@ -470,6 +470,7 @@ export class MythborneApp {
 
   private measureBattle() {
     this.board=battleLayout(this.gl.width,this.gl.height,!!this.battleState?.units.some(u=>u.isBoss));
+    this.choreo.arena=this.board;
     this.presentation.headerBottom=this.board.top;
     const el=document.querySelector<HTMLElement>('.skirmish');
     if (el) {
@@ -1055,6 +1056,7 @@ export class MythborneApp {
         this.choreo.camZoom,
         this.choreo.camOffX,
         this.choreo.camOffY,
+        this.fx.sky(this.choreo.camZoom,this.choreo.camOffX,this.choreo.camOffY),
       );
 
       // Ground Lights + Persistent Formation Arrays + Anchor Tethers (100% synced with causal presentation snapshot)!
@@ -1071,11 +1073,11 @@ export class MythborneApp {
       }> = [];
       if (dispAG.playerArray) {
         const av = this.battleVisuals.get(dispAG.playerArray.anchorUid);
+        const center=this.choreo.formationCenter('player');
         activeArrays.push({
-          cx: gl.width * 0.5,
-          cy: gl.height * 0.62,
-          anchorX: (av ? av.x : gl.width * 0.5),
-          anchorY: (av ? av.y : gl.height * 0.62),
+          ...center,
+          anchorX: av?.x??center.cx,
+          anchorY: av?.y??center.cy,
           scrollId: dispAG.playerArray.scrollId,
           propId: dispAG.playerArray.propId,
           color: [1.0, 0.84, 0.36],
@@ -1084,11 +1086,11 @@ export class MythborneApp {
       }
       if (dispAG.enemyArray) {
         const av = this.battleVisuals.get(dispAG.enemyArray.anchorUid);
+        const center=this.choreo.formationCenter('enemy');
         activeArrays.push({
-          cx: gl.width * 0.5,
-          cy: gl.height * 0.29,
-          anchorX: (av ? av.x : gl.width * 0.5),
-          anchorY: (av ? av.y : gl.height * 0.29),
+          ...center,
+          anchorX: av?.x??center.cx,
+          anchorY: av?.y??center.cy,
           scrollId: dispAG.enemyArray.scrollId,
           propId: dispAG.enemyArray.propId,
           color: [0.96, 0.32, 0.44],
@@ -1117,7 +1119,7 @@ export class MythborneApp {
         const elemCol = hexToRgb01(ELEMENT_INFO[def.element].color);
         const isAnchor = dispAG.playerArray?.anchorUid === u.uid || dispAG.enemyArray?.anchorUid === u.uid || this.hoveredCardPreview?.anchorUid === u.uid;
         const isDim = this.choreo.spotlightUid && this.choreo.spotlightUid !== u.uid ? this.choreo.spotlightDim : 0;
-        const szMult = (u.isBoss ? 1.12 : 1.0) * (1 + v.scalePulse) * this.choreo.camZoom;
+        const szMult = (u.isBoss ? 1.12 : this.board.split && du.slot>=3 ? .954 : 1) * (1 + v.scalePulse) * this.choreo.camZoom;
         const drawX = (v.x - gl.width * 0.5) * this.choreo.camZoom + gl.width * 0.5 + this.choreo.camOffX + shakeX;
         const drawY = (v.y - gl.height * 0.5) * this.choreo.camZoom + gl.height * 0.5 + this.choreo.camOffY + shakeY;
 
@@ -1393,7 +1395,7 @@ export class MythborneApp {
       <button class="wordmark" data-nav="title" aria-label="返回首页">封神录${seal('洪荒')}</button>
       <nav aria-label="主导航">${tabs.map(([id,name])=>`<button class="nav-tab ${active===id?'active':''}" data-nav="${id}" ${active===id?'aria-current="page"':''}>
         ${icon(id)}${name}${id==='packs'&&total?`<span class="free-badge">${total}</span>`:growth[id]?alertDot('可成长'):''}</button>`).join('')}</nav>
-      <div class="funds"><span title="金币">${token('gold')}${fmt(s.gold)}</span><span title="灵玉">${token('jade')}${fmt(s.jade)}</span></div>
+      <div class="funds"><span title="修为">${token('gold')}${fmt(s.gold)}</span><span title="灵玉">${token('jade')}${fmt(s.jade)}</span></div>
       <button class="quiet cog" data-open-modal="settings" aria-label="设置">${icon('settings')}</button>
     </header>`;
   }
@@ -1418,7 +1420,7 @@ export class MythborneApp {
         this.navigate('campaign');
       } else if(b.resultHero) {
         const id=b.resultHero;
-        this.navigate('roster',{focus:id,grow:true,lesson:b.lessonKey==='realm'?'realm':undefined});
+        this.navigate('roster',{focus:id,grow:true});
       } else if(b.resultGift==='deity' && reward?.bonusPack) {
         this.packSession.deityTierId=reward.bonusPack;
         this.seek('deity');
@@ -1464,10 +1466,11 @@ export class MythborneApp {
       el.style.display = 'block';
       const sx = (v.x - w * 0.5) * zoom + w * 0.5 + this.choreo.camOffX + this.fx.shakeX;
       const sy = (v.y - h * 0.5) * zoom + h * 0.5 + this.choreo.camOffY + this.fx.shakeY;
-      const mult=(u.isBoss?1.12:1)*zoom*(1+v.scalePulse);
+      const mult=(u.isBoss?1.12:this.board.split && disp.slot>=3?.954:1)*zoom*(1+v.scalePulse);
       el.classList.toggle('in-action', u.uid === this.choreo.actingUid);
       el.classList.toggle('out-of-focus', this.choreo.highlighting && u.uid !== this.choreo.focusTargetUid);
       el.classList.toggle('contact-target', u.uid === this.choreo.focusTargetUid);
+      el.classList.toggle('has-responded',this.choreo.hasResponded(u.uid));
       const px=sx-this.board.unitW*.5, py=sy-this.board.unitH*.5;
       el.style.transform=`translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0) scale(${mult.toFixed(3)})`;
     }

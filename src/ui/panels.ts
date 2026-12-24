@@ -1,4 +1,4 @@
-import { deleteSlot, listAllSlots, persistSettings, previewBackup, saveSlot, slotBackupText, slotIssue } from '../engine/saveManager';
+import { legacySlotBackupText, migrationReceipt, deleteSlot, listAllSlots, persistSettings, previewBackup, saveSlot, slotBackupText, slotIssue } from '../engine/saveManager';
 import type { BattleState, SaveSlotData, SettingsData } from '../types';
 import type { MythborneApp } from './app';
 import { corners, fmt, headline, icon, seal } from './insignia';
@@ -48,7 +48,7 @@ function settingsPanel(s: SettingsData, perf:boolean) {
 function saveSummary(s:SaveSlotData) {
   return `<b>${escapeHtml(s.playerName)}</b>
     <p>神将 ${Object.keys(s.roster).length} · 灵宝 ${Object.keys(s.treasures).length} · 破关 ${s.clearedStages.length}</p>
-    <small>${new Date(s.updatedAt).toLocaleString('zh-CN')}　金币 ${fmt(s.gold)} · 灵玉 ${fmt(s.jade)}</small>`;
+    <small>${new Date(s.updatedAt).toLocaleString('zh-CN')}　修为 ${fmt(s.gold)} · 灵玉 ${fmt(s.jade)}</small>`;
 }
 
 function slotsPanel(live:SaveSlotData, slots:(SaveSlotData|null)[], intent?:Confirmation) {
@@ -61,7 +61,9 @@ function slotsPanel(live:SaveSlotData, slots:(SaveSlotData|null)[], intent?:Conf
       <div class="pair"><button class="plain" data-abandon>取消</button>
         <button class="plain ${restore?'':'danger'}" data-accept>${restore?'确认导入':'确认重置'}</button></div></section>`;
   }
-  return `<p class="hint">存档保存在当前浏览器。更换设备或清除浏览数据前，请导出备份。</p>
+  const old=migrationReceipt(live);
+  return `${old?`<p class="notice">已将旧版材料与经验折为 ${fmt(old.converted)} 修为。已获得的境界、星级与道法保留。</p>`:''}
+    <p class="hint">存档保存在当前浏览器。更换设备或清除浏览数据前，请导出备份。</p>
     ${slots.map((s,i)=>{
       const here=live.slotIndex===i, issue=slotIssue(i);
       const protectedSlot=!!issue && !s;
@@ -70,6 +72,7 @@ function slotsPanel(live:SaveSlotData, slots:(SaveSlotData|null)[], intent?:Conf
           ${s?saveSummary(s):protectedSlot?'原档已保护':'空白存档'}${issue?`<p class="negative">${issue}</p>`:''}</div></div>
         <div class="profile-actions">
           ${here && issue?`<button class="quiet" data-snapshot>备份本次进度</button>`:''}
+          ${legacySlotBackupText(i)?`<button class="quiet" data-legacy="${i}">导出旧档</button>`:''}
           ${s&&!issue?`<button class="quiet erase" data-reset-slot="${i}">重置</button>`:''}
           ${s||protectedSlot?`<button class="quiet" data-export="${i}">导出</button>`:''}
           ${!issue?`<button class="quiet" data-import="${i}">导入</button>`:''}
@@ -88,11 +91,11 @@ export function pileContent(st:BattleState) {
           <p>${c.desc}</p></details>`).join('')}</section>`).join('')}`;
 }
 
-function download(data: string, index:number) {
+function download(data:string,index:number,suffix='') {
   const a=document.createElement('a');
   const url=URL.createObjectURL(new Blob([data],{type:'application/json'}));
   a.href=url;
-  a.download=`Mythborne-${index+1}-${new Date().toISOString().slice(0,19).replaceAll(':','')}.json`;
+  a.download=`Mythborne-${index+1}-${new Date().toISOString().slice(0,19).replaceAll(':','')}${suffix}.json`;
   a.click();
   setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
@@ -200,6 +203,12 @@ export class GamePanel {
       }
       if (b.switchSlot) { app.switchSave(Number(b.switchSlot)); return; }
       if (b.snapshot!=null) { download(JSON.stringify(app.save),app.save.slotIndex); return; }
+      if (b.legacy!=null) {
+        const raw=legacySlotBackupText(Number(b.legacy));
+        if(raw!=null) download(raw,Number(b.legacy),'_before_v3');
+        else status.textContent='未找到旧档';
+        return;
+      }
       if (b.export!=null) {
         const bytes=slotBackupText(Number(b.export));
         if (bytes!=null) download(bytes,Number(b.export));

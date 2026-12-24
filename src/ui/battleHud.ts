@@ -41,11 +41,11 @@ function markup(el:HTMLElement|null,html:string) {
   el.innerHTML=html;
 }
 function stageStyle(l:BattleLayout) {
-  return [l.stack?'portrait':'',l.short?'shallow':'',l.lateral?'lateral':''].join(' ');
+  return [l.split?'split':'',l.stack?'portrait':'',l.short?'shallow':'',l.lateral?'lateral':''].join(' ');
 }
 export function resizeArena(el:HTMLElement,l:BattleLayout) {
   const modes=stageStyle(l).split(' ');
-  for(const c of ['portrait','shallow','lateral']) el.classList.toggle(c,modes.includes(c));
+  for(const c of ['split','portrait','shallow','lateral']) el.classList.toggle(c,modes.includes(c));
   el.style.cssText=layoutVars(l);
 }
 

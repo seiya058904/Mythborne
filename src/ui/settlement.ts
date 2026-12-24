@@ -1,9 +1,7 @@
-import { DEITIES } from '../data/deities';
 import { PACK_TIERS } from '../data/packs';
 import { TREASURE_PACK_TIERS } from '../data/treasures';
 import { accessibleStages } from '../engine/campaignPlan';
-import { availableGrowth,growthOptions } from '../engine/growth';
-import { getLevelCap } from '../engine/progression';
+import { availableGrowth } from '../engine/growth';
 import type { ClaimedRewardSummary } from '../engine/saveManager';
 import type { GlEngine } from '../render/glEngine';
 import type { BattleSummaryReport, SaveSlotData, StageDef } from '../types';
@@ -49,23 +47,26 @@ export function followingStage(s:SaveSlotData,stage:StageDef) {
 
 function advice(s:SaveSlotData,stage:StageDef,r:BattleSummaryReport) {
   const dead=r.unitReports.filter(u=>!u.alive);
-  const capped=r.unitReports.find(u=>{
-    const card=s.roster[u.deityId];
-    return card && card.level>=getLevelCap(card.realm) && card.realm<4;
-  });
+  const timeout=r.rounds>=25&&r.unitReports.some(u=>u.alive);
   let hint=stage.tacticalTip;
-  if(r.rounds>=25&&r.unitReports.some(u=>u.alive)) hint='战至回合上限，可用破甲和连携提高输出，换下一名守御或辅助神将。';
-  else if(r.unitReports.length<5) hint='还有空余的上阵名额，补齐五名神将后再来挑战。';
-  const items=dead.length?dead:r.unitReports;
-  const growth=capped||items.find(u=>availableGrowth(s,'deity',u.deityId).length);
-  const ability=growth && growthOptions(s,'deity',growth.deityId).find(o=>capped?o.key==='realm':!o.reason);
+  if(timeout) {
+    const tower=stage.chapter===6 && stage.enemies.some(v=>v.isBoss && v.deityId==='boss_lijing');
+    const combo=['array_wuxing','art_divine_focus'];
+    if(tower && !combo.every(id=>s.unlockedScrolls.includes(id))) {
+      hint='用破阵玄光锥先破阵，再以多段攻击削去护盾。通关 3-3 和 5-3 可得增伤秘卷。';
+    } else if(tower && combo.every(id=>s.deckScrolls.includes(id))) {
+      hint='五行造化阵与兵主加持已在牌库，可减少守御神将，让强攻和五行连携破盾。';
+    }
+    hint='战至回合上限。'+hint;
+  } else if(r.unitReports.length<5) hint='还有空余的上阵名额，补齐五名神将后再来挑战。';
+  const growth=[...dead,...r.unitReports].find(u=>availableGrowth(s,'deity',u.deityId).length);
   return `<h3>整军再战</h3><p>${hint}</p>
-    ${growth&&ability?`<button class="plain next-lesson" data-result-hero="${growth.deityId}" data-lesson-key="${ability.key}">
-      ${ability.reason?'':alertDot('可成长')}${growth.name} · ${ability.title} ${ability.reason||'›'}</button>`:''}
+    ${growth?`<button class="plain next-lesson" data-result-hero="${growth.deityId}">
+        ${alertDot('可修行')}${growth.name} · 修行 ›</button>`:''}
     <button class="quiet" data-result-tab="deck">${icon('scroll')}调整战术牌库</button>`;
 }
 
-function prizeSummary(r:ClaimedRewardSummary,s:SaveSlotData) {
+function prizeSummary(r:ClaimedRewardSummary) {
   if(r.alreadyClaimed) return '<p>奖励已领取</p>';
   return `<h3>${r.firstClear?'首通奖励':'战利品'}<small>已入库</small></h3>
     ${prizeList(r)}
@@ -73,7 +74,7 @@ function prizeSummary(r:ClaimedRewardSummary,s:SaveSlotData) {
       ${r.bonusPack?`<button data-result-gift="deity">${icon('packs')}${PACK_TIERS[r.bonusPack].name} ×1　启封 ›</button>`:''}
       ${r.bonusTreasurePack?`<button data-result-gift="treasure">${icon('treasures')}${TREASURE_PACK_TIERS[r.bonusTreasurePack].name} ×1　启匣 ›</button>`:''}
       ${r.unlockedScrollNames?.length?`<button data-result-tab="deck">${icon('scroll')}解锁 ${r.unlockedScrollNames.join('、')}　查看牌库 ›</button>`:''}
-      ${r.leveledUpIds?.length?`<p>${r.leveledUpIds.map(id=>`${DEITIES[id].name}升至 ${s.roster[id].level} 级`).join('、')}</p>`:''}
+
     </div>`;
 }
 
@@ -96,7 +97,7 @@ export function settlement(s:SaveSlotData,gl:GlEngine,stage:StageDef,result:Resu
           <span>第 ${r.rounds} 轮　·　${r.unitReports.filter(u=>u.alive).length} / ${r.unitReports.length} 名神将在阵</span>
         </div>
         <section class="outcome-rewards lacquer">${corners}
-          ${won&&reward?prizeSummary(reward,s):advice(s,stage,r)}
+          ${won&&reward?prizeSummary(reward):advice(s,stage,r)}
         </section>
       </section>
       <section class="war-ledger lacquer">${corners}
@@ -107,17 +108,14 @@ export function settlement(s:SaveSlotData,gl:GlEngine,stage:StageDef,result:Resu
         <div class="war-rows" data-scroll="results" tabindex="0">${rows.map((f,i)=>{
           const u=r.unitReports[i],id=u?.deityId;
           const hasAction=id&&availableGrowth(s,'deity',id).length;
-          const item=id&&s.roster[id];
-          const xp=id&&reward?.experience?.[id];
-          const capped=item&&item.realm<4&&item.level>=getLevelCap(item.realm);
           const name=u?u.name:'战术牌';
           const bars=keys.map(k=>`<span class="measure score ${k}" data-value="${k}">
             <i><i style="--p:${peaks[k]?f[k]/peaks[k]:0}"></i></i>
             <strong>${fmt(f[k])}</strong></span>`).join('');
-          const sub=u?`${u.alive?`余血 ${u.hpPct}%`:'离场'}${xp?` · 经验 +${fmt(xp)}`:capped?' · 待突破':''}`:'灵宝与秘卷';
+          const sub=u?`${u.alive?`余血 ${u.hpPct}%`:'离场'}${hasAction?' · 可修行':''}`:'灵宝与秘卷';
           const row=`<span class="ledger-art">${id?portrait(gl,'deity',id):icon('scroll')}${hasAction?alertDot('可成长'):''}</span>
             <span class="unit-outcome"><b>${name}</b><small>${sub}</small></span>${bars}`;
-          return u?`<button class="war-row" data-result-hero="${id}" data-lesson-key="${capped?'realm':''}">${row}</button>`:
+          return u?`<button class="war-row" data-result-hero="${id}">${row}</button>`:
             `<div class="war-row card-outcome">${row}</div>`;
         }).join('')}</div>
         <p class="ledger-note">${keys.map(k=>`<span data-value="${k}">${notes[k]}</span>`).join('')}</p>

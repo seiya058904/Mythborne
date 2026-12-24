@@ -1,12 +1,13 @@
 import { computeResonance } from '../data/treasures';
-import { forecastGrowth, growthOptions, growthSelection, ingredients, planGrowth, type GrowthOption, type GrowthAction } from '../engine/growth';
+import { forecastGrowth, purchaseGrowth } from '../engine/growth';
 import { propose, slotNames, slotsOf, type Collection } from '../engine/loadout';
 import { saveSlot } from '../engine/saveManager';
 import type { GlEngine } from '../render/glEngine';
 import type { SaveSlotData } from '../types';
 import { allIds, cardName, entry, kindLabel, lineupSummary, portrait, sheet, wornLabel, type Capability, type Entry } from './catalogue';
-import { GrowthEffect, gainList } from './growthEffect';
-import { alertDot, corners, fmt, headline, icon, pedestal, seal, token } from './insignia';
+import { growthPanel, cultivationButton, adjustGrowth } from './growthPanel';
+import { GrowthEffect } from './growthEffect';
+import { alertDot, corners, fmt, headline, icon, pedestal, seal } from './insignia';
 import { astrolabe, cloud, escapeHtml as esc } from './ornament';
 import './collection.css';
 
@@ -44,14 +45,14 @@ export class CollectionView {
   private compactDetail = false;
   private pin = '';
   private filter = blank();
-  private action: GrowthAction | null = null;
+  private targetLevel=0;
   private last: Partial<Record<Collection,string>> = {};
 
-  public open(save: SaveSlotData, kind: Collection, options: { slot?: number; focus?: string; grow?: boolean; lesson?: GrowthAction } = {}) {
+  public open(save: SaveSlotData, kind: Collection, options: { slot?: number; focus?: string; grow?: boolean } = {}) {
     this.kind = kind;
     this.pin = '';
     this.flipped = false;
-    this.action = options.lesson??null;
+    this.targetLevel=0;
     this.filter = blank();
     const slot = options.slot;
     this.picker = slot == null ? null : { slot, from:'campaign', remove:false };
@@ -67,7 +68,7 @@ export class CollectionView {
     const opts = (key: Filter, labels: string[]) => `<select aria-label="${labels[0]}" data-filter="${key}">${asOptions(labels,f[key])}</select>`;
     const values = (key: 'tier'|'role'|'group'|'faction') => [...new Set(items.map(it => it[key]))];
     const equipped = `已${wornLabel[k]}`;
-    const decisions = k==='scroll'?[]:k==='deity'?['升级','升星','突破','研习']:['祭炼','精炼'];
+    const decisions = k==='scroll'?[]:k==='deity'?['突破']:['进阶'];
     const states = ['全部状态','已拥有',equipped,'未选用',...(decisions.length?['可成长']:[]),
       ...decisions.map(v=>`可${v}`),'未解锁'];
     const query = f.query.trim().toLowerCase();
@@ -175,24 +176,6 @@ export class CollectionView {
       ${row(summary(a),summary(b))}${stats}${skills}</div>`;
   }
 
-  private growth(s: SaveSlotData,opts:GrowthOption[],active:GrowthOption) {
-    const preview = forecastGrowth(s,this.kind,this.id,active.key);
-    const showRealm = active.reason==='先突破境界';
-    return `<div class="training">
-      <div class="lessons">${opts.map(o=>`<button class="lesson" data-lesson="${o.key}" aria-pressed="${active===o}">
-        <b>${o.title}</b>${o.reason?'':alertDot('可执行')}</button>`).join('')}</div>
-      <div class="estimate">
-        <h4>${active.title} ${active.next}<small>${active.costs.length?'持有 / 消耗':''}</small></h4>
-        ${active.costs.length ? `
-          ${active.costs.map(c => `<p>${token(c.currency)}${ingredients[c.currency]} <b class="${c.held<c.total?'negative':''}">${fmt(c.held)} / ${fmt(c.total)}</b></p>`).join('')}`:''}
-        ${active.reason?`<p class="notice">${active.reason}${showRealm?'，当前无法继续获得战斗经验。':''}</p>`:''}
-        ${showRealm?'<button class="plain cap-next" data-lesson="realm">查看突破条件 ›</button>':''}
-        ${preview.length?`<h4>预计收益</h4>${gainList(preview)}`:''}
-      </div>
-      <p class="caption">${this.kind==='deity'?'战役可得丹药、灵石与残卷。重复寻得同名神将可得碎片。':'战役可得精粹。重复获得相同灵宝可得碎片。'}</p>
-    </div>`;
-  }
-
   private editing(s: SaveSlotData, p: Picker) {
     const k = this.kind, target = slotsOf(s,k)[p.slot];
     const plan = propose(s,k,p.slot,p.remove?null:this.id);
@@ -230,12 +213,9 @@ export class CollectionView {
     const edit = p && this.editing(s,p);
     const tab = (key: Page, name: string, more = '') => `<button data-book-tab="${key}" aria-pressed="${key===this.page}">${name}${more}</button>`;
     const growth = this.page === 'grow' && o.owned && !p && k!=='scroll';
-    const available = growthOptions(s,k,o.id);
-    const active = growthSelection(available,this.action);
+    const active=growth?forecastGrowth(s,k,o.id,this.targetLevel):null;
     const comparison = this.page==='compare' && canCompare;
     const assign = o.slot>=0 ? '调整位置' : k==='deity' ? '上阵' : k==='scroll'?'加入牌库':'装备';
-    const unavailable=active?.reason==='先突破境界'?'需先突破':active?.reason.includes('缺')?'材料不足':active?.reason.startsWith('需升至')?active.reason:active?.reason.startsWith('已')?active.reason:'暂不可用';
-    const bill = growth && !active.reason ? `<span class="bill">${active.costs.map(c=>`<span>${token(c.currency)}${fmt(c.total)}</span>`).join('')}</span>` : '';
     return `<main class="workbench collection interactive ${this.compactDetail?'view-detail':''} ${p?'picking':''} ${growth?'growing':''}">
       ${this.list(items,gl)}
       ${this.gallery(o,gl)}
@@ -246,20 +226,20 @@ export class CollectionView {
         ${this.destinations(s,gl)}
         <div class="book-tabs">
           ${tab('detail','详情')}
-          ${p?'':o.owned && k!=='scroll'?tab('grow','成长',o.upgrades.length?alertDot(`可${o.upgrades.join('、')}`):''):''}
+          ${p?'':o.owned && k!=='scroll'?tab('grow',k==='deity'?'修行':'强化',o.upgrades.length?alertDot(`可${o.upgrades.join('、')}`):''):''}
           ${canCompare ? tab('compare','对比') : ''}
           ${!p?`<button data-book="pin" aria-pressed="${!!this.pin}">${this.pin?'取消固定':'固定对比'}</button>`:''}
         </div>
         <div class="reading" data-scroll="read-${k}-${o.id}-${this.page}-${p?.slot}${p?.remove?'x':''}" tabindex="0">
           ${edit?.info || ''}
           ${comparison?this.comparison(s,current!,o.id,gl):
-            this.identity(o)+(growth ? this.growth(s,available,active) : this.details(o,s))}
+            this.identity(o)+(active?growthPanel(active,s.gold):this.details(o,s))}
         </div>
         <footer class="ledger-buttons">
-          ${edit ? edit.footer : growth ?
-            `<button class="plain" data-book="equip">${assign}</button><button class="imperial" data-purchase="${active.key}" ${active.reason?'disabled':''}>${active.reason?unavailable:`确认${active.title}`}${bill}</button>` :
+          ${edit ? edit.footer : active ?
+            `<button class="plain" data-book="equip">${assign}</button>${cultivationButton(active)}` :
             k==='scroll' ? `<button class="plain" data-nav="campaign">返回出征</button><button class="imperial" data-book="${o.owned?'equip':'seek'}">${o.owned?assign:'前往解锁'}</button>` :
-            o.owned ? `<button class="plain" data-book="equip">${assign}</button><button class="imperial" data-book-tab="grow">成长修行</button>` :
+            o.owned ? `<button class="plain" data-book="equip">${assign}</button><button class="imperial" data-book-tab="grow">${k==='deity'?'修行':'强化'}</button>` :
             `<button class="imperial" data-book="seek">${k==='deity'?'前往寻仙':'前往启匣'}</button>`}
         </footer>
       </section>
@@ -280,6 +260,13 @@ export class CollectionView {
     const main = root.querySelector<HTMLElement>('.collection');
     if (!main) return;
     const s = host.save, k=this.kind;
+    const growth=main.querySelector<HTMLInputElement>('.level-range');
+    const base=growth?forecastGrowth(s,k,this.id,this.targetLevel):null;
+    const choose=(level:number)=>{
+      if(!base)return;
+      this.targetLevel=adjustGrowth(main,s,base,level);
+    };
+    if(growth)growth.oninput=()=>choose(growth.valueAsNumber);
     const refresh = () => {
       const markup = this.list(allIds[k].map(id=>entry(s,k,id)),host.gl);
       const el = document.createElement('template');
@@ -305,7 +292,7 @@ export class CollectionView {
         this.last[k]=this.id;
         this.flipped=false;
         this.compactDetail=true;
-        this.action=null;
+        this.targetLevel=0;
         if (p) p.remove=false;
         const comparing = p?list[p.slot]:this.pin;
         if (comparing && comparing!==this.id) this.page='compare';
@@ -313,19 +300,24 @@ export class CollectionView {
         host.sound.playCardLift();
       } else if (b.bookTab) {
         this.page=b.bookTab as Page;
-      } else if (b.lesson) {
-        this.action=b.lesson as GrowthAction;
+      } else if ((b.step||b.stepTo) && growth) {
+        choose(b.stepTo?Number(b.stepTo):growth.valueAsNumber+Number(b.step));
+        host.sound.playCardHover();
+        return;
       } else if (b.purchase) {
-        const planned=planGrowth(s,k,this.id,b.purchase as GrowthAction);
-        if (!planned) return;
-        Object.assign(s,planned.draft);
+        const planned=forecastGrowth(s,k,this.id,Number(b.purchase));
+        if(!planned || planned.level!==Number(b.from) || planned.cost!==Number(b.cost) || !purchaseGrowth(s,planned)) {
+          host.showToast('修为或等级有变化，请重新确认。');
+          host.renderUi();
+          return;
+        }
         saveSlot(s);
-        this.action=planned.option.key;
+        this.targetLevel=0;
+        this.flipped=false;
         host.renderUi();
         const rank=k==='deity'?s.roster[this.id].stars:s.treasures[this.id].refine;
-        host.sound.playGrowth(planned.option.major);
-        this.growthEffect.play(planned.option,rank,planned.gains);
-        root.querySelector('.cap-next')?.scrollIntoView({block:'nearest'});
+        host.sound.playGrowth(planned.major);
+        this.growthEffect.play(planned,rank,planned.gains);
         return;
       } else if (b.slotTo && p) {
         p.slot=Number(b.slotTo);
@@ -372,7 +364,6 @@ export class CollectionView {
       }
       host.sound.playCardHover();
       host.renderUi();
-      if (b.lesson) root.querySelector('.estimate')?.scrollIntoView({block:'nearest'});
       if (b.book==='reset') root.querySelector('.shelf')?.scrollTo(0,0);
     };
   }

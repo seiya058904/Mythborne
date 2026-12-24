@@ -13,9 +13,9 @@ import './vault.css';
 type GodPack = keyof typeof PACK_TIERS;
 type RelicPack = keyof typeof TREASURE_PACK_TIERS;
 type Draw = { kind:'treasure'|'deity'; id:string; name:string; subtitle:string; newCard:boolean;
-  rank:number; color:string; shards:number; essence:number };
+  rank:number; color:string; growth:number };
 const gain = (item:Draw) => item.newCard ? '新收录' :
-  `碎片 +${item.shards}${item.essence?` · 精粹 +${item.essence}`:''}`;
+  `修为 +${fmt(item.growth)}`;
 const seals = ['bronze','epic','primordial'] as const;
 const boxSeals = ['postnatal','innate','chaos_vault'] as const;
 const shades = ['#c7e8cd','#dfb3ff','#ffd471'];
@@ -51,9 +51,9 @@ export class Vault {
     const pack=hero?PACK_TIERS[this.deityTierId]:TREASURE_PACK_TIERS[this.treasureTierId];
     const free=hero?s.freePacks[this.deityTierId]:s.freeTreasurePacks[this.treasureTierId];
     const count='cardsPerPack' in pack?pack.cardsPerPack:pack.itemsPerPack;
-    const currency:'gold'|'jade'=pack.costGold?'gold':'jade';
-    const currencyName=pack.costGold?'金币':'灵玉';
-    const cost=pack.costGold||pack.costJade;
+    const currency='jade';
+    const currencyName='灵玉';
+    const cost=pack.costJade;
     const missing=Math.max(0,cost-s[currency]);
     return { hero,pack,free,count,currency,currencyName,cost,missing } as const;
   }
@@ -71,8 +71,7 @@ export class Vault {
       if (!r.ok || !r.pulls) { host.showToast(r.msg||'无法启封'); return; }
       for (const p of r.pulls) {
         const d=DEITIES[p.deityId], tier=RARITY_INFO[d.rarity];
-        items.push({ kind:'deity',id:d.id,name:d.name,rank:d.rarity,color:tier.color,newCard:p.isNew,shards:p.shardsGained,
-          essence:0,subtitle:`${tier.name} · ${DEITY_PATH_INFO[d.path].name} · ${d.title}` });
+        items.push({ kind:'deity',id:d.id,name:d.name,rank:d.rarity,color:tier.color,newCard:p.isNew,growth:p.growthGained,subtitle:`${tier.name} · ${DEITY_PATH_INFO[d.path].name} · ${d.title}` });
       }
     } else {
       const r=openTreasureVault(host.save,this.treasureTierId);
@@ -80,7 +79,7 @@ export class Vault {
       for (const p of r.pulls) {
         const t=TREASURES[p.treasureId], tier=TREASURE_TIER_INFO[t.tier];
         items.push({ kind:'treasure',id:t.id,name:t.name,rank:tier.rank,color:tier.accentColor,newCard:p.isNew,
-          shards:p.shardsGained,essence:p.essenceGained,subtitle:`${tier.name} · ${DEITY_PATH_INFO[t.path].name}${t.isMerit?' · 功德':''}` });
+          growth:p.growthGained,subtitle:`${tier.name} · ${DEITY_PATH_INFO[t.path].name}${t.isMerit?' · 功德':''}` });
       }
     }
     this.items=items; this.phase='ripping'; this.confirm=false;
@@ -170,7 +169,7 @@ export class Vault {
         const free='cardsPerPack' in v?s.freePacks[v.id]:s.freeTreasurePacks[v.id];
         return `<button data-select-${this.mode}-pack="${v.id}" style="--tone:${shades[i]}" aria-pressed="${v.id===pack.id}">
           <img src="${assetUrl(`./assets/${this.cover(i)}.png`)}" alt=""><div><b>${v.name}</b><p>${v.subtitle}</p>
-            <span>${free?`免费 ×${free}`:v.costGold?token('gold')+v.costGold:token('jade')+v.costJade}</span></div></button>`;
+            <span>${free?`免费 ×${free}`:token('jade')+v.costJade}</span></div></button>`;
       }).join('')}</div>
     </div>`;
   }
@@ -191,7 +190,7 @@ export class Vault {
         ${pity.map(([name,n,goal])=>`<div class="pity"><p>${name}<strong>${n} / ${goal}</strong></p>
           <span>最多再获 ${Math.max(1,goal-n)} ${hero?'张':'件'}必得</span></div>`).join('')}
         <small>同类各档共享进度，抽中相应品阶或更高品阶后重计。保底会改变实际概率，优先抽取尚未收录的藏品。</small>
-        <p class="caption">重复获得转为${hero?'神魂碎片':'灵宝碎片和精粹'}。</p>
+        <p class="caption">重复获得的卡牌将转为修为，可用于所有神将与灵宝。</p>
       </div>
       <button class="plain" data-rules>返回启封</button>
     </aside>`;

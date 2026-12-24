@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ALL_TREASURE_IDS } from '../../data/treasures';
 import { PLAYABLE_DEITY_IDS } from '../../data/deities';
 import { createFreshSave } from '../saveManager';
-import { availableGrowth, forecastGrowth, growthOptions, growthSelection, planGrowth } from '../growth';
+import { availableGrowth, forecastGrowth, purchaseGrowth, growthPath } from '../growth';
 import { propose } from '../loadout';
 
 describe('阵容编辑器', () => {
@@ -32,62 +32,49 @@ describe('阵容编辑器', () => {
     expect(propose(s,'scroll',3,'array_bagua')).toMatchObject({ ok: true, destination: 0, draft: { deckScrolls: ['array_bagua'] } });
   });
 });
-describe('成长费用和收益', () => {
-  it('limits batch upgrades by realm and uses the real price for the prompt', () => {
-    const s = createFreshSave(0);
-    s.gold = s.elixir = 5000;
-    s.roster.nezha.level = 8;
-    expect(availableGrowth(s,'deity','nezha')).toEqual(['升级','研习']);
-    const p = planGrowth(s,'deity','nezha','five')!;
-    expect(p.option.count).toBe(2);
-    expect(p.draft.roster.nezha.level).toBe(10);
-    expect(s.roster.nezha.level).toBe(8);
-    expect(availableGrowth(p.draft,'deity','nezha')).toEqual(['突破','研习']);
-    expect(planGrowth(p.draft,'deity','nezha','realm')!.gains).toContainEqual({ label: '等级上限', before: 10, after: 20 });
-    s.gold = 0;
-    expect(availableGrowth(s,'deity','nezha')).toEqual([]);
-    expect(planGrowth(s,'deity','nezha','five')).toBeNull();
-  });
-  it('keeps the button locked to its original action after spending the last batch',()=>{
+describe('统一成长',()=>{
+  it('crosses multiple milestones with one charge, then rejects a stale repeat',()=>{
     const s=createFreshSave(0);
-    s.roster.nezha.level=8;
-    s.gold=s.elixir=5000;
-    const after=planGrowth(s,'deity','nezha','five')!.draft;
-    const options=growthOptions(after,'deity','nezha');
-    expect(growthSelection(options,'five')).toMatchObject({key:'five',reason:'先突破境界'});
-    expect(growthSelection(options,null).key).toBe('realm');
-    expect(planGrowth(after,'deity','nezha','five')).toBeNull();
-  });
-  it('forecasts an unaffordable upgrade without allowing its draft to be applied',()=>{
-    const s=createFreshSave(0);
-    s.gold=s.roster.nezha.shards=0;
+    s.gold=50000;
     const before=structuredClone(s);
-    const benefits=forecastGrowth(s,'deity','nezha','star');
-    expect(benefits.length).toBeGreaterThan(1);
-    expect(planGrowth(s,'deity','nezha','star')).toBeNull();
+    const chosen=forecastGrowth(s,'deity','nezha',20)!;
+    expect(chosen).toMatchObject({major:true,target:20,level:2,shortfall:0});
     expect(s).toEqual(before);
-    s.gold=s.roster.nezha.shards=5000;
-    expect(planGrowth(s,'deity','nezha','star')!.gains).toEqual(benefits);
+    expect(purchaseGrowth(s,chosen)).toBe(true);
+    expect(s.roster.nezha).toMatchObject({level:20,realm:2,stars:3,skillLv:3});
+    expect(purchaseGrowth(s,chosen)).toBe(false);
+    expect(s.gold).toBe(before.gold-chosen.cost);
   });
-  it('reconciles every enabled action with its actual debit across the catalogue', () => {
-    const s = createFreshSave(0);
-    s.gold = s.elixir = s.essence = s.scroll = s.spiritStone = 50000;
+  it('shows unaffordable outcomes without mutating the slot',()=>{
+    const s=createFreshSave(0);
+    s.gold=0;
+    const before=structuredClone(s);
+    const q=forecastGrowth(s,'treasure','fantian_yin',20)!;
+    expect(q.shortfall).toBe(q.cost);
+    expect(q.gains.length).toBeGreaterThan(1);
+    expect(purchaseGrowth(s,q)).toBe(false);
+    expect(availableGrowth(s,'treasure','fantian_yin')).toEqual([]);
+    expect(s).toEqual(before);
+    expect(forecastGrowth(s,'scroll','array_bagua')).toBeNull();
+  });
+  it('reconciles all tiers and caps across the catalogue',()=>{
+    const s=createFreshSave(0);
     for (const kind of ['deity','treasure'] as const) {
-      for (const id of kind === 'deity' ? PLAYABLE_DEITY_IDS : ALL_TREASURE_IDS) {
-        if (kind === 'deity') s.roster[id] = { ...s.roster.nezha, id, shards: 800 };
-        else s.treasures[id] = { ...s.treasures.fantian_yin, id, shards: 800 };
-        const before = structuredClone(s);
-        for (const opt of growthOptions(s, kind, id)) {
-          const plan = planGrowth(s, kind, id, opt.key);
-          if (opt.reason) { expect(plan).toBeNull(); continue; }
-          const { draft, gains } = plan!;
-          expect(gains.every(g => g.after > g.before)).toBe(true);
-          for (const c of opt.costs) {
-            const remaining = c.currency === 'shards' ? (kind === 'deity' ? draft.roster : draft.treasures)[id].shards : draft[c.currency];
-            expect(c.held - remaining).toBe(c.total);
-          }
+      for(const id of kind==='deity'?PLAYABLE_DEITY_IDS:ALL_TREASURE_IDS) {
+        s.gold=25000;
+        if(kind==='deity') s.roster[id]={id,level:1,realm:0,stars:1,skillLv:1};
+        else s.treasures[id]={id,level:1,refine:1};
+        for(const dest of growthPath(kind)) {
+          const q=forecastGrowth(s,kind,id,dest)!;
+          expect(q.gains.length).toBeGreaterThan(0);
+          expect(q.gains.every(g=>g.after>g.before)).toBe(true);
+          const gold=s.gold;
+          expect(purchaseGrowth(s,q)).toBe(true);
+          expect(s.gold).toBe(gold-q.cost);
+          expect((kind==='deity'?s.roster:s.treasures)[id].level).toBe(dest);
         }
-        expect(s).toEqual(before);
+        expect(availableGrowth(s,kind,id)).toHaveLength(0);
+        expect(purchaseGrowth(s,forecastGrowth(s,kind,id)!)).toBe(false);
       }
     }
   });
