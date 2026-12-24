@@ -37,6 +37,7 @@ import build_skyreader as reader
 import build_alchemy as alchemy
 import build_river as river
 import build_unbroken as unbroken
+import build_investiture as investiture
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -3501,6 +3502,8 @@ ALL_CHARACTERS = [
 
 
 ILLUMINATED = {
+    "jiang_ziya": investiture.jiang_ziya,
+    "jiang_ziya_awakened": investiture.jiang_ziya_awakened,
     "xingtian": unbroken.xingtian,
     "xingtian_awakened": unbroken.xingtian_awakened,
     "yunxiao_awakened": river.yunxiao_awakened,
