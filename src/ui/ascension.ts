@@ -131,7 +131,7 @@ export class AscensionRite {
           </section>`}
         </div>
         <footer>${this.mode==='defeat'?
-          '<button class="plain" data-rite-act="arrange">应劫未成 · 调整阵容</button>':`<span>${ready?'沿用当前阵容 · 胜后证道':done?'神通常驻 · 随时重温':'应劫无需消耗修为'}</span>`}
+          '<button class="plain" data-rite-act="arrange">调整阵容</button>':`<span>${ready?'沿用当前阵容 · 胜后证道':done?'神通常驻 · 随时重温':'应劫无需消耗修为'}</span>`}
           <button data-rite-act="next" class="imperial">${button} ${icon(ready?'campaign':'star')}</button></footer>
       </aside>`;
   }
@@ -182,7 +182,7 @@ export class AscensionRite {
       }
       if(b.riteAct==='skip')return this.skip();
       if(b.riteAct==='back'||b.riteAct==='accept')return this.back(host);
-      if(b.riteAct==='arrange')return host.navigate('campaign');
+      if(b.riteAct==='arrange')return host.rearrange();
       if(b.riteAct!=='next')return;
       const {state,gate}=trialStatus(host.save,this.id);
       const campaignId=companionStage(this.id);

@@ -431,6 +431,10 @@ export class MythborneApp {
     this.uiLayer.querySelector<HTMLButtonElement>('[data-destiny]')?.focus({preventScroll:true});
   }
 
+  public rearrange() {
+    this.seekStage(this.campaign.current(this.save).id);
+  }
+
   public seekStage(id:string) {
     this.campaign.prepare(id,'formation');
     this.navigate('campaign');
