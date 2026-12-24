@@ -280,6 +280,24 @@ describe('Causal battle choreography', () => {
     expect(s.log.filter(c => c.name === 'sfx:shield')).toHaveLength(1);
   });
 
+  it('summarizes a row-wide burn, but keeps individual stuns and partial debuffs over each recipient', () => {
+    const targets = ['left', 'target', 'right'];
+    const ev: BattleEvent[] = [{ ...cast('hong_haier'), targetUids: targets }];
+    for (const targetUid of targets) {
+      ev.push(hit(targetUid));
+      ev.push({ type: 'status', targetUid, kind: 'burn', label: '灼烧', applied: true });
+      ev.push({ type: 'status', targetUid, kind: 'stun', label: '眩晕', applied: true });
+      if (targetUid !== 'target') ev.push({ type: 'status', targetUid, kind: 'def_down', label: '破甲', applied: true });
+    }
+    const s = timeline(ev);
+    targets.forEach((id, i) => s.visuals.set(id, visual(420 + 220 * i, 220)));
+    while (s.director.isBusy() && s.time() < 7) s.step();
+    expect(s.dispatched).toEqual(ev);
+    expect(s.callouts.filter(c => c.text.includes('灼烧')).map(c => c.text)).toEqual(['3 人 · 灼烧']);
+    expect(s.callouts.filter(c => c.text === '眩晕').map(c => c.targetUid)).toEqual(targets);
+    expect(s.callouts.filter(c => c.text === '破甲').map(c => c.targetUid)).toEqual(['left', 'right']);
+  });
+
   it('plays all current deity, boss and enemy deliveries with atlas-backed props, finite geometry and visible impact', () => {
     const used = new Set<string>();
     let invalid = false;

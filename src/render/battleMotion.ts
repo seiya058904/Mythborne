@@ -141,8 +141,34 @@ function directHits(cast: Cast, queue: readonly BattleEvent[]): Damage[] {
   return hits;
 }
 
-/** Show a shared buff only when the final recipient has received it. The HUD
- * still receives each underlying event, including removals without labels. */
+/** Summaries appear at the last event in the group. A partial cleanse, a
+ * repeated effect and a resisted debuff all need their own recipient label. */
+function summarize(groups: Map<string, Status[]>, count: number, summary: Map<Status, number>): void {
+  for (const group of groups.values()) {
+    if (group.length !== count || new Set(group.map(ev => ev.targetUid)).size !== count) continue;
+    group.forEach((ev, i) => summary.set(ev, i === group.length - 1 ? group.length : 0));
+  }
+}
+
+function appendStatus(groups: Map<string, Status[]>, ev: Status): void {
+  const key = ev.kind + ':' + ev.applied + ':' + ev.label;
+  const row = groups.get(key);
+  if (row) row.push(ev);
+  else groups.set(key, [ev]);
+}
+
+/** The same secondary effect across a whole row is legible once. Keep
+ * action-denying effects such as a stun or seal over each card. */
+function summarizeHarm(queue: readonly BattleEvent[], targets: Set<string>, summary: Map<Status, number>): void {
+  const groups = new Map<string, Status[]>();
+  for (const ev of queue) {
+    if (ev.type === 'cast' || ev.type === 'round_start' || ev.type === 'action_cancelled' || ev.type === 'battle_end') break;
+    if (ev.type !== 'status' || !ev.applied || !ev.label || !targets.has(ev.targetUid)) continue;
+    if (['shock', 'burn', 'wet', 'atk_down', 'def_down', 'spd_down'].includes(ev.kind)) appendStatus(groups, ev);
+  }
+  summarize(groups, targets.size, summary);
+}
+
 function summarizeSupport(recipients: readonly string[], queue: readonly BattleEvent[], start: number,
   summary: Map<Status, number>): Set<BattleEvent> | undefined {
   const pending = new Set<BattleEvent>();
@@ -160,18 +186,10 @@ function summarizeSupport(recipients: readonly string[], queue: readonly BattleE
     if (!recipients.includes(ev.targetUid)) continue;
     affected.add(ev.targetUid);
     if (ev.type !== 'status' || !ev.label) continue;
-    const key = ev.kind + ':' + ev.applied + ':' + ev.label;
-    const row = groups.get(key);
-    if (row) row.push(ev);
-    else groups.set(key, [ev]);
+    appendStatus(groups, ev);
   }
   if (affected.size < 2) return undefined;
-  for (const group of groups.values()) {
-    // Keep a partial cleanse over its actual recipients. Only a whole-team
-    // effect is unambiguous when moved to a single summary.
-    if (group.length !== recipients.length || new Set(group.map(ev => ev.targetUid)).size !== group.length) continue;
-    group.forEach((ev, i) => summary.set(ev, i === group.length - 1 ? group.length : 0));
-  }
+  summarize(groups, recipients.length, summary);
   return pending;
 }
 
@@ -186,6 +204,7 @@ export class SkillTrack {
   readonly supportEvents?: Set<BattleEvent>;
   readonly supportCues = new Set<'heal' | 'shield'>();
   readonly hits: Damage[];
+  readonly damagedUids: Set<string>;
   readonly recovery: number;
   readonly cutIn: number;
   readonly windupAt: number;
@@ -211,6 +230,8 @@ export class SkillTrack {
     this.close = ['thrust', 'cleave', 'sweep', 'shield'].includes(this.technique.delivery);
     this.support = this.technique.delivery === 'ward' || this.technique.delivery === 'heal';
     this.hits = directHits(cast, queue);
+    this.damagedUids = new Set(this.hits.map(hit => hit.targetUid));
+    if (this.damagedUids.size >= 3) summarizeHarm(queue, this.damagedUids, this.statusSummary);
     const recipients = this.support ? cast.targetUids : allies;
     if (recipients.length > 1) {
       const finalHit = this.hits.at(-1);

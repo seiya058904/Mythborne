@@ -398,14 +398,23 @@ export class BattleChoreographer {
   private unitCallout(cb: ChoreoCallbacks, v: UnitVisualState, targetUid: string, cls: string,
     label: string, value: string, emphasis: FloatingCallout['emphasis'], pairedWithHeal?: boolean): void {
     const minor = emphasis === 'minor';
-    const key = targetUid + (minor ? ':status' : '');
+    const chain = cls === 'ft-chain' && !!value;
+    const key = targetUid + (minor ? ':status' : chain ? ':chain' : '');
     const previous = this.floatLanes.get(key);
     const lane = previous && this.elapsed - previous.last < 0.79 ? (previous.idx + 1) % 3 : 0;
     this.floatLanes.set(key, { idx: lane, last: this.elapsed });
     const mobile = this.screenW < 700 || this.screenH < 520;
     const group = this.action?.groupSupport && this.action.recipientUids.includes(targetUid) && value.startsWith('+');
-    const dx = group ? 0 : minor ? (v.x > this.screenW * 0.5 ? -1 : 1) * (mobile ? 31 : 57) : [0, 16, -16][lane];
-    const dy = group ? (mobile ? 13 : 23) : minor ? 29 + lane * 20 : (mobile ? 42 : 54) + lane * (mobile ? 21 : 29);
+    const area = this.action && this.action.damagedUids.size > 1 && this.action.damagedUids.has(targetUid);
+    const side = v.x > this.screenW * 0.5 ? -1 : 1;
+    const space = Math.min(v.x, this.screenW - v.x);
+    const wing = mobile ? Math.min(66, this.screenW * 0.19) : 89;
+    // Split reaction names and their eventual bonus onto opposite shoulders.
+    // A whole-row attack stays close to each victim, away from the row behind.
+    const dx = group ? 0 : chain ? (space < wing + 31 ? side : -side) * wing :
+      minor ? side * (area ? wing * 0.56 : wing) : [0, 16, -16][lane];
+    const dy = group ? (mobile ? 13 : 23) : chain ? (mobile ? 13 : 32) : minor ? 20 + lane * 20 :
+      area ? (mobile ? 9 : 17) : (mobile ? 42 : 54) + lane * (mobile ? 21 : 29);
     const text = label && value ? label + ' ' + value : label || value;
     this.callout(cb, { x: v.x + dx, y: v.y - dy, text, cls, targetUid, label, value, emphasis, pairedWithHeal });
   }
@@ -730,10 +739,14 @@ export class BattleChoreographer {
           const groupSize = this.action?.statusSummary.get(ev);
           if (groupSize === 0) return;
           if (groupSize) {
-            const receivers = fx.actionFrame?.receivers ?? [];
-            const y = Math.min(screenH * 0.82, Math.max(tv.baseY, ...receivers.map(r => r.y)) + (screenH < 520 ? 35 : 51));
+            const enemies = state.units.find(u => u.uid === ev.targetUid)?.team === 'enemy';
+            const receivers = this.action?.damagedUids.has(ev.targetUid)
+              ? [...this.action.damagedUids].map(uid => visuals.get(uid)?.baseY ?? 0)
+              : (fx.actionFrame?.receivers ?? []).map(v => v.y);
+            const y = Math.min(screenH * (enemies ? 0.433 : 0.82), Math.max(tv.baseY, ...receivers) + (screenH < 520 ? 35 : 51));
             const label = ev.label === '攻+' ? '攻击提升' : ev.label === '防+' ? '防御提升' :
-              ev.label === '速+' ? '速度提升' : ev.label;
+              ev.label === '速+' ? '速度提升' : ev.label === '攻-' ? '攻击降低' :
+                ev.label === '速-' ? '速度降低' : ev.label;
             this.callout(cb, { text: groupSize + ' 人 · ' + label, x: cx, y,
               cls: buff ? 'ft-buff' : 'ft-status', emphasis: 'minor' });
           } else {
