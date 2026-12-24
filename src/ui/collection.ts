@@ -15,6 +15,7 @@ interface Host {
   renderUi(): void;
   showToast(message: string): void;
   seek(kind: 'deity' | 'treasure'): void;
+  seekScroll(id:string): void;
   navigate(screen: 'campaign' | 'packs'): void;
   sound: { playGrowth(major: boolean): void; playCardLift(): void; playCardHover(): void };
 }
@@ -63,7 +64,7 @@ export class CollectionView {
     this.id = options.focus || (slot != null ? slots[slot] : this.last[kind]) || slots.find(Boolean) ||
       allIds[kind].find(id => entry(save,kind,id).owned) || allIds[kind][0];
     this.compactDetail = !!options.focus;
-    this.page = options.grow ? 'grow' : (slot!=null && slots[slot] && options.focus && this.id!==slots[slot] ? 'compare':'detail');
+    this.page = options.grow && kind!=='scroll' ? 'grow' : (slot!=null && slots[slot] && options.focus && this.id!==slots[slot] ? 'compare':'detail');
   }
 
   private list(items: Entry[], gl: GlEngine) {
@@ -150,7 +151,7 @@ export class CollectionView {
     const lv = k==='deity' ? s.roster[o.id]?.skillLv : o.level;
     return `<div class="stat-line">${d.stats.map(([name,v,formatted])=>`<span>${name}<b>${formatted || fmt(v)}</b></span>`).join('')}</div>
       ${o.owned ? '' : `<div class="notice">未解锁 · ${d.source}</div>`}
-      ${k==='scroll'?'':`<p class="caption">${k==='deity'?`道法 ${lv || 1} 级`:'宝术'} · 说明为基础效果，青字为当前数值</p>`}
+      ${k==='scroll'?'':`<p class="caption">${k==='deity'?`道法 ${lv || 1} 级`:'宝术'} · 青字为当前数值</p>`}
       ${skills}${d.lore?`<blockquote>${d.lore}</blockquote>`:''}`;
   }
 
@@ -237,7 +238,7 @@ export class CollectionView {
     const available = growthOptions(s,k,o.id);
     const active = available.find(o=>o.key===this.action) || available.find(o=>!o.reason) || available[0];
     const comparison = this.page==='compare' && canCompare;
-    const assign = o.slot>=0 ? '调整位置' : k==='deity' ? '上阵' : '装备';
+    const assign = o.slot>=0 ? '调整位置' : k==='deity' ? '上阵' : k==='scroll'?'加入牌库':'装备';
     const bill = growth && !active.reason ? `<span class="bill">${active.costs.map(c=>`<span>${token(c.currency)}${fmt(c.total)}</span>`).join('')}</span>` : '';
     return `<main class="workbench collection interactive ${this.compactDetail?'view-detail':''} ${p?'picking':''} ${growth?'growing':''}">
       ${this.list(items,gl)}
@@ -261,6 +262,7 @@ export class CollectionView {
         <footer class="ledger-buttons">
           ${edit ? edit.footer : growth ?
             `<button class="plain" data-book="equip">${assign}</button><button class="imperial" data-purchase="${active.key}" ${active.reason?'disabled':''}>${active.reason?'暂不可用':`确认${active.title}`}${bill}</button>` :
+            k==='scroll' ? `<button class="plain" data-nav="campaign">返回出征</button><button class="imperial" data-book="${o.owned?'equip':'seek'}">${o.owned?assign:'前往解锁'}</button>` :
             o.owned ? `<button class="plain" data-book="equip">${assign}</button><button class="imperial" data-book-tab="grow">成长修行</button>` :
             `<button class="imperial" data-book="seek">${k==='deity'?'前往寻仙':'前往启匣'}</button>`}
         </footer>
@@ -365,7 +367,10 @@ export class CollectionView {
           this.page='detail';
           if (this.pin) { this.compactDetail=false; host.showToast(`已固定${cardName(k,this.id)}，再选一件对比`); }
           break;
-        case 'seek': host.seek(k==='deity'?'deity':'treasure'); return;
+        case 'seek':
+          if(k==='scroll') host.seekScroll(this.id);
+          else host.seek(k);
+          return;
         case 'equip': {
           const current=list.indexOf(this.id), empty=list.indexOf(null);
           const slot=current>=0 ? current : k==='deity' && list.filter(Boolean).length>=5 ? 0 : Math.max(0,empty);

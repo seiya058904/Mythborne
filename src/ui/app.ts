@@ -5,6 +5,7 @@ import { sanctum, showcaseLabel } from './sanctum';
 import { CollectionView } from './collection';
 import { alertDot, fmt, icon, seal, token } from './insignia';
 import { availableGrowth } from '../engine/growth';
+import { accessibleStages, stagePrizes } from '../engine/campaignPlan';
 import { BattlePresentation } from './battlePresentation';
 import { SoundEngine, type SkillSfxTier } from '../audio/soundEngine';
 import { CAMPAIGN_STAGES } from '../data/campaign';
@@ -388,6 +389,14 @@ export class MythborneApp {
   public seek(kind: 'deity' | 'treasure') {
     this.packSession.mode = kind;
     this.navigate('packs');
+  }
+
+  public seekScroll(id:string) {
+    const stage=accessibleStages(this.save).find(st=>stagePrizes(this.save,st).unlocks.some(sc=>sc.id===id));
+    this.campaign.select(stage?.id??'5-3');
+    this.campaign.tab='deck';
+    this.navigate('campaign');
+    this.showToast(stage?`通关 ${stage.id} 可获得这张秘卷`:'先通关 5-3，再挑战无尽试炼。');
   }
 
   public navigate(next: ScreenId, options?: Parameters<CollectionView['open']>[2]): void {

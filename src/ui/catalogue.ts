@@ -1,7 +1,7 @@
 import { CAMPAIGN_STAGES } from '../data/campaign';
-import { DEITIES, getSkillMultiplier, DEITY_PATH_INFO, ELEMENT_INFO, FACTION_INFO, PLAYABLE_DEITY_IDS, RARITY_INFO, REALM_NAMES } from '../data/deities';
+import { DEITIES, getSkillDescription, getSkillMultiplier, DEITY_PATH_INFO, ELEMENT_INFO, FACTION_INFO, PLAYABLE_DEITY_IDS, RARITY_INFO, REALM_NAMES } from '../data/deities';
 import { ALL_SCROLL_IDS, formatScrollUnlockSource, SCROLL_CATEGORY_INFO, SECRET_SCROLLS } from '../data/scrolls';
-import { ALL_TREASURE_IDS, computeResonance, getTreasureActiveMultiplier, formatTreasurePassiveValue, TREASURES, TREASURE_TIER_INFO } from '../data/treasures';
+import { ALL_TREASURE_IDS, computeResonance, getTreasureActiveMultiplier, getTreasureActiveDescription, formatTreasurePassiveValue, TREASURES, TREASURE_TIER_INFO } from '../data/treasures';
 import { computeSynergies, createBattleState, pickBestArrayAnchor } from '../engine/battleEngine';
 import { availableGrowth } from '../engine/growth';
 import { hasCard, slotNames, slotsOf, type Collection } from '../engine/loadout';
@@ -86,7 +86,7 @@ export function sheet(s: SaveSlotData, k: Collection, id: string): Sheet {
     const o = s.roster[id] ?? { id, realm: 0, level: 1, skillLv: 1, shards: 0, xp: 0, stars: 1 };
     const stats = computeDeityStats(o);
     const skill = (title: string, spec: SkillSpec, extra: string): Capability => ({
-      title, name: spec.name, desc: spec.desc, detail: skillDetail(spec, getSkillMultiplier(o.skillLv)), extra,
+      title, name: spec.name, desc: getSkillDescription(spec,o.skillLv), detail: skillDetail(spec, getSkillMultiplier(o.skillLv)), extra,
     });
     return {
       stats: [['气血',stats.hp],['攻击',stats.atk],['防御',stats.def],['速度',stats.spd],
@@ -111,7 +111,7 @@ export function sheet(s: SaveSlotData, k: Collection, id: string): Sheet {
     if (a.healMaxHpRatio) lines.push(`治疗 ${percent(a.healMaxHpRatio*mult)} 气血`);
     if (a.shieldMaxHpRatio) lines.push(`护盾 ${percent(a.shieldMaxHpRatio*mult)} 气血`);
     const skills = [
-      { title: '主动', name: t.activeName, desc: t.activeDesc, detail: lines.join(' · '), extra: cycle(a.cost,a.reusable) },
+      { title: '主动', name: t.activeName, desc: getTreasureActiveDescription(t,level,refine), detail: lines.join(' · '), extra: cycle(a.cost,a.reusable) },
       { title: '被动', name: t.passiveName, desc: t.passiveDesc, detail: passive },
     ];
     return { stats: [['灵力',a.cost],['等级',level],['精炼',refine]], skills, lore: t.lore, source: '可在灵宝秘匣中获得灵宝及其碎片。' };
