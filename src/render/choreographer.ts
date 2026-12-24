@@ -492,7 +492,7 @@ export class BattleChoreographer {
     const wing = mobile ? Math.min(66, this.screenW * 0.19) : 89;
     // Split reaction names and their eventual bonus onto opposite shoulders.
     // A whole-row attack stays close to each victim, away from the row behind.
-    const cluster = !!(group || area) && !minor && !chain;
+    const cluster = !!(group || area) && (!minor || cls === 'ft-chain');
     const dx = cluster ? 0 : chain ? (space < wing + 31 ? side : -side) * wing :
       minor ? side * (area ? wing * 0.56 : wing) : [0, 16, -16][lane];
     const dy = cluster ? (this.arena?.unitH ?? 104) * .19 : chain ? (mobile ? 13 : 32) :
@@ -848,7 +848,9 @@ export class BattleChoreographer {
             this.callout(cb, { text: groupSize + ' 人 · ' + label, ...anchor, anchor, captionTeam: team,
               cls: buff ? 'ft-buff' : 'ft-status', emphasis: 'minor' });
           } else {
-            this.unitCallout(cb, tv, ev.targetUid, buff ? 'ft-buff' : 'ft-status', ev.label, '', 'minor');
+            const mark = ev.kind === 'sword_mark' && ev.applied && this.action?.strong &&
+              this.action.cast.deityId === 'tongtian';
+            this.unitCallout(cb, tv, ev.targetUid, mark ? 'ft-chain' : buff ? 'ft-buff' : 'ft-status', ev.label, '', 'minor');
           }
           this.waitTimer = turbo ? 0 : 0.034;
         }

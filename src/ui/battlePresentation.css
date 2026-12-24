@@ -223,6 +223,25 @@
   background: linear-gradient(90deg, transparent, #080e19e6 10% 90%, transparent);
 }
 #fx-text-layer .ft-caption i { font-style: normal; }
+#fx-text-layer .ft-follow {
+  display: block; width: fit-content; margin: 1px auto 0; padding: .04em .42em;
+  color: #f0d5ff; font: 800 clamp(13px,1.15vw,20px)/1.2 var(--font-ui);
+  background: linear-gradient(90deg, transparent, #2d0c44e6 12% 88%, transparent);
+}
+#fx-text-layer .ft-major span.ft-brief {
+  margin-bottom: 0; padding: 0 .2em; line-height: 1.08;
+  transform: none; letter-spacing: -.025em;
+}
+#fx-text-layer .ft-compact .ft-follow,
+#fx-text-layer .ft-compact.ft-major span.ft-brief {
+  font-size: 11px; line-height: 1.04; letter-spacing: -.035em;
+}
+#fx-text-layer b[data-accent]::before {
+  content: attr(data-accent); display: inline-block; vertical-align: middle;
+  writing-mode: vertical-rl; margin-right: .1em; padding: 1px;
+  font: 800 clamp(10px,.48em,13px)/1 var(--font-ui); letter-spacing: 0;
+  color: #fff4c8; background: #802321; -webkit-text-stroke: 0;
+}
 #fx-text-layer .ft-buff { color: #ffdf84; }
 #fx-text-layer .ft-chain, #fx-text-layer .ft-status { color: #e2baff; }
 #fx-text-layer .ft-dot { color: #ff9671; }

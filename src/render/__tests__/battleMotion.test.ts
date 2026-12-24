@@ -366,6 +366,30 @@ describe('Causal battle choreography', () => {
     expect(s.callouts.filter(c => c.text === '破甲').map(c => c.targetUid)).toEqual(['left', 'right']);
   });
 
+  it('anchors a detonated sword mark and its bonus on the same card without adding a weapon swing', () => {
+    const targets = ['left', 'target', 'right'];
+    const ev: BattleEvent[] = [{ ...cast('tongtian'), targetUids: targets }];
+    for (const targetUid of targets) {
+      ev.push(hit(targetUid), hit(targetUid));
+      ev.push({ type: 'status', targetUid, kind: 'sword_mark', label: '剑印', applied: true });
+      ev.push({ type: 'status', targetUid, kind: 'sword_mark', label: '', applied: false });
+      ev.push({ ...hit(targetUid), amount: 317, isReaction: true });
+    }
+    const s = timeline(ev);
+    targets.forEach((id, i) => s.visuals.set(id, visual(420 + 220 * i, 220)));
+    s.step();
+    expect(s.FX.actionFrame?.action.hits).toHaveLength(6);
+    while (s.director.isBusy() && s.time() < 7) s.step();
+    expect(s.dispatched).toEqual(ev);
+    for (const id of targets) {
+      const notes = s.callouts.filter(c => c.targetUid === id);
+      expect(notes.map(n => n.value)).toEqual(['-703', '-703', '', '-317']);
+      expect(notes.slice(2).map(n => n.cls)).toEqual(['ft-chain', 'ft-chain']);
+      expect(notes[0].anchor).toBeDefined();
+      for (const n of notes) expect(n.anchor).toEqual(notes[0].anchor);
+    }
+  });
+
   it('preserves stone identity when a three-stone volley passes to the next projectile', () => {
     const t = new SkillTrack(cast('deng_chanyu'), [hit(), hit(), hit()], false);
     const points: PropDrawItem[] = [];

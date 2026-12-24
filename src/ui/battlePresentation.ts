@@ -84,7 +84,7 @@ interface FloatingNumber {
   element: HTMLElement;
   captionTeam?: FloatingCallout['captionTeam'];
   compact?: boolean;
-  pin?: { world: Point; offsetX: number; offsetY: number; left: number; top: number };
+  pin?: { world: Point; offsetX: number; offsetY: number; left: number; top: number; maxLift: number };
   age: number;
   life: number;
   x: number;
@@ -199,7 +199,7 @@ export class BattlePresentation {
         dx = n.x - n.pin.left;
         dy = n.y - n.pin.top;
       }
-      const distance=n.captionTeam ? 0 : n.pin ? clamp(gl.height * .029, 8, 31) : gl.height<=520?(n.major?17:11):(n.major?46:26);
+      const distance=n.pin ? n.pin.maxLift : gl.height<=520?(n.major?17:11):(n.major?46:26);
       const lift = n.lift = settings.reducedMotion ? 0 : Math.min(
         Math.max(0,n.y-this.headerBottom-n.height/2-5), distance*(1-(1-t)**2));
       const enter = n.major && !n.pin ? .79 : .64;
@@ -230,6 +230,29 @@ export class BattlePresentation {
       existing.age = Math.min(.1, existing.age);
       return;
     }
+    // A row-wide flurry can produce six direct totals and six follow-ups.
+    // Keep the bonus on the card that actually received it. The subtotal
+    // above the main number always refers to weapon hits alone.
+    if (c.anchor && c.targetUid && c.cls === 'ft-chain') {
+      const cluster = this.hits.get('hit-' + c.targetUid);
+      if (cluster) for (const number of this.numbers) {
+        if (number.element !== cluster.element || !number.pin) continue;
+        const row = number.element.querySelector<HTMLElement>('small') ?? document.createElement('small');
+        if (!row.parentNode) {
+          row.className = 'ft-follow';
+          number.element.append(row);
+          number.height += 14;
+        }
+        const before = Number(row.dataset.amount || 0);
+        const amount = before + Math.abs(Number(c.value || 0));
+        if (!row.dataset.effect || !c.value && !before) row.dataset.effect = c.label || '连携';
+        else if (!c.value && row.dataset.effect !== c.label) row.dataset.effect = '连携';
+        row.dataset.amount = String(amount);
+        row.textContent = row.dataset.effect + (amount ? ' -' + amount : '');
+        number.age = Math.min(number.age, .35);
+        return;
+      }
+    }
     if (c.pairedWithHeal && c.targetUid && this.lastHealing?.dataset.target === c.targetUid) {
       const ward = document.createElement('small');
       ward.textContent = `护盾 ${c.value}`;
@@ -253,9 +276,11 @@ export class BattlePresentation {
     const previous = hit && this.hits.get(hit);
     const count = previous ? previous.count + 1 : 1;
     const total = (previous ? previous.total : 0) + Math.abs(Number(c.value || 0));
+    let follow: HTMLElement | null = null;
     if (previous) {
       for (const n of this.numbers) {
         if (n.element === previous.element) {
+          if (c.anchor) follow = n.element.querySelector('.ft-follow');
           n.element.remove();
           this.numbers.delete(n);
           break;
@@ -266,14 +291,20 @@ export class BattlePresentation {
       const label = document.createElement('span');
       label.textContent = previous ? aid ? `${c.cls==='ft-shield'?'护盾':'治疗'} ×${count}` :
         `${count} 连击 · 共 ${total}${c.label ? ' ' + c.label : ''}` : c.label!;
+      if (previous && c.anchor && !aid) {
+        label.dataset.full = label.textContent;
+        label.dataset.brief = `${count}击共${total}`;
+        label.dataset.accent = c.cls === 'ft-crit' ? '暴击' : c.label?.slice(0, 2) || '';
+      }
       el.append(label);
     }
     const text = document.createElement('b');
     text.textContent = aid&&previous?`+${total}`:c.value || c.text;
     el.append(text);
+    if (follow) el.append(follow);
     const number: FloatingNumber = { element: el, x: previous && !c.anchor ? previous.x : c.x, y: previous && !c.anchor ? previous.y : c.y,
       captionTeam: c.captionTeam,
-      pin: c.anchor && { world: c.anchor, left: 0, top: 0, offsetX: 0, offsetY: 0 },
+      pin: c.anchor && { world: c.anchor, left: 0, top: 0, offsetX: 0, offsetY: 0, maxLift: 0 },
       width: 0, height: 0, age: 0, major, minor, lift: 0, life: calloutLifetime(major, minor) };
     this.place(number, width, height);
     if (caption) this.captions.set(caption, number);
@@ -283,24 +314,37 @@ export class BattlePresentation {
 
   private place(number: FloatingNumber, width: number, height: number): void {
     const { element: el, major, minor } = number;
-    const text = el.querySelector('b')?.textContent || '';
+    const digits = el.querySelector('b')!;
+    const text = digits.textContent || '';
     const narrow = width<=height;
     // Repeated blows update one cluster at the same target, leaving room
     // for separate reaction, shield and status messages.
     let px=height<=520 ? (major?clamp(.073*height,23,34):clamp(.054*height,17,25)):
       narrow?(major?clamp(.08*width,24,40):clamp(.056*width,18,27)):
       (major?clamp(.048*width,39,84):clamp(.028*width,26,46));
+    let lane = width;
     if (number.pin) {
-      const { lane } = battleLayout(width, height, false);
+      const board = battleLayout(width, height, false);
+      lane = board.lane;
+      number.pin.maxLift = number.captionTeam ? 0 : Math.min(31, board.unitH * .105);
       number.compact = lane < 101;
       el.classList.toggle('ft-compact', number.compact);
       el.classList.toggle('ft-caption', !!number.captionTeam);
-      px = Math.min(px, Math.max(17, Math.min(lane * .343, lane * 1.53 / text.length)));
+      const title = el.querySelector('span');
+      if (title?.dataset.full && title.dataset.brief) {
+        const brief = lane < 146;
+        title.textContent = brief ? title.dataset.brief : title.dataset.full;
+        title.classList.toggle('ft-brief', brief);
+        if (brief && title.dataset.accent) digits.dataset.accent = title.dataset.accent;
+        else delete digits.dataset.accent;
+      }
+      const room = lane - (digits.dataset.accent ? 12 : 0);
+      px = Math.min(px, Math.max(17, Math.min(lane * .343, room * 1.53 / text.length)));
       el.style.setProperty('--number', px.toFixed(2) + 'px');
     }
     const labelPx=clamp(.0116*width,13,20);
     const caption=el.querySelector('span')?.textContent||'';
-    const w=Math.min(width-14,Math.max(44,caption.length*labelPx*.93+6,
+    const w=Math.min(number.pin&&!number.captionTeam ? lane : width-14,Math.max(44,caption.length*labelPx*.93+6,
       text.length*(minor?labelPx:px*.61)+9));
     const ward = el.querySelector('small') ? (width <= 470 || height <= 415 ? 3 : width < 700 ? 19 : 26) : 0;
     const h=minor?labelPx*1.3:px+(caption?labelPx*1.2:0)+3+ward;
@@ -313,8 +357,7 @@ export class BattlePresentation {
     const dx=Math.min(w+5,width*.18), dy=h+5;
     const sign=x0>width/2?-1:1;
     for(const [ox,oy] of [[0,0],[0,-1],[0,1],[1,0],[-1,0],[.65,.72],[-.65,.72],[.65,-.72],[-.65,-.72],[0,1.75],[0,-1.75]]) {
-      if (number.captionTeam && (ox || oy)) break;
-      if (number.pin && (ox !== 0 || Math.abs(oy) > 1)) continue;
+      if (number.pin && (ox || oy)) break;
       const vx=clamp(x0+ox*dx*sign,w/2+6,width-w/2-6);
       const vy=clamp(y0+oy*dy,floor,height-h/2-5);
       let score=Math.hypot(vx-x0,(vy-y0)*(height<520?1.6:1.1));
