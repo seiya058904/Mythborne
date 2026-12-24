@@ -271,7 +271,23 @@ PROBE = r"""async () => {
     }
     previous = pos;
     if (props.length) result.drawSamples++;
-    if (k.activeBanner?.casterUid===actor.uid) result.bannerFrames++;
+    const banner = k.activeBanner;
+    if (banner?.casterUid===actor.uid) {
+      result.bannerFrames++;
+      if (!result.titleChars && banner.timer < banner.maxTimer*.54) {
+        // A fully transparent background-clipped letter can disappear at
+        // fractional positions in Chromium. Keep an opaque fallback per glyph.
+        const glyphs = [...document.querySelectorAll('.cut-title span')];
+        if (glyphs.map(el=>el.textContent).join('')!==m.cast.skillName.replace(/[【】]/g,'').trim()) fail('wrong title');
+        for (const el of glyphs) {
+          const r=el.getBoundingClientRect(), c=getComputedStyle(el).color;
+          if (r.left<0 || r.right>gl.width || r.top<0 || r.bottom>gl.height || c==='rgba(0, 0, 0, 0)') {
+            fail('illegible title glyph '+el.textContent+' '+JSON.stringify(r));
+          }
+        }
+        result.titleChars = glyphs.length;
+      }
+    }
     const hit = m.hits[m.index];
     if (hit && ledger.at(-1)===hit && result.contacts.length===m.index+1) return;
     if (!hit || ledger.at(-1)!==hit) return;
@@ -372,7 +388,7 @@ PROBE = r"""async () => {
     if (result.maxTipError>0.01 || result.maxStrokeGap>0.01 || result.maxPropGap>5) {
       fail('broken trajectory ' + JSON.stringify(result));
     }
-    if ((kind==='basic') !== !result.bannerFrames) fail('incorrect cut-in');
+    if ((kind==='basic') !== !result.bannerFrames || (kind!=='basic' && !result.titleChars)) fail('incorrect cut-in');
     return result;
   };
   return routes;

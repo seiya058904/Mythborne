@@ -24,10 +24,12 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
   const propId = b.propId || d.signatureProp;
   const weapon = gl.propFrames[propId ?? ''];
   const avatar = d.id === 'sun_wukong' && gl.propFrames.prop_wukong_avatar;
+  const grip = avatar && weapon && gl.propFrames.prop_wukong_grip;
   const hero = avatar ? sprite(avatar) : sprite(gl.cardFrames[d.artId], 'cards');
   const title = b.title.replace(/[【】]/g, '').trim();
-  const chars = [...title].map((c, i) => `<span style="--i:${i}">${escapeHtml(c)}</span>`).join('');
+  const chars = [...title].map((c, i) => `<span style="--i:${i}" data-glyph="${escapeHtml(c)}">${escapeHtml(c)}</span>`).join('');
   const sweep = weapon && weapon.w > weapon.h * 1.45;
+  const upright = weapon && weapon.h > weapon.w * 1.25;
   return `<div class="cut-in ${enemy ? 'from-east' : ''} ${avatar ? 'is-avatar' : ''}"
     data-caster="${d.id}" data-element="${d.element}" style="--ink:${pigments[d.element]};--accent:${b.accentHex};--count:${Math.max(5, title.length)}">
     <div class="cut-shadow"></div>
@@ -35,15 +37,18 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
       <div class="cut-paper"><b></b></div>
       <div class="cut-stroke"></div>
       <div class="cut-wheel">${astrolabe}</div>
-      <div class="cut-hero"><div style="${hero}"></div></div>
+      <div class="cut-hero">
+        <div style="${hero}"></div>
+        ${grip ? `<i class="cut-staff" style="${sprite(weapon)}"></i><i class="cut-grip" style="${sprite(grip)}"></i>` : ''}
+      </div>
       <div class="cut-name">
         <div class="cut-credit">${cloud}<span>${escapeHtml(d.title)}　<b>${escapeHtml(d.name)}</b></span></div>
         <div class="cut-title">${chars}<i>${b.tag === 'ultimate' ? '绝技' : '专属'}</i></div>
         <div class="cut-rule">${cloud}</div>
       </div>
-      ${weapon ? `<div class="cut-relic ${sweep ? 'long-arm' : ''}"><div style="${sprite(weapon)}"></div></div>` : ''}
+      ${weapon && !grip ? `<div class="cut-relic ${sweep ? 'long-arm' : upright ? 'upright' : ''}"><div style="${sprite(weapon)}"></div></div>` : ''}
       <div class="cut-flare"></div>
-      <div class="cut-motes">${Array.from({ length: 19 }, (_, i) => `<b style="left:${(17 * i) % 100}%;top:${9 + (43 * i) % 83}%;--i:${i%5}"></b>`).join('')}</div>
+      <div class="cut-motes">${Array.from({ length: 19 }, (_, i) => `<b style="left:${(17 * i) % 100}%;top:${i % 2 ? 12 + (17 * i) % 22 : 69 + (13 * i) % 23}%;--i:${i%5}"></b>`).join('')}</div>
     </div>
   </div>`;
 }

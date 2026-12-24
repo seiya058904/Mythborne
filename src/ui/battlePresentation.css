@@ -68,12 +68,40 @@
 .cut-hero div {
   mask-image: radial-gradient(ellipse 49% 51% at 50% 44%,#000 67%,transparent 100%);
 }
+.is-avatar { --side: 24%; }
+.is-avatar .cut-hero { top: 52%; mask: none; }
 .is-avatar .cut-hero div {
-  mask: none; filter: drop-shadow(3px 1px #ffde87) drop-shadow(-6px 6px #450b14);
+  mask-image: linear-gradient(175deg, #000 68%, #000d 83%, transparent 95%);
+  filter: drop-shadow(3px 1px #ffde87) drop-shadow(-6px 6px #450b14);
 }
+/* The same 69 / 96, 50 / 112 fist and 12 / 96 staff grip as the WebGL pose.
+   A perspective rotation brings the forward cap closer to the viewer. */
+.cut-staff, .cut-grip {
+  position: absolute; inset: 0 auto auto 0; width: 100%;
+  background-repeat: no-repeat; image-rendering: pixelated;
+}
+.cut-staff {
+  left: 71.875%; top: 44.64286%; width: 133%;
+  transform-origin: 12.5% 50%;
+  transform: translate(-12.5%,-50%)
+    rotate(calc(24deg - var(--progress) * 8deg - var(--swing) * 45deg))
+    perspective(min(73vw,129vh)) rotateY(-39deg)
+    scale(calc(1 - var(--swing) * .8),.68);
+  filter: drop-shadow(0 0 3px #ffdf82) drop-shadow(0 2px 6px #f56a21);
+}
+.cut-staff::before {
+  content: ""; position: absolute; top: 50%; left: calc(14% + var(--progress) * 88%);
+  width: 34%; aspect-ratio: .7; transform: translate(-50%,-50%) rotate(-14deg);
+  opacity: calc(var(--flare)*1.35);
+  background:
+    radial-gradient(ellipse 2% 45%,#fff,#ffdc76 29%,transparent 100%),
+    radial-gradient(ellipse 48% 3%,#fff,#ffd860 37%,transparent 100%),
+    radial-gradient(closest-side,#fffdec,#ffad37a8 20%,transparent 93%);
+}
+.is-avatar .cut-flare { display: none; }
 .from-east .cut-hero div { transform: scaleX(-1); }
 .cut-name {
-  position: absolute; inset: 47% 5% auto 46%; color: #ffedaf;
+  position: absolute; z-index: 2; inset: 47% 5% auto 46%; color: #ffedaf;
   transform: translateX(calc(var(--swing) * 62vw * var(--sign) + var(--outro) * -28vw * var(--sign))) translateY(-45%);
   text-align: center;
 }
@@ -92,10 +120,15 @@
   filter: drop-shadow(0 3px 0 #652007) drop-shadow(0 4px 4px #13060a);
 }
 .cut-title span {
-  display: inline-block;
+  position: relative; display: inline-block; color: #ffdb78;
+  transform: translateY(calc(max(0,var(--swing) * 2 - 1 + var(--i) * .075) * 20px));
+}
+/* On fractional glyph positions Chromium can drop an entire clipped letter.
+   Emboss over opaque type so an omitted highlight never erases a character. */
+.cut-title span::after {
+  content: attr(data-glyph); position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(162deg,#fff7ca 22%,#ffce62 58%,#fff0a2 66%,#ee9939 90%);
   background-clip: text; color: transparent;
-  transform: translateY(calc(max(0,var(--swing) * 2 - 1 + var(--i) * .075) * 20px));
 }
 .cut-title i {
   font: 800 .265em/1.1 var(--font-display); min-width: 1.4em; color: #ffdd8b;
@@ -115,6 +148,7 @@
   filter: drop-shadow(0 0 3px #ffecac) drop-shadow(0 0 8px var(--accent));
 }
 .cut-relic.long-arm { width: min(48vw,95vh); top: 69%; left: calc(var(--side) + var(--sign) * 14%); }
+.cut-relic.upright { left: calc(var(--side) + var(--sign) * 9%); top: 69%; }
 .from-east .cut-relic div { transform: scaleX(-1); }
 .cut-flare {
   position: absolute; opacity: var(--flare); width: 24vw; height: 24vw;
@@ -169,20 +203,31 @@
 #fx-text-layer .ft-dot { color: #ff9671; }
 .float-text.ft-minor b { white-space: normal; max-width: min(80vw,25em); }
 @media (max-aspect-ratio: 1/1) {
+  .cut-in { --side: 36%; }
+  .cut-in.from-east { --side: 64%; }
   .cut-paper { top: 34%; height: 32%; }
   .cut-stroke { top: 33%; height: 34%; }
-  .cut-hero { width: 68vw; top: 41%; }
+  .cut-hero { width: min(62vw,44vh); top: 40%; }
+  .is-avatar .cut-hero { top: 39%; }
+  .cut-staff { width: 72%; }
   .cut-wheel { width: 94vw; top: 42%; }
   .cut-name, .from-east .cut-name {
-    inset: 55% 4% auto; z-index: 2;
-    background: radial-gradient(ellipse, #120909df, transparent 78%);
+    inset: 56% 4% auto; z-index: 2;
+    background: radial-gradient(ellipse, #120909df 18%, transparent 82%);
   }
   .cut-title span { -webkit-text-stroke: .01em #ffd575; }
   .cut-title { filter: drop-shadow(0 2px #2f100c) drop-shadow(0 0 4px #120408); }
   .cut-title { font-size: min(10vh, calc(83vw / var(--count))); }
   .cut-credit { font-size: 14px; }
-  .cut-relic, .cut-relic.long-arm { top: 64%; width: 30vw; }
-  .cut-relic.long-arm { width: 86vw; }
+  .cut-relic, .cut-relic.long-arm, .cut-relic.upright {
+    top: 36%; left: calc(var(--side) + var(--sign) * 40%);
+    width: min(28vw,16vh);
+  }
+  .cut-relic.long-arm {
+    width: min(56vw,37vh);
+    transform: translate(calc(-50% - var(--sign) * var(--swing) * 62vw),-50%)
+      rotate(calc(var(--sign) * (-52deg - var(--swing) * 67deg)));
+  }
   #fx-text-layer .float-text { --number: clamp(18px,5.6vw,27px); }
   #fx-text-layer .ft-major { --number: clamp(24px,8vw,40px); }
 }
