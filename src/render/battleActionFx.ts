@@ -25,25 +25,34 @@ export function cudgelPose(f: MotionFrame, k: number) {
   const rise = reduced ? 0.28 : 1;
   const backswing = a.index % 2 && !final;
   const force = a.index ? (k < 0.46 ? smooth(k / 0.46) : 1 - Math.pow((k - 0.46) / 0.54, 2.55)) : 1 - k ** 2.65;
-  const arc = (backswing ? -0.98 : final ? 1.82 : 1.48) * force * rise;
+  const arc = (backswing ? -1.1 : final ? 1.92 : 1.48) * force * rise;
   const anticipation = f.windup * turn;
   const punch = (1 - force) * rise;
   const available = side > 0 ? target.x : width - target.x;
-  const avatarWidth = Math.min(width * 0.35, scale * (193 + 33 * f.windup + 13 * punch)) * (1 - 0.12 * f.recover);
-  const distance = Math.max(28, Math.min(scale * (224 + 22 * anticipation + (final ? 35 * turn : 0)),
+  const hero = f.arena?.split ? Math.max(scale, Math.min(1.8, f.arena.unitH / 138)) : scale;
+  const rebound = backswing ? smooth(k) : a.index > 1 && !(a.index % 2) ? 1 - smooth(k) : 0;
+  const slam = final ? smooth(k) : 0;
+  const mass = -13 * rebound + slam * (15 + 12 * punch);
+  const avatarWidth = Math.min(width * 0.35, hero * (193 + 33 * f.windup + 13 * punch + mass)) * (1 - 0.12 * f.recover);
+  // In a wide side-on arena the apparition rises from the unoccupied
+  // center of the field. The actor's card stays at its own formation.
+  const centerReach = f.arena?.split ? Math.min(width * 0.31, Math.abs(target.x - width / 2) - avatarWidth * 0.13) : 0;
+  const distance = Math.max(28, Math.min(Math.max(centerReach, hero * 215) + scale * (22 * anticipation + (final ? 35 * turn : 0)),
     available - width * 0.089 - avatarWidth * 0.7));
   const mobile = width < 670;
   const y = Math.min(height * 0.6, Math.max(height * (mobile ? 0.241 : 0.305),
     target.y - ((mobile ? 132 : 28) - 54 * anticipation) * scale * rise));
-  const pivot = add(target, -side * distance, y - target.y + Math.sin(k * Math.PI) * 10 * scale);
-  const roll = side * mix(-0.14, 0.11, punch);
+  const step = f.arena?.split ? (backswing ? 27 * force : final ? -21 * force : 0) : 0;
+  const pivot = add(target, -side * distance, y - target.y + (Math.sin(k * Math.PI) * 10 + step) * scale);
+  const roll = side * mix(backswing ? 0.28 : final ? -0.26 : -0.14, 0.11 - 0.22 * rebound + 0.07 * slam, punch);
   const fistX = side * avatarWidth * 21 / 96;
   const fistY = -avatarWidth * 6 / 96;
   const avatar = add(pivot, -fistX * Math.cos(roll) + fistY * Math.sin(roll), -fistX * Math.sin(roll) - fistY * Math.cos(roll));
   const angle = bearing(pivot, target) - side * arc;
   // Foreshorten the raised end when it would leave the frame, especially on narrow screens.
   const ceiling = Math.min(target.y - 22, pivot.y - 8, Math.max(mobile ? 89 : 62, height * 0.128));
-  const maxLength = (pivot.y - ceiling) / Math.max(0.01, -Math.sin(angle));
+  const maxLength = Math.min((pivot.y - ceiling) / Math.max(0.01, -Math.sin(angle)),
+    (height * 0.924 - pivot.y) / Math.max(0.01, Math.sin(angle)));
   const length = Math.min(maxLength, span(pivot, target) * (0.18 + 0.82 * f.windup) * (1 - f.recover * 0.42));
   // Keep the rear cap clear of the monkey's eyes as he leans into the blow.
   const rod = weapon(pivot, angle, length, 12 / 96, 95 / 96);
@@ -60,9 +69,14 @@ function avatarStroke(b: Brush): void {
   const ex = action.cast.skillKind === 'exclusive';
 
   if (launch < 0.42) b.beam(f.actor, pivot, GOLD, 0.72 * alpha * (1 - launch * 2.3), 54, 24);
-  b.quad(aura, w * 1.9, w * 1.4, RED, 0.6 * alpha, 0, 1, 6);
-  b.quad(avatar, w * 2.48, w * 0.78, [0.46, 0.055, 0.047], 0.89 * alpha, -side * 0.14, 5, 1.1, false);
-  b.quad(aura, w * 1.07, w * 1.07, GOLD, 0.55 * alpha, action.time * 0.32, 7, -1);
+  b.quad(aura, w * 1.9, w * 1.4, RED, 0.48 * alpha, 0, 1, 6);
+  const shoulder = add(avatar, -side * w * 0.15, w * 0.02);
+  for (let i = 0; i < 2; i++) {
+    const wave = reduced ? 0 : Math.sin(action.time * 5 + i * 3.6 + launch) * 0.12;
+    const tail = add(shoulder, -side * w * (i ? 0.97 : 1.24), w * (i ? 0.28 + wave : -0.16 + wave));
+    b.beam(shoulder, tail, i ? [0.77, 0.12, 0.14] : RED, (i ? 0.66 : 0.95) * alpha, w * (i ? 0.26 : 0.4), i ? 25 : 28, false);
+  }
+  b.quad(aura, w * 1.07, w * 1.07, GOLD, 0.30 * alpha, action.time * 0.32, 7, -1);
   b.quad(aura, w * 1.25, w * 1.25, GOLD, 0.31 * alpha, 0, 2, 3.5);
   if (ex && !reduced) {
     for (const sign of [-1, 1]) {
@@ -72,6 +86,14 @@ function avatarStroke(b: Brush): void {
   }
   b.sprite('prop_wukong_avatar', avatar, w, roll, alpha, false, side < 0);
   if (!reduced && launch > 0.12 && fade > 0) {
+    const old = cudgelPose(f, Math.max(0, launch - (action.index ? 0.33 : 0.4)));
+    const delta = rod.angle - old.angle;
+    const sweep = Math.atan2(Math.sin(delta), Math.cos(delta));
+    const radius = span(pivot, rod.tip);
+    const streak = alpha * smooth(Math.abs(sweep) / 0.6) *
+      (1 - smooth((action.time - action.contactAt) / 0.23));
+    b.arc(pivot, radius, rod.angle, sweep, action.index === 1 ? [0.27, 0.12, 0.47] : RED, streak, 0.29, false);
+    b.arc(pivot, radius * 1.027, rod.angle, sweep, GOLD, streak * 0.89, 0.13);
     let previous = rod.tip;
     for (let i = 1; i <= 7; i++) {
       const k = launch - i * 0.035;

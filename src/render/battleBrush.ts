@@ -39,6 +39,14 @@ export class Brush {
   star(p: Point, size: number, color: RGB, alpha: number, angle = 0.1): void {
     this.quad(p, size * 1.1, size, color, alpha, angle, 0, 2);
   }
+
+  /** Both directions terminate at the physical tip. */
+  arc(pivot: Point, radius: number, angle: number, swept: number,
+    color: RGB, alpha: number, width: number, additive = true): void {
+    if (radius < 7 || Math.abs(swept) < 0.035 || alpha < 0.02) return;
+    const size = radius * 2.24;
+    this.gl.pushFxQuad(pivot.x, pivot.y, size, size, [...color, clamp(alpha)], angle, 9, swept, width, additive);
+  }
 }
 
 export const GEMS: RGB[] = [[1, 0.32, 0.28], GOLD, [0.31, 1, 0.65], [0.38, 0.75, 1], [0.79, 0.47, 1]];
