@@ -378,6 +378,26 @@ FIGURES = """() => {
     return {panelInk,kept,clear,bad,count:ids.length,error:gl.getError()};
 }"""
 
+REVEAL = """() => {
+  const app=window.__MYTHBORNE__,e=app.gl,gl=e.gl,settings=e.settings;
+  const draw=(hitFlash,still=false,plain=false)=>{
+    e.applySettings({...settings,reducedMotion:still});
+    const c=app.makeShowcaseCardItem('deity','pangu',196,224,192,224,0,0,0,plain);
+    Object.assign(c,{artId:'pangu_awakened',figureOnly:true,lift:0,hover:0,finish:'primordial',hitFlash});
+    e.beginScenePass();e.drawCards([c],2.4);
+    const buf=new Uint8Array(192*224*4);
+    gl.readPixels(100,e.canvas.height-336,192,224,gl.RGBA,gl.UNSIGNED_BYTE,buf);
+    return buf;
+  };
+  const diff=(a,b)=>a.reduce((n,v,i)=>n+Number(v!==b[i]),0);
+  const result={
+    reveal:diff(draw(0),draw(1)),plain:diff(draw(0,false,true),draw(1,false,true)),
+    reduced:diff(draw(0,true),draw(1,true)),error:gl.getError()
+  };
+  e.applySettings(settings);
+  return result;
+}"""
+
 FINISH = """() => {
   const a=window.__MYTHBORNE__,e=a.gl,gl=e.gl, settings=e.settings;
   const capture=(finish,t,plain=false,still=false)=>{
@@ -549,6 +569,7 @@ def main() -> None:
         results["packs"] = page.evaluate(PACKS)
         results["pixels"] = page.evaluate(PIXELS)
         results["figures"] = page.evaluate(FIGURES)
+        results["reveal"] = page.evaluate(REVEAL)
         results["mounts"] = page.evaluate(MOUNTS)
         results["finish"] = page.evaluate(FINISH)
         results["relief"] = page.evaluate(RELIEF)
@@ -596,6 +617,9 @@ def main() -> None:
     figures = results["figures"]
     assert figures["error"] == figures["bad"] == 0, figures
     assert min(figures["kept"],figures["clear"],figures["panelInk"]) > 100000, figures
+    reveal = results["reveal"]
+    assert reveal["error"] == reveal["plain"] == reveal["reduced"] == 0, reveal
+    assert reveal["reveal"] > 10000, reveal
     finish = results["finish"]
     assert finish["error"] == finish["skin"] == finish["pure"] == finish["repeat"] == 0, finish
     assert finish["ink"] > 1000 and finish["inlay"] > 100 and finish["advance"] > 1000, finish

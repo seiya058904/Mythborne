@@ -444,6 +444,12 @@ void main() {
       if (rim<.35) ink += (1.-ink)*vec3(1.,.67,.22)*(.39+.32*glint);
       ink += (1.-ink)*material.b*(.11+.12*glint);
       ink += (1.-ink)*material.r*vec3(.28,.19,.08)*pow(glint,7.);
+      // Portrait reveal. Keep eyes and facial contours visible at peak
+      // brightness. The reduction option suppresses this decorative flash.
+      if (u_hitFlash > .01 && u_reducedMotion < .5) {
+        float impulse = clamp(u_hitFlash,0.,1.) * (.53 + material.r*.25 + material.b*.12);
+        ink = mix(ink,vec3(1.,.968,.837),impulse);
+      }
     }
     // Dissolve the cut hem into foreground clouds. Side strips taper only
     // where the original illustration continued beyond the edge of the card.
