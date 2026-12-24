@@ -24,7 +24,7 @@ export function battleLayout(w:number, h:number, boss:boolean) {
       y:Math.round(top+pitch*(row+.5+(enemy?0:.12))),
     };
   };
-  return { short,stack,top,fanHeight,dock,pitch,lane,lateral,unitW,unitH,handW,sides,coordinates };
+  return { width:w,height:h,short,stack,top,fanHeight,dock,pitch,lane,lateral,unitW,unitH,handW,sides,coordinates };
 }
 export type BattleLayout = ReturnType<typeof battleLayout>;
 
