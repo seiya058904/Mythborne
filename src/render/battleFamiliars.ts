@@ -1,5 +1,5 @@
 import { clamp, lerpPoint, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
-import { add, extend, GOLD, INK, IVORY, TAU, WHITE, type Brush } from './battleBrush';
+import { add, bearing, extend, GOLD, INK, IVORY, TAU, WHITE, type Brush } from './battleBrush';
 
 const TEAL: RGB = [.178,.916,.728];
 const FROST: RGB = [.46,.873,1];
@@ -80,12 +80,63 @@ export function tigerMount(b: Brush, origin: Point, alpha: number, night = false
   if (night) {
     b.quad(p.center,w*1.77,w*1.14,LAPIS,alpha*.88,0,1,2,false);
     b.arc(p.center,w*.371,action.time,4.926,FROST,alpha*.762,.053);
-    return;
+    return p;
   }
   const whip = add(p.shoulder,0,w*-.079);
   const turn = side * (.419 - .278 * Math.cos(launch * Math.PI));
   b.sprite('prop_thunder_whip',whip,w * .745,turn,alpha);
   b.star(p.nose,w*.129,IVORY,alpha);
+  return p;
+}
+
+/** The water curse leaves the familiar's jaw. On the single-target
+ * command the three tablets fold around the victim, while the column
+ * torrent races on from the previous contact without a fresh windup. */
+export function drawUndertow(b: Brush, origin: Point): void {
+  const f = b.frame;
+  const { action: a, windup, launch, fade, reduced, scale, side, target } = f;
+  const alpha = windup * fade;
+  const w = Math.min(f.width * .324, scale * 133);
+  const time = reduced ? 0 : a.time - a.windupAt;
+  const binding = a.cast.skillKind === 'exclusive';
+  const mount = a.awakened ? tigerMount(b, origin, alpha, true) : undefined;
+  const root = mount ? add(mount.nose, -side * w * .076, w * .047) : origin;
+  const start = a.previousPoint ?? root;
+  const k = a.index ? smooth(launch) : launch ** 1.326;
+  const angle = bearing(start, target);
+  const travel = (q: number) => add(lerpPoint(start, target, q), 0,
+    -Math.sin(Math.PI * q) * w * (binding ? .957 : a.index ? .25 : .427));
+  const tip = travel(k);
+  const tone = a.technique.color;
+  b.quad(tip, w * 2.194, w * 2.083, LAPIS, alpha * .824, 0, 1, 8, false);
+  b.quad(root, w * 1.09, w * 1.09, tone, alpha, 0, 2, 3);
+  if (binding) {
+    const seal = w * (1.21 - .566 * k);
+    b.quad(tip, seal * 1.731, seal * 1.688, tone, alpha, .378 * time, 7, 1);
+    for (let i = 0; i < 3; i++) {
+      const phi = time * 2.443 + i * TAU / 3;
+      const p = extend(tip, phi, seal * .576);
+      b.sprite('prop_talisman_seal', p, w * (.317 - .134 * k),
+        phi + Math.PI * .5, alpha, false, false, FROST);
+      b.arc(tip, seal * .561, phi, 1.926, FROST, alpha, .062);
+      b.wisp(root, p, tone, alpha * .763, w * .092);
+    }
+  } else {
+    const front = travel(Math.max(0, k - .055));
+    const bank = k > .001 ? bearing(front, tip) : angle;
+    for (const sign of [-1, 1]) {
+      const surf = extend(tip, bank + sign * 1.931, w * .288);
+      b.arc(surf, w * .429, bank - sign * .751, -sign * 2.379, LAPIS, alpha, .328, false);
+      b.arc(surf, w * .444, bank - sign * .608, -sign * 2.29, FROST, alpha, .138);
+      for (let i = 0; i < 4; i++) {
+        const tail = travel(Math.max(0, k - .52 + .07 * i));
+        const line = extend(tip, bank + sign * 1.71, w * (.099 + .128 * i));
+        b.wisp(tail, line, i % 2 ? FROST : tone, alpha, w * .143);
+      }
+    }
+  }
+  b.sprite(a.technique.prop, tip, w * (binding ? .564 - .338 * k : .743 - .361 * k), -time, alpha);
+  b.star(tip, w * .364, FROST, alpha);
 }
 
 function antlers(b: Brush, origin: Point, size: number, alpha: number) {

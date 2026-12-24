@@ -128,13 +128,15 @@ export class BattleChoreographer {
     }
     const delivery = f.action.technique.delivery;
     const familiar = f.action.technique.motif === 'insight' || f.action.awakened &&
-      ['niu_mowang','wen_zhong','zhao_gongming','shen_gongbao'].includes(f.action.cast.deityId);
+      ['niu_mowang','wen_zhong','zhao_gongming','shen_gongbao','nuwa','laojun'].includes(f.action.cast.deityId);
+    const rite = f.action.support || delivery === 'music' || f.action.technique.motif === 'binding';
     if (delivery !== 'trinity' && delivery !== 'silk' && delivery !== 'arrow' && delivery !== 'avatar' &&
-        delivery !== 'eye' && delivery !== 'hound' && !familiar && f.action.technique.motif !== 'dew') return base;
+        delivery !== 'eye' && delivery !== 'hound' && !familiar && !rite) return base;
     const a = f.action;
     const manifested = familiar || delivery === 'trinity' || delivery === 'avatar' || delivery === 'eye' || delivery === 'hound';
     const caster = manifested ? .12 + .814 * smooth((f.windup - .52) / .46) : .23;
-    const exposure = uid === a.cast.casterUid ? caster :
+    const exposure = a.support ? a.responded.has(uid) ? .19 : uid === a.cast.casterUid ? caster : .799 :
+      uid === a.cast.casterUid ? caster :
       uid === a.targetUid ? .76 - f.launch * .44 : a.responded.has(uid) ? .61 : .87;
     return Math.min(1, Math.max(base, exposure * f.windup * (1 - f.recover)));
   }

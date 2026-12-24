@@ -2,8 +2,9 @@ import { lerpPoint, mix, smooth, type MotionFrame, type Point, type RGB } from '
 import { drawSunBow } from './battleHouyi';
 import { drawDew } from './battleDew';
 import { drawErlang } from './battleErlang';
-import { drawBook, tigerMount } from './battleFamiliars';
+import { drawBook, drawUndertow, tigerMount } from './battleFamiliars';
 import { drawScales, drawSutra, drawThunderCourt } from './battleChampions';
+import { drawElixir, drawHeavenStones, drawRiverMap, drawRosary } from './battleRites';
 import { add, bearing, extend, GEMS, GOLD, INK, IVORY, RED, span, TAU, WHITE, type Brush } from './battleBrush';
 
 /** In a side-on battle strong spell props unfold in the open air between
@@ -11,7 +12,16 @@ import { add, bearing, extend, GEMS, GOLD, INK, IVORY, RED, span, TAU, WHITE, ty
 function shoulder(f: MotionFrame, lift = 19): Point {
   const { actor, width, scale, hand } = f;
   const start = add(actor, hand * Math.min(87 * scale, width * 0.152), -lift * scale);
-  if (!f.arena?.split || !f.action.strong) return start;
+  if (!f.arena || !f.action.strong) return start;
+  if (!f.arena.split) {
+    // A wide robe or star dial must open between the two ranks rather
+    // than spill over the right edge when its owner is in slot three.
+    if (!f.action.support && f.action.technique.delivery !== 'music' &&
+        f.action.technique.motif !== 'binding') return start;
+    const ranks = lerpPoint(f.arena.coordinates('enemy', 4), f.arena.coordinates('player', 1), .5);
+    const spot = { x: width * .5, y: ranks.y - lift * scale * .128 };
+    return lerpPoint(start, spot, f.reduced ? 1 : smooth(f.windup * 1.21));
+  }
   const center = {
     x: width * .5 + (f.home.x - width * .5) * .026,
     y: f.height * .497 - lift * scale,
@@ -399,6 +409,7 @@ function elements(b: Brush): void {
   if (motif === 'dipper' && a.strong) return invertDipper(b);
   if (motif === 'convoy') return fireChariots(b);
   const start = shoulder(f);
+  if (a.strong && motif === 'curse') return drawUndertow(b, start);
   const size = scale * (a.strong ? 112 : 58);
   const alpha = windup * fade;
   const time = a.time * (reduced ? 0.32 : 1);
@@ -417,7 +428,6 @@ function elements(b: Brush): void {
       b.star(fire, flameSize * 0.45, IVORY, alpha);
     }
   } else if (delivery === 'water') {
-    if (a.strong && a.awakened && motif === 'curse') tigerMount(b,start,alpha,true);
     b.sprite(prop, start, size * (motif === 'curse' ? 0.65 : 0.86), motif === 'tide' ? angle : -side * (0.18 + 0.56 * launch), alpha);
     const count = a.strong ? 3 : 1;
     for (let i = 0; i < count; i++) {
@@ -484,7 +494,15 @@ function unfurlStandard(b: Brush, origin: Point, alpha: number): void {
   const finial = local(0, -93);
   b.quad(planted, size * 1.68, size * 0.42, color, 0.71 * alpha, 0, 2, 4);
   b.quad(center, size * 2.2, size * 2.2, color, 0.48 * alpha, 0, 1, 6);
-  b.sprite(prop, center, size, angle, alpha, false, hand < 0);
+  if (a.awakened) {
+    for (const dir of [-1, 1]) {
+      const staff = add(planted,dir * size * (.386 + windup * .324),-size*.743);
+      b.sprite(prop,staff,size*.836,dir*.423,alpha*.923,false,dir<0);
+      const spot = add(staff, dir*size*.268, -size*.654);
+      b.star(spot,size*.283,IVORY,alpha);
+    }
+  }
+  b.figure(prop, center, size, angle, alpha, hand < 0);
   b.star(finial, size * 0.24, IVORY, alpha, time);
   if (launch <= 0) return;
   for (const dest of receivers) {
@@ -495,6 +513,7 @@ function unfurlStandard(b: Brush, origin: Point, alpha: number): void {
     const radius = size * (0.16 + k * 0.51);
     b.quad(tip, radius, radius * 1.06, color, 0.89 * alpha, Math.PI / 4, 7, 1);
     b.star(tip, size * 0.29, IVORY, alpha);
+    if (a.awakened) b.sprite('prop_talisman_seal',tip,size*.33,-hand*.102,alpha*(1-.76*k));
   }
 }
 
@@ -504,20 +523,30 @@ function blessing(b: Brush): void {
   const center = shoulder(b.frame, 31);
   const alpha = windup * fade;
   if (motif === 'apricot') return unfurlStandard(b, center, alpha);
+  if (a.strong && motif === 'stones') return drawHeavenStones(b, center);
+  if (motif === 'prayer') return drawRosary(b, center);
+  if (motif === 'taiji') return drawElixir(b, center);
   const size = (a.strong ? b.frame.arena?.split ? 131 : 106 : 61) * scale;
   const time = a.time * (reduced ? 0.18 : 1);
   const ward = a.technique.delivery === 'ward';
   const stone = motif === 'stones';
-  const tao = motif === 'taiji';
   const k = smooth(launch);
   b.quad(center, size * 2.2, size * 2.2, color, alpha * 0.46, 0, 1, 5);
-  if (tao) b.sprite('prop_array_bagua', center, size * 1.75, time * 0.38, 0.9 * alpha, true);
   if (ward) {
     b.quad(center, size * 1.85, size * 1.85, color, 0.61 * alpha, -time * 0.38, 7, 1);
-    if (motif === 'decree') b.sprite('prop_taiji_scroll', center, size * 1.56, 0, alpha);
+    if (motif === 'decree') {
+      if (a.awakened) {
+        const half = size * (.42 + .324 * windup);
+        for (const dir of [-1, 1]) {
+          const staff = add(center, dir * half, -size * (.327 - k * .18));
+          b.sprite('prop_apricot_banner', staff, size * .645, dir * .221, alpha, false, dir > 0);
+        }
+      }
+      b.sprite('prop_taiji_scroll', center, size * (1 + .56 * windup), 0, alpha);
+    }
   }
   b.sprite(prop, center, size * (ward ? 0.67 : 0.87), Math.sin(time * 2.3) * 0.1, alpha);
-  const count = motif === 'prayer' ? 9 : stone ? 5 : tao ? 2 : 3;
+  const count = stone ? 5 : 3;
   for (let i = 0; i < count; i++) {
     const angle = i * TAU / count + time * 2.55;
     const start = orbit(center, angle, size * 0.73, ward ? 0.74 : 1);
@@ -525,8 +554,6 @@ function blessing(b: Brush): void {
     const end = extend(dest, angle, size * 0.36);
     const pos = add(lerpPoint(start, end, k), 0, -Math.sin(launch * Math.PI) * size * 0.52);
     if (stone) b.sprite(STONES[i], pos, 22 * scale, angle, alpha);
-    else if (motif === 'prayer') b.sprite(prop, pos, 19 * scale, angle, alpha);
-    else if (tao) b.quad(pos, 29 * scale, 29 * scale, i ? IVORY : INK, alpha, 0, 1, 5, !!i);
     else b.star(pos, 26 * scale, IVORY, alpha);
     if (launch > 0) b.beam(start, pos, stone ? GEMS[i] : color, 0.53 * alpha, 14, 11);
   }
@@ -534,6 +561,7 @@ function blessing(b: Brush): void {
   for (const dest of receivers) {
     const tip = path(center, dest, k, 22 * scale);
     b.beam(center, tip, color, alpha * 0.66, ward ? 20 : 35, ward ? 12 : 22);
+    if (motif === 'decree') b.sprite(prop, tip, size * .34, -.362 * (1 - k), alpha * (1 - .71 * k));
     if (ward && launch > 0.65) {
       const width = 93 * scale;
       b.quad(tip, width, width * 1.2, color, 0.85 * alpha, 0, 2, 4);
@@ -572,6 +600,7 @@ export function drawSpell(b: Brush): void {
     }
   }
   switch (delivery) {
+    case 'music': a.strong ? drawRiverMap(b, shoulder(f)) : elements(b); break;
     case 'arrow': drawSunBow(b); break;
     case 'blade': blades(b); break;
     case 'orb': sphere(b); break;

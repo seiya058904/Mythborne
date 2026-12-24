@@ -94,7 +94,11 @@ export class Brush {
   }
 
   star(p: Point, size: number, color: RGB, alpha: number, angle = 0.1): void {
-    this.quad(p, size * 1.1, size, color, alpha, angle, 0, 2);
+    this.quad(p, size * 1.238, size * 1.142, color, alpha, angle, 37, 0);
+  }
+
+  wisp(a: Point, b: Point, color: RGB, alpha: number, width: number): void {
+    this.quad(lerpPoint(a, b, .5), span(a, b), width, color, alpha, bearing(a, b), 38, 0);
   }
 
   crest(p: Point, diameter: number, color: RGB, alpha: number, aspect = 1): void {

@@ -153,6 +153,16 @@ export function drawSutra(b: Brush, source: Point): void {
   const k = smooth(launch), w = emblemSize(f);
   if (action.strong) b.crest(source, w * 1.86, GOLD, alpha);
   b.quad(source, w * 1.81, w * 1.66, GOLD, .648 * alpha, 0, 1, 8);
+  const robes = action.strong && action.awakened;
+  if (robes) {
+    // Two embroidered kāṣāya hems part as the staff or binding leaves.
+    b.quad(source, w * 1.96, w * 1.96, GOLD, alpha * .927, -.21 * time, 29, 0, false);
+    for (const dir of [-1, 1]) {
+      const fold = add(source, dir * w * (.476 + .129 * k), w * (.073 + .11 * k));
+      b.quad(fold, w * 1.41, w * .417, RED, alpha,
+        Math.PI * .5 - dir * (.32 + .239 * k), 35, time * 4.67 + dir, false);
+    }
+  }
   if (motif === 'binding') {
     const center = lerpPoint(source, add(target, 0, -w * .192), k);
     const width = w * (1.42 - .687 * k);
@@ -160,6 +170,17 @@ export function drawSutra(b: Brush, source: Point): void {
     for (let i = 0; i < 3; i++) {
       const p = add(center, 0, (i - 1) * width * (.16 - k * .11));
       b.quad(p, width, width * .379, i === 1 ? IVORY : GOLD, alpha, 0, 2, 4);
+    }
+    if (robes) {
+      const front = add(center, 0, width * .143);
+      for (const dir of [-1, 1]) {
+        const boss = add(front, dir * width * .102, -width * .046);
+        const angle = dir * .786 - Math.PI * .5;
+        b.arc(boss, width * .118, angle, dir * 2.943, GOLD, alpha, .258, false);
+        b.arc(boss, width * .115, angle - dir * 2.904, dir * 2.737, IVORY, alpha, .204);
+        b.star(boss, width * .092, GOLD, alpha);
+      }
+      b.quad(front, width * .086, width * .094, RED, alpha, 0, 34, 0, false);
     }
     b.star(add(center, 0, width * .151), width * .278, IVORY, alpha);
     return;
@@ -173,6 +194,7 @@ export function drawSutra(b: Brush, source: Point): void {
   if (staff) for (let i = 0; i < 9; i++) {
     const p = orbit(center, i * TAU / 9 + time * 1.63, w * (.493 + k * .413), .574);
     b.quad(p, w * .148, w * .148, GOLD, alpha, 0, 2, 3);
+    if (robes) b.quad(p, w * .092, w * .092, GOLD, alpha, i, 34, 1, false);
     b.star(p, w * .108, IVORY, alpha);
   }
   if (launch <= 0) return;

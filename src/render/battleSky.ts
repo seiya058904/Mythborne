@@ -403,7 +403,7 @@ export const BATTLE_STROKE_GLSL = `
     else if (d < w * .181) rgb = mix(rgb,vec3(1.,.979,.742),.824);
     else rgb = mix(rgb,vec3(.368,.196,.177),.187);
     a = v_color.a * smoothstep(.0,.257,k);
-  } else {
+  } else if (mode < 33.5) {
     // Two unequal chisel strokes frame the instant of a physical hit.
     float arc = pow(abs(cos(theta)),18.);
     float thorn = pow(max(.0,cos(5. * theta + seed + .31)),17.);
@@ -414,6 +414,88 @@ export const BATTLE_STROKE_GLSL = `
     else if (edge < .397) rgb = vec3(1.,.984,.822);
     else if (edge < .521) rgb = mix(rgb,vec3(1.,.878,.403),.514);
     a = v_color.a * (1. - pW);
+  } else if (mode < 34.5) {
+    // Glazed pill, bound prayer bead, or hammered cymbal. The reflection
+    // is directional rather than another additive light over the object.
+    if (r > 1.) discard;
+    float light = dot(vec3(q,sqrt(max(0.,1. - r*r))),vec3(-.54,-.62,.57));
+    float band = abs(q.x + q.y * .22 + .31 * (1. - r*r));
+    vec3 gold = vec3(1.,.677,.184);
+    if (pW > 1.5) {
+      light += step(.0,cos(theta * 12.)) * .25;
+      if (abs(r - .487) < .046 || abs(r - .804) < .041) light -= .61;
+      if (r < .276) rgb = vec3(.54,.13,.044);
+    } else if (pW > .5 && (abs(band - .19) < .065 || r > .795)) rgb = gold;
+    rgb = mix(rgb * .428,rgb,smoothstep(-.46,.69,light));
+    if (light > .86) rgb = mix(rgb,vec3(1.,.977,.796),.823);
+    else if (r > .878) rgb = vec3(.186,.071,.12);
+    else if (r > .77) rgb = mix(rgb,vec3(1.,.873,.423),.46);
+    a = v_color.a;
+  } else if (mode < 35.5) {
+    // Flying kasaya panel or a trailing command pennant. The hems are
+    // evaluated on the warped surface, keeping both edges continuous.
+    float u = v_local.x + .5;
+    float phase = u * 8.38 + pW;
+    float depth = sin(phase);
+    float d = abs(q.y + .407 * u * depth) / (.388 + .191*u);
+    if (d > 1. || u > .83 + d * .17) discard;
+    float tile = abs(fract(u * 6.) - .5);
+    bool hem = d > .78 || tile < .024 || abs(u - .788 - d*.17) < .01;
+    bool gem = abs(tile + d * .282 - .22) < .036;
+    rgb = hem || gem ? vec3(1.,.812,.311) : rgb;
+    rgb *= .769 + .23 * cos(phase);
+    if (d > .936) rgb *= .387;
+    a = v_color.a;
+  } else if (mode < 36.5) {
+    // Yellow River Map. The central 5/10 rings and the four cardinal
+    // pairs 1/6, 2/7, 3/8, 4/9 carry dark even and light odd stones.
+    float n = r < .242 ? 5. : 10.;
+    float unit = r < .242 ? .145 : .335;
+    float angle = theta;
+    float density = 6.2831853 / n;
+    if (r > .446) {
+      float arm = floor(theta / 1.5707963 + .5);
+      float side = mod(arm + 4.,4.);
+      n = side < .5 ? 4. : side < 1.5 ? 1. : side < 2.5 ? 3. : 2.;
+      if (r > .697) n += 5.;
+      unit = r > .697 ? .851 : .569;
+      density = n < 5. ? .261 : .157;
+      angle = theta - arm * 1.5707963 + (n - 1.) * density * .5;
+      if (angle < -.092 || angle > (n - 1.) * density + .092) discard;
+    }
+    float d = length(vec2(r-unit,unit*(angle - floor(angle / density + .5) * density)));
+    float gap = .041 + .28 / max(66.,v_size.x);
+    if (d > gap && abs(r - unit) > .0067) discard;
+    bool onyx = mod(n,2.) < .5;
+    if (d > gap) rgb *= .722;
+    else if (d < gap * .764) rgb = onyx ? vec3(.035,.061,.136) : vec3(.93,.988,1.);
+    else rgb = vec3(1.,.82,.35);
+    a = v_color.a;
+  } else if (mode < 37.5) {
+    // Diamond core, four faceted points and a shorter pair of diagonals.
+    // Use a finer grid than broad strokes to keep rays at phone sizes.
+    vec2 point = abs(v_local * 2.);
+    float d = length(point);
+    float x = max(point.x,point.y);
+    float y = min(point.x,point.y);
+    float ray = .302 * (1. - x) * (1. - x) + .042 * (1. - x);
+    float spike = abs(x-y) + .341 * d;
+    if (y > ray && spike > .187) discard;
+    if (d < .191) rgb = vec3(1.,.981,.842);
+    else if (y < ray * .366) rgb = mix(rgb,vec3(1.,.977,.83),.65);
+    a = v_color.a * (1. - .32 * x);
+  } else {
+    // Silk tail: its root vanishes into separate strands as the head
+    // concentrates around the arrival point. No blunt rectangular ends.
+    float u = clamp(v_local.x + .5,0.,1.);
+    float radius = sin(3.14159265*u);
+    float blade = sqrt(max(.0,radius))* (.187 + .662*u);
+    float d = abs(v_local.y * 2.);
+    float side = abs(d - radius * .771);
+    bool filament = side < .067 && u > .124 && u < .651;
+    if (d > blade && !filament) discard;
+    if (d < blade * .179) rgb = mix(rgb,vec3(1.,.971,.81),.833);
+    a = v_color.a * (filament ? .396 : .42 + .486*u + .12*radius);
   }
 `;
 
