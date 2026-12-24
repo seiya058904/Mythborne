@@ -2,9 +2,9 @@
 import math
 
 from build_gongbi import (
-    CARMINE, FACE, FAIR, FLAME, FROST, FUR, GEM, GILT, GOLD, INK, IVORY, LAPIS,
-    MAIL, MINT, MOON, NIGHT, ONYX, RAY, SABLE, SILK, SKY, STEEL, TAN, WARM,
-    Scroll, aureole, face, fist, lion, mudra, plume, polar, spark, tassel,
+    CARMINE, FACE, FUR, GEM, GILT, GOLD, INK, IVORY, LAPIS,
+    MAIL, MINT, MOON, NIGHT, ONYX, RAY, SILK, SKY, STEEL, TAN,
+    Scroll, aureole, face, fist, lion, plume, polar, spark, tassel,
     tresses, tuft, vambrace,
 )
 from build_celestials import open_hand
@@ -12,7 +12,6 @@ from build_bestiary import LAC, STORM, TIGER, qilin_head, tiger_head
 
 BRONZE='220f20 471c1e 7b351e ac581b d99329 ffce58 fff9bf'.split()
 SKYBLUE='12192b 162141 194679 2887b2 66c1d8 b1f2ed ffffea'.split()
-OBSIDIAN='100e1c 1f1729 392437 533043 834650 a76554 d79662'.split()
 IRONGREY='0c1021 171d2e 303644 4d5665 878e94 c7d0c7 fff7d9'.split()
 NIMBUS='100c21 1e1b38 3d325a 62577e a9abd5 dee8ee fffceb'.split()
 
@@ -274,3 +273,388 @@ def zhao_gongming_awakened():
     for x,y,r in [(56,107,3),(141,64,5),(106,29,4),(158,143,6),(19,189,4),(133,196,5)]:
         spark(s,x,y,GOLD[6],r)
     return s.finish(610)
+
+
+SILVER='171423 342b43 55546a 898a97 bdc1be e9e5d4 fffae0'.split()
+SENIOR='171421 3b3749 6b6370 aeadac d4d3c8 eeeede ffffe5'.split()
+AGE='331327 692431 a4453d c76849 e8885f f9c687 ffebaf'.split()
+
+
+def preceptor_helm(s,t=SILVER,g=GOLD,stone=LAPIS):
+    """A bronze crest with two cloud hooks and a stacked thunder tablet."""
+    p,l=s.p,s.l
+    s.mat=MAIL
+    p(t[1],'-50 -12 -49 -24 -40 -34 -36 -48 -24 -55 16 -59 26 -52 37 -44 44 -29 51 -19 45 -11 27 -18 13 -21 0 -18 -25 -18',INK,2)
+    p(t[3],'-44 -26 -37 -36 -28 -51 -12 -54 18 -55 28 -48 35 -39 44 -29 47 -17 24 -23 4 -23 -18 -24 -32 -21')
+    p(t[4],'-37 -34 -27 -46 -18 -48 -29 -39 -15 -45 -17 -31 10 -30')
+    p(t[5],'-32 -38 -26 -45 -12 -49 -21 -43 -19 -38')
+    l(t[6],'-20 -52 -6 -55 16 -55')
+    p(t[2],'13 -47 29 -43 33 -36 28 -40 36 -29 27 -34')
+    for q in (-1,1):
+        with s.at(0,0,sign=q):
+            s.mat=GILT
+            p(g[2],'16 -34 31 -44 32 -49 26 -47 26 -52 41 -51 48 -47 42 -39 36 -31 46 -29 54 -38 55 -28 49 -20 43 -17 27 -27',g[0],2)
+            p(g[4],'18 -32 35 -43 33 -50 43 -47 42 -42 35 -37 33 -29 50 -29 53 -34 52 -26 42 -22 27 -29')
+            l(g[6],'29 -49 39 -49 44 -47 46 -43')
+            l(g[6],'20 -31 36 -42 35 -45')
+            l(g[1],'32 -33 40 -42 37 -46')
+            s.rim((g[0],g[3],g[6]),'7 -26 39 -17 46 -9 43 2',6)
+            s.bead(31,-21,6,g)
+            s.bead(31,-21,4,stone)
+    s.mat=GILT
+    p(g[2],'-11 -27 -21 -43 -7 -50 -7 -57 -15 -59 -4 -65 4 -65 14 -57 6 -58 8 -50 22 -42 9 -29',g[0])
+    p(g[4],'-14 -43 -6 -49 -2 -60 3 -58 3 -48 18 -42 8 -32')
+    l(g[6],'-19 -42 -6 -50 0 -63 10 -57')
+    s.bead(0,-39,12,g)
+    s.bead(0,-39,8,stone)
+    s.bead(0,-39,4,t)
+
+
+def judge(s,t=SILVER,f=AGE,*,fulminate=False,twilight=False):
+    """Commanding older face and full beard, anchored by the eyes at (0,0)."""
+    p,l=s.p,s.l
+    s.mat=FACE
+    p(f[1],'-40 -8 Q -42 -41 -8 -48 Q 37 -54 41 -12 39 15 29 35 17 48 -10 50 -33 36 -41 4',INK,2)
+    p(f[3],'-34 -14 -25 -37 12 -40 32 -28 38 9 27 32 16 43 -11 45 -31 29')
+    p(f[4],'-25 -23 -10 -33 19 -32 34 -18 35 3 28 16 24 28 11 40 -4 38 -21 30 -27 12')
+    p(f[5],'-16 -24 7 -31 31 -20 26 -5 32 4 25 21 17 31 -7 24 -18 13 -17 1')
+    for q in (-1,1):
+        with s.at(0,0,sign=q):
+            s.mat=FACE
+            p(f[2],'5 -1 16 -10 33 -9 31 -3 19 6 11 7')
+            p(f[3],'9 2 28 -6 33 -3 25 5 13 7')
+            p(f[6],'12 8 22 7 29 3 29 6 24 15 17 14')
+            p(f[2],'9 14 13 13 24 22 14 32 16 26 19 24')
+            p(f[4],'14 14 19 14 25 23 23 23')
+            p(f[3],'35 2 Q 46 -11 47 4 42 16 32 21 31 13',f[0])
+            l(f[5],'38 3 42 1 45 5')
+            l(f[1],'40 6 41 10 36 15')
+            p(INK,'5 3 16 -1 24 -6 33 -5 26 4 15 6')
+            p(IVORY[6],'8 3 18 -1 28 -3 23 3 17 5')
+            s.o(INK,16,2,4,4)
+            l(GOLD[4],'14 4 17 5 20 3')
+            s.dot(f[6],14,1)
+            l(INK,'9 0 18 -2 28 -5',2)
+            l(f[1],'6 2 12 6 19 8')
+            l(f[2],'20 8 26 5 30 4')
+            l(f[1],'21 9 30 7')
+            l(f[2],'28 2 35 -2')
+            l(f[3],'16 12 24 12')
+            # Moth-white eyebrows divided into three distinct points.
+            s.mat=FUR
+            p(t[1],'2 -4 9 -8 19 -15 27 -14 41 -21 36 -12 44 -11 34 -6 19 -5 9 -1',t[0],2)
+            p(t[4],'4 -4 18 -12 29 -12 39 -18 34 -11 40 -10 21 -7 16 -8')
+            p(t[6],'5 -4 20 -12 24 -11 20 -9 36 -12 30 -10 18 -9')
+            l(t[4],'31 -13 40 -18 38 -16')
+            l(t[1],'5 -6 9 -11')
+            if fulminate:
+                s.mat=RAY
+                p(LAPIS[5],'8 3 26 -3 22 2 15 4')
+                l(LAPIS[6],'9 2 23 0 34 0',2)
+            if twilight:
+                l(t[3],'18 -9 30 -10')
+    s.mat=FACE
+    p(f[3],'-5 -3 -3 5 -9 13 -4 17 4 18 11 12 6 10 5 -2',f[1])
+    p(f[4],'-3 0 2 0 8 11 1 16 -3 14 -2 7')
+    p(f[6],'0 2 3 5 5 12 0 14 -2 12')
+    l(f[0],'-10 14 -6 13 -3 15')
+    l(f[0],'4 15 7 13 10 14')
+    if not fulminate:
+        l(f[2],'-26 -18 -11 -16 21 -19')
+        l(f[2],'-24 -23 -3 -21 24 -23')
+    # Chin shadow and split lower beard. The moustache parts above the mouth.
+    s.mat=FUR
+    p(t[0],'-39 -7 -31 10 -19 23 -10 31 13 29 34 9 38 -6 45 25 42 22 47 34 40 31 39 51 32 48 31 60 26 55 23 77 16 71 7 86 0 79 -6 87 -18 72 -26 77 -24 58 -39 64 -35 45 -48 46 -39 36 -48 37',INK,2)
+    for q in [-1,1]:
+        with s.at(0,0,sign=q):
+            p(t[2],'0 38 29 21 37 7 43 28 36 24 40 38 33 33 36 47 26 40 29 56 22 50 19 61 16 55 17 68 10 62 3 75')
+            p(t[4],'8 37 28 29 37 12 37 25 33 21 30 34 28 30 31 43 27 36 23 44 19 41 21 56 15 48 13 55 11 46')
+            p(t[5],'14 40 27 28 31 22 30 31 26 29 21 37 17 35')
+            l(t[6],'34 12 31 25 27 27')
+            l(t[4],'8 63 6 72 6 81')
+            l(t[3],'18 51 16 60 18 72')
+            p(t[0],'-1 22 5 17 15 18 25 25 39 31 50 27 45 36 31 38 37 42 23 39 9 28 -1 27',INK)
+            p(t[3],'2 21 13 19 26 27 35 32 47 30 41 35 27 35 21 32 25 36 12 26 6 25')
+            p(t[5],'5 21 13 20 25 29 20 27 24 32 13 24')
+            l(t[6],'14 20 27 29 34 32 39 32')
+    p(t[2],'-14 33 0 36 11 31 6 47 12 46 2 65 -7 52 -9 54 -8 45')
+    p(t[5],'-10 34 1 39 7 35 2 47 6 45 0 56 -4 48 -3 43')
+    p(f[1],'-10 28 0 25 12 27 9 33 -6 33')
+    l(f[4],'-6 30 1 28 8 29')
+    l(f[6],'-4 31 3 31')
+    if fulminate:
+        p(INK,'-11 29 -6 25 0 24 10 27 13 34 9 38 -7 36')
+        p(CARMINE[4],'-5 34 0 31 7 34 9 37 -3 35')
+        l(IVORY[6],'-8 28 0 26 8 28',2)
+
+
+def lightning(s,x,y,k=1,a=0,t=STORM):
+    with s.at(x,y,k,a):
+        s.rim((t[1],t[3],t[5]),'-10 -36 -8 -24 -5 -28 0 -11 -6 -15 8 11 7 0 17 31 8 18 13 34',6)
+        s.l(t[6],'-10 -36 -8 -24 -5 -28 0 -11 -6 -15 8 11 7 0 17 31 8 18 13 34')
+
+
+def thunder_eye(s,x=0,y=-17,k=1,*,open_=False):
+    with s.at(x,y,k):
+        p,l=s.p,s.l
+        s.mat=GILT
+        p(GOLD[2],'-12 -7 -7 -4 0 -17 6 -6 12 -8 6 3 0 13 -9 0',GOLD[0])
+        p(GOLD[5],'-10 -5 -4 -3 0 -14 3 -6 6 -1 0 10')
+        p(INK,'0 -11 4 -2 0 8 -5 -1')
+        if open_:
+            s.mat=RAY
+            p(LAPIS[5],'0 -9 3 -2 0 6 -4 -1')
+            l('ffffff','0 -7 0 3',2)
+            spark(s,0,0,LAPIS[6],5)
+        else:
+            l(CARMINE[4],'0 -6 0 4')
+            s.dot(IVORY[5],0,0)
+
+
+def wen_zhong():
+    s=Scroll(909,['e3fcf5','72d4d5','386991','262749','13132a'],(110,83),124)
+    p,l=s.p,s.l
+    aureole(s,113,82,73,['002643','2c6769','82d6db','fff9cf'],8)
+    s.flecks([GOLD[4],STORM[6]],94,dx=-2,dy=1)
+    s.mat=SKY
+    for x,y,k,a in [(25,51,1.43,.9),(164,63,1.7,.79),(19,109,1.03,.5)]:
+        lightning(s,x,y,k,a)
+    s.mat=SILK
+    p(NIGHT[1],'0 71 Q 45 107 105 77 139 112 190 95 205 231 -9 232',INK,2)
+    p(NIGHT[3],'2 88 Q 43 107 79 90 20 135 39 115 3 126')
+    p(NIGHT[5],'1 79 25 91 57 96 29 99 11 94')
+    scales(s,98,145,1.03,-.11,STEEL,GOLD)
+    s.mat=FACE
+    p(AGE[2],'71 80 123 85 113 126 78 131 57 103',INK)
+    with s.at(3,5,.945,.03):
+        face(s,AGE,STORM,SILVER,bold=True,grim=True,wrinkles=True)
+        tresses(s,SENIOR,knot=False,flowing=False)
+        beard(s,SENIOR,long=True)
+        s.mat=FUR
+        p(SILVER[3],'84 56 97 60 112 67 120 73 109 71 97 68 88 66 93 65',INK)
+        p(SILVER[6],'86 58 115 70 101 67 94 63 97 64')
+        p(SILVER[5],'128 72 136 64 145 60 143 66 134 69',INK)
+        l(SILVER[2],'100 88 109 87')
+        for i in range(3):
+            tuft(s,(75,43+i*13),(11-i*7,26+i*28),11,-14+i*6,t=SILVER)
+        tuft(s,(73,79),(54,123),11,-9,t=SILVER)
+        tuft(s,(89,103),(66,124),9,-6,t=SILVER)
+        p(SILVER[4],'85 108 Q 98 121 110 125 102 126 115 141 109 136 99 129 102 137 88 122')
+        p(SILVER[6],'90 113 100 120 95 119 99 128 93 125')
+        p(SILVER[4],'124 111 129 123 121 146 125 126 119 132')
+        p(SILVER[5],'117 127 Q 128 152 99 169 108 164 96 169 114 150')
+        l(SILVER[6],'116 139 117 147 112 157 104 164')
+        l(SILVER[5],'87 96 98 103 109 98 116 97',2)
+        l(SILVER[6],'129 98 135 103 142 102')
+        with s.at(94,65,.92,-.06):
+            preceptor_helm(s,IRONGREY,BRONZE,LAPIS)
+        thunder_eye(s,121,60,.74)
+        s.bead(78,95,4)
+    s.mat=SILK
+    p(NIGHT[1],'91 144 Q 134 177 191 132 193 156 182 173 107 181',INK,2)
+    p(NIGHT[3],'121 163 168 148 185 141 169 164 179 157 178 164 135 166')
+    p(NIGHT[2],'102 139 129 142 123 153 137 149 119 166 92 165')
+    l(NIGHT[5],'132 152 155 147 169 139')
+    s.rim((GOLD[1],GOLD[4]),'113 168 147 160 162 155 182 137',4)
+    s.bead(119,152,7)
+    s.bead(119,152,4,STORM)
+    s.mat=FUR
+    p(SENIOR[2],'89 127 Q 108 152 97 168 89 184 94 161 79 176 92 154')
+    p(SENIOR[4],'95 140 103 147 96 163 97 153 89 163')
+    l(SENIOR[5],'95 141 99 147 96 155')
+    s.relief=True
+    # Overlapping paired metal whips with distinct cords.
+    p(NIGHT[2],'138 188 166 170 192 160 194 215 177 224 145 206',INK,2)
+    p(NIGHT[4],'179 176 197 167 183 190 185 184 191 193 171 191')
+    vambrace(s,176,207,.962,-2.68,1,MOON,IRONGREY)
+    with s.at(127,181,1):
+        segmented_whip(s,0,0,1,.54,MOON,BRONZE,CARMINE)
+        fist(s,0,0,1,-1.03,1,AGE)
+    vambrace(s,12,198,1.19,-.28,1,GOLD,LAC)
+    segmented_whip(s,72,181,1.19,-.435,IRONGREY,GOLD,STORM)
+    fist(s,72,181,1.05,-2.006,1,AGE)
+    s.mat=RAY
+    for x,y,k,a in [(40,107,.92,-.07),(164,141,.82,.83),(46,202,.66,1.79)]:
+        lightning(s,x,y,k,a)
+    for x,y in [(112,75),(96,23),(59,152),(146,162),(19,63)]:
+        spark(s,x,y,STORM[6],4)
+    return s.finish(909)
+
+
+def thunder_aegis(s,x,y,k=1,a=0,t=STORM,g=GOLD):
+    with s.at(x,y,k,a):
+        p,l=s.p,s.l
+        s.mat=MAIL
+        p(t[1],'-68 11 -62 -18 -26 -31 5 -11 47 -29 64 -14 76 1 69 51 57 82 -63 97 -71 60',INK,2)
+        for i in range(4):
+            s.rim((t[0],t[2],t[4]),[(-55,25+i*12),(-18,30+i*12),(0,38+i*12),(44,28+i*12),(55,20+i*12)],10)
+        for q in [-1,1]:
+            with s.at(0,0,sign=q):
+                s.mat=MAIL
+                p(t[2],'21 -22 49 -44 71 -41 79 -50 85 -14 74 -2 80 5 68 11 76 18 60 27 40 15',INK,2)
+                p(t[3],'24 -18 52 -40 75 -40 80 -24 71 -15 56 -6 48 1')
+                p(t[4],'31 -19 53 -37 67 -37 55 -34 59 -33 41 -20')
+                l(t[6],'41 -27 52 -36 65 -38 75 -43')
+                s.mat=GILT
+                p(g[2],'34 -21 44 -36 52 -35 54 -52 64 -36 87 -53 78 -24 70 -21 77 -24 67 -10 64 -13 63 -5 52 -17',g[0],2)
+                p(g[4],'40 -23 44 -31 53 -34 54 -47 63 -29 80 -46 74 -28 65 -24 61 -15')
+                l(g[6],'45 -34 52 -35 56 -43 60 -35')
+                l(g[6],'69 -37 84 -50 82 -44')
+                s.rim((g[0],g[3],g[6]),'22 -23 54 9 78 -1',7)
+                s.rim((g[1],g[4]),'28 -4 54 15 78 4',5)
+                s.rim((g[1],g[4]),'31 4 56 24 76 16',4)
+                lion(s,42,-11,1.35,-.19,g,t)
+                s.bead(65,14,6,SKYBLUE)
+                for i in range(3):
+                    s.bead(18+i*7,28-i*4,4,g)
+        s.rim((g[0],g[3],g[6]),'-54 35 -23 51 0 58 35 48 57 32',10)
+        lion(s,0,59,1.21,.04,g,t)
+
+
+def wen_zhong_awakened():
+    s=Scroll(910,['ffffca','53b5dc','2341a0','262257','0a0c1d'],(98,65),124)
+    p,l=s.p,s.l
+    s.mat=SKY
+    for x,y,k,a in [(60,54,1.6,-1.6),(29,101,2.4,.83),(165,60,1.69,.16),(116,78,.99,1.5)]:
+        lightning(s,x,y,k,a)
+    for j in range(4):
+        s.o(None,97,72,60+j*5,edge=[STORM[6],GOLD[5],STORM[4],STORM[6]][j])
+    s.flecks([STORM[6],LAPIS[5],GOLD[4]],118,dx=2,dy=-2)
+    # Thunder drum constellation, seven seals struck at once.
+    for i in range(7):
+        x,y=polar(96,75,i*math.tau/7,68)
+        s.o(LAC[1],x,y,16,edge=GOLD[3],w=3)
+        s.o(LAC[4],x,y,12,edge=LAPIS[5],w=2)
+        with s.at(x,y,.3,i*.75):
+            lightning(s,0,0)
+    s.mat=SILK
+    p(LAC[1],'0 61 47 87 123 85 178 60 206 42 187 226 -4 233',INK)
+    p(LAC[3],'71 86 13 74 47 103 0 81 7 117')
+    p(LAC[4],'144 82 193 43 175 79 127 103')
+    thunder_aegis(s,98,142,1,.01,LAC,GOLD)
+    # Hair in the wind stretches out behind the silver-bearded thunder judge.
+    for q in [-1,1]:
+        with s.at(96,88,sign=q):
+            for j in range(4):
+                tuft(s,(32,-34+j*12),(91-j*3,-56+20*j),13-j,-18+j*3,t=SILVER)
+            s.mat=FUR
+            p(SILVER[5],'25 -18 Q 71 -22 93 -41 85 -18 67 -19 78 -16 53 -10 36 1')
+            p(SILVER[6],'48 -14 73 -21 64 -17 74 -16')
+            s.rim((GOLD[0],GOLD[3],GOLD[6]),'32 -23 53 -33 60 -25 44 -11',5)
+    with s.at(92,73,1.00,-.086):
+        judge(s,SILVER,AGE,fulminate=True)
+        # The slate cap splits into an open crown bearing a storm jewel.
+        for q in [-1,1]:
+            with s.at(0,0,sign=q):
+                s.mat=FUR
+                p(SILVER[2],'0 -20 16 -49 35 -30 46 -22 31 -22 15 -22')
+                p(SILVER[5],'11 -24 18 -46 25 -33 21 -41 33 -25')
+                p(SILVER[6],'10 -24 19 -42 20 -31 17 -36')
+                s.mat=GILT
+                p(GOLD[2],'7 -19 15 -31 32 -49 41 -64 38 -42 65 -52 44 -33 55 -34 31 -18 28 -24 25 -20 14 -24',INK,2)
+                p(GOLD[4],'13 -21 22 -33 35 -52 39 -58 34 -38 58 -47 39 -33 41 -28 34 -30 27 -23')
+                p(GOLD[5],'18 -25 31 -44 26 -32 35 -35 31 -29')
+                l(GOLD[6],'27 -42 40 -60 37 -47')
+                l(GOLD[6],'39 -40 59 -49')
+                s.bead(32,-32,7,GOLD)
+                s.bead(32,-32,5,LAPIS)
+        p(GOLD[2],'-11 -24 -16 -39 -8 -53 -15 -51 -2 -68 0 -52 8 -63 7 -43 15 -49 16 -35 7 -24',GOLD[0],2)
+        p(GOLD[5],'-8 -29 -14 -39 -4 -55 0 -47 6 -59 3 -38 14 -45 6 -27')
+        s.bead(0,-36,11)
+        s.bead(0,-36,7,LAPIS)
+        thunder_eye(s,0,-14,1,open_=True)
+    s.relief=True
+    # Both whips flash on the two outer rails. The black qilin emerges below.
+    for q in [-1,1]:
+        with s.at(96,170,sign=q):
+            s.mat=MAIL
+            p(LAC[1],'39 -17 64 -24 79 -15 83 42 64 56 41 22',INK)
+            vambrace(s,69,35,.85,-1.95,1,GOLD,LAC)
+            segmented_whip(s,54,-3,.94,.249,STORM if q>0 else LAPIS,GOLD,LAPIS)
+            fist(s,54,-3,.95,-1.32,1,AGE)
+            s.mat=RAY
+            lightning(s,76,-55,.88,-.23)
+            lightning(s,78,21,.63,-.22)
+    s.mat=FUR
+    p(LAC[1],'26 203 64 162 112 143 128 163 104 225 44 225',INK)
+    for j in range(3):
+        tuft(s,(72+j*8,169+j*8),(5+j*16,216+j*3),12,-17,t=LAC)
+    qilin_head(s,116,190,1.56,-.04)
+    s.mat=GILT
+    s.rim((GOLD[1],GOLD[4],GOLD[6]),'56 190 61 204 81 223',8)
+    s.bead(66,210,8,LAPIS)
+    s.mat=RAY
+    for x,y,r in [(84,60,3),(106,112,5),(68,172,6),(166,80,7),(23,99,5)]:
+        spark(s,x,y,STORM[6],r)
+    return s.finish(910)
+
+
+def boss_wenzhong():
+    """The campaign guardian bars the pass with a crossed pair of gold whips."""
+    s=Scroll(1241,['c5a7ee','685ecb','1a255c','0a0d21'],(91,71),123)
+    p,l=s.p,s.l
+    aureole(s,91,85,77,['39264d','643293','a583e7','fad3ff'])
+    # Heavy rain cuts through the ring-shaped thundercloud.
+    s.mat=SKY
+    s.flecks([STORM[4],STORM[5],NIMBUS[3]],119,dx=-3,dy=4)
+    for i in range(3):
+        with s.at(93,85,.98,i*math.tau/3):
+            s.rim((STORM[2],STORM[4],STORM[6]),'-89 12 -67 -49 -66 -25 -44 -67 12 -84 5 -89 32 -74',5)
+    s.mat=SILK
+    p(NIMBUS[1],'-8 90 53 101 118 65 Q 148 123 205 77 195 230 -7 230',INK)
+    p(NIMBUS[3],'116 126 139 97 163 109 204 88 172 119 173 107 147 128')
+    s.rim((GOLD[0],GOLD[3],GOLD[6]),'143 99 177 106 193 92',5)
+    thunder_aegis(s,101,147,1.08,.27,STORM,SILVER)
+    # Swept, pointed silver helmet and a long side lock. The brows and
+    # violet mantle are darker than either recruitable form.
+    with s.at(195,23,1.081,.168,-1):
+        face(s,AGE,STORM,NIMBUS,bold=True,grim=True,wrinkles=True)
+        tresses(s,NIMBUS,flowing=False)
+        beard(s,SENIOR,long=True)
+        for i in range(3):
+            tuft(s,(77,64+i*6),(17+i*4,26+i*31),11,-6+i*5,t=SILVER)
+        p(NIMBUS[4],'87 57 103 64 117 73 106 72 97 66 92 67',INK)
+        p(NIMBUS[6],'87 58 104 65 109 69 98 65')
+        l(NIMBUS[6],'129 73 138 66 143 65',3)
+        s.mat=MAIL
+        p(STORM[1],'46 60 54 29 85 7 119 11 139 43 141 54 131 53 122 48 89 59 76 78',INK,2)
+        p(STORM[2],'53 54 58 27 86 11 116 13 132 36 111 34 106 38 97 27 91 32 91 38')
+        p(STORM[3],'65 28 86 14 102 16 91 19 82 27 81 22 62 42')
+        l(STORM[5],'63 35 69 23 90 10 106 11')
+        s.rim((INK,SILVER[3],SILVER[6]),'47 66 92 47 126 39 141 53',9)
+        p(SILVER[2],'65 67 31 49 14 31 27 36 7 9 33 19 40 28 34 13 48 17 59 33 73 41 89 45',INK,2)
+        p(SILVER[5],'23 37 43 40 13 13 31 21 51 34 43 21 63 38 52 30 72 45 74 54 63 52 78 61 52 52 56 63')
+        l(SILVER[6],'20 17 34 25 43 36')
+        l(SILVER[6],'42 36 33 39 53 45')
+        p(LAC[2],'51 73 72 64 69 79 67 99 89 114 75 119 51 106 64 106 43 91',INK,2)
+        p(LAC[4],'62 78 65 92 75 105 67 104 70 112 53 98 61 99 56 93')
+        s.rim((GOLD[0],GOLD[3],GOLD[6]),'66 61 58 78 49 85 62 84 62 89 85 111',6)
+        lion(s,67,57,1.06,-.27,SILVER,STORM)
+        s.bead(69,79,6,STORM)
+        p(GOLD[2],'108 40 104 20 112 8 117 21 132 4 130 25 143 12 138 37 130 45',GOLD[0])
+        p(GOLD[5],'112 36 108 21 112 13 116 25 129 11 127 29 138 18 132 36')
+        s.bead(123,34,10)
+        s.bead(123,34,7,STORM)
+        thunder_eye(s,122,58,.86,open_=True)
+        s.mat=RAY
+        l(STORM[5],'97 77 113 80 117 79',3)
+        l(STORM[6],'98 77 114 79')
+        l(STORM[6],'134 79 146 77',2)
+        s.rim((LAC[2],STORM[4],STORM[6]),'134 79 153 76 166 66 156 76 181 74',5)
+    s.mat=MAIL
+    p(STORM[2],'76 144 109 128 129 131 145 154 129 178 93 181 68 160',INK,2)
+    p(STORM[3],'83 144 111 134 121 133 125 138 112 137 106 153 99 145 87 151')
+    s.rim((GOLD[1],GOLD[4],GOLD[6]),'71 144 99 157 143 136',6)
+    s.rim((SILVER[1],SILVER[4],SILVER[6]),'75 166 101 172 142 151',5)
+    lion(s,98,154,1.2,-.16,SILVER,STORM)
+    s.bead(99,174,7,LAPIS)
+    s.relief=True
+    for q in [-1,1]:
+        with s.at(96,192,sign=q):
+            vambrace(s,72,25,.76,-2.53,1,SILVER,LAC)
+            segmented_whip(s,35,-2,1.02,.46,BRONZE,SILVER,STORM)
+            fist(s,35,-2,.995,-1.11,1,AGE)
+            s.mat=RAY
+            lightning(s,71,-76,.82,.46,STORM)
+            lightning(s,28,18,.74,-1.12,LAC)
+    return s.finish(1241)

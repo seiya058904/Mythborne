@@ -28,6 +28,7 @@ import build_mercy as mercy
 import build_sunbow as sunbow
 import build_bestiary as beasts
 import build_marshals_jie as jie
+import build_bullking as bull
 from pixel_lib import (
     CHAOS_IRID_CYAN,
     CHAOS_IRID_GOLD,
@@ -3508,7 +3509,13 @@ ILLUMINATED = {
     "baize_awakened": beasts.baize_awakened,
     "zhao_gongming": jie.zhao_gongming,
     "zhao_gongming_awakened": jie.zhao_gongming_awakened,
+    "niu_mowang": bull.niu_mowang,
+    "niu_mowang_awakened": bull.niu_mowang_awakened,
+    "wen_zhong": jie.wen_zhong,
+    "wen_zhong_awakened": jie.wen_zhong_awakened,
     "boss_aobing": foes.boss_aobing,
+    "boss_niumowang": bull.boss_niumowang,
+    "boss_wenzhong": jie.boss_wenzhong,
     "enemy_yaksha": foes.enemy_yaksha,
     "enemy_fox_spirit": foes.enemy_fox_spirit,
 }
