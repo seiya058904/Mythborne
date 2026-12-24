@@ -524,6 +524,7 @@ export interface ClaimedRewardSummary {
   bonusPack?: 'bronze' | 'epic' | 'primordial';
   bonusTreasurePack?: 'postnatal' | 'innate' | 'chaos_vault';
   unlockedScrollNames?: string[];
+  unlockedScrollIds?: string[];
   alreadyClaimed?: boolean;
 }
 
@@ -558,8 +559,9 @@ export function claimBattleVictory(
   save.totalWins += 1;
 
   const unlockedScrollNames = unlocks.map(v=>v.name);
-  save.unlockedScrolls.push(...unlocks.map(v=>v.id));
+  const unlockedScrollIds = unlocks.map(v=>v.id);
+  save.unlockedScrolls.push(...unlockedScrollIds);
 
   saveSlot(save);
-  return { gold, jade, firstClear: isFirst, bonusPack, bonusTreasurePack, unlockedScrollNames };
+  return { gold, jade, firstClear: isFirst, bonusPack, bonusTreasurePack, unlockedScrollNames, unlockedScrollIds };
 }

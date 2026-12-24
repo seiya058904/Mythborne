@@ -2,13 +2,13 @@ import { PACK_TIERS } from '../data/packs';
 import { TREASURE_PACK_TIERS } from '../data/treasures';
 import { accessibleStages } from '../engine/campaignPlan';
 import { availableGrowth } from '../engine/growth';
-import type { ClaimedRewardSummary } from '../engine/saveManager';
+import { cardPower,formationPower } from '../engine/power';
+import { slotIssue,type ClaimedRewardSummary } from '../engine/saveManager';
 import type { GlEngine } from '../render/glEngine';
 import type { BattleSummaryReport, SaveSlotData, StageDef } from '../types';
-import { prizeList } from './campaign';
-import { portrait } from './catalogue';
-import { alertDot,corners,fmt,icon,seal } from './insignia';
-import { astrolabe,cloud } from './ornament';
+import { cardName,portrait } from './catalogue';
+import { alertDot,fmt,icon,jewel,seal } from './insignia';
+import { powerMark } from './powerDisplay';
 import './settlement.css';
 
 export type Result = {
@@ -61,70 +61,82 @@ function advice(s:SaveSlotData,stage:StageDef,r:BattleSummaryReport) {
   } else if(r.unitReports.length<5) hint='还有空余的上阵名额，补齐五名神将后再来挑战。';
   const growth=[...dead,...r.unitReports].find(u=>availableGrowth(s,'deity',u.deityId).length);
   return `<h3>整军再战</h3><p>${hint}</p>
-    ${growth?`<button class="plain next-lesson" data-result-hero="${growth.deityId}">
-        ${alertDot('可修行')}${growth.name} · 修行 ›</button>`:''}
-    <button class="quiet" data-result-tab="deck">${icon('scroll')}调整战术牌库</button>`;
+    <div class="regroup">${growth?`<button data-result-hero="${growth.deityId}">
+      ${alertDot('可修行')}修行 · ${growth.name} <b>›</b></button>`:''}
+      <button data-result-tab="deck">${jewel('scroll')}调整牌库 <b>›</b></button></div>`;
 }
 
-function prizeSummary(r:ClaimedRewardSummary) {
+function prizeSummary(s:SaveSlotData,gl:GlEngine,r:ClaimedRewardSummary) {
   if(r.alreadyClaimed) return '<p>奖励已领取</p>';
-  return `<h3>${r.firstClear?'首通奖励':'战利品'}<small>已入库</small></h3>
-    ${prizeList(r)}
+  const warning=slotIssue(s.slotIndex);
+  const coin=(id:'gold'|'jade',name:string)=>`<div class="bounty ${id}">
+      ${jewel(id)}<span>${name}</span><strong>+${fmt(r[id])}</strong><small>现有 ${fmt(s[id])}</small></div>`;
+  return `<h3>${r.firstClear?'首通奖励':'战利品'}${!warning?`<small>${icon('check')}已入库</small>`:''}</h3>
+    <div class="spoils">${coin('gold','修为')}${coin('jade','灵玉')}</div>
     <div class="special-loot">
-      ${r.bonusPack?`<button data-result-gift="deity">${icon('packs')}${PACK_TIERS[r.bonusPack].name} ×1　启封 ›</button>`:''}
-      ${r.bonusTreasurePack?`<button data-result-gift="treasure">${icon('treasures')}${TREASURE_PACK_TIERS[r.bonusTreasurePack].name} ×1　启匣 ›</button>`:''}
-      ${r.unlockedScrollNames?.length?`<button data-result-tab="deck">${icon('scroll')}解锁 ${r.unlockedScrollNames.join('、')}　查看牌库 ›</button>`:''}
-
+      ${r.bonusPack?`<button data-result-gift="deity">${jewel('packs')}<span>${PACK_TIERS[r.bonusPack].name} ×1</span><b>启封 ›</b></button>`:''}
+      ${r.bonusTreasurePack?`<button data-result-gift="treasure">${jewel('treasures')}<span>${TREASURE_PACK_TIERS[r.bonusTreasurePack].name} ×1</span><b>启匣 ›</b></button>`:''}
+      ${(r.unlockedScrollIds??[]).map(id=>`<button data-result-scroll="${id}">${portrait(gl,'scroll',id)}
+        <span>解锁 ${cardName('scroll',id)}</span><b>查看 ›</b></button>`).join('')}
     </div>`;
+}
+
+function ledger(s:SaveSlotData,gl:GlEngine,r:BattleSummaryReport) {
+  const {rows,totals,peaks}=contributions(r);
+  const counts=[['出牌',r.cardsPlayed],['专属',r.exclusivesPlayed],['灵宝',r.treasuresActivated],['立阵',r.arraysDeployed],
+    ['护法',r.guardiansTriggered],['连携',r.reactionsTriggered]];
+  return `<section class="war-ledger" aria-label="演武战报">
+    <i class="war-binding" aria-hidden="true"><i></i></i>
+    <header><h2>演武战报</h2><span>全阵战力 ${powerMark(formationPower(s).total)}</span></header>
+    <div class="war-sheet">
+      <div class="round-facts">${counts.map(([k,n])=>`<span>${k} <b>${n}</b></span>`).join('')}</div>
+      <div class="metric-selector" role="group" aria-label="切换统计">${keys.map(k=>`<button class="measure ${k}" aria-pressed="${k==='dealt'}" data-measure="${k}"${totals[k]>=100000?' data-wide':''}>
+        <i aria-hidden="true"></i>${headings[k]}<strong>${fmt(totals[k])}</strong></button>`).join('')}</div>
+      <div class="war-rows" data-scroll="results">${rows.map((f,i)=>{
+        const u=r.unitReports[i],id=u?.deityId;
+        const hasAction=id&&availableGrowth(s,'deity',id).length;
+        const bars=keys.map(k=>`<span class="measure score ${k}" data-value="${k}">
+          <i><i style="--p:${peaks[k]?f[k]/peaks[k]:0}"></i></i><strong>${fmt(f[k])}</strong></span>`).join('');
+        if(!u)return `<div class="war-row card-outcome">
+          <span class="ledger-art">${jewel('scroll')}</span><span class="unit-outcome"><b>战术牌</b><small>灵宝与秘卷</small></span>${bars}</div>`;
+        const health=u.alive?`余血 ${u.hpPct?u.hpPct+'%':'&lt;1%'}`:'离场';
+        return `<button class="war-row" data-result-hero="${id}" title="${u.name} · ${hasAction?'可修行':'查看成长'}">
+          <span class="ledger-art">${portrait(gl,'deity',id)}${hasAction?alertDot('可修行'):''}</span>
+          <span class="unit-outcome"><b>${u.name}</b><small>${health}</small>${powerMark(cardPower(s,'deity',id).total)}</span>
+          ${bars}<span class="row-chevron" aria-hidden="true">›</span></button>`;
+      }).join('')}</div>
+      <p class="ledger-note">${keys.map(k=>`<span data-value="${k}">${notes[k]}</span>`).join('')}<span>点选神将查看成长</span></p>
+    </div>
+  </section>`;
 }
 
 export function settlement(s:SaveSlotData,gl:GlEngine,stage:StageDef,result:Result) {
   const {report:r,reward}=result;
   const won=r.winner==='player';
   const next=followingStage(s,stage);
-  const {rows,totals,peaks}=contributions(r);
-  const counts=[['出牌',r.cardsPlayed],['专属',r.exclusivesPlayed],['灵宝',r.treasuresActivated],['立阵',r.arraysDeployed],
-    ['护法',r.guardiansTriggered],['连携',r.reactionsTriggered]];
-  const label=stage.chapter===6?`无尽 ${stage.stageNum} 重`:stage.id;
+  const label=stage.chapter===6?stage.name:`${stage.id} · ${stage.name}`;
   const journey=next.chapter===6?`无尽 ${next.stageNum} 重`:next.id;
+  const survived=r.unitReports.filter(u=>u.alive).length;
+  const verdict=won?'大捷':'惜败';
   return `<main class="settlement interactive ${won?'won':'lost'}" data-score="dealt">
-    <div class="outcome-frame" tabindex="-1" aria-label="本局战报">
+    <div class="outcome-frame" tabindex="-1" aria-label="${stage.name} · ${verdict} · 本局战报">
       <section class="outcome-intro">
         <div class="war-verdict">
-          ${astrolabe}
-          <div>${cloud}<h1>${won?'大捷':'惜败'}</h1>${seal('封神')}${cloud}</div>
-          <h2>${label} · ${stage.name}</h2>
-          <span>第 ${r.rounds} 轮　·　${r.unitReports.filter(u=>u.alive).length} / ${r.unitReports.length} 名神将在阵</span>
+          <div class="verdict-crown" aria-hidden="true"><i></i></div>
+          <h1>${verdict}${seal(won&&reward?.firstClear?'首胜':'封神')}</h1>
+          <h2>${label}</h2>
+          <span>第 ${r.rounds} 轮　·　${survived} / ${r.unitReports.length} 名神将在阵</span>
         </div>
-        <section class="outcome-rewards lacquer">${corners}
-          ${won&&reward?prizeSummary(reward):advice(s,stage,r)}
+        <section class="outcome-rewards" style="--land-x:${((stage.chapter-1)%3)*50}%;--land-y:${stage.chapter>3?100:0}%">
+          ${won&&reward?prizeSummary(s,gl,reward):advice(s,stage,r)}
         </section>
       </section>
-      <section class="war-ledger lacquer">${corners}
-        <header><h2>演武战报</h2><small>点选神将可查看成长</small></header>
-        <div class="round-facts">${counts.map(([k,n])=>`<span>${k} <b>${n}</b></span>`).join('')}</div>
-        <div class="metric-selector">${keys.map(k=>`<button class="measure ${k}" aria-pressed="${k==='dealt'}" data-measure="${k}">
-          ${headings[k]}<strong>${fmt(totals[k])}</strong></button>`).join('')}</div>
-        <div class="war-rows" data-scroll="results" tabindex="0">${rows.map((f,i)=>{
-          const u=r.unitReports[i],id=u?.deityId;
-          const hasAction=id&&availableGrowth(s,'deity',id).length;
-          const name=u?u.name:'战术牌';
-          const bars=keys.map(k=>`<span class="measure score ${k}" data-value="${k}">
-            <i><i style="--p:${peaks[k]?f[k]/peaks[k]:0}"></i></i>
-            <strong>${fmt(f[k])}</strong></span>`).join('');
-          const sub=u?`${u.alive?`余血 ${u.hpPct}%`:'离场'}${hasAction?' · 可修行':''}`:'灵宝与秘卷';
-          const row=`<span class="ledger-art">${id?portrait(gl,'deity',id):icon('scroll')}${hasAction?alertDot('可成长'):''}</span>
-            <span class="unit-outcome"><b>${name}</b><small>${sub}</small></span>${bars}`;
-          return u?`<button class="war-row" data-result-hero="${id}">${row}</button>`:
-            `<div class="war-row card-outcome">${row}</div>`;
-        }).join('')}</div>
-        <p class="ledger-note">${keys.map(k=>`<span data-value="${k}">${notes[k]}</span>`).join('')}</p>
-      </section>
+      ${ledger(s,gl,r)}
     </div>
     <footer>
-      <button class="plain" data-result-tab="formation">返回布阵</button>
-      <button class="${won?'plain':'imperial'}" id="btn-retry-battle">${icon('campaign')}原阵再战</button>
-      ${won?`<button class="imperial" data-result-next="${next.id}">下一关　${journey}</button>`:''}
+      <button class="plain" data-result-tab="formation">${icon('roster')}返回布阵</button>
+      <button class="${won?'plain':'imperial'}" id="btn-retry-battle">${won?icon('campaign'):''}原阵再战</button>
+      ${won?`<button class="imperial" data-result-next="${next.id}">下一关 ${journey}</button>`:''}
     </footer>
   </main>`;
 }
