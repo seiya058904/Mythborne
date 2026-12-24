@@ -1573,6 +1573,7 @@ export const DEITIES: Record<string, DeityDef> = {
     role: 'support',
     playable: true,
     artId: 'baize',
+    signatureProp: 'prop_celestial_book',
     lore: '昆仑圣洁瑞兽，通万物之情、晓鬼神之事，洞察敌方弱点并护佑苍生。',
     baseStats: { hp: 1640, atk: 174, def: 106, spd: 120, crit: 0.16, critDmg: 1.55 },
     passive: {
