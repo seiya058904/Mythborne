@@ -252,6 +252,17 @@ describe('Turn economy, status lifetimes and reactions', () => {
 });
 
 describe('Displayed values and their combat sources', () => {
+  it('keeps five distinct formation plates from card inspection through battlefield deployment', () => {
+    const arrays = Object.values(SECRET_SCROLLS).filter((s) => s.arraySpec);
+    expect(new Set(arrays.map((s) => s.propId)).size).toBe(5);
+    for (const s of arrays) {
+      expect(s.propId).toBe(s.arraySpec!.propId);
+      const { state } = fixture(['nezha'], { scrolls: [s.id] });
+      arm(state, s.id);
+      expect(state.playerArray?.propId).toBe(s.propId);
+    }
+  });
+
   it('updates the real hand at the actual level, separating scalable and fixed coefficients with identical values', () => {
     const { state } = fixture(['xingtian', 'yuanshi'], { relics: ['taiji_scroll'], treasureLevel: 20, refine: 5, skill: 5 });
     const hand = [...state.hand, ...state.drawPile];
