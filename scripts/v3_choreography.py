@@ -24,7 +24,7 @@ CASES = [
     'tail', 'wukong_intercept', 'thorns', 'array_break', 'guard_tishen', 'guard_dinghai',
     'guard_jinguang', 'guard_qimen', 'guard_qingxin', 'boss_aobing', 'boss_niumowang',
     'boss_lijing', 'boss_wenzhong', 'boss_luohou',
-    'react_electro_charge', 'react_verdant_bloom', 'react_melt_armor', 'react_earth_shatter',
+    'react_electro_charge', 'react_verdant_bloom', 'react_melt_armor', 'react_earth_shatter', 'ward_cap',
 ]
 SERVER = """
 import {createServer} from 'vite';
@@ -58,6 +58,30 @@ def source_server():
                     proc.wait()
 
 
+@contextmanager
+def source_browser(executable=None):
+    chrome = Path(os.environ.get('ProgramFiles', 'C:/Program Files')) / 'Google/Chrome/Application/chrome.exe'
+    executable = executable or (str(chrome) if chrome.is_file() else shutil.which('google-chrome'))
+    with source_server() as url, sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=executable, headless=True,
+            args=['--enable-webgl', '--ignore-gpu-blocklist', '--use-gl=angle', '--mute-audio'])
+        try:
+            yield browser, url
+        finally:
+            browser.close()
+
+
+def open_game(browser, url: str, width: int, height: int, errors: list[str]):
+    page = browser.new_page(viewport={'width': width, 'height': height}, device_scale_factor=1)
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.on('console', lambda msg: errors.append(msg.text) if msg.type == 'error' else None)
+    page.goto(url, wait_until='networkidle')
+    if errors:
+        raise RuntimeError(f'Page initialization failed: {errors}')
+    page.wait_for_function('window.__MYTHBORNE__?.gl?.isReady()')
+    return page
+
+
 PROBE = r"""async () => {
   const {DEITIES, PLAYABLE_DEITY_IDS} = await import('/src/data/deities.ts');
   const {CAMPAIGN_STAGES} = await import('/src/data/campaign.ts');
@@ -79,6 +103,11 @@ PROBE = r"""async () => {
   const make = a.makeChoreoCallbacks.bind(a);
   a.makeChoreoCallbacks = () => {
     const cb = make(), dispatch = cb.onEventDispatched, print = cb.onFloatingText;
+    const sound = cb.onAudioSfx;
+    cb.onAudioSfx = (kind,detail) => {
+      if (kind==='shield') result.wardCues++;
+      sound(kind,detail);
+    };
     cb.onEventDispatched = e => {
       dispatch(e);
       ledger.push(e);
@@ -124,8 +153,8 @@ PROBE = r"""async () => {
     ledger = []; markers = []; props = []; notes = []; frame = 0;
     peakFrame = -1; strikeIndex = 0;
     done = false; shots = new Set(); previous = null; motion = null;
-    result = {name:p.name, frames:0, maxActorStep:0, maxPropStep:0, maxStrokeGap:0, maxTipError:0,
-              maxHpError:0, contacts:[], tipSamples:0, drawSamples:0, bannerFrames:0};
+    result = {name:p.name, frames:0, maxActorStep:0, maxPropStep:0, maxStrokeGap:0, maxPropGap:0, maxTipError:0,
+              maxHpError:0, contacts:[], tipSamples:0, drawSamples:0, bannerFrames:0, wardCues:0};
     const {id,kind,fixture,speed,skip,reduced} = p;
     const guard = fixture?.startsWith('guard_'), boss = fixture?.startsWith('boss_');
     const react = {
@@ -133,7 +162,8 @@ PROBE = r"""async () => {
       react_melt_armor:['hou_yi','burn'], react_earth_shatter:['pangu','shock'],
     }[fixture];
     const ally = !!fixture || deployed(id);
-    const leading = react ? react[0] : fixture === 'array_break' ? 'pangu' : fixture === 'guard_qimen' ? 'zhu_bajie' :
+    const leading = react ? react[0] : fixture === 'ward_cap' ? 'yunxiao' :
+      fixture === 'array_break' ? 'pangu' : fixture === 'guard_qimen' ? 'zhu_bajie' :
       fixture || !ally ? 'sun_wukong' : id;
     const enemy = !ally ? id : boss ? fixture : fixture === 'guard_qimen' ? 'enemy_thunder_warden' :
       fixture === 'guard_dinghai' ? 'boss_lijing' : fixture === 'guard_jinguang' ? 'boss_luohou' :
@@ -144,7 +174,8 @@ PROBE = r"""async () => {
     a.save.deckScrolls = guard ? [fixture] : [];
     Object.assign(a.settings,{battleSpeed:speed,skipUltCutscene:skip,reducedMotion:reduced});
     const source = CAMPAIGN_STAGES.find(s => s.enemies.some(e=>e.deityId===enemy)) || CAMPAIGN_STAGES[0];
-    const enemies = fixture ? [enemy] : [enemy,'enemy_fire_demon','enemy_thunder_warden','enemy_fox_spirit','enemy_yaksha','enemy_sky_guard'];
+    const enemies = fixture==='ward_cap' ? Array(6).fill(enemy) :
+      fixture ? [enemy] : [enemy,'enemy_fire_demon','enemy_thunder_warden','enemy_fox_spirit','enemy_yaksha','enemy_sky_guard'];
     const stage = {...source,id:'1-1',enemyArrayId:fixture==='array_break'?'array_jiuqu':undefined,
       enemies:enemies.map((deityId,i) => ({
         deityId,slot:[4,3,5,1,0,2][i],level:fixture?17:15,hpMult:4,atkMult:.8,
@@ -167,6 +198,13 @@ PROBE = r"""async () => {
     } else if (react) {
       Object.assign(actor,{crit:0,spd:600,rage:0,plannedAction:'basic',hp:Math.ceil(actor.maxHp*.54)});
       foe.statuses.push({kind:react[1],value:.04,turns:2,stacks:1,sourceId:actor.uid});
+    } else if (fixture==='ward_cap') {
+      Object.assign(actor,{crit:0,spd:600,rage:100,plannedAction:'ultimate'});
+      const nominal=Math.round(actor.maxHp*.08);
+      result.wardCap=Math.round(actor.maxHp*.48);
+      result.expectedWards=[nominal,nominal,37];
+      actor.statuses.push({kind:'shield',value:result.wardCap-2*nominal-37,turns:2,stacks:1,sourceId:actor.uid});
+      for (const u of st.units.filter(u=>u.team==='enemy')) u.rage=50;
     } else if (fixture!=='array_break') {
       actor.crit = 0;
       actor.rage = 100;
@@ -196,7 +234,8 @@ PROBE = r"""async () => {
     prop_jingu_bang:[47/96,0],prop_pangu_axe:[42/96,-5/96],prop_xingtian_axe:[35/80,-9/80],
     prop_tri_glaive:[46/96,0],prop_fire_spear:[46/96,0],prop_moon_spade:[45/96,0],
     prop_feihu_lance:[45/96,0],prop_bajie_rake:[45/96,0],prop_sun_arrow:[45/96,0],
-    prop_luya_knife:[36/80,0],prop_feihu_mount:[61/128,-17/128],
+    prop_luya_knife:[36/80,0],prop_feihu_mount:[61/128,-17/128],prop_vajra:[45/96,0],
+    prop_xiaotian_hound:[37/80,-11/80],prop_fire_chariot:[37/80,-8/80],
   };
   function checkTip(weapon,v) {
     if (!weapon) fail('missing weapon on contact');
@@ -219,8 +258,16 @@ PROBE = r"""async () => {
       const distance = Math.hypot(pos.x-previous.x,pos.y-previous.y);
       result.maxActorStep = Math.max(result.maxActorStep, distance);
       if (pos.index!==previous.index) result.maxStrokeGap = Math.max(result.maxStrokeGap,distance);
-      if (weapon && previous.weapon) result.maxPropStep = Math.max(result.maxPropStep,Math.hypot(
-        weapon.x-previous.weapon.x,weapon.y-previous.weapon.y));
+      if (weapon && previous.weapon) {
+        const delta = p => Math.hypot(p.x-previous.weapon.x,p.y-previous.weapon.y);
+        if (pos.index===previous.index) result.maxPropStep = Math.max(result.maxPropStep,delta(weapon));
+        else {
+          // A new projectile can leave the caster while its predecessor
+          // returns. Look for the retained predecessor in the whole batch.
+          const nearest = Math.min(...props.filter(p=>p.propId===weapon.propId).map(delta));
+          result.maxPropGap = Math.max(result.maxPropGap,nearest);
+        }
+      }
     }
     previous = pos;
     if (props.length) result.drawSamples++;
@@ -233,8 +280,12 @@ PROBE = r"""async () => {
     const target = a.battleState.units.find(u=>u.uid===hit.targetUid);
     result.contacts.push({frame,target:hit.targetUid,amount:hit.amount});
     result.maxHpError = Math.max(result.maxHpError,Math.abs(a.getDisplayUnit(target).hp-hit.hpAfter));
-    if (edges[m.technique.prop] && (m.close || ['avatar','blade','arrow'].includes(m.technique.delivery))) checkTip(weapon,v);
+    if (edges[m.technique.prop] && (m.close || ['avatar','blade','arrow','hound'].includes(m.technique.delivery))) checkTip(weapon,v);
     if (m.technique.motif==='mount') checkTip(props.find(p=>p.propId==='prop_feihu_mount'),v);
+    if (m.technique.motif==='convoy') {
+      if (props.filter(p=>p.propId==='prop_fire_chariot').length!==5) fail('incomplete fire convoy');
+      checkTip(weapon,v);
+    }
     if (m.technique.motif==='seven') {
       const arrows=props.filter(p=>p.propId==='prop_sun_arrow');
       if (arrows.length!==7) fail('broken seven-arrow volley');
@@ -295,6 +346,14 @@ PROBE = r"""async () => {
       if (fixture==='wukong_intercept' && !ledger.some(e=>e.type==='death_intercept')) fail('no intercept');
       if (fixture==='array_break' && !ledger.some(e=>e.type==='array_broken')) fail('no shatter');
       if (fixture==='thorns' && !ledger.some(e=>e.isCounter)) fail('no counter');
+      if (fixture==='ward_cap') {
+        const wards = ledger.filter(e=>e.type==='shield' && e.targetUid===actor.uid);
+        const labels = notes.filter(([,text])=>text.startsWith('护盾 +')).map(([,text])=>Number(text.slice(4)));
+        if (wards.at(-1)?.shieldAfter!==result.wardCap || result.wardCues!==1 ||
+            String(wards.map(e=>e.amount))!==String(result.expectedWards) || String(labels)!==String(result.expectedWards)) {
+          fail('mismatched ward increments ' + JSON.stringify({wards,labels,cues:result.wardCues}));
+        }
+      }
       if (fixture.startsWith('react_')) {
         const hit = ledger.findIndex(e=>e.type==='damage' && e.sourceUid===actor.uid && !e.isReaction);
         const label = ledger.findIndex(e=>e.type==='element_reaction' && e.kind===fixture.slice(6));
@@ -308,7 +367,11 @@ PROBE = r"""async () => {
     }
     if (!motion || !result.drawSamples || !result.frames) fail('no visual delivery');
     if (result.expectedHits!==result.contacts.length || result.maxHpError!==0) fail('missing damage');
-    if (result.maxTipError>0.01 || result.maxStrokeGap>0.01) fail('broken trajectory ' + JSON.stringify(result));
+    // At 60 Hz the fastest retained orbit can still advance by
+    // 83*1.23*2.45/60 = 4.17 world pixels while changing strokes.
+    if (result.maxTipError>0.01 || result.maxStrokeGap>0.01 || result.maxPropGap>5) {
+      fail('broken trajectory ' + JSON.stringify(result));
+    }
     if ((kind==='basic') !== !result.bannerFrames) fail('incorrect cut-in');
     return result;
   };
@@ -320,11 +383,16 @@ def advance(page, out: Path, profile: dict, selected: set[str]):
     key = profile['name']
     profile['capture'] = key in selected
     page.evaluate('window.prepare', profile)
+    images = []
     while True:
         row = page.evaluate('window.advanceProbe()')
         if 'shot' not in row:
+            if images:
+                row['images'] = images
             return row
-        page.screenshot(path=str(out / f"{key}-{row['frame']:03d}-{row['shot']}.png"))
+        filename = f"{key}-{row['frame']:03d}-{row['shot']}.png"
+        page.screenshot(path=str(out / filename))
+        images.append(filename)
 
 
 def run(page, out: Path, selected: set[str]) -> dict:
@@ -355,6 +423,7 @@ def run(page, out: Path, selected: set[str]) -> dict:
         routeCount=len(cast_results), routeFrames=sum(item['frames'] for item in cast_results),
         maxPoseStep=max(item['maxActorStep'] for item in cast_results),
         maxStrokeGap=max(item['maxStrokeGap'] for item in cast_results),
+        maxPropGap=max(item['maxPropGap'] for item in cast_results),
         maxTipError=max(item['maxTipError'] for item in cast_results),
         tipSamples=sum(item['tipSamples'] for item in cast_results),
         fixtureRuns=len(fixtures), routes=cast_results, fixtures=fixtures,
@@ -370,20 +439,11 @@ def main():
     width, height = map(int, options.size.split('x'))
     out = ROOT / 'output' / 'v3' / 'choreo' / f'suite-{width}x{height}'
     out.mkdir(parents=True, exist_ok=True)
-    chrome = Path(os.environ.get('ProgramFiles', 'C:/Program Files')) / 'Google/Chrome/Application/chrome.exe'
-    executable = options.chrome or (str(chrome) if chrome.is_file() else shutil.which('google-chrome'))
     errors = []
-    with source_server() as url, sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=executable, headless=True,
-            args=['--enable-webgl', '--ignore-gpu-blocklist', '--use-gl=angle', '--mute-audio'])
-        page = browser.new_page(viewport={'width':width,'height':height}, device_scale_factor=1)
-        page.on('pageerror', lambda error: errors.append(str(error)))
-        page.on('console', lambda msg: errors.append(msg.text) if msg.type == 'error' else None)
-        page.goto(url, wait_until='networkidle')
-        page.wait_for_function('window.__MYTHBORNE__?.gl?.isReady()')
+    with source_browser(options.chrome) as (browser, url):
+        page = open_game(browser, url, width, height, errors)
         result = run(page, out, {key.strip() for key in options.capture.split(',') if key.strip()})
         result.update(size=options.size, chrome=browser.version, errors=errors)
-        browser.close()
     (out / 'report.json').write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
     print(json.dumps({k:v for k,v in result.items() if k not in ('routes','fixtures')}, indent=2))
     print(out / 'report.json')
