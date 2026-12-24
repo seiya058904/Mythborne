@@ -259,10 +259,11 @@ def sun_wukong():
     for x,y,k,a in [(191,119,1.5,-.09),(32,186,.9,-.6),(155,139,.83,.32)]:
         plume(s,x,y,k,a)
     # The Nimbus sweeps behind the scarlet cloak.
-    for j in range(4):
-        x=175+j*7
-        y=66+j*16
-        p(SAND[5],[(x,y),(192,y-7),(193,y-2),(184,y+6),(140,y+2),(146,y)])
+    for x,y,k in [(165,61,1),(177,84,.72),(175,121,.8)]:
+        with s.at(x,y,k,-.28):
+            p(SAND[4],'-21 1 Q -11 -6 -4 -2 4 -5 Q 16 -18 29 -7 33 -3 59 1 1 5')
+            p(SAND[5],'-8 0 3 -3 Q 19 -18 29 -5 21 -8 13 -6 9 -3 25 -5 11 1')
+            l(SAND[6], '6 -7 16 -10 21 -11 27 -9')
     qi_tian(s)
     simian(s)
     pheasant(s,108,29,.98,-.07)
@@ -288,3 +289,285 @@ def sun_wukong():
         spark(s,x,y,'fffacc',4)
     s.flecks([GOLD[6],FLAME[5],GOLD[4]],52,(8,131,191,223),dx=2,dy=-2)
     return s.finish(385)
+
+
+BODHI = '20172a 4c2230 83432b b06a29 da9d43 ffc566 fff2a7'.split()
+SAFFRON = '4b1232 822824 a73f21 d86323 f4902a ffb64b ffe791'.split()
+ASH = '181329 2b1b32 563245 875052 bb7362 e7a36c ffd17f'.split()
+AQUA = '101734 12314d 104862 116b80 239aa9 58dac6 ccf9de'.split()
+FOIL = (134, 211, 41, 152)
+HALO = (91, 171, 87, 65)
+
+
+def lotus_petal(s, x, y, k, a, t=GOLD):
+    """A carved petal with a dark cleft for the inner leaf."""
+    p,l=s.p,s.l
+    with s.at(x,y,k,a):
+        p(t[2], '0 0 Q 13 -6 7 -18 Q 0 -26 0 -33 Q -2 -24 -7 -18 Q -14 -7 0 0',t[0])
+        p(t[4], '0 -2 Q -12 -10 -6 -16 0 -28 2 -22 8 -14 7 -9')
+        p(t[5], '0 -5 Q -10 -13 -3 -18 0 -28 3 -19')
+        p(t[3], '1 -6 -3 -12 1 -22 4 -13')
+        l(t[6], '-2 -4 Q -12 -11 -2 -22')
+        l(t[5], '2 -5 6 -11 5 -17')
+        l(t[6], '-2 -15 0 -21')
+        s.dot(t[6],1,-3)
+
+
+def dharma_wheel(s,x,y,r):
+    with s.at(x,y,r/82):
+        p,l=s.p,s.l
+        s.mat=HALO
+        for rad,width,c in [(82,8,BODHI[1]),(81,4,BODHI[3]),(76,2,AQUA[2]),
+                            (74,1,BODHI[6]),(63,4,BODHI[2]),(61,2,BODHI[4]),(55,3,AQUA[3])]:
+            s.o(None,0,0,rad,edge=c,w=width)
+        for i in range(24):
+            with s.at(0,0,angle=i*math.tau/24):
+                p(BODHI[3], '0 -44 -4 -54 0 -69 4 -54', BODHI[1])
+                p(BODHI[5], '0 -48 -3 -54 0 -66')
+                l(BODHI[6],'-2 -53 0 -62')
+                if i%3:
+                    l(BODHI[5], '-2 -67 0 -70 2 -67')
+                    l(BODHI[3], '-3 -72 3 -72')
+                    l(AQUA[6], '-1 -76 0 -79')
+                else:
+                    p(BODHI[3], '-5 -76 0 -91 6 -76 0 -56',BODHI[1])
+                    p(BODHI[6], '-4 -76 0 -89 -1 -67')
+                    p(AQUA[4], '-2 -77 0 -85 4 -78 1 -67',AQUA[0])
+                    l(AQUA[6], '0 -80 1 -76')
+                l(BODHI[6], '3 -80 7 -80')
+                l(AQUA[4], '5 -62 8 -69')
+                l(BODHI[5], '8 -64 11 -70')
+        for i in range(12):
+            a=i*math.tau/12
+            lotus_petal(s,*polar(0,0,a,25),.93,a+math.pi/2,IVORY)
+
+
+def peaceful_visage(s):
+    """Another pose, looking forward with both eyes closed. The cheek marks
+    meet in a heart at the brow as on the warrior portrait.
+    """
+    p,l,o=s.p,s.l,s.o
+    s.mat=FUR
+    p(ASH[2], '56 91 Q 37 79 54 58 57 37 76 24 99 17 120 30 137 50 143 69 139 88 130 95 138 105 125 103 129 115 115 113 94 130 80 118 61 115 67 105 51 109 58 100 44 96',INK,2)
+    for side in [-1,1]:
+        with s.at(96,0,sign=side):
+            p(ASH[4], '33 68 40 60 38 74 43 72 39 88 31 81 43 99 30 93 34 111 21 100')
+            p(ASH[5], '31 84 42 89 37 94 42 98 28 93 33 108 23 97')
+            p(ASH[3], '23 110 31 110 30 113 22 113 13 118 2 116')
+            l(BODHI[6], '32 84 39 90 35 89')
+            l(ASH[6], '30 103 24 97 24 102 19 105')
+            l(ASH[4], '22 107 27 109 23 112')
+            o(ASH[3],38,76,13,14,ASH[0],2)
+            o(WARM[4],40,75,9,10)
+            p(ASH[2],'35 71 Q 48 63 47 77 43 74 39 82 38 76')
+            l(ASH[5], '36 75 39 71 45 70')
+            l(WARM[6], '45 80 41 83 37 82')
+            s.mat=GILT
+            o(None,42,90,5,8,edge=GOLD[1],w=4)
+            o(None,42,90,5,8,edge=GOLD[5],w=2)
+            s.bead(42,98,3,MINT)
+            s.mat=FUR
+    # Remove the crown. Dark curls radiate under a single narrow circlet.
+    for j in range(4):
+        for i in range(4+j*2):
+            x=96+(i-(3+j*2)/2)*8
+            y=24+j*8+round((x-96)**2*.005)
+            o(ASH[2],x,y,6,6,ASH[0])
+            with s.at(x,y):
+                p(ASH[3],'-5 1 Q -5 -6 3 -4 5 1 1 4 2 0 -1 -1 -3 4')
+                l(ASH[5],'-4 -1 -2 -4 1 -4')
+                l(ASH[1],'2 -2 3 0 1 2')
+    s.mat=FACE
+    for side in [-1,1]:
+        with s.at(96,0,sign=side):
+            p(ASH[3],'0 52 21 48 35 54 41 66 36 80 29 87 28 99 17 113 0 114')
+            p(WARM[3],'0 68 Q 13 47 29 56 Q 43 67 26 87 24 97 15 108 0 113')
+            p(WARM[4],'0 69 Q 10 54 26 58 Q 34 61 31 77 22 87 14 96 0 102')
+            p(WARM[5],'0 74 12 62 20 60 20 66 5 74 5 84 0 86')
+            p(WARM[2],'2 79 8 72 20 66 29 67 19 72 25 80 18 87 11 84')
+            p(WARM[4],'7 79 14 73 25 72 26 80 18 84')
+            p(WARM[5],'26 77 24 82 17 85 11 82')
+            l(ASH[3],'9 83 17 85 21 84')
+            p(ASH[0],'4 71 9 66 18 64 29 67 18 67 12 68')
+            p(ASH[3],'5 70 11 66 22 65 17 67')
+            l(BODHI[5], '6 68 10 66 21 64')
+            p(ASH[0],'6 78 Q 17 81 27 76 23 80 17 82 12 82')
+            l(WARM[5], '9 77 18 77 22 76')
+            l(WARM[5], '11 82 18 83 23 81')
+            p(WARM[3],'1 78 8 88 0 92')
+            p(ASH[2],'10 104 23 95 26 85 30 103 27 99 21 111 26 107 20 115 0 126')
+            p(ASH[5],'12 109 23 103 20 111 25 109 18 115 9 118 11 116 0 123 2 116')
+            l(BODHI[6],'10 113 19 110 15 114')
+    o(WARM[3],96,98,22,15)
+    o(WARM[5],96,98,21,13)
+    p(WARM[6],'78 93 Q 98 81 115 95 Q 97 91 78 95')
+    p(WARM[4],'87 106 Q 96 111 105 106 100 111 92 111')
+    p(WARM[2],'83 88 89 85 96 87 103 85 109 88 103 92 96 91 89 92')
+    p(ASH[1],'86 89 90 87 94 90 91 90 90 91')
+    p(ASH[1],'99 90 103 87 106 89 102 91')
+    l(WARM[6],'92 85 96 86 100 85')
+    l(WARM[3], '95 91 95 97')
+    p(ASH[1],'79 96 Q 96 102 113 96 Q 96 105 79 96')
+    l(WARM[6],'90 103 101 103')
+    s.mat=FOIL
+    l(GOLD[3], '57 56 Q 96 35 135 56',5)
+    l(GOLD[6], '57 54 Q 96 34 135 54')
+    for side in [-1,1]:
+        with s.at(96,0,sign=side):
+            s.rim((GOLD[1],GOLD[4],GOLD[6]),'2 49 Q 8 39 15 46 Q 20 54 11 53 8 50 10 47',5)
+    s.bead(96,50,7)
+    s.bead(96,50,5,LAPIS)
+    s.bead(96,62,3,GOLD)
+    s.dot('fffad0',96,68)
+
+
+def abhaya(s, x, y, k=1, angle=0):
+    """Raised hand, outward palm, a miniature wheel incised into the gold."""
+    p,l=s.p,s.l
+    with s.at(x,y,k,angle):
+        s.mat=FACE
+        p(SKIN[3],'-12 21 -18 9 -19 -21 -17 -27 -14 -26 -11 -22 -12 -32 -10 -36 -6 -35 -4 -29 -5 -36 -2 -40 2 -39 4 -35 4 -30 6 -34 9 -35 12 -32 13 -10 20 -17 24 -16 24 -10 19 -2 16 10 10 19 9 32 -12 31',SKIN[0],2)
+        p(SKIN[4],'-10 26 -14 12 -16 -22 -12 -20 -10 -5 -9 -33 -6 -30 -5 -11 -2 -37 1 -34 3 -12 8 -32 10 -30 8 2 20 -13 16 3 10 14 6 18 5 25')
+        for x,y in [(-17,-22),(-10,-30),(-2,-34),(7,-29)]:
+            l(SKIN[5],[(x,y),(x+1,-10)],2)
+            l(SKIN[2],[(x+4,y+3),(x+5,-7)])
+            l(SKIN[6],[(x,y+1),(x+1,y-2)])
+            l(SKIN[2],[(x,-16),(x+2,-16)])
+        p(SKIN[5],'-13 -7 8 -10 10 -3 22 -14 13 1 13 7 6 14 -6 14')
+        l(SKIN[3],'-12 -4 -3 -7 9 -6')
+        l(SKIN[3],'-12 2 1 0 12 7')
+        l(SKIN[2],'5 11 5 4 12 -1')
+        l(SKIN[6],'12 -5 21 -15')
+        s.mat=GEM
+        s.o(GOLD[4],-2,3,9,9,GOLD[1])
+        s.o(GOLD[6],-2,3,6,6,GOLD[3])
+        for i in range(8):
+            l(GOLD[3],[(-2,3),polar(-2,3,i*math.pi/4,7)])
+        s.bead(-2,3,3,LAPIS)
+        s.rim((GOLD[1],GOLD[4],GOLD[6]),'-13 21 10 21',5)
+        for i in range(5):
+            s.bead(-13+i*6,22+(2 if i in (1,2,3) else 0),4,MINT)
+
+
+def sutra_robe(s):
+    p,l=s.p,s.l
+    s.mat=SILK
+    p(AQUA[0], '0 224 7 152 44 120 74 105 120 105 162 124 189 166 196 224', INK,2)
+    p(SAFFRON[3], '62 115 104 113 145 124 135 152 128 200 53 164',BODHI[0])
+    p(SAFFRON[5], '77 118 Q 86 147 131 134 113 143 125 143 105 152')
+    p(SAFFRON[4], '85 110 106 125 126 114 134 125 102 136')
+    p(SAFFRON[1], '66 108 106 152 99 158 53 115')
+    p(SAFFRON[5], '68 112 90 135 68 123 85 140 109 158 98 161 69 132')
+    p(AQUA[3], '13 148 Q 46 104 63 116 86 145 127 186 115 221 15 226')
+    p(AQUA[2], '40 125 76 141 68 137 78 149 59 146 80 160 54 152 73 176 6 166')
+    p(AQUA[4], '46 117 68 119 108 160 102 158 73 135 84 149 64 138')
+    l(AQUA[5],'44 119 64 125 82 139')
+    # Folded ochre robe over the left shoulder, couched with gold thread.
+    p(LACQUER[1], '43 199 Q 120 162 127 110 Q 190 105 200 221 86 232 12 226',INK,2)
+    p(LACQUER[3], '51 200 Q 135 152 132 111 156 123 126 174 152 150 138 177 116 189 142 180 107 214 75 224 34 224')
+    p(CARMINE[3], '150 122 175 136 188 180 181 225 136 225 158 194 126 212 147 191 111 192')
+    p(CARMINE[4], '144 128 Q 143 166 93 179 118 161 134 139 99 171 118 151 132 118')
+    p(LACQUER[4], '114 194 162 148 175 151 165 184 169 168')
+    p(CARMINE[5], '137 120 146 126 134 141 142 141 112 163 130 145')
+    s.mat=FOIL
+    s.rim((GOLD[0],GOLD[3],GOLD[5]), '33 207 Q 114 166 128 110',7)
+    s.rim((GOLD[1],GOLD[5]), '59 211 Q 143 169 147 118',4)
+    s.rim((GOLD[1],GOLD[4]), '74 230 Q 135 192 161 127',4)
+    s.rim((GOLD[1],GOLD[4]), '86 235 Q 153 200 176 141',3)
+    for u,v,a in [(125,119,.38),(117,137,.5),(104,155,.69),(93,166,.88),(79,180,.97),(60,194,1.04)]:
+        with s.at(u,v,angle=a):
+            s.rim((GOLD[1],GOLD[4]),'2 0 42 0',3)
+            s.bead(12,0,3)
+            l(GOLD[6],'14 0 23 0')
+            p(GOLD[4],'24 -6 28 -10 32 -6 28 -3')
+            p(GOLD[2],'26 -6 28 -9 30 -6')
+            s.dot(GOLD[6],28,-5)
+    for j in range(4):
+        lotus_petal(s,149+5*j,132,.63,-.6+j*.47,BODHI)
+
+
+def mala(s):
+    """Obsidian rosary, gold dividers and two tones of jade."""
+    s.mat=GEM
+    for side in [-1,1]:
+        for i,(x,y,r) in enumerate([(37,111,6),(42,122,7),(42,134,7),(39,146,7),(33,158,8),
+                                     (25,169,8),(14,177,8)]):
+            x=96+side*x
+            s.o(ONYX[0],x,y,r,r,edge=GOLD[1])
+            s.o(AQUA[1],x,y-1,r-2)
+            s.o(AQUA[2],x-2,y-2,r-3)
+            s.l(AQUA[5],[(x-4,y-2),(x-1,y-4)])
+            s.dot('fff4bd',x-3,y-3)
+            s.l(AQUA[4],[(x+1,y+r-2),(x+4,y+r-4)])
+            if i%3==1:
+                s.bead(x,y,r,GOLD)
+                s.bead(x,y,r-2,MINT)
+    s.bead(96,181,12)
+    s.bead(96,181,9,MINT)
+    tassel(s,96,197,.76,-.09,AQUA)
+
+
+def lotus_throne(s,x,y,k=1,t=GOLD):
+    with s.at(x,y,k):
+        for i in [3,-3,2,-2,1,-1,0]:
+            lotus_petal(s,i*8,5-abs(i),.95,i*.50,t)
+
+
+def sun_wukong_awakened():
+    s=Scroll(386,['fffabd','9deac5','2b7995','101938'],(96,77),125)
+    p,l=s.p,s.l
+    s.mat=SKY
+    s.flecks([AQUA[5],AQUA[6],GOLD[4]],146,dx=0,dy=-2)
+    dharma_wheel(s,96,88,79)
+    for x,y,sign in [(12,87,1),(178,83,-1),(-1,42,1),(177,49,-1)]:
+        with s.at(x,y,.8,sign=sign):
+            p(AQUA[3],'-23 2 Q -19 -9 -9 -5 0 -6 Q 6 -18 20 -6 26 -5 42 0 12 0 16 3 3 1')
+            p(AQUA[5],'-17 -4 0 -4 Q 7 -17 18 -7 13 -8 11 -8 3 -5 24 -2')
+            l(GOLD[5],'1 -7 11 -10 19 -7')
+    sutra_robe(s)
+    peaceful_visage(s)
+    mala(s)
+    # A single upright staff hovers above the open palm, with its
+    # own rotating lotus nimbus. The other hand holds the wheel seal.
+    s.relief=True
+    s.mat=SILK
+    p(AQUA[1], '4 183 Q 17 173 55 178 78 193 88 224 -10 226',INK,2)
+    p(AQUA[3], '15 187 37 189 59 186 69 200 51 201 55 199 9 197')
+    p(AQUA[5], '4 197 27 198 41 208 10 202')
+    s.mat=GILT
+    s.rim((GOLD[1],GOLD[3],GOLD[6]), '5 177 Q 39 186 61 174',7)
+    abhaya(s,35,148,1,-.05)
+    with s.at(164,86,angle=-1.51):
+        s.mat=HALO
+        s.o(None,10,0,24,edge=GOLD[5])
+        s.o(None,10,0,21,edge=AQUA[5],w=2)
+        as_you_wish(s,0,0,.444,0,lotus=True)
+        s.bead(1,0,6)
+        s.bead(1,0,4,MINT)
+        s.bead(67,0,3)
+    from build_celestials import open_hand
+    open_hand(s,154,168,.88,-.07,1,SKIN)
+    s.mat=FOIL
+    s.rim((GOLD[0],GOLD[3],GOLD[6]), '121 187 141 199 164 198',8)
+    s.mat=SILK
+    p(LACQUER[2],'139 190 170 169 159 189 177 178 165 201 185 193 176 219 163 211 145 211')
+    p(LACQUER[4],'153 196 173 181 158 200 180 190 166 204 173 201 157 219')
+    p(AQUA[2],'2 208 29 192 58 201 69 210 44 198 34 188')
+    p(AQUA[4],'0 200 29 192 14 191 2 194')
+    s.mat=FOIL
+    s.rim((GOLD[1],GOLD[4]),'58 178 Q 70 193 79 210',5)
+    s.rim((GOLD[1],GOLD[4]),'141 181 Q 174 185 184 165',4)
+    s.rim((GOLD[0],GOLD[3],GOLD[6]),'126 182 Q 141 204 178 198',7)
+    for x,y in [(128,181),(133,189),(141,195),(150,198),(159,198),(168,196)]:
+        s.bead(x,y,4)
+    s.bead(141,191,5,MINT)
+    for i in range(5):
+        with s.at(16+i*9,187+i%2*4,.56,.12):
+            lotus_petal(s,0,13,.61,.18,AQUA)
+    for x,y in [(10,63),(96,47),(132,63),(176,49),(33,151),(108,164),(162,104)]:
+        spark(s,x,y,'fffcc6',5)
+    s.mat=GEM
+    lotus_throne(s,37,225,1.11,AQUA)
+    lotus_throne(s,154,225,1.12,AQUA)
+    lotus_throne(s,96,225,1.29,GOLD)
+    return s.finish(386)

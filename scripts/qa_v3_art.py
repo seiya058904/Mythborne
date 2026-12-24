@@ -321,6 +321,36 @@ MOUNTS = """() => {
   return {distinct:new Set(shapes).size,counts,error:gl.getError()};
 }"""
 
+# Hold the art and underlying rarity constant. Test just the two etched
+# coatings, with an independent sample on Wukong's matte face.
+FINISH = """() => {
+  const a=window.__MYTHBORNE__,e=a.gl,gl=e.gl, settings=e.settings;
+  const capture=(finish,t,plain=false,still=false)=>{
+    e.applySettings({...settings,reducedMotion:still});
+    const c=a.makeShowcaseCardItem('deity','sun_wukong',300,280,216,272,0,0,0,plain);
+    Object.assign(c,{artId:'sun_wukong_awakened',lift:0,hover:0,rarity:4,finish});
+    e.beginScenePass();e.drawCards([c],t);
+    const sample=(x,y,w,h)=>{
+      const d=new Uint8Array(w*h*4);
+      gl.readPixels(204+x,e.canvas.height-(156+y+h),w,h,gl.RGBA,gl.UNSIGNED_BYTE,d);
+      return d;
+    };
+    return {ink:sample(32,30,128,180),skin:sample(87,76,18,21),inlay:sample(45,-12,99,10)};
+  };
+  const diff=(a,b)=>a.reduce((n,v,i)=>n+Number(Math.abs(v-b[i])>1),0);
+  const base=capture('standard',2.4), film=capture('iridescent',2.4),
+    red=capture('primordial',2.4), asleep=capture('standard',2.4,true),
+    etched=capture('iridescent',2.4,true), ruby=capture('primordial',2.4,true);
+  const result={
+    ink:diff(film.ink,red.ink),inlay:diff(etched.inlay,ruby.inlay),
+    skin:diff(base.skin,film.skin),pure:diff(asleep.ink,etched.ink)+diff(asleep.ink,ruby.ink),
+    advance:diff(film.ink,capture('iridescent',4.6).ink),
+    repeat:diff(film.ink,capture('iridescent',2.4).ink),error:gl.getError()
+  };
+  e.applySettings(settings);
+  return result;
+}"""
+
 ENGRAVING = """() => {
   const app=window.__MYTHBORNE__,e=app.gl,gl=e.gl,settings=e.settings;
   const read=(engraving,reduced=false,plain=false)=>{
@@ -446,6 +476,9 @@ def main() -> None:
             args=["--enable-webgl", "--ignore-gpu-blocklist", "--use-gl=angle"],
         )
         page = browser.new_page(viewport={"width": 1280, "height": 720})
+        # A dev-server editor save must not hot-reload between the before,
+        # native-size and context-restored readbacks. The game is offline.
+        page.route_web_socket("**/*", lambda route: None)
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
         page.goto(args.url, wait_until="networkidle")
@@ -461,6 +494,7 @@ def main() -> None:
         results["packs"] = page.evaluate(PACKS)
         results["pixels"] = page.evaluate(PIXELS)
         results["mounts"] = page.evaluate(MOUNTS)
+        results["finish"] = page.evaluate(FINISH)
         results["relief"] = page.evaluate(RELIEF)
         results["engraving"] = page.evaluate(ENGRAVING)
         results["suspended"] = page.evaluate(RESTORE)
@@ -496,13 +530,16 @@ def main() -> None:
         assert seal["previous"] and seal["twin"] and seal["animated"] and not seal["still"], seal
         vault = seal["key"].startswith("vault_")
         assert seal["gone"] and seal["foil"] == seal["lifted"] == vault, seal
-    for name, frames, samples in (("gods", 73, 188*220-2*26*(26+2)), ("treasures", 24, 96*112)):
+    for name, frames, samples in (("gods", 63, 188*220-2*26*(26+2)), ("treasures", 24, 96*112)):
         data = results["pixels"][name]
         assert data["count"] == frames and data["total"] == frames*samples, data
         assert data["error"] == data["bad"] == 0, data
     assert results["relief"]["error"] == 0
     mounts = results["mounts"]
     assert mounts["error"] == 0 and mounts["distinct"] == 6 and min(mounts["counts"]) >= 10, mounts
+    finish = results["finish"]
+    assert finish["error"] == finish["skin"] == finish["pure"] == finish["repeat"] == 0, finish
+    assert finish["ink"] > 1000 and finish["inlay"] > 100 and finish["advance"] > 1000, finish
     etch = results["engraving"]
     assert etch["error"] == 0 and all(etch[k] for k in ("startsClean", "endsClean", "reduced", "plain"))
     for (low, y1), (high, y2) in etch["samples"]:

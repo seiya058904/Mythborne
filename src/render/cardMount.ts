@@ -62,6 +62,7 @@ function rowCode(row: string) {
 
 export const CARD_MOUNT_GLSL = `
 uniform int u_elementSeal;
+uniform int u_finish;
 uniform vec2 u_size;
 const highp uvec2 clasp[20] = uvec2[20](${keyFret.map(wireCode).join(',')});
 const highp uint seal[49] = uint[49](${seals.flat().map(rowCode).join(',')});
@@ -147,5 +148,56 @@ vec3 deityPredella(vec2 px) {
     if (((scrollCloud[j] >> uint(x))&1u) != 0u) return mix(bronze,brightInlay,.55-y*.085);
   }
   return bed;
+}
+
+// Two independent foils, a scalloped interference film and cinnabar-over-
+// gold lacquer. Their registration is authored in each portrait's material
+// atlas. Matte cloth and faces are outside both masks.
+vec3 apotheosisFilm(vec3 c, vec2 px, vec2 uv, vec2 tilt, float clock, bool unlit,
+                    float metal, float foil, int mount, bool frame, bool back) {
+  bool iridescent = u_finish == 1;
+  vec2 edge = min(px, vec2(107.,135.)-px);
+  float bevel = min(edge.x, edge.y);
+  bool pin = px.y>=119. && abs(px.x-84.)*.69+abs(px.y-124.)<=4.;
+  bool setting = frame || pin || back;
+  if (!setting && (unlit || max(metal,foil)<.26)) return c;
+  vec2 q = uv-vec2(.5,.414);
+  float t = (unlit || u_reducedMotion>.5) ? 0. : clock;
+  float a = (tilt.x+tilt.y*.83) * .71 + t*.096;
+  float f = dot(q,vec2(1.12,-.59))+.29*length(q)+a;
+  // Dispersion travels along raised engraving. The varnish is darker
+  // between the cuts, avoiding additive white washout over the gold.
+  vec3 prism = .65+.32*cos(6.28318*(f+vec3(.03,.67,.36)));
+  vec3 glaze = iridescent ? prism : vec3(.74,.082,.114);
+  float lit = unlit ? 0. : pow(max(0.,cos(f*6.28318)),14.);
+  if (setting) {
+    if (mount==7 || (bevel>=3. && bevel<5. && mount==0) || pin) {
+      float cut = pin ? (px.y<=124. ? 1.12 : .76) : (bevel<4. ? .76 : 1.);
+      vec3 resin = mix(glaze, brightInlay, iridescent ? .09 : .018);
+      return mix(c, resin*cut, .92) + lit*vec3(.10,.092,.057);
+    }
+    if (bevel<1.) return c;
+    if (back && !frame && max(metal,foil)<.26) return c;
+    float bright = smoothstep(.19,.45,max(c.r,max(c.g,c.b)));
+    vec3 goldFilm = iridescent ? mix(prism,vec3(1.,.91,.67),.24) : vec3(1.,.69,.19);
+    float comb = step(.5,fract((px.x+px.y)*.0625+a));
+    c = mix(c,c*.52+goldFilm*.52,bright*(.49+comb*.24));
+    return c+lit*bright*goldFilm*.16;
+  }
+  float gloss = max(smoothstep(.3,.75,foil),smoothstep(.36,.79,metal)*.74);
+  float guard = smoothstep(.065,.31,dot(c,vec3(.30,.56,.14)));
+  if (gloss*guard<.02) return c;
+  // Hand-sized overlapping scallops reveal a moving spectral rim. The
+  // moving band is broad, fully deterministic and never a full-card flash.
+  vec2 v = px/vec2(13.,9.);
+  v.x+=.5*mod(floor(v.y),2.);
+  vec2 cell = fract(v)-vec2(.5,.90);
+  float shell = 1.-smoothstep(.02,.11,abs(length(cell*vec2(1.38,1.))-.61));
+  float brush = .5+.5*cos((f+cell.x*.09)*12.56636);
+  float weight = gloss*guard;
+  vec3 ink = iridescent ? prism : mix(vec3(.80,.11,.08),brightInlay,shell*.53+lit*.47);
+  c = mix(c,c*.75+ink*.38,weight*(.32+.42*brush));
+  c += weight*(shell*brush*.16+lit*.23)*mix(ink,brightInlay,.27)*max(vec3(0.),vec3(1.)-c*.72);
+  return c;
 }
 `;

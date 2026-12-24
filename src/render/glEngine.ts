@@ -214,6 +214,7 @@ interface CardUniforms {
   u_noLight: WebGLUniformLocation | null;
   u_stageLight: WebGLUniformLocation | null;
   u_engraving: WebGLUniformLocation | null;
+  u_finish: WebGLUniformLocation | null;
   u_alpha: WebGLUniformLocation | null;
   u_danger: WebGLUniformLocation | null;
 }
@@ -510,6 +511,7 @@ export class GlEngine {
       u_noLight: gl.getUniformLocation(this.progCard, 'u_noLight'),
       u_stageLight: gl.getUniformLocation(this.progCard, 'u_stageLight'),
       u_engraving: gl.getUniformLocation(this.progCard, 'u_engraving'),
+      u_finish: gl.getUniformLocation(this.progCard, 'u_finish'),
       u_alpha: gl.getUniformLocation(this.progCard, 'u_alpha'),
       u_danger: gl.getUniformLocation(this.progCard, 'u_danger'),
     };
@@ -1340,6 +1342,7 @@ export class GlEngine {
       gl.uniform1f(u.u_alpha, card.alpha ?? 1.0);
       gl.uniform1f(u.u_danger, card.dangerGlow ?? 0.0);
       gl.uniform1f(u.u_engraving, card.engraving ?? 0);
+      gl.uniform1i(u.u_finish, card.finish === 'iridescent' ? 1 : card.finish === 'primordial' ? 2 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
   }

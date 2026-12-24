@@ -3487,6 +3487,7 @@ ALL_CHARACTERS = [
 
 ILLUMINATED = {
     "sun_wukong": sage.sun_wukong,
+    "sun_wukong_awakened": sage.sun_wukong_awakened,
     "nezha": gongbi.nezha,
     "yang_jian": marshals.yang_jian,
     "yunxiao": celestials.yunxiao,
@@ -3497,8 +3498,7 @@ ILLUMINATED = {
     "enemy_fox_spirit": foes.enemy_fox_spirit,
 }
 
-# Playable versions have independent cells. The legacy roster and the
-# campaign bosses keep their own identities in existing saves.
+# The playable forms are different entries from their campaign adversaries.
 NEW_HEROES = {
     "ao_bing": draw_boss_aobing,
     "wen_zhong": draw_boss_wenzhong,
@@ -3517,11 +3517,14 @@ def build_all() -> None:
     OUT_ASSETS.mkdir(parents=True, exist_ok=True)
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
 
-    roster = dict(ALL_CHARACTERS) | NEW_HEROES
-    roster.update({key + "_awakened": roster[key] for key in ASCENSIONS})
-    cols = 10
+    models = dict(ALL_CHARACTERS) | NEW_HEROES
+    adversaries = [cid for cid in models if cid.startswith(("boss_", "enemy_"))]
+    roster = {key: models[key] for key in ASCENSIONS}
+    roster.update({key + "_awakened": models[key] for key in ASCENSIONS})
+    roster.update({key: models[key] for key in adversaries})
+    cols = 8
     rows = math.ceil(len(roster) / cols)
-    # Ten columns fit 73 full-resolution frames on a 2048 square texture.
+    # Eight columns fit 63 full-resolution frames on a 2048 square texture.
     pad = 4
     width, height = 2 * W, 2 * H
     cell_w = width + pad
@@ -3568,84 +3571,23 @@ def build_all() -> None:
     color_atlas.save(PREVIEW_DIR / "deities_contact_sheet.png")
     mask_atlas.save(PREVIEW_DIR / "deities_mask_sheet.png")
 
-    # 3x High-Res 4x4 Inspection Preview of the 16 Brand-New Playable Deities!
-    new16_ids = [
-        "xingtian", "huang_feihu", "jinling_shengmu", "weihu",
-        "deng_chanyu", "luya", "hong_haier", "tieshan",
-        "taiyi", "shen_gongbao", "longji", "laojun",
-        "fuxi", "guanyin", "zhenyuan", "xiwangmu",
-    ]
-    sc3 = 3
-    new16_sheet = Image.new("RGBA", (4 * W * sc3 + 50, 4 * H * sc3 + 50), (14, 15, 22, 255))
-    for i, cid in enumerate(new16_ids):
-        fr = meta_frames[cid]
-        crop = color_atlas.crop((fr["x"], fr["y"], fr["x"] + width, fr["y"] + height)).resize((W * sc3, H * sc3), Image.NEAREST)
-        gx = 10 + (i % 4) * (W * sc3 + 10)
-        gy = 10 + (i // 4) * (H * sc3 + 10)
-        new16_sheet.paste(crop, (gx, gy))
-    new16_sheet.save(PREVIEW_DIR / "v4_new16_preview.png")
+    # Matched pairs always occupy adjacent slots on the inspection sheet.
+    def proof(groups, columns, name):
+        n = len(groups[0])
+        stride = n*(width+6)+18
+        sheet = Image.new("RGBA", (stride*columns+12,
+                          (height+18)*math.ceil(len(groups)/columns)+12), (14, 18, 28, 255))
+        for idx, group in enumerate(groups):
+            for offset, key in enumerate(group):
+                fr = meta_frames[key]
+                cell = fr["x"], fr["y"], fr["x"]+width, fr["y"]+height
+                dx = 12+idx%columns*stride+offset*(width+6)
+                dy = 12+idx//columns*(height+18)
+                sheet.paste(color_atlas.crop(cell), (dx,dy))
+        sheet.save(PREVIEW_DIR / name)
 
-    # 3x High-Res Inspection Preview of the 10 Upgraded Old Deities + 3 Upgraded Bosses!
-    upg13_ids = [
-        "yuanshi", "zhao_gongming", "hou_yi", "jiang_ziya", "yunxiao",
-        "zhu_bajie", "leizhenzi", "sha_wujing", "shiji", "baize",
-        "boss_aobing", "boss_niumowang", "boss_lijing",
-    ]
-    upg_sheet = Image.new("RGBA", (5 * W * sc3 + 60, 3 * H * sc3 + 40), (14, 15, 22, 255))
-    for i, cid in enumerate(upg13_ids):
-        fr = meta_frames[cid]
-        crop = color_atlas.crop((fr["x"], fr["y"], fr["x"] + width, fr["y"] + height)).resize((W * sc3, H * sc3), Image.NEAREST)
-        gx = 10 + (i % 5) * (W * sc3 + 10)
-        gy = 10 + (i // 5) * (H * sc3 + 10)
-        upg_sheet.paste(crop, (gx, gy))
-    upg_sheet.save(PREVIEW_DIR / "v4_upgraded13_preview.png")
-
-    # Preserve existing flagship & boss previews
-    top8 = Image.new("RGBA", (4 * W * 3 + 50, 2 * H * 3 + 30), (14, 18, 28, 255))
-    for i in range(8):
-        cid = ALL_CHARACTERS[i][0]
-        fr = meta_frames[cid]
-        crop = color_atlas.crop((fr["x"], fr["y"], fr["x"] + width, fr["y"] + height)).resize((W * 3, H * 3), Image.NEAREST)
-        gx = 10 + (i % 4) * (W * 3 + 10)
-        gy = 10 + (i // 4) * (H * 3 + 10)
-        top8.paste(crop, (gx, gy))
-    top8.save(PREVIEW_DIR / "top8_flagship_preview.png")
-
-    v4_flagship_ids = ["nezha", "yang_jian", "nuwa", "tongtian", "sun_wukong", "pangu"]
-    sc4 = 4
-    v4_sheet = Image.new("RGBA", (3 * W * sc4 + 48, 2 * H * sc4 + 36), (14, 15, 22, 255))
-    for i, cid in enumerate(v4_flagship_ids):
-        fr = meta_frames[cid]
-        crop = color_atlas.crop((fr["x"], fr["y"], fr["x"] + width, fr["y"] + height)).resize((W * sc4, H * sc4), Image.NEAREST)
-        gx = 12 + (i % 3) * (W * sc4 + 12)
-        gy = 12 + (i // 3) * (H * sc4 + 12)
-        v4_sheet.paste(crop, (gx, gy))
-    v4_sheet.save(PREVIEW_DIR / "v4_flagship_6_preview.png")
-
-    boss_sheet = Image.new("RGBA", (2 * W * sc4 + 36, H * sc4 + 24), (14, 15, 22, 255))
-    for i, cid in enumerate(["boss_wenzhong", "boss_luohou"]):
-        fr = meta_frames[cid]
-        crop = color_atlas.crop((fr["x"], fr["y"], fr["x"] + width, fr["y"] + height)).resize((W * sc4, H * sc4), Image.NEAREST)
-        boss_sheet.paste(crop, (12 + i * (W * sc4 + 12), 12))
-    boss_sheet.save(PREVIEW_DIR / "v4_bosses_preview.png")
-
-    # 3x High-Res 3x2 Inspection Preview of all 6 V4 Upgraded Campaign Enemies!
-    enemies6_ids = [
-        "enemy_yaksha",
-        "enemy_fire_demon",
-        "enemy_sky_guard",
-        "enemy_fox_spirit",
-        "enemy_thunder_warden",
-        "enemy_chaos_fiend",
-    ]
-    enemies_sheet = Image.new("RGBA", (3 * W * sc3 + 48, 2 * H * sc3 + 36), (14, 15, 22, 255))
-    for i, cid in enumerate(enemies6_ids):
-        fr = meta_frames[cid]
-        crop = color_atlas.crop((fr["x"], fr["y"], fr["x"] + width, fr["y"] + height)).resize((W * sc3, H * sc3), Image.NEAREST)
-        gx = 12 + (i % 3) * (W * sc3 + 12)
-        gy = 12 + (i // 3) * (H * sc3 + 12)
-        enemies_sheet.paste(crop, (gx, gy))
-    enemies_sheet.save(PREVIEW_DIR / "v4_enemies6_preview.png")
+    proof([(key,key+"_awakened") for key in ASCENSIONS], 4, "deities_ascensions.png")
+    proof([(key,) for key in adversaries], 4, "deities_campaign.png")
 
     print(f"[OK] Regenerated {len(roster)} portrait slots + material masks ({atlas_w}x{atlas_h})")
 

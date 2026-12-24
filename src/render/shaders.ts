@@ -533,6 +533,9 @@ void main() {
         col += mix(backAccent, vec3(1.0, 0.95, 0.80), 0.5) * sheen * (0.09 + 0.40 * bm.r);
       }
     }
+    if (u_finish!=0 && !isTreasure) {
+      col = apotheosisFilm(col,px,uv,L,t,unlit,bm.r,bm.g,0,min(corner.x,corner.y)<6.,true);
+    }
     if (scorchEdge > 0.5) col *= 0.45;
     if (u_hitFlash > 0.01) col = mix(col, vec3(1.0, 0.96, 0.86), u_hitFlash * (u_reducedMotion > 0.5 ? 0.45 : 0.85));
     if (u_dim > 0.01) col *= (1.0 - 0.52 * u_dim);
@@ -884,6 +887,9 @@ void main() {
       float spec = max(mMetal, mHolo * 0.45) * (1.0 - mEmissive);
       col += light * spec * (0.065 * top * (1.0 + facing) + foot * 0.16);
     }
+  }
+  if (u_finish!=0 && !isTreasure) {
+    col = apotheosisFilm(col,px,uv,L,t,unlit,mMetal,mHolo,mount,isFrame,false);
   }
   if (!unlit && u_reducedMotion < 0.5 && u_engraving > 0.0 && u_engraving < 1.0 && !isOuterInk) {
     // The crest is measured in portrait texels. A jade reflection follows
