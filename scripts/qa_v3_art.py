@@ -109,6 +109,98 @@ PACKS = """() => {
   return {wrappers,error:gl.getError()};
 }"""
 
+# A 3-pixel foreground rod must remain one silhouette as it crosses both body and sky.
+RELIEF = """() => {
+    const app=window.__MYTHBORNE__, e=app.gl, gl=e.gl;
+
+    const saved=e.textures.get('cards_atlas'),mask=e.textures.get('cards_mask_atlas');
+    const data = new Uint8Array(96*112*4), material=new Uint8Array(96*112*4);
+    for(let y=0;y<112;y++)for(let x=0;x<96;x++){
+      const k=4*(96*y+x);
+      const rod=x>=22&&x<=24&&y>=7&&y<104;
+      const body=x>=16&&x<=78&&y>=32&&y<82;
+      data.set(rod?[20,239,63,255]:body?[214,43,40,255]:[31,42,166,255],k);
+      material[k+3]=rod?244:body?154:28;
+    }
+    const add=(name,pixels)=>{
+      const tex=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,tex);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,96,112,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+      e.textures.set(name,tex); return tex;
+    };
+    const a=add('cards_atlas',data), m=add('cards_mask_atlas',material);
+    const frame={x:0,y:0,w:96,h:112,u0:0,v0:0,u1:1,v1:1};
+    e.cardFrames.__test=frame;
+    let rows=[];
+    for(const angle of [0,0.015,-0.015,.08,-.08,.16,-.16,.27,-.27,.36,-.36]){
+      e.beginScenePass();
+      const card=app.makeShowcaseCardItem('deity','fuxi',300,300,432,544,angle,0,0,false);
+      card.lift=0; card.rarity=0;card.artId='__test';
+      e.drawCards([card],.9);
+      const points=[];
+      for(const sy of [192,300,420]){
+        const d=new Uint8Array(512*4);
+        gl.readPixels(0,e.canvas.height-sy,512,1,gl.RGBA,gl.UNSIGNED_BYTE,d);
+        const bands=[];
+        let on=false;
+        for(let i=125;i<340;i++){
+          if(d[i*4+1]>180&&d[i*4]<100){
+            if(!on){bands.push([i,i]);on=true}else bands.at(-1)[1]=i;
+          }else on=false;
+        }
+        points.push(bands);
+      }
+      rows.push({angle,points});
+    }
+    e.textures.set('cards_atlas',saved);e.textures.set('cards_mask_atlas',mask);
+    delete e.cardFrames.__test; gl.deleteTexture(a);gl.deleteTexture(m);
+    return {rows,error:gl.getError()};
+}"""
+
+
+# Compare the actual GPU portrait against its colour atlas in native, unlit mode.
+PIXELS = """() => {
+    const app=window.__MYTHBORNE__, e=app.gl, gl=e.gl;
+    const sample=(type,frames,w,h)=>{
+      const fbo=gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,e.textures.get(type),0);
+      const atlas=new Uint8Array(w*h*4);
+      gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,atlas);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.deleteFramebuffer(fbo);
+      const cards=[];
+      const isGod=type==='cards_atlas';
+      const ids=Object.keys(frames).filter(k=>frames[k].w===96);
+      for(const id of ids){
+        const i=cards.length;
+        cards.push(app.makeShowcaseCardItem(isGod?'deity':'treasure',id,90+(i%11)*110,75+Math.floor(i/11)*140,isGod?108:96,isGod?136:112,0,0,0,true));
+      }
+      e.beginScenePass(); e.drawCards(cards,3.54);
+      const pix=new Uint8Array(e.canvas.width*e.canvas.height*4);
+      gl.readPixels(0,0,e.canvas.width,e.canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pix);
+      let total=0,bad=0;
+      const examples=[];
+      for(const card of cards){
+        const fr=frames[card.artId];
+        for(let j=0;j<112;j++)for(let i=0;i<96;i++){
+          const source=((fr.y+j)*w+fr.x+i)*4;
+          const dest=((e.canvas.height-1-(card.y-(isGod?62:56)+j))*e.canvas.width+card.x-48+i)*4;
+          // The one-pixel deity lip is painted separately by the frame shader.
+          if(atlas[source+3]!==255 || (isGod && (i===0||i===95||j===0||j===111)))continue;
+          total++;
+          if(pix[dest]!==atlas[source]||pix[dest+1]!==atlas[source+1]||pix[dest+2]!==atlas[source+2]){
+            bad++;
+            if(examples.length<3)examples.push([card.artId,i,j,Array.from(atlas.slice(source,source+4)),Array.from(pix.slice(dest,dest+4))]);
+          }
+        }
+      }
+      return {count:ids.length,total,bad,examples,error:gl.getError()};
+    };
+    return {gods:sample('cards_atlas',e.cardFrames,e.cardAtlasW,e.cardAtlasH),treasures:sample('treasures_atlas',e.treasureFrames,e.treasureAtlasW,e.treasureAtlasH)};
+}"""
+
+
 RESTORE = """async () => {
   const e = window.__MYTHBORNE__.gl, gl = e.gl;
   const ext = gl.getExtension('WEBGL_lose_context');
@@ -211,6 +303,8 @@ def main() -> None:
         results["landscapes"] = page.evaluate(LANDSCAPES)
         results["cards"] = page.evaluate(CARDS)
         results["packs"] = page.evaluate(PACKS)
+        results["pixels"] = page.evaluate(PIXELS)
+        results["relief"] = page.evaluate(RELIEF)
         results["suspended"] = page.evaluate(RESTORE)
         page.wait_for_function(ready)
         results["restored"] = page.evaluate(PROJECT)
@@ -237,6 +331,15 @@ def main() -> None:
         assert seal["previous"] and seal["twin"] and seal["animated"] and not seal["still"], seal
         vault = seal["key"].startswith("vault_")
         assert seal["gone"] and seal["foil"] == seal["lifted"] == vault, seal
+    for name, frames, samples in (("gods", 43, 94*110), ("treasures", 24, 96*112)):
+        data = results["pixels"][name]
+        assert data["count"] == frames and data["total"] == frames*samples, data
+        assert data["error"] == data["bad"] == 0, data
+    assert results["relief"]["error"] == 0
+    for row in results["relief"]["rows"]:
+        a, b, c = row["points"]
+        assert a == b == c and len(a) == 1, row
+        assert 9 <= a[0][1] - a[0][0] <= 13, row
     counters = results["counterFixture"]
     assert counters["adaptive"] == {"high":"medium", "medium":"low"}[counters["initial"]]
     assert counters["empty"] == [0, 600, 0, 0, 0, 0, 0]

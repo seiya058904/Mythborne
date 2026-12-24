@@ -742,16 +742,27 @@ void main() {
     mMetal = isPostnatal ? 0.08 : 0.16;
   } else {
     // ================= PORTRAIT INTERIOR WITH 3-LAYER PIXEL RELIEF PARALLAX =================
-    vec2 pUv = vec2((px.x - borderPx) / 96.0, (px.y - borderPx) / 112.0);
-    vec2 baseAtlasUv = mix(u_uvRect.xy, u_uvRect.zw, clamp(pUv, 0.002, 0.998));
-    vec4 rawMask = texture(u_maskTex, baseAtlasUv);
-    // 3-tier depth quantization (bg ~0.12, body ~0.55, fg weapon ~0.92) -> crisp layered parallax!
-    float relDepth = (rawMask.a - 0.52);
-    vec2 parOff = unlit ? vec2(0.0) : vec2(-L.x, L.y) * relDepth * (0.055 + 0.025 * u_hover);
-    vec2 shiftedPUv = clamp(pUv + parOff, 0.004, 0.996);
-    shiftedPUv = (floor(shiftedPUv * vec2(96.0, 112.0)) + 0.5) / vec2(96.0, 112.0);
-
-    vec2 atlasUv = mix(u_uvRect.xy, u_uvRect.zw, shiftedPUv);
+    const vec2 size = vec2(96.0, 112.0);
+    vec2 p = px - borderPx;
+    vec2 atlasUv = mix(u_uvRect.xy, u_uvRect.zw, (p + 0.5) / size);
+    // Inverse-map the three authored depth bands from nearest to farthest.
+    // The old per-pixel displacement split a thin shaft when the same shaft
+    // passed in front of a shoulder and the sky. The body stays registered.
+    vec2 delta = floor(vec2(-L.x, L.y) * size * (0.022 + 0.010 * u_hover) + 0.5);
+    if (!unlit && any(notEqual(delta, vec2(0.0)))) {
+      vec2 nearPixel = clamp(p + delta, vec2(0.0), size - 1.0);
+      vec2 nearUv = mix(u_uvRect.xy, u_uvRect.zw, (nearPixel + 0.5) / size);
+      float front = texture(u_maskTex, nearUv).a;
+      float body = texture(u_maskTex, atlasUv).a;
+      if (front >= 0.80 || body >= 0.80) {
+        // A newly uncovered sliver uses the adjacent non-weapon pixel.
+        atlasUv = nearUv;
+      } else if (body < 0.35) {
+        vec2 farPixel = clamp(p - delta, vec2(0.0), size - 1.0);
+        vec2 farUv = mix(u_uvRect.xy, u_uvRect.zw, (farPixel + 0.5) / size);
+        if (texture(u_maskTex, farUv).a < 0.35) atlasUv = farUv;
+      }
+    }
     vec4 colSample = texture(u_atlasTex, atlasUv);
     vec4 maskSample = texture(u_maskTex, atlasUv);
 
