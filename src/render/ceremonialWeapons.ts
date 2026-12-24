@@ -1,0 +1,38 @@
+/** Hero-scale armoury. The physical weapon is still described by its original
+ * pixel grid. Register the grip and edge there once, for both the flat sprite
+ * and the perspective cut-in. An arbitrary texture box is never a contact. */
+type Axis = [number, number, number, number];
+type UV = [number, number, number, number];
+type Size = [number, number];
+
+export const armourySheets = ['pillars','axes','dawn'] as const;
+type Sheet = typeof armourySheets[number];
+
+function mount(key: Sheet, [sw, sh]: Size, [x, y, w, h]: Axis, [a, b, c, d]: Axis,
+               [width, height]: Size, [handleX, handleY, edgeX, edgeY]: Axis, depth = 1) {
+  const turn = Math.atan2(edgeY - handleY, edgeX - handleX) - Math.atan2((d - b) * depth, c - a);
+  const scale = Math.hypot(edgeX - handleX, edgeY - handleY) / Math.hypot(c - a, (d - b) * depth);
+  const u = (x + w / 2 - a) * scale, v = (y + h / 2 - b) * depth * scale;
+  const dx = (handleX + u * Math.cos(turn) - v * Math.sin(turn)) / width - .5;
+  const dy = (handleY + v * Math.cos(turn) + u * Math.sin(turn)) / height - .5;
+  const sx = scale * w / width, sy = scale * depth * h / height;
+  const uv: UV = [x / sw, y / sh, (x + w) / sw, (y + h) / sh];
+  const reflected: UV = [uv[2], uv[1], uv[0], uv[3]];
+  const style = `left:${(dx + .5) * 100}%;top:${(dy + .5) * 100}%;width:${sx * 100}%;height:${sy * 100}%;`
+    + `transform:translate(-50%,-50%) rotate(${turn}rad);background:var(--${key}) `
+    + `${100 * x / (sw - w)}% ${100 * y / (sh - h)}% / ${100 * sw / w}% ${100 * sh / h}% no-repeat;`;
+  return { key, turn, sx, sy, dx, dy, uv, reflected, style };
+}
+
+const mounts: Record<string, ReturnType<typeof mount>> = {
+  prop_houyi_bow: mount('dawn', [1254,1254], [270,0,781,1003], [427,111,427,889], [64,80], [18,11,18,69]),
+  prop_sun_arrow: mount('dawn', [1254,1254], [44,1016,1172,213], [121,1116,1188,1116], [96,32], [8,16,93,16], 1.42),
+  prop_pangu_axe: mount('axes', [1774,887], [1,0,888,885], [132,705,885,292], [96,80], [12,69,90,35]),
+  prop_xingtian_axe: mount('axes', [1774,887], [891,0,883,885], [1009,699,1768,284], [80,72], [10,61,75,27]),
+  prop_jingu_bang: mount('pillars', [2098,749], [4,87,2092,258], [274,221,2081,221], [96,32], [12,16,95,16], 1.87),
+  prop_jingu_bang_awakened: mount('pillars', [2098,749], [4,400,2092,265], [274,538,2081,538], [96,32], [12,16,95,16], 1.68),
+};
+
+export function weaponMount(id: string) {
+  return mounts[id];
+}

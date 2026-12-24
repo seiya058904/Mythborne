@@ -14,37 +14,55 @@
 .cut-in, .cut-shadow, .cut-angle, .cut-motes { position: absolute; inset: 0; }
 .cut-in {
   --sign: 1;
-  --side: 30%;
+  --side: 23%;
   --shift: calc((var(--outro) * 45vw - var(--intro) * 60vw) * var(--sign));
   overflow: clip;
 }
-.cut-in.from-east { --sign: -1; --side: 70%; }
+.cut-in.from-east { --sign: -1; --side: 77%; }
 .cut-shadow {
   background: linear-gradient(#01040e33,#040611ad 18%,#070512df 48%,#030817bd 85%,#03061342);
 }
 .cut-angle { transform: rotate(calc(-5deg * var(--sign))); }
+.cut-in[data-element="water"] { --realm: 0% 0%; }
+.cut-in[data-element="fire"] { --realm: 50% 0%; }
+.cut-in[data-element="wood"] { --realm: 100% 0%; }
+.cut-in[data-element="metal"] { --realm: 0% 100%; }
+.cut-in[data-element="thunder"] { --realm: 50% 100%; }
+.cut-in[data-element="earth"] { --realm: 100% 100%; }
+/* Dry, irregular gilding wraps the chromatic ink. The writing surface
+   slides more slowly than the paper and trailing glints. */
 .cut-paper, .cut-stroke {
-  position: absolute; left: -10%; width: 120%; top: 29%; height: 44%;
-  transform: translateX(var(--shift));
-  clip-path: polygon(0 0,43% 6%,33% 4%,61% 6%,57% 5%,97% 3%,90% 5%,65% 8%,99% 6%,100% 90%,74% 91%,93% 93%,59% 94%,74% 96%,45% 93%,56% 98%,16% 94%,26% 96%,0 92%);
+  position: absolute; left: -14%; width: 128%; top: 19%; height: 63%;
+  background: var(--cinnabar) center / 100% 100% no-repeat;
+  transform: translateX(calc(var(--shift) + var(--sign) * (var(--progress) - .5) * 12vw));
 }
-.cut-paper {
-  background:
-    radial-gradient(ellipse at var(--side) 60%,var(--accent),transparent 36%),
-    linear-gradient(5deg,#10080c, transparent 62%,#050910aa),
-    linear-gradient(100deg, #040a13 4%,var(--ink) 46%,color-mix(in srgb, var(--ink), #020e22 42%) 89%);
+.cut-paper b, .cut-paper i {
+  position: absolute; inset: 0;
+  mask-image: linear-gradient(175deg,transparent 14%,#000b 26%,#000 39% 66%,transparent 85%);
 }
 .cut-paper b {
-  position: absolute; inset: 0; opacity: .3;
-  background:
-    repeating-linear-gradient(0deg, transparent 0 2px,#fde4a514 2px 3px,transparent 3px 6px),
-    repeating-radial-gradient(circle at 50% 110%, transparent 0 4px,#ffdc921c 4px 5px,transparent 5px 9px) 0 0/40px 19px;
-  mask-image: linear-gradient(90deg, #000, transparent 60%,#000);
+  opacity: .91;
+  background: radial-gradient(ellipse at var(--side) 50%,var(--accent), transparent 47%),
+    linear-gradient(90deg, var(--ink) 10%, color-mix(in srgb,var(--ink) 47%,#06061f) 55%,var(--ink));
+}
+.cut-paper i {
+  inset: 14% 0;
+  background: var(--washes) var(--realm) / 303% 202% no-repeat;
+  opacity: .19; mix-blend-mode: luminosity;
+  transform: translateX(calc(-9vw * (var(--progress) - .5) * var(--sign)));
 }
 .cut-stroke {
-  top: 27%; height: 48%;
-  background: linear-gradient(110deg, #732d1a, #f3ba58 20%, #ffffe0 43%,#da7b25 56%,#ffe68e 83%,#b4591c);
-  clip-path: polygon(0 4%,45% 6%,36% 5%,54% 7%,78% 4%,86% 4%,70% 6%,100% 5%,95% 6%,100% 7%,75% 8%,84% 7%,61% 9%,64% 8%,30% 8%,36% 9%,0 6%,0 90%,46% 91%,40% 90%,78% 92%,74% 91%,98% 90%,71% 93%,93% 93%,53% 96%,70% 94%,0 95%);
+  transform: translateX(calc(var(--shift) - var(--sign) * (var(--progress) - .5) * 22vw))
+    scale(-1.1,-1.12);
+  opacity: calc(.45 + var(--flare) * .32);
+  mask-image: linear-gradient(transparent,#000 8%,transparent 18% 84%,#000 96%,transparent);
+}
+.cut-in.is-awakened .cut-paper::after {
+  content: ""; position: absolute; inset: 0;
+  opacity: calc(.31 + var(--flare) * .38);
+  background: linear-gradient(119deg,transparent 18%,var(--prism),#fffaac 46%,var(--prism) 49%,transparent 79%)
+    calc(var(--progress) * -120% + 124%) 50% / 217% 100% no-repeat;
+  mask-image: linear-gradient(transparent 8%,#000 19%,transparent 41% 60%,#000 81%,transparent 96%);
 }
 .cut-wheel {
   position: absolute; left: var(--side); top: 49%; width: min(60vw,85vh);
@@ -57,12 +75,18 @@
   position: absolute; width: min(39vw,66vh); left: var(--side); top: 49%;
   transform: translate(calc(-50% + var(--shift) + (var(--progress) - .5) * 3vw * var(--sign)),-49%)
              rotate(calc(5deg * var(--sign))) scale(calc(1 + .13 * var(--progress)));
-  mask-image: linear-gradient(175deg, #000 61%, #000b 80%, transparent 94%);
+  mask-image: linear-gradient(175deg,#000 61%,#000b 80%,transparent 94%),
+    linear-gradient(to right,transparent,#000 8% 92%,transparent);
+  mask-composite: intersect;
 }
 .cut-hero div, .cut-relic div { width: 100%; image-rendering: pixelated; }
-.cut-hero div {
-  mask-image: radial-gradient(ellipse 49% 51% at 50% 44%,#000 67%,transparent 100%);
+.cut-hero div { mask-repeat:no-repeat; }
+.cut-in:not(.is-avatar) .cut-hero {
+  filter: drop-shadow(2px 2px 0 #ffe083) drop-shadow(-4px 4px 2px #13051f);
 }
+.cut-metal { position:absolute; display:block; image-rendering:auto; }
+.cut-relic > div { position:relative; }
+.cut-staff::before { z-index:1; }
 .is-avatar { --side: 24%; }
 .is-avatar .cut-hero { top: 52%; mask: none; }
 .is-avatar .cut-hero div {
@@ -96,7 +120,7 @@
 .is-avatar .cut-flare { display: none; }
 [data-caster="pangu"].is-avatar { --side: 21%; }
 [data-caster="pangu"].is-avatar .cut-staff {
-  left: 71.35417%; top: 43.75%; width: 81%; transform-origin: 12.5% 86.25%;
+  left: 71.35417%; top: 43.75%; width: 68%; transform-origin: 12.5% 86.25%;
   transform: translate(-12.5%,-86.25%) rotate(calc(-27deg - var(--progress)*8deg + var(--swing)*52deg))
     perspective(min(73vw,129vh)) rotateY(-18deg) scale(calc(1 - var(--swing) * .534));
   filter: drop-shadow(0 0 4px #90efff) drop-shadow(0 3px 5px #140c1c);
@@ -164,7 +188,7 @@
 .from-east .cut-name { inset: 47% 46% auto 5%; }
 .cut-name::before {
   content: ""; position: absolute; z-index: -1; inset: -12% -8% -17%;
-  background: radial-gradient(ellipse at 19% 57%,#180914d1 0,#170b1148 34%, transparent 68%);
+  background: radial-gradient(ellipse at 53% 57%,#180914c4 4%,#170b1166 42%, transparent 70%);
   mask-image: linear-gradient(90deg, transparent,#000 17%);
 }
 .cut-credit {
@@ -212,15 +236,8 @@
 .is-awakened[data-crest="dragon"] .cut-wheel::before { background-position: 0 99.25%; background-size: 201.9% 195.55%; }
 .is-awakened .cut-wheel { opacity: .94; }
 .is-awakened .cut-wheel svg { opacity: .34; }
-.is-awakened .cut-paper b {
-  opacity: .46;
-  background:
-    repeating-linear-gradient(2deg, transparent 0 7px,#ffecac22 7px 8px,transparent 9px 15px),
-    linear-gradient(101deg, transparent 21%,var(--prism),#fbda84 56%,var(--ink), transparent 76%)
-      calc(var(--progress) * 110%) 0 / 230% 100% no-repeat;
-}
-.is-awakened .cut-stroke, .is-awakened .cut-rule {
-  background: linear-gradient(118deg,#943f26,#fdd667 23%,#fffdeb 33%,var(--prism) 45%,#f6b34b 57%,#ffe67e 74%,var(--prism) 93%,#b75119);
+.is-awakened .cut-rule {
+  background: linear-gradient(118deg,transparent,#fdd667 23%,#fffdeb 33%,var(--prism) 45%,#f6b34b 57%,#ffe67e 74%,transparent);
 }
 .is-awakened .cut-credit b { color: #fff5cd; }
 .cut-rule b {
@@ -232,14 +249,14 @@
 }
 .cut-rule b::before, .cut-rule b::after { content: "◆"; margin: 0 .5em; color: var(--prism); font-size: .65em; }
 .cut-relic {
-  position: absolute; left: calc(var(--side) + var(--sign) * 12%); top: 66%;
-  width: min(15vw,25vh);
-  transform: translate(calc(-50% - var(--sign) * var(--swing) * 62vw),-50%)
+  position: absolute; left: calc(var(--side) + var(--sign) * 15%); top: 68%;
+  width: min(17vw,26vh);
+  transform: translate(calc(-50% - var(--sign) * var(--swing) * 48vw),calc(-50% + var(--swing) * 20vh))
     rotate(calc(var(--sign) * (15deg - var(--swing) * 70deg))) scale(calc(.95 + var(--progress) * .26));
   filter: drop-shadow(0 0 3px #ffecac) drop-shadow(0 0 8px var(--accent));
 }
-.cut-relic.long-arm { width: min(48vw,95vh); top: 69%; left: calc(var(--side) + var(--sign) * 14%); }
-.cut-relic.upright { left: calc(var(--side) + var(--sign) * 9%); top: 69%; }
+.cut-relic.long-arm { width: min(44vw,85vh); top: 73%; left: calc(var(--side) + var(--sign) * 14%); }
+.cut-relic.upright { left: calc(var(--side) + var(--sign) * 10.5%); top: 70%; }
 .from-east .cut-relic div { transform: scaleX(-1); }
 .cut-flare {
   position: absolute; opacity: var(--flare); width: 24vw; height: 24vw;
@@ -249,9 +266,9 @@
 }
 .cut-motes b {
   width: calc(3px + var(--i) * 1px); height: calc(3px + var(--i) * 1px);
-  position: absolute; background: #ffe9a3; box-shadow: 0 0 7px #ff9a2b;
+  position: absolute; background:linear-gradient(141deg,#ffb021,#fffbd0 45%,#c88426); box-shadow: 0 0 7px #ff9a2b;
   transform: translate(calc((var(--progress) - .4) * (8vw + var(--i) * 12vw) * var(--sign)),calc(var(--progress) * -5vh))
-    rotate(calc(30deg + var(--i) * var(--progress) * 60deg)) scaleX(2.5);
+    rotate(calc(13deg + var(--i) * var(--progress) * 94deg)) scaleX(2.25) rotateX(calc(var(--progress) * 440deg + var(--i) * 36deg));
 }
 .battle-unit-ov.in-action { opacity: .15; }
 @media (max-aspect-ratio: 123/100), (width < 536px) {
@@ -349,13 +366,13 @@
 @media (max-aspect-ratio: 1/1) {
   .cut-in { --side: 36%; }
   .cut-in.from-east { --side: 64%; }
-  .cut-paper { top: 34%; height: 32%; }
-  .cut-stroke { top: 33%; height: 34%; }
+  .cut-paper, .cut-stroke { top: 28%; height: 46%; }
+  .cut-paper i { opacity:.12; }
   .cut-hero { width: min(62vw,44vh); top: 40%; }
   .is-avatar .cut-hero { top: 39%; }
   .cut-staff { width: 72%; }
   [data-caster="pangu"].is-avatar { --side: 36%; }
-  [data-caster="pangu"].is-avatar .cut-staff { width: 74%; }
+  [data-caster="pangu"].is-avatar .cut-staff { width: 67%; }
   [data-caster="tongtian"].is-avatar .cut-hero { width:min(61vw,42vh); left:48%; top:36%; }
   [data-caster="yang_jian"] .cut-staff {
     width: 87%;
@@ -382,12 +399,13 @@
   .cut-title { font-size: min(10vh, calc(83vw / var(--count))); }
   .cut-credit { font-size: 14px; }
   .cut-relic, .cut-relic.long-arm, .cut-relic.upright {
-    top: 36%; left: calc(var(--side) + var(--sign) * 40%);
+    top: 39%; left: calc(var(--side) + var(--sign) * 39%);
+    transform:translate(calc(-50% + var(--sign) * var(--swing) * 38vw),-50%) rotate(calc(var(--sign) * 14deg));
     width: min(28vw,16vh);
   }
   .cut-relic.long-arm {
     width: min(56vw,37vh);
-    transform: translate(calc(-50% - var(--sign) * var(--swing) * 62vw),-50%)
+    transform: translate(calc(-50% + var(--sign) * var(--swing) * 38vw),-50%)
       rotate(calc(var(--sign) * (-52deg - var(--swing) * 67deg)));
   }
   #fx-text-layer .float-text { --number: clamp(18px,5.6vw,27px); }

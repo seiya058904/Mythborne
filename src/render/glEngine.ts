@@ -10,6 +10,7 @@ import {
   SPRITE_FS,
   SPRITE_VS,
 } from './shaders';
+import { armourySheets, weaponMount } from './ceremonialWeapons';
 import { CASE_VERTICES, PACK_FS, PACK_VS } from './reliquary';
 import { assetUrl, fetchAsset } from '../assets';
 import { bindBattleSky, type BattleSky, type BattleSkyUniforms } from './battleSky';
@@ -667,7 +668,9 @@ export class GlEngine {
     // The deity shader decides the reconstruction footprint. Magnified
     // colour uses texelFetch. All relief masks remain nearest at any size.
     const filter = key === 'cards_atlas' || key === 'aureoles' || key === 'ascension' || key === 'portal' || key === 'caskets' || key === 'invocations' || key === 'skyarchive' || key === 'votives' ? gl.LINEAR : gl.NEAREST;
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    const weapon = armourySheets.some(sheet => sheet === key);
+    if (weapon) gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, weapon ? gl.LINEAR_MIPMAP_LINEAR : filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -713,7 +716,7 @@ export class GlEngine {
       this.loadTexture('treasures_mask_atlas', './assets/treasures_mask_atlas.png'),
       this.loadTexture('props_atlas', './assets/props_atlas.png'),
     ];
-    for(const key of ['skyarchive','caskets','invocations','votives']){
+    for(const key of ['skyarchive','caskets','invocations','votives', ...armourySheets]){
       texJobs.push(this.loadTexture(key, `./assets/ui/${key}.png`));
     }
     for (const realm of Object.keys(REALM)) {
@@ -1138,6 +1141,17 @@ export class GlEngine {
     for (const p of items) {
       const fr = this.propFrames[p.propId];
       if (!fr) continue;
+      const skin = weaponMount(p.propId);
+      const texture = skin && this.textures.get(skin.key);
+      if (skin && texture) {
+        const side = p.flipX ? -1 : 1;
+        const x = side * p.w * skin.dx, y = p.h * skin.dy;
+        const cos = Math.cos(p.rot), sin = Math.sin(p.rot);
+        this.drawSpriteTex(texture, p.x + x*cos - y*sin, p.y + x*sin + y*cos,
+          p.w * skin.sx, p.h * skin.sy, p.rot + side * skin.turn,
+          p.flipX ? skin.reflected : skin.uv, p.tint, p.flash ?? 0, p.additive ?? false, true);
+        continue;
+      }
       const uv: [number, number, number, number] = p.flipX
         ? [fr.u1, fr.v0, fr.u0, fr.v1]
         : [fr.u0, fr.v0, fr.u1, fr.v1];
