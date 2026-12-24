@@ -190,6 +190,7 @@ export interface DeityDef {
 
 export interface OwnedDeity {
   id: string;
+  awakened?: boolean;            // Permanent second form, independent of level and the original summon pool.
   level: number;                 // 1..50
   xp?: number;                   // Version 1/2 input only
   stars: number;                 // 1..5
@@ -544,6 +545,7 @@ export interface EnemyIntent {
 
 export interface BattleUnit {
   uid: string;
+  awakened?: boolean;            // Taken from the deployed character. Never inferred for an opponent.
   deityId: string;
   team: 'player' | 'enemy';
   slot: number;                  // Player: 0..2 front, 3..5 back | Enemy: 0..2 back, 3..5 front
@@ -692,6 +694,7 @@ export type BattleEvent =
       deityId: string;
       skillKind: 'basic' | 'ultimate' | 'exclusive';
       skillName: string;
+      awakening?: string;        // Named gift that actually activated during this cast.
       vfx: SignatureVfxId;
       propId?: string;
       targetUids: string[];
