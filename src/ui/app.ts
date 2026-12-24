@@ -738,7 +738,10 @@ export class MythborneApp {
     const accentHex = getCardAccentHex(card);
     const tierLabel = getCardTierLabel(card);
     const flightCat = card.category === 'deity' ? card.path || 'martial' : card.category;
-    this.sound.playCardFlight(flightCat, card.treasureTier);
+    this.sound.playCardFlight(flightCat, card.treasureTier, {
+      fromX: (fromRect.x + fromRect.w * 0.5) / this.gl.width,
+      toX: toPoint.x / this.gl.width,
+    });
 
     const speedMult = this.settings.battleSpeed;
     const isHighTier =
@@ -858,8 +861,8 @@ export class MythborneApp {
       onFloatingText: (c: FloatingCallout) => {
         if (this.screen === 'battle' && !this.battleResult) this.presentation.callout(this.fxTextLayer, c, this.gl.width, this.gl.height);
       },
-      onAudioCue: (cue: 'charge' | 'swing' | 'impact', vfx: SignatureVfxId, tier: Exclude<SkillSfxTier, 'treasure'>) => {
-        this.sound.playBattleCue(cue, vfx, tier);
+      onAudioCue: (cue: 'charge' | 'swing' | 'impact', vfx: SignatureVfxId, tier: Exclude<SkillSfxTier, 'treasure'>, index?: number, last?: boolean) => {
+        this.sound.playBattleCue(cue, vfx, tier, index, last);
       },
       onAudioSkill: (vfx: string, tier: SkillSfxTier) => {
         this.sound.playSkillSfx(vfx as SignatureVfxId, tier);

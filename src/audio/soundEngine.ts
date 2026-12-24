@@ -116,7 +116,6 @@ export class SoundEngine {
   private lastRipMs = 0;
   private lastHoverMs = 0;
   private hoverArpCursor = 0;
-  private flightPanFlip = 1;
   private voiceSeq = 0;
   private activeVoices: ActiveVoiceSlot[] = [];
 
@@ -870,7 +869,7 @@ export class SoundEngine {
   public playCardDraw(staggerIdx?: number): void {
     const hasStagger = typeof staggerIdx === 'number' && Number.isFinite(staggerIdx);
     const stagger = hasStagger ? Math.max(0, Math.min(8, Math.floor(staggerIdx!))) : 0;
-    const offsetSec = stagger * 0.052;
+    const offsetSec = stagger * 0.061 / this.settings.battleSpeed;
     const cooldownKey = hasStagger ? `card_draw:${stagger}` : 'card_draw';
     const slot = this.claimVoice(cooldownKey, hasStagger ? 45 : 65, 1, offsetSec + 0.18);
     if (!slot || !this.ctx) return;
@@ -1007,24 +1006,26 @@ export class SoundEngine {
    *   - 玄道玉磬 (mystic / array / guardian): Daoist slip + crystalline jade-qing resonance
    *   - 灵宝破印 (treasure): ceremonial seal-break rush scaled by treasure tier
    */
-  public playCardFlight(category: string, tier?: string): void {
+  public playCardFlight(category: string, tier?: string, path?: {fromX:number;toX:number}): void {
     const key = (category || 'art').trim().toLowerCase();
     const normTier = (tier || '').trim().toLowerCase();
     const isTreasure = key === 'treasure';
     const priority: SfxPriority =
       isTreasure || normTier === 'chaos' || normTier === 'supreme' ? 3 : 2;
-    const slot = this.claimVoice(`card_flight:${key}`, 75, priority, isTreasure ? 0.52 : 0.36);
+    // Listen for the blade only as it leaves the card. Arrival is sounded
+    // by playCardPlay at contact, so no predicted hit can precede a pause.
+    const lift = this.settings.reducedMotion ? 0 : 0.119 / this.settings.battleSpeed;
+    const slot = this.claimVoice(`card_flight:${key}`, 75, priority, lift + (isTreasure ? 0.61 : 0.42));
     if (!slot || !this.ctx) return;
-    const t = this.ctx.currentTime;
+    const t = this.ctx.currentTime + lift;
 
-    // Subtle spatial stereo glide toward center arena when StereoPannerNode is available
+    // Match the screen direction with a restrained stereo field.
     let outNode: AudioNode = slot.bus;
     if (typeof this.ctx.createStereoPanner === 'function') {
       const panner = this.ctx.createStereoPanner();
-      const startPan = 0.26 * this.flightPanFlip;
-      this.flightPanFlip *= -1;
-      panner.pan.setValueAtTime(startPan, t);
-      panner.pan.linearRampToValueAtTime(0.0, t + 0.22);
+      const pan = (x:number) => Number.isFinite(x) ? Math.max(-.46,Math.min(.46,(x-.5)*1.04)) : 0;
+      panner.pan.setValueAtTime(pan(path?.fromX ?? .5), t);
+      panner.pan.linearRampToValueAtTime(pan(path?.toX ?? .5), t + (this.settings.reducedMotion ? .096 : .267 / this.settings.battleSpeed));
       panner.connect(slot.bus);
       outNode = panner;
     }
@@ -1687,13 +1688,16 @@ export class SoundEngine {
   // a mid-cast speed change or a skipped portrait.
   public playBattleCue(
     cue: 'charge' | 'swing' | 'impact', vfx: SignatureVfxId, tier: Exclude<SkillSfxTier, 'treasure'>,
+    index = 0, last = true,
   ): void {
     const basic = tier === 'basic';
     const profile = this.resolveVfxProfile(vfx);
     const dense = this.settings.battleSpeed === 3;
     if (cue === 'charge' && basic && dense) return;
+    const cudgel = !basic && vfx === 'wukong_cudgel' && cue === 'impact';
+    const early = cudgel && !last;
     const voice = this.claimVoice(`pose:${cue}:${profile.family}`, dense ? 100 : 54,
-      basic ? 1 : cue === 'impact' ? 3 : 2, basic ? 0.29 : cue === 'impact' ? 1.06 : 0.48);
+      basic ? 1 : cue === 'impact' ? 3 : 2, basic ? 0.29 : early ? 0.32 : cue === 'impact' ? 1.06 : 0.48);
     if (!voice) return;
     const { bus } = voice;
     const [root, third] = profile.tailNotes;
@@ -1712,6 +1716,13 @@ export class SoundEngine {
       if (soft) this.playJadeQingInto(note, 0.23, 0.09, 0, bus);
     } else {
       const hit = this.buffers.get(profile.sample);
+      if (early) {
+        // Hard ferrule, hollow shaft, then the full drum on the finishing blow.
+        if (hit) this.playSampleInto(hit,bus,index ? .29 : .34,index ? 1.23 : 1.04,0,5100,.238);
+        this.playSolidImpactThumpInto(index ? .18 : .22,0,index ? 132 : 108,bus);
+        this.playJadeQingInto(PENTATONIC_HZ[index ? 5 : 3],.17,.058,.012,bus,3300);
+        return;
+      }
       if (hit && profile.sample !== 'atk_swing' && profile.sample !== 'ui_swoosh') {
         this.playSampleInto(hit, bus, basic ? 0.23 : dense ? 0.32 : 0.44, heavy ? 0.88 : 1.01, 0, 5300, basic ? 0.23 : 0.86);
       }
