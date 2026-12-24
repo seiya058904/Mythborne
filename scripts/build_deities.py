@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build the V3 portrait, material and silhouette atlases.
 
-Start at build_all() and ILLUMINATED below. Each registered artist draws
-directly at 192 x 224 using build_gongbi.Scroll. The older draw_* studies
+Start at build_all() and ILLUMINATED below. The trial uses native 192 x 224
+sprites for two heroes and the original artists for all others. The older draw_* studies
 and ALL_CHARACTERS are preserved for reference only, outside the build.
 """
 from __future__ import annotations
@@ -13,6 +13,7 @@ from pathlib import Path
 from PIL import Image
 
 import build_brocade as brocade
+import hero_art
 import build_gongbi as gongbi
 import build_marshals as marshals
 import build_celestials as celestials
@@ -3614,7 +3615,10 @@ def build_all() -> None:
         row_i = idx // cols
         x = pad + col_i * cell_w
         y = pad + row_i * cell_h
-        im_col, im_mask = ILLUMINATED[cid]()
+        if cid in hero_art.PORTRAITS:
+            im_col, im_mask = hero_art.load(cid), hero_art.load(cid + "_mask")
+        else:
+            im_col, im_mask = ILLUMINATED[cid]()
         pixels = im_col.tobytes()
         assert pixels not in seen, f"duplicate portrait {cid}"
         seen.add(pixels)

@@ -71,6 +71,9 @@ export function drawWindWheels(b: Brush, alpha: number): void {
   }
 }
 
+// Pixel coordinates shared with the DOM cut-in, in the 192 × 168 artwork.
+export const TRINITY_MOUNTS = { spear: [129, 108], ring: [42, 116] } as const;
+
 /** Each pose is built in the 192 × 168 apparition's own space, then
  * projected once. The near fingers, spear and ring cannot drift apart. */
 export function trinityPose(f: MotionFrame, k: number) {
@@ -95,7 +98,7 @@ export function trinityPose(f: MotionFrame, k: number) {
     const dx = (x - 96) * w / 192 * side, dy = (y - 84) * w / 192;
     return add(center, dx * Math.cos(roll) - dy * Math.sin(roll), dx * Math.sin(roll) + dy * Math.cos(roll));
   };
-  const pivot = anchor(140, 109);
+  const pivot = anchor(...TRINITY_MOUNTS.spear);
   const reach = span(pivot, target);
   const arc = wide ? (action.last ? .93 : .691) : .407;
   const angle = bearing(pivot, target) - side * outgoing * arc * pull;
@@ -110,7 +113,7 @@ export function trinityPose(f: MotionFrame, k: number) {
   return {
     avatar: center, w, roll, pivot, angle, width: shaft, pull, outgoing,
     center: extend(pivot, angle, shaft * 32 / 96), tip: extend(pivot, angle, length),
-    ring: anchor(30, 116), silk: anchor(161, 68), feet: anchor(96, 151),
+    ring: anchor(...TRINITY_MOUNTS.ring), silk: anchor(161, 68), feet: anchor(96, 151),
     crown: anchor(96, 60), knot: anchor(21, 54),
   };
 }
@@ -144,7 +147,7 @@ export function drawTrinity(b: Brush): void {
   if (!f.arena?.split) spear();
   b.figure('prop_nezha_avatar', avatar, w, p.roll, alpha, side < 0);
   // A 19 / 64 centreline radius puts the upper-right edge in the
-  // left fist at (43, 97) while the ring hangs free of the armour.
+  // left fist near (63, 106) while the ring hangs free of the armour.
   b.sprite('prop_universe_ring', ring, w * .403, -time * 2.1, alpha);
   if (!reduced && launch > .23) {
     const lag = trinityPose(f, Math.max(0, launch - .236));

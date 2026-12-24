@@ -2,6 +2,7 @@ import { assetUrl } from '../assets';
 import { DEITIES } from '../data/deities';
 import { deityAspect } from '../data/apotheosis';
 import { weaponMount } from '../render/ceremonialWeapons';
+import { TRINITY_MOUNTS } from '../render/battleNezha';
 import { battlePropId, PATH_CREST } from '../render/battleBrush';
 import { calloutLifetime, calloutSpeed, type BattleChoreographer, type CinematicBanner, type FloatingCallout, type UnitVisualState } from '../render/choreographer';
 import { techniqueFor, formationCaption, motionScale, smooth, type ArenaProjection, type Point } from '../render/battleMotion';
@@ -47,12 +48,17 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
   const pupil = avatar && erlang && prop('prop_third_eye');
   const hound = avatar && erlang && b.tag === 'exclusive' && prop('prop_xiaotian_hound');
   const ring = avatar && trinity && prop('prop_universe_ring');
+  const mount = ([x, y]: readonly [number, number]) => `left:${x / 192 * 100}%;top:${y / 168 * 100}%;`;
   const blades = avatar && d.id === 'tongtian' ? ['zhuxian','luxian','xianxian','juexian'].map((name,i) => {
     const id = 'prop_sword_' + name;
     return prop(id) ? illustration(id, 'i', 'cut-blade', `--station:${i};--edge:${i<2?-1:1};`) : '';
   }).join('') : '';
   const card = gl.cardFrames[aspect.artId] ?? gl.cardFrames[d.artId];
-  const hero = avatar ? sprite(avatar) : sprite(card, 'cards') + sprite(card, 'cards_figure').replaceAll('background-', 'mask-');
+  // Keep mask URLs stable as --progress changes. Re-resolving a CSS variable
+  // each frame can temporarily hide the figure in Chromium with caching off.
+  const ink = `url('${assetUrl('./assets/ui/inks.png')}')`;
+  const hero = avatar ? sprite(avatar) + `mask-image:${ink};`
+    : sprite(card, 'cards') + sprite(card, 'cards_figure').replaceAll('background-', 'mask-');
   const crest = d.id === 'sun_wukong' || d.id === 'nezha' ? 'lotus' : PATH_CREST[d.path];
   const title = b.title.replace(/[【】]/g, '').trim();
   const chars = [...title].map((c, i) => `<span style="--i:${i}" data-glyph="${escapeHtml(c)}">${escapeHtml(c)}</span>`).join('');
@@ -66,11 +72,11 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
       <div class="cut-paper"><b></b><i></i></div>
       <div class="cut-stroke"></div>
       <div class="cut-wheel">${astrolabe}</div>
-      <div class="cut-hero">
+      <div class="cut-hero" style="${avatar ? '' : `mask-image:${ink},${ink};`}">
         ${blades}
         <div style="${hero}"></div>
-        ${ring ? `<i class="cut-ring" style="${sprite(ring)}"></i>` : ''}
-        ${grip ? `${illustration(handId, 'i', 'cut-staff')}<i class="cut-grip" style="${sprite(grip)}"></i>` : ''}
+        ${ring ? `<i class="cut-ring" style="${mount(TRINITY_MOUNTS.ring)}${sprite(ring)}"></i>` : ''}
+        ${grip ? `${illustration(handId, 'i', 'cut-staff', trinity ? mount(TRINITY_MOUNTS.spear) : '')}<i class="cut-grip" style="${sprite(grip)}"></i>` : ''}
         ${pupil ? `<i class="cut-pupil" style="${sprite(pupil)}"></i>` : ''}
         ${hound ? `<i class="cut-hound" style="${sprite(hound)}"></i>` : ''}
       </div>

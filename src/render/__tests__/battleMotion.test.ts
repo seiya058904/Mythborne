@@ -797,7 +797,10 @@ describe('Causal battle choreography', () => {
         expect(shot.tip.x).toBeCloseTo(victim.x, 5);
         expect(shot.tip.y).toBeCloseTo(victim.y, 5);
         if ('avatar' in shot) {
-          const x = shot.w * 44 / 192, y = shot.w * 25 / 192;
+          const x = shot.w * 33 / 192, y = shot.w * 24 / 192;
+          const rx = -54 * shot.w / 192, ry = 32 * shot.w / 192;
+          expect(shot.ring.x).toBeCloseTo(shot.avatar.x + rx * Math.cos(shot.roll) - ry * Math.sin(shot.roll), 5);
+          expect(shot.ring.y).toBeCloseTo(shot.avatar.y + rx * Math.sin(shot.roll) + ry * Math.cos(shot.roll), 5);
           expect(shot.pivot.x).toBeCloseTo(shot.avatar.x + x * Math.cos(shot.roll) - y * Math.sin(shot.roll), 5);
           expect(shot.pivot.y).toBeCloseTo(shot.avatar.y + x * Math.sin(shot.roll) + y * Math.cos(shot.roll), 5);
         }

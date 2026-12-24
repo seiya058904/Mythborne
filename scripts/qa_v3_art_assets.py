@@ -116,7 +116,7 @@ def check_props() -> dict:
         "ice_dragon": [(123, 48)], "samadhi_dragon": [(123, 48)],
         "earth_serpent": [(94, 25)], "pangu_grip_awakened": [(137, 98)],
         "yuanshi_grip_awakened": [(124, 114)], "yangjian_grip": [(125, 118)],
-        "nezha_grip": [(140, 109), (43, 97)], "wukong_grip": [(138, 100)],
+        "nezha_grip": [(129, 108), (63, 106)], "wukong_grip": [(138, 100)],
     }
     for mount in ("mo_qilin", "snow_bull", "black_tiger", "black_panther"):
         anchors[mount] = [(58, 29), (123, 31)]
@@ -129,6 +129,18 @@ def check_props() -> dict:
             if alpha[y-2:y+3, x-2:x+3].max(initial=0) < 128:
                 missing.append((name, x, y))
     assert not missing, missing
+    for hero in ("nezha", "wukong"):
+        for suffix in ("", "_awakened"):
+            key = f"prop_{hero}_grip{suffix}"
+            front = frames[key]
+            body = frames[key.replace("_grip", "_avatar")]
+            # The cutout PNGs retain partial alpha. Verify the actual contact
+            # pixels, then allow one RGB rounding step at the antialiased edge.
+            for x, y in anchors[key.removeprefix("prop_")]:
+                assert front[y, x, 3] >= 240 and np.array_equal(front[y, x], body[y, x]), key
+            solid = front[:, :, 3] >= 240
+            delta = front[solid, :3].astype(int) - body[solid, :3]
+            assert np.abs(delta).max() <= 1, key
     return {"count": len(frames), "anchors": sum(map(len, anchors.values())),
             "glyphs": shapes("prop_scroll_", 48, 18), "arrays": shapes("prop_array_", 128, 5)}
 

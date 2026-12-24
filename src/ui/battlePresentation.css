@@ -79,7 +79,9 @@
   position: absolute; width: min(39vw,66vh); left: var(--side); top: 49%;
   transform: translate(calc(-50% + var(--shift) + (var(--progress) - .5) * 3vw * var(--sign)),-49%)
              rotate(calc(5deg * var(--sign))) scale(calc(1 + .13 * var(--progress)));
-  mask:var(--inks) 59.92% 20.24% / 625% 625% no-repeat,var(--inks) 79.76% 20.24% / 625% 625% no-repeat;
+  mask-position: 59.92% 20.24%, 79.76% 20.24%;
+  mask-size: 625% 625%;
+  mask-repeat: no-repeat;
   mask-composite: intersect;
 }
 .cut-hero div, .cut-relic div { width: 100%; image-rendering: pixelated; }
@@ -93,7 +95,8 @@
 .is-avatar { --side: 24%; }
 .is-avatar .cut-hero { top: 52%; mask: none; }
 .is-avatar .cut-hero div {
-  mask:var(--inks) 99.6% 20.24% / 625% 625% no-repeat;
+  mask-position: 99.6% 20.24%;
+  mask-size: 625% 625%;
   filter: drop-shadow(3px 1px #ffde87) drop-shadow(-6px 6px #450b14);
 }
 /* The same 69 / 96, 50 / 112 fist and 12 / 96 staff grip as the WebGL pose.
@@ -149,7 +152,7 @@
 [data-caster="tongtian"].is-avatar .cut-hero { width:min(33vw,60vh); left:22%; }
 .is-trinity .cut-hero { top: 50%; width: min(41vw,76vh); }
 .is-trinity .cut-staff {
-  left: 72.91667%; top: 64.88095%; width: 108%;
+  width: 108%;
   transform-origin: 16.66667% 50%;
   transform: translate(-16.66667%,-50%)
     rotate(calc(18deg - var(--progress) * 7deg - var(--swing) * 56deg))
@@ -157,7 +160,7 @@
     scale(calc(1 - var(--swing) * .65),.64);
 }
 .cut-ring {
-  left: 15.625%; top: 69.04762%; width: 40.3%;
+  width: 40.3%;
   transform: translate(-50%,-50%) rotate(calc(-280deg * var(--progress)));
   filter: drop-shadow(0 0 4px #ffba48);
 }
