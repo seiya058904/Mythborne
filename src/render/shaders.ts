@@ -295,6 +295,7 @@ uniform vec3 u_frameColor;
 uniform vec3 u_elemColor;
 uniform float u_noLight;
 uniform vec4 u_stageLight;
+uniform float u_engraving;
 uniform float u_alpha;
 uniform float u_danger;
 
@@ -993,6 +994,38 @@ void main() {
       // portrait background retain their authored colour.
       float spec = max(mMetal, mHolo * 0.45) * (1.0 - mEmissive);
       col += light * spec * (0.065 * top * (1.0 + facing) + foot * 0.16);
+    }
+  }
+  if (!unlit && u_reducedMotion < 0.5 && u_engraving > 0.0 && u_engraving < 1.0 && !isOuterInk) {
+    // The crest is measured in portrait texels. A jade reflection follows
+    // the gold edge. Dark ink and skin receive almost no added light.
+    float x = uv.x - 0.5;
+    float arc = 1.17 - 1.40 * u_engraving + x * (0.22 * x + 0.055);
+    float d = (uv.y - arc) * cardGrid.y;
+    float metal = max(mMetal, isFrame ? 0.66 : 0.0);
+    float jewel = max(mHolo, mEmissive * 0.66);
+    float polish = max(metal, jewel);
+    float response = 0.09 + 0.69 * polish + 0.22 * smoothstep(0.11, 0.58, lum);
+    float line = 1.0 - smoothstep(0.15, 1.75, abs(d));
+    float glint = 1.0 - smoothstep(0.0, 6.5, abs(d - 1.2));
+    float tail = 1.0 - smoothstep(0.0, 11.0, abs(d - 6.0));
+    float rim = 1.0 - smoothstep(0.0, 1.1, abs(d - 4.5));
+    vec3 gold = vec3(1.0, 0.63, 0.16);
+    vec3 jade = vec3(0.23, 0.94, 0.83);
+    vec3 foil = mix(gold, jade, clamp(jewel - 0.35 * metal, 0.0, 1.0));
+    vec3 reflection = foil * (0.69 * line + 0.34 * glint) + jade * (0.18 * rim + 0.12 * tail);
+    reflection += vec3(1.0, 0.93, 0.67) * line * polish * 0.37;
+    col += reflection * response * max(vec3(0.0), vec3(1.0) - col * 0.67);
+    // A fixed sparse star lattice follows the leading edge, without
+    // frame-dependent flicker or particles over the rest of the portrait.
+    vec2 cell = floor(px / 10.0);
+    float seed = hash21(cell + u_seed);
+    vec2 star = cell * 10.0 + floor(vec2(seed, hash21(cell.yx + 2.3)) * 6.0) + 2.0;
+    vec2 dist = abs(px - star);
+    float pulse = 1.0 - smoothstep(0.0, 7.0, abs(star.y - arc * cardGrid.y - 3.0));
+    if (seed > 0.51 && pulse > 0.0 && min(dist.x, dist.y) < 0.5) {
+      float ray = 1.0 - smoothstep(0.0, 3.1, max(dist.x, dist.y));
+      col += vec3(1.0, 0.94, 0.68) * ray * pulse * (0.52 + 0.41 * response);
     }
   }
   col = min(col, vec3(1.0));

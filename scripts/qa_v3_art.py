@@ -201,6 +201,40 @@ PIXELS = """() => {
 }"""
 
 
+ENGRAVING = """() => {
+  const app=window.__MYTHBORNE__,e=app.gl,gl=e.gl,settings=e.settings;
+  const read=(engraving,reduced=false,plain=false)=>{
+    e.applySettings({...settings,reducedMotion:reduced});
+    e.beginScenePass();
+    const cards=['fuxi','fantian_yin','dinghai_pearls','merit_golden_lotus','chaos_bell'].map((id,i)=>{
+      const card=app.makeShowcaseCardItem(i===0?'deity':'treasure',id,120+i*224,300,192,224,0,0,0,plain);
+      card.engraving=engraving;
+      return card;
+    });
+    e.drawCards(cards,2.1);
+    const data=new Uint8Array(1120*256*4);
+    gl.readPixels(0,e.canvas.height-428,1120,256,gl.RGBA,gl.UNSIGNED_BYTE,data);
+    return data;
+  };
+  const equal=(a,b)=>a.every((v,i)=>b[i]===v);
+  const base=read(), first=read(.3), second=read(.7);
+  const centroid=(data,slot)=>{
+    let n=0,sum=0;
+    for(let y=0;y<256;y++)for(let x=0;x<224;x++){
+      const i=(1120*y+slot*224+x)*4;
+      if(data[i]!==base[i]||data[i+1]!==base[i+1]||data[i+2]!==base[i+2]){
+        n++;sum+=y;
+      }
+    }
+    return [n,Math.round(sum/Math.max(1,n))];
+  };
+  const result={startsClean:equal(base,read(0)),endsClean:equal(base,read(1)),
+    reduced:equal(read(0,true),read(.5,true)),plain:equal(read(0,false,true),read(.5,false,true)),
+    samples:Array.from({length:5},(_,i)=>[centroid(first,i),centroid(second,i)]),error:gl.getError()};
+  e.applySettings(settings);
+  return result;
+}"""
+
 RESTORE = """async () => {
   const e = window.__MYTHBORNE__.gl, gl = e.gl;
   const ext = gl.getExtension('WEBGL_lose_context');
@@ -305,6 +339,7 @@ def main() -> None:
         results["packs"] = page.evaluate(PACKS)
         results["pixels"] = page.evaluate(PIXELS)
         results["relief"] = page.evaluate(RELIEF)
+        results["engraving"] = page.evaluate(ENGRAVING)
         results["suspended"] = page.evaluate(RESTORE)
         page.wait_for_function(ready)
         results["restored"] = page.evaluate(PROJECT)
@@ -336,6 +371,10 @@ def main() -> None:
         assert data["count"] == frames and data["total"] == frames*samples, data
         assert data["error"] == data["bad"] == 0, data
     assert results["relief"]["error"] == 0
+    etch = results["engraving"]
+    assert etch["error"] == 0 and all(etch[k] for k in ("startsClean", "endsClean", "reduced", "plain"))
+    for (low, y1), (high, y2) in etch["samples"]:
+        assert 0 < low < 12000 and 0 < high < 12000 and y2 > y1 + 75
     for row in results["relief"]["rows"]:
         a, b, c = row["points"]
         assert a == b == c and len(a) == 1, row
