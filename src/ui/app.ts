@@ -18,6 +18,7 @@ import { availableGrowth } from '../engine/growth';
 import { accessibleStages, stagePrizes } from '../engine/campaignPlan';
 import { BattlePresentation } from './battlePresentation';
 import { BattleScroll } from './battleScroll';
+import { touchSeal } from './sealRipple';
 import { SoundEngine, type SkillSfxTier } from '../audio/soundEngine';
 import { CAMPAIGN_STAGES } from '../data/campaign';
 import { deityAspect } from '../data/apotheosis';
@@ -272,6 +273,7 @@ export class MythborneApp {
       }
     });
 
+    window.addEventListener('click', touchSeal, { capture:true, passive:true });
     const unlock = () => this.sound.unlock();
     window.addEventListener('pointerdown', unlock, { passive: true });
     window.addEventListener('keydown', unlock, { passive: true });
