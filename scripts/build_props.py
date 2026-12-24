@@ -17,6 +17,8 @@ from PIL import Image, ImageDraw
 
 import build_armory as armory
 import build_gongbi as gongbi
+import build_greatsage as sage
+import build_reliquary as relic
 import build_seals as seals
 from pixel_lib import (
     CHAOS_IRID_CYAN,
@@ -1001,20 +1003,22 @@ ALL_PROPS = [
     ("prop_sword_xianxian", lambda: armory.immortal_blade("xianxian")),
     ("prop_sword_juexian", lambda: armory.immortal_blade("juexian")),
     ("prop_jingu_bang", armory.jingu_bang),
-    ("prop_wukong_avatar", armory.wukong_avatar),
-    ("prop_wukong_grip", armory.wukong_grip),
+    ("prop_wukong_avatar", sage.wukong_avatar),
+    ("prop_wukong_grip", sage.wukong_grip),
+    ("prop_wukong_avatar_awakened", lambda: sage.wukong_avatar(True)),
+    ("prop_wukong_grip_awakened", lambda: sage.wukong_grip(True)),
+    ("prop_jingu_bang_awakened", sage.jingu_bang_awakened),
+    ("prop_dragon_lance", relic.dragon_lance),
+    ("prop_iron_staff", relic.iron_staff),
+    ("prop_khakkhara", relic.khakkhara),
+    ("prop_golden_bowl", relic.golden_bowl),
     ("prop_nezha_avatar", gongbi.nezha_avatar),
     ("prop_nezha_grip", gongbi.nezha_grip),
     ("prop_pangu_banner", armory.pangu_banner),
     ("prop_apricot_banner", armory.apricot_banner),
-    ("prop_silver_banner", armory.silver_banner),
-    ("prop_seven_scroll", armory.seven_scroll),
-    ("prop_feihu_mount", armory.feihu_mount),
     ("prop_bajie_rake", armory.bajie_rake),
     ("prop_vajra", armory.vajra),
-    ("prop_feihu_lance", armory.feihu_lance),
     ("prop_moon_spade", armory.moon_spade),
-    ("prop_peach", armory.peach),
     ("prop_jade_ruyi", armory.jade_ruyi),
     ("prop_fire_chariot", armory.fire_chariot),
     ("prop_dragon_rope", armory.dragon_rope),
@@ -1027,27 +1031,21 @@ ALL_PROPS = [
     ("prop_array_liangyi", seals.array_liangyi),
     ("prop_array_jiuqu", seals.array_jiuqu),
     ("prop_guardian_seal", draw_prop_guardian_seal),
-    # === 17 REQUIRED + 2 BONUS COLLECTOR PROPS (TOTAL 44) ===
     ("prop_houyi_bow", gongbi.vermilion_bow),
     ("prop_sun_crow", gongbi.sun_crow),
     ("prop_sun_arrow", draw_prop_sun_arrow),
-    ("prop_luya_knife", draw_prop_luya_knife),
-    ("prop_white_gourd", draw_prop_white_gourd),
     ("prop_samadhi_lotus", draw_prop_samadhi_lotus),
     ("prop_banana_fan", draw_prop_banana_fan),
     ("prop_taiji_scroll", draw_prop_taiji_scroll),
     ("prop_fuxi_guqin", draw_prop_fuxi_guqin),
     ("prop_willow_dew", gongbi.willow_dew),
-    ("prop_cosmos_sleeve", draw_prop_cosmos_sleeve),
     ("prop_xingtian_shield", armory.xingtian_shield),
     ("prop_xingtian_axe", armory.xingtian_axe),
     ("prop_sea_pearl_orb", draw_prop_sea_pearl_orb),
     ("prop_golden_dipper", draw_prop_golden_dipper),
-    ("prop_fire_hood", draw_prop_fire_hood),
     ("prop_wind_thunder_wing", draw_prop_wind_thunder_wing),
     ("prop_talisman_seal", draw_prop_talisman_seal),
     ("prop_pagoda_tower", draw_prop_pagoda_tower),
-    ("prop_golden_bell", draw_prop_golden_bell),
     *[("prop_scroll_" + draw.__name__.removeprefix("glyph_"), draw) for draw in seals.SCROLLS],
 ]
 

@@ -571,3 +571,113 @@ def sun_wukong_awakened():
     lotus_throne(s,154,225,1.12,AQUA)
     lotus_throne(s,96,225,1.29,GOLD)
     return s.finish(386)
+
+
+def clear_scroll():
+    """Full resolution transparent layer for moving weapons and apparitions."""
+    s=Scroll(0,[INK,INK])
+    s.image.paste((0,0,0,0),(0,0,192,224))
+    return s
+
+
+def wukong_grip(blessed=False):
+    s=clear_scroll()
+    fist(s,138,100,1.13,-1.30,f=SAND if blessed else SKIN)
+    return s.image
+
+
+def wukong_avatar(blessed=False):
+    """An independent hand and the moving staff share the same local pivot."""
+    s=clear_scroll()
+    p,l=s.p,s.l
+    if blessed:
+        dharma_wheel(s,91,88,77)
+        for q in [-1,1]:
+            with s.at(90,89,sign=q):
+                p(AQUA[2],'21 6 C 115 -41 34 96 94 39 Q 64 80 40 36 11 20',INK)
+                p(AQUA[4],'38 4 Q 54 1 59 27 51 14 59 37 38 5')
+                l(GOLD[6],'38 4 Q 55 0 61 27 Q 68 59 90 43')
+        with s.at(22,11,.65):
+            sutra_robe(s)
+            peaceful_visage(s)
+            mala(s)
+        p(AQUA[1],'28 162 22 136 28 118 38 102 91 142 114 134 121 107 155 105 168 130 164 156 156 166 101 180 57 172',INK,2)
+        p(AQUA[3],'33 163 24 135 37 109 70 137 56 160 77 155 90 169 126 147 127 115 150 115 166 130 157 122 162 143 135 168')
+        p(AQUA[5],'36 131 43 129 64 138 44 135 51 145 29 134')
+        p(AQUA[5],'139 152 141 133 136 126 161 132 153 135 158 150 149 142 146 165')
+        for x,y in [(49,122),(138,119)]:
+            s.rim((GOLD[0],GOLD[3],GOLD[6]),[(x-16,y-3),(x,y+6),(x+15,y-3)],7)
+            for j in range(-2,3):
+                s.bead(x+j*7,y+7-abs(j)*3,5,AQUA)
+        abhaya(s,49,103,.88,-.18)
+        for x,y,r in [(108,151,4),(100,157,5),(92,161,5),(84,157,4),(76,152,4)]:
+            s.bead(x,y,r)
+        for x,y,k in [(42,171,.66),(141,172,.66),(92,176,1.02)]:
+            lotus_throne(s,x,y,k,IVORY)
+        lotus_throne(s,92,189,1.52,GOLD)
+        for i in range(-3,4):
+            lotus_petal(s,92+i*12,184-abs(i)*3,.95,math.pi-i*.42,AQUA)
+        s.bead(92,188,11)
+        s.bead(92,188,8,AQUA)
+        for x,y,k,a in [(8,49,.5,-.3),(176,68,.6,.42),(20,169,.7,-.79),(147,201,.66,.4),(35,212,.58,-.2)]:
+            lotus_petal(s,x,y,k,a,IVORY)
+    else:
+        for x,y,k,a in [(85,100,2.3,-.77),(47,90,1.3,-.65),(67,88,1.34,-.47),(130,105,1.7,.61),(120,89,1.56,.18),(152,143,1.38,.34)]:
+            plume(s,x,y,k,a)
+        p(CARMINE[1], '76 77 C 44 71 35 40 0 68 Q 29 57 9 109 Q 27 102 15 146 38 122 60 135',INK)
+        p(CARMINE[3],'56 73 Q 27 47 10 65 Q 30 58 14 100 35 80 29 94')
+        l(GOLD[5],'8 65 Q 30 58 15 103 30 94')
+        with s.at(15,12,.685):
+            qi_tian(s)
+            simian(s)
+            pheasant(s,108,29,.98,-.07)
+            pheasant(s,87,39,.82,-.42)
+            phoenix_crown(s)
+        p(CARMINE[3],'21 80 11 119 7 108 2 134 4 154 15 147 5 169 29 160 44 137',INK)
+        p(CARMINE[5],'13 117 11 135 19 116 9 151 5 132 8 120 9 130')
+        l(GOLD[5],'8 157 16 128 15 148 26 127')
+        p(MANE[1],'32 112 14 134 22 164 54 190 85 181 95 153 49 153 51 127',INK)
+        p(MANE[4],'30 127 28 142 44 146 38 146 50 160 24 153')
+        vambrace(s,34,159,.95,.33)
+        mudra(s,81,152,.86,.35,f=SKIN)
+        p(MANE[2],'116 98 137 121 145 104 155 133 144 146 119 134')
+        vambrace(s,145,150,.94,-1.71)
+        for x,y,k,a in [(51,183,1.34,-1.02),(94,199,1.45,1.4),(144,177,1.6,.64),(111,180,1.06,.11)]:
+            plume(s,x,y,k,a)
+        p(SAND[2],'6 132 Q 42 180 83 162 Q 125 154 160 171 Q 172 172 180 150 Q 161 197 147 186 122 186 158 204 103 193 86 219 78 196 30 195 42 187 22 184 53 177 Q 15 170 6 132',INK)
+        p(SAND[4],'21 154 Q 49 177 89 164 Q 108 159 132 166 Q 103 166 122 176 90 171 76 187 79 183 Q 67 173 50 183 64 174 Q 36 174 21 154')
+        p(SAND[5],'34 165 Q 63 175 84 166 74 173 91 170 Q 66 185 68 176')
+        l(SAND[6],'43 169 Q 68 175 84 166')
+        p(GOLD[5],'139 173 Q 164 184 174 163 Q 166 182 143 183 148 180 115 178')
+        p(SAND[3],'42 183 65 179 90 171 112 169 128 176 110 176 143 199 109 190 116 187 85 212 76 189 64 193 66 184')
+        p(SAND[5],'84 203 81 180 108 171 126 175 97 176 121 188 102 184')
+        p(SAND[6],'84 196 82 181 95 179 85 183 94 184')
+        for x,y,q in [(59,181,1),(120,178,-1)]:
+            with s.at(x,y,sign=q):
+                s.rim((SAND[1],GOLD[4]),'-19 7 C -13 10 -1 -2 8 -2 C 24 -2 17 13 10 8 Q 6 5 12 3',4)
+                l(GOLD[6],'-14 7 2 0 10 -3 15 -2')
+                l(GOLD[6],'9 5 13 4')
+        s.bead(87,184,7)
+        s.bead(87,184,5,CARMINE)
+        for x,y,r in [(36,168,4),(117,177,7),(84,167,3),(176,140,7),(152,52,4),(56,31,4)]:
+            spark(s,x,y,GOLD[6],r)
+    s.image.alpha_composite(wukong_grip(blessed))
+    return s.image
+
+
+def jingu_bang_awakened():
+    s=clear_scroll()
+    as_you_wish(s,48,16,.3,0,lotus=True)
+    for sign in [-1,1]:
+        with s.at(48,16,sign=sign):
+            for x in (16,38):
+                for q in (-1,1):
+                    s.p(GOLD[4],[(x-6,0),(x-8,6*q),(x+1,5*q),(x+5,0)],GOLD[0])
+                    s.l(GOLD[6],[(x-7,5*q),(x,4*q),(x+3,0)])
+            s.bead(18,0,4,MINT)
+            s.bead(37,0,4)
+            s.bead(37,0,2,MINT)
+            s.rim((GOLD[0],GOLD[3],GOLD[6]),'44 -5 44 5',7)
+            s.l(MINT[5],'1 -1 14 -1')
+            s.dot(GOLD[6],47,0)
+    return s.image.crop((0,0,96,32))
