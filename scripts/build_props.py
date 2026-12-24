@@ -16,6 +16,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 import build_armory as armory
+import build_gongbi as gongbi
 import build_seals as seals
 from pixel_lib import (
     CHAOS_IRID_CYAN,
@@ -1066,6 +1067,8 @@ ALL_PROPS = [
     ("prop_jingu_bang", armory.jingu_bang),
     ("prop_wukong_avatar", armory.wukong_avatar),
     ("prop_wukong_grip", armory.wukong_grip),
+    ("prop_nezha_avatar", gongbi.nezha_avatar),
+    ("prop_nezha_grip", gongbi.nezha_grip),
     ("prop_pangu_banner", armory.pangu_banner),
     ("prop_apricot_banner", armory.apricot_banner),
     ("prop_silver_banner", armory.silver_banner),
