@@ -1,7 +1,7 @@
 import { DEITIES, ELEMENT_INFO } from '../data/deities';
 import type { BattleEvent, BattleState, BattleSummaryReport, SignatureVfxId, TreasureTier } from '../types';
 import type { FxSystem } from './fxSystem';
-import { SkillTrack, type Cast, type Damage, type RGB } from './battleMotion';
+import { SkillTrack, type ArenaProjection, type Cast, type Damage, type RGB } from './battleMotion';
 import { playImpact } from './battleActionFx';
 import { playBossPhase } from './battleResponseFx';
 
@@ -55,6 +55,8 @@ export interface FloatingCallout {
 export const calloutLifetime = (major: boolean, minor: boolean) => major ? 1.95 : minor ? 1.05 : 1.46;
 export const calloutSpeed = (speed: number) => speed === 3 ? 2.45 : speed;
 const TURBO_ACTION_SPEED = 4.8;
+const horizontalPan = (width: number) => Math.min(54, width * 0.05);
+const verticalPan = (height: number) => Math.min(36, height * 0.055);
 
 export interface ChoreoCallbacks {
   onFloatingText: (callout: FloatingCallout) => void;
@@ -135,6 +137,40 @@ export class BattleChoreographer {
     return !!this.action || this.queue.length > 0 || this.waitTimer > 0 || this.hitstopTimer > 0;
   }
 
+  /** Rotation can happen during hitstop, an inspection or an interrupted
+   * stroke. Sample the exact same instant at the new slot coordinates. */
+  public reflow(p: ArenaProjection, width: number, height: number,
+    visuals: Map<string, UnitVisualState>, fx: FxSystem, reduced: boolean): void {
+    const dx = horizontalPan(width) / horizontalPan(this.screenW || width);
+    const dy = verticalPan(height) / verticalPan(this.screenH || height);
+    this.camOffX *= dx;
+    this.camOffY *= dy;
+    this.targetCamOffX *= dx;
+    this.targetCamOffY *= dy;
+    this.screenW = width;
+    this.screenH = height;
+    for (const v of visuals.values()) {
+      v.x = p.x(v.x);
+      v.y = p.y(v.y);
+      v.offsetX *= p.scale;
+      v.offsetY *= p.scale;
+      for (const g of v.ghosts) {
+        g.x = p.x(g.x);
+        g.y = p.y(g.y);
+      }
+    }
+    fx.reflow(p);
+    if (this.action) {
+      this.action.reflow(p);
+      this.samplePose(this.action, visuals, fx, reduced);
+      const v = visuals.get(this.action.cast.casterUid);
+      if (v && fx.actionFrame) {
+        v.x = fx.actionFrame.actor.x + v.offsetX;
+        v.y = fx.actionFrame.actor.y + v.offsetY;
+      }
+    }
+  }
+
   /** An explicit skip applies remaining state events once, without replaying sound or deferred attacks. */
   public flushRemaining(visuals: Map<string, UnitVisualState>, state: BattleState | null, cb: ChoreoCallbacks): void {
     while (this.queue.length > 0) {
@@ -208,8 +244,9 @@ export class BattleChoreographer {
     this.targetCamZoom = zoom;
     const deltaX = (screenW * 0.5 - x) * 0.17;
     const deltaY = (screenH * 0.45 - y) * 0.17;
-    this.targetCamOffX = Math.max(-54, Math.min(54, deltaX));
-    this.targetCamOffY = Math.max(-36, Math.min(36, deltaY));
+    const limitX = horizontalPan(screenW), limitY = verticalPan(screenH);
+    this.targetCamOffX = Math.max(-limitX, Math.min(limitX, deltaX));
+    this.targetCamOffY = Math.max(-limitY, Math.min(limitY, deltaY));
     this.focusHoldTimer = hold;
   }
 

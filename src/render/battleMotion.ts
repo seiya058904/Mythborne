@@ -5,6 +5,8 @@ export type Cast = Extract<BattleEvent, { type: 'cast' }>;
 export type Damage = Extract<BattleEvent, { type: 'damage' }>;
 type Status = Extract<BattleEvent, { type: 'status' }>;
 export type Point = { x: number; y: number };
+export type ArenaProjection = { x: (x: number) => number; y: (y: number) => number; scale: number };
+export const motionScale = (w: number, h: number) => Math.max(0.55, Math.min(1.23, w / 570, h / 705));
 export type RGB = [number, number, number];
 export type Delivery = 'sweep' | 'thrust' | 'cleave' | 'avatar' | 'arrow' | 'blade' | 'orb'
   | 'fire' | 'water' | 'bolt' | 'wind' | 'seal' | 'ward' | 'heal' | 'hound' | 'eye' | 'void'
@@ -272,6 +274,15 @@ export class SkillTrack {
     this.phase = this.last ? 'recovery' : 'between';
   }
 
+  /** Contact and the previous stroke are snapshots, independent of recoil. */
+  reflow(p: ArenaProjection): void {
+    for (const point of [this.impactPoint, this.previousPoint, this.previousPose]) {
+      if (!point) continue;
+      point.x = p.x(point.x);
+      point.y = p.y(point.y);
+    }
+  }
+
   /** A boss transformation or guardian reveal may last longer than a whole
    * strike. Pull the attacker back while the intervening event is visible. */
   yieldToReaction(): void {
@@ -304,7 +315,7 @@ export class SkillTrack {
   }
 
   sample(home: Point, target: Point, width: number, height: number, reduced: boolean): MotionFrame {
-    const scale = Math.max(0.55, Math.min(1.23, width / 570, height / 705));
+    const scale = motionScale(width, height);
     // Keep the same weapon hand for the whole action. Choosing it again on a
     // column change would mirror the performer through the target in one frame.
     const side = this.side ??= target.x >= width * 0.5 - Math.min(22, width * 0.06) ? 1 : -1;

@@ -3,7 +3,7 @@ import type { ActiveGuardianState, ElementReactionKind, SignatureVfxId, Treasure
 import { DEITIES } from '../data/deities';
 import { drawAction, playImpact } from './battleActionFx';
 import { drawFormations, unfoldFormation, type FormationField } from './battleArrayFx';
-import { SkillTrack, type MotionFrame, type Point, type RGB } from './battleMotion';
+import { SkillTrack, type ArenaProjection, type MotionFrame, type Point, type RGB } from './battleMotion';
 
 interface Particle {
   x: number;
@@ -180,6 +180,38 @@ export class FxSystem {
   public reducedMotion = false;
   public turbo = false;
   public actionFrame: MotionFrame | null = null;
+
+  /** Map all live emitters to the resized board without advancing their clocks.
+   * Rebound endpoints are live unit references and move with those units. */
+  public reflow({ x, y, scale }: ArenaProjection): void {
+    const move = (p: Point) => {
+      p.x = x(p.x);
+      p.y = y(p.y);
+    };
+    for (const list of [this.particles, this.rings, this.lights, this.flames,
+      this.slashes, this.clips, this.shockwaves, this.treasureManifests]) list.forEach(move);
+    for (const p of this.treasureManifests) p.targets.forEach(move);
+    for (const p of this.rings) { p.r0 *= scale; p.r1 *= scale; }
+    for (const p of [...this.lights, ...this.flames]) p.r *= scale;
+    for (const p of [...this.slashes, ...this.clips]) { p.w *= scale; p.h *= scale; }
+    for (const p of [...this.beams, ...this.props]) {
+      p.x0 = x(p.x0);
+      p.y0 = y(p.y0);
+      p.x1 = x(p.x1);
+      p.y1 = y(p.y1);
+    }
+    for (const p of this.props) {
+      p.turnover?.targets.forEach(move);
+      p.w0 *= scale; p.h0 *= scale; p.w1 *= scale; p.h1 *= scale;
+      p.arcH *= scale;
+      if (p.orbitCenter) {
+        move(p.orbitCenter);
+        p.orbitCenter.rx *= scale;
+        p.orbitCenter.ry *= scale;
+      }
+    }
+    this.radialOrigin = [x(this.radialOrigin[0]), y(this.radialOrigin[1])];
+  }
 
   public clear(): void {
     this.particles.length = 0;

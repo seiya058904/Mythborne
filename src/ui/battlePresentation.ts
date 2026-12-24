@@ -1,5 +1,8 @@
 import { DEITIES } from '../data/deities';
-import { calloutLifetime, calloutSpeed, type CinematicBanner, type FloatingCallout } from '../render/choreographer';
+import { calloutLifetime, calloutSpeed, type BattleChoreographer, type CinematicBanner, type FloatingCallout, type UnitVisualState } from '../render/choreographer';
+import { motionScale, type ArenaProjection } from '../render/battleMotion';
+import type { FxSystem } from '../render/fxSystem';
+import type { BattleLayout } from './battleLayout';
 import type { GlEngine } from '../render/glEngine';
 import type { ElementType, SettingsData } from '../types';
 import { astrolabe, cloud, escapeHtml, sprite } from './ornament';
@@ -47,6 +50,37 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(n, hi));
 
+/** Preserve all twelve slot centers and both viewport edges. Simple width
+ * and height ratios miss the lateral labels on a short landscape phone. */
+export function arenaProjection(from: BattleLayout, to: BattleLayout): ArenaProjection {
+  const cols = (l: BattleLayout) => [0, ...[0, 1, 2].map(i => l.coordinates('enemy', i).x), l.width];
+  const rows = (l: BattleLayout) => [0, ...[0, 3].map(i => l.coordinates('enemy', i).y),
+    ...[0, 3].map(i => l.coordinates('player', i).y), l.height];
+  const map = (a: number[], b: number[]) => (n: number) => {
+    let i = 1;
+    while (i < a.length - 1 && a[i] < n) i++;
+    return b[i - 1] + (n - a[i - 1]) / Math.max(1, a[i] - a[i - 1]) * (b[i] - b[i - 1]);
+  };
+  return {
+    x: map(cols(from), cols(to)),
+    y: map(rows(from), rows(to)),
+    scale: motionScale(to.width, to.height) / motionScale(from.width, from.height),
+  };
+}
+
+interface FloatingNumber {
+  element: HTMLElement;
+  age: number;
+  life: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  major: boolean;
+  minor: boolean;
+  lift: number;
+}
+
 // Cut-in animation progress comes entirely from the combat clock. Switching
 // speed, pausing, and returning from a hidden tab preserve the current pose.
 export class BattlePresentation {
@@ -56,10 +90,30 @@ export class BattlePresentation {
   private host?: HTMLElement;
   private hits = new Map<string, { count: number; total: number; x: number; y: number; element: HTMLElement }>();
   private lastHealing?: HTMLElement;
-  private readonly numbers = new Set<{
-    element: HTMLElement; age: number; life: number; x: number; y: number; width: number; height: number;
-    major: boolean; minor:boolean; lift:number;
-  }>();
+  private readonly numbers = new Set<FloatingNumber>();
+
+  reflow(previous: BattleLayout, board: BattleLayout, gl: GlEngine, settings: SettingsData,
+    choreo: BattleChoreographer, visuals: Map<string, UnitVisualState>, fx: FxSystem): void {
+    if (previous.width === board.width && previous.height === board.height) return;
+    const p = arenaProjection(previous, board);
+    choreo.reflow(p, board.width, board.height, visuals, fx, settings.reducedMotion);
+    for (const h of this.hits.values()) {
+      h.x = p.x(h.x);
+      h.y = p.y(h.y);
+    }
+    const visible = [...this.numbers];
+    this.numbers.clear();
+    for (const n of visible) {
+      n.x = p.x(n.x);
+      n.y = p.y(n.y);
+      n.lift = 0;
+      this.place(n, board.width, board.height);
+      for (const h of this.hits.values()) {
+        if (h.element === n.element) { h.x = n.x; h.y = n.y; }
+      }
+    }
+    this.sync(choreo.activeBanner, gl, settings, 0);
+  }
 
   clear(): void {
     this.lastHealing = undefined;
@@ -152,6 +206,16 @@ export class BattlePresentation {
     const text = document.createElement('b');
     text.textContent = aid&&previous?`+${total}`:c.value || c.text;
     el.append(text);
+    const number = { element: el, x: previous ? previous.x : c.x, y: previous ? previous.y : c.y,
+      width: 0, height: 0, age: 0, major, minor, lift: 0, life: calloutLifetime(major, minor) };
+    this.place(number, width, height);
+    layer.append(el);
+    if (hit) this.hits.set(hit, { count, total, x: number.x, y: number.y, element: el });
+  }
+
+  private place(number: FloatingNumber, width: number, height: number): void {
+    const { element: el, major, minor } = number;
+    const text = el.querySelector('b')?.textContent || '';
     const narrow = width<=height;
     // Repeated blows update one cluster at the same target, leaving room
     // for separate reaction, shield and status messages.
@@ -161,11 +225,12 @@ export class BattlePresentation {
     const labelPx=clamp(.0116*width,13,20);
     const caption=el.querySelector('span')?.textContent||'';
     const w=Math.min(width-14,Math.max(44,caption.length*labelPx*.93+6,
-      text.textContent.length*(minor?labelPx:px*.61)+9));
-    const h=minor?labelPx*1.3:px+(caption?labelPx*1.2:0)+3;
+      text.length*(minor?labelPx:px*.61)+9));
+    const ward = el.querySelector('small') ? (width < 700 ? 19 : 26) : 0;
+    const h=minor?labelPx*1.3:px+(caption?labelPx*1.2:0)+3+ward;
     const floor=this.headerBottom+h/2+5;
-    const x0=clamp(previous?previous.x:c.x,w/2+6,width-w/2-6);
-    const y0=clamp(previous?previous.y:c.y,floor,height-h/2-5);
+    const x0=clamp(number.x,w/2+6,width-w/2-6);
+    const y0=clamp(number.y,floor,height-h/2-5);
     let x=x0,y=y0,best=Infinity;
     // Score short horizontal as well as vertical moves against where the
     // other labels are now. Crossing a rank to avoid a tiny tag is costly.
@@ -186,9 +251,10 @@ export class BattlePresentation {
     }
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
-    layer.append(el);
-    if (hit) this.hits.set(hit, { count, total, x, y, element: el });
-    this.numbers.add({ element: el, x, y, width: w, height: h, age: 0, major, minor, lift:0,
-      life: calloutLifetime(major, minor) });
+    number.x = x;
+    number.y = y;
+    number.width = w;
+    number.height = h;
+    this.numbers.add(number);
   }
 }

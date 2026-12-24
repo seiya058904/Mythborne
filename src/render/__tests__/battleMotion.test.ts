@@ -6,6 +6,8 @@ import { CAMPAIGN_STAGES } from '../../data/campaign';
 import { SECRET_SCROLLS } from '../../data/scrolls';
 import { createFreshSave } from '../../engine/saveManager';
 import { createBattleState, executeArenaRound } from '../../engine/battleEngine';
+import { battleLayout } from '../../ui/battleLayout';
+import { arenaProjection } from '../../ui/battlePresentation';
 import type { BattleEvent, BattleState } from '../../types';
 import { BattleChoreographer, calloutLifetime, calloutSpeed, type ChoreoCallbacks, type FloatingCallout, type UnitVisualState } from '../choreographer';
 import { FxSystem } from '../fxSystem';
@@ -61,6 +63,39 @@ function timeline(events: BattleEvent[], state?: BattleState) {
 }
 
 describe('Causal battle choreography', () => {
+  it('rotates all slot centers and a stopped cudgel without advancing time or triggering a second hit', () => {
+    const sizes = [[844, 390], [390, 844], [2560, 1440], [320, 568], [568, 320], [1280, 720]];
+    for (const boss of [false, true]) {
+      let from = battleLayout(1280, 720, boss);
+      for (const [w, h] of sizes) {
+        const to = battleLayout(w, h, boss);
+        const p = arenaProjection(from, to);
+        for (const team of ['enemy', 'player'] as const) for (let i = 0; i < 6; i++) {
+          const a = from.coordinates(team, i);
+          expect({ x: p.x(a.x), y: p.y(a.y) }).toEqual(to.coordinates(team, i));
+        }
+        from = to;
+      }
+    }
+    const s = timeline([cast('sun_wukong'), hit(), hit()]);
+    for (let i = 0; i < 200 && s.dispatched.length < 2; i++) s.step();
+    const before = s.FX.actionFrame!.action.time;
+    const stop = s.director.hitstopTimer;
+    expect(stop).toBeGreaterThan(0);
+    const old = battleLayout(1280, 720, false), next = battleLayout(390, 844, false);
+    const p = arenaProjection(old, next);
+    for (const v of s.visuals.values()) { v.baseX = p.x(v.baseX); v.baseY = p.y(v.baseY); }
+    s.director.reflow(p, next.width, next.height, s.visuals, s.FX, false);
+    const f = s.FX.actionFrame!;
+    const v = s.visuals.get('target')!;
+    expect(f.target).toEqual({ x: v.x, y: v.y });
+    expect(f.action.time).toBe(before);
+    expect(s.director.hitstopTimer).toBe(stop);
+    expect(s.dispatched.map(e => e.type)).toEqual(['cast', 'damage']);
+    expect(f.width).toBe(next.width);
+    expect(f.height).toBe(next.height);
+  });
+
   it('holds every actual cudgel contact before shifting HP, including crossed frames and a counter', () => {
     const counter = { ...hit('actor'), sourceUid: 'target', isCounter: true };
     const events = [cast('sun_wukong'), hit(), counter, hit(), hit()];
