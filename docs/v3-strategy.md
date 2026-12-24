@@ -187,10 +187,10 @@
 
 ## 5. 复核历史数据
 
-历史版本需要本地包含 `1dac05db`、`0c5dc33`、`5bac559` 的 Git 历史和项目锁定依赖。使用对应 `5bac559` 的独立本地副本，运行以下命令。当前主线的成长接口已发生变化。
+历史版本需要本地包含 `1dac05db`、`0c5dc33`、`5bac559` 的 Git 历史和项目锁定依赖。从当前项目根目录运行下方命令，脚本会读取 `5bac559` 的引擎、数据和实验代码，在 `output/v3/tactics/archive-5bac559/` 中独立运行。加上 `--prepare-only` 仅生成该副本，适合检查源代码或在副本内逐项复验。
 
 ```powershell
 node scripts/v3_strategy_verify.mjs
 ```
 
-逐项脚本在 [历史验证入口](../scripts/v3_strategy_verify.mjs) 中列出。默认只写 `output/v3/tactics/`。控制组通过 `git show` 获取旧引擎，不访问网络或真实存档。`policies.json` 含计时，`policy-pairs.json` 含配对细节，`policy-diagnostics.json` 含首次分歧，`ultimate-rows.json`、`swaps-pairs.json`、`relic-pairs.json`、`endless-pairs.json` 与 `economy-*-runs.json` 保存原始轨迹。`matrix-full/manifest.json` 记录组合、种子、目标、阵容与输入指纹，每位候选各有 30,360 行。静态汇总表不包含机器计时。
+逐项脚本在 [历史验证入口](../scripts/v3_strategy_verify.mjs) 中列出。结果放在上述副本内的 `output/v3/tactics/`，包括用 `--write-tables` 指定的文档也只写入副本。控制组通过 `git show` 获取旧引擎，不访问网络或真实存档。`policies.json` 含计时，`policy-pairs.json` 含配对细节，`policy-diagnostics.json` 含首次分歧，`ultimate-rows.json`、`swaps-pairs.json`、`relic-pairs.json`、`endless-pairs.json` 与 `economy-*-runs.json` 保存原始轨迹。`matrix-full/manifest.json` 记录组合、种子、目标、阵容与输入指纹，每位候选各有 30,360 行。静态汇总表不包含机器计时。

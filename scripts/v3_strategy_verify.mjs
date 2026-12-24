@@ -1,25 +1,27 @@
 // Historical progression study at 5bac559. For reproduction use that revision. See docs/v3-strategy.md.
 /** One process at a time, with isolated options for each experiment.
- * node scripts/v3_strategy_verify.mjs                  # read-only tree, writes output/v3/tactics
- * node scripts/v3_strategy_verify.mjs --write-tables   # also refresh docs/v3-strategy/
+ * node scripts/v3_strategy_verify.mjs                  # writes to the ignored archive only
+ * node scripts/v3_strategy_verify.mjs --prepare-only   # stage matching sources without simulations
+ * node scripts/v3_strategy_verify.mjs --write-tables   # also writes tables inside that archive
  */
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { runner, studyRoot } from './v3_strategy_archive.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
-const out = resolve(root, 'output/v3/tactics');
-mkdirSync(out, { recursive: true });
 const flags = new Set(process.argv.slice(2));
 for (const argument of flags) {
-  if (!['--write-tables', '--skip-matrix'].includes(argument)) throw new Error('Unknown option ' + argument);
+  if (!['--write-tables', '--skip-matrix', '--prepare-only'].includes(argument)) throw new Error('Unknown option ' + argument);
 }
+const root = studyRoot();
+if (flags.has('--prepare-only')) process.exit(0);
+const out = resolve(root, 'output/v3/tactics');
+mkdirSync(out, { recursive: true });
 const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('V3_')));
 function run(name, script, options = {}) {
   const start = performance.now();
   console.log('[start]', name);
-  const result = spawnSync(process.execPath, ['node_modules/vite-node/vite-node.mjs', 'scripts/v3_strategy' + script],
+  const result = spawnSync(process.execPath, [runner, 'scripts/v3_strategy' + script],
     { cwd: root, env: { ...base, ...options }, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024, windowsHide: true });
   const detail = (result.stdout ?? '') + (result.stderr ?? '');
   writeFileSync(resolve(out, name + '.log'), detail);
