@@ -760,10 +760,11 @@ def mudra(s, x, y, k=1, angle=0, sign=1, f=FAIR):
 
 
 def nezha_grip():
-    """Same origin as the avatar. Reapply the fist over the projected shaft."""
+    """Same origin as the avatar. Two grips close around the ring and spear."""
     s = Scroll(1, [INK, INK])
     s.image.paste((0, 0, 0, 0), (0, 0, W, H))
     fist(s, 140, 109, .72, -.72)
+    fist(s, 43, 97, .72, .49)
     return s.image.crop((0, 0, 192, 168))
 
 
@@ -1036,3 +1037,131 @@ def eclipse(s, x, y, t=NIGHT, r=73):
             s.p(t[3],'0 3 Q 16 -4 27 1 Q 42 1 48 -3 118 4 64 6 76 9 0 8')
             s.p(t[4],'0 5 44 4 73 6 40 5 52 6')
             s.l(t[5],'0 1 32 1 49 -1 83 1')
+
+
+def sun_crow():
+    """Three-legged crow seen in profile, against the separate GPU sun."""
+    s=Scroll(11, [INK,INK])
+    s.image.paste((0,0,0,0), (0,0,W,H))
+    p,l=s.p,s.l
+    # Far wing, held higher, and long black tail streamers.
+    p(ONYX[0], '33 32 38 9 45 2 44 13 49 6 47 16 52 11 47 25 44 32', GOLD[3])
+    p(ONYX[2], '35 28 41 10 41 25 45 19 41 27')
+    l(GOLD[5], '39 17 41 11')
+    p(ONYX[0], '29 27 12 32 2 28 7 34 1 36 8 38 1 45 13 44 6 50 24 45 33 36', GOLD[4])
+    p(ONYX[2], '26 32 8 36 17 38 6 43 18 40 14 45 23 40')
+    l(GOLD[4], '16 42 23 37')
+    # Three separated knees, shins and curled claws.
+    for x,y,k in [(23,40,-4),(32,42,0),(40,39,3)]:
+        with s.at(x,y):
+            p(GOLD[3],[(0,0),(4,1),(1,6),(3+k,11),(8+k,9),(9+k,14),(6+k,12),(4+k,14),(1+k,12),(-2,7)],GOLD[0])
+            l(GOLD[5],[(2,1),(-1,6),(2+k,11),(8+k,11)])
+            l(GOLD[4],[(3+k,13),(1+k,15),(3+k,17)])
+            s.dot(GOLD[6],7+k,11)
+    # Breast and head.
+    p(ONYX[1], '22 32 C 34 29 38 24 44 21 52 20 Q 56 22 57 26 51 30 Q 47 43 41 44 42 47 34 45 31 48 24 44 18 46',GOLD[5])
+    p(ONYX[2], '40 30 48 23 53 23 46 30 42 40 30 44 35 39')
+    p(ONYX[0], '39 35 43 27 49 24 47 30 44 38 33 44')
+    p(GOLD[4], '53 24 Q 61 25 62 31 53 28 49 28', GOLD[1])
+    l(GOLD[6],'54 25 59 27')
+    p(GOLD[2],'59 29 55 31 50 29')
+    l(GOLD[5], '54 27 60 29')
+    p(FLAME[3],'43 24 39 15 46 20 45 16 52 21')
+    l(GOLD[6],'43 23 51 20 55 22')
+    p(INK,'45 23 52 23 48 27')
+    l(FLAME[4], '46 24 49 24')
+    s.dot(GOLD[6],49,24)
+    l(GOLD[4],'44 28 49 30 41 40')
+    l(GOLD[6],'45 35 43 38')
+    l(GOLD[2], '34 40 42 33')
+    l(GOLD[4], '38 41 41 37')
+    l(GOLD[3], '18 41 29 37')
+    l(GOLD[3], '9 34 18 36')
+    l(GOLD[2], '45 15 39 24')
+    # Near wing carries the gilded shafts and separated primaries.
+    p(ONYX[0], '29 37 19 26 5 18 14 19 2 8 16 14 8 1 25 11 22 5 35 16 39 29 34 34', GOLD[5])
+    p(ONYX[2], '12 5 28 15 27 11 35 19 36 29 24 23 11 14 24 19')
+    p(ONYX[1], '16 9 27 16 27 13 33 20 37 30 31 29 30 24 20 15')
+    p(GOLD[3], '13 7 27 15 33 21 36 27 32 24 30 20 24 20 16 15 26 18')
+    p(GOLD[5], '21 12 26 14 34 24 29 21')
+    l(GOLD[3], '11 21 20 23 30 31')
+    l(GOLD[5], '22 29 28 34')
+    s.bead(35,32,4)
+    s.bead(35,32,2,CARMINE)
+    spark(s,31,27,GOLD[6],3)
+    return s.image.crop((0,0,64,64))
+
+
+def vermilion_bow():
+    """Recurve limbs. The string and solar arrow are drawn by the animator."""
+    s=Scroll(65,[INK,INK])
+    s.image.paste((0,0,0,0), (0,0,W,H))
+    p,l=s.p,s.l
+    for flip in (-1,1):
+        with s.at(0,40,angle=math.pi if flip<0 else 0,sign=flip):
+            p(CARMINE[2], '41 0 Q 51 17 18 28 18 34 Q 54 26 51 0', INK,2)
+            p(CARMINE[4], '45 4 Q 50 20 24 28 28 29 Q 47 22 49 10')
+            l(GOLD[4], '43 4 Q 45 19 28 24')
+            l(GOLD[5], '50 3 Q 49 23 26 32')
+            s.rim((GOLD[1],GOLD[5]),'37 19 42 25',4)
+            p(GOLD[2], '41 16 45 18 49 14 53 8 54 20 49 24 47 22 40 27 44 20', GOLD[0])
+            p(GOLD[4], '43 23 48 17 53 11 51 19 47 20')
+            l(GOLD[6], '43 25 46 20 50 18')
+            p(GOLD[2], '11 25 21 29 28 25 34 27 28 31 32 34 24 33 19 37 8 35 4 27',GOLD[0])
+            p(GOLD[4], '6 29 18 32 27 27 32 27 26 30 28 33 22 32 19 35 9 34')
+            l(GOLD[6], '8 31 12 34 19 35')
+            p(FLAME[3],'9 32 3 28 3 19 8 26 10 24 15 29',FLAME[1])
+            l(FLAME[5],'5 23 7 28 12 30')
+            s.bead(18,29,4)
+            s.bead(27,29,2,CARMINE)
+            l(GOLD[6], '31 22 34 23')
+    with s.at(46,40):
+        p(GOLD[3], '-6 -12 5 -7 14 -10 10 -4 16 0 10 4 14 10 5 7 -6 12 -8 0',GOLD[0])
+        p(GOLD[5], '-6 -10 2 -4 11 -8 7 -2 14 0 7 2 9 6 1 4 -5 9 -3 0')
+        s.bead(0,0,7)
+        s.bead(0,0,5,CARMINE)
+        l(GOLD[6], '0 -3 2 0 0 3 -2 0 0 -3')
+        spark(s,0,0,'ffffdc',3)
+    return s.image.crop((0,0,64,80))
+
+
+def jade_vase(s):
+    """Yangliu purification vase. Leave the space below (52,47) transparent
+    for the first falling drop; the same carving appears on Cihang's card.
+    """
+    p,l,o = s.p,s.l,s.o
+    s.mat=GILT
+    p(GOLD[2],'14 73 17 69 24 64 32 69 35 73', GOLD[0],2)
+    l(GOLD[5],'15 72 33 72',2)
+    s.mat=GEM
+    p(FROST[3], '19 33 29 33 29 40 C 33 45 43 53 32 65 27 69 19 68 C 5 57 12 46 19 41',FROST[0],2)
+    p(FROST[5], '20 33 26 34 26 42 C 37 47 34 61 25 65 17 63 C 12 56 12 49 20 42')
+    p(FROST[6], '21 34 25 35 24 43 C 36 50 28 57 24 61 17 57 Q 15 48 21 43')
+    l(FROST[6], '18 46 15 50 15 54')
+    p(MINT[3], '13 55 Q 15 60 22 60 15 55 20 56 23 60 23 50 27 56 26 61 32 55 36 54 Q 31 66 22 67 Q 17 66 13 55')
+    p(MINT[5], '15 58 21 63 17 62 24 66 24 54 26 62 32 60 27 64 24 66 20 66')
+    l(MINT[6], '18 60 21 64')
+    s.mat=GILT
+    for y,r in [(69,6),(40,6),(33,5),(29,8)]:
+        s.rim((GOLD[0],GOLD[3],GOLD[6]),[(24-r,y),(24+r,y)],5)
+    s.bead(23,44,3,MINT)
+    s.mat=SILK
+    s.rim((MINT[0],MINT[3]), '24 27 C 29 9 55 1 52 42',3)
+    l(GOLD[5],'25 26 Q 32 13 40 12')
+    s.rim((MINT[1],MINT[4]),'39 11 Q 59 3 61 23',3)
+    for x,y,k,a in [(31,16,.69,1.2),(36,13,.86,.5),(42,11,.83,.18),
+                    (48,14,1,.54),(50,17,1,-.61),(51,23,.69,.52),
+                    (52,28,.73,-.65),(52,34,.8,-.13),(58,14,.46,.38)]:
+        with s.at(x,y,k,a):
+            p(MINT[2], '0 0 Q 8 7 -2 17 Q -4 8 0 0', MINT[0])
+            p(MINT[4], '0 1 Q 3 6 -1 14 Q -2 8 0 1')
+            l(MINT[6], '0 4 -1 9')
+    spark(s,18,49,'ffffff',3)
+    spark(s,29,30,GOLD[6],3)
+
+
+def willow_dew():
+    s=Scroll(71,[INK,INK])
+    s.image.paste((0,0,0,0), (0,0,W,H))
+    jade_vase(s)
+    return s.image.crop((0,0,64,80))

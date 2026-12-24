@@ -449,32 +449,8 @@ def draw_prop_guardian_seal() -> Image.Image:
 # 7. EXPANDED COLLECTOR MYTHIC PROPS (19 NEW ICONIC WEAPONS, RELICS & TALISMANS)
 # ==============================================================================
 
-def draw_prop_houyi_bow() -> Image.Image:
-    """Hou Yi Sun-Slaying Crimson-Gold Recurve Bow (射日赤金彤弓, 64x80, aiming RIGHT)."""
-    c = PixelCanvas(64, 80)
-    c.draw_radial_glow(36, 40, 30, (255, 168, 52), 0.34, mat=None, rings=5)
-    c.set_fg(True)
-    # Taut luminous pale-gold bowstring with drawn energy gleam at nock center
-    c.line(18, 11, 18, 69, (255, 245, 198))
-    c.line(19, 13, 19, 67, (255, 195, 78, 175))
-    c.draw_radial_glow(18, 40, 8, (255, 238, 145), 0.55, mat=None, rings=3)
-    c.px(18, 40, (255, 255, 255))
-    # Upper & lower sculpted crimson-gold recurve bow limbs (彤弓反曲)
-    c.draw_bezier_ribbon((14, 7), (32, 12), (48, 22), (45, 40), 2.2, 3.8, "imperial_red", outline=True, metallic=True, gold_edge=True, edge_ramp="gold")
-    c.draw_bezier_ribbon((14, 73), (32, 68), (48, 58), (45, 40), 2.2, 3.8, "imperial_red", outline=True, metallic=True, gold_edge=True, edge_ramp="gold")
-    # Swept golden-flame solar crow tips at both bow nocks
-    c.fill_shaded_polygon([(10, 6), (20, 6), (22, 12), (14, 13)], "gold", outline=True, metallic=True)
-    c.fill_shaded_polygon([(10, 74), (20, 74), (22, 68), (14, 67)], "gold", outline=True, metallic=True)
-    c.draw_bezier_ribbon((14, 8), (9, 5), (6, 9), (8, 15), 1.8, 0.8, "flame", outline=False)
-    c.draw_bezier_ribbon((14, 72), (9, 75), (6, 71), (8, 65), 1.8, 0.8, "flame", outline=False)
-    # Central ornate Sun-Crow Golden Grip Medallion & Guard Wing
-    c.fill_shaded_polygon([(41, 31), (53, 35), (56, 40), (53, 45), (41, 49), (44, 40)], "gold", outline=True, metallic=True)
-    c.fill_shaded_ellipse(46, 40, 4.4, 4.4, "flame", outline=True, light_bias=0.22)
-    c.px(46, 40, (255, 255, 240))
-    c.draw_sparkle_stars([(56, 40, 2), (16, 8, 2), (16, 72, 2)], (255, 246, 175))
-    return _finish_prop(c, ink=(36, 10, 12))
-
-
+# The recurve without a string lives in build_gongbi. The animator draws
+# both ends to the nocking point as the archer pulls the bow.
 def draw_prop_sun_arrow() -> Image.Image:
     """Golden Crow Solar Flame Arrow (金乌烈焰神箭, 96x32, pointing RIGHT)."""
     c = PixelCanvas(96, 32)
@@ -729,47 +705,7 @@ def draw_prop_fuxi_guqin() -> Image.Image:
     return _finish_prop(c, ink=(22, 8, 14))
 
 
-def draw_prop_willow_dew() -> Image.Image:
-    """Guanyin Willow Branch & White-Jade Vase of Purity Nectar (杨柳枝净瓶甘露, 64x80)."""
-    c = PixelCanvas(64, 80)
-    c.draw_radial_glow(36, 36, 30, (98, 248, 212), 0.34, mat=None, rings=5)
-    c.set_fg(True)
-    # Graceful arching Willow Branch rising from vase neck & drooping to the right!
-    c.draw_bezier_ribbon((24, 30), (30, 12), (46, 8), (54, 24), 1.7, 0.9, "earth", outline=True)
-    c.draw_bezier_ribbon((42, 12), (50, 16), (55, 28), (52, 44), 1.3, 0.7, "emerald", outline=True)
-    # Slender emerald willow leaves hanging gracefully along the branch
-    for (lx, ly, dx, dy) in (
-        (33, 14, -5, 8), (39, 12, -3, 10), (46, 14, 3, 10),
-        (51, 20, 6, 8), (54, 28, 5, 9), (53, 37, 3, 10),
-        (48, 24, -4, 9), (44, 18, 2, 9),
-    ):
-        c.fill_shaded_polygon(
-            [(lx, ly), (lx + dx * 0.45 - 2, ly + dy * 0.45), (lx + dx, ly + dy), (lx + dx * 0.45 + 2, ly + dy * 0.45)],
-            "emerald", outline=True, bias=0.18,
-        )
-    # Sculpted White-Jade Vase of Purity (玉净瓶) on lower-left
-    # Flared lotus foot
-    c.fill_shaded_polygon([(16, 72), (32, 72), (29, 65), (19, 65)], "pale_gold", outline=True, metallic=True)
-    # Plump pear-shaped white-celadon jade vase body
-    c.fill_shaded_ellipse(24, 53, 12.2, 14.5, "white_robe", outline=True, light_bias=0.16, dither=0.04)
-    c.draw_bezier_ribbon((17, 60), (24, 65), (32, 60), (34, 50), 1.8, 1.1, "celadon", outline=False, alpha=145)
-    # Graceful narrow neck & gilded collar + lotus mouth
-    c.fill_shaded_polygon([(20, 41), (28, 41), (27, 29), (21, 29)], "white_robe", outline=True, bias=0.14)
-    c.draw_capsule(19, 39, 29, 39, 1.6, 1.6, "gold", outline=True, metallic=True)
-    c.fill_shaded_polygon([(18, 27), (30, 27), (28, 30), (20, 30)], "pale_gold", outline=True, metallic=True)
-    # Subtle sculpted jade lotus relief on vase belly & highlight
-    c.px(19, 48, (255, 255, 255))
-    c.px(20, 47, (255, 255, 255))
-    c.fill_shaded_ellipse(24, 55, 3.2, 4.2, "jade", outline=False, alpha=170)
-    # Radiant Glowing Sweet-Dew Nectar Drops (甘露水滴) falling from willow tip!
-    for (dx, dy, sr) in ((50, 50, 3.8), (44, 60, 3.2), (55, 62, 2.8), (47, 70, 2.4)):
-        c.draw_radial_glow(dx, dy, sr * 2.8, (118, 255, 228), 0.48, mat=None, rings=3)
-        c.fill_shaded_polygon([(dx, dy - sr * 1.4), (dx + sr, dy + sr * 0.4), (dx, dy + sr * 1.2), (dx - sr, dy + sr * 0.4)], "silk_cyan", outline=True, bias=0.28)
-        c.px(int(dx - 1), int(dy), (255, 255, 255))
-    c.draw_sparkle_stars([(50, 48, 2), (38, 10, 2), (16, 42, 1)], (205, 255, 242))
-    return _finish_prop(c, ink=(10, 24, 26))
-
-
+# The hand-engraved willow vase shares its carving with the portrait.
 def draw_prop_cosmos_sleeve() -> Image.Image:
     """Zhenyuan Sleeve-Containing-the-Cosmos Starry Vortex (星漩乾坤袖影, 96x64)."""
     c = PixelCanvas(96, 64)
@@ -1092,7 +1028,8 @@ ALL_PROPS = [
     ("prop_array_jiuqu", seals.array_jiuqu),
     ("prop_guardian_seal", draw_prop_guardian_seal),
     # === 17 REQUIRED + 2 BONUS COLLECTOR PROPS (TOTAL 44) ===
-    ("prop_houyi_bow", draw_prop_houyi_bow),
+    ("prop_houyi_bow", gongbi.vermilion_bow),
+    ("prop_sun_crow", gongbi.sun_crow),
     ("prop_sun_arrow", draw_prop_sun_arrow),
     ("prop_luya_knife", draw_prop_luya_knife),
     ("prop_white_gourd", draw_prop_white_gourd),
@@ -1100,7 +1037,7 @@ ALL_PROPS = [
     ("prop_banana_fan", draw_prop_banana_fan),
     ("prop_taiji_scroll", draw_prop_taiji_scroll),
     ("prop_fuxi_guqin", draw_prop_fuxi_guqin),
-    ("prop_willow_dew", draw_prop_willow_dew),
+    ("prop_willow_dew", gongbi.willow_dew),
     ("prop_cosmos_sleeve", draw_prop_cosmos_sleeve),
     ("prop_xingtian_shield", armory.xingtian_shield),
     ("prop_xingtian_axe", armory.xingtian_axe),
