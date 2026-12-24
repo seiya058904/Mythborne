@@ -9,7 +9,8 @@
   transition:transform .32s cubic-bezier(.2,.85,.28,1.14);
 }
 .skirmish.portrait .hand-card { bottom:10px; }
-.skirmish.shallow .hand-card { bottom:6px; }
+.skirmish.shallow .hand-fan-stage { height:var(--dock-h); align-self:start; min-height:0; }
+.skirmish.shallow .hand-card { bottom:8px; }
 .skirmish .hand-fan-stage .hand-card.is-hovered {
   --lift:calc(var(--fan-h)*-.18); --zoom:1.105; z-index:51;
 }
@@ -19,13 +20,18 @@
 .hc-paint {
   position:absolute; inset:0; display:block; color:#fff9de; pointer-events:none; font-family:var(--font-ui);
   text-align:center; line-height:1; font-weight:700; isolation:isolate;
-  box-shadow:0 1px #c58134,0 3px #422312,0 5px #0a100f,0 7px 9px #01081bcc;
+  box-shadow:0 1px #efc562,0 2px #633210,0 3px #c0852e,0 4px #3a2311,0 5px #071514,0 7px 9px #01081bcc;
   transform-origin:50% 58%;
   transform:translateX(var(--part,0px)) translateY(var(--lift,0px)) perspective(700px) rotateY(var(--lean,0deg)) rotateX(var(--bend,0deg)) scale(var(--zoom,1));
   transition:transform .22s cubic-bezier(.18,.75,.23,1.14);
 }
 .hc-paint>* { position:absolute; }
 .hc-back { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.hc-polish { pointer-events:none; position:absolute; inset:1%; overflow:hidden; }
+.hc-polish>i {
+  display:block; width:100%; height:100%; opacity:0;
+  background:linear-gradient(111deg,transparent 31%,#ffeca434 44%,#fff3d498 49%,#fff5cd26 53%,transparent 67%);
+}
 .hc-illustration { left:0; top:0; width:100%; height:100%; display:block; }
 .hc-cost,.hc-owner,.hc-name,.hc-foot { display:flex; align-items:center; justify-content:center; white-space:nowrap; }
 .hc-cost {
@@ -36,8 +42,12 @@
 .hc-cost.lack { background:#842622; color:#ffdbb5; border-radius:50%; text-shadow:0 1px #4c1414; }
 .hc-owner {
   writing-mode:vertical-rl; text-orientation:upright; left:7.2%; top:21%; width:14.6%; height:40%;
-  color:#331807; letter-spacing:.09em; font-size:clamp(10px,calc(var(--fan-w)*var(--owner-factor)),21px);
+  color:#331807; letter-spacing:.06em; font-size:clamp(10px,calc(var(--fan-w)*.114),21px);
   font-weight:800;
+}
+.hc-owner.double {
+  display:block; width:26.2%; white-space:nowrap; letter-spacing:0;
+  line-height:1.12; font-size:clamp(9.5px,calc(var(--fan-w)*.115),20px);
 }
 .hc-name {
   top:71.6%; width:100%; left:0; height:14.4%; color:#ffe3a2; text-shadow:0 1px 1px #30120b;
@@ -56,8 +66,11 @@
 }
 .hc-glare::before {
   content:''; position:absolute; inset:0 -30%;
-  background:linear-gradient(116deg,transparent 25%,#ffe5ac1c 43%,#fff5c04a 48%,transparent 62%);
+  background:linear-gradient(116deg,transparent 25%,#ffe5ac1c 43%,#fff5c04a 48%,transparent 62%,#fffdcc14 68%,transparent 72%);
   transform:translateX(var(--glint,0%)); transition:transform .11s ease-out;
+}
+.hc-celestial .hc-glare::before {
+  background:linear-gradient(116deg,transparent 21%,#e5eff322 31%,#e697fd36 38%,#a8fff144 43%,#fff9cd60 47%,#ffdb9e37 50%,#fa9dcb1e 56%,transparent 64%);
 }
 .hc-glare::after {
   content:''; position:absolute; inset:0;
@@ -73,6 +86,13 @@
 .hc-compact .hc-owner,.hc-compact .hc-foot { display:none; }
 .hc-compact .hc-cost { top:3%; height:20.4%; font-size:clamp(14px,calc(var(--fan-w)*.21),22px); }
 .hc-compact .hc-name { top:73%; height:21%; font-size:clamp(10px,calc(var(--fan-w)*var(--name-factor)),17px); }
+.overlapped:not(.dense) .hand-card:not(:last-child,.is-hovered) .hc-name {
+  width:var(--fan-step);
+  font-size:clamp(10px,calc(var(--fan-step)*var(--name-factor)),29px);
+}
+.overlapped:not(.dense) .hand-card:not(:last-child,.is-hovered) .hc-foot {
+  width:var(--fan-step); font-size:clamp(9px,calc(var(--fan-step)*.119),17px);
+}
 .unplayable .hc-paint::after { content:''; position:absolute; inset:2% 3% 14%; background:#03141c73; }
 .unplayable .hc-hint { color:#ffaf87; }
 .sealed .hc-seal { display:block; z-index:2; }
@@ -80,6 +100,10 @@
   transform:translateY(var(--lift)) rotate(calc(-1 * var(--fan-rot))) perspective(650px) rotateY(var(--lean)) rotateX(var(--bend)) scale(var(--zoom));
 }
 .is-hovered .hc-glare { opacity:1; }
+.hand-card.is-hovered .hc-paint {
+  box-shadow:0 1px #ffe8a0,0 3px #81431d,0 4px #d78d22,0 6px #2b170e,0 12px 15px #01070ce8,
+    0 1px 17px color-mix(in srgb,var(--accent) 43%,transparent);
+}
 .dragging .hc-paint {
   transform:rotate(calc(-1 * var(--fan-rot))) translate3d(var(--drag-x),calc(var(--drag-y) + var(--lift)),0) rotate(var(--drag-turn)) scale(var(--zoom));
   transition:none;

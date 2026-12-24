@@ -822,7 +822,7 @@ function buildImpactBurstElement(toPoint: Vec2, accentHex: string): {
  * 3-Stage Continuous Luminous Card Flight Engine:
  *  - 0% -> 24% : Anticipation lift, rotation straightening, golden edge charge
  *  - 24% -> 82%: Curved Bézier dash morphing into a directional energy sword-shuttle
- *                with 5-layer fading pixel phantoms + continuous `onProgress` WebGL spark stream
+ *                with 5-layer fading pixel phantoms + evenly sampled WebGL sparks
  *  - 82% -> 100%: Pinpoint arrival invoking `onArrive()` seamlessly into starburst + shock ring
  */
 export function launchCardFlight(opts: CardFlightOptions): Promise<void> {
@@ -897,6 +897,29 @@ export function launchCardFlight(opts: CardFlightOptions): Promise<void> {
     let prevMs = startMs;
     let prevX = cx0;
     let prevY = cy0;
+    let prevProgress=0;
+    let emitted=0;
+    const trailEnd=reduced ? .72 : .82;
+    const trailSamples=Math.max(1,Math.round(totalMs*(trailEnd-.14)*.06));
+    // No more sparks on a 320 Hz display than on a 60 Hz one. At 30 Hz,
+    // interpolate the missing positions so the ribbon doesn't break up.
+    const trace=(x:number,y:number,progress:number)=>{
+      const through=Math.min(trailSamples,Math.floor(trailSamples*(progress-.14)/(trailEnd-.14)+1e-8));
+      if(through>emitted && progress>prevProgress) {
+        const seconds=(progress-prevProgress)*totalMs*.001;
+        const vx=(x-prevX)/seconds,vy=(y-prevY)/seconds;
+        // Avoid spending a long frame's entire budget on a catch-up burst.
+        emitted=Math.max(emitted,through-4);
+        while(emitted<through) {
+          const at=.14+(trailEnd-.14)*(++emitted/trailSamples);
+          const u=clamp((at-prevProgress)/(progress-prevProgress),0,1);
+          opts.onProgress?.(lerp(prevX,x,u),lerp(prevY,y,u),vx,vy,at);
+        }
+      }
+      prevX=x;
+      prevY=y;
+      prevProgress=progress;
+    };
     let lastPhantomMs = startMs;
     let phantomCursor = 0;
     let arrived = false;
@@ -934,7 +957,6 @@ export function launchCardFlight(opts: CardFlightOptions): Promise<void> {
       const now=opts.clock();
       if(now<=prevMs){requestAnimationFrame(frame);return;}
       const elapsed = now - startMs;
-      const dtSec = clamp((now - prevMs) / 1000, 0.004, 0.05);
       prevMs = now;
       const p = clamp(elapsed / totalMs, 0, 1);
 
@@ -947,9 +969,8 @@ export function launchCardFlight(opts: CardFlightOptions): Promise<void> {
         setCardTransform(x, y, lerp(initRot, 0, u), sc, sc);
         cardEl.style.opacity = p < 0.72 ? (1 - u * 0.55).toFixed(3) : '0';
 
-        if (p < 0.72) {
-          opts.onProgress?.(x, y, (x - prevX) / dtSec, (y - prevY) / dtSec, p);
-        } else {
+        if (!arrived)trace(x,y,Math.min(p,trailEnd));
+        if (p >= 0.72) {
           fireArriveOnce();
           const bU = clamp((p - 0.72) / 0.28, 0, 1);
           burst.host.style.display = 'block';
@@ -960,8 +981,6 @@ export function launchCardFlight(opts: CardFlightOptions): Promise<void> {
           burst.star.style.transform = `scale(${lerp(0.4, 1.0, bU).toFixed(3)})`;
           for (const sh of burst.shards) sh.el.style.opacity = '0';
         }
-        prevX = x;
-        prevY = y;
         if (p >= 1) {
           fireArriveOnce();
           cleanup();
@@ -985,11 +1004,7 @@ export function launchCardFlight(opts: CardFlightOptions): Promise<void> {
         sheenEl.style.opacity = (s1 * 0.18).toFixed(3);
         contentEl.style.opacity = '1';
 
-        const vx = (x - prevX) / dtSec;
-        const vy = (y - prevY) / dtSec;
-        opts.onProgress?.(x, y, vx, vy, p);
-        prevX = x;
-        prevY = y;
+        trace(x,y,p);
       } else if (p < 0.82) {
         // Stage 2 (24% -> 82%): Curved Bézier High-Speed Sword-Shuttle Dash
         const rawU = (p - 0.24) / 0.58;
@@ -1016,11 +1031,10 @@ export function launchCardFlight(opts: CardFlightOptions): Promise<void> {
         sheenEl.style.opacity=lerp(.18,1,changeover).toFixed(3);
         contentEl.style.opacity=(1-changeover).toFixed(3);
 
-        const vx = (pos.x - prevX) / dtSec;
-        const vy = (pos.y - prevY) / dtSec;
-        opts.onProgress?.(pos.x, pos.y, vx, vy, p);
-        prevX = pos.x;
-        prevY = pos.y;
+        // Stream from the luminous shoulder so the tail stays attached as
+        // the blade contracts on its last approach.
+        const plume=reach*lerp(.58,1,smoothstep(.76,1,rawU));
+        trace(pos.x+plume*Math.sin(angle),pos.y-plume*Math.cos(angle),p);
 
         // Stamp a crisp diamond comet phantom every ~16ms
         if (now - lastPhantomMs >= 16 && phantoms.length > 0) {
@@ -1040,7 +1054,7 @@ export function launchCardFlight(opts: CardFlightOptions): Promise<void> {
         if (!arrived) {
           cardEl.style.opacity = '0';
           burst.host.style.display = 'block';
-          opts.onProgress?.(toX, toY, 0, 0, p);
+          trace(toX,toY,trailEnd);
           fireArriveOnce();
         }
         const bU = clamp((p - 0.82) / 0.18, 0, 1);

@@ -39,7 +39,81 @@ function atlas(path:string) {
   return image;
 }
 
-function cardPainting(c:CombatCardInstance,gl:GlEngine,compact:boolean) {
+/** A trigram ring for formations, petals for a guardian and a bronze stand
+ * for treasures. These small glyphs stay on the card at every light level. */
+function dial(p:CanvasRenderingContext2D,c:CombatCardInstance,x:number,y:number,edge:number,accent:string) {
+  const array=c.category==='array', relic=c.category==='treasure', guardian=c.category==='guardian';
+  p.save();
+  p.translate(x,y);
+  const spokes=guardian?12:8;
+  p.lineWidth=1.25;
+  for(let i=0;i<spokes;i++) {
+    p.rotate(Math.PI*2/spokes);
+    p.fillStyle=i%2?'#fbe096b8':accent;
+    if(array) {
+      // Three rows encode the eight combinations of broken and whole lines.
+      for(let bit=0;bit<3;bit++) {
+        const sy=-61+bit*3.2;
+        if(i&(1<<bit))p.fillRect(-8,sy,16,1.8);
+        else {p.fillRect(-8,sy,6,1.8);p.fillRect(2,sy,6,1.8);}
+      }
+    } else {
+      const s=guardian?11:5;
+      p.beginPath();p.moveTo(0,-43);p.quadraticCurveTo(-s,-58,0,-66);p.quadraticCurveTo(s,-58,0,-43);
+      p.fillStyle=accent+'55';p.fill();p.strokeStyle='#ffe79aa3';p.stroke();
+    }
+  }
+  p.restore();
+  if(!relic)return;
+  const foot=edge-15;
+  p.fillStyle='#04101b9c';p.beginPath();p.ellipse(x,foot,46,8,0,0,Math.PI*2);p.fill();
+  for(let i=0;i<3;i++) {
+    p.beginPath();p.ellipse(x,foot+4-i*3,43-i*3,6.5,0,0,Math.PI*2);
+    p.strokeStyle=i===0?'#a26735':i===1?accent:'#fff3bc';p.stroke();
+  }
+}
+
+/** Chased edges around the printed artwork. Paint once so that lifting a card
+ * never starts a filter or re-rasterizes its portrait. */
+function gild(p:CanvasRenderingContext2D,w:number,h:number,base:number,c:CombatCardInstance) {
+  const tint=getCardAccentHex(c), hasHalo=c.awakened||c.treasureTier==='supreme'||c.treasureTier==='chaos';
+  const copper='#4f250e',ivory='#ffefaa';
+  const gem=(x:number,y:number,r:number)=>{
+    p.beginPath();p.moveTo(x,y-r);p.lineTo(x+r,y);p.lineTo(x,y+r);p.lineTo(x-r,y);p.closePath();
+    p.strokeStyle=copper;p.lineWidth=3.5;p.stroke();
+    p.strokeStyle=ivory;p.lineWidth=1.5;p.stroke();p.fillStyle=tint;p.fill();
+    p.beginPath();p.moveTo(x,y-r+1);p.lineTo(x+1,y);p.lineTo(x-r+1,y);p.fillStyle='#fff9de';p.fill();
+    p.beginPath();p.moveTo(x+r-1,y);p.lineTo(x,y+r-1);p.lineTo(x,y);p.fillStyle='#270d1975';p.fill();
+  };
+  p.save();
+  p.fillStyle='#221103c7';p.fillRect(5,4,w-10,4);
+  p.fillStyle='#ffefcc';p.fillRect(7,5,w-14,1.3);
+  p.fillStyle=tint;p.fillRect(6,base+4,w-12,.9);
+  p.fillStyle='#090b11';p.fillRect(6,h-7,w-12,2);
+  for(const sign of [-1,1]){
+    p.save();p.translate(w/2,0);p.scale(sign,1);
+    p.beginPath();p.moveTo(0,2);p.lineTo(37,2);p.lineTo(33,7);p.lineTo(22,7);p.lineTo(18,11);
+    p.lineTo(10,11);p.lineTo(0,16);p.closePath();
+    p.fillStyle=copper;p.fill();p.lineWidth=1;p.strokeStyle='#ffe486';p.stroke();
+    p.beginPath();p.moveTo(3,9);p.lineTo(12,5);p.lineTo(26,5);
+    p.lineWidth=2.6;p.strokeStyle='#c98432';p.stroke();
+    p.beginPath();p.moveTo(3,8);p.lineTo(12,4);p.lineTo(26,4);p.lineWidth=1.2;p.strokeStyle=ivory;p.stroke();
+    p.fillStyle=tint;p.fillRect(14,7,4,1.8);
+    if(hasHalo) {
+      p.fillStyle='#fff9b7';p.fillRect(29,4,8,1.5);
+      p.fillStyle=tint;p.fillRect(39,4,11,1.5);
+    }
+    p.restore();
+  }
+  gem(w/2,8,hasHalo?7.8:5.4);
+  if(hasHalo) {
+    gem(5,base,4.7);
+    gem(w-5,base,4.7);
+  }
+  p.restore();
+}
+
+function cardPainting(c:CombatCardInstance,gl:GlEngine,compact:boolean,doubleSlip:boolean) {
   const hero=c.category==='deity', relic=c.category==='treasure';
   const source=atlas(hero?'cards_atlas':relic?'treasures_atlas':'props_atlas');
   const frame=hero?gl.cardFrames[c.artId]??gl.cardFrames[DEITIES[c.sourceId].artId]:
@@ -82,7 +156,7 @@ function cardPainting(c:CombatCardInstance,gl:GlEngine,compact:boolean) {
     p.fillStyle=deep; p.fillRect(0,0,w,h);
     p.fillStyle=vertical(0,base,'#081124',palette[0],'#152432');
     p.fillRect(4,4,w-8,base);
-    const x=compact?85:92,y=compact?65:78;
+    const x=compact?85:doubleSlip?103:92,y=compact?65:78;
     const glow=p.createRadialGradient(x,y,0,x,y,98);
     glow.addColorStop(0,palette[1]);glow.addColorStop(.55,palette[1]+'5c');glow.addColorStop(1,palette[0]+'00');
     p.fillStyle=glow;p.fillRect(5,5,w-10,base-3);
@@ -108,6 +182,12 @@ function cardPainting(c:CombatCardInstance,gl:GlEngine,compact:boolean) {
         p.fillStyle='#ffe2ac6b';p.fillRect(a,b,2,1);
       }
     }
+    if(!hero) {
+      p.save();
+      p.beginPath();p.rect(5,5,w-10,base-1);p.clip();
+      dial(p,c,x,y,base,palette[1]);
+      p.restore();
+    }
     if(frame && source.complete && source.naturalWidth){
       p.save();
       p.beginPath();p.rect(5,5,w-10,base-1);p.clip();
@@ -117,7 +197,7 @@ function cardPainting(c:CombatCardInstance,gl:GlEngine,compact:boolean) {
         // of the cost stone, including on short landscape screens.
         p.drawImage(source,frame.x,frame.y,frame.w,frame.h,5,5,150,175);
       } else {
-        const size=compact?102:113;
+        const size=compact?102:doubleSlip?98:113;
         p.drawImage(source,frame.x,frame.y,frame.w,frame.h,Math.round(x-size/2),Math.round(y-size/2),size,size);
       }
       p.restore();
@@ -146,14 +226,17 @@ function cardPainting(c:CombatCardInstance,gl:GlEngine,compact:boolean) {
       }
       p.restore();
     }
+    gild(p,w,h,base,c);
     // The source is printed on a hanging slip, below a translucent jade inlay.
     if(!compact) {
-      p.beginPath();p.moveTo(11,37);p.lineTo(35,37);p.lineTo(35,139);
-      p.lineTo(23,146);p.lineTo(11,139);p.closePath();
-      p.fillStyle=horizontal(11,35,'#b46629','#ffde8e','#fff1b1','#e3a957','#b55f28');
+      const edge=doubleSlip?54:35;
+      const middle=(11+edge)*.5;
+      p.beginPath();p.moveTo(11,37);p.lineTo(edge,37);p.lineTo(edge,139);
+      p.lineTo(middle,146);p.lineTo(11,139);p.closePath();
+      p.fillStyle=horizontal(11,edge,'#b46629','#ffde8e','#fff1b1','#e3a957','#b55f28');
       p.fill();p.strokeStyle=copper;p.lineWidth=1.8;p.stroke();
-      p.lineWidth=.7;p.strokeStyle='#a76031';p.strokeRect(13.6,41,18.8,95);
-      p.fillStyle='#ae2f20';p.fillRect(21,137,4,4);
+      p.lineWidth=.7;p.strokeStyle='#a76031';p.strokeRect(13.6,41,edge-16.2,95);
+      p.fillStyle='#ae2f20';p.fillRect(middle-2,137,4,4);
     }
     const radius=compact?22:20;
     p.lineWidth=1;
@@ -175,20 +258,22 @@ function cardFace(c:CombatCardInstance,gl:GlEngine,compact:boolean) {
   const kind=c.category;
   const label=kind==='treasure'?getCardTierLabel(c):kind==='deity'?(c.awakened?'证道':'专属'):kind==='array'?'阵法':kind==='guardian'?'护法':'神通';
   const owner=kind==='deity'?DEITIES[c.sourceId].name:kind==='treasure'?TREASURES[c.sourceId].name:label;
+  const doubleSlip=!compact&&owner.length>4;
+  const split=Math.floor(owner.length/2);
   const skill=kind==='deity'?DEITIES[c.sourceId].exclusive.skill.name.split('·')[0]:c.name;
   const face=document.createElement('span');
   face.className='hc-paint'+(compact?' hc-compact':'');
+  face.classList.toggle('hc-celestial',!!c.awakened||c.treasureTier==='supreme'||c.treasureTier==='chaos');
   face.style.setProperty('--accent',getCardAccentHex(c));
   face.style.setProperty('--name-factor',String(Math.min(.154,.89/skill.length)));
-  face.style.setProperty('--owner-factor',String(Math.min(.114,.52/owner.length)));
   face.style.setProperty('--letters',String(Math.max(1,skill.length)));
   face.innerHTML=`<b class="hc-cost">${c.cost}</b>
-    <span class="hc-owner">${owner}</span>
+    <span class="hc-owner${doubleSlip?' double':''}">${doubleSlip?owner.slice(0,split)+'<br>'+owner.slice(split):owner}</span>
     <strong class="hc-name">${skill}</strong>
     <span class="hc-foot"><span>${kind==='treasure'||kind==='deity'?label:'秘卷'}</span><span class="hc-hint"></span></span>
     <span class="hc-seal">封存</span>
     <span class="hc-glare"></span>`;
-  face.prepend(cardPainting(c,gl,compact));
+  face.prepend(cardPainting(c,gl,compact,doubleSlip));
   return face;
 }
 
@@ -207,6 +292,8 @@ export class HandFanController {
   private drag?:Drag;
   private arc=new CardTargetingArcOverlay();
   private bindings=new AbortController();
+  private deals=new Set<Animation>();
+  private paused=false;
   private step=0;
   private arcRevision=0;
 
@@ -223,6 +310,7 @@ export class HandFanController {
       if(e.key==='Escape' && this.active && (this.armed||this.drag)) this.cancel();
     },opts);
     window.addEventListener('blur',()=>this.cancel(),opts);
+    document.addEventListener('visibilitychange',()=>this.setPaused(this.paused),opts);
   }
   public dispose() {
     this.bindings.abort();
@@ -232,6 +320,17 @@ export class HandFanController {
   public setReducedMotion(enabled:boolean) {
     this.reduced=enabled;
     this.arc.setReducedMotion(enabled);
+    if(enabled)for(const deal of this.deals) if(deal.playState!=='idle')deal.finish();
+  }
+  public setPaused(paused:boolean) {
+    // A modal freezes the battle clock. WAAPI animations use the document
+    // timeline, so freeze the matching card backs and highlights explicitly.
+    this.paused=paused;
+    for(const deal of this.deals) {
+      if(paused||document.hidden) {
+        if(deal.playState==='running')deal.pause();
+      } else if(deal.playState==='paused') deal.play();
+    }
   }
   public isCardInFlight() { return this.flight!==null; }
   public setCardInFlight(uid:string,flag:boolean) {
@@ -258,6 +357,9 @@ export class HandFanController {
   public hideTargetingArc(){ this.cancel(); }
   public reset() {
     this.cancel();
+    for(const deal of this.deals)deal.cancel();
+    this.deals.clear();
+    this.paused=false;
     this.shown.clear();
     this.cards.clear();
     this.flight=null;
@@ -319,7 +421,10 @@ export class HandFanController {
     const width=host.clientWidth;
     const entries=hand.map((c,i)=>({c,i,...fanPose(hand.length,i,board,width)}));
     this.step=entries[0].step;
-    host.classList.toggle('dense',hand.length>=5 && this.step<board.handW*.78);
+    // A tall tablet may overlap a four-card opening more than seven cards
+    // on a desktop. Lay out against the exposed spine, not the card count.
+    host.classList.toggle('dense',hand.length>1 && this.step<Math.max(55,board.handW*.71));
+    host.classList.toggle('overlapped',hand.length>1 && this.step<board.handW*.98);
     host.style.setProperty('--fan-step',`${this.step}px`);
     const newcomers=entries.filter(e=>!this.shown.has(e.c.uid));
     const origin=document.getElementById('btn-open-draw-pile')?.getBoundingClientRect();
@@ -348,7 +453,8 @@ export class HandFanController {
       el.classList.toggle('is-flying-out',this.flight===c.uid);
       el.querySelector('.hc-cost')!.classList.toggle('lack',s.spirit<c.cost);
       el.querySelector('.hc-hint')!.textContent=c.sealed?'封存':!p.playable?(s.spirit<c.cost?'缺灵':'不可用'):c.reusable?'循环':'消耗';
-      el.setAttribute('aria-label',`${c.name} · ${c.cost} 灵力 · ${p.playable?c.desc:p.reason}`);
+      const source=c.category==='treasure'?TREASURES[c.sourceId].name+' · ':'';
+      el.setAttribute('aria-label',`${source}${c.name} · ${c.cost} 灵力 · ${p.playable?c.desc:p.reason}`);
       if(this.shown.has(c.uid))continue;
       this.shown.add(c.uid);
       if(from && !this.reduced && speed<3) {
@@ -358,7 +464,11 @@ export class HandFanController {
         const back=atlas('card_back').cloneNode() as HTMLImageElement;
         back.className='hc-back';
         back.alt='';
-        el.append(back);
+        const light=document.createElement('i');
+        light.className='hc-polish';
+        light.setAttribute('aria-hidden','true');
+        const ribbon=light.appendChild(document.createElement('i'));
+        el.append(back,light);
         const timing:KeyframeAnimationOptions={duration:462/speed,delay:at*61/speed,fill:'backwards'};
         const deal=el.animate([
           { opacity:0,transform:`translate(${from.x}px,${from.y}px) rotate(-26deg) scale(.27)`,offset:0 },
@@ -367,8 +477,23 @@ export class HandFanController {
           { transform:`translate(${from.x*.06+offsetX*.94}px,${arcY-board.fanHeight*.16}px) rotate(${deg-3}deg) scale(1.02)`,offset:.71,easing:'cubic-bezier(.25,.6,.42,1.46)' },
           { opacity:1,transform:`translate(${offsetX}px,${arcY}px) rotate(${deg}deg) scale(1)`,offset:1 },
         ],timing);
-        back.animate([{opacity:1,offset:0},{opacity:1,offset:.38},{opacity:0,offset:.4},{opacity:0,offset:1}],{...timing,fill:'both'});
-        deal.onfinish=deal.oncancel=()=>back.remove();
+        const reverse=back.animate([{opacity:1,offset:0},{opacity:1,offset:.38},{opacity:0,offset:.4},{opacity:0,offset:1}],{...timing,fill:'both'});
+        const polish=ribbon.animate([
+          {opacity:0,transform:'translateX(-110%)',offset:0},
+          {opacity:0,transform:'translateX(-110%)',offset:.42},
+          {opacity:.76,transform:'translateX(11%)',offset:.68},
+          {opacity:0,transform:'translateX(113%)',offset:1},
+        ],timing);
+        const group=[deal,reverse,polish];
+        for(const animation of group) {
+          this.deals.add(animation);
+          if(this.paused||document.hidden)animation.pause();
+        }
+        deal.onfinish=deal.oncancel=()=>{
+          for(const animation of group)this.deals.delete(animation);
+          back.remove();
+          light.remove();
+        };
       }
     }
     if(newcomers.length && speed<3) this.cb.onCardDealSfx(newcomers.length);
