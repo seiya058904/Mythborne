@@ -548,3 +548,123 @@ def peach() -> Image.Image:
     s.glint(14, 13, "#ffb1ce")
     s.glint(53, 16)
     return s.finish()
+
+
+# The blades appear both in Tongtian's hands and suspended above chapter four.
+BLADE_INKS = {
+    "zhuxian": (WINE,LACQUER,SCARLET,CORAL,"#ffdd9d"),
+    "luxian": ("#113045",PINE,JADE,WATER,PEARL),
+    "xianxian": ("#29194f","#502888","#9552d7","#e990ff","#ffe6ff"),
+    "juexian": ("#253152","#52638d","#82a9dc","#bcecff",SNOW),
+}
+
+
+def immortal_blade(name: str) -> Image.Image:
+    """Four ancient jian. All use the same pivot, right-facing tip at (93,16)."""
+    dark,shade,edge,bright,lit = BLADE_INKS[name]
+    s = Sprite(96,32)
+    # Knotted sword cords and a lacquer grip bound in alternating strands.
+    s.line(dark,6,16,6,20,2,25,8,24,10,29,14,29,width=2)
+    s.line(edge,6,18,3,24,8,23,11,28,14,28)
+    s.line(bright,7,18,4,23,7,22)
+    s.line(bright,11,29,14,27)
+    s.dot(GOLD,11,28)
+    s.line(INK,6,16,23,16,width=7)
+    s.line(shade,6,16,24,16,width=5)
+    s.line(bright,6,15,21,15)
+    for x in range(9,22,4):
+        s.line(INK,x+1,14,x,18)
+        s.line(COPPER,x+2,14,x+1,18)
+        s.line(GOLD,x+2,14,x+2,16)
+    s.shape(BRONZE,2,16,5,11,10,14,10,18,5,21,border=INK)
+    s.line(GOLD,3,16,5,12,9,14)
+    s.line(SUN,4,18,6,19,9,18)
+    s.oval(edge,4,14,8,18,border=dark)
+    s.dot(lit,6,15)
+    # Distinct profiles are readable even when movement blurs the jewels.
+    if name=="zhuxian":
+        upper = [(27,11),(38,8),(41,11),(72,11),(89,14),(93,16)]
+        lower = [(89,18),(73,21),(42,21),(38,24),(27,21)]
+    elif name=="luxian":
+        upper = [(26,10),(38,12),(45,11),(57,13),(68,12),(78,12),(93,16)]
+        lower = [(78,20),(68,20),(57,19),(45,21),(38,20),(26,22)]
+    elif name=="xianxian":
+        upper = [(25,10),(36,9),(42,12),(65,12),(69,10),(78,11),(93,16)]
+        lower = [(78,21),(69,22),(65,20),(42,20),(36,23),(25,22)]
+    else:
+        upper = [(25,12),(38,12),(42,10),(70,10),(83,12),(93,16)]
+        lower = [(83,20),(70,22),(42,22),(38,20),(25,20)]
+    d = s.brush
+    d.polygon(upper+lower,shade)
+    d.polygon(upper+[(31,16)],edge)
+    d.line(upper,lit,width=2)
+    d.line([(x,y+1) for x,y in upper[:-1]],bright)
+    d.line([upper[-1]]+lower,bright)
+    d.line([(x,y-1) for x,y in lower[1:]],edge)
+    d.polygon([(28,16),(37,13),(71,15),(88,16),(71,17),(37,19)],dark)
+    d.line((34,16,91,16),lit)
+    d.line((39,17,78,17),edge)
+    for x in (43,50,57,64):
+        s.line(shade,x-1,16,x+1,14,x+3,16,x+1,18,x-1,16)
+        s.dot(bright,x,15)
+        s.dot(lit,x+1,16)
+    s.line(lit,79,19,93,16)
+    # A traveling bevel glint breaks the long uninterrupted edge.
+    s.line(lit,51,12,56,12)
+    s.line(lit,64,13,65,12,68,12)
+    if name=="luxian":
+        s.line(bright,45,20,53,18)
+        s.line(lit,67,13,72,13)
+    s.dot(SNOW,92,16)
+    # The two guard halves mirror their outlines but use different highlights.
+    for side in (-1,1):
+        def mirror(*coords: int) -> list[tuple[int,int]]:
+            return [(x,16+side*y) for x,y in zip(coords[::2],coords[1::2])]
+        light = GOLD if side<0 else SUN
+        if name=="zhuxian":
+            # Dragon-fang quillon, a pair of curved fangs and raised brows.
+            d.polygon(mirror(20,0,22,6,20,10,15,14,24,13,30,9,37,11,
+                             34,6,42,5,33,0),COPPER,outline=BRONZE)
+            d.polygon(mirror(20,12,24,8,26,3,30,3,27,8),SUN)
+            d.line(mirror(16,14,24,12,31,8,36,10),light)
+            d.line(mirror(22,13,29,9,33,6,31,4),OCHRE)
+            d.line(mirror(25,7,30,5,37,6),GOLD)
+            d.line(mirror(28,3,38,4,41,5),FLARE)
+            d.polygon(mirror(32,1,38,5,44,4,39,2,44,0),shade)
+            d.line(mirror(36,0,41,2,47,2),bright)
+        elif name=="luxian":
+            # Jade ruyi scrolls turn inwards around a small openwork spiral.
+            d.polygon(mirror(21,1,16,6,16,9,20,11,22,14,29,12,34,6,
+                             39,7,34,2,26,1),PINE,outline=dark)
+            d.line(mirror(22,2,17,6,17,9,20,10,22,13,28,11,32,6,38,6),light)
+            d.line(mirror(23,5,19,8,22,10,28,9,29,6,25,5,22,8,26,7),bright,width=2)
+            d.line(mirror(25,5,22,7,24,8),lit)
+            d.line(mirror(29,5,32,2,35,3,40,6),GOLD)
+            d.line(mirror(35,0,42,4,46,3,51,1),lit)
+        elif name=="xianxian":
+            # Two purple moons held by the tips of a silver crescent.
+            d.polygon(mirror(20,1,26,10,35,13,30,7,31,4,40,3,34,1),STEEL,outline=dark)
+            d.line(mirror(22,2,27,9,34,12,30,8,31,5),ICE)
+            d.line(mirror(29,3,36,4,40,3),lit)
+            py = 16+side*9
+            d.ellipse((16,py-5,26,py+5),dark,outline=ICE)
+            d.ellipse((17,py-4,25,py+4),shade,outline=edge)
+            d.arc((18,py-3,24,py+3),60,290,fill=lit,width=2)
+            d.point((23,py),bright)
+            d.line(mirror(32,1,34,4,39,6,43,2),bright)
+        else:
+            # Fanned lotus petals, white enamel between the raised gold veins.
+            for dx,dy in ((19,13),(28,14),(35,12),(40,7)):
+                d.polygon(mirror(22,1,dx-4,dy-4,dx,dy,dx+2,dy-6,30,0),edge,outline=dark)
+                d.line(mirror(22,1,dx-4,dy-4,dx,dy,dx+2,dy-5),light)
+                d.line(mirror(26,1,dx,dy-2),SNOW)
+            d.line(mirror(29,1,38,6,43,3,49,2),lit)
+    s.shape(COPPER,19,16,26,9,36,16,26,23,border=BRONZE)
+    s.line(GOLD,20,16,26,10,35,16,26,22,20,16)
+    s.shape(shade,22,16,26,11,33,16,26,21,border=dark)
+    s.shape(edge,23,16,26,13,31,16,26,19)
+    s.line(bright,24,16,26,14,29,16)
+    s.dot(lit,26,15)
+    s.dot(lit,31,16)
+    s.glint(22,13,GOLD)
+    return s.finish("#120e25")

@@ -338,50 +338,7 @@ def _draw_single_stone(ramp: str, glow: tuple[int, int, int]) -> Image.Image:
 
 
 # ==============================================================================
-# 4. TONGTIAN PROPS: Four Distinct Immortal-Slaying Swords (诛仙/戮仙/陷仙/绝仙)
-# ==============================================================================
-
-def _draw_immortal_sword(
-    blade_ramp: str,
-    edge_glow: tuple[int, int, int],
-    guard_ramp: str,
-    hilt_ramp: str,
-    guard_style: str,
-) -> Image.Image:
-    """High-craft 96x32 horizontal pointing-RIGHT ancient Chinese Jian sword."""
-    c = PixelCanvas(96, 32)
-    cy = 16.0
-    c.draw_radial_glow(58, cy, 20, edge_glow, 0.24, mat=None, rings=4)
-    c.set_fg(True)
-    # Pommel gem & wrapped hilt
-    c.fill_shaded_ellipse(6, cy, 3.6, 3.6, guard_ramp, outline=True, metallic=True)
-    c.px(6, int(cy), edge_glow)
-    c.draw_capsule(9, cy, 24, cy, 2.1, 2.1, hilt_ramp, outline=True, metallic=True)
-    for hx in (12, 16, 20):
-        c.line(hx, int(cy - 2), hx, int(cy + 2), RAMPS[guard_ramp][3])
-    # Bespoke ancient Jian crossguard per sword!
-    if guard_style == "zhuxian":  # Fierce swept crimson-gold dragon-fang guard
-        c.fill_shaded_polygon([(22, cy - 11), (31, cy - 5), (27, cy), (31, cy + 5), (22, cy + 11), (25, cy)], guard_ramp, outline=True, metallic=True)
-    elif guard_style == "luxian":  # Curved emerald cloud-scroll guard
-        c.fill_shaded_polygon([(23, cy - 10), (28, cy - 8), (30, cy), (28, cy + 8), (23, cy + 10), (21, cy)], guard_ramp, outline=True, metallic=True)
-        c.fill_shaded_ellipse(26, cy, 3.2, 3.2, "jade", outline=True)
-    elif guard_style == "xianxian":  # Twin-ring Zixiao arcane guard
-        c.draw_capsule(25, cy - 10, 25, cy + 10, 2.2, 2.2, guard_ramp, outline=True, metallic=True)
-        c.fill_shaded_ellipse(25, cy - 9, 3.0, 3.0, "violet", outline=True)
-        c.fill_shaded_ellipse(25, cy + 9, 3.0, 3.0, "violet", outline=True)
-    else:  # Juexian celestial lotus-petal platinum guard
-        c.fill_shaded_polygon([(27, cy - 11), (22, cy - 4), (22, cy + 4), (27, cy + 11), (31, cy)], guard_ramp, outline=True, metallic=True)
-    c.px(26, int(cy), edge_glow)
-    # Tapered Razor-Sharp Double-Edged Ancient Jian Blade!
-    c.draw_blade(28, cy, 93, cy, 5.0, blade_ramp, glow_edge=edge_glow, fuller=True)
-    # Ancient glowing rune dots along spine fuller
-    for rx in (36, 44, 52, 60, 68):
-        c.px(rx, int(cy), edge_glow)
-    c.draw_sparkle_stars([(92, 16, 2)], edge_glow)
-    return _finish_prop(c, ink=(14, 10, 24))
-
-
-# ==============================================================================
+# 4. Tongtian's four swords are shared with chapter four in build_armory.
 # 5. WUKONG, PANGU, LUOHOU & WENZHONG PROPS
 # ==============================================================================
 
@@ -1314,10 +1271,10 @@ ALL_PROPS = [
     ("prop_stone_jade", lambda: _draw_single_stone("jade", (135, 255, 222))),
     ("prop_stone_azure", lambda: _draw_single_stone("azure", (135, 225, 255))),
     ("prop_stone_violet", lambda: _draw_single_stone("violet", (222, 160, 255))),
-    ("prop_sword_zhuxian", lambda: _draw_immortal_sword("crimson", (255, 108, 92), "gold", "obsidian", "zhuxian")),
-    ("prop_sword_luxian", lambda: _draw_immortal_sword("jade", (125, 255, 218), "pale_gold", "dark_hair", "luxian")),
-    ("prop_sword_xianxian", lambda: _draw_immortal_sword("violet", (224, 152, 255), "silver", "indigo", "xianxian")),
-    ("prop_sword_juexian", lambda: _draw_immortal_sword("silver", (240, 250, 255), "pale_gold", "white_robe", "juexian")),
+    ("prop_sword_zhuxian", lambda: armory.immortal_blade("zhuxian")),
+    ("prop_sword_luxian", lambda: armory.immortal_blade("luxian")),
+    ("prop_sword_xianxian", lambda: armory.immortal_blade("xianxian")),
+    ("prop_sword_juexian", lambda: armory.immortal_blade("juexian")),
     ("prop_jingu_bang", armory.jingu_bang),
     ("prop_wukong_avatar", armory.wukong_avatar),
     ("prop_wukong_grip", armory.wukong_grip),
