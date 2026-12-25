@@ -1,64 +1,69 @@
 <p align="center">
-  <img src="docs/media/v4-nezha.jpg" width="100%" alt="Nezha in battle in Mythborne V4" />
+  <a href="https://seiya058904.github.io/Mythborne/"><img src="docs/media/v4-cover.webp" width="100%" alt="封神录 · Mythborne — Sun Wukong beneath a jade moon. Play in your browser." /></a>
 </p>
-
-<h1 align="center">Mythborne</h1>
-<p align="center"><strong>洪荒神话 · 封神录　/　V4</strong></p>
 
 <p align="center">
-  <a href="https://seiya058904.github.io/Mythborne/"><strong>Play now</strong></a> ·
-  <a href="#first-expedition">First expedition</a> ·
-  <a href="#the-collection">Collection</a> ·
-  <a href="#controls">Controls</a> ·
-  <a href="#run-locally">Run locally</a> ·
-  <a href="VERIFICATION_REPORT.md">Playtest report</a>
+  <strong><a href="https://seiya058904.github.io/Mythborne/">▶　Play Mythborne　·　踏入洪荒</a></strong><br />
+  <sub>V4　 /　 Single-player card RPG　 /　 简体中文</sub>
 </p>
 
-Field up to six heroes in two ranks and equip up to four treasures. An empty position can still be a tactical choice. A spear thrust can reach the second rank. A dragon can guard a companion in the same column. After his ascension, the Monkey King can change targets in the middle of his three-hit ultimate.
-
-**Mythborne** is a single-player formation and deck-building RPG set in a Chinese mythological world. The game plays your hand and resolves battles automatically by default. You can take over card play at any time. The interface and story are in Simplified Chinese.
-
-The six-hero formation and battle sequence below come from V4. The game includes [pixel portraits](docs/hero-trial.md) for all 26 heroes in both forms and all 11 campaign opponents.
-
-## First expedition
-
-1. Select **踏入洪荒**. The opening party already has five heroes, three treasures and four scrolls. Inspect the enemy line on the right (under **敌情** on mobile) or drag a portrait to reposition it. Choose **出征** when ready.
-2. Watch the opening hand fly into battle. Decks with 13 or 14 cards start with five cards. Smaller decks start with four. **智能出牌** considers public enemy intentions and can save a card for the next round. Select **战况** (the pause icon on narrow screens) to pause and inspect either side.
-3. Clear **1-1** to recruit Sun Wukong. Open his card, compare the two forms and spend **修为** to train him. Try him in the open sixth position.
-4. Open **寻仙** and swipe right on the seal of a hero scroll or treasure chest. The result links directly to each new item. Return to the map to take the next stage or save the party as a preset.
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/media/v4-monkey.jpg" alt="Sun Wukong raises his staff against a red sun" /><br /><strong>Before the strike</strong> · The setting sun frames Wukong as he prepares his three-hit ultimate.</td>
-    <td width="50%"><img src="docs/media/v4-contact.jpg" alt="Wukong lands the third hit on Wen Zhong" /><br /><strong>On impact</strong> · The combat ribbon counts the hits as the weapon reaches each target.</td>
-  </tr>
-  <tr>
-    <td><img src="docs/media/v4-campaign.jpg" alt="Stage scroll, editable two-rank formation and enemy scouting report" /><br /><strong>Formation</strong> · Every equipped hero and treasure contributes a card to a deck of up to fourteen cards.</td>
-    <td><img src="docs/media/v4-scrolls.jpg" alt="Scroll selection in the deck" /><br /><strong>Deck building</strong> · Choose four scrolls to complement your heroes and treasures.</td>
-  </tr>
-</table>
-
-## The collection
-
-Nuwa builds **造化** on her allies. One stone reduces direct damage, three grant healing at the end of each round and five can avert a fatal blow. Place a second hero in the same column to benefit from her ascended form. See [all 26 heroes](docs/v4-heroes.md) for more combinations.
-
-The **牌库** tab groups four elective scrolls separately from hero and treasure cards. Select a scroll to filter its replacements by school, or drag between slots to swap. With four treasures, **共鸣** explains which consecutive hero cards can refund spirit. A jade **+1** marks eligible cards in hand.
-
-- **26 playable heroes.** Ten start at 仙品, ten at 神品 and six at 洪荒. All have a second portrait, a personal ordeal and a new ability. Ao Bing, the Bull Demon King and Wen Zhong also have separate boss identities.
-- **24 treasures across four tiers.** Match Martial, Immortal and Mystic paths for a focused, paired or three-path resonance. Open a card in the gallery to inspect the reverse, turn the foil under the light or reveal the original pixels.
-- **18 scrolls.** Pick four from arts, arrays and reactive guardians. Check the anchor and duration of an array or follow a suggested pairing straight to the other scroll.
-- **Five battlefields.** The East Sea, Flaming Mountains, Heavenly Gate, Sword Array and Primordial Chaos have different foregrounds, skies and ground treatments. Fifteen campaign encounters lead into the Endless Trial.
-
-Training and treasure enhancement share **修为**. Choose a target level and confirm the total cost once. Hero levels reach 50, with automatic advancements at 10, 20, 30 and 40. Treasure levels reach 20, with refinements every five levels. Duplicate pulls convert to training resources. **灵玉** funds new draws.
-
-**战力** estimates the value of a collection card or a whole team. The team ledger counts each dedicated card once, alongside the four scrolls, the heroes' base contributions, passive effects, bonds and resonance. The hint never blocks a formation. To earn the second form, meet the hero's level and campaign requirements and win the personal ordeal with that hero on the field.
+<p align="center">Six heroes. Fourteen cards. One journey through Chinese mythology.<br />When the Monkey King swings three times, who takes the last blow?</p>
 
 <p align="center">
-  <img src="docs/media/v4-nuwa.jpg" width="100%" alt="Nuwa casts Five-Colored Stone in the Endless Trial" />
-  <br /><sub>Nuwa casts Five-Colored Stone on floor 19 of the Endless Trial at 1× speed.</sub>
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/v4-contact.jpg" />
+    <img src="docs/media/v4-staff.webp" width="100%" alt="Sun Wukong swings his staff three times against Wen Zhong in the Endless Trial" />
+  </picture>
+  <br /><sub>无尽十九重　·　Endless Trial XIX　 /　 27,046 damage in three strikes　 /　 <a href="docs/media/v4-contact.jpg">Final hit</a></sub>
 </p>
 
-## Controls
+## 证道　Ascension
+
+A dragon prince, a stone monkey, the goddess who mended the sky. Each of the [26 heroes](docs/v4-heroes.md) has a personal trial. Win it to earn a second portrait and change how that hero fights.
+
+<p align="center">
+  <img width="15%" src="docs/media/v4-ao_bing.webp" alt="Ao Bing" /><img width="15%" src="docs/media/v4-ao_bing_awakened.webp" alt="Ao Bing after ascension" /> <img width="15%" src="docs/media/v4-sun_wukong.webp" alt="Sun Wukong" /><img width="15%" src="docs/media/v4-sun_wukong_awakened.webp" alt="Sun Wukong after ascension" /> <img width="15%" src="docs/media/v4-nuwa.webp" alt="Nuwa" /><img width="15%" src="docs/media/v4-nuwa_awakened.webp" alt="Nuwa after ascension" />
+  <br /><sub>敖丙　Ao Bing　 /　 孙悟空　Sun Wukong　 /　 女娲　Nuwa</sub>
+</p>
+
+Ascended **Wukong** can turn mid-combo when a target falls. **Nuwa** can extend her protection to a companion in the same column. Move one card and you change who survives the next strike.
+
+## 布阵　The sixth seat
+
+You reach the East Sea with five heroes. Clear the first battle to recruit Wukong. Drag him into the empty seat, or keep it open to draw your other heroes’ cards more often.
+
+![Six heroes in two ranks, four treasures and the opposing lineup on floor 19](docs/media/v4-campaign.jpg)
+
+**Your formation builds your deck.** Each hero and treasure contributes a card. Pick four scrolls from eighteen to complete the hand you want to draw. A full party with four treasures brings fourteen cards into battle.
+
+![Bai Ze's card selected in a five-card hand at the East Sea gate](docs/media/v4-hand.webp)
+
+Let the party play automatically or take the hand yourself. You get one free redraw each round. Hold a card for later, or spend it now to set up a chain that refunds spirit.
+
+<details>
+<summary><strong>牌库　Inside the deck</strong> · View the scrolls and card costs</summary>
+
+![Four scroll slots and the fourteen cards in the Endless Trial deck](docs/media/v4-deck.webp)
+
+</details>
+
+## 绝技　A closer look
+
+<p align="center">
+  <img width="32%" src="docs/media/v4-nezha.jpg" alt="Nezha summons a ring of fire" />
+  <img width="32%" src="docs/media/v4-hit.jpg" alt="Wukong lands the third strike for 14,318 damage" />
+  <img width="32%" src="docs/media/v4-blessing.jpg" alt="Nuwa raises the Five-Colored Stone" />
+  <br /><sub>哪吒　·　孙悟空　·　女娲　 /　 V4 gameplay in a simulated phone viewport</sub>
+</p>
+
+<p align="center"><strong><a href="https://seiya058904.github.io/Mythborne/">Begin at the East Sea　·　出征 →</a></strong></p>
+
+---
+
+<details>
+<summary><strong>First expedition, controls and saves</strong></summary>
+
+The game is in Simplified Chinese. Select **踏入洪荒**, inspect the enemy formation under **敌情** on mobile, then choose **出征**. After battle, open **寻仙** and swipe right on a seal to recruit heroes or discover treasures.
 
 | Action | Mouse, touch or keyboard |
 | --- | --- |
@@ -73,7 +78,10 @@ Training and treasure enhancement share **修为**. Choose a target level and co
 
 There are three local save slots and up to five party presets per slot. Select the portrait beside **本地存档** on the title screen to export a backup before moving a file or changing browsers. V4 preserves V3 formations, empty slots and presets.
 
-## Run locally
+</details>
+
+<details>
+<summary><strong>Run locally or build the offline edition</strong></summary>
 
 Use Node.js 24 and npm with the checked-in lockfile. The game uses TypeScript, WebGL 2, the DOM and Web Audio with zero runtime packages.
 
@@ -97,20 +105,15 @@ python scripts/qa_v3_offline.py output/offline-edition --browser chrome
 
 The Python packager uses the standard library. It verifies the files and sound hashes, writes the ZIP, reads every member back and creates an extracted copy with a manifest. Extract the ZIP and open `index.html` in a modern WebGL 2 browser with hardware acceleration and support for textures at least 2,172 pixels wide. The optional browser check uses Python Playwright and an installed Chrome.
 
-### Art and production notes
+</details>
 
-All game assets needed to play are checked in. To check the portraits, material masks, props and landscapes in an isolated output directory, use `python scripts/qa_v3_art_assets.py --rebuild` with Pillow and NumPy. The separate `npm run art` pipeline writes into the source asset tree and also needs the local upstream OpenDuelyst reference files.
+<details>
+<summary><strong>Art, credits and project notes</strong></summary>
 
-| Area | Source | Notes |
-| --- | --- | --- |
-| Composition and interaction | [Collection](src/ui/collection.ts), [formation](src/ui/campaign.ts), [power](src/engine/power.ts) | [Art direction and references](docs/v3-design.md) |
-| Rendering | [WebGL renderer](src/render/glEngine.ts), [shaders](src/render/shaders.ts) | [Pixel studies and material checks](docs/v3-art.md) |
-| Combat | [Choreographer](src/render/choreographer.ts), [battle presentation](src/ui/battlePresentation.ts) | [Timing, impacts and trials](docs/v3-choreography.md) |
-| Card play | [Planner](src/engine/autoPlanner.ts), [battle engine](src/engine/battleEngine.ts) | [Public-information strategy trials](docs/v3-strategy-live.md) |
-| Acceptance | [Verification report](VERIFICATION_REPORT.md) | [Project handoff](HANDOFF.md) |
-
-All screenshots on this page come from V4. Mobile layouts in the report are browser simulations. The measurements apply to the documented desktop hardware.
-
-## Credits
+The cover is an AI-assisted illustration created for this page. The portraits are game assets. The battle loop is a silent excerpt from a V4 run at normal speed.
 
 Mythborne draws on traditional mythology, *Journey to the West* and *Investiture of the Gods*. The game's portraits, encounters and character interpretations were created for this project. Selected effect frames, sound samples and shader techniques come from [OpenDuelyst](https://github.com/open-duelyst/duelyst). The Chinese display face is [Ma Shan Zheng](https://fonts.google.com/specimen/Ma+Shan+Zheng). See [LICENSE](LICENSE) and [third-party provenance](THIRD_PARTY_LICENSES.md).
+
+[Art direction](docs/v3-design.md) · [Playtest report](VERIFICATION_REPORT.md) · [Project handoff](HANDOFF.md)
+
+</details>
