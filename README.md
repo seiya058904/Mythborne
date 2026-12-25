@@ -55,7 +55,7 @@ Training and treasure enhancement share **修为**. Choose a target level and co
 
 <p align="center">
   <img src="docs/media/v4-nuwa.jpg" width="100%" alt="Nuwa casts Five-Colored Stone in the Endless Trial" />
-  <br /><sub>Sun Wukong's ordeal requires level 50 and the third Endless Trial. A frame from the uninterrupted 1× run.</sub>
+  <br /><sub>Nuwa casts Five-Colored Stone on floor 19 of the Endless Trial at 1× speed.</sub>
 </p>
 
 ## Controls
