@@ -53,6 +53,7 @@ import {
 } from '../engine/saveManager';
 import { BattleChoreographer, calloutSpeed, type ChoreoCallbacks, type FloatingCallout, type UnitVisualState } from '../render/choreographer';
 import { FxSystem } from '../render/fxSystem';
+import { hasTechnique, hasVision } from '../render/battleVision';
 import { GlEngine, type CardRenderItem, type PerfSnapshot } from '../render/glEngine';
 import {
   getCardAccentHex,
@@ -439,6 +440,9 @@ export class MythborneApp {
   }
 
   private syncControls() {
+    if(this.battleState && this.settings.battleSpeed!==3 && !this.settings.skipUltCutscene) {
+      this.presentation.prepare(this.battleState.units.map(u=>deityAspect(u.deityId,!!u.awakened).artId),this.settings);
+    }
     const arena=this.uiLayer.querySelector<HTMLElement>('.skirmish');
     arena?.style.setProperty('--rate',String(calloutSpeed(this.settings.battleSpeed)));
     const btn=document.getElementById('btn-toggle-auto');
@@ -517,7 +521,8 @@ export class MythborneApp {
     if(next==='title')this.arrangeShowcase();
     if (next === 'campaign') {
       const stage = this.campaign.current(this.save);
-      this.presentation.prepare([...this.save.formation.map(id => id ?? ''), ...stage.enemies.map(e => e.deityId)], this.settings);
+      const portraits=this.save.formation.map(id => id ? deityAspect(id,!!this.save.roster[id]?.awakened).artId : '');
+      this.presentation.prepare([...portraits,...stage.enemies.map(e=>e.deityId)],this.settings);
     }
     this.modal = 'none';
     this.inspectedBattleUid = null;
@@ -583,7 +588,7 @@ export class MythborneApp {
     this.battleState = state;
     this.actors.clear();
     for(const unit of state.units)this.actors.set(unit.uid,unit);
-    this.presentation.prepare(state.units.map(u => u.deityId), this.settings);
+    this.presentation.prepare(state.units.map(u => deityAspect(u.deityId,!!u.awakened).artId), this.settings);
     this.save.totalBattles += 1;
     saveSlot(this.save);
 
@@ -998,6 +1003,7 @@ export class MythborneApp {
       onFloatingText: (c: FloatingCallout) => {
         if (this.screen === 'battle' && !this.battleResult) this.presentation.callout(this.fxTextLayer, c, this.gl.width, this.gl.height);
       },
+      onScore: (beat,track) => this.sound.playScore(beat,track),
       onAudioCue: (cue, vfx, tier, index, last, sequence) => {
         this.sound.playBattleCue(cue, vfx, tier, index, last, sequence);
       },
@@ -1005,10 +1011,7 @@ export class MythborneApp {
         this.sound.playSkillSfx(vfx as SignatureVfxId, tier);
       },
       onAudioSfx: (kind, extra) => {
-        if (kind === 'hit') this.sound.play('atk_impact', 0.65);
-        else if (kind === 'crit') this.sound.play('hit_heavy', 0.8);
-        else if (kind === 'heal') this.sound.play('skill_heal', 0.62);
-        else if (kind === 'shield') this.sound.play('skill_shield', 0.62);
+        if (kind === 'hit' || kind === 'crit' || kind === 'heal' || kind === 'shield') this.sound.playContact(kind, extra);
         else if (kind === 'block') this.sound.playBlock();
         else if(kind==='shatter'||kind==='final')this.sound.playRupture(kind);
         else if (kind === 'death') this.sound.play('skill_void', 0.72);
@@ -1295,6 +1298,9 @@ export class MythborneApp {
         const isAnchor = dispAG.playerArray?.anchorUid === u.uid || dispAG.enemyArray?.anchorUid === u.uid || this.hoveredCardPreview?.anchorUid === u.uid;
         const isDim = this.choreo.dimFor(u.uid);
         const accent = 1 - isDim;
+        const frame=this.fx.actionFrame;
+        const painted=frame&&!this.fx.turbo&&(hasVision(frame)||hasTechnique(frame));
+        const projection=painted?1-isDim*(frame.action.cast.casterUid===u.uid?.937:.498):1;
         const szMult = (u.isBoss ? 1.12 : this.board.split && (u.team==='player'?du.slot>=3:du.slot<3) ? .954 : 1) * (1 + v.scalePulse) * this.choreo.camZoom;
         const drawX = (v.x - gl.width * 0.5) * this.choreo.camZoom + gl.width * 0.5 + this.choreo.camOffX + shakeX;
         const drawY = (v.y - gl.height * 0.5) * this.choreo.camZoom + gl.height * 0.5 + this.choreo.camOffY + shakeY;
@@ -1324,7 +1330,7 @@ export class MythborneApp {
             frameColor: frameCol,
             elemColor: elemCol,
             element: def.element,
-            alpha: gh.alpha,
+            alpha: gh.alpha*projection,
           });
         }
 
@@ -1345,7 +1351,7 @@ export class MythborneApp {
           tiltY: v.tiltY - (this.settings.reducedMotion ? 0 : this.normPtrY * 0.06)+(arriving?.tilt??0),
           flip: arriving?.flip??0,
           roll: v.roll+(arriving?.roll??0),
-          alpha: arriving?.opacity??1,
+          alpha: (arriving?.opacity??1)*projection,
           lift: v.lift + (du.plannedAction === 'exclusive' ? 0.35 : 0),
           hover: this.inspectedBattleUid === u.uid ? 0.9 : 0,
           seed: v.seed,
@@ -1417,6 +1423,7 @@ export class MythborneApp {
     }
 
     gl.drawPostProcess(this.fx.shockwaves, this.fx.radialOrigin, this.fx.radialStrength, this.fx.screenFlash, this.fx.flashCol);
+    if (this.screen==='battle') this.presentation.prelude(gl,this.settings);
   }
 
   private makeShowcaseCardItem(

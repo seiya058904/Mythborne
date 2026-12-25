@@ -65,6 +65,7 @@ const acts = {exclusive:'专属',ultimate:'绝技',basic:'常规'};
 function targetTag(i:EnemyIntent) {
   const cols=['左','中','右'];
   if (i.lockType==='all_allies') return i.targetSlots.length?'全体':'辅助';
+  if (i.lockType==='scatter') return '随机';
   if (i.lockType==='lock_row') return i.targetSlots[0]>2?'后排':'前排';
   if (i.lockType==='lock_col') return `${cols[i.targetSlots[0]%3]}列`;
   if (!i.targetSlots.length) return '辅助';

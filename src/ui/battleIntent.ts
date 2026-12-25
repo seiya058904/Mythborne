@@ -9,7 +9,7 @@ export function displayedIntent(intent:EnemyIntent|null,slotOf:(uid:string)=>num
   const slot=slotOf(intent.targetUids[0]);
   return slot===undefined||slot===intent.targetSlots[0]?intent:{...intent,targetSlots:[slot]};
 }
-export const lockLabels = {lock_unit:'锁定神将',lock_slot:'锁定位置',lock_col:'锁定整列',lock_row:'锁定整排',all_allies:'全体'};
+export const lockLabels = {lock_unit:'锁定神将',lock_slot:'锁定位置',lock_col:'锁定整列',lock_row:'锁定整排',all_allies:'全体',scatter:'随机连击'};
 
 export function intentDiagram(intent:EnemyIntent,source:number,board:BattleLayout) {
   const actor=board.coordinates('enemy',source);

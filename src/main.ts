@@ -4,11 +4,11 @@ import { assetUrl } from './assets';
 import { astrolabe } from './ui/ornament';
 import { MythborneApp } from './ui/app';
 
-for (const atlas of ['regalia', 'waves', 'icons', 'scroll', 'washes', 'dais', 'omens', 'jewels', 'register', 'dragoncase', 'aureoles', 'ascension', 'cirrus', 'ming', 'portal', 'lacquer', 'medallions', 'skyarchive', 'invocations', 'caskets', 'oracle', 'clasps', 'writ', 'votives', 'cinnabar', 'pillars', 'axes', 'dawn', 'enamel', 'glaives', 'tempest', 'inks', 'edicts', 'swords', 'crest', 'decrees']) {
+for (const atlas of ['regalia', 'waves', 'icons', 'scroll', 'washes', 'dais', 'omens', 'jewels', 'register', 'dragoncase', 'aureoles', 'ascension', 'cirrus', 'ming', 'portal', 'lacquer', 'medallions', 'skyarchive', 'invocations', 'caskets', 'oracle', 'clasps', 'writ', 'votives', 'cinnabar', 'pillars', 'axes', 'dawn', 'enamel', 'glaives', 'tempest', 'inks', 'edicts', 'swords', 'poles', 'arsenal', 'crest', 'decrees']) {
   document.documentElement.style.setProperty(`--${atlas}`, `url("${assetUrl(`./assets/ui/${atlas}.png`)}")`);
 }
 
-for (const name of ['daoyuan','immortals']) {
+for (const name of ['daoyuan','immortals','endpapers','vestments','impact-seals','fanfare']) {
   document.documentElement.style.setProperty(`--${name}`, `url("${assetUrl(`./assets/ui/${name}.webp`)}")`);
 }
 

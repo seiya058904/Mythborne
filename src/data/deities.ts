@@ -93,7 +93,7 @@ export const DEITIES: Record<string, DeityDef> = {
     artId: 'pangu',
     signatureProp: 'prop_pangu_axe',
     lore: '执混沌开天斧劈开鸿蒙，清浊既分而身化山川。立于阵前则如不周山峙。',
-    baseStats: { hp: 2350, atk: 196, def: 158, spd: 96, crit: 0.16, critDmg: 1.65 },
+    baseStats: { hp: 2510, atk: 187, def: 184, spd: 90, crit: 0.16, critDmg: 1.65 },
     passive: {
       name: '混沌真身',
       desc: '开场获24%生命盾。持盾减伤18%、挡首次眩晕或封法。前排持盾时，每轮替同列后排挡1次单体招式，并为其蓄势1层。',
@@ -164,7 +164,7 @@ export const DEITIES: Record<string, DeityDef> = {
     artId: 'sun_wukong',
     signatureProp: 'prop_jingu_bang',
     lore: '花果山石猴得道，执一万三千五百斤如意金箍棒，火眼金睛破尽虚妄。',
-    baseStats: { hp: 1440, atk: 255, def: 96, spd: 124, crit: 0.30, critDmg: 1.85 },
+    baseStats: { hp: 1330, atk: 278, def: 87, spd: 124, crit: 0.30, critDmg: 2.01 },
     passive: {
       name: '七十二变',
       desc: '每棒留下斗痕，持续2轮。每层使悟空对该敌的后续直击增伤10%，最多4层。每场首次致命伤触发毫毛替身，恢复38%生命和35点怒气。',
@@ -452,7 +452,7 @@ export const DEITIES: Record<string, DeityDef> = {
     playable: true,
     artId: 'hou_yi',
     lore: '拉落日彤弓射落九乌，箭破苍穹百步穿杨，专猎敌阵后排脆皮。',
-    baseStats: { hp: 1460, atk: 224, def: 88, spd: 126, crit: 0.30, critDmg: 1.82 },
+    baseStats: { hp: 1390, atk: 238, def: 81, spd: 126, crit: 0.30, critDmg: 1.94 },
     passive: {
       name: '落日凝神',
       desc: '后排暴击率提高16%，伤害提高14%。后排普攻收弓时蓄势1层，下次绝技或专属技每层增伤8%，持续3轮，最多3层。',
@@ -521,7 +521,7 @@ export const DEITIES: Record<string, DeityDef> = {
     playable: true,
     artId: 'zhu_bajie',
     lore: '昔掌天河八万水兵，九齿钉耙沉稳厚重，皮糙肉厚乃前排最可靠铜墙。',
-    baseStats: { hp: 2050, atk: 158, def: 138, spd: 94, crit: 0.12, critDmg: 1.55 },
+    baseStats: { hp: 2580, atk: 149, def: 138, spd: 89, crit: 0.12, critDmg: 1.55 },
     passive: {
       name: '天蓬反震',
       desc: '在前排受击时，以35%攻击力反击攻击者并回复6点怒气，每轮至多2次。',
@@ -595,7 +595,7 @@ export const DEITIES: Record<string, DeityDef> = {
     artId: 'tongtian',
     signatureProp: 'prop_sword_zhuxian',
     lore: '截教有教无类之主，诛仙四剑悬于太虚，非四圣不可破，剑气所指万法皆灭。',
-    baseStats: { hp: 1660, atk: 266, def: 104, spd: 122, crit: 0.30, critDmg: 1.9 },
+    baseStats: { hp: 1490, atk: 298, def: 89, spd: 118, crit: 0.30, critDmg: 1.9 },
     passive: {
       name: '万剑剑印',
       desc: '其他金系队友命中有剑印的敌人可续1层，每敌每轮1次。最多3层，绝技与专属引爆，每层造成42%攻击力的真实伤害。',
@@ -934,7 +934,7 @@ export const DEITIES: Record<string, DeityDef> = {
     playable: true,
     artId: 'leizhenzi',
     lore: '食两枚终南仙杏生出风雷双翅，手执黄金棍，御电疾行，与水系配合感电轰鸣。',
-    baseStats: { hp: 1490, atk: 222, def: 90, spd: 138, crit: 0.25, critDmg: 1.75 },
+    baseStats: { hp: 1440, atk: 239, def: 86, spd: 138, crit: 0.25, critDmg: 1.75 },
     passive: {
       name: '风雷双翅',
       desc: '命中已有潮湿或感电的敌人时，向另一名敌人传导34%攻击力的雷伤，每轮至多2次。',
@@ -1000,10 +1000,10 @@ export const DEITIES: Record<string, DeityDef> = {
     playable: true,
     artId: 'shen_gongbao',
     lore: '“道友请留步！”巧舌连横三界修士，开天珠诡道莫测，最擅削弱强敌。',
-    baseStats: { hp: 1500, atk: 196, def: 92, spd: 126, crit: 0.22, critDmg: 1.7 },
+    baseStats: { hp: 1450, atk: 196, def: 88, spd: 143, crit: 0.22, critDmg: 1.7 },
     passive: {
       name: '道友请留步',
-      desc: '每次施法有65%概率降低目标15%攻击，持续2轮。',
+      desc: '每次施法有65%概率降低目标15%攻击，持续2轮。对已有破甲的敌人必定生效。',
       key: 'gongbao_curse',
     },
     basic: {
@@ -1365,7 +1365,7 @@ export const DEITIES: Record<string, DeityDef> = {
     playable: true,
     artId: 'guanyin',
     lore: '阐教十二金仙之一，手持玉净瓶杨柳枝，一滴甘露起枯木、净魔障、护苍生。',
-    baseStats: { hp: 1920, atk: 196, def: 122, spd: 118, crit: 0.14, critDmg: 1.5 },
+    baseStats: { hp: 1810, atk: 218, def: 115, spd: 118, crit: 0.14, critDmg: 1.5 },
     passive: {
       name: '大慈甘露',
       desc: '自身治疗溢出超过12点时，将溢出量的65%转为护盾。成功净化时为目标回复12点怒气。',
@@ -1507,7 +1507,7 @@ export const DEITIES: Record<string, DeityDef> = {
     playable: true,
     artId: 'sha_wujing',
     lore: '昔为灵霄殿卷帘大将，降妖宝杖沉稳持重，流沙佛珠静心净障守护团队。',
-    baseStats: { hp: 1860, atk: 168, def: 126, spd: 106, crit: 0.12, critDmg: 1.5 },
+    baseStats: { hp: 2010, atk: 162, def: 142, spd: 104, crit: 0.12, critDmg: 1.5 },
     passive: {
       name: '禅心定水',
       desc: '轮初净化自身1个减益，获得生命上限8%的护盾。每轮首次有受伤友军遭招式破盾并存活时，为其恢复已损生命的22%。',

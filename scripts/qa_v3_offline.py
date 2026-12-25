@@ -45,7 +45,7 @@ def run(folder: Path, browser: str, executable: Path | None = None):
             click('[data-open-modal=settings]')
             click('[data-pref-speed="3"]')
             click('[data-close-modal]')
-            observe("a.sound.getBgmMode()==='audio'&&a.sound.buffers.size===24")
+            observe("a.sound.getBgmMode()==='audio'&&a.sound.buffers.size===24&&a.sound.legends?.duration>=45.7")
             observe("a.sound.currentBgmUrl.endsWith('/bgm_menu.m4a') && a.sound.currentBgmSource.loop")
             click('[data-nav=campaign]')
             p.wait_for_timeout(450)

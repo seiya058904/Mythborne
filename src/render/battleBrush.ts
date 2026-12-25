@@ -67,6 +67,8 @@ export class Brush {
     if (!atlas) return;
     this.sprites.push({
       propId: id, ...p, w: width, h: width * atlas.h / atlas.w, rot,
+      mount: action.cast.deityId==='enemy_fire_demon' && id==='prop_sword_zhuxian' ? 'prop_ember_saber' :
+        action.cast.deityId==='enemy_sky_guard' && id==='prop_dragon_lance' ? 'prop_cloud_halberd' : undefined,
       tint: [...color, clamp(alpha)], additive, flipX, flash,
     });
   }

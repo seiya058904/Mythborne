@@ -7,7 +7,15 @@ import { castSky } from './battleSky';
 import { BattleImpact } from './battleImpact';
 import type { RelicCast } from './battleRelic';
 import { drawFormations, unfoldFormation, type FormationField } from './battleArrayFx';
-import { SkillTrack, type ArenaProjection, type MotionFrame, type Point, type RGB } from './battleMotion';
+import { ScrollCast, drawIntercession } from './battleScroll';
+import { SkillTrack, smooth, type ArenaProjection, type MotionFrame, type Point, type RGB } from './battleMotion';
+import { drawApparition, hasTechnique, hasVision, invocation, paintHeaven } from './battleVision';
+import { drawCardSkill } from './battleCards';
+import { drawMartial, martialActor, martialPose } from './battleMartial';
+import { drawGrace } from './battleGrace';
+import { drawMystery } from './battleMysteries';
+import { drawStrikeArt } from './battleStrikeArt';
+import { cardScenery } from './cardStage';
 
 interface Particle {
   x: number;
@@ -157,6 +165,7 @@ export class FxSystem {
   private clips: ActiveClip[] = [];
   private props: ActivePropFx[] = [];
   private treasureManifests: RelicCast[] = [];
+  private tablets: ScrollCast[] = [];
   private deployment = [1, 1];
   public rebound: { source: Point; target: Point; age: number; duration: number } | null = null;
 
@@ -191,6 +200,7 @@ export class FxSystem {
     for (const list of [this.particles, this.rings, this.lights, this.flames,
       this.slashes, this.clips, this.shockwaves]) list.forEach(move);
     for (const tm of this.treasureManifests) tm.reflow(p, width, height);
+    for (const tablet of this.tablets) tablet.reflow(p,width,height);
     for (const p of this.rings) { p.r0 *= scale; p.r1 *= scale; }
     for (const p of [...this.lights, ...this.flames]) p.r *= scale;
     for (const p of [...this.slashes, ...this.clips]) { p.w *= scale; p.h *= scale; }
@@ -226,6 +236,7 @@ export class FxSystem {
     this.clips.length = 0;
     this.props.length = 0;
     this.treasureManifests.length = 0;
+    this.tablets.length=0;
     this.deployment.fill(1);
     this.rebound = null;
     this.shockwaves.length = 0;
@@ -581,8 +592,15 @@ export class FxSystem {
       size * .044, .59, 26, rich ? 'star' : 'shard', true);
   }
 
+  public playScroll(kind:'art'|'array'|'guardian',id:string,targets:Point[],width:number,height:number) {
+    const cast=new ScrollCast(kind,id,targets,width,height,this.reducedMotion||this.turbo);
+    this.tablets.push(cast);
+    return cast.contact;
+  }
+
   public playArray(field: FormationField, width: number, height: number, broken: boolean): void {
     this.deployment[Number(field.isEnemy)] = broken ? 1 : 0;
+    if(!broken && field.scrollId) this.playScroll('array',field.scrollId,[{x:field.anchorX,y:field.anchorY}],width,height);
     unfoldFormation(this, field, width, height, broken);
   }
 
@@ -603,8 +621,8 @@ export class FxSystem {
       arcH: 0,
       w0: 42 * scale,
       h0: 42 * scale,
-      w1: 96 * scale,
-      h1: 96 * scale,
+      w1: 121 * scale,
+      h1: 121 * scale,
       rot0: -0.3,
       rotSpeed: 0.6,
       turnover: { face: 'prop_scroll_' + scrollId, targets, color, rescue, revealed: false },
@@ -671,6 +689,11 @@ export class FxSystem {
     for (let i = 0; i < 2; i++) {
       if (this.deployment[i] < 1) this.deployment[i] = Math.min(1, this.deployment[i] + dt / (this.turbo ? 0.25 : 0.57));
     }
+    for(let i=this.tablets.length-1;i>=0;i--){
+      const item=this.tablets[i];
+      item.t+=dt;
+      if(item.t>=item.end)this.tablets.splice(i,1);
+    }
     this.heroDuck = Math.max(0, this.heroDuck - dt * 1.9);
     this.radialStrength = Math.max(0, this.radialStrength - dt * 2.3);
     this.screenFlash = Math.max(0, this.screenFlash - dt * 2.6);
@@ -718,8 +741,8 @@ export class FxSystem {
         flip.revealed = true;
         const { targets, color, rescue } = flip;
         for (const target of targets) {
-          this.spawnBeam(pr.x1, pr.y1, target.x, target.y, targets.length > 1 ? 14 : 26,
-            [...color, targets.length > 1 ? 0.59 : 0.83], 0.44, rescue ? 22 : 13, true);
+          if(this.reducedMotion || this.turbo)this.spawnBeam(pr.x1,pr.y1,target.x,target.y,targets.length>1?14:26,
+            [...color,targets.length>1?.47:.684],.274,rescue?22:13,true);
           this.spawnRing(target.x, target.y, 9, pr.w1 * 0.68, [...color, 0.85], 0.5, 5, false, true, rescue ? 1.23 : 0.63);
         }
       }
@@ -768,12 +791,15 @@ export class FxSystem {
   }
 
   public submitGroundLayer(engine: GlEngine, time: number, activeArrays: FormationField[]): void {
+    if (this.actionFrame && !this.turbo) paintHeaven(engine,this.actionFrame);
+    if (this.actionFrame && !this.turbo) cardScenery(engine,this.actionFrame);
     engine.beginFxBatch();
     if (activeArrays.length) {
       drawFormations(engine, activeArrays, this.deployment, time, this.reducedMotion, !!this.actionFrame?.action.strong);
     }
 
-    if(this.actionFrame && !this.turbo)paintOmen(engine,this.actionFrame);
+    if (this.actionFrame && !this.turbo && !hasVision(this.actionFrame) && !hasTechnique(this.actionFrame))
+      paintOmen(engine,this.actionFrame);
     this.impacts.ground(engine);
     for (const tm of this.treasureManifests) tm.ground(engine, this.turbo || this.reducedMotion);
     for (const l of this.lights) {
@@ -810,6 +836,7 @@ export class FxSystem {
 
     // 2. Real pixel-art Weapons, Divine Avatars, Five-Colored Stones, Four Zhuxian Swords & Guardian Seals!
     const propDraws: PropDrawItem[] = [];
+    const replies: PropDrawItem[] = [];
     for (const pr of this.props) {
       if (pr.delay > 0) continue;
       const rawK = Math.min(1, pr.t / Math.max(0.01, pr.life));
@@ -828,7 +855,7 @@ export class FxSystem {
       const fadeIn = Math.min(1, rawK * 5.0);
       const fadeOut = rawK > 0.72 ? 1 - (rawK - 0.72) / 0.28 : 1;
       const alpha = pr.tint[3] * fadeIn * fadeOut;
-      propDraws.push({
+      (pr.turnover?replies:propDraws).push({
         propId: pr.turnover?.revealed && engine.propFrames[pr.turnover.face] ? pr.turnover.face : pr.propId,
         x,
         y,
@@ -845,14 +872,35 @@ export class FxSystem {
     if (this.actionFrame) {
       // Weapon shaders follow the same stopped clock as the physical pose.
       const clock = this.actionFrame.action.time * (this.reducedMotion ? 0.28 : 1);
-      drawAction(engine, clock, this.actionFrame, this.turbo);
+      const f=this.actionFrame;
+      const actor=!this.turbo&&martialActor(f);
+      const archer=actor&&actor[1]==='bow';
+      if (!this.turbo&&!archer&&hasVision(f)&&(!actor||!f.action.index)) drawApparition(engine,f,actor?martialPose(f,.257):undefined);
+      const handoff = actor && !archer && hasVision(f) ? smooth((invocation(f).release-.526)/.105) : 1;
+      if (!this.turbo && !f.reduced) drawStrikeArt(engine,f,handoff);
+      if (actor) drawMartial(engine,f,handoff*smooth(f.windup*1.72)*f.fade);
+      else if (!this.turbo && hasTechnique(f)) drawCardSkill(engine,f);
+      else if (this.turbo || !hasVision(f) || !(f.action.support?drawGrace(engine,f):drawMystery(engine,f)))
+        drawAction(engine,clock,f,this.turbo);
     }
 
     for (const tm of this.treasureManifests) tm.body(engine, this.turbo || this.reducedMotion);
+    for (const tablet of this.tablets) tablet.draw(engine,this.turbo || this.reducedMotion);
+    if(replies.length){
+      if(!this.turbo && !this.reducedMotion){
+        for(const pr of this.props){
+          if(pr.turnover?.revealed)drawIntercession(engine,pr.turnover.face,pr.turnover.targets,
+            {x:pr.x1,y:pr.y1},pr.h1,pr.t/pr.life);
+        }
+      }
+      engine.drawProps(replies);
+    }
 
     // 4. Instanced Hard-Pixel VFX Batch (Rings, Beams, Ink Slashes, Blade Arcs, Flames, Shards, Stars)
     engine.beginFxBatch();
-    if (this.actionFrame && !this.turbo) drawChargedEdge(engine, this.actionFrame);
+    if (this.actionFrame && !this.turbo && !hasVision(this.actionFrame) && !hasTechnique(this.actionFrame)) {
+      drawChargedEdge(engine, this.actionFrame);
+    }
     this.impacts.overlay(engine);
 
     for (const sl of this.slashes) {

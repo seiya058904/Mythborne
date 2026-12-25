@@ -15,265 +15,108 @@
 .battle-edict::after { top:auto; bottom:0; }
 .battle-edict small { color: var(--accent); font: 700 14px var(--font-ui); letter-spacing: .15em; }
 .battle-edict strong { display: block; color: #fff2cd; font: 400 clamp(22px,3vw,38px) var(--brush); }
-.cut-in, .cut-shadow, .cut-angle, .cut-motes { position: absolute; inset: 0; }
-.cut-in {
-  --sign: 1;
-  --side: 23%;
-  --shift: calc((var(--outro) * 45vw - var(--intro) * 60vw) * var(--sign));
-  overflow: clip;
+/* All movement is evaluated on the action clock, including the glyphs.
+   The two controls for speed and pause stay on screen during an ultimate. */
+.skirmish:has(> #cinematic-banner-host .cinema) :is(#battle-units-layer,#battle-intent-layer,#action-scroll,.war-wing,.battle-hand-dock) {
+  visibility: hidden;
 }
-.cut-in.from-east { --sign: -1; --side: 77%; }
-.cut-shadow {
-  background: var(--inks) 79.76% .4% / 625% 625% no-repeat;
+.skirmish:has(> #cinematic-banner-host .cinema[data-strike="ultimate"]) .war-court {
+  background: linear-gradient(#080614a1,transparent);
 }
-.cut-angle { transform: rotate(calc(-5deg * var(--sign))); }
-.cut-in[data-element="water"] { --tone:59.92%; --realm: 0% 0%; }
-.cut-in[data-element="fire"] { --tone:79.76%; --realm: 50% 0%; }
-.cut-in[data-element="wood"] { --tone:20.24%; --realm: 100% 0%; }
-.cut-in[data-element="metal"] { --tone:.4%; --realm: 0% 100%; }
-.cut-in[data-element="thunder"] { --tone:99.6%; --realm: 50% 100%; }
-.cut-in[data-element="earth"] { --tone:40.08%; --realm: 100% 100%; }
-/* Dry, irregular gilding wraps the chromatic ink. The writing surface
-   slides more slowly than the paper and trailing glints. */
-.cut-paper, .cut-stroke {
-  position: absolute; left: -14%; width: 128%; top: 19%; height: 63%;
-  background: var(--cinnabar) center / 100% 100% no-repeat;
-  transform: translateX(calc(var(--shift) + var(--sign) * (var(--progress) - .5) * 12vw));
+.skirmish:has(> #cinematic-banner-host .cinema[data-strike="ultimate"]) :is(.battle-stage-title,#battle-round-pill,.boss-top-banner) {
+  visibility: hidden;
 }
-.cut-paper b, .cut-paper i {
-  position: absolute; inset: 0;
-  mask:var(--inks) .4% 20.24% / 625% 625% no-repeat;
+.cinema {
+  position: absolute; inset: 0; overflow: hidden;
+  --dir: 1; --side: 72.8%; --axis: 50%;
+  --credit: clamp(14px,min(1.71vw,3.6vh),37px);
+  --type: min(16.65vh,calc(44vw / var(--count)));
 }
-.cut-paper b {
-  opacity: .91;
-  background:var(--inks) var(--tone) 40.08% / 625% 625% no-repeat;
+.cinema.from-east { --dir: -1; --side: 27.2%; }
+.cinema[data-strike="exclusive"] {
+  --axis: 46.8%; --type: min(14.6vh,calc(38vw / var(--count)));
+  --credit: clamp(12px,min(1.53vw,3vh),32px);
 }
-.from-east .cut-paper b { transform:scaleX(-1); }
-.cut-paper i {
-  inset: 14% 0;
-  background: var(--washes) var(--realm) / 303% 202% no-repeat;
-  opacity: .19; mix-blend-mode: luminosity;
-  transform: translateX(calc(-9vw * (var(--progress) - .5) * var(--sign)));
-}
-.cut-stroke {
-  transform: translateX(calc(var(--shift) - var(--sign) * (var(--progress) - .5) * 22vw))
-    scale(-1.1,-1.12);
-  opacity: calc(.45 + var(--flare) * .32);
-  mask:var(--inks) 20.24% 20.24% / 625% 625% no-repeat;
-}
-.cut-in.is-awakened .cut-paper::after {
-  content: ""; position: absolute; inset: 0;
-  opacity: calc(.31 + var(--flare) * .38);
-  transform:translateX(calc(var(--progress)*72% - 36%));
-  background:var(--inks) 20.24% 59.92% / 625% 625% no-repeat;
-  mask:var(--inks) 40.08% 20.24% / 625% 625% no-repeat;
-}
-.cut-wheel {
-  position: absolute; left: var(--side); top: 49%; width: min(60vw,85vh);
-  aspect-ratio: 1;
-  transform: translate(calc(-50% + var(--shift)), -50%) rotate(calc(var(--progress) * 48deg));
-  color: #ffdd86; opacity: .82; filter: drop-shadow(0 1px 6px var(--ink));
-}
-.cut-wheel > .astrolabe { display: block; width: 100%; height: 100%; }
-.cut-hero {
-  position: absolute; width: min(39vw,66vh); left: var(--side); top: 49%;
-  transform: translate(calc(-50% + var(--shift) + (var(--progress) - .5) * 3vw * var(--sign)),-49%)
-             rotate(calc(5deg * var(--sign))) scale(calc(1 + .13 * var(--progress)));
-  mask-position: 59.92% 20.24%, 79.76% 20.24%;
-  mask-size: 625% 625%;
-  mask-repeat: no-repeat;
-  mask-composite: intersect;
-}
-.cut-hero div, .cut-relic div { width: 100%; image-rendering: pixelated; }
-.cut-hero div { mask-repeat:no-repeat; }
-.cut-in:not(.is-avatar) .cut-hero {
-  filter: drop-shadow(2px 2px 0 #ffe083) drop-shadow(-4px 4px 2px #13051f);
-}
-.cut-metal { position:absolute; display:block; image-rendering:auto; }
-.cut-relic > div { position:relative; }
-.cut-staff::before { z-index:1; }
-.is-avatar { --side: 24%; }
-.is-avatar .cut-hero { top: 52%; mask: none; }
-.is-avatar .cut-hero div {
-  mask-position: 99.6% 20.24%;
-  mask-size: 625% 625%;
-  filter: drop-shadow(3px 1px #ffde87) drop-shadow(-6px 6px #450b14);
-}
-/* The same 69 / 96, 50 / 112 fist and 12 / 96 staff grip as the WebGL pose.
-   A perspective rotation brings the forward cap closer to the viewer. */
-.cut-staff, .cut-grip, .cut-ring, .cut-pupil, .cut-hound {
-  position: absolute; inset: 0 auto auto 0; width: 100%;
-  background-repeat: no-repeat; image-rendering: pixelated;
-}
-.cut-staff {
-  left: 71.875%; top: 44.64286%; width: 133%;
-  transform-origin: 12.5% 50%;
-  transform: translate(-12.5%,-50%)
-    rotate(calc(24deg - var(--progress) * 8deg - var(--swing) * 45deg))
-    perspective(min(73vw,129vh)) rotateY(-39deg)
-    scale(calc(1 - var(--swing) * .8),.68);
-  filter: drop-shadow(0 0 3px #ffdf82) drop-shadow(0 2px 6px #f56a21);
-}
-.cut-staff::before {
-  content: ""; position: absolute; top: 50%; left: calc(14% + var(--progress) * 88%);
-  width: 34%; aspect-ratio: .7; transform: translate(-50%,-50%) rotate(-14deg);
-  opacity: calc(var(--flare)*1.35);
-  background:var(--inks) .4% 59.92% / 625% 625% no-repeat;
-}
-.is-avatar .cut-flare { display: none; }
-[data-caster="pangu"].is-avatar { --side: 21%; }
-[data-caster="pangu"].is-avatar .cut-staff {
-  left: 71.35417%; top: 43.75%; width: 68%; transform-origin: 12.5% 86.25%;
-  transform: translate(-12.5%,-86.25%) rotate(calc(-27deg - var(--progress)*8deg + var(--swing)*52deg))
-    perspective(min(73vw,129vh)) rotateY(-18deg) scale(calc(1 - var(--swing) * .534));
-  filter: drop-shadow(0 0 4px #90efff) drop-shadow(0 3px 5px #140c1c);
-}
-[data-caster="pangu"] .cut-staff::before { top: 34%; }
-[data-caster="yuanshi"].is-avatar .cut-staff {
-  width: 46%; transform-origin: 50% 85.71429%;
-  transform: translate(-50%,-85.71429%) rotate(calc(29deg - var(--progress)*7deg + var(--swing)*44deg));
-}
-[data-caster="yuanshi"].is-avatar .cut-hero::after {
-  content: ""; position: absolute; left: 22.619%; top: 48.4043%; width: 23%; aspect-ratio: 1;
-  transform: translate(-50%,-50%) rotate(calc(var(--progress)*193deg));
-  border-radius: 50%; opacity: calc(.17 + var(--flare)*.8);
-  background:var(--inks) 20.24% 79.76% / 625% 625% no-repeat;
-}
-.cut-blade {
-  position: absolute;
-  left: calc(50% + var(--edge)*43% + (var(--station) - var(--edge) - 1)*14%);
-  top: calc(23% + (var(--station) - var(--edge) - .5)*21%);
-  width: 72%; image-rendering: pixelated;
-  transform: translate(-50%,-50%)
-    rotate(calc(-90deg + var(--edge)*(11deg + var(--progress)*14deg + var(--swing)*56deg)))
-    translateX(calc(var(--swing)*-48%));
-  filter: drop-shadow(0 1px 4px #c782ff) drop-shadow(0 3px 5px #13051a);
-}
-[data-caster="tongtian"].is-avatar .cut-hero { width:min(33vw,60vh); left:22%; }
-.is-trinity .cut-hero { top: 50%; width: min(41vw,76vh); }
-.is-trinity .cut-staff {
-  width: 108%;
-  transform-origin: 16.66667% 50%;
-  transform: translate(-16.66667%,-50%)
-    rotate(calc(18deg - var(--progress) * 7deg - var(--swing) * 56deg))
-    perspective(min(73vw,129vh)) rotateY(-36deg)
-    scale(calc(1 - var(--swing) * .65),.64);
-}
-.cut-ring {
-  width: 40.3%;
-  transform: translate(-50%,-50%) rotate(calc(-280deg * var(--progress)));
-  filter: drop-shadow(0 0 4px #ffba48);
-}
-[data-caster="yang_jian"] .cut-staff {
-  width: 107%; transform-origin: 16.66667% 50%;
-  transform: translate(-16.66667%,-50%) rotate(calc(19deg - var(--progress) * 9deg - var(--swing) * 61deg))
-    perspective(min(73vw,129vh)) rotateY(-30deg) scale(calc(1 - var(--swing) * .71),.69);
-  filter: drop-shadow(0 0 4px #7bb5ff) drop-shadow(0 2px 6px #253399);
-}
-.cut-pupil {
-  width: 24%;
-  transform: translate(-50%,-50%) scale(calc(.56 + var(--progress) * .647));
-  filter: drop-shadow(0 0 7px #74b9fc);
-}
-.cut-hound {
-  left: 33%; top: 69%; width: 56%;
-  transform: translate(calc(-50% + var(--progress) * 17% + var(--swing) * 120%),-50%) rotate(-9deg);
-  filter: drop-shadow(0 0 4px #8fdaff) drop-shadow(0 3px 4px #120421);
-}
-.from-east .cut-hero div { transform: scaleX(-1); }
 .cut-name {
-  position: absolute; z-index: 2; inset: 47% 5% auto 46%; color: #ffedaf;
-  transform: translateX(calc(var(--swing) * 62vw * var(--sign) + var(--outro) * -28vw * var(--sign))) translateY(-45%);
-  text-align: center;
+  position: absolute; left: var(--side); top: var(--axis); width: 50%;
+  transform: translate(calc(-50% + (var(--swing)*38% - var(--outro)*19%)*var(--dir)),-50%);
+  opacity: clamp(0,calc(1.06 - var(--swing)*1.24 - var(--outro)*1.32),1);
+  color: #fff3c6; text-align: center; isolation: isolate;
 }
-.from-east .cut-name { inset: 47% 46% auto 5%; }
 .cut-name::before {
-  content: ""; position: absolute; z-index: -1; inset: -12% -8% -17%;
-  background:var(--inks) 40.08% 59.92% / 625% 625% no-repeat;
-  mask:var(--inks) 79.76% 99.6% / 625% 625% no-repeat;
+  content: ""; position: absolute; z-index: -1; inset: -29% -17% -31% -9%;
+  background: var(--endpapers) center var(--paper) / 100% 400% no-repeat;
+  opacity: .723;
+  transform: scaleX(calc(1 - var(--swing)*.51)) rotate(-2deg);
+}
+.cut-crown {
+  display: block; position: absolute; width: min(31vw,54vh); aspect-ratio: 5;
+  top: 2%; left: 50%; transform: translate(-50%,-98%) scale(calc(1 - var(--swing)*.23));
+  background: var(--vestments) center var(--crest) / 100% 400% no-repeat;
+  filter: drop-shadow(0 2px 3px #1b0c1d);
+}
+.cinema[data-strike="exclusive"] .cut-name::before {
+  transform: scaleX(calc(1 - var(--swing)*.47)) rotate(calc(-3.84deg * var(--dir)));
+  inset: -28% -10% -30%; opacity: .662;
 }
 .cut-credit {
-  font-size: clamp(15px,1.65vw,32px); line-height: 1.4; letter-spacing: .14em;
-  display: flex; align-items: center; justify-content: center; gap: .4em;
-  text-shadow: 0 2px 1px #170a07; color: #ffe8c1;
+  position: relative; display: flex; align-items: center; justify-content:center;
+  gap: .618em; font: 600 var(--credit)/1.375 var(--font-display);
+  text-shadow: 0 2px 3px #100718, 0 0 8px #120c21; letter-spacing: .079em;
 }
-.cut-credit b { font-size: 1.2em; color: #fff; }
-.cut-credit .cloud { width: 2.8em; color: var(--accent); }
+.cut-credit b { font-size: 1.19em; color: #fff; }
+.cut-credit em {
+  color: #fff0b7; font: 700 .82em/1.27 var(--font-display); letter-spacing: .139em;
+  padding: .12em .39em .12em .51em; background: #a12317;
+  border: 1px solid #ffcc6f; box-shadow: inset 0 0 0 2px #5a0d1888; transform: rotate(-3deg);
+}
 .cut-title {
   position: relative; display: flex; align-items: center; justify-content: center;
-  font: 400 min(16vh,calc(45vw / var(--count))) / 1.15 var(--brush);
-  color: #ffd66b; transform: skew(-8deg);
-  filter: drop-shadow(0 3px 0 #652007) drop-shadow(0 4px 4px #13060a);
+  font: 400 var(--type)/1.18 var(--brush); white-space: pre;
+  color: #ffd66b; transform: skew(-6deg) rotate(-2deg);
+  filter: drop-shadow(0 .032em 0 #722612) drop-shadow(0 .047em .04em #16081d);
 }
 .cut-title span {
   position: relative; display: inline-block; color: #ffdb78;
-  transform: translateY(calc(max(0,var(--swing) * 2 - 1 + var(--i) * .075) * 20px));
+  transform: translateY(calc(var(--swing) * (.51em + var(--i) * .201em))) scale(calc(1 + var(--swing) * .41));
 }
-/* On fractional glyph positions Chromium can drop an entire clipped letter.
-   Emboss over opaque type so an omitted highlight never erases a character. */
+/* Always keep an opaque glyph behind the text-clipped metallic ink. */
 .cut-title span::after {
   content: attr(data-glyph); position: absolute; inset: 0; pointer-events: none;
-  background: var(--inks) 59.92% 59.92% / 625% 625% no-repeat;
+  background: linear-gradient(178deg,#fffce1 12%,#ffefb3 36%,#ffe69a 47%,#ffa32e 67%,#ffd468 88%);
   background-clip: text; color: transparent;
 }
-.cut-title i {
-  font: 800 .265em/1.1 var(--font-display); min-width: 1.4em; color: #ffdd8b;
-  background: #a71e14; border: .1em double #ffce6b; writing-mode: vertical-rl;
-  padding: .16em .08em; transform: rotate(4deg);
-}
 .cut-rule {
-  position: relative; width: 91%; height: 3px; margin: 5px auto 0;
-  background: var(--inks) 79.76% 59.92% / 625% 625% no-repeat;
+  font: 600 calc(var(--credit)*.911)/1.56 var(--font-display);
+  letter-spacing: .128em; text-shadow: 0 2px 3px #150513,0 0 7px #150610;
+  height: 1.7em;
 }
-.cut-rule .cloud { width: 12%; position: absolute; top: 0; right: 12%; transform: translateY(-50%); color: #e9ac55; }
-/* The rotating medallion sits behind the actual grip and weapon. All layers
-   use the battle clock, so pause, fast-forward and reduced motion agree. */
-.is-awakened .cut-wheel::before {
-  content: ""; position: absolute; inset: 0; aspect-ratio: 1;
-  background: var(--aureoles) 0 0 / 201.9% 206.2% no-repeat;
-  transform: rotate(calc(-34deg - 86deg * var(--progress))) scale(calc(1.04 + var(--progress) * .10));
-}
-.is-awakened[data-crest="lotus"] .cut-wheel::before { background-position: 100% 0; }
-.is-awakened[data-crest="dragon"] .cut-wheel::before { background-position: 0 99.25%; background-size: 201.9% 195.55%; }
-.is-awakened .cut-wheel { opacity: .94; }
-.is-awakened .cut-wheel svg { opacity: .34; }
-.is-awakened .cut-rule {
-  background: var(--inks) 99.6% 79.76% / 625% 625% no-repeat;
-}
-.is-awakened .cut-credit b { color: #fff5cd; }
 .cut-rule b {
-  position: absolute; top: .35em; left: 50%; transform: translateX(-50%); white-space: nowrap;
-  font: 600 clamp(13px,min(1.84vw,3.6vh),32px)/1.3 var(--font-display); letter-spacing: .16em;
-  color: #fff0bb; text-shadow: 0 2px 3px #210c19, 0 0 4px #180518;
+  display: inline-block; padding: 0 1.81em; color: #ffefb9;
   background: var(--inks) .4% 79.76% / 625% 625% no-repeat;
-  padding: .1em 1.7em .12em;
 }
-.cut-rule b::before, .cut-rule b::after { content: "◆"; margin: 0 .5em; color: var(--prism); font-size: .65em; }
-.cut-relic {
-  position: absolute; left: calc(var(--side) + var(--sign) * 15%); top: 68%;
-  width: min(17vw,26vh);
-  transform: translate(calc(-50% - var(--sign) * var(--swing) * 48vw),calc(-50% + var(--swing) * 20vh))
-    rotate(calc(var(--sign) * (15deg - var(--swing) * 70deg))) scale(calc(.95 + var(--progress) * .26));
-  filter: drop-shadow(0 0 3px #ffecac) drop-shadow(0 0 8px var(--accent));
+.cut-rule b::before,.cut-rule b::after { content: "◆"; color: var(--prism); margin: 0 .61em; font-size: .66em; }
+.cinema[data-strike="exclusive"] .cut-title { transform: rotate(calc(-4.1deg * var(--dir))); }
+.cinema[data-strike="exclusive"] .cut-title span { color: #dbf8ff; }
+.cinema[data-strike="exclusive"] .cut-title span::after {
+  background-image: linear-gradient(173deg,#fff 18%,#f1f9ff 47%,#a4d9ee 63%,#c4f3ff 88%);
 }
-.cut-relic.long-arm { width: min(44vw,85vh); top: 73%; left: calc(var(--side) + var(--sign) * 14%); }
-.cut-relic.upright { left: calc(var(--side) + var(--sign) * 10.5%); top: 70%; }
-[data-caster="leizhenzi"] .cut-relic.long-arm {
-  left:44%; top:74%; width:min(30vw,53vh);
-  transform:translate(calc(-50% - var(--swing)*42vw),calc(-50% + var(--swing)*19vh))
-    rotate(calc(-4deg - var(--swing)*41deg)) scale(calc(.74 + var(--progress)*.32));
-}
-.from-east .cut-relic div { transform: scaleX(-1); }
-.cut-flare {
-  position: absolute; opacity: var(--flare); width: 24vw; height: 24vw;
-  left: calc(var(--side) + var(--sign) * 13%); top: 59%; transform: translate(-50%,-50%);
-  background:var(--inks) .4% 59.92% / 625% 625% no-repeat;
-}
-.cut-motes b {
-  width: calc(3px + var(--i) * 1px); height: calc(3px + var(--i) * 1px);
-  position: absolute; background:var(--inks) 99.6% 59.92% / 625% 625% no-repeat; box-shadow: 0 0 7px #ff9a2b;
-  transform: translate(calc((var(--progress) - .4) * (8vw + var(--i) * 12vw) * var(--sign)),calc(var(--progress) * -5vh))
-    rotate(calc(13deg + var(--i) * var(--progress) * 94deg)) scaleX(2.25) rotateX(calc(var(--progress) * 440deg + var(--i) * 36deg));
+.cinema[data-strike="exclusive"] .cut-title { filter: drop-shadow(0 .035em 0 #24486b) drop-shadow(0 .048em .049em #060620); }
+.cinema[data-strike="exclusive"] .cut-credit em { color:#ddfbff; border-color:#b0f2ff; background:#134973; box-shadow:none; transform:none; }
+@media(max-aspect-ratio:1/1) {
+  .cinema,.cinema.from-east {
+    --side: 50%; --axis: 68%;
+    --credit: clamp(12px,min(3.875vw,2.49vh),27px);
+    --type: min(14vh,calc(86vw / var(--count)));
+  }
+  .cinema[data-strike="exclusive"] {
+    --axis: 58.1%; --type: min(9.67vh,calc(68vw / var(--count)));
+    --credit: clamp(12px,min(3.55vw,2.1vh),24px);
+  }
+  .cut-name { width: 96%; }
+  .cut-crown { width: min(54vw,37vh); }
+  .cut-credit { gap: .41em; }
+  .cut-rule { font-size: max(12px,var(--credit)); }
 }
 .battle-unit-ov.in-action { opacity: .15; }
 @media (max-aspect-ratio: 123/100), (width < 536px) {
@@ -311,7 +154,10 @@
   width: fit-content; margin: 0 auto .09em; padding: .08em .51em;
   background: var(--inks) .4% 99.6% / 625% 625% no-repeat;
 }
-#fx-text-layer .ft-major span[data-full] { transform: none; }
+#fx-text-layer .float-text span[data-full] {
+  transform:none; letter-spacing:.01em; margin:0 auto .1em;
+  font-size:min(var(--combo-limit,20px),clamp(12px,1.16vw,20px));
+}
 #fx-text-layer .ft-heavy, #fx-text-layer .ft-crit { color: #ffce56; }
 #fx-text-layer .ft-crit b {
   color: #ffdb6b; -webkit-text-stroke-color: #601809;
@@ -369,54 +215,6 @@
 #fx-text-layer .ft-dot { color: #ff9671; }
 .float-text.ft-minor b { white-space: normal; max-width: min(80vw,25em); }
 @media (max-aspect-ratio: 1/1) {
-  .cut-in { --side: 36%; }
-  .cut-in.from-east { --side: 64%; }
-  .cut-paper, .cut-stroke { top: 28%; height: 46%; }
-  .cut-paper i { opacity:.12; }
-  .cut-hero { width: min(62vw,44vh); top: 40%; }
-  .is-avatar .cut-hero { top: 39%; }
-  .cut-staff { width: 72%; }
-  [data-caster="pangu"].is-avatar { --side: 36%; }
-  [data-caster="pangu"].is-avatar .cut-staff { width: 67%; }
-  [data-caster="tongtian"].is-avatar .cut-hero { width:min(61vw,42vh); left:48%; top:36%; }
-  [data-caster="yang_jian"] .cut-staff {
-    width: 87%;
-    transform: translate(-16.66667%,-50%) rotate(calc(-38deg - var(--progress) * 11deg + var(--swing) * 63deg))
-      scale(calc(1 - var(--swing) * .71),.76);
-  }
-  .is-trinity .cut-hero { top: 36%; width: min(70vw,54vh); left: 40%; }
-  .is-trinity .cut-staff {
-    width: 74%;
-    transform: translate(-16.66667%,-50%) rotate(calc(-37deg - var(--progress) * 9deg + var(--swing) * 56deg))
-      scale(calc(1 - var(--swing) * .71),.76);
-  }
-  .cut-wheel { width: 94vw; top: 42%; }
-  .cut-name, .from-east .cut-name {
-    inset: 56% 4% auto; z-index: 2;
-    background: var(--inks) 40.08% 79.76% / 625% 625% no-repeat;
-  }
-  .cut-name::before {
-    background: var(--inks) 59.92% 79.76% / 625% 625% no-repeat;
-    mask:var(--inks) 79.76% 79.76% / 625% 625% no-repeat;
-  }
-  .cut-title span { -webkit-text-stroke: .01em #ffd575; }
-  .cut-title { filter: drop-shadow(0 2px #2f100c) drop-shadow(0 0 4px #120408); }
-  .cut-title { font-size: min(10vh, calc(83vw / var(--count))); }
-  .cut-credit { font-size: 14px; }
-  .cut-relic, .cut-relic.long-arm, .cut-relic.upright {
-    top: 39%; left: calc(var(--side) + var(--sign) * 39%);
-    transform:translate(calc(-50% + var(--sign) * var(--swing) * 38vw),-50%) rotate(calc(var(--sign) * 14deg));
-    width: min(28vw,16vh);
-  }
-  .cut-relic.long-arm {
-    width: min(56vw,37vh);
-    transform: translate(calc(-50% + var(--sign) * var(--swing) * 38vw),-50%)
-      rotate(calc(var(--sign) * (-52deg - var(--swing) * 67deg)));
-  }
-  [data-caster="leizhenzi"] .cut-relic.long-arm {
-    left:77%; top:42%; width:min(42vw,28vh);
-    transform:translate(calc(-50% + var(--swing)*28vw),-50%) rotate(-12deg);
-  }
   #fx-text-layer .float-text { --number: clamp(18px,5.6vw,27px); }
   #fx-text-layer .ft-major { --number: clamp(24px,8vw,40px); }
 }
@@ -431,128 +229,6 @@
   .battle-edict strong { font-size:21px; }
 }
 
-/* Four mythic vistas. Motion follows the same clock as the foreground pose. */
-.cut-landscape {
-  position:absolute; inset:0; overflow:hidden;
-  mask-image:linear-gradient(transparent,#000 13%,#000 84%,transparent);
-  clip-path:inset(0 calc(var(--intro)*100%) 0 calc(var(--outro)*100%));
-}
-.cut-landscape div {
-  position:absolute; inset:-4%; background-size:201% 201%; background-repeat:no-repeat;
-  transform:translateX(calc((var(--progress) - .5)*5%)) scale(calc(1.07 - var(--progress)*.07));
-  image-rendering:pixelated;
-}
-.has-vision .cut-paper, .has-vision .cut-stroke { display:none; }
-.has-vision .cut-name::before { opacity:.66; }
-.has-vision .cut-wheel { opacity:.46; }
-.has-vision .cut-wheel svg { opacity:.45; }
-.has-vision .cut-motes b { box-shadow:0 0 6px var(--accent); }
-[data-caster="sun_wukong"] .cut-angle { transform:rotate(-3deg); }
-[data-caster="sun_wukong"] .cut-wheel { display:none; }
-[data-caster="sun_wukong"] .cut-landscape div { background-position:0 0; }
-[data-caster="nezha"] .cut-angle { transform:rotate(-9deg); }
-[data-caster="nezha"] .cut-landscape div { background-position:100% 0; transform:translateY(calc(4% - 8%*var(--progress))); }
-[data-caster="nezha"] .cut-wheel { color:#ff7154; transform:translate(calc(-50% + var(--shift)),-50%) rotate(calc(var(--progress)*-126deg)); }
-[data-caster="nuwa"] .cut-angle { transform:none; }
-[data-caster="nuwa"] .cut-landscape div { background-position:0 100%; }
-[data-caster="nuwa"] .cut-wheel { color:#9fffe1; opacity:.85; }
-[data-caster="nuwa"] .cut-motes b {
-  background:#baffeb; box-shadow:0 0 8px #4bf8fc; border-radius:100% 0;
-  transform:translateY(calc(14vh - var(--progress)*24vh)) rotate(calc(var(--progress)*180deg + var(--i)*42deg)) scaleX(2);
-}
-[data-caster="nuwa"] .cut-title span { color:#ccfff2; }
-[data-caster="tongtian"] .cut-landscape div { background-position:100% 100%; }
-[data-caster="tongtian"] .cut-angle { transform:rotate(2deg); }
-[data-caster="tongtian"] .cut-wheel { display:none; }
-[data-caster="tongtian"] .cut-motes b {
-  width:2px; height:13vh; background:linear-gradient(transparent,#ebcbff);
-  box-shadow:none; transform:rotate(14deg) translateY(calc(-65vh + var(--progress)*95vh + var(--i)*9vh));
-}
-@media (min-aspect-ratio: 101/100) {
-  [data-caster="sun_wukong"].cut-in { --side:30%; }
-  [data-caster="sun_wukong"] .cut-hero { top:57%; }
-  [data-caster="sun_wukong"] .cut-name { top:41%; }
-  [data-caster="nuwa"].cut-in { --side:29%; }
-  [data-caster="nuwa"] .cut-relic { top:74%; }
-  [data-caster="tongtian"] .cut-hero { left:31%; }
-  [data-caster="tongtian"] .cut-name { top:53%; }
-}
-@media (max-aspect-ratio:1/1) {
-  .cut-landscape { inset:6% 0; }
-  .cut-landscape div { right:-65%; }
-  .has-vision .cut-name { top:62%; }
-}
-
-/* Bind glints to the 192 x 224 cutout before the enemy reflection. */
-.cut-hero div:has(.cut-glint) { position:relative; }
-.cut-glint {
-  position:absolute; width:100%; height:100%; pointer-events:none;
-  transform:translate(calc(-50% + var(--progress)*var(--dx)),calc(-50% + var(--progress)*var(--dy)));
-  background:radial-gradient(ellipse 14% 12%,#fff 1%,currentColor 18%,transparent 80%);
-  mix-blend-mode:screen; opacity:calc(.58 + var(--flare)*.42);
-}
-.cut-glint::before {
-  content:""; position:absolute; inset:42% 40%; background:#fffbd9;
-  clip-path:polygon(0 50%,44% 45%,50% 0,56% 45%,100% 50%,56% 55%,50% 100%,44% 55%);
-  transform:rotate(calc(var(--progress)*85deg)) scale(calc(.51 + var(--flare)*.61));
-}
-body.calm .cut-glint { display:none; }
-[data-caster="hou_yi"]:not(.is-awakened) .cut-hero div,
-[data-caster="enemy_fire_demon"] .cut-hero div,
-[data-caster="enemy_chaos_fiend"] .cut-hero div { position:relative; }
-[data-caster="hou_yi"]:not(.is-awakened) .cut-hero div::after,
-[data-caster="enemy_fire_demon"] .cut-hero div::after,
-[data-caster="enemy_chaos_fiend"] .cut-hero div::after {
-  content:""; position:absolute; pointer-events:none;
-  background:radial-gradient(ellipse,#fffbe8 0%,#ffe994 10%,#ff761494 37%,transparent 70%);
-  mix-blend-mode:screen;
-  opacity:calc(.62 + .38*var(--flare));
-}
-[data-caster="hou_yi"]:not(.is-awakened) .cut-hero div::after {
-  left:20%; top:55%; width:28%; height:5%;
-  transform:translate(calc(var(--progress)*282%),calc(var(--progress)*-217%)) rotate(-9deg);
-}
-[data-caster="enemy_fire_demon"] .cut-hero div::after {
-  left:35%; top:84%; width:34%; height:9%;
-  transform:translate(calc(var(--progress)*158%),calc(var(--progress)*-202%)) rotate(-26deg);
-}
-[data-caster="enemy_fire_demon"] .cut-wheel { color:#ff6c2d; }
-[data-caster="enemy_chaos_fiend"] .cut-hero div::after {
-  left:4%; top:31%; width:27%; height:41%;
-  background:radial-gradient(ellipse,#fff7ff 0%,#fff2ff 4%,#d545ff 9%,transparent 60%);
-  transform:scaleX(calc(.34 + 1.15*var(--flare) + .33*var(--progress)));
-}
-[data-caster="enemy_chaos_fiend"] .cut-paper,
-[data-caster="enemy_chaos_fiend"] .cut-stroke { filter:hue-rotate(-76deg); }
-[data-caster="enemy_chaos_fiend"] .cut-wheel { color:#e49bff; }
-[data-caster="enemy_chaos_fiend"] .cut-title span { color:#ffebff; }
-
-/* Let the weapon read against distant scenery in the smaller plates. */
-.has-vision[data-crest="dragon"] .cut-landscape { opacity:.88; }
-.has-vision[data-element="water"] .cut-wheel { color:#8ceeff; }
-.has-vision[data-element="thunder"] .cut-wheel { color:#abd7ff; }
-.has-vision[data-element="thunder"] .cut-motes b {
-  background:#e4ffff; box-shadow:0 0 8px #a6beff;
-  transform:translateY(calc(var(--progress)*14vh)) rotate(-40deg) scaleX(3);
-}
-.has-vision[data-element="water"] .cut-motes b {
-  background:#91ebff; box-shadow:0 0 6px #56c7ff; border-radius:80% 0;
-  transform:translate(calc(var(--progress)*12vw),calc((var(--i) - var(--progress)*3)*4vh)) rotate(-32deg);
-}
-@media (max-aspect-ratio:1/1) {
-  [data-caster="nezha"] .cut-angle { transform:rotate(-5deg); }
-  [data-caster="nuwa"].cut-in { --side:41%; }
-  .has-vision .cut-shadow { background-color:#060d19b3; }
-}
-
-.has-vision .cut-name::before {
-  opacity:.92;
-  background:radial-gradient(ellipse,#0c0812eb 10%,#110916b3 54%,transparent 74%),var(--inks) 40.08% 59.92% / 625% 625% no-repeat;
-}
-.cut-in.from-east .cut-landscape {clip-path:inset(0 calc(var(--outro)*100%) 0 calc(var(--intro)*100%));}
-.cut-in.from-east .cut-landscape div {transform:translateX(calc((.5 - var(--progress))*6%)) scale(calc(1.03 + var(--progress)*.061));}
-.cut-in[data-finish="gilt"] .cut-rule {color:#98f5d3;}
-
 /* A narrow strip below the board leaves the phase shield and its target visible. */
 .phase-scroll {
   position:absolute;left:50%;bottom:9%;width:min(95vw,max(570px,90vh),1100px);height:clamp(80px,16vh,180px);
@@ -564,44 +240,97 @@ body.calm .cut-glint { display:none; }
 }
 .phase-print,.phase-portrait {position:absolute;image-rendering:pixelated;z-index:-1;}
 .phase-print {inset:-4%;opacity:.8;mask-image:linear-gradient(90deg,#000,#0003 51%,#0004 84%,#000);}
-.phase-portrait {left:5%;height:190%;top:-27%;transform:translateX(calc((1 - var(--progress))*20%));}
+.phase-portrait {
+  left:0; height:197%; aspect-ratio:1; top:-21%; background:center / contain no-repeat;
+  image-rendering:auto; transform:translateX(calc((1 - var(--progress))*15%));
+  mask-image:linear-gradient(90deg,#000 57%,transparent);
+}
 .phase-scroll small {font-size:clamp(12px,1.4vw,20px);letter-spacing:.19em;color:color-mix(in srgb,var(--phase),white 60%);}
 .phase-scroll strong {display:block;font:normal min(5.55vw,4.9vh,44px)/1.18 var(--brush);}
-@media(max-width:580px) {.phase-portrait {left:-4%;}.phase-scroll {padding-left:27%;}}
+@media(max-width:580px) {.phase-portrait {height:153%;left:-6%;top:-4%;max-width:49%;}.phase-scroll {padding-left:33%;}}
 
-/* An exclusive is a quick diagonal leaf between two actions. The heavens
-   open edge to edge only on the longer ultimate. All edges use score time. */
-.cut-in[data-strike="exclusive"] {
-  --fold:calc((var(--intro) + var(--outro)) * 22%);
-  --top:calc(12% + var(--fold)); --bottom:calc(77% - var(--fold));
-  --edge:10%;
-  clip-path:polygon(0 calc(var(--top) + var(--edge)),100% var(--top),100% var(--bottom),0 calc(var(--bottom) + var(--edge)));
+/* The face is an opaque print over an inked silhouette. Keep the contour
+   as a separate stroke so a white sky cannot erase the number. */
+#fx-text-layer .float-text {
+  --metal: #fff9dc 10%,#ffe8aa 49%,#fcb657 52%,#ffecc4 93%;
+  --tone:#7e431b;
+  --swatch:80%;
 }
-.cut-in[data-strike="exclusive"] .cut-landscape { mask-image:none; }
-.cut-in[data-strike="exclusive"] .cut-landscape div {
-  transform:translateX(calc((.5 - var(--progress))*8%)) scale(calc(1.21 - var(--progress)*.154));
+#fx-text-layer .ft-heavy { --metal:#fffce4 12%,#ffde78 44%,#ffab3a 53%,#ffd075 89%; }
+#fx-text-layer .ft-crit {
+  --metal:#fffdeb 10%,#ffe978 43%,#ffad30 49%,#ff7621 79%,#ffd96e 93%;
+  --tone:#a63609; --swatch:0%;
 }
-.cut-in[data-strike="exclusive"]::before,
-.cut-in[data-strike="exclusive"]::after {
-  content:""; position:absolute; inset:0; z-index:4;
-  --border-at:var(--top);
-  background:linear-gradient(110deg,var(--ink),var(--accent) 26%,#fff9cc 47%,var(--accent) 52%,var(--ink)) 0 0 / 164% 100%;
-  background-position:calc((1 - var(--progress))*100%) 0;
-  clip-path:polygon(0 calc(var(--border-at) + var(--edge)),100% var(--border-at),100% calc(var(--border-at) + 2px),81% calc(var(--border-at) + var(--edge)*.19 + 4px),0 calc(var(--border-at) + var(--edge) + 2px));
+#fx-text-layer .ft-shield {
+  --metal:#fcffff 15%,#9cdfff 47%,#54c2fa 51%,#9ffaff 89%;
+  --tone:#114771; --swatch:20%;
 }
-.cut-in[data-strike="exclusive"]::after {
-  --border-at:calc(var(--bottom) - 3px);
-  background-position:calc(var(--progress)*100%) 0;
+#fx-text-layer .ft-heal {
+  --metal:#f3ffdf 15%,#93ffe2 39%,#30dba6 57%,#96ffd2 86%;
+  --tone:#114936; --swatch:40%;
 }
-@media(max-aspect-ratio:1/1) {
-  .cut-in[data-strike="exclusive"] {--top:calc(14% + var(--fold));--bottom:calc(78% - var(--fold));--edge:6%;}
-  .cut-in[data-strike="exclusive"] .cut-landscape {inset:0;}
+#fx-text-layer .ft-chain, #fx-text-layer .ft-status {
+  --metal:#fff5ff 20%,#ebbfff 46%,#bf86ff 56%,#e5baff 88%;
+  --tone:#6c2d70; --swatch:60%;
 }
-
-#cinematic-banner-host:has(.cut-in[data-strike="exclusive"]) {background:#0306138c;}
-@media (min-aspect-ratio:1/1) {
-  .cut-in:is([data-caster="laojun"],[data-caster="fuxi"],[data-caster="baize"]) .cut-relic.long-arm {
-    left:31%; top:71%; width:min(31vw,56vh);
+#fx-text-layer .ft-buff { --swatch:40%; }
+#fx-text-layer .float-text[data-fracture] { --swatch:20%; }
+#fx-text-layer .float-text[data-close][data-stroke="ultimate"] { --swatch:100%; }
+#fx-text-layer .float-text[data-force] { z-index:3; }
+#fx-text-layer .float-text:not(.ft-minor) b {
+  position:relative; width:fit-content; margin-inline:auto;
+  font-variant-numeric:tabular-nums; letter-spacing:-.034em;
+  -webkit-text-stroke:.107em #210d0a;
+  text-shadow: 0 .06em var(--tone),0 .09em .012em #210c12;
+}
+#fx-text-layer .float-text.ft-crit b { transform:skew(-10deg); }
+#fx-text-layer .ft-follow[data-positive] { color:#d5ffd9; }
+#fx-text-layer .float-text.ft-heal b, #fx-text-layer .float-text.ft-shield b { -webkit-text-stroke-color:#071d25; }
+#fx-text-layer .float-text b[data-face]:not([data-accent])::after {
+  content:attr(data-face); position:absolute; inset:0; -webkit-text-stroke:0; text-shadow:none;
+  background:linear-gradient(176deg,var(--metal)); color:transparent; background-clip:text;
+  filter:brightness(calc(1 + var(--burnish,0)*.39));
+}
+#fx-text-layer .ft-dot b[data-face]::after, #fx-text-layer .ft-adv b[data-face]::after { display:none; }
+#fx-text-layer .float-text:not(.ft-minor) span:not([data-full]),
+#fx-text-layer :is(.ft-status,.ft-buff,.ft-chain).ft-minor:not(.ft-caption) b {
+  position:relative; z-index:0; display:block; width:fit-content; margin:0 auto; padding:.054em .31em;
+  line-height:1.16; transform:none; background:none; letter-spacing:.025em;
+}
+#fx-text-layer .float-text:not(.ft-minor) span:not([data-full])::after,
+#fx-text-layer :is(.ft-status,.ft-buff,.ft-chain).ft-minor:not(.ft-caption) b::after {
+  content:""; position:absolute; z-index:-1; inset:-.46em -1.37em -.38em;
+  background:var(--impact-seals) center var(--swatch) / 100% 600% no-repeat;
+}
+#fx-text-layer .ft-response {
+  display:block; width:fit-content; margin:2px auto 0; background:#082523e6;
+  padding:.08em .39em; line-height:1.1; color:#94ffd3; font:900 clamp(12px,1.04vw,18px) var(--font-ui);
+  border-inline:1px solid #95ffe7; border-radius:.15em;
+}
+#fx-text-layer .ft-response[data-guard] { color:#a7efff; }
+#fx-text-layer .float-text[data-loss] { --swatch:100%; z-index:4; }
+#fx-text-layer [data-loss]:not(.ft-minor)::after {
+  content:attr(data-loss); position:absolute; top:51%; right:-1.64em; transform:rotate(10deg);
+  padding:.26em .16em; font:900 clamp(12px,.54em,20px)/1 var(--font-display);
+  writing-mode:vertical-rl; color:#fff5bc; border:1px solid #ffdd8e;
+  outline:1px solid #650900; outline-offset:1px; background:#a12113; box-shadow:inset 0 0 4px #410b09;
+}
+#fx-text-layer [data-loss="终结"]:not(.ft-minor)::after {
+  background:#ffd070; color:#551904; border-color:#7b2804; outline-color:#ffdf8a;
+}
+#fx-text-layer .float-text[data-close][data-force]:not([data-pinned]) b {
+  text-shadow:0 .047em var(--tone),0 .084em #2e090c,0 0 .27em #ff8f2344;
+}
+@media(width<570px),(height<465px){
+  #fx-text-layer .float-text[data-pinned]:not(.ft-minor) span:not([data-full]) {
+    font-size:clamp(11px,3.06vw,13px); letter-spacing:-.02em;
   }
-  .cut-in[data-strike="exclusive"]:not(.is-avatar,.from-east) .cut-hero {top:53%;}
+  #fx-text-layer .float-text:not(.ft-minor) span:not([data-full])::after {
+    inset:-.32em -.99em -.21em;
+  }
+  #fx-text-layer [data-loss]:not(.ft-minor)::after {
+    writing-mode:horizontal-tb; font-size:11px; letter-spacing:0;
+    transform:rotate(-5deg); right:-.53em; top:calc(100% + 3px); padding:.14em .3em;
+  }
+  #fx-text-layer .ft-response { font-size:11px; margin-top:1px; }
 }

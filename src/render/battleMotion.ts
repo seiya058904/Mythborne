@@ -178,7 +178,9 @@ function summarize(groups: Map<string, Status[]>, count: number, summary: Map<St
 }
 
 function appendStatus(groups: Map<string, Status[]>, ev: Status): void {
-  const key = ev.kind + ':' + ev.applied + ':' + ev.label;
+  // The number on each recipient's card keeps the precise level. A single
+  // granting of creation can cross several thresholds in one group.
+  const key = ev.kind + ':' + ev.applied + ':' + (ev.label.startsWith('造化·')?'造化':ev.label);
   const row = groups.get(key);
   if (row) row.push(ev);
   else groups.set(key, [ev]);
@@ -293,14 +295,19 @@ export class SkillTrack {
     this.groupSupport = !!this.supportEvents;
     this.recipientUids = this.revivalTargets.size ? [...new Set([...this.revivalTargets, ...recipients])] :
       this.support || this.groupSupport ? recipients : [];
-    this.cutIn = showCut && this.strong ? (cast.skillKind === 'exclusive' ? .98 : 1.16) + Math.min(0.18, Math.max(0, cast.skillName.length - 6) * 0.036) : 0;
-    this.windupAt = Math.max(0, this.cutIn - 0.19);
+    const ultimate = cast.skillKind === 'ultimate';
+    const titleHold = Math.min(.18, Math.max(0, cast.skillName.length - 6) * .036);
+    this.cutIn = showCut && this.strong ? (ultimate ? 1.29 : .86) + titleHold : 0;
+    this.windupAt = Math.max(0, this.cutIn - (ultimate ? .23 : .16));
     const heavy = this.technique.delivery === 'cleave' || this.technique.delivery === 'avatar';
-    const gather = this.strong ? (heavy ? 0.48 : 0.4) : heavy ? .313 : this.close ? .254 : .226;
-    const swing = this.strong ? (heavy ? 0.49 : 0.44) : heavy ? .391 : this.technique.delivery === 'thrust' ? .342 : .369;
+    const ritual = this.support || ['void','blade','music','eye'].includes(this.technique.delivery);
+    const gather = ultimate ? ritual ? .925 : heavy ? .862 : .76 :
+      this.strong ? heavy ? .514 : .461 : heavy ? .313 : this.close ? .254 : .226;
+    const swing = ultimate ? heavy ? .714 : ritual ? .684 : .615 :
+      this.strong ? heavy ? .528 : .479 : heavy ? .391 : this.technique.delivery === 'thrust' ? .342 : .369;
     this.launchAt = this.windupAt + gather;
     this.firstContact = this.contactAt = this.launchAt + swing;
-    this.recovery = this.strong ? 0.58 : (this.close ? 0.4 : 0.34);
+    this.recovery = ultimate ? heavy || this.support ? .814 : .735 : this.strong ? .564 : this.close ? .4 : .34;
   }
 
   get atContact(): boolean { return this.phase === 'approach' && this.time >= this.contactAt; }
@@ -370,7 +377,13 @@ export class SkillTrack {
     this.resumedAt = resume ? this.time : undefined;
     if (pose) this.previousPose = pose;
     this.launchAt = this.time + (resume ? 0.085 : 0);
-    this.contactAt = this.launchAt + duration;
+    // A repeated stroke has a recoil and a second acceleration. Long
+    // area sweeps only stretch the connecting step between columns.
+    const ultimate = this.cast.skillKind === 'ultimate';
+    const beat = !ultimate ? 1 : delivery === 'avatar' ? (this.last ? 1.61 : 1.29) :
+      delivery === 'arrow' ? 1.26 : delivery === 'silk' ? 1.3 :
+      this.hits.length <= 4 ? (this.last ? 1.38 : 1.17) : 1.1;
+    this.contactAt = this.launchAt + duration * beat;
     this.swung = false;
     this.phase = 'approach';
   }
@@ -382,7 +395,8 @@ export class SkillTrack {
     // column change would mirror the performer through the target in one frame.
     const side = this.side ??= target.x >= width * 0.5 - Math.min(22, width * 0.06) ? 1 : -1;
     const hand = this.hand ??= Math.abs(target.x - home.x) > 94 ? Math.sign(target.x - home.x) : home.x > width * 0.5 ? -1 : 1;
-    const windup = smooth((this.time - this.windupAt) / (this.firstContact - this.windupAt) * 2.2);
+    const windup = smooth((this.time - this.windupAt) / (this.firstContact - this.windupAt) *
+      (this.cast.skillKind === 'ultimate' ? 1.98 : 2.2));
     const launch = sampleLaunch ?? clamp((this.time - this.launchAt) / (this.contactAt - this.launchAt));
     const thrust = this.technique.delivery === 'thrust';
     const cleave = this.technique.delivery === 'cleave';
@@ -393,7 +407,8 @@ export class SkillTrack {
     const fadeStart = this.phase === 'between' ? 0.38 : 0.07;
     const retreat = this.interruptedAt === undefined ? 0 : smooth((this.time - this.interruptedAt) / 0.23);
     const ready = this.resumedAt === undefined ? 1 : smooth((this.time - this.resumedAt) / 0.14);
-    const fade = ready * (1 - retreat) * (1 - smooth((this.time - this.contactAt - fadeStart) / (this.strong ? 0.32 : 0.19)));
+    const tail = this.cast.skillKind === 'ultimate' ? .493 : this.strong ? .32 : .19;
+    const fade = ready * (1 - retreat) * (1 - smooth((this.time - this.contactAt - fadeStart) / tail));
     const sweepTarget = this.previousPoint ? lerpPoint(this.previousPoint, target, smooth(launch)) : target;
     const dx = target.x - home.x;
     const dy = target.y - home.y;

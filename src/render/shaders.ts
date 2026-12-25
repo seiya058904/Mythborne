@@ -134,7 +134,11 @@ uniform vec2 u_pos;
 uniform vec2 u_size;
 uniform float u_rot;
 uniform vec4 u_uvRect; // u0, v0, u1, v1
+uniform vec4 u_plate;
+uniform vec4 u_spline;
 out vec2 v_uv;
+out vec2 v_local;
+out vec2 v_screen;
 
 void main() {
   vec2 local = a_quad * u_size;
@@ -142,9 +146,25 @@ void main() {
   float s = sin(u_rot);
   vec2 rotated = vec2(local.x * c - local.y * s, local.x * s + local.y * c);
   vec2 screen = u_pos + rotated;
+  if (u_plate.x == 6. || u_plate.x == 7.) {
+    float t = a_quad.x + .5;
+    vec2 h1=u_spline.xy, h2=u_spline.zw;
+    vec2 middle=mix(h1,h2,t);
+    vec2 lo=mix(t*h1,middle,t),hi=mix(middle,mix(h2,u_size,t),t);
+    vec2 tangent=hi-lo;
+    float rate=max(.001,length(tangent));
+    vec2 side=vec2(-tangent.y,tangent.x)/rate;
+    float wave=.93+.07*sin(t*12.-u_plate.w);
+    float waist=u_plate.x==6.?wave:(.32+.73*smoothstep(.0,.73,t));
+    // Limit width at a cusp so adjacent strips cannot invert.
+    float width=min(u_rot*waist,rate*1.414);
+    screen=u_pos+mix(lo,hi,t)+a_quad.y*side*width;
+  }
   vec2 ndc = (screen / u_res) * 2.0 - 1.0;
   ndc.y = -ndc.y;
   vec2 t = a_quad + 0.5;
+  v_local = t;
+  v_screen=screen/u_res;
   v_uv = mix(u_uvRect.xy, u_uvRect.zw, t);
   gl_Position = vec4(ndc, 0.0, 1.0);
 }
@@ -153,6 +173,11 @@ void main() {
 export const SPRITE_FS = `#version 300 es
 precision highp float;
 in vec2 v_uv;
+in vec2 v_local;
+in vec2 v_screen;
+uniform vec4 u_plate; // material, paint front, glint, clock
+uniform vec4 u_spline;
+uniform vec4 u_uvRect;
 uniform sampler2D u_tex;
 uniform vec4 u_tint;
 uniform float u_flash;
@@ -161,6 +186,116 @@ out vec4 fragColor;
 
 void main() {
   vec2 uv = v_uv;
+  if (u_plate.x>0.) {
+    vec2 p=v_local;
+    float t=u_plate.w;
+    if(u_plate.x==8.) {
+      // Close-up. Camera and body are rigid. Only the hair behind the
+      // temple, lit tips, the shoulder and the brocade hem catch the wind.
+      // Evaluate the mask in original painting space, even in a mirror.
+      vec2 eye=u_spline.xy;
+      vec2 hand=u_spline.zw;
+      vec2 offset=uv-eye;
+      float contour=1.-smoothstep(.06,.29,length(offset*vec2(1.,1.08)));
+      float grip=1.-smoothstep(.077,.209,length(uv-hand));
+      float cloth=smoothstep(.34,.89,uv.y);
+      float breeze=smoothstep(.16,.49,-offset.x)*(1.-smoothstep(.33,.72,offset.y));
+      float loose=(1.-contour)*(1.-grip);
+      vec2 slip=vec2(.0046*sin(t*6.12+uv.y*7.3),-.009*sin(t*6.721+uv.x*6.77));
+      uv+=loose*(slip*breeze+vec2(.0032*cloth*sin(t*3.423),.008*cloth*sin(uv.x*4.27+t*3.77)));
+      if(any(lessThan(uv,vec2(0.))) || any(greaterThan(uv,vec2(1.))))discard;
+      vec4 c=texture(u_tex,uv);
+      if(c.a<.004)discard;
+      vec3 ink=c.rgb/c.a;
+      float fringe=sin(uv.y*46.17+uv.x*7.)*.012+sin(uv.y*109.)*.008;
+      float sides=smoothstep(.006,.083,min(uv.x,1.-uv.x)+fringe);
+      float skirt=1.-smoothstep(.771,.987,uv.y+.028*sin(uv.x*16.7)+fringe);
+      float glint=1.-smoothstep(.021,.116,abs(uv.x+uv.y*.274-u_plate.y));
+      float bead=1.-smoothstep(.031,.238,length(uv-hand));
+      float metal=glint*(1.-contour)*(.277+.716*max(ink.r,ink.b));
+      float gleam=metal*.61+bead*u_plate.z*.322;
+      ink+=gleam*vec3(1.,.844,.631)*(1.-ink);
+      if(u_flash!=0.){
+        float cut=v_screen.y+(v_screen.x-.5)*u_flash;
+        skirt*=1.-smoothstep(u_weather.y-.04,u_weather.y-.019,cut-.5);
+      }
+      fragColor=vec4(ink*u_tint.rgb,c.a*u_tint.a*sides*skirt);
+      return;
+    }
+    if(u_plate.x==9.) {
+      // Pan a 3:2 landscape behind the portrait. Keep a quiet ink wash
+      // on the lettering side, and leave the outer playfield visible
+      // when the smaller card-skill panel opens.
+      float west=u_spline.x;
+      float face=mix(1.-p.x,p.x,west);
+      float high=u_spline.y;
+      float cut=p.y+(face-.5)*u_spline.z;
+      float noise=sin(p.x*51.7+p.y*7.21)*.0032+sin(p.x*137.4)*.002;
+      float mask=smoothstep(.495-u_plate.y,.527-u_plate.y,cut+noise)*
+        (1.-smoothstep(.478+u_plate.y,.501+u_plate.y,cut+noise));
+      float ink=mix(smoothstep(.28,.925,face),smoothstep(.361,.787,p.y),high);
+      vec3 tex=texture(u_tex,clamp(uv,.004,.996)).rgb;
+      float vignette=1.-.53*smoothstep(.283,.695,length(p-.5));
+      tex=tex*(.954-.542*ink)*vignette;
+      tex+=.016*vec3(.32,.56,1.);
+      float trim=1.-smoothstep(.003,.01,abs(abs(cut-.5)-u_plate.y+.018));
+      tex=mix(tex,vec3(1.,.83,.496),trim*u_plate.z*.913);
+      float shade=.39*u_plate.z;
+      fragColor=vec4(mix(vec3(.009,.013,.037),tex*u_tint.rgb,mask),u_tint.a*mix(shade,1.,mask));
+      return;
+    }
+    if (u_plate.x==3.) {
+      // Sky moves independently of the foreground. A dark skirt at the
+      // horizon lets the original perspective floor show through.
+      float sky=1.-smoothstep(.28,.79,p.y);
+      p.x+=sky*sin(t*.76+p.y*3.)*.014;
+      p.y+=.012*sky*cos(3.7*p.x+t*.58);
+      vec3 ink=texture(u_tex,mix(u_uvRect.xy,u_uvRect.zw,clamp(p,.001,.999))).rgb;
+      float rim=1.-.64*smoothstep(.19,.65,length((p-.5)*vec2(.83,1.)));
+      float floorFade=1.-smoothstep(.51,.94,p.y);
+      float grey=dot(ink,vec3(.294,.587,.119));
+      ink=mix(ink,vec3(grey),1.-u_plate.y);
+      fragColor=vec4(ink*u_tint.rgb*rim*(1.+u_plate.z*sky),u_tint.a*floorFade);
+      return;
+    }
+    vec4 c=texture(u_tex,uv);
+    if (u_plate.x==7.) {
+      fragColor=c*u_tint;
+      return;
+    }
+    if (u_plate.x==4.) {
+      float front=u_plate.y*1.21;
+      c.a*=1.-smoothstep(front-.203,front,p.x);
+      fragColor=c*u_tint;
+      return;
+    }
+    if(c.a<.005) discard;
+    c.rgb/=c.a;
+    if(u_plate.x==5.){
+      c*=u_tint;
+      c.rgb=mix(c.rgb,vec3(1.,.98,.9),u_flash);
+      fragColor=c;
+      return;
+    }
+    if (u_plate.x==1.) {
+      // A narrow highlight follows a bevel without whitening the holes.
+      float sheen=1.-smoothstep(.03,.146,abs(p.x+.34*p.y-u_plate.y));
+      c.rgb+=sheen*u_plate.z*(.2+.8*c.rgb)*vec3(1.,.853,.65);
+    }
+    if (u_plate.x==2.) {
+      float f=p.x*.27+.93-p.y*.92;
+      float strand=floor(p.x*83.);
+      float grain=fract(sin(strand*3.41)*183.39);
+      float edge=u_plate.y*1.52-.16-f+(grain-.5)*.077;
+      c.a*=smoothstep(-.05,.12,edge);
+      float sheen=max(0.,1.-abs(p.y+.27*p.x-(.66+.83*sin(t*2.7)))*10.);
+      float hot=(1.-smoothstep(.0,.13,abs(edge)))*.77+
+        (.48*sheen+.53*max(c.r,c.b))*u_plate.z;
+      c.rgb+=hot*vec3(1.,.74,.34)*(1.-c.rgb);
+    }
+    fragColor=c*u_tint;
+    return;
+  }
   float flame=0.;
   if (u_weather.x==1. && uv.y<.33 && uv.x<.23) {
     vec2 p = floor(uv*vec2(1152.,648.));
@@ -434,14 +569,30 @@ void main() {
     if (any(lessThan(cell,ivec2(0))) || any(greaterThanEqual(cell,size))) discard;
     ivec2 sampleAt = origin + cell;
     vec4 material = texelFetch(u_maskTex,sampleAt,0);
-    if (material.a < .35) discard;
-    vec2 point = (vec2(cell)+.5)/vec2(size);
-    vec3 ink = texelFetch(u_atlasTex,sampleAt,0).rgb;
-    if(alive) {
-      vec2 src=inkSample(art,span);
-      ink=textureLod(u_atlasTex,(vec2(origin)+src)/vec2(atlas),0.).rgb;
-      ink=liveInk(ink,src,material);
+    // Isolate the silhouette before filtering. Sampling the full portrait
+    // first used to mix paper into the hair/weapon for one moving frame.
+    vec2 src=inkSample(art,span);
+    vec2 off=src-vec2(.5);
+    ivec2 start=ivec2(floor(off));
+    vec2 f=fract(off);
+    float coverage=0.;
+    vec3 ink=vec3(0.);
+    vec3 pigment=vec3(0.);
+    for(int j=0;j<4;j++){
+      ivec2 d=ivec2(j&1,j>>1);
+      ivec2 at=origin+clamp(start+d,ivec2(0),size-1);
+      vec4 m=texelFetch(u_maskTex,at,0);
+      vec2 k=mix(1.-f,f,vec2(d));
+      float weight=step(.35,m.a)*k.x*k.y;
+      ink+=texelFetch(u_atlasTex,at,0).rgb*weight;
+      pigment+=m.rgb*weight;
+      coverage+=weight;
     }
+    if(coverage<.014)discard;
+    ink/=coverage;
+    material.rgb=pigment/coverage;
+    vec2 point=art/vec2(size);
+    if(alive)ink=liveInk(ink,src,material);
     if (!unlit) {
       vec2 tilt = clamp(u_tilt/.36,vec2(-1.),vec2(1.));
       float clock = u_reducedMotion>.5 ? 0. : u_time;
@@ -449,10 +600,10 @@ void main() {
         ink = apotheosisFilm(ink,floor(point*vec2(96.,112.)),point,tilt,clock,
                             false,material.r,material.g,0,false,false);
       }
-      float rim = min(texelFetch(u_maskTex,sampleAt+ivec2(0,-1),0).a,
-                      texelFetch(u_maskTex,sampleAt+ivec2(cell.x<size.x/2 ? -1 : 1,0),0).a);
+      float rim = min(texelFetch(u_maskTex,origin+max(cell-ivec2(0,1),ivec2(0)),0).a,
+                      texelFetch(u_maskTex,origin+clamp(cell+ivec2(cell.x<size.x/2 ? -1 : 1,0),ivec2(0),size-1),0).a);
       float glint = .5+.5*cos(6.28318*dot(point,vec2(.7,-.63))+clock*1.9);
-      if (rim<.35) ink += (1.-ink)*vec3(1.,.67,.22)*(.39+.32*glint);
+      if (rim<.35) ink += (1.-ink)*vec3(1.,.67,.22)*(.11+.107*glint)*coverage;
       ink += (1.-ink)*material.b*(.11+.12*glint);
       ink += (1.-ink)*material.r*vec3(.28,.19,.08)*pow(glint,7.);
       // Portrait reveal. Keep eyes and facial contours visible at peak
@@ -466,7 +617,7 @@ void main() {
     // where the original illustration continued beyond the edge of the card.
     float hem = 1.-smoothstep(.865,1.,point.y);
     float ends = smoothstep(0.,.048,min(point.x,1.-point.x));
-    fragColor = vec4(ink,cardAlpha*hem*ends);
+    fragColor = vec4(ink,cardAlpha*hem*ends*coverage);
     return;
   }
 

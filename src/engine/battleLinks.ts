@@ -50,7 +50,7 @@ export function nurture(allies:BattleUnit[],mother:BattleUnit,events:BattleEvent
 }
 
 export function bank(source:BattleUnit,target:BattleUnit,events:BattleEvent[]) {
-  if(!target.alive || !source.alive || target.team!=='player')return;
+  if(!target.alive || !source.alive || target.team!==source.team)return;
   const st=store(target,'reserve',source,3,RESERVE.max,RESERVE.bonus);
   if(!st)return;
   st.shares=[...st.shares??[],{sourceId:source.uid,amount:1}];
@@ -60,7 +60,7 @@ export function bank(source:BattleUnit,target:BattleUnit,events:BattleEvent[]) {
 // Called after cancellation, guardian checks and target selection. A denied action
 // never spends the reserve or pays HP. Paying HP is not a hit and cannot retaliate.
 export function commitStroke(actor:BattleUnit,kind:'basic'|'exclusive'|'ultimate',events:BattleEvent[]) {
-  if(kind==='basic'||actor.team!=='player')return;
+  if(kind==='basic')return;
   const reserve=actor.statuses.find(s=>s.kind==='reserve');
   if(reserve) {
     actor.statuses=actor.statuses.filter(s=>s!==reserve);

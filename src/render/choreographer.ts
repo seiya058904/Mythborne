@@ -5,6 +5,7 @@ import { clamp, formationCaption, SkillTrack, smooth, type ArenaProjection, type
 import { playImpact } from './battleActionFx';
 import { playBossPhase } from './battleResponseFx';
 import { RelicCast } from './battleRelic';
+import type { Beat } from '../audio/battleScore';
 
 type ActionFeedback = Extract<BattleEvent, { type: 'damage' | 'heal' | 'shield' | 'status' | 'rage' }>;
 
@@ -45,7 +46,7 @@ export interface UnitVisualState {
 export interface CinematicBanner {
   kicker: string;     // e.g. "三坛海会大神 · 哪吒" or "混沌至宝 · 显形破印"
   title: string;      // e.g. "三头六臂 · 风火燎原"
-  tag: 'ultimate' | 'exclusive' | 'treasure' | 'array' | 'array_break' | 'guardian' | 'phase';
+  tag: 'ultimate' | 'exclusive' | 'treasure' | 'array' | 'array_break' | 'guardian' | 'phase' | 'art';
   accentHex: string;
   timer: number;
   maxTimer: number;
@@ -53,6 +54,7 @@ export interface CinematicBanner {
   casterUid?: string;
   team?: 'player' | 'enemy';
   awakened?: boolean;
+  bossPhase?: number;
   awakening?: string;
   motif?: string;
   propId?: string;
@@ -76,6 +78,12 @@ export interface FloatingCallout {
   raiseOverWeapon?: 'trinity' | 'arrow' | 'cleave';
   pairedWithHeal?: boolean;
   revive?: boolean;
+  stroke?: 'ultimate' | 'exclusive' | 'basic';
+  beat?: number;
+  closing?: boolean;
+  terminal?: boolean;
+  absorbed?: number;
+  reflected?: boolean;
 }
 
 // Fast-forward still leaves enough time to read the number on the final hit.
@@ -87,6 +95,7 @@ const horizontalPan = (width: number) => Math.min(54, width * 0.05);
 const verticalPan = (height: number) => Math.min(36, height * 0.055);
 
 export interface ChoreoCallbacks {
+  onScore?: (beat:Beat,track:SkillTrack)=>void;
   onFloatingText: (callout: FloatingCallout) => void;
   onAudioSkill: (vfx: string, tier: 'basic' | 'ultimate' | 'exclusive' | 'treasure') => void;
   onAudioCue?: (cue: 'charge' | 'swing' | 'impact', vfx: SignatureVfxId, tier: 'basic' | 'ultimate' | 'exclusive',
@@ -147,11 +156,11 @@ export class BattleChoreographer {
   public get focusTargetUid(): string | null { return this.action?.targetUid ?? null; }
   public get highlighting(): boolean { return !!this.action?.strong && !this.effects?.turbo; }
   public hasResponded(uid: string): boolean { return this.action?.responded.has(uid) ?? false; }
-  /** A mobile attacker can trigger a heal while it is over the enemy row.
-   * Keep its own HP and heal together at the vacated formation slot. */
+  /** Keep the attacker's HP and self effects on its own rank for the
+   * entire lunge, including the interval before a drain or counter. */
   public pinSelfPlate(uid: string): boolean {
     const a = this.action;
-    return !!a?.close && a.cast.casterUid === uid && a.targetUid !== uid && a.responded.has(uid);
+    return !!a?.close && a.cast.casterUid === uid && a.targetUid !== uid;
   }
   /** Keep the engraved rim and its board reflection on the same exposure.
    * Ease out the current victim as the spear approaches it. */
@@ -168,9 +177,12 @@ export class BattleChoreographer {
     const familiar = ['insight','lotus','wings','fan','samadhi','convoy'].includes(f.action.technique.motif) || f.action.awakened &&
       ['niu_mowang','wen_zhong','zhao_gongming','shen_gongbao','nuwa','laojun','pangu','tongtian','yuanshi','ao_bing'].includes(f.action.cast.deityId);
     const a = f.action;
-    const manifested = familiar || delivery === 'trinity' || delivery === 'avatar' || delivery === 'eye' || delivery === 'hound';
+    const manifested = a.cast.skillKind === 'ultimate' || familiar || delivery === 'trinity' || delivery === 'avatar' ||
+      delivery === 'eye' || delivery === 'hound' || delivery==='cleave' || delivery==='arrow';
     const caster = manifested ? .12 + .814 * smooth((f.windup - .52) / .46) : .23;
-    const exposure = a.support ? a.responded.has(uid) ? .19 : uid === a.cast.casterUid ? caster : .799 :
+    const benefactor = a.support && a.cast.skillKind==='ultimate' && a.recipientUids.includes(uid);
+    const exposure = a.support ? a.responded.has(uid) ? .19 : benefactor ?
+      .934-.692*smooth((f.launch-.352)/.5) : uid === a.cast.casterUid ? caster : .799 :
       uid === a.cast.casterUid ? caster :
       uid === a.targetUid ? .72 - smooth(f.launch * 1.4) * .617 : a.responded.has(uid) ? .59 : .947;
     return Math.min(1, Math.max(base, exposure * f.windup * (1 - f.recover)));
@@ -370,7 +382,7 @@ export class BattleChoreographer {
     const allies = state.units.filter(u => u.team === team && visuals.get(u.uid)?.dissolve === 0).map(u => u.uid);
     const grade = caster?.team === 'player' ? Math.max(0, Math.min(4, caster.realm || 0)) : caster?.isBoss ? 2 : 0;
     const stars = team === 'player' ? Math.max(1, Math.min(5, caster?.stars || 1)) : 1;
-    const awakened = team === 'player' && !!caster?.awakened;
+    const awakened = !!caster?.awakened;
     const a = this.action = new SkillTrack(ev, this.queue, !fx.turbo && !skip, allies, grade, stars, awakened);
     const { targetUids: _targets, ...header } = ev;
     this.castHeader = header;
@@ -386,12 +398,12 @@ export class BattleChoreographer {
         tag: ev.skillKind === 'exclusive' ? 'exclusive' : 'ultimate',
         accentHex: ev.skillKind === 'exclusive' ? '#FFD166' : def ? ELEMENT_INFO[def.element].color : '#7CE8FF',
         timer: a.cutIn, maxTimer: a.cutIn, deityId: ev.deityId, casterUid: ev.casterUid,
-        team, motif: a.technique.motif, propId: a.technique.prop, awakened,
+        team, motif: a.technique.motif, propId: a.technique.prop, awakened, bossPhase:ev.bossPhase,
         awakening: awakened ? ev.awakening : undefined,
       };
       if (!reduced) this.spotlightUid = ev.casterUid;
     } else this.activeBanner = null;
-    if (!fx.turbo && a.strong) cb.onDuckBgm((a.firstContact + 0.46) / speed, 0.32);
+    if (!fx.turbo && a.strong) cb.onDuckBgm((a.firstContact + 0.6) / speed, ev.skillKind==='ultimate'?.18:.33);
     if (v && a.strong && !fx.turbo) {
       this.focusCameraOn(v.x, v.y, this.screenW, this.screenH, 1.083, a.firstContact, reduced);
     }
@@ -419,7 +431,14 @@ export class BattleChoreographer {
       a.skipCut();
     }
     if (fx.rebound) return;
+    const previousTime=a.time;
     a.advance(dt);
+    if (a.cutIn && !fx.turbo && !skip) {
+      // These thresholds belong to the actual illustration, not a wall-clock
+      // timer. A skipped intro cannot trigger late notes over the next strike.
+      if (previousTime<a.cutIn*.185 && a.time>=a.cutIn*.185) cb.onScore?.('portrait',a);
+      if (previousTime<a.cutIn*.604 && a.time>=a.cutIn*.604) cb.onScore?.('inscription',a);
+    }
     // Slow frames, cleansing and stacked shields can outlive the actor's
     // recovery. Preserve cue deduplication until this spell's last event.
     if (a.done && !a.supportEvents?.has(this.queue[0])) {
@@ -438,6 +457,7 @@ export class BattleChoreographer {
     const f = fx.actionFrame!;
     if (!a.started && a.time >= a.windupAt) {
       a.started = true;
+      if (a.strong && !fx.turbo) cb.onScore?.('lift',a);
       if (a.strong && !fx.turbo) fx.playChargeAura(f.home.x, f.home.y, a.technique.color, a.cast.skillKind === 'exclusive');
       else fx.spawnLight(f.home.x, f.home.y + 28, 64, [...a.technique.color, 0.41], 0.4);
     }
@@ -445,6 +465,7 @@ export class BattleChoreographer {
       a.swung = true;
       this.spotlightUid = null;
       if (!fx.turbo && a.accentedStroke) {
+        cb.onScore?.('release',a);
         if (cb.onAudioCue) cb.onAudioCue('swing', a.cast.vfx, a.cast.skillKind, a.index, a.last);
         else if (!a.index) cb.onAudioSkill(a.cast.vfx, a.cast.skillKind);
       }
@@ -474,6 +495,7 @@ export class BattleChoreographer {
       // A capped heal or ward may produce no numeric event. Its animation must still return home.
       if (a.support) {
         playImpact(fx, f);
+        if (!fx.turbo && a.strong) cb.onScore?.('contact',a);
         if (!fx.turbo) cb.onAudioCue?.('impact', a.cast.vfx, a.cast.skillKind);
       }
       a.land(f.target, f.actor);
@@ -571,7 +593,8 @@ export class BattleChoreographer {
   }
 
   private unitCallout(cb: ChoreoCallbacks, v: UnitVisualState, targetUid: string, cls: string,
-    label: string, value: string, emphasis: FloatingCallout['emphasis'], pairedWithHeal?: boolean, revive?: boolean): void {
+    label: string, value: string, emphasis: FloatingCallout['emphasis'], pairedWithHeal?: boolean, revive?: boolean,
+    accent?: Pick<FloatingCallout,'stroke'|'beat'|'closing'|'terminal'|'absorbed'|'reflected'>): void {
     const minor = emphasis === 'minor';
     const chain = cls === 'ft-chain' && !!value;
     const key = targetUid + (minor ? ':status' : chain ? ':chain' : '');
@@ -595,17 +618,24 @@ export class BattleChoreographer {
     const dy = cluster ? (this.arena?.unitH ?? 104) * .19 : chain ? (mobile ? 13 : 32) :
       minor ? 20 + lane * 20 : (mobile ? 42 : 54) + lane * (mobile ? 21 : 29);
     const text = label && value ? label + ' ' + value : label || value;
-    const anchor = cluster ? { x: v.baseX, y: v.baseY - dy } : undefined;
+    // A counter can be completely absorbed. Its owner is still the attacker
+    // even if the number is blue and the attacker currently spans both teams.
+    const anchor = accent?.reflected ? {x:v.baseX,y:v.baseY-(this.arena?.unitH??104)*.19} :
+      cluster ? { x: v.baseX, y: v.baseY - dy } : undefined;
     const delivery = this.action?.technique.delivery;
     const raiseOverWeapon = (delivery === 'trinity' || delivery === 'arrow' || delivery === 'cleave' && this.action?.strong)
-      && !chain && value.startsWith('-')
+      && !chain && !accent?.reflected && value.startsWith('-')
       ? delivery : undefined;
-    this.callout(cb, { x: anchor?.x ?? v.x + dx, y: anchor?.y ?? v.y - dy,
+    // Returning melee actors can still be standing over the victim. Leave
+    // personal gains on their own rank, where the new stack will be spent.
+    const selfGain = minor && cls === 'ft-buff' && this.action?.cast.casterUid === targetUid;
+    this.callout(cb, { x: anchor?.x ?? (selfGain ? v.baseX : v.x + dx),
+      y: anchor?.y ?? (selfGain ? v.baseY : v.y) - dy,
       turboSlot: this.effects?.turbo && !anchor ? {
         x:v.baseX, y:v.baseY, midline:this.arena && !this.arena.split ?
           .5*(this.arena.coordinates('enemy',4).y+this.arena.coordinates('player',1).y) : undefined,
       } : undefined,
-      text, cls, targetUid, label, value, emphasis, pairedWithHeal, anchor, raiseOverWeapon, revive });
+      text, cls, targetUid, label, value, emphasis, pairedWithHeal, anchor, raiseOverWeapon, revive, ...accent });
   }
 
   private damage(ev: Damage, visuals: Map<string, UnitVisualState>, fx: FxSystem, cb: ChoreoCallbacks): void {
@@ -624,6 +654,7 @@ export class BattleChoreographer {
       && !fx.turbo && fx.actionFrame && cb.onAudioCue ? delivery : undefined;
     if (a && direct && fx.actionFrame) {
       playImpact(fx, fx.actionFrame);
+      if (!fx.turbo && a.strong) cb.onScore?.('contact',a);
       if (!fx.turbo && (a.accentedStroke || sequence)) {
         cb.onAudioCue?.('impact', a.cast.vfx, a.cast.skillKind, a.index, a.last, sequence);
       }
@@ -662,15 +693,18 @@ export class BattleChoreographer {
     const shattered=ev.shieldAbsorbed>0 && ev.shieldAfter===0;
     if (ev.shieldAbsorbed && !fx.reducedMotion && !fx.turbo)
       fx.impacts.intercept(ev.targetUid, tv, this.arena?.unitH ?? 111, shattered);
-    const name = stopped ? shattered ? '破盾' : '护盾吸收' : ev.isCounter ? '反震' : ev.isDot ? '灼烧' : ev.isReaction ? ev.bonusLabel || '连携' :
+    const name = stopped ? shattered ? '破盾' : ev.isCounter ? '反震 · 盾抵' : '护盾吸收' : ev.isCounter ? '反震' : ev.isDot ? '灼烧' : ev.isReaction ? ev.bonusLabel || '连携' :
       ev.crit ? '暴击' : ev.elementMod === 'advantage' ? '克制' : '';
     const label = !stopped && ev.shieldAbsorbed ? (name ? name + ' · ' : '') + (shattered?'破盾 ':'吸收 ') + ev.shieldAbsorbed : name;
     const value = stopped ? String(ev.shieldAbsorbed) : '-' + ev.amount;
     const cls = stopped ? 'ft-shield' : ev.isDot ? 'ft-dot' : ev.isReaction ? 'ft-chain' :
       ev.crit ? 'ft-crit' : strong ? 'ft-heavy' : ev.elementMod === 'advantage' || ev.isCounter ? 'ft-adv' : 'ft-dmg';
-    this.unitCallout(cb, tv, ev.targetUid, cls, label, value, ev.crit ? 'critical' : major ? 'major' : 'normal');
+    this.unitCallout(cb, tv, ev.targetUid, cls, label, value, ev.crit ? 'critical' : major ? 'major' : 'normal',
+      undefined,undefined,{ absorbed:ev.shieldAbsorbed, reflected:ev.isCounter,
+        ...(direct && a ? {stroke:a.cast.skillKind,beat:a.index+1,closing:a.strong && a.last} : {}) });
     if (shattered || stopped) cb.onAudioSfx(shattered?'shatter':'block');
-    else if (!sequence || a?.last) cb.onAudioSfx(ev.crit?'crit':'hit');
+    else if (!sequence || a?.last) cb.onAudioSfx(ev.crit?'crit':'hit',strong&&!fx.turbo ?
+      a.last?'resolve':'pass' : undefined);
     const outgoing = ev.sourceUid === 'treasure' && this.relic?.pending.size;
     this.waitTimer = fx.turbo ? 0.008 : secondary ? 0.065 : direct || outgoing ? 0.024 : 0.098;
   }
@@ -704,10 +738,31 @@ export class BattleChoreographer {
       case 'round_start':
       case 'enemy_intents_declared':
       case 'card_drawn':
-      case 'card_played':
       case 'card_sealed':
       case 'rage':
         return;
+      case 'card_played': {
+        if(ev.card.category!=='art')return;
+        const targets=(ev.artTargets??[]).flatMap(id=>{
+          const actor=visuals.get(id);
+          return actor ? [{x:actor.x,y:actor.y}] : [];
+        });
+        if(ev.card.sourceId==='art_shift_formation' && this.arena){
+          const move=this.queue.find(item=>item.type==='reposition');
+          if(move)targets.splice(0,targets.length,this.arena.coordinates('player',move.slotB),
+            this.arena.coordinates('player',move.slotA));
+        }
+        this.waitTimer=fx.playScroll('art',ev.card.sourceId,targets,screenW,screenH);
+        const detail=['神通'];
+        if(ev.spiritGain)detail.push('灵力 +'+ev.spiritGain);
+        if(ev.card.sourceId==='art_spirit_breath') {
+          const drawn=this.queue.find(item=>item.type==='card_drawn');
+          if(drawn)detail.push('抽牌 +'+drawn.cards.length);
+        }
+        if(!turbo)this.activeBanner={tag:'art',kicker:detail.join(' · '),title:ev.card.name,
+          accentHex:'#83E6DA',timer:.957,maxTimer:.957};
+        return;
+      }
       case 'cast':
         this.beginCast(ev, state, visuals, fx, cb, speed, reducedMotion, skipUltCutscene);
         return;
@@ -813,11 +868,11 @@ export class BattleChoreographer {
       }
 
       case 'guardian_set': {
-        const gx = ev.guardian.team === 'player' ? screenW * 0.14 : screenW * 0.86;
-        const gy = ev.guardian.team === 'player' ? screenH * 0.60 : screenH * 0.28;
+        const gx = ev.guardian.team === 'player' ? screenW * 0.22 : screenW * 0.78;
+        const gy = ev.guardian.team === 'player' ? screenH * 0.56 : screenH * 0.30;
         fx.spawnRing(gx, gy, 12, 64, [0.76, 0.56, 1.0, 0.9], 0.45, 5, true, true);
         this.callout(cb, { text: `伏置护法·${ev.guardian.name}`, x: gx, y: gy - 32, cls: 'ft-buff' });
-        this.waitTimer = 0.26;
+        this.waitTimer=fx.playScroll('guardian',ev.guardian.scrollId,[{x:gx,y:gy}],screenW,screenH);
         return;
       }
 
@@ -858,7 +913,7 @@ export class BattleChoreographer {
           this.hitstopTimer = reducedMotion ? 0 : 0.054;
         }
         cb.onAudioSfx('guardian');
-        fx.playGuardianFlip(gx, gy, ev.guardian, targets, Math.min(1, screenW / 540, screenH / 630));
+        fx.playGuardianFlip(gx, gy, ev.guardian, targets, Math.min(1,screenW/483,screenH/526));
         if (ev.savedUid && ev.savedHp && srcV) {
           this.rescue(cb, srcV, ev.savedUid, '替死净化', ev.savedHp);
         } else {
@@ -953,7 +1008,7 @@ export class BattleChoreographer {
           paired || undefined, revival || undefined);
         // Charges from a repeated rage siphon and team wards share a single
         // cue, while the actual granted amounts remain individual events.
-        if (!cues?.has(ev.type)) cb.onAudioSfx(ev.type);
+        if (!cues?.has(ev.type)) cb.onAudioSfx(ev.type,a?.support&&a.strong&&!turbo?'ward':undefined);
         cues?.add(ev.type);
         cues?.add(key);
         const next = this.queue[0];
@@ -990,7 +1045,8 @@ export class BattleChoreographer {
             const delivery = a?.technique.delivery;
             const raiseOverWeapon = delivery === 'trinity' || delivery === 'cleave' ? delivery : undefined;
             const anchor = this.arena ? formationCaption(this.arena, team, !!raiseOverWeapon) : { x: cx, y: tv.baseY + 51 };
-            const label = ev.label === '攻+' ? '攻击提升' : ev.label === '防+' ? '防御提升' :
+            const label = ev.label.startsWith('造化·') ? '造化 +1' :
+              ev.label === '攻+' ? '攻击提升' : ev.label === '防+' ? '防御提升' :
               ev.label === '速+' ? '速度提升' : ev.label === '攻-' ? '攻击降低' :
                 ev.label === '速-' ? '速度降低' : ev.label;
             this.callout(cb, { text: groupSize + ' 人 · ' + label, ...anchor, anchor, captionTeam: team, raiseOverWeapon,
@@ -1028,7 +1084,7 @@ export class BattleChoreographer {
             fx.impacts.finish(tv.x, tv.y, screenW, screenH, fx.actionFrame, this.settleTimer);
           }
           fx.playDeathShatter(tv.x, tv.y);
-          this.unitCallout(cb, tv, ev.targetUid, 'ft-status', '陨落', '', 'minor');
+          this.unitCallout(cb, tv, ev.targetUid, 'ft-status', '陨落', '', 'minor',undefined,undefined,{terminal:final});
           cb.onAudioSfx(final&&!turbo?'final':'death');
         }
         this.settleTimer = Math.max(this.settleTimer, 0.83);

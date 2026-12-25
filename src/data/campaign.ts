@@ -1,4 +1,5 @@
 import type { SceneId, StageDef } from '../types';
+import { endlessCompany } from './endless';
 
 export const CHAPTER_INFO: Record<number, { title: string; subtitle: string; scene: SceneId }> = {
   1: { title: '第一章 · 东海龙宫', subtitle: '水晶宫阙，覆海龙王初试锋芒', scene: 'east_sea' },
@@ -281,6 +282,7 @@ export function buildEndlessStage(floor: number): StageDef {
   const idx = (floor - 1) % 5;
   const lv = 34 + floor * 2;
   const mult = 1.05 + floor * 0.085;
+  const band = endlessCompany(floor, bosses[idx], lv, mult);
   return {
     id: `endless-${floor}`,
     chapter: 6,
@@ -288,18 +290,10 @@ export function buildEndlessStage(floor: number): StageDef {
     name: `混沌无尽试炼 · 第${floor}重天`,
     scene: scenes[idx],
     recommendedLv: lv,
-    tacticalTip: bosses[idx] === 'boss_lijing'
-      ? '李靖反复为全军加盾。先破敌阵，久战不下可试试五行造化阵和兵主加持。'
-      : '每重天的敌军自带主阵，首领半血时进入第二阶段。按阵眼与首领特点搭配破阵、护法和灵宝。',
-    bossMechanicSummary: `第${floor}重天 · 敌方开场展开主阵，首领半血时进入第二阶段。`,
+    tacticalTip: `${band.name} · ${band.note}`,
+    bossMechanicSummary: `${band.enemies.length}人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。`,
     enemyArrayId: arrays[idx],
-    enemies: [
-      { deityId: 'enemy_sky_guard', slot: 3, level: lv, hpMult: mult * 0.92, atkMult: mult * 0.88 },
-      { deityId: bosses[idx], slot: 4, level: lv + 1, hpMult: mult * 1.12, atkMult: mult * 0.96, isBoss: true, bossPhases: 2 },
-      { deityId: 'enemy_chaos_fiend', slot: 5, level: lv, hpMult: mult * 0.92, atkMult: mult * 0.88 },
-      { deityId: 'enemy_fox_spirit', slot: 0, level: lv, hpMult: mult * 0.86, atkMult: mult * 0.86 },
-      { deityId: 'enemy_thunder_warden', slot: 2, level: lv, hpMult: mult * 0.88, atkMult: mult * 0.86 },
-    ],
+    enemies: band.enemies,
     rewards: {
       gold: 2855 + floor * 395,
       jade: 240 + floor * 35,

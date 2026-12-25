@@ -546,7 +546,7 @@ export interface EnemyIntent {
   skillName: string;
   desc: string;
   vfx: SignatureVfxId;
-  lockType: 'lock_unit' | 'lock_slot' | 'lock_col' | 'lock_row' | 'all_allies';
+  lockType: 'lock_unit' | 'lock_slot' | 'lock_col' | 'lock_row' | 'all_allies' | 'scatter';
   targetUids: string[];
   targetSlots: number[];
   fallbackRule: string;
@@ -670,6 +670,8 @@ export type BattleEvent =
   | { type: 'card_drawn'; cards: CombatCardInstance[] }
   | {
       type: 'card_played';
+      artTargets?: string[];
+      spiritGain?: number;
       card: CombatCardInstance;
       spiritLeft: number;
       consumed: boolean;
@@ -714,6 +716,7 @@ export type BattleEvent =
   | { type: 'action_cancelled'; uid: string; reason: string; wasExclusive: boolean }
   | {
       type: 'cast';
+      bossPhase?: number;
       casterUid: string;
       deityId: string;
       skillKind: 'basic' | 'ultimate' | 'exclusive';
@@ -791,6 +794,7 @@ export interface BattleState extends CardContribution {
   roundProcs?: Record<string, number>;
   ccImmunityUsedUids: string[];          // Merit Golden Lotus first-CC immunity tracker
   zhaoWealthStacks: number;              // Zhao Gongming passive wealth stacks
+  enemyWealthStacks?: number;
   // Arrays & Guardians (max 1 active primary array & max 1 armed guardian per team)
   playerArray: ActiveArrayState | null;
   enemyArray: ActiveArrayState | null;

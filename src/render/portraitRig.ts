@@ -137,12 +137,16 @@ export const eyes:Record<string,[number,Eye,Eye?]> = {
 
 // Single packed uniform update per performer. Poses are in local texels,
 // so a cutout and a small cameo use the same joints. No frame history.
-export const POSE_FLOATS = 12*4;
+export const POSE_FLOATS = 13*4;
 // Mark only the paintings with extra light paths in liveInk. The same
 // character can carry a different weapon or hold it at a different angle.
 const accents:Record<string,number> = {
   wen_zhong_awakened:1, boss_wenzhong:-1,
   hou_yi:2, enemy_fire_demon:3, enemy_chaos_fiend:4,
+  nuwa:5, nuwa_awakened:5, yuanshi_awakened:5,
+  yang_jian:6, yang_jian_awakened:6, shen_gongbao_awakened:6,
+  tongtian_awakened:7, boss_luohou:8, nezha_awakened:9, hong_haier_awakened:9,
+  guanyin_awakened:9, pangu_awakened:10, xingtian_awakened:10,
 };
 const seeds:Record<string,number> = {};
 for(const id of Object.keys(portraits)) {
@@ -210,5 +214,11 @@ export function poseAt(out:Float32Array,id:string,time:number,lookX=0,lookY=0,ef
   out[45]=((tint>>8)&255)/255;
   out[46]=(tint&255)/255;
   out[47]=effort;
+  // The extremities lag the roots of the silk. Evaluate the quadrature
+  // component analytically so pausing and seeking never depend on FPS.
+  const plumeLag=.235*rush*(.72*Math.cos(wind-.56)+.28*Math.cos(1.84*wind+.83));
+  const trainLag=.186*rush*(.79*Math.cos(wind*.79-1.16)-.21*Math.sin(1.76*wind));
+  out[48]=plume[4]*plumeLag;out[49]=plume[5]*plumeLag;
+  out[50]=train[4]*trainLag;out[51]=train[5]*trainLag;
   return out;
 }

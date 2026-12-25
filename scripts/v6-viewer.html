@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>诸神临世 · 观演台</title>
+<style>
+@font-face{font-family:brush;src:url("../../public/assets/type/ma-shan-zheng.woff2")}
+*{box-sizing:border-box}body{margin:0;color:#f1e7d7;background:radial-gradient(ellipse at 80% -40%,#492828,transparent 63%) fixed,#121218;font:14px/1.5 "Microsoft YaHei",sans-serif}
+main{max-width:1920px;margin:auto;padding:clamp(12px,2vw,30px)}
+header,nav,.controls,footer,figcaption,.tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer,figcaption{justify-content:space-between}h1{font:40px/1 brush,serif;margin:0;color:#ffdfa1}
+em{color:#e2bb87;font-size:12px;font-weight:600;letter-spacing:.18em;font-style:normal}h1 span{font:14px/1 sans-serif;letter-spacing:.22em;color:#c5b9ab}
+button,select,a{color:inherit;padding:7px 14px;border-radius:4px;background:#211e23;border:1px solid #51413a;cursor:pointer;font:inherit;text-decoration:none;white-space:nowrap}
+button:hover,select:hover,a:hover{border-color:#dfb777;color:#ffe0a2}button[aria-pressed=true],#play{border-color:#ca924a;background:#e9c088;color:#211614;font-weight:bold}
+nav{margin:20px auto 0;padding-top:14px;border-top:1px solid #594438;gap:7px}nav button{flex:1}
+figure{margin:0;min-width:0}section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0 12px}
+figcaption{padding:0 0 8px;font-weight:600;color:#e2b780}figcaption small{font:13px/1.4 Consolas,monospace;color:#b8acaa;font-variant-numeric:tabular-nums}
+img{display:block;width:100%;aspect-ratio:16/9;box-shadow:0 0 0 1px #68543f;background:#07060a}
+.tall section{max-width:min(100%,59vh);gap:16px;margin-inline:auto}.tall img{aspect-ratio:390/844}
+.controls{padding:14px;background:#201c21;border:1px solid #493932;border-radius:6px;gap:8px}
+#play{min-width:5.6em}.track{width:100%;margin:0;accent-color:#eac991;height:18px;cursor:ew-resize}
+#cues{display:flex;gap:5px;flex-wrap:wrap;margin-top:10px}#cues button{padding:5px 10px;color:#d2c0ac;font-size:13px}
+#cues button[aria-pressed=true]{background:#4b3028;color:#ffdc9e}#cue{color:#deb477;flex:auto;text-align:right}
+footer{margin:15px 0;color:#b9aba0;font-size:13px}footer a{display:inline-block;color:#e9cc97}
+@media(max-width:840px){main{padding:12px}body{font-size:13px}nav{display:grid;grid-template-columns:repeat(4,1fr);margin-top:10px;padding-top:10px}button,select,a{padding:6px 8px}body:not(.tall) section{grid-template-columns:1fr}.tall section{max-width:470px;gap:9px}h1{font-size:32px}figcaption{gap:3px}figcaption small{font-size:11px}.controls{padding:9px;gap:6px}#cue{font-size:12px}}
+</style>
+</head>
+<body><main>
+<header><div><em>MYTHBORNE　卷六</em><h1>诸神临世 <span>观演台</span></h1></div>
+<div class="tools"><button id="wide">横屏</button><button id="portrait">竖屏</button>
+<select id="sync" aria-label="对齐方式"><option value="0">起势对齐</option><option value="1">首击对齐</option></select></div></header>
+<nav id="roles" aria-label="选择神将"></nav>
+<section>
+<figure><figcaption>V5.1 · aa72f7a <small id="leftTime"></small></figcaption><img id="old" alt="基线战斗画帧"></figure>
+<figure><figcaption>V6.0 · 诸神临世 <small id="rightTime"></small></figcaption><img id="now" alt="新版战斗画帧"></figure>
+</section>
+<div class="controls">
+<input class="track" type="range" id="frame" value="0" min="0" max="1" step="1" aria-label="新版时间轴">
+<button id="play">播放</button><button id="prev" aria-label="上一帧">−1 帧</button><button id="next" aria-label="下一帧">+1 帧</button>
+<select id="speed" aria-label="播放速度"><option value="1">原速</option><option value=".5">½ 倍速</option><option value=".25">¼ 倍速</option></select>
+<output id="cue"></output>
+</div><div id="cues"></div>
+<footer><span>每秒 60 帧 · 空格播放，方向键逐帧。较短一侧在片头或片尾停帧，原声见成片。</span>
+<div class="tools"><a id="movie">原声成片 ↗</a><a id="slow">四分之一速 ↗</a></div></footer>
+</main>
+<script>
+const data=/*FOOTAGE*/null;
+const $=id=>document.getElementById(id);
+let screenId='wide',selected=0,pos=0,playing=false,origin=0,ticket=0;
+const cuts=()=>data[screenId].cuts;
+const take=()=>cuts()[selected];
+const button=(name,fn)=>{const b=document.createElement('button'); b.textContent=name;b.onclick=fn;return b};
+const mark=(el,on)=>el.setAttribute('aria-pressed',String(on));
+const pad=x=>String(x).padStart(3,'0');
+const label=cue=>({cut:'显圣',ready:'蓄势',rush1:'出招',wave:'余波',recover:'收势'})[cue]||(/^(hit)\d+$/.test(cue)?'第 '+cue.slice(3)+' 击':'');
+function show(key,time,film,t) {
+  const i=Math.max(0,Math.min(film.n-1,t));
+  if($(key).dataset.index!==film.src+i){
+    $(key).src=film.src+String(i+film.start).padStart(4,'0')+'.jpg';
+    $(key).dataset.index=film.src+i;
+    $(time).textContent=pad(i+1)+' / '+film.n+' · '+(i/60).toFixed(3)+' s';
+  }
+}
+function frame(i) {
+  const {before,after}=take();
+  pos=Math.min(after.n-1,Math.max(0,i));
+  $('frame').value=pos;
+  show('old','leftTime',before,pos+Number($('sync').value)*(before.cues.hit1-after.cues.hit1));
+  show('now','rightTime',after,pos);
+  let active;
+  for (const b of $('cues').children)if(+b.value<=pos)active=b;
+  for (const b of $('cues').children)mark(b,b===active);
+  $('cue').textContent=after.title+'　'+(active?.textContent||'起势');
+}
+function stop(){cancelAnimationFrame(ticket);playing=false;$('play').textContent='播放'}
+function seek(i){stop();frame(i)}
+function tick(t){
+  const i=Math.floor((t-origin)*.06*Number($('speed').value));
+  if(i!==pos)frame(i);
+  if(pos===take().after.n-1)stop();else ticket=requestAnimationFrame(tick);
+}
+function play(){
+  if(playing){stop();return}
+  if(pos===take().after.n-1)frame(0);
+  playing=true;$('play').textContent='暂停';
+  origin=performance.now()-pos/.06/Number($('speed').value);
+  ticket=requestAnimationFrame(tick);
+}
+function choose(id,role){
+  screenId=id;selected=role;
+  document.body.classList.toggle('tall',id==='portrait');
+  for(const k of ['wide','portrait'])mark($(k),id===k);
+  Array.from($('roles').children).forEach((b,i)=>mark(b,i===role));
+  const {after}=take();
+  $('cues').replaceChildren();
+  for (const [key,i] of Object.entries(after.cues))if(label(key)){
+    const b=button(label(key),()=>seek(i)); b.value=i;$('cues').append(b);
+  }
+  $('movie').href='Mythborne-6.0-'+id+'.mp4';
+  $('slow').href='Mythborne-6.0-'+id+'-slow.mp4';
+  $('frame').max=after.n-1;seek(after.cues.cut);
+}
+cuts().forEach((r,i)=>$('roles').append(button(r.name,()=>choose(screenId,i))));
+$('wide').onclick=()=>choose('wide',selected);$('portrait').onclick=()=>choose('portrait',selected);
+$('frame').oninput=e=>seek(+e.target.value);$('prev').onclick=()=>seek(pos-1);$('next').onclick=()=>seek(pos+1);
+$('play').onclick=play;$('sync').onchange=()=>frame(pos);$('speed').onchange=()=>{if(playing){stop();play()}};
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='SELECT'||e.altKey||e.ctrlKey||e.metaKey)return;
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();seek(pos+(e.key==='ArrowLeft'?-1:1))}
+  if(e.code==='Space'){e.preventDefault();if(!e.repeat)play()}
+});
+choose('wide',0);
+</script></body></html>

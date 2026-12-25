@@ -59,6 +59,7 @@ function publicPosition(state: BattleState, adverse = false): Projection {
     nextRoundSpiritPenalty: state.nextRoundSpiritPenalty, nextSpiritBonus: state.nextSpiritBonus,
     roundProcs: { ...state.roundProcs }, ccImmunityUsedUids: [...state.ccImmunityUsedUids],
     zhaoWealthStacks: state.zhaoWealthStacks,
+    enemyWealthStacks: state.enemyWealthStacks,
     playerArray: state.playerArray && { ...state.playerArray }, enemyArray: state.enemyArray && { ...state.enemyArray },
     playerGuardian: state.playerGuardian && { ...state.playerGuardian }, enemyGuardian: null,
     roundTriggerCounts: { ...state.roundTriggerCounts },

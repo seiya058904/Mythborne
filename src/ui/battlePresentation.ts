@@ -2,53 +2,23 @@ import { landscapes, vistaStyle } from './landscapes';
 import { assetUrl } from '../assets';
 import { DEITIES, ELEMENT_INFO } from '../data/deities';
 import { deityAspect } from '../data/apotheosis';
-import { weaponMount } from '../render/ceremonialWeapons';
-import { ERLANG_MOUNTS } from '../render/battleErlang';
-import { MANDATE_GRIP } from '../render/battleMandate';
-import { TRINITY_MOUNTS } from '../render/battleNezha';
-import { battlePropId, PATH_CREST } from '../render/battleBrush';
+import { closeUpId, closeUpPath, drawPrelude, preludeOpacity } from '../render/battlePrelude';
 import { calloutLifetime, calloutSpeed, type BattleChoreographer, type CinematicBanner, type FloatingCallout, type UnitVisualState } from '../render/choreographer';
-import { techniqueFor, formationCaption, motionScale, smooth, type ArenaProjection, type Point } from '../render/battleMotion';
+import { formationCaption, motionScale, smooth, type ArenaProjection, type Point } from '../render/battleMotion';
 import type { FxSystem } from '../render/fxSystem';
 import { battleLayout, type BattleLayout } from './battleLayout';
 import type { GlEngine } from '../render/glEngine';
-import type { ElementType, SettingsData } from '../types';
-import { astrolabe, cloud, escapeHtml, sprite } from './ornament';
+import type { SettingsData } from '../types';
+import { escapeHtml } from './ornament';
 import './battlePresentation.css';
 
-const pigments: Record<ElementType, string> = {
-  metal: '#9e3821', thunder: '#492186', fire: '#b12619',
-  water: '#175895', earth: '#8b4c19', wood: '#126152',
-};
-
-// Follow the painted edge in source pixels. A separate prop would create
-// a second weapon, sometimes crossing the hands or the title in portrait.
-type Glint = [x:number, y:number, endX:number, endY:number, color:string];
-const paintedArmaments: Record<string, Glint[]> = {
-  wen_zhong: [[19,171,21,47,'#ffd364'],[175,166,171,40,'#9bdfff']],
-  wen_zhong_awakened: [[93,202,22,157,'#66dfff'],[102,204,170,154,'#86adff']],
-  baize_awakened: [[90,167,29,152,'#ffd578'],[101,168,169,148,'#ffd578']],
-  fuxi: [[14,184,179,203,'#ffda89']],
-  xingtian: [[23,74,37,11,'#ffad49']],
-  xingtian_awakened: [[32,65,77,16,'#69ffff']],
-  pangu: [[15,79,61,12,'#4affe4']],
-  shen_gongbao_awakened: [[124,160,165,130,'#74cfff']],
-  tieshan: [[115,209,187,119,'#b3f478']],
-  tieshan_awakened: [[131,216,189,150,'#7bf5b9']],
-  yunxiao: [[134,112,182,97,'#ffdb75']],
-  yunxiao_awakened: [[79,173,167,156,'#ffdb75']],
-  boss_lijing: [[38,121,36,42,'#ffbc34']],
-  boss_luohou: [[57,149,58,109,'#f282ff']],
-  enemy_sky_guard: [[116,182,160,115,'#ffe676']],
-};
-
-function nameplate(b: CinematicBanner, gl: GlEngine): string {
+function nameplate(b: CinematicBanner): string {
   const d = b.deityId && DEITIES[b.deityId];
   if(d && b.tag==='phase' && landscapes[d.id]){
-    const frame=gl.cardFrames[d.artId];
+    const art=closeUpPath(d.id==='boss_luohou'?'boss_luohou_awakened':d.artId);
     return `<div class="phase-scroll" style="--phase:${ELEMENT_INFO[d.element].color}">
       <div class="phase-print" style="${vistaStyle(d.id)}"></div>
-      <div class="phase-portrait" style="${sprite(frame,'cards')}${sprite(frame,'cards_figure').replaceAll('background-','mask-')}"></div>
+      <div class="phase-portrait" style="background-image:url('${assetUrl('./assets/'+art)}')"></div>
       <div><small>${d.name} · 第二相</small><strong>${escapeHtml(b.title)}</strong></div>
     </div>`;
   }
@@ -58,77 +28,24 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
     </div>`;
   }
   const enemy = b.team === 'enemy';
-  const ascended = !enemy && !!b.awakened;
-  const aspect = deityAspect(d.id, ascended);
-  const key = (id: string) => battlePropId(d.id, ascended, id, gl.propFrames);
-  const prop = (id: string) => gl.propFrames[key(id)];
-  const relicId = b.propId || d.signatureProp || '';
-  const glints = relicId === 'prop_godslayer' ? undefined : paintedArmaments[aspect.artId];
-  const inHand = glints || aspect.artId === 'hou_yi' || d.id === 'enemy_fire_demon' || d.id === 'enemy_chaos_fiend';
-  const weapon = !inHand && prop(relicId);
-  function illustration(id: string, tag: 'div' | 'i', cls = '', extra = '') {
-    const mounted = weaponMount(key(id)), frame = prop(id);
-    const style = mounted ? `aspect-ratio:${frame.w}/${frame.h}` : sprite(frame);
-    return `<${tag} class="${cls}" style="${extra}${style}">${mounted ? `<b class="cut-metal" style="${mounted.style}"></b>` : ''}</${tag}>`;
-  }
-  const trinity = d.id === 'nezha' && b.tag === 'exclusive';
-  const erlang = d.id === 'yang_jian';
-  const origin = ascended && ['pangu','tongtian','yuanshi'].includes(d.id) ? d.id : '';
-  const owner = trinity ? 'nezha' : erlang ? 'yangjian' : d.id === 'sun_wukong' ? 'wukong' : origin;
-  const avatar = owner && prop('prop_' + owner + '_avatar');
-  const handId = erlang ? 'prop_tri_glaive' : relicId;
-  const arm = prop(handId);
-  const grip = avatar && arm && prop('prop_' + owner + '_grip');
-  const pupil = avatar && erlang && prop('prop_third_eye');
-  const hound = avatar && erlang && b.tag === 'exclusive' && prop('prop_xiaotian_hound');
-  const ring = avatar && trinity && prop('prop_universe_ring');
-  const mount = ([x, y]: readonly [number, number]) => avatar
-    ? `left:${x / avatar.w * 100}%;top:${y / avatar.h * 100}%;` : '';
-  const handMount = trinity ? mount(TRINITY_MOUNTS.spear) : erlang ? mount(ERLANG_MOUNTS.grip)
-    : owner === 'yuanshi' ? mount(MANDATE_GRIP) : '';
-  const blades = avatar && d.id === 'tongtian' ? ['zhuxian','luxian','xianxian','juexian'].map((name,i) => {
-    const id = 'prop_sword_' + name;
-    return prop(id) ? illustration(id, 'i', 'cut-blade', `--station:${i};--edge:${i<2?-1:1};`) : '';
-  }).join('') : '';
-  const card = gl.cardFrames[aspect.artId] ?? gl.cardFrames[d.artId];
-  // Keep mask URLs stable as --progress changes. Re-resolving a CSS variable
-  // each frame can temporarily hide the figure in Chromium with caching off.
-  const ink = `url('${assetUrl('./assets/ui/inks.png')}')`;
-  const hero = avatar ? sprite(avatar) + `mask-image:${ink};`
-    : sprite(card, 'cards') + sprite(card, 'cards_figure').replaceAll('background-', 'mask-');
-  const crest = d.id === 'sun_wukong' || d.id === 'nezha' ? 'lotus' : PATH_CREST[d.path];
-  const vision=landscapes[d.id];
+  const aspect = deityAspect(d.id, !!b.awakened);
   const title = b.title.replace(/[【】]/g, '').trim();
   const chars = [...title].map((c, i) => `<span style="--i:${i}" data-glyph="${escapeHtml(c)}">${escapeHtml(c)}</span>`).join('');
-  const sweep = weapon && weapon.w > weapon.h * 1.45;
-  const upright = weapon && weapon.h > weapon.w * 1.25;
-  return `<div class="cut-in ${vision ? 'has-vision' : ''} ${enemy ? 'from-east' : ''} ${avatar ? 'is-avatar' : ''} ${trinity ? 'is-trinity' : ''} ${ascended ? 'is-awakened' : ''}"
-    data-caster="${d.id}" data-strike="${b.tag}" data-element="${d.element}" data-finish="${aspect.finish}" data-crest="${crest}"
-    style="--ink:${pigments[d.element]};--accent:${b.accentHex};--prism:${aspect.color};--count:${Math.max(5, title.length)}">
-    <div class="cut-shadow"></div>
-    ${vision ? `<div class="cut-landscape"><div style="${vistaStyle(d.id)}"></div></div>` : ''}
-    <div class="cut-angle">
-      <div class="cut-paper"><b></b><i></i></div>
-      <div class="cut-stroke"></div>
-      <div class="cut-wheel">${astrolabe}</div>
-      <div class="cut-hero" style="${avatar ? '' : `mask-image:${ink},${ink};`}">
-        ${blades}
-        <div style="${hero}">${glints?.map(([x,y,u,v,color]) =>
-          `<i class="cut-glint" style="left:${100*x/192}%;top:${100*y/224}%;--dx:${100*(u-x)/192}%;--dy:${100*(v-y)/224}%;color:${color}"></i>`
-        ).join('') ?? ''}</div>
-        ${ring ? `<i class="cut-ring" style="${mount(TRINITY_MOUNTS.ring)}${sprite(ring)}"></i>` : ''}
-        ${grip ? `${illustration(handId, 'i', 'cut-staff', handMount)}<i class="cut-grip" style="${sprite(grip)}"></i>` : ''}
-        ${pupil ? `<i class="cut-pupil" style="${mount(ERLANG_MOUNTS.eye)}${sprite(pupil)}"></i>` : ''}
-        ${hound ? `<i class="cut-hound" style="${sprite(hound)}"></i>` : ''}
-      </div>
-      <div class="cut-name">
-        <div class="cut-credit">${cloud}<span>${escapeHtml(aspect.title)}　<b>${escapeHtml(d.name)}</b></span></div>
-        <div class="cut-title">${chars}<i>${b.tag === 'ultimate' ? '绝技' : '专属'}</i></div>
-        <div class="cut-rule">${cloud}${ascended && b.awakening ? `<b>${escapeHtml(b.awakening)}</b>` : ''}</div>
-      </div>
-      ${weapon && !grip && !blades ? `<div class="cut-relic ${sweep ? 'long-arm' : upright ? 'upright' : ''}">${illustration(relicId, 'div')}</div>` : ''}
-      <div class="cut-flare"></div>
-      <div class="cut-motes">${Array.from({ length: 19 }, (_, i) => `<b style="left:${(17 * i) % 100}%;top:${i % 2 ? 12 + (17 * i) % 22 : 69 + (13 * i) % 23}%;--i:${i%5}"></b>`).join('')}</div>
+  const rage=b.tag==='ultimate';
+  const blossom=['nuwa','guanyin','tang_sanzang','baize','laojun','nezha','hong_haier'].includes(d.id);
+  const wrath=['sun_wukong','hou_yi','pangu','niu_mowang','xingtian','boss_niumowang'].includes(d.id);
+  const flourish=blossom?1:wrath?2:d.element==='water'||d.element==='thunder'?3:0;
+  const crest=enemy?3:blossom?0:wrath?1:2;
+  const epithet=b.deityId==='boss_luohou' && (b.bossPhase??1)>1?'灭世魔祖':aspect.title;
+  const legend=rage&&b.awakened&&b.awakening ? `<div class="cut-rule"><b>${escapeHtml(b.awakening)}</b></div>`:'';
+  return `<div class="cut-in cinema ${enemy?'from-east':''} ${b.awakened?'is-awakened':''}"
+      data-caster="${d.id}" data-strike="${b.tag}" data-element="${d.element}" data-finish="${aspect.finish}"
+      style="--paper:${(rage?flourish:0)*100/3}%;--crest:${crest*100/3}%;--prism:${aspect.color};--count:${Math.max(4, title.length)}">
+    <div class="cut-name">
+      ${rage?'<i class="cut-crown"></i>':''}
+      <div class="cut-credit"><span>${escapeHtml(epithet)}</span><b>${escapeHtml(d.name)}</b><em>${rage?'怒气绝技':'专属战技'}</em></div>
+      <div class="cut-title">${chars}</div>
+      ${legend}
     </div>
   </div>`;
 }
@@ -162,6 +79,8 @@ export function arenaProjection(from: BattleLayout, to: BattleLayout): ArenaProj
 
 interface FloatingNumber {
   element: HTMLElement;
+  response?: HTMLElement;
+  force?: number;
   follow?: HTMLElement;
   turboSlot?: FloatingCallout['turboSlot'];
   captionTeam?: FloatingCallout['captionTeam'];
@@ -191,35 +110,43 @@ const project = (p: Point, lens: Lens, width: number, height: number) => ({
 // speed, pausing, and returning from a hidden tab preserve the current pose.
 export class BattlePresentation {
   // CSS rasterizes its own image resources independently of WebGL textures.
-  // Decode the shared plates on the way into planning. Keep only the props
-  // that can be raised by the two line-ups, including the boss forms.
+  // Keep only the portraits participating in this battle.
   private brushes = new Map<string, HTMLImageElement>();
+  private studies = new Map<string, ImageBitmap>();
 
   prepare(cast: readonly string[], settings: SettingsData) {
     const paths = new Set(['ui/enamel', 'ui/inks', 'ui/jewels', 'ui/writ', 'ui/aureoles', 'cards_atlas']);
-    if (settings.battleSpeed !== 3 && !settings.skipUltCutscene) {
-      for(const id of cast)if(landscapes[id])paths.add('ui/'+landscapes[id][0]);
-      for (const name of ['ui/cinnabar','ui/washes','cards_figure_atlas','props_atlas']) paths.add(name);
-      for (const deityId of cast) {
-        const d = DEITIES[deityId];
-        if (!d) continue;
-        for (const skillKind of ['ultimate','exclusive'] as const) {
-          const skill = skillKind === 'ultimate' ? d.ultimate : d.exclusive.skill;
-          const technique = techniqueFor({ type:'cast', casterUid:'', targetUids:[], deityId,
-            skillKind, skillName:skill.name, vfx:skill.vfx });
-          const item = weaponMount(deityId === 'yang_jian' ? 'prop_tri_glaive' : technique.prop);
-          if (item) paths.add('ui/' + item.key);
-        }
+    if (settings.battleSpeed !== 3) {
+      paths.add('ui/endpapers.webp');
+      paths.add('ui/vestments.webp');
+      for (const id of cast) {
+        if (id.startsWith('boss_') && landscapes[id]) paths.add('ui/'+landscapes[id][0]);
+        if (settings.skipUltCutscene && !id.startsWith('boss_')) continue;
+        if (closeUpPath(id)) paths.add(closeUpPath(id));
+        if (id==='boss_luohou' && closeUpPath(id+'_awakened')) paths.add(closeUpPath(id+'_awakened'));
       }
     }
-    for (const path of this.brushes.keys()) if (!paths.has(path)) this.brushes.delete(path);
+    for (const path of this.brushes.keys()) if (!paths.has(path)) {
+      this.brushes.delete(path);
+      this.studies.get(path)?.close();
+      this.studies.delete(path);
+    }
     for (const path of paths) {
       if (this.brushes.has(path)) continue;
       const img = new Image();
       img.decoding = 'async';
       img.src = assetUrl(`./assets/${path}${path.includes(".")?"":".png"}`);
       this.brushes.set(path, img);
-      void img.decode().catch(() => {
+      void img.decode().then(async()=>{
+        // ImageBitmaps bypass UNPACK_PREMULTIPLY_ALPHA_WEBGL. Decode
+        // premultiplied here, with a plain image fallback on older devices.
+        if(!path.startsWith('ui/oaths/') || this.brushes.get(path)!==img ||
+          typeof createImageBitmap!=='function')return;
+        const bitmap=await createImageBitmap(img,{premultiplyAlpha:'premultiply'}).catch(()=>null);
+        if(!bitmap)return;
+        if(this.brushes.get(path)===img)this.studies.set(path,bitmap);
+        else bitmap.close();
+      }).catch(() => {
         if (this.brushes.get(path) === img) this.brushes.delete(path);
       });
     }
@@ -289,18 +216,25 @@ export class BattlePresentation {
     this.hits.clear();
   }
 
+  prelude(gl:GlEngine,settings:SettingsData) {
+    const b=this.banner;
+    if (!b || !b.deityId || (b.tag!=='ultimate' && b.tag!=='exclusive')) return;
+    const path=closeUpPath(closeUpId(b));
+    drawPrelude(gl,b,this.studies.get(path)??this.brushes.get(path),settings.reducedMotion);
+  }
+
   sync(b: CinematicBanner | null, gl: GlEngine, settings: SettingsData, dt: number, lens?: Lens): void {
     if (this.banner !== b || (b && !this.host?.isConnected)) {
       this.banner = b;
       this.host = document.getElementById('cinematic-banner-host') ?? undefined;
       this.host?.classList.remove('unfolding-relic');
-      if (this.host) this.host.innerHTML = b ? nameplate(b, gl) : '';
+      if (this.host) this.host.innerHTML = b ? nameplate(b) : '';
     }
     const cinematic = b && (b.tag === 'ultimate' || b.tag === 'exclusive');
     if (b && this.host) {
       const age = clamp(1 - b.timer / b.maxTimer, 0, 1);
       if (b.tag === 'treasure') this.host.classList.toggle('unfolding-relic', !settings.reducedMotion && age < .456);
-      const fade = Math.min(1, age * 15, (1 - age) * 9);
+      const fade = preludeOpacity(age);
       const t = settings.reducedMotion ? 0.5 : age;
       const style = this.host.style;
       style.opacity = fade.toFixed(3);
@@ -331,14 +265,19 @@ export class BattlePresentation {
       const rise = n.rise ? n.rise * (.76 + .24 * smooth(n.age / .15)) : 0;
       const lift = n.lift = settings.reducedMotion ? 0 : Math.min(
         Math.max(0,n.y-this.headerBottom-n.height/2-5), rise + distance*(1-(1-t)**2));
-      const enter = n.major && !n.pin ? .79 : .64;
+      const force=n.force??0;
+      const enter = n.major && !n.pin ? .83 : .69;
+      const peak=1.116+.196*force;
       const size = settings.reducedMotion ? 1 :
-        t < 0.07 ? enter + (1.2 - enter) * t / .07 : 1 + 0.2 * Math.exp(-(t - 0.07) * 14) * Math.cos((t - 0.07) * 23);
+        t < .056 ? enter + (peak - enter) * t / .056 :
+          1 + (peak-1)*Math.exp(-(t-.056)*13)*Math.cos((t-.056)*21);
       // Earlier recipients settle quietly while the most recent number
       // takes focus. Keep all amounts readable through the health sweep.
       const settle = n.pin && n.major ? smooth((n.age - .15) / .33) : 0;
       const quiet = n.compact ? .09 : .18;
-      const scale = Math.min(n.compact || n.turboSlot ? 1.065 : 1.2, size) * (settings.reducedMotion ? 1 : 1 - quiet * settle);
+      const scale = Math.min(n.compact || n.turboSlot ? 1.065 : n.pin ? 1.15 : 1.274, size) * (settings.reducedMotion ? 1 : 1 - quiet * settle);
+      if(force && t<.391) n.element.style.setProperty('--burnish', settings.reducedMotion?'0':
+        Math.max(0,force*(1-t/.358)).toFixed(2));
       n.element.style.transform = `translate3d(calc(-50% + ${dx.toFixed(1)}px),calc(-50% + ${(dy-lift).toFixed(1)}px),0) scale(${scale.toFixed(3)})`;
       n.element.style.opacity = (cinematic ? 0 : Math.min(1 - .10 * settle, (1 - t) * 4)).toFixed(2);
     }
@@ -346,6 +285,26 @@ export class BattlePresentation {
 
   callout(layer: HTMLElement, c: FloatingCallout, width: number, height: number): void {
     const caption = c.captionTeam;
+    // Keep a separate running subtotal for fully guarded blows. When the
+    // guard fails, hand its subtotal to the life-loss caption. Never report
+    // absorbed points as damage to health or as an allied shield grant.
+    const wardHit = c.cls==='ft-shield' && !!c.value && !c.value.startsWith('+');
+    const wardKey = 'ward-' + c.targetUid;
+    const pierce = c.targetUid && c.value?.startsWith('-') && !c.reflected && c.cls!=='ft-dot';
+    if (pierce) {
+      const ward = this.hits.get(wardKey);
+      if (ward) {
+        this.hits.delete(wardKey);
+        for(const n of this.numbers) if(n.element===ward.element) {
+          this.numbers.delete(n);
+          n.element.remove();
+          break;
+        }
+        const covered = ward.total + (c.absorbed ?? 0);
+        const prefix = c.label?.replace(/( · )?(破盾|吸收) \d+$/, '') ?? '';
+        c={...c,label:(prefix?prefix+' · ':'')+(c.label?.includes('破盾')?'破盾 · 抵':'盾抵')+covered};
+      }
+    }
     if (c.turboSlot && c.targetUid) {
       // Adjacent attackers can strike the same card before the last number
       // fades. Preserve their individual amounts. Never total across casts.
@@ -380,14 +339,52 @@ export class BattlePresentation {
     // A row-wide flurry can produce six direct totals and six follow-ups.
     // Keep the bonus on the card that actually received it. The subtotal
     // above the main number always refers to weapon hits alone.
-    const condition = c.cls === 'ft-status' && !c.value && c.label !== '陨落' ? c.label : undefined;
+    const condition = (c.cls==='ft-status'|| c.cls==='ft-buff') && !c.value && c.label !== '陨落' ? c.label : undefined;
+    // Return a reactive heal to the same strike, in a separate colour and
+    // ledger. A free-floating heal above the back rank looks like it healed
+    // the person in front, especially on a narrow six-on-six board.
+    if(c.targetUid && (c.label==='陨落' || c.value?.startsWith('+') && !c.revive &&
+        (c.cls==='ft-heal'||c.cls==='ft-shield'))) {
+      const cluster=this.hits.get('hit-'+c.targetUid);
+      if(cluster) for(const n of this.numbers) {
+        if(n.element!==cluster.element)continue;
+        if(c.label==='陨落') {
+          n.element.dataset.loss=c.terminal?'终结':'击破';
+          n.age=Math.min(n.age,.214);
+          return;
+        }
+        if(!n.pin)break;
+        const tag=n.response??document.createElement('em');
+        if(!n.response) {
+          n.response=tag;
+          tag.className='ft-response';
+          n.element.append(tag);
+          n.height+=16;
+        }
+        const key=c.cls==='ft-heal'?'heal':'guard';
+        // Relay is immediately followed by its own heal. Move the name
+        // into the heal row so the next sword-mark hit keeps a free line.
+        if (key==='heal' && n.follow?.textContent==='流沙渡厄') {
+          tag.dataset.relay='1';
+          n.follow.remove();
+          n.follow=undefined;
+          n.height-=14;
+        }
+        tag.dataset[key]=String(Number(tag.dataset[key]||0)+Number(c.value));
+        const {heal,guard}=tag.dataset;
+        tag.textContent=(heal?(tag.dataset.relay?'流沙渡厄 +':'疗 +')+heal:'')+(guard?(heal?'  ':'')+'盾 +'+guard:'');
+        n.age=Math.min(n.age,.24);
+        return;
+      }
+    }
     if (c.targetUid && (condition || (c.anchor || c.turboSlot) && c.cls === 'ft-chain')) {
-      const cluster = this.hits.get('hit-' + c.targetUid);
+      const cluster = this.hits.get('hit-' + c.targetUid) ?? this.hits.get(wardKey);
       if (cluster) for (const number of this.numbers) {
-        if (number.element !== cluster.element || (!number.pin && !c.turboSlot)) continue;
+        if (number.element !== cluster.element || (!number.pin && !c.turboSlot && !condition)) continue;
+        if(number.response && c.cls==='ft-buff')break;
         const row = number.follow ?? document.createElement('small');
-        if (condition && (row.dataset.effect || (row.textContent?.length ?? 0) + condition.length > 5)) break;
-        if (!condition && row.textContent && !row.dataset.effect) {
+        if (condition && (row.dataset.effect || (row.textContent?.length ?? 0) + condition.length > 6)) break;
+        if (!condition && row.textContent && !row.dataset.effect && row.textContent!==c.label) {
           // Never replace a stun or silence with an unrelated bonus.
           c = { ...c, anchor: undefined };
           break;
@@ -395,6 +392,7 @@ export class BattlePresentation {
         if (!row.parentNode) {
           number.follow = row;
           row.className = 'ft-follow';
+          if(c.cls==='ft-buff')row.dataset.positive='1';
           number.element.append(row);
           number.height += c.turboSlot ? 21 : 14;
         }
@@ -431,9 +429,21 @@ export class BattlePresentation {
     const major = c.emphasis === 'major' || c.emphasis === 'critical' || c.cls.includes('ft-heavy');
     const minor = c.emphasis === 'minor' || (!c.value && !/[+-]\d/.test(c.text));
     el.className = `float-text ${c.cls} ${major ? 'ft-major' : minor ? 'ft-minor' : ''}`;
+    const damage=c.value?.startsWith('-') && !['ft-dot','ft-chain'].includes(c.cls);
+    const blow=damage?Math.abs(Number(c.value)):0;
+    const weight=Math.min(1,Math.log2(1+blow/4500)/3.1);
+    const force=damage?Math.min(1,(c.stroke==='ultimate'?.271:c.stroke==='exclusive'?.131:0)
+      +weight*.402+(c.cls==='ft-crit'?.274:0)+Math.min(.186,((c.beat??1)-1)*.064)+(c.closing?.278:0)):0;
+    if(c.stroke)el.dataset.stroke=c.stroke;
+    if(c.reflected)el.dataset.reflected=wardHit?'震 · 盾抵'+c.value:'反震 '+c.value;
+    if(c.closing)el.dataset.close='1';
+    if(c.label?.includes('破盾'))el.dataset.fracture='1';
+    if(c.label==='陨落')el.dataset.loss=c.terminal?'终结':'击破';
+    if(c.anchor)el.dataset.pinned='1';
+    if(damage && force>.55)el.dataset.force='1';
     if (c.targetUid) el.dataset.target = c.targetUid;
     const aid=(c.cls==='ft-heal'||c.cls==='ft-shield') && c.value?.startsWith('+') && !c.pairedWithHeal;
-    const hit = c.targetUid && (aid || c.value?.startsWith('-') && !['ft-chain', 'ft-dot'].includes(c.cls)
+    const hit = wardHit && !c.reflected ? wardKey : c.targetUid && (aid || c.value?.startsWith('-') && !['ft-chain', 'ft-dot'].includes(c.cls)
       && !c.label?.startsWith('反震')) ? `${aid?c.cls:'hit'}-${c.targetUid}` : undefined;
     const previous = hit && this.hits.get(hit);
     const revived = c.revive || previous && previous.element.dataset.revive;
@@ -441,6 +451,34 @@ export class BattlePresentation {
     const count = previous ? previous.count + 1 : 1;
     const total = (previous ? previous.total : 0) + Math.abs(Number(c.value || 0));
     let follow: HTMLElement | undefined;
+    let response: HTMLElement | undefined;
+    if(c.reflected && c.targetUid) {
+      // A treasury stack and an enemy counter may land on consecutive
+      // pearls. Move the live gain along with the reflected amount.
+      for(const n of this.numbers) {
+        if(!n.minor || n.element.dataset.target!==c.targetUid || !n.element.classList.contains('ft-buff'))continue;
+        follow=document.createElement('small');
+        follow.className='ft-follow';
+        follow.dataset.positive='1';
+        follow.textContent=n.element.textContent;
+        this.numbers.delete(n);
+        n.element.remove();
+        break;
+      }
+    }
+    if(aid && c.anchor && c.targetUid){
+      // A counter can resolve mid-sweep, just before the caster grants
+      // a formation-wide shield. Keep both amounts on their shared card.
+      for(const n of this.numbers) {
+        if(n.element.dataset.target!==c.targetUid || !n.element.dataset.reflected)continue;
+        follow=document.createElement('small');
+        follow.className='ft-follow';
+        follow.textContent=n.element.dataset.reflected;
+        this.numbers.delete(n);
+        n.element.remove();
+        break;
+      }
+    }
     // A shockwave from the front rank can strike a rear enemy *before*
     // the weapon gets there. Keep the bonus visible immediately and hand
     // it off to the later, larger callout without adding it to the combo.
@@ -458,7 +496,7 @@ export class BattlePresentation {
     if (previous) {
       for (const n of this.numbers) {
         if (n.element === previous.element) {
-          if (c.anchor) follow = n.follow;
+          if (c.anchor) { follow = n.follow; response=n.response; }
           n.element.remove();
           this.numbers.delete(n);
           break;
@@ -467,9 +505,10 @@ export class BattlePresentation {
     }
     if ((c.label || previous) && c.value) {
       const label = document.createElement('span');
-      label.textContent = revived ? '复活归阵' : previous ? aid ? `${c.cls==='ft-shield'?'护盾':'治疗'} ×${count}` :
+      label.textContent = revived ? '复活归阵' : previous ? wardHit ? `${count}击 · ${c.label==='破盾'?'破盾':'盾抵'}` :
+        aid ? `${c.cls==='ft-shield'?'护盾':'治疗'} ×${count}` :
         `${count} 连击 · 共 ${total}${c.label ? ' ' + c.label : ''}` : c.label!;
-      if (previous && !aid) {
+      if (previous && !aid && !wardHit) {
         label.dataset.full = label.textContent;
         label.dataset.brief = `${count}击共${total}`;
         label.dataset.accent = c.cls === 'ft-crit' ? '暴击' : c.label?.slice(0, 2) || '';
@@ -477,11 +516,13 @@ export class BattlePresentation {
       el.append(label);
     }
     const text = document.createElement('b');
-    text.textContent = aid&&previous?`+${total}`:c.value || c.text;
+    text.textContent = wardHit && previous ? String(total) : aid&&previous?`+${total}`:c.value || c.text;
+    if(c.value && !minor)text.dataset.face=text.textContent;
     el.append(text);
     if (follow) el.append(follow);
+    if (response) el.append(response);
     const number: FloatingNumber = { element: el, x: previous && !c.anchor ? previous.x : c.x, y: previous && !c.anchor ? previous.y : c.y,
-      captionTeam: c.captionTeam, follow, raiseOverWeapon: c.raiseOverWeapon, turboSlot: c.turboSlot,
+      captionTeam: c.captionTeam, follow, response, force, raiseOverWeapon: c.raiseOverWeapon, turboSlot: c.turboSlot,
       pin: c.anchor && { world: c.anchor, left: 0, top: 0, offsetX: 0, offsetY: 0, maxLift: 0 },
       width: 0, height: 0, age: 0, major, minor, lift: 0, life: calloutLifetime(major, minor),
       blocked: c.cls==='ft-shield' && !c.value?.startsWith('+') };
@@ -508,6 +549,13 @@ export class BattlePresentation {
     let px=height<=520 ? (major?clamp(.073*height,23,34):clamp(.054*height,17,25)):
       narrow?(major?clamp(.08*width,24,40):clamp(.056*width,18,27)):
       (major?clamp(.048*width,39,84):clamp(.028*width,26,46));
+    // Give heavy closing hits a larger engraving while reserving both
+    // adjacent portrait lanes, even on a six-digit critical.
+    const force=number.force??0;
+    if(force && !number.turboSlot) {
+      px*=.901+force*(narrow?.225:.291);
+      el.style.setProperty('--number',px.toFixed(2)+'px');
+    }
     let lane = width;
     if (number.pin) {
       const board = battleLayout(width, height, false);
@@ -523,13 +571,15 @@ export class BattlePresentation {
       const title = el.querySelector('span');
       if (title?.dataset.full && title.dataset.brief) {
         const brief = lane < 146;
-        title.textContent = brief ? title.dataset.brief : title.dataset.full;
+        title.textContent = brief ? title.dataset.brief : lane < 185
+          ? title.dataset.full.replace(' 连击 · 共 ', '连击·共') : title.dataset.full;
+        title.style.setProperty('--combo-limit', Math.max(11.5, lane / (brief ? 7.5 : 11)).toFixed(1) + 'px');
         title.classList.toggle('ft-brief', brief);
         if (brief && title.dataset.accent) digits.dataset.accent = title.dataset.accent;
         else delete digits.dataset.accent;
       }
       const room = lane - (digits.dataset.accent ? 12 : 0);
-      px = Math.min(px, Math.max(17, Math.min(lane * .343, room * 1.53 / text.length)));
+      px = Math.min(px, Math.max(17, Math.min(lane * .336, room * 1.365 / text.length)));
       el.style.setProperty('--number', px.toFixed(2) + 'px');
     }
     const slot=number.turboSlot;
@@ -540,16 +590,16 @@ export class BattlePresentation {
     const w=Math.min(number.pin&&!number.captionTeam ? lane : width-14,Math.max(44,detail,caption.length*labelPx*.93+6,
       text.length*(minor?labelPx:px*.61)+9));
     const ward = detail ? 22 : el.querySelector('small') ? (width <= 470 || height <= 415 ? 3 : width < 700 ? 19 : 26) : 0;
-    const h=minor?labelPx*1.3:px+(caption?labelPx*1.2:0)+3+ward;
+    const h=minor?labelPx*1.3:px+(caption?labelPx*1.2:0)+3+ward+(number.response?16:0);
     const line=slot?.midline;
     const floor=Math.max(this.headerBottom+h/2+5,line&&slot.y>=line ? line+h/2+10 : 0);
     const bottom=Math.max(floor,line ? (slot.y<line?line:height*.804)-h/2-6 : height-h/2-5);
     const x0=clamp(number.x,w/2+6,width-w/2-6);
     const y0=clamp(number.y,floor,bottom);
-    // A fully absorbed blow has no HP loss. Leave it on its own line when
-    // the next swing shatters the shield, outside the weapon combo total.
+    // A card can simultaneously take a blow, receive a reactive heal and
+    // gain a shield. Keep each on its own line and out of the weapon total.
     const target=el.dataset.target;
-    const blockPair=(n:FloatingNumber)=>target && (number.blocked || n.blocked) &&
+    const blockPair=(n:FloatingNumber)=>target && (number.blocked || n.blocked || number.pin && n.pin) &&
       n.element.dataset.target===target && n.age<n.life*.88;
     let split=false;
     if (!slot && target) for(const n of this.numbers) {
@@ -576,6 +626,7 @@ export class BattlePresentation {
       let score=Math.hypot(vx-x0,(vy-y0)*(height<520?1.6:1.1));
       // The bottom of a pinned card already carries its HP strip.
       if (number.pin && split && oy>0) score+=128;
+      if (minor && target && !slot && oy>0) score+=194;
       if (slot && cover) {
         // Reserve the actual side strip and HP plate geometrically. Reading
         // DOM dimensions here forces layout during mass strikes.

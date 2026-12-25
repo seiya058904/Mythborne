@@ -80,6 +80,29 @@ function timeline(events: BattleEvent[], state?: BattleState) {
 }
 
 describe('Causal battle choreography', () => {
+  it.each([[1,false],[2,false],[2,true],[3,false]] as const)(
+    'binds the score to the illustration and actual contacts (%ix, skip %s)', (speed,skip) => {
+      const s=timeline([cast('sun_wukong'),hit(),hit(),hit()]);
+      const parts:Array<[string,number,number]>=[];
+      s.callbacks.onScore=(beat,track)=>parts.push([beat,track.index,s.time()]);
+      while(s.director.isBusy()&&s.time()<8)s.step(speed,skip,false,.093);
+      const damage=s.log.filter(item=>item.name==='damage');
+      expect(damage).toHaveLength(3);
+      expect(parts.filter(([name])=>name==='contact')).toEqual(speed===3 ? [] :
+        damage.map(({time},index)=>['contact',index,time]));
+      expect(parts.map(([name])=>name)).toEqual(speed===3?[]:[
+        ...(skip?[]:['portrait','inscription']),'lift','release','contact','release','contact','release','contact',
+      ]);
+    });
+
+  it('resolves a capped protective rite once, even without numerical feedback',()=>{
+    const s=timeline([cast('nuwa')]);
+    const parts:string[]=[];
+    s.callbacks.onScore=beat=>parts.push(beat);
+    while(s.director.isBusy()&&s.time()<8)s.step();
+    expect(parts.filter(beat=>beat==='contact')).toHaveLength(1);
+  });
+
   it.each(['pangu','xingtian','wen_zhong','leizhenzi'])('articulates every %s contact without replaying the full drum', id => {
     const s = timeline([cast(id), hit(), hit(), hit()]);
     const notes: unknown[] = [];
@@ -125,7 +148,8 @@ describe('Causal battle choreography', () => {
       expect(first.delivered).toEqual([]);
       expect(first.phase).toBe(speed === 3 ? 'windup' : 'cut');
       const ids = new Set<number>();
-      while (s.director.isBusy() && s.time() < 8) {
+      // Two consecutive cinematic cuts, plus the recovery after each cast.
+      while (s.director.isBusy() && s.time() < 11) {
         s.step(speed);
         const brief = s.director.brief;
         if (!brief) continue;
@@ -277,7 +301,7 @@ describe('Causal battle choreography', () => {
       const poses = new Set<string>();
       const renderer = {
         width: 1280, height: 720, propFrames: atlas.frames, fxClips: fxAtlas.clips,
-        beginFxBatch() {}, pushFxQuad() {}, flushFxBatch() {}, drawFxClips() {},
+        beginFxBatch() {}, pushFxQuad() {}, flushFxBatch() {}, drawFxClips() {}, drawPlate() {}, drawStroke() {},
         drawProps(items: PropDrawItem[]) { items.forEach(p => poses.add(p.propId)); },
       } as unknown as GlEngine;
       while (s.director.isBusy() && s.time() < 7) {
@@ -792,12 +816,14 @@ describe('Causal battle choreography', () => {
     s.visuals.set('actor',visual(home.x,home.y));
     s.visuals.set('target',visual(160,168));
     s.visuals.set('rear',visual(160,86));
-    let pinned=false;
+    let pinned=false, beforeDrain=false;
     while(s.director.isBusy() && s.time()<7) {
       s.step();
       if(s.director.pinSelfPlate('actor')) pinned=true;
+      if(s.director.actingUid==='actor' && !s.director.hasResponded('actor') && s.director.pinSelfPlate('actor')) beforeDrain=true;
       expect(s.director.pinSelfPlate('rear')).toBe(false);
     }
+    expect(beforeDrain).toBe(true);
     expect(pinned).toBe(true);
     expect(s.director.pinSelfPlate('actor')).toBe(false);
     const received=s.callouts.filter(n=>n.targetUid==='rear');
@@ -1213,7 +1239,7 @@ describe('Causal battle choreography', () => {
     const gl = {
       width:1280, height:720, propFrames:atlas.frames, beginFxBatch() {}, flushFxBatch() {}, pushFxQuad() {},
       drawProps(items:PropDrawItem[]) { items.forEach(p => props.add(p.propId)); },
-      drawTreasureManifest() {},
+      drawTreasureManifest() {}, drawPlate() {},
       drawAureole(...args:Parameters<GlEngine['drawAureole']>) {
         expect(args[7]).toBe(true);
         lit.push(!!args[6]);
@@ -1248,6 +1274,8 @@ describe('Causal battle choreography', () => {
     };
     const renderer = {
       width: 1280, height: 720, propFrames: atlas.frames, fxClips: fxAtlas.clips,
+      drawPlate(...args:unknown[]){ if(args.flat().some(v=>typeof v==='number'&&!Number.isFinite(v))) invalid=true; },
+      drawStroke(...args:unknown[]){ if(args.flat().some(v=>typeof v==='number'&&!Number.isFinite(v))) invalid=true; },
       beginFxBatch() {}, flushFxBatch() {}, drawFxClips() {}, drawAureole() {},
       pushFxQuad(...args: unknown[]) { if (args.flat().some(v => typeof v === 'number' && !Number.isFinite(v))) invalid = true; },
       drawProps(items: PropDrawItem[]) {
@@ -1305,8 +1333,13 @@ describe('Causal battle choreography', () => {
   it('keeps formation seals on the floor in portrait, landscape and desktop views, with distinct deployment and break art', () => {
     for (const [width, height] of [[320, 568], [844, 390], [1280, 720]]) {
       const items: PropDrawItem[] = [];
+      const tablets=new Set<number>();
       const renderer = {
         width, height, propFrames: atlas.frames, beginFxBatch() {}, flushFxBatch() {}, drawFxClips() {},
+        drawPlate(key:string,index:number,...args:unknown[]) {
+          if (args.flat().some(n => typeof n === 'number' && !Number.isFinite(n))) throw Error('Invalid tablet geometry');
+          if (key==='tablets' && index>=16 && index<21) tablets.add(index);
+        },
         pushFxQuad(...args: unknown[]) {
           if (args.flat().some(n => typeof n === 'number' && !Number.isFinite(n))) throw Error('Invalid formation geometry');
         },
@@ -1325,6 +1358,7 @@ describe('Causal battle choreography', () => {
           fx.update(0.22);
           items.length = 0;
           fx.submitOverlayFx(renderer, 0.22);
+          expect(tablets.size).toBeGreaterThan(0);
           expect(items.length).toBeGreaterThan(0);
           crests.add(items[0].propId);
           items.length = 0;
@@ -1352,6 +1386,7 @@ describe('Causal battle choreography', () => {
         }
       }
       expect(crests.size).toBe(5);
+      expect(tablets.size).toBe(5);
     }
   });
 
@@ -1468,6 +1503,7 @@ describe('Causal battle choreography', () => {
         let lateRelic = false;
         s.FX.submitOverlayFx({
           fxClips: {}, propFrames: {}, drawFxClips() {}, drawProps() {}, drawTreasureManifest() { lateRelic = true; },
+          drawPlate(key: string) { if (key === 'sacraments') lateRelic = true; },
           beginFxBatch() {}, pushFxQuad() {}, flushFxBatch() {},
         } as unknown as GlEngine, s.time());
         expect(lateRelic, id).toBe(false);

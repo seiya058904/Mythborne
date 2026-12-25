@@ -4,7 +4,7 @@
 export const PORTRAIT_GLSL = `
 // head / breath / two joints / secondary travel / lamp / tint / brace /
 // two eyes / apertures & charge / eyelid colour & effort
-uniform vec4 u_pose[12];
+uniform vec4 u_pose[13];
 
 float influence(vec2 p,vec4 joint) {
   vec2 v=(p-joint.xy)/joint.zw;
@@ -23,7 +23,12 @@ vec2 posePoint(vec2 p) {
   vec2 torso=vec2(.017*(p.x-96.),-1.58)*chest*breath.w;
   vec2 travel=mix(face,torso,neck);
   float fringe=smoothstep(.14,.68,dot(skull,skull));
-  travel+=fringe*(u_pose[4].xy*influence(p,u_pose[2])+u_pose[4].zw*influence(p,u_pose[3]));
+  vec4 local=(p.xyxy-u_pose[2].xyxy)/u_pose[2].zwzw;
+  local.zw=(p-u_pose[3].xy)/u_pose[3].zw;
+  vec2 delay=vec2(dot(local.xy,vec2(sign(96.-u_pose[2].x)*.62,-.57)),
+                  dot(local.zw,vec2(sign(96.-u_pose[3].x)*.45,-.85)));
+  vec4 drag=u_pose[4]+u_pose[12]*delay.xxyy;
+  travel+=fringe*(drag.xy*influence(p,u_pose[2])+drag.zw*influence(p,u_pose[3]));
   vec4 brace=u_pose[7];
   if(brace.z>0.) {
     vec2 a=p-brace.xy,b=brace.zw-brace.xy;
@@ -61,10 +66,11 @@ vec3 eyelid(vec3 ink,vec2 p,vec4 lid,float aperture) {
   float k=clamp(u_pose[0].w,0.,1.);
   float curl=mix(top,depth-.72,k);
   float cover=smoothstep(top-1.,top+.69,y)*(1.-smoothstep(curl+.3,curl+1.62,y));
-  float lash=(1.-smoothstep(.54,1.52,abs(y-curl)))*(.35+.65*sqrt(arc));
+  float lash=(1.-smoothstep(.48,1.46,abs(y-curl)))*(.31+.69*sqrt(max(0.,arc)));
   vec3 skin=u_pose[11].rgb*(.77+.23*arc);
   vec3 stroke=mix(skin,vec3(.078,.033,.105),lash);
-  return mix(ink,stroke,cover*smoothstep(.0,.23,k));
+  float taper=smoothstep(.0,.095,min(f,1.-f));
+  return mix(ink,stroke,cover*smoothstep(.0,.23,k)*taper);
 }
 
 vec3 liveInk(vec3 ink,vec2 p,vec4 mat) {
@@ -117,6 +123,30 @@ vec3 liveInk(vec3 ink,vec2 p,vec4 mat) {
     float crown=max(0.,1.-dot(gem,gem))*(.44+.32*u_pose[10].w);
     float seam=gleam*max(0.,1.-abs(delta.x)*10.)*energy;
     ink+=(1.-ink)*vec3(.91,.52,1.)*(crown+.61*seam);
+  } else if(accent==5. && range<1.) {
+    // Stone facets pass a narrow caustic from one hue to the next.
+    vec3 spectrum=.63+.35*cos(vec3(.0,2.1,4.2)+delta.x*3.6+u_pose[10].w*2.4);
+    float polish=smoothstep(.32,.88,value)*sweep*sweep*gleam;
+    ink+=(1.-ink)*spectrum*polish*.83;
+  } else if(accent==6.) {
+    // Third eye: keep the beam within the painted notch.
+    float slit=max(0.,1.-dot(delta*vec2(5.,2.25),delta*vec2(5.,2.25)));
+    ink+=(1.-ink)*dye.rgb*slit*min(1.,.18+energy*energy+u_pose[11].w);
+  } else if(accent==7. && p.y<104.) {
+    float rank=abs(p.x-96.);
+    float edge=smoothstep(.131,.39,ink.b-ink.g)*smoothstep(30.,62.,rank);
+    float wave=max(0.,1.-abs(p.y-41.+dye.w*97.-.36*rank)/38.);
+    ink+=(1.-ink)*vec3(.78,.58,1.)*edge*wave;
+  } else if(accent==8. && p.y<84.) {
+    vec2 stone=(p-vec2(92.,24.))/vec2(27.,44.);
+    ink+=(1.-ink)*vec3(.76,.22,1.)*max(0.,1.-dot(stone,stone))*
+         smoothstep(.07,.37,ink.b-ink.g)*energy;
+  } else if(accent==9. && range<1.7) {
+    float petal=max(0.,1.-abs(delta.y+.34*abs(delta.x)-u_pose[10].w*.78));
+    ink+=(1.-ink)*vec3(1.,.48,.43)*petal*petal*smoothstep(.20,.73,ink.r-ink.g)*gleam;
+  } else if(accent==10.) {
+    float hot=smoothstep(.22,.59,abs(ink.r-ink.b))*smoothstep(.36,.81,value);
+    ink+=(1.-ink)*dye.rgb*hot*energy*max(0.,1.-range*.43)*.44;
   }
   return ink;
 }

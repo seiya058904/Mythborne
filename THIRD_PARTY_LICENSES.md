@@ -9,6 +9,8 @@ The V3 interface combines original AI-assisted artwork created specifically for 
 
 V5 adds four original AI-assisted WebP assets in `public/assets/ui/`. The `daoyuan` icon and `omensEast`, `omensWest` and `immortals` landscape sheets were made for Mythborne. V5 also revises 27 portrait paintings and the ascended Pangu battle figure using original project art and AI-assisted redraws. The game uses locally prepared masks and procedural animation. See [generation and scene notes](docs/v5-art.md). External study material is excluded.
 
+V6 uses 27 new sheets and 64 battle close-ups under `public/assets/ui/`. These are original AI-assisted illustrations produced for Mythborne using the project's own character designs. The sound bank `public/assets/sfx/legends.m4a` contains 32 effects edited from new AI-generated sound recordings for this project. Only the processed game resources are included in the player builds. The original artwork, sound masters, prompts and review footage remain separate.
+
 ---
 
 ## 1. Background music
@@ -27,7 +29,7 @@ The project owner supplied the two 8-bit arrangements and confirmed permission t
 - **Ported / Extracted**:
   1. Shader math concepts ported & upgraded to GLSL 300 es in `src/render/shaders.ts` (`ShockwaveFragment`, `Distortion`, `Refraction`, `Fresnel`, `RadialBlurFragment`, `VoronoiPrismaticFragment`).
   2. Repacked Pixel-Art VFX Animation Atlas (`public/assets/fx_atlas.png` + `fx_atlas.json`, 158 frames across 14 FX clips).
-  3. Curated SFX base samples (`public/assets/sfx/*.m4a`, 24 files, processed through Mythborne's mastering compressor, lowpass shaping & layered procedural synth envelopes).
+  3. Curated SFX base samples (24 files under `public/assets/sfx/`, excluding `legends.m4a`, processed through Mythborne's mastering compressor, lowpass shaping & layered procedural synth envelopes).
 
 ---
 

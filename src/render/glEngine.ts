@@ -13,11 +13,37 @@ import {
 import { PortraitGallery } from './portraitGallery';
 import { CAMEO_FS } from './portraitShader';
 import { POSE_FLOATS, poseAt } from './portraitRig';
-import { armourySheets, weaponMount } from './ceremonialWeapons';
+import { armourySheets, ceremonialIcons, weaponMount } from './ceremonialWeapons';
 import { CASE_VERTICES, PACK_FS, PACK_VS } from './reliquary';
 import { assetUrl, fetchAsset } from '../assets';
 import { bindBattleSky, type BattleSky, type BattleSkyUniforms } from './battleSky';
 import type { ElementType, SceneId, SettingsData } from '../types';
+import type { Point, RGB } from './battleMotion';
+
+const battleSheets = {
+  incarnations: [6,6,2],
+  epiphanies: [5,6,2],
+  brushfire: [6,3,4],
+  heavens: [2,4,3],
+  origins: [2,4,3],
+  immortality: [2,4,3],
+  abyss: [2,4,3],
+  firmament: [2,4,3],
+  gestures: [1,4,2],
+  brocade: [1,4,6],
+  streaks: [1,12,7],
+  sacraments: [6,4,1],
+  strikes: [4,4,2],
+  assault: [4,4,2],
+  companions: [4,3,1],
+  offerings: [4,4,2],
+  tablets: [5,6,2],
+  instruments: [4,4,2],
+  hunters: [4,4,2],
+  terraces: [3,4,2],
+  leaves: [6,4,1],
+} as const;
+export type BattleSheet = keyof typeof battleSheets;
 
 const ELEMENT_SEAL: Record<ElementType, number> = {
   metal: 1, wood: 2, water: 3, fire: 4, earth: 5, thunder: 6,
@@ -106,6 +132,7 @@ export interface FxClipInstance {
 
 export interface PropDrawItem {
   propId: string;
+  mount?: 'prop_jingu_heaven'|'prop_ember_saber'|'prop_cloud_halberd';
   x: number;
   y: number;
   w: number;
@@ -125,6 +152,11 @@ export interface ShockwaveItem {
 }
 
 export interface PerfSnapshot {
+  /** App-owned RGBA8 textures, including generated mips and the scene FBO.
+   * Excludes browser composites, renderbuffers and any driver overhead. */
+  textureMiB: number;
+  peakTextureMiB: number;
+  uploads: number;
   /** Visible rAF intervals in this rolling window. Excludes resume intervals. */
   sampleCount: number;
   windowLimit: number;
@@ -179,6 +211,8 @@ interface BackdropUniforms extends BattleSkyUniforms {
 }
 
 interface SpriteUniforms {
+  u_plate: WebGLUniformLocation | null;
+  u_spline: WebGLUniformLocation | null;
   u_tex: WebGLUniformLocation | null;
   u_res: WebGLUniformLocation | null;
   u_pos: WebGLUniformLocation | null;
@@ -309,6 +343,7 @@ export class GlEngine {
 
   // Geometry
   private quadVao!: WebGLVertexArrayObject;
+  private stripVao!: WebGLVertexArrayObject;
   private quadVbo!: WebGLBuffer;
   private fxVao!: WebGLVertexArrayObject;
   private fxInstPosBuf!: WebGLBuffer;
@@ -332,6 +367,13 @@ export class GlEngine {
 
   // Textures & Atlases
   private textures = new Map<string, WebGLTexture>();
+  private readonly sources = new Map<string,HTMLImageElement|ImageBitmap>();
+  private readonly recent = new Map<string,number>();
+  private readonly tile = document.createElement('canvas');
+  private artworkBytes = 0;
+  private residentBytes = 0;
+  private highWater = 0;
+  private uploads = 0;
   public cardFrames: Record<string, AtlasFrame> = {};
   public cardAtlasW = 590;
   public cardAtlasH = 572;
@@ -390,6 +432,12 @@ export class GlEngine {
       this.sceneTex = null;
       this.sceneFbo = null;
       this.textures.clear();
+      this.recent.clear();
+      for (const source of this.sources.values()) {
+        if ('close' in source) source.close();
+      }
+      this.sources.clear();
+      this.artworkBytes=this.residentBytes=0;
       void (async () => {
         this.initGeometry();
         this.resize();
@@ -508,6 +556,8 @@ export class GlEngine {
       u_tint: gl.getUniformLocation(this.progSprite, 'u_tint'),
       u_flash: gl.getUniformLocation(this.progSprite, 'u_flash'),
       u_weather: gl.getUniformLocation(this.progSprite, 'u_weather'),
+      u_plate: gl.getUniformLocation(this.progSprite, 'u_plate'),
+      u_spline: gl.getUniformLocation(this.progSprite, 'u_spline'),
     };
 
     this.gallery.bind(gl,this.progCameo);
@@ -606,6 +656,19 @@ export class GlEngine {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
+    // The strip's first coordinate is distance along a moving centreline,
+    // the second is its bank. No per-frame path uploads or canvas paint.
+    const strip=new Float32Array(4*25);
+    for(let i=0;i<=24;i++){
+      strip.set([i/24-.5,-.5,i/24-.5,.5],i*4);
+    }
+    this.stripVao=gl.createVertexArray()!;
+    gl.bindVertexArray(this.stripVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER,strip,gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+
     this.fxVao = gl.createVertexArray()!;
     gl.bindVertexArray(this.fxVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quadVbo);
@@ -681,6 +744,7 @@ export class GlEngine {
     this.sceneFbo = fbo;
     this.fboW = w;
     this.fboH = h;
+    this.highWater=Math.max(this.highWater,this.artworkBytes+w*h*4);
   }
 
   private async loadTexture(key: string, url: string): Promise<void> {
@@ -691,21 +755,109 @@ export class GlEngine {
       img.onerror = () => reject(new Error(`Failed to load texture ${url}`));
       img.src = assetUrl(url);
     });
+    // Keep the browser's decoded sources, not a permanent GPU copy of
+    // every scene and every large actor. Only a 768x512 slice is used by
+    // any given sky. All crop coordinates remain in native source pixels.
+    const plate = key in battleSheets;
+    const material = plate && battleSheets[key as BattleSheet][2];
+    if(material===3 || material===2 || material===1){
+      // onload alone only guarantees compressed bytes. Deferring a whole
+      // sheet's decode until drawImage stalls the first cast by several frames.
+      // Keep a decoded source but only upload the visible subrect to WebGL.
+      const bitmap = typeof createImageBitmap === 'function'
+        ? await createImageBitmap(img).catch(()=>undefined) : undefined;
+      if (!bitmap) await img.decode();
+      this.sources.set(key, bitmap ?? img);
+      return;
+    }
+    if((key.startsWith('scene_') && key!=='scene_life') ||
+        ['portal','skyarchive','caskets','ascension','invocations','votives'].includes(key)){
+      this.sources.set(key,img);
+      return;
+    }
+    const weapon=armourySheets.some(sheet=>sheet===key);
+    if(weapon){
+      // Portrait cuts still use full resolution. A pole in battle normally
+      // spans 200-550 CSS px. Keep enough texels for the large finishing blow.
+      const ratio=this.initialTier==='high'?.745:.61;
+      this.upload(key,key,this.raster(img,0,0,img.width,img.height,ratio),false);
+    }else this.upload(key,key,img,false);
+  }
+
+  private raster(img:HTMLImageElement|ImageBitmap,x:number,y:number,w:number,h:number,ratio=1) {
+    const tile=this.tile;
+    tile.width=Math.round(w*ratio);
+    tile.height=Math.round(h*ratio);
+    const ctx=tile.getContext('2d')!;
+    ctx.imageSmoothingEnabled=ratio!==1;
+    ctx.imageSmoothingQuality='high';
+    ctx.drawImage(img,x,y,w,h,0,0,tile.width,tile.height);
+    return tile;
+  }
+
+  private resident(key:string, index=-1) {
+    const name=index<0?key:key+'/'+index;
+    const tex=this.textures.get(name);
+    if(tex){
+      const bytes=this.recent.get(name);
+      if(bytes){
+        this.recent.delete(name);
+        this.recent.set(name,bytes);
+      }
+      return tex;
+    }
+    const img=this.sources.get(key);
+    if(!img)return;
+    if(index<0)return this.upload(key,name,img,true);
+    const [cols,rows]=battleSheets[key as BattleSheet];
+    const arm=(key==='strikes'||key==='assault')&&index>=12;
+    const w=img.width/(arm?8:cols),h=img.height/(arm?8:rows);
+    const col=arm?(index-12)%6:index%cols, row=arm?6+Math.floor((index-12)/6):Math.floor(index/cols);
+    return this.upload(key,name,this.raster(img,col*w,row*h,w,h),true);
+  }
+
+  private upload(key:string,name:string,img:HTMLImageElement|HTMLCanvasElement|ImageBitmap,evictable:boolean){
     const gl = this.gl;
+    const plate=key in battleSheets;
+    const weapon=key.startsWith('oath/')||armourySheets.some(sheet=>sheet===key);
+    const mip = weapon || (plate && battleSheets[key as BattleSheet][2]<=2) || key==='brocade';
+    let bytes=0;
+    for(let w=img.width,h=img.height;;w=Math.max(1,w>>1),h=Math.max(1,h>>1)){
+      bytes+=w*h*4;
+      if(!mip || w===1 && h===1)break;
+    }
+    if(evictable){
+      const limit=(this.initialTier==='high'?34:26)*1048576;
+      for(const [old,size] of this.recent){
+        if(this.residentBytes+bytes<=limit)break;
+        gl.deleteTexture(this.textures.get(old)!);
+        this.textures.delete(old);
+        this.recent.delete(old);
+        this.residentBytes-=size;
+        this.artworkBytes-=size;
+      }
+      this.recent.set(name,bytes);
+      this.residentBytes+=bytes;
+    }
     const tex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+    if (plate || weapon) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 1);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    if (plate || weapon) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
     // The deity shader decides the reconstruction footprint. Magnified
     // colour uses texelFetch. All relief masks remain nearest at any size.
     const filter = key === 'cards_atlas' || key === 'aureoles' || key === 'ascension' || key === 'portal' || key === 'caskets' || key === 'invocations' || key === 'skyarchive' || key === 'votives' ? gl.LINEAR : gl.NEAREST;
-    const weapon = armourySheets.some(sheet => sheet === key);
-    if (weapon) gl.generateMipmap(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, weapon ? gl.LINEAR_MIPMAP_LINEAR : filter);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    if (mip) gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : plate ? gl.LINEAR : filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, plate || weapon ? gl.LINEAR : filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    this.textures.set(key, tex);
+    this.textures.set(name,tex);
+    this.uploads++;
+    this.artworkBytes+=bytes;
+    this.highWater=Math.max(this.highWater,this.artworkBytes+this.fboW*this.fboH*4);
+    return tex;
   }
 
   public async loadAllAssets(indexed?: () => void): Promise<void> {
@@ -759,6 +911,9 @@ export class GlEngine {
       this.loadTexture('treasures_mask_atlas', './assets/treasures_mask_atlas.png'),
       this.loadTexture('props_atlas', './assets/props_atlas.png'),
     ];
+    for (const key of Object.keys(battleSheets)) {
+      texJobs.push(this.loadTexture(key, `./assets/ui/${key}.webp`));
+    }
     for(const key of ['skyarchive','caskets','invocations','votives', ...armourySheets]){
       texJobs.push(this.loadTexture(key, `./assets/ui/${key}.png`));
     }
@@ -874,9 +1029,9 @@ export class GlEngine {
     zoom: number, dx: number, dy: number, exposure: number,
     sky?: BattleSky,
   ): void {
-    const far = this.textures.get(`scene_${scene}_far`);
-    const mid = this.textures.get(`scene_${scene}_mid`);
-    const ink = this.textures.get(`scene_${scene}_ink`);
+    const far = this.resident(`scene_${scene}_far`);
+    const mid = this.resident(`scene_${scene}_mid`);
+    const ink = this.resident(`scene_${scene}_ink`);
     if (!far || !mid || !ink) return;
     const gl = this.gl, u = this.uBackdrop;
     const dynamic = this.qualityTier !== 'low' && !this.settings.reducedMotion;
@@ -1008,7 +1163,7 @@ export class GlEngine {
     const widescreen=screen==='title'&&this.width>this.height;
     const stage=widescreen?Math.min(1,(this.width/this.height-1)*2.75):0;
     this.drawLandscape('sanctum', time, pointerX, pointerY,1+.23*stage,-this.width*.137*stage,this.height*.177*stage,exposure);
-    const fg = this.textures.get('scene_sanctum_fg');
+    const fg = this.resident('scene_sanctum_fg');
     if (!fg) return;
     const w = Math.max(this.width, this.height * 1.18) * 1.09;
     const h = this.height * 1.09;
@@ -1055,7 +1210,7 @@ export class GlEngine {
   ): void {
     const narrow = this.width < this.height * 1.4;
     if (narrow !== behindCards) return;
-    const fgTex = this.textures.get(`scene_${scene}_fg`);
+    const fgTex = this.resident(`scene_${scene}_fg`);
     if (!fgTex) return;
     if (this.settings.reducedMotion || this.qualityTier === 'low') time = pointerX = pointerY = 0;
     const drawW = Math.max(this.width, this.height * (16 / 9)) * 1.10 * zoom;
@@ -1107,7 +1262,7 @@ export class GlEngine {
 
   /** The crown and its light must be behind the moving card even when it is flipped edge-on. */
   public drawVotive(uv:[number,number,number,number],x:number,y:number,w:number,h:number,turn:number,alpha:number,gleam:number) {
-    const tex=this.textures.get('votives');
+    const tex=this.resident('votives');
     if(tex)this.drawSpriteTex(tex,x,y,w,h,turn,uv,[1,1,1,alpha],gleam,false);
   }
 
@@ -1121,7 +1276,7 @@ export class GlEngine {
   }
 
   public drawPanel(key:'ascension'|'skyarchive',x:number,y:number,w:number,h:number,opacity:number,exposure=1):void {
-    const tex=this.textures.get(key);
+    const tex=this.resident(key);
     if (!this.ready || !tex || opacity<=0 || w<=0 || h<=0) return;
     this.drawSpriteTex(tex,x,y,w,h,0,[0,0,1,1],[exposure,exposure,exposure,Math.min(1,opacity)],0,false);
   }
@@ -1129,7 +1284,7 @@ export class GlEngine {
   /** Back and lip meet at v=.808. Split the gilt frame so the arms can
    * reach in front while the portrait's foot stays behind the lotus. */
   public drawPortal(x:number,y:number,w:number,h:number,turn:number,opacity:number,lip:boolean) {
-    const tex=this.textures.get('portal');
+    const tex=this.resident('portal');
     if(!tex||opacity<=0) return;
     const v0=lip?.808:0, v1=lip?1:.808;
     const shift=h*((v0+v1)*.5-.5);
@@ -1151,6 +1306,8 @@ export class GlEngine {
     worldSpace = false,
     weather = 0,
     weatherTime = 0,
+    plate?: [number, number, number, number],
+    spline?: [number,number,number,number],
   ): void {
     if (worldSpace) {
       x = x * this.worldScale + this.worldX;
@@ -1164,8 +1321,9 @@ export class GlEngine {
     if (additive) gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
     else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
+    const strip=plate && (plate[0]===6 || plate[0]===7);
     gl.useProgram(this.progSprite);
-    gl.bindVertexArray(this.quadVao);
+    gl.bindVertexArray(strip?this.stripVao:this.quadVao);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.uniform1i(u.u_tex, 0);
@@ -1176,9 +1334,73 @@ export class GlEngine {
     gl.uniform4fv(u.u_uvRect, uvRect);
     gl.uniform4fv(u.u_tint, tint);
     gl.uniform1f(u.u_flash, flash);
+    if (plate) gl.uniform4fv(u.u_plate, plate);
+    if (spline) gl.uniform4fv(u.u_spline, spline);
     if (weatherTime > 0) gl.uniform2f(u.u_weather, weather, weatherTime);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    if(strip)gl.drawArrays(gl.TRIANGLE_STRIP,0,50);
+    else gl.drawArrays(gl.TRIANGLES, 0, 6);
+    if (plate) gl.uniform4f(u.u_plate, 0, 0, 0, 0);
     if (weatherTime > 0) gl.uniform2f(u.u_weather, 0, 0);
+  }
+
+  /** Opening art runs after the scene resolve at physical display density.
+   * It must not inherit a strike's camera offset, shake or low-tier scaling. */
+  public openPainting(sheet:BattleSheet,cell:number,west:boolean,tall:boolean,edge:number,tilt:number,
+    travel:number,opacity:number,trim:number) {
+    this.worldX=this.worldY=0;
+    this.worldScale=1;
+    const sky=this.resident(sheet,cell);
+    if(!sky)return;
+    const ratio=this.width/this.height;
+    const du=Math.min(1,ratio/1.5)*.911, dv=Math.min(1,1.5/ratio)*.931;
+    const u=(1-du)*(.436+(west?.242:-.242)*(travel-.5));
+    const v=(1-dv)*(.32+.251*travel);
+    this.drawSpriteTex(sky,this.width*.5,this.height*.5,this.width,this.height,0,
+      [u,v,u+du,v+dv],[1,1,1,opacity],0,false,false,0,0,[9,edge,trim,travel],
+      [west?1:0,tall?1:0,tilt,0]);
+  }
+
+  public paintStudy(id:string,img:HTMLImageElement|ImageBitmap,at:Point,w:number,roll:number,
+    opacity:number,sheen:number,light:number,t:number,pins:readonly [number,number,number,number],
+    tilt:number,edge:number){
+    if(!img.width||opacity<=.004)return;
+    const key='oath/'+id;
+    const tex=this.resident(key)??this.upload(key,key,img,true);
+    this.drawSpriteTex(tex,at.x,at.y,Math.abs(w),Math.abs(w),roll,
+      w<0?[1,0,0,1]:[0,0,1,1],[1,1,1,opacity],tilt,false,false,0,edge,[8,sheen,light,t],[...pins]);
+  }
+
+  /** A painted strip follows a cubic centreline with two independently
+   * moving controls. The normal comes from the tangent at each vertex. */
+  public drawStroke(sheet:'brocade'|'streaks',index:number,a:Point,p:Point,q:Point,b:Point,
+    width:number,opacity:number,phase:number,tint:RGB) {
+    const texture=this.textures.get(sheet);
+    if(!texture || width<.5 || opacity<.008)return;
+    const [,rows,mode]=battleSheets[sheet];
+    const zoom=this.worldScale;
+    this.drawSpriteTex(texture,a.x,a.y,b.x-a.x,b.y-a.y,width*zoom,
+      [.003,(index+.007)/rows,.997,(index+.993)/rows],[...tint,Math.min(1,opacity)],
+      0,mode===7,true,0,0,[mode,0,0,phase],
+      [(p.x-a.x)*zoom,(p.y-a.y)*zoom,(q.x-a.x)*zoom,(q.y-a.y)*zoom]);
+  }
+
+  /** A negative width reflects the entire plate, including its local lighting.
+   * Figures use premultiplied mipmaps to preserve thin dark ink.
+   * Light maps are black at the border, and use additive blending. */
+  public drawPlate(key: BattleSheet, index: number, x: number, y: number, w: number, h: number,
+    turn: number, opacity: number, tint: [number,number,number], reveal=1, light=0, phase=0): void {
+    if (opacity <= .004 || Math.abs(w)<1 || h<1) return;
+    const single = this.sources.has(key);
+    const texture = single?this.resident(key,index):this.textures.get(key);
+    if (!texture) return;
+    const [nx,ny,mode] = battleSheets[key];
+    const cols=single?1:nx,rows=single?1:ny;
+    const col=single?0:index%cols,row=single?0:Math.floor(index/cols);
+    const pad = mode === 3 ? .006 : .002;
+    const u=(col+pad)/cols, v=(row+pad)/rows, end=(col+1-pad)/cols;
+    this.drawSpriteTex(texture,x,y,Math.abs(w),h,turn,
+      [w<0?end:u,v,w<0?u:end,(row+1-pad)/rows],
+      [...tint,Math.min(1,opacity)],0,mode===4,mode!==3,0,0,[mode,reveal,light,phase]);
   }
 
   /** Renders real crisp pixel-art battle weapons, avatars, array sigils, and treasure relics! */
@@ -1188,7 +1410,20 @@ export class GlEngine {
     for (const p of items) {
       const fr = this.propFrames[p.propId];
       if (!fr) continue;
-      const skin = weaponMount(p.propId);
+      const skin = weaponMount(p.mount ?? p.propId);
+      const icon = ceremonialIcons[p.propId];
+      if(icon){
+        const [sheet,index,size=1,dx=0,dy=0]=icon;
+        const tex=this.resident(sheet,index);
+        if(tex) {
+          const side=p.flipX?-1:1,x=p.w*side*dx,y=p.w*dy;
+          const cos=Math.cos(p.rot),sin=Math.sin(p.rot);
+          this.drawSpriteTex(tex,p.x+x*cos-y*sin,p.y+x*sin+y*cos,
+            p.w*size,(sheet==='tablets'?p.h:p.w)*size,p.rot,p.flipX?[1,0,0,1]:[0,0,1,1],
+            p.tint,p.flash??0,p.additive??false,true,0,0,[5,1,0,0]);
+          continue;
+        }
+      }
       const texture = skin && this.textures.get(skin.key);
       if (skin && texture) {
         const side = p.flipX ? -1 : 1;
@@ -1196,7 +1431,7 @@ export class GlEngine {
         const cos = Math.cos(p.rot), sin = Math.sin(p.rot);
         this.drawSpriteTex(texture, p.x + x*cos - y*sin, p.y + x*sin + y*cos,
           p.w * skin.sx, p.h * skin.sy, p.rot + side * skin.turn,
-          p.flipX ? skin.reflected : skin.uv, p.tint, p.flash ?? 0, p.additive ?? false, true);
+          p.flipX ? skin.reflected : skin.uv, p.tint, p.flash ?? 0, p.additive ?? false, true,0,0,[5,1,0,0]);
         continue;
       }
       const uv: [number, number, number, number] = p.flipX
@@ -1204,6 +1439,18 @@ export class GlEngine {
         : [fr.u0, fr.v0, fr.u1, fr.v1];
       this.drawSpriteTex(propTex, p.x, p.y, p.w, p.h, p.rot, uv, p.tint, p.flash ?? 0, p.additive ?? false, true);
     }
+  }
+
+  /** The portrait includes the shaft, ending behind the cap. Use the exact
+   * same nine tines as the full contact weapon at a much closer distance. */
+  public drawRakeHead(point:Point,span:number,turn:number,pivot:Point,grip:Point,alpha:number){
+    const tex=this.textures.get('poles');
+    if(!tex)return;
+    this.drawSpriteTex(tex,(pivot.x+grip.x)*.5,(pivot.y+grip.y)*.5,
+      Math.hypot(grip.x-pivot.x,grip.y-pivot.y),Math.abs(span)*.129,Math.atan2(grip.y-pivot.y,grip.x-pivot.x),
+      [.38,540/1792,.601,582/1792],[1,1,1,alpha],0,false,false,0,0,[5,1,0,0]);
+    this.drawSpriteTex(tex,point.x,point.y,Math.abs(span),Math.abs(span)*.514,turn,
+      span>0?[.675,.25,1,.375]:[1,.25,.675,.375],[1,1,1,alpha],0,false,false,0,0,[5,1,0,0]);
   }
 
   /** Renders a treasure relic portrait directly from treasures_atlas during battle activation! */
@@ -1350,7 +1597,7 @@ export class GlEngine {
     // All reflected portraits share one draw call. The unused additive
     // buffer in the shadow pass already contains their projected geometry.
     if (scene && this.fxCountAdd > 0) {
-      const ground = this.textures.get(`scene_${scene}_ink`);
+      const ground = this.resident(`scene_${scene}_ink`);
       if (ground) {
         const u = this.uReflection;
         gl.useProgram(this.progReflection);
@@ -1459,7 +1706,7 @@ export class GlEngine {
 
     for (const p of packs) {
       const vault=p.tierKey.startsWith('vault_');
-      const tex=this.textures.get(vault?'caskets':'invocations');
+      const tex=this.resident(vault?'caskets':'invocations');
       if(!tex) continue;
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D,tex);
@@ -1685,6 +1932,9 @@ export class GlEngine {
       canvasH: this.canvas.height,
       dpr: Number(this.dpr.toFixed(2)),
       jsHeapMB: mem ? Number((mem.usedJSHeapSize / (1024 * 1024)).toFixed(1)) : null,
+      textureMiB: +((this.artworkBytes+this.fboW*this.fboH*4)/1048576).toFixed(2),
+      peakTextureMiB: +(this.highWater/1048576).toFixed(2),
+      uploads: this.uploads,
     };
   }
 }

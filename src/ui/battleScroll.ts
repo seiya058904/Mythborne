@@ -18,13 +18,14 @@ const kindName = { basic:'普攻', exclusive:'专属', ultimate:'绝技' } as co
 export function tally(events: Receipts) {
   const recipients = new Set<string>();
   let blood = 0, guard = 0, absorb = 0, heal = 0, crits = 0, impacts = 0;
-  let revival = false, status = '', rage = 0;
+  let revival = false, status = '', rage = 0, broken = 0;
   for (const e of events) {
     switch (e.type) {
       case 'damage':
         impacts++;
         blood += e.amount;
         absorb += e.shieldAbsorbed;
+        if(e.shieldAbsorbed && e.shieldAfter===0)broken++;
         if (e.crit) crits++;
         break;
       case 'heal':
@@ -64,7 +65,7 @@ export function tally(events: Receipts) {
     figure = (rage > 0 ? '+' : '−') + Math.abs(rage);
     word = '怒气';
   }
-  return { hue, word, figure, extra, recipients: [...recipients] };
+  return { hue, word, figure, extra, impacts, broken, recipients: [...recipients] };
 }
 
 function cameo(gl:GlEngine, unit:Identity) {
@@ -98,14 +99,14 @@ export class BattleScroll {
       if (!unit) return;
       const label = cast.skillName.replace(/[【】]/g, '').trim();
       const own = unit.team === 'player';
-      el.className = `action-scroll ${own?'own':'rival'}${brief.strong?' major':''}`;
+      el.className = `action-scroll ${cast.skillKind} ${own?'own':'rival'}${brief.strong?' major':''}`;
       el.innerHTML = `<div class="action-spool">
         <div class="action-caster">${cameo(gl,unit)}</div>
         <div class="action-word" style="--length:${Math.max(4,[...label].length)}">
           <div><em>${own?'我':'敌'}</em><b>${esc(DEITIES[cast.deityId].name)}</b><span>${kindName[cast.skillKind]}</span></div>
           <strong>${esc(label)}</strong>
         </div>
-        <i class="action-path"><i></i></i>
+        <i class="action-path"><i></i><u></u></i>
         <div class="action-outcome"></div>
         <div class="action-victims"></div>
       </div>`;
@@ -116,7 +117,11 @@ export class BattleScroll {
       this.aim = currentTargetUid;
       this.accounted = delivered;
       const stats = tally(delivered);
-      const targets = stats.recipients.map(id => units.find(u => u.uid === id)).filter((u):u is Identity => !!u);
+      // A strike may also shield the caster's friends. Keep the face and
+      // headcount beside damage limited to actual victims of this strike.
+      const victims=stats.impacts ? new Set(delivered.filter(e=>e.type==='damage').map(e=>e.targetUid)) : null;
+      const targets = stats.recipients.filter(id=>!victims||victims.has(id))
+        .map(id => units.find(u => u.uid === id)).filter((u):u is Identity => !!u);
       const focus = units.find(u => u.uid === currentTargetUid);
       if (!targets.length && focus) targets.push(focus);
       const first = targets[0];
@@ -124,15 +129,21 @@ export class BattleScroll {
         first.uid === cast.casterUid ? '自身' : DEITIES[first.deityId].name;
       const mark = el.querySelector<HTMLElement>('.action-outcome')!;
       mark.dataset.hue = stats.hue;
+      el.dataset.medal=stats.broken?'break':stats.hue==='jade'?'heal':stats.hue==='gold'?'critical':
+        stats.impacts>=2?'chain':cast.skillKind==='ultimate'?'dragon':'crane';
+      el.style.setProperty('--chain',String(Math.min(1,Math.max(0,stats.impacts-1)*.18)));
+      const badge=el.querySelector<HTMLElement>('.action-path u')!;
+      badge.textContent=stats.impacts>1?String(stats.impacts):'';
+      badge.hidden=stats.impacts<2;
       mark.innerHTML = stats.word ?
-        `<b>${esc(stats.word)}</b><strong>${esc(stats.figure)}</strong>${stats.extra ? `<small>${esc(stats.extra)}</small>` : ''}` : '';
+        `<b>${esc(stats.word)}</b><strong>${esc(stats.figure)}</strong>${stats.extra ? `<small>${stats.broken?'破盾 · ':''}${esc(stats.extra)}</small>` : ''}` : '';
       el.querySelector('.action-victims')!.innerHTML =
         `<div>${targets.slice(-3).map(u=>cameo(gl,u)).join('')}</div><b>${esc(targetLabel)}</b>`;
     }
     const travel = reduced ? 1 : phase === 'windup' ? progress * .27 :
       phase === 'swing' ? .27 + .73 * progress : 1;
     const rise = phase === 'windup' && !reduced ? Math.min(1, .32 + progress * 2) : 1;
-    const hit = phase === 'recovery' && !reduced ? (1 - progress) ** 4 : 0;
+    const hit = !reduced && (phase === 'recovery'||phase==='between') ? (1 - progress) ** 4 : 0;
     el.style.setProperty('--reach', travel.toFixed(3));
     el.style.setProperty('--rise', rise.toFixed(3));
     el.style.setProperty('--strike', hit.toFixed(3));

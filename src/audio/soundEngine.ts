@@ -1,5 +1,6 @@
 import { fetchAsset } from '../assets';
 import { SFX_KEYS, type SfxKey } from './samples';
+import { partAt, phrase, type Beat, type ScoreTrack, type Timbre } from './battleScore';
 import type {
   CombatCardCategory,
   ElementReactionKind,
@@ -95,6 +96,7 @@ export class SoundEngine {
   private sfxGain: GainNode | null = null;
   private bgmGain: GainNode | null = null;
   private bgmDuckGain: GainNode | null = null;
+  private distanceFilter?: BiquadFilterNode;
   private bgmVisibilityGain: GainNode | null = null;
 
   // Real BGM streaming/buffer state
@@ -119,6 +121,7 @@ export class SoundEngine {
 
   // SFX sample pool & voice manager
   private buffers = new Map<string, AudioBuffer>();
+  private legends?: AudioBuffer;
   private noiseBuf: AudioBuffer | null = null;
   private sfxLoading = false;
   private lastPlayed = new Map<string, number>();
@@ -192,7 +195,12 @@ export class SoundEngine {
       // BGM tracks & fallback -> bgmDuckGain -> bgmVisibilityGain -> bgmGain -> masterCompressor -> masterGain -> destination
       // SFX voices           -> sfxGain                                       -> masterCompressor -> masterGain -> destination
       this.fallbackBusGain.connect(this.bgmDuckGain);
-      this.bgmDuckGain.connect(this.bgmVisibilityGain);
+      this.distanceFilter = this.ctx.createBiquadFilter();
+      this.distanceFilter.type = 'lowpass';
+      this.distanceFilter.Q.value = -3;
+      this.distanceFilter.frequency.value = 20000;
+      this.bgmDuckGain.connect(this.distanceFilter);
+      this.distanceFilter.connect(this.bgmVisibilityGain);
       this.bgmVisibilityGain.connect(this.bgmGain);
       this.bgmGain.connect(this.masterCompressor);
       this.sfxGain.connect(this.masterCompressor);
@@ -284,6 +292,18 @@ export class SoundEngine {
     param.linearRampToValueAtTime(clampedRatio, now + 0.085);
     param.setValueAtTime(clampedRatio, holdUntil);
     param.linearRampToValueAtTime(1.0, holdUntil + 0.48);
+    const filter=this.distanceFilter?.frequency;
+    if(filter) {
+      // Clear the high register for the weapon and let the original melody
+      // come back through the decaying low end of the last impact.
+      const cutoff=clampedRatio<=.2?734:clampedRatio<=.34?2750:20000;
+      const start=Math.max(100,filter.value);
+      filter.cancelScheduledValues(now);
+      filter.setValueAtTime(start,now);
+      filter.exponentialRampToValueAtTime(cutoff,now+.139);
+      filter.setValueAtTime(cutoff,holdUntil);
+      filter.exponentialRampToValueAtTime(20000,holdUntil+.53);
+    }
   }
 
   // ============================================================================
@@ -543,7 +563,7 @@ export class SoundEngine {
   private async preloadSfx(): Promise<void> {
     if (this.sfxLoading || !this.ctx) return;
     this.sfxLoading = true;
-    const queue = [...SFX_KEYS];
+    const queue = ['legends',...SFX_KEYS];
     const workers = Array.from({ length: 4 }, async () => {
       while (queue.length > 0) {
         const key = queue.shift()!;
@@ -552,7 +572,8 @@ export class SoundEngine {
           const arr = await res.arrayBuffer();
           if (this.ctx) {
             const decoded = await this.ctx.decodeAudioData(arr);
-            this.buffers.set(key, decoded);
+            if(key==='legends') this.legends=decoded;
+            else this.buffers.set(key, decoded);
           }
         } catch {
           // Graceful fallback to clean pentatonic synth
@@ -759,6 +780,7 @@ export class SoundEngine {
     lowpassHz = 0,
     maxDurSec = 0,
     sourceOffsetSec = 0,
+    sustain = .62,
   ): void {
     if (!this.ctx) return;
     const t = this.ctx.currentTime + Math.max(0, startOffsetSec);
@@ -770,7 +792,7 @@ export class SoundEngine {
 
     if (maxDurSec > 0.04) {
       // Sculpted short-gate envelope prevents basic skills from bleeding into BGM or dragging >0.28s
-      const fadeStart = t + Math.max(0.025, maxDurSec * 0.62);
+      const fadeStart = t + Math.max(0.025, maxDurSec * sustain);
       const fadeEnd = t + maxDurSec;
       gain.gain.setValueAtTime(0.0008, t);
       gain.gain.linearRampToValueAtTime(safeVol, t + 0.005);
@@ -1506,12 +1528,48 @@ export class SoundEngine {
     this.playBianzhongBell(PENTATONIC_HZ[8], 0.72, 0.22, 0.19, slot.bus);
   }
 
+  private playTimbre(bus:GainNode,clip:Timbre,amp:number,rate:number,duration:number,rise=0) {
+    if (!this.legends) return;
+    const {seconds,pitch,start}=phrase(clip,rate,duration,rise);
+    if (seconds<.05 || start>=this.legends.duration) return;
+    this.playSampleInto(this.legends,bus,amp,pitch,0,0,seconds,start,rise?.968:.738);
+  }
+
+  public playScore(beat:Beat,track:ScoreTrack) {
+    if(!this.legends)return;
+    if(beat==='contact' && track.cast.skillKind==='ultimate') {
+      this.duckBgm((track.last?.42:.89)/this.settings.battleSpeed,.18);
+    }
+    const part=partAt(beat,track,this.settings.battleSpeed);
+    if (!part) return;
+    const {clip,amp,rate,duration,rise}=part;
+    const major=beat==='contact' && track.last;
+    const slot=this.claimVoice('score:'+beat+(major?':final':''),major?42:61,
+      track.cast.skillKind==='basic'?1:major?3:2,Math.max(duration,rise));
+    if(!slot)return;
+    this.playTimbre(slot.bus,clip,amp,rate,duration,rise);
+    if(beat==='contact' && track.cast.deityId==='tongtian'){
+      const tone=track.last?293.66:[440,587.33,739.99,880][track.index%4];
+      this.playJadeQingInto(tone,track.last?.73:.22,.15,.012,slot.bus,4600);
+    }
+  }
+
+  public playContact(kind:'hit'|'crit'|'heal'|'shield',layer?:string) {
+    const under=this.legends && layer;
+    if(kind==='hit')this.play('atk_impact',under==='pass'?.107:under?.227:.395);
+    else if(kind==='crit')this.play('hit_heavy',under==='pass'?.237:under?.43:.619);
+    else if(kind==='shield')this.play('skill_shield',under?.158:.374);
+    else this.play('skill_heal',under?.071:.351);
+  }
+
   public playPhase(id?:string) {
     const speed=this.settings.battleSpeed;
     if(speed===3)return this.playWarDrum(.56);
-    const slot=this.claimVoice('boss-phase',350,3,1.11);
+    const slot=this.claimVoice('boss-phase',350,3,1.56);
     if(!slot)return;
     const bus=slot.bus;
+    this.playTimbre(bus,id==='boss_aobing'?'dragon':id==='boss_niumowang'?'tiger':
+      id==='boss_wenzhong'?'thunder':id==='boss_lijing'?'bowl':'void',.37,.92,1.53);
     this.playWarDrumInto(.41,0,bus);
     if(id==='boss_aobing'){
       this.weaponWind(bus,0,.56/speed,280,3100,.42,-.3);
@@ -1522,7 +1580,7 @@ export class SoundEngine {
       this.playBianzhongBell(392,.92,.22,0,bus);
       this.playBianzhongBell(587,.78,.18,.16/speed,bus);
     }else if(id==='boss_niumowang'){
-      this.houndCry(bus,speed*.79);
+      if(!this.legends)this.houndCry(bus,speed*.79);
     }else{
       this.weaponWind(bus,.03,.52/speed,1130,81,.31);
       this.playBianzhongBell(147,.91,.23,.1/speed,bus);
@@ -1579,6 +1637,7 @@ export class SoundEngine {
     const bus=slot.bus;
     if(final){
       this.duckBgm(.47,.24);
+      if(speed!==3)this.playTimbre(bus,'drum',.28,.89,1.16);
       this.weaponWind(bus,0,.28,1780,128,.28);
       this.playSolidImpactThumpInto(.39,0,81,bus);
       this.playWarDrumInto(.27,.046,bus);
@@ -1586,6 +1645,7 @@ export class SoundEngine {
       this.playJadeQingInto(PENTATONIC_HZ[3],.83,.119,.136,bus,2400);
       return;
     }
+    if(speed!==3)this.playTimbre(bus,'glass',.26,1.41,.455);
     this.weaponWind(bus,0,.081,6300,1220,.27);
     this.playSolidImpactThumpInto(.18,.008,153,bus);
     for(let i=0;i<(speed===3?1:3);i++){
@@ -1824,6 +1884,7 @@ export class SoundEngine {
       basic ? 1 : cue === 'impact' ? 3 : 2, basic ? 0.29 : early || quickStroke ? 0.32 : cue === 'impact' ? 1.06 : 0.48);
     if (!voice) return;
     const { bus } = voice;
+    if(this.legends && !basic && !dense)bus.gain.value=cue==='charge'?.46:cue==='impact'?.63:.81;
     const [root, third] = profile.tailNotes;
     const note = PENTATONIC_HZ[root];
     const soft = profile.family === 'jade' || profile.family === 'water';
@@ -1832,7 +1893,7 @@ export class SoundEngine {
       if (basic) this.playPluckedGuzheng(note * 0.5, 0.13, 0.054, bus, 0.84, 0);
       else {
         const rise=dense?.11:.32/this.settings.battleSpeed;
-        this.playChargeSwellInto(note*(heavy?.5:.75),rise,dense?.065:.115,bus);
+        if (!this.legends) this.playChargeSwellInto(note*(heavy?.5:.75),rise,dense?.065:.115,bus);
         if(!dense){
           // A pair of approaching resonances, kept out of the contact transient.
           this.weaponWind(bus,0,rise,heavy?176:341,soft?1420:2760,.112,-.29);
@@ -1842,7 +1903,7 @@ export class SoundEngine {
       }
     } else if (cue === 'swing') {
       const blade = heavy || profile.family === 'blade';
-      const air = this.buffers.get(blade ? 'atk_swing' : 'ui_swoosh');
+      const air = this.buffers.get('ui_swoosh');
       const speed=this.settings.battleSpeed;
       if (cudgel) {
         // The return stroke is shorter than the opening sweep or final
@@ -1878,7 +1939,7 @@ export class SoundEngine {
         // A launch cry, then a low second rush. The second part is scheduled
         // only if the hound has a living target for another contact.
         if (!index) {
-          this.houndCry(bus,speed);
+          if(!this.legends)this.houndCry(bus,speed);
           this.weaponWind(bus,.078/speed,.301/speed,835,214,.31,-.29);
         } else {
           this.weaponWind(bus,0,.145/speed,1290,241,.38,.31);
@@ -1897,12 +1958,13 @@ export class SoundEngine {
       }
       if (soft) this.playJadeQingInto(note, 0.23, 0.09, 0, bus);
     } else {
-      const hit = this.buffers.get(profile.sample);
+      const hit = this.legends && !basic && (profile.sample==='skill_heal' || profile.sample==='skill_shield')
+        ? undefined : this.buffers.get(profile.sample);
       if (sequence === 'cleave') {
         const edge = this.buffers.get('skill_blade');
         const weight = last ? 1 : index ? .48 : .69;
         const duration = last ? .41 : .135 / this.settings.battleSpeed;
-        if (edge) this.playSampleInto(edge,bus,.44*weight,last ? .74 : 1.16-index*.046,0,4400,duration);
+        if (edge) this.playSampleInto(edge,bus,(this.legends?.19:.44)*weight,last ? .74 : 1.16-index*.046,0,4400,duration);
         this.playSolidImpactThumpInto(.31*weight,0,last ? 86 : 158-index*7,bus);
         this.playJadeQingInto(last ? 324 : 531+index*57,duration,.096*weight,.009,bus,3100);
         if (last) {

@@ -11,7 +11,7 @@ export const CHAMPIONS: Record<string, DeityDef> = {
     path: 'martial', faction: 'primordial', element: 'water', role: 'tank',
     playable: true, artId: 'ao_bing', signatureProp: 'prop_dragon_lance',
     lore: '龙宫潮门夜开，少年横枪立在海眼之前。他身后那片静水，恰好够同伴站稳脚跟。',
-    baseStats: { hp: 2140, atk: 184, def: 144, spd: 108, crit: .14, critDmg: 1.58 },
+    baseStats: { hp: 2260, atk: 177, def: 167, spd: 105, crit: .14, critDmg: 1.58 },
     passive: {
       key: 'ao_bing_scales', name: '龙鳞护心',
       desc: '每轮开始，给同列的另一名队友施加敖丙生命上限12%的护盾，持续2轮。同列无人则护住自己。',

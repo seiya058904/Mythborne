@@ -25,12 +25,29 @@ def approved_assets() -> set[str]:
     files = {'ui/omensEast.webp', 'ui/omensWest.webp', 'ui/immortals.webp', 'ui/visions.png', 'ui/realms.png', 'bgm/bgm_menu.m4a', 'bgm/bgm_battle.m4a', 'ui/regalia.png', 'ui/waves.png', 'ui/daoyuan.webp', 'ui/icons.png', 'ui/scroll.png', 'ui/washes.png', 'ui/dais.png', 'ui/omens.png', 'ui/jewels.png', 'ui/register.png', 'ui/dragoncase.png', 'ui/aureoles.png', 'ui/ascension.png', 'ui/cirrus.png', 'ui/ming.png', 'ui/portal.png', 'ui/lacquer.png', 'ui/medallions.png', 'ui/skyarchive.png', 'ui/invocations.png', 'ui/caskets.png', 'ui/oracle.png', 'ui/clasps.png', 'ui/writ.png', 'ui/votives.png', 'ui/cinnabar.png', 'ui/pillars.png', 'ui/axes.png', 'ui/dawn.png', 'ui/enamel.png', 'ui/glaives.png', 'ui/tempest.png', 'ui/inks.png', 'ui/edicts.png', 'ui/swords.png', 'ui/crest.png', 'ui/decrees.png',
              'card_back.png', 'card_back_mask.png', 'cards_mask_atlas.png', 'cards_figure_atlas.png', 'treasures_mask_atlas.png',
              'scenes/altar.png', 'scenes/life.png', 'type/ma-shan-zheng.woff2', 'type/ma-shan-zheng-extended.woff2', 'type/OFL.txt'}
+    files.update({'ui/incarnations.webp', 'ui/brushfire.webp', 'ui/heavens.webp', 'ui/sacraments.webp'})
+    files.update({'ui/firmament.webp','ui/gestures.webp','ui/streaks.webp','ui/brocade.webp'})
+    files.update({'ui/impact-seals.webp', 'ui/fanfare.webp'})
+    files.update({'ui/terraces.webp'})
+    files.update({'ui/hunters.webp'})
+    files.update({'ui/instruments.webp'})
+    files.update({'ui/leaves.webp'})
+    files.update({'ui/endpapers.webp', 'ui/vestments.webp'})
+    files.update({'ui/tablets.webp'})
+    files.update({'ui/offerings.webp', 'ui/arsenal.png'})
+    files.update({'ui/strikes.webp', 'ui/assault.webp', 'ui/poles.png', 'ui/companions.webp', 'ui/epiphanies.webp'})
+    files.update({'ui/origins.webp', 'ui/immortality.webp', 'ui/abyss.webp'})
     files.update(f'{atlas}_atlas.{suffix}' for atlas in ['cards','treasures','fx','props']
                  for suffix in ('png', 'json'))
     files.update(f'scenes/{scene}_{layer}.png' for scene in SCENES for layer in ('far','mid','fg','ink'))
     files.update(f'{cover}_{tier}{mask}.png' for cover in ['pack','vault']
                  for tier in ('bronze','epic','primordial') for mask in ('','_mask'))
     files.update(f'sfx/{key}' for key in SOUNDS)
+    studies = json.loads((ROOT / 'src/render/studies.json').read_text(encoding='utf8'))
+    frames = json.loads((ROOT / 'public/assets/cards_atlas.json').read_text(encoding='utf8'))['frames']
+    if set(studies) != set(frames) | {'boss_luohou_awakened'}:
+        raise ValueError('Unexpected or missing character painting')
+    files.update(f'ui/oaths/{key}.webp' for key in studies)
     return {'assets/'+item for item in files}
 
 
@@ -113,7 +130,7 @@ def standalone(files: dict[str,bytes]) -> bytes:
     return page.encode('utf8')
 
 
-INTRO = f"""洪荒神话 · 封神录  V{VERSION}
+INTRO = f"""洪荒神话 · 封神录「诸神临世」  V{VERSION}
 
 解压后用新版 Chrome 或 Edge 打开 index.html，启用硬件加速以体验 WebGL 2 战场。
 无需安装软件或连接网络。首次点击后开始播放音乐与音效。

@@ -708,6 +708,7 @@ export interface BattleSkyUniforms {
 }
 
 export interface BattleSky {
+  card?: boolean;
   tone: RGB;
   weight: number;
   time: number;
@@ -732,7 +733,7 @@ export function bindBattleSky(gl: WebGL2RenderingContext, u: BattleSkyUniforms, 
   }
   gl.uniform1i(u.u_reflection,sky.reflection??0);
   gl.uniform4f(u.u_battleTone, ...sky.tone, sky.weight);
-  gl.uniform4f(u.u_battleCue, sky.time, sky.aspect, sky.grade, sky.mode);
+  gl.uniform4f(u.u_battleCue, sky.time, sky.aspect, sky.card ? -1-sky.grade : sky.grade, sky.mode);
   gl.uniform4f(u.u_battleStrike, sky.startX, sky.startY, sky.endX, sky.endY);
   gl.uniform4f(u.u_battleSigil, sky.windup, sky.launch, sky.impact, sky.finish);
 }
@@ -791,7 +792,7 @@ export function castSky(frame: MotionFrame, zoom: number, offsetX: number, offse
   const weight = windup * (1 - recover) * (a.phase === 'recovery' ?
     0.47 + 0.53 * Math.max(frame.fade, 1 - recover) : 0.34 + 0.66 * frame.fade);
   return {
-    tone: a.technique.color, weight,
+    tone: a.technique.color, weight, card:a.cast.skillKind==='exclusive',
     reflection:a.awakened||a.cast.deityId.startsWith('boss_')?reflections[a.cast.deityId]:undefined,
     time: a.time - a.windupAt, aspect: width / height, grade: a.grade * 0.25, mode: aspectOf(frame),
     startX: x(home.x), startY: y(home.y), endX: x(sweepTarget.x), endY: y(sweepTarget.y),
@@ -837,6 +838,14 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
   float light = dot(col, vec3(.232,.686,.082));
   float crown = 1. - smoothstep(.08,.61, screen.y);
   float limb = dot(screen-.5, screen-.5);
+  if(grade<0.) {
+    vec2 space = vec2(min(1.72,ratio.x), 1.);
+    vec2 q = (screen - mix(start,hit,throwK)) * space;
+    float rim = 1.-smoothstep(.025,.436,length(q));
+    vec3 field=col*(.346-.324*limb)+tone*(.039+.297*light)*(.5+rim);
+    field += tone*rim*(.049+.074*pulse)+light*(1.-groundAlpha)*.068;
+    return mix(col,field,weight);
+  }
   vec3 wash = tone;
   if (mode == 0) wash = vec3(1.,.22,.065);
   else if (mode == 1) wash = mix(vec3(.82,.215,.109), tone, .33);
