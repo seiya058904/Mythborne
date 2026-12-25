@@ -22,7 +22,9 @@
 A dragon prince, a stone monkey, the goddess who mended the sky. Each of the [26 heroes](docs/v4-heroes.md) has a personal trial. Win it to earn a second portrait and change how that hero fights.
 
 <p align="center">
-  <img width="122" src="docs/media/v4-ao_bing.webp" alt="Ao Bing" />&#8288;<img width="122" src="docs/media/v4-ao_bing_awakened.webp" alt="Ao Bing after ascension" /> <img width="122" src="docs/media/v4-sun_wukong.webp" alt="Sun Wukong" />&#8288;<img width="122" src="docs/media/v4-sun_wukong_awakened.webp" alt="Sun Wukong after ascension" /> <img width="122" src="docs/media/v4-nuwa.webp" alt="Nuwa" />&#8288;<img width="122" src="docs/media/v4-nuwa_awakened.webp" alt="Nuwa after ascension" />
+  <kbd><img width="116" src="docs/media/v4-ao_bing.webp" alt="Ao Bing" /><img width="116" src="docs/media/v4-ao_bing_awakened.webp" alt="Ao Bing after ascension" /></kbd>
+  <kbd><img width="116" src="docs/media/v4-sun_wukong.webp" alt="Sun Wukong" /><img width="116" src="docs/media/v4-sun_wukong_awakened.webp" alt="Sun Wukong after ascension" /></kbd>
+  <kbd><img width="116" src="docs/media/v4-nuwa.webp" alt="Nuwa" /><img width="116" src="docs/media/v4-nuwa_awakened.webp" alt="Nuwa after ascension" /></kbd>
   <br /><sub>Ao Bing · Sun Wukong · Nuwa</sub>
 </p>
 
