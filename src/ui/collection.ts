@@ -1,6 +1,7 @@
 import { SECRET_SCROLLS } from '../data/scrolls';
 import { scrollPairs } from './scrollPairs';
 import { formationPower } from '../engine/power';
+import { assess, AXES } from '../engine/skillValue';
 import { partyPreview, powerMark, type PowerDisplay } from './powerDisplay';
 import { computeResonance } from '../data/treasures';
 import { forecastGrowth, purchaseGrowth } from '../engine/growth';
@@ -17,6 +18,16 @@ import { BookShelf } from './bookShelf';
 import { destinyLink } from './ascension';
 import { ArtRoom } from './artRoom';
 import './collection.css';
+
+function contribution(s:SaveSlotData,id:string) {
+  const {profile,total}=assess(s.roster[id]??{id,level:1,stars:1,skillLv:1,realm:0});
+  const labels=['攻势','生存','援护','控场','周转'];
+  const colors=['#ff9462','#dcb363','#66e3c3','#c9a5ff','#70bffb'];
+  return `<div class="contributions" aria-label="单将战力构成">
+    <div aria-hidden="true">${AXES.map((k,i)=>`<i style="width:${100*profile[k]/total}%;--pigment:${colors[i]}"></i>`).join('')}</div>
+    ${AXES.map((k,i)=>`<span style="--pigment:${colors[i]}">${labels[i]}<b>${fmt(profile[k])}</b></span>`).join('')}
+  </div>`;
+}
 
 interface Host {
   gl: GlEngine;
@@ -163,6 +174,7 @@ export class CollectionView {
     const lv = k==='deity' ? s.roster[o.id]?.skillLv : o.level;
     return `<div class="tokens"><strong style="color:${o.color}">${o.tags[0]}</strong>${o.tags.slice(1).map(v=>`<span>${v}</span>`).join('')}</div>
       <div class="stat-line">${d.stats.map(([name,v,formatted])=>`<span>${name}<b>${formatted || fmt(v)}</b></span>`).join('')}</div>
+      ${k==='deity'?contribution(s,o.id):''}
       ${o.owned ? '' : `<div class="notice">未解锁 · ${d.source}</div>`}
       <p class="caption">${k==='deity'?`道法 ${lv || 1} 级`:'宝术'} · 青字为当前数值</p>
       ${skills}${d.lore?`<blockquote>${d.lore}</blockquote>`:''}`;

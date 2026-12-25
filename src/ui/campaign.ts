@@ -587,7 +587,9 @@ export class CampaignView {
             ghost.innerHTML=portrait(host.gl,kind,id,'card',host.save.roster[id]?.awakened); page.appendChild(ghost);
             el.classList.add('moving'); host.sound.playCardLift();
           }
-          ghost.style.transform=`translate3d(${v.clientX}px,${v.clientY}px,0) translate(-50%,-50%) rotate(-5deg)`;
+          const gx=Math.max(80,Math.min(innerWidth-80,v.clientX));
+          const gy=Math.max(94,Math.min(innerHeight-32,v.clientY));
+          ghost.style.transform=`translate3d(${gx}px,${gy}px,0) translate(-50%,-50%) rotate(-5deg)`;
           const next=hit(v);
           if (next===target) return;
           target?.classList.remove('aimed');
@@ -600,7 +602,9 @@ export class CampaignView {
             }
             target.classList.add('aimed');
             const action=reserve?'上阵':preview.action==='swap'?'交换':'移至';
-            ghost.dataset.hint=action+' · '+slotNames[kind][preview.destination];
+            const diff=scrolls?0:formationPower(preview.draft).total-formationPower(host.save).total;
+            ghost.dataset.hint=diff?slotNames[kind][preview.destination]+' '+(diff>0?'+':'')+fmt(diff):
+              action+' · '+slotNames[kind][preview.destination];
           } else ghost.dataset.hint='松手取消';
         };
         el.onpointercancel=el.onlostpointercapture=cleanup;
@@ -616,7 +620,7 @@ export class CampaignView {
           const destination=position(target);
           const plan=propose(host.save,kind,destination,id);
           if (!plan.ok) { host.showToast(plan.reason); return; }
-          const before=reserve ? formationPower(host.save).total : 0;
+          const before=scrolls?0:formationPower(host.save).total;
           this.reserveId='';
           if(scrolls) this.closeScrollPicker();
           const a=el.getBoundingClientRect(), b=target.getBoundingClientRect();
@@ -628,7 +632,8 @@ export class CampaignView {
             host.showToast(cardName(kind,id)+' · '+slotNames.scroll[plan.destination]);
             return;
           }
-          if (reserve) host.power.change(host,before,formationPower(host.save).total,cardName(kind,id)+' · '+slotNames.deity[destination]);
+          const after=formationPower(host.save).total;
+          if (reserve||before!==after) host.power.change(host,before,after,cardName(kind,id)+' · '+slotNames.deity[destination]);
           if (host.settings.reducedMotion) return;
           const moved=document.querySelector<HTMLElement>(`.squad-field [data-form-slot="${destination}"]`);
           moved?.animate([{scale:'.92',filter:'brightness(1.6)'},{scale:'1.04',offset:.54},{scale:'1',filter:'none'}],220);

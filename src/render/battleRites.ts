@@ -96,6 +96,19 @@ export function drawHeavenStones(b: Brush, source: Point): void {
     const uid = a.recipientUids[i];
     const revive = a.revivalTargets.has(uid);
     const from = crown[i % 5], to = destinations[i];
+    if(uid===a.cast.wardUid && !b.quiet && !reduced) {
+      // The paired stream and the last stone trace the actual living bond.
+      const dx=to.x-from.x, dy=to.y-from.y;
+      const t=(1-Math.sqrt(1-k))*.57;
+      b.gl.pushFxQuad(from.x+dx*.5,from.y+dy*.5,Math.hypot(dx,dy),w*.63,
+        [...JADE,alpha*.92],Math.atan2(dy,dx),63,t,dx<0?-.54:.54,true);
+      const open=smooth((k-.49)*2);
+      if(open>0)for(let j=0;j<5;j++) {
+        const angle=TAU*j/5+open;
+        const at=add(to,w*.29*Math.cos(angle)*open,w*(.18+.11*Math.sin(angle)*open));
+        b.quad(at,w*.106,w*.14,GEMS[j],alpha*open,angle,64,j,false);
+      }
+    }
     const tint = revive ? GOLD : GEMS[i % 5];
     const lift = w * (exclusive ? .368 : .192) * (reduced ? .37 : 1);
     const p = arch(from, to, k, lift);

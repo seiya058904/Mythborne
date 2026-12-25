@@ -130,6 +130,11 @@ def exercise(page, url, out, size, exhibition=SAVE):
         frame('treasures')
     # Observe the first layout synchronously, before the next animation frame.
     page.evaluate("""() => {
+        // Use the recorded opening hand. A time-based shuffle may never deploy
+        // an array during this check, leaving no banner to compare against.
+        const app=window.__MYTHBORNE__;
+        const start=app.startBattle.bind(app);
+        app.startBattle=(stage)=>start(stage,3201);
         const first = new MutationObserver(() => {
             const plates = [...document.querySelectorAll('.skirmish button.battle-unit-ov')];
             if (!plates.length) return;

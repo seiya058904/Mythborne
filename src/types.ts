@@ -72,6 +72,9 @@ export type SignatureVfxId =
   | 'basic_spell';
 
 export type StatusKind =
+  | 'heartlink'    // Nuwa's bond, maintained while its caster is in battle
+  | 'duel'         // Wukong's target-local pressure
+  | 'reserve'      // Banked strength for the next exclusive or ultimate
   | 'shield'       // Absorbs damage (integer value stored in `value`)
   | 'burn'         // Fire DoT at round end + melts with Metal
   | 'shock'        // Conducts extra thunder damage when hit / pairs with Water
@@ -93,6 +96,7 @@ export type StatusKind =
   | 'regen';       // Round-end HoT heal
 
 export interface StatusEffect {
+  shares?: ReadonlyArray<{sourceId:string; amount:number}>;
   burnLayers?: Array<{ sourceId: string; turns: number; cap: number }>;
   id: string;
   kind: StatusKind;
@@ -586,6 +590,9 @@ export interface BattleUnit {
   statsTaken: number;
   statsHealed: number;
   statsShielded: number;
+  statsGuarded?: number;
+  statsAssist?: number;
+  statsControl?: number;
   exclusiveCasts: number;
 }
 
@@ -644,9 +651,18 @@ export interface BattleSummaryReport extends CardContribution {
     taken: number;
     healed: number;
     shielded: number;
+    guarded?: number;
+    assist?: number;
+    control?: number;
     exclusiveCasts: number;
   }>;
 }
+
+export type SkillPulse = {
+  kind: 'bind' | 'rescue' | 'pursuit' | 'vow' | 'gather' | 'release' | 'interrupt' | 'relay';
+  sourceUid: string;
+  level: number;
+};
 
 export type BattleEvent =
   | { type: 'round_start'; round: number; spirit: number; maxSpirit: number }
@@ -703,6 +719,8 @@ export type BattleEvent =
       skillKind: 'basic' | 'ultimate' | 'exclusive';
       skillName: string;
       awakening?: string;        // Named gift that actually activated during this cast.
+      fuel?: number;             // HP paid after the guardian window.
+      wardUid?: string;          // Living beneficiary at the instant of this cast.
       vfx: SignatureVfxId;
       propId?: string;
       targetUids: string[];
@@ -735,7 +753,7 @@ export type BattleEvent =
     }
   | { type: 'heal'; sourceUid: string; targetUid: string; amount: number; revive?: boolean }
   | { type: 'shield'; sourceUid: string; targetUid: string; amount: number; shieldAfter?: number }
-  | { type: 'status'; targetUid: string; kind: StatusKind; applied: boolean; label: string; statusesAfter?: StatusEffect[]; creationStacksAfter?: number }
+  | { type: 'status'; targetUid: string; kind: StatusKind; applied: boolean; label: string; statusesAfter?: StatusEffect[]; creationStacksAfter?: number; pulse?: SkillPulse; hpAfter?: number }
   | { type: 'rage'; targetUid: string; delta: number; value: number }
   | { type: 'death_intercept'; targetUid: string; label: string; healAmount: number }
   | { type: 'death'; targetUid: string; killerUid: string }

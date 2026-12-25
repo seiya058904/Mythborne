@@ -190,7 +190,7 @@ export const WOODCUTS = `
     }
     a=v_color.a*min(1.,wave+light+flash);
     rgb=mix(rgb,vec3(1.,.98,.83),max(flash,wave*.6));
-  } else {
+  } else if(mode<62.5) {
     // Each piece is cut from the rim of the same shell. Open the joints
     // first, then tumble away from the number and fall under gravity.
     bool broken=pW>.5;
@@ -217,4 +217,45 @@ export const WOODCUTS = `
     vec3 facet=tile.x+tile.y*.76>rim-.074?vec3(.61,.96,1.):rgb;
     rgb=mix(facet,vec3(.96,1.,1.),shine);
     a=v_color.a*(.42+.58*shine);
+  } else if(mode<63.5) {
+    // Two strands of silk. The silver shuttle passes through the crossing
+    // before the trailing end lifts. Keep thickness stable on short screens.
+    float along=q.x*.5+.5;
+    float head=seed*1.73;
+    float trail=head-along;
+    if(trail<0.||trail>.75)discard;
+    float bow=(1.-q.x*q.x)*pW;
+    float wave=sin(along*6.2832-seed*3.)*.155;
+    float thread=abs(q.y+bow+wave);
+    float back=abs(q.y+bow-wave);
+    float px=max(.032,2.4/v_size.y);
+    float d=min(thread,.03+back);
+    float glint=1.-smoothstep(.008,.081,trail);
+    float silk=1.-smoothstep(px*.63,px*1.7,d/(1.+glint));
+    float halo=1.-smoothstep(0.,.25,d);
+    if(halo+silk<=.001)discard;
+    rgb=mix(rgb,vec3(1.,.79,.34),step(back,thread)*.77);
+    rgb=mix(rgb,vec3(1.,1.,.9),glint*.91+silk*.31);
+    a=v_color.a*(.36*halo+.82*silk)*(1.-smoothstep(.22,.74,trail));
+  } else if(mode<64.5) {
+    // Lozenge cut from a bi-disc. Gilt rim, deep green edge and lit facet.
+    vec2 z=abs(q);
+    float rim=max(z.x+.63*z.y,.38*z.x+z.y);
+    if(rim>.94)discard;
+    float edge=step(.73,rim);
+    float side=step(.12,q.x*.83+q.y);
+    rgb=mix(rgb*(1.-side*.63),vec3(1.,.77,.24),edge);
+    if(rim<.32||abs(q.x+q.y+.38)<.082)rgb=vec3(1.,1.,.87);
+    if(rim>.86)rgb*=.39;
+    a=v_color.a;
+  } else {
+    // Dry cinnabar stroke. The two chipped tips go dark before the spine.
+    float along=.5+.5*q.x;
+    float tip=1.-pow(abs(q.x),1.65);
+    float grain=hash1(floor(q.x*35.)+31.*pW);
+    float brush=q.y+.31*tip-.11*grain;
+    float spine=abs(brush)-tip*(.16+grain*.21)*(1.-seed*.46);
+    if(spine>.17 || along>seed*5.+.23)discard;
+    rgb=spine>.0?vec3(.21,.03,.07):mix(rgb,vec3(1.,.98,.69),1.-smoothstep(.0,.17,abs(brush)));
+    a=v_color.a;
 `;

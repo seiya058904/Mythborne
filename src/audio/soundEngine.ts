@@ -3,6 +3,7 @@ import { SFX_KEYS, type SfxKey } from './samples';
 import type {
   CombatCardCategory,
   ElementReactionKind,
+  SkillPulse,
   SettingsData,
   SignatureVfxId,
   TreasureTier,
@@ -1527,6 +1528,38 @@ export class SoundEngine {
       this.playBianzhongBell(147,.91,.23,.1/speed,bus);
     }
     this.playSolidImpactThumpInto(.3,.36/speed,84,bus);
+  }
+
+  /** The last mark resolves the low stave. Small confirmations share a voice
+   * gate across the entire party, so six allies cannot form a wall of bells. */
+  public playLink({kind,level}:SkillPulse):void {
+    const speed=this.settings.battleSpeed;
+    if(speed===3 || (kind==='pursuit' && level!==4))return;
+    const minor=kind==='gather'||kind==='relay'||kind==='release';
+    const slot=this.claimVoice(minor?'link-small':'link-'+kind,minor?205:118,minor?1:2,minor?.32:.85);
+    if(!slot)return;
+    const bus=slot.bus;
+    if(kind==='bind'||kind==='rescue'){
+      const rescue=kind==='rescue';
+      const tone=rescue?392:level===1?294:level===2?330:440;
+      this.playJadeQingInto(tone,.43,.102,0,bus);
+      this.playJadeQingInto(tone*1.5,.49,.092,(rescue?.045:.12)/speed,bus);
+      if(rescue||level===3)this.playJadeQingInto(tone*2,.55,.08,.145/speed,bus);
+    }else if(kind==='vow'){
+      this.playSolidImpactThumpInto(.21,0,116,bus);
+      this.weaponWind(bus,0,.21/speed,240,1320,.15);
+      this.playSolidImpactThumpInto(.135,.099/speed,91,bus);
+    }else if(kind==='interrupt'){
+      this.weaponWind(bus,0,.13/speed,3200,190,.25);
+      this.playJadeQingInto(784,.082,.096,0,bus,2300);
+      this.playSolidImpactThumpInto(.23,.045/speed,163,bus);
+    }else if(kind==='pursuit'){
+      this.playSolidImpactThumpInto(.21,0,126,bus);
+      this.playBianzhongBell(196,.33,.12,.011,bus);
+    }else{
+      const tone=kind==='release'?330:kind==='relay'?659:[392,494,587][level-1]??392;
+      this.playJadeQingInto(tone,.22,.077,0,bus,2350);
+    }
   }
 
   /** A shield that holds gives one muted bronze note, without the glass tail. */

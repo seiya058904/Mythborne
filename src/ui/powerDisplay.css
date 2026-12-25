@@ -77,6 +77,13 @@
   font-size:clamp(14px,1.05vw,19px);
 }
 .power-source,.tactics-account { min-width:0; }
+.link-ledger { margin-block:.6em; border-block:1px solid #e2b66045; }
+.link-ledger[open] { padding-bottom:.65em; }
+.link-ledger summary { color:var(--silk); cursor:pointer; padding:.78em .28em; font-weight:600; background:linear-gradient(95deg,#b2792524,transparent); }
+.link-ledger summary:is(:hover,:focus-visible) { color:#fff3bc; background-color:#ac722922; }
+.link-ledger>div { display:flex; gap:.5em; justify-content:space-between; margin:.39em 0; font-size:.94em; }
+.link-ledger b { color:#72e6cb; font-variant-numeric:tabular-nums; }
+.link-ledger small { color:var(--pale); line-height:1.6; }
 .power-ledger .power-overview {
   display:flex; justify-content:center; align-items:center; font-size:clamp(36px,3.15vw,64px);
   gap:.34em; margin-bottom:.28em; background:radial-gradient(ellipse closest-side,#dda03428,transparent);

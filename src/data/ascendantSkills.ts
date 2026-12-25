@@ -1,6 +1,7 @@
 import type { DeityDef } from '../types';
 
 export const CREATION_MAX = 5;
+export const BOSS_DRAIN_LIMIT = 50;
 
 // These playable identities have their own skill and prop keys. A scenario's
 // boss_* entry never acquires the corresponding player's abilities.
@@ -113,7 +114,7 @@ export const CHAMPIONS: Record<string, DeityDef> = {
     baseStats: { hp: 1780, atk: 192, def: 111, spd: 113, crit: .14, critDmg: 1.55 },
     passive: {
       key: 'tang_sanzang_sutra', name: '清心梵音',
-      desc: '每轮首名将因眩晕或封法而无法按原计划出招的队友解除这两种控制。唐僧在阵时生效，可救自己。',
+      desc: '每轮为首名将被眩晕或封法阻止出招的队友解除这两种控制，并为其蓄势1层。唐僧在阵时生效，可救自己。',
     },
     basic: {
       id: 'tang_sanzang_basic', name: '紫金钵·甘露', kind: 'basic', target: 'lowest_ally',
@@ -146,7 +147,7 @@ export const AWAKENING_GIFTS: Record<string, { name: string; desc: string }> = {
   },
   nuwa: {
     name: '五色还魂',
-    desc: '绝技先救1人至30%血，专属改救全员至45%血。造化免死时，同列另一人获2层造化。',
+    desc: '绝技先救1人至30%血，专属救全员至45%血。造化免死时，同列队友获2层造化。轮初满契且气血至少80%的主攻回复18点怒气。',
   },
   fuxi: {
     name: '河图归位',

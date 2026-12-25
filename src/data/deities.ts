@@ -23,12 +23,12 @@ export const ELEMENT_INFO: Record<
   ElementType,
   { name: string; color: string; beats?: ElementType; desc: string }
 > = {
-  metal: { name: '金', color: '#F3D06B', beats: 'wood', desc: '克木(+25%伤)；遇灼烧触发「真火熔甲」' },
-  wood: { name: '木', color: '#58D68D', beats: 'earth', desc: '克土(+25%伤)；遇潮湿触发「灵木滋养」' },
-  earth: { name: '土', color: '#D49A5A', beats: 'water', desc: '克水(+25%伤)。命中灼烧或感电敌人触发「震岳崩岩」。' },
+  metal: { name: '金', color: '#F3D06B', beats: 'wood', desc: '克木(+25%伤)。灼烧触发真火熔甲。接力时若有2层火，为自己蓄势1层。' },
+  wood: { name: '木', color: '#58D68D', beats: 'earth', desc: '克土(+25%伤)。潮湿触发灵木滋养，接力时净化布雨者1个减益。' },
+  earth: { name: '土', color: '#D49A5A', beats: 'water', desc: '克水(+25%伤)。灼烧或感电触发震岳崩岩，接力时为引子施加者加8%生命盾。' },
   water: { name: '水', color: '#4DB8FF', beats: 'fire', desc: '克火(+25%伤)。先施加潮湿，再用雷系攻击触发感电。' },
   fire: { name: '火', color: '#FF6B4A', beats: 'metal', desc: '克金(+25%伤)。先施加灼烧，再用金系攻击触发「真火熔甲」。' },
-  thunder: { name: '雷', color: '#A5C8FF', desc: '破盾+20%。命中潮湿敌人触发感电，每将对每名敌人每轮一次，单体雷击还能传导。' },
+  thunder: { name: '雷', color: '#A5C8FF', desc: '破盾+20%。潮湿触发感电，每将对每敌每轮一次，单体雷击还能传导。接力时为布雨者回怒12点。' },
 };
 
 export const FACTION_INFO: Record<
@@ -96,7 +96,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2350, atk: 196, def: 158, spd: 96, crit: 0.16, critDmg: 1.65 },
     passive: {
       name: '混沌真身',
-      desc: '开场获24%生命盾。持盾减伤18%、挡首次眩晕或封法。前排持盾时，每轮替同列后排挡1次单体招式。',
+      desc: '开场获24%生命盾。持盾减伤18%、挡首次眩晕或封法。前排持盾时，每轮替同列后排挡1次单体招式，并为其蓄势1层。',
       key: 'pangu_bastion',
     },
     basic: {
@@ -164,10 +164,10 @@ export const DEITIES: Record<string, DeityDef> = {
     artId: 'sun_wukong',
     signatureProp: 'prop_jingu_bang',
     lore: '花果山石猴得道，执一万三千五百斤如意金箍棒，火眼金睛破尽虚妄。',
-    baseStats: { hp: 1720, atk: 242, def: 108, spd: 124, crit: 0.30, critDmg: 1.85 },
+    baseStats: { hp: 1440, atk: 255, def: 96, spd: 124, crit: 0.30, critDmg: 1.85 },
     passive: {
       name: '七十二变',
-      desc: '每场首次承受致命伤时以毫毛替身，恢复38%生命和35点怒气。',
+      desc: '每棒留下斗痕，持续2轮。每层使悟空对该敌的后续直击增伤10%，最多4层。每场首次致命伤触发毫毛替身，恢复38%生命和35点怒气。',
       key: 'wukong_72',
     },
     basic: {
@@ -186,7 +186,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'wukong_ult',
       name: '法天象地·擎天一棒',
-      desc: '万丈法相挥棒连击前排3次，共造成{power}火伤。破盾伤害提高70%，有75%概率眩晕目标1轮。',
+      desc: '连击前排3次，共造成{power}火伤。生命高于10%时，消耗上限10%的生命，三棒增伤16%。破盾伤害+70%，75%概率晕1轮。',
       kind: 'ultimate',
       target: 'front_enemy',
       rageGain: 0,
@@ -455,7 +455,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1460, atk: 224, def: 88, spd: 126, crit: 0.30, critDmg: 1.82 },
     passive: {
       name: '落日凝神',
-      desc: '位于后排时暴击率提高16%，伤害提高14%。',
+      desc: '后排暴击率提高16%，伤害提高14%。后排普攻收弓时蓄势1层，下次绝技或专属技每层增伤8%，持续3轮，最多3层。',
       key: 'houyi_focus',
     },
     basic: {
@@ -1082,7 +1082,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2040, atk: 204, def: 128, spd: 116, crit: 0.16, critDmg: 1.55 },
     passive: {
       name: '造化生机',
-      desc: '轮初为血量占比最低者回血10%、净化1、造化+1。造化1层减直伤8%，3层轮末回血6%，5层耗尽免死回30%血。',
+      desc: '轮初为血量占比最低者回血10%、净化1、造化+1。造化1层减直伤8%，3层轮末回血6%，5层耗尽免死回30%血。另与主攻结契，每轮直伤+6%，最多3层。满契受伤后存活且血量不高于35%时，耗2层净化1并回血18%。女娲离场则断契。',
       key: 'nuwa_nurture',
     },
     basic: {
@@ -1438,7 +1438,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1680, atk: 194, def: 108, spd: 122, crit: 0.18, critDmg: 1.6 },
     passive: {
       name: '封神运筹',
-      desc: '全队速度提高8%。每打出1张己方专属牌，为生命比例最低的队友回复8点怒气。',
+      desc: '全队速度提高8%。每打出1张专属牌，为血量占比最低者回怒8点。每轮首张专属牌还为出招者蓄势1层，提升本次出招威力。',
       key: 'ziya_tactics',
     },
     basic: {
@@ -1510,7 +1510,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1860, atk: 168, def: 126, spd: 106, crit: 0.12, critDmg: 1.5 },
     passive: {
       name: '禅心定水',
-      desc: '每轮开始时净化自身1个减益，获得生命上限8%的护盾。',
+      desc: '轮初净化自身1个减益，获得生命上限8%的护盾。每轮首次有受伤友军遭招式破盾并存活时，为其恢复已损生命的22%。',
       key: 'wujing_calm',
     },
     basic: {

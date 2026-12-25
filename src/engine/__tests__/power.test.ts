@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CAMPAIGN_STAGES } from '../../data/campaign';
-import { PLAYABLE_DEITY_IDS } from '../../data/deities';
+import { DEITIES, PLAYABLE_DEITY_IDS } from '../../data/deities';
+import { assess, AXES } from '../skillValue';
+import { deityAspect } from '../../data/apotheosis';
 import { ALL_SCROLL_IDS } from '../../data/scrolls';
 import { ALL_TREASURE_IDS, computeResonance, TREASURES } from '../../data/treasures';
 import { createBattleState } from '../battleEngine';
@@ -9,6 +11,42 @@ import { cardPower, formationPower, tacticPower } from '../power';
 import { createFreshSave } from '../saveManager';
 
 describe('战力只读估算',()=>{
+  it('reconciles five channels across the whole roster and preserves overlapping tiers',()=>{
+    const tiers:Record<string,number[]>={};
+    for(const id of PLAYABLE_DEITY_IDS){
+      const trained={id,level:50,realm:4,stars:5,skillLv:5,awakened:true};
+      const result=assess(trained);
+      const tier=deityAspect(id,true).tier;
+      (tiers[tier]??=[]).push(result.total);
+      expect(result.total).toBe(AXES.reduce((n,k)=>n+result.profile[k],0));
+      expect(result.total).toBeGreaterThan(assess({...trained,awakened:false}).total);
+      expect(AXES.every(k=>result.profile[k]>=0)).toBe(true);
+      if(id==='nuwa'){
+        expect(result.profile.strike).toBe(0);
+        expect(result.profile.aid).toBeGreaterThan(result.profile.guard);
+      }
+    }
+    const avg=(x:number[])=>x.reduce((a,b)=>a+b)/x.length;
+    expect(avg(tiers.太初)).toBeGreaterThan(avg(tiers.天曜));
+    expect(Math.max(...tiers.天曜)).toBeGreaterThan(Math.min(...tiers.太初));
+    expect(avg(tiers.天曜)).toBeGreaterThan(avg(tiers.神品));
+  });
+  it('values the actual core, columns and cross-hero primers, even across intentional gaps',()=>{
+    const s=createFreshSave(0);
+    s.formation=['pangu','ao_bing',null,'hou_yi','nuwa','wen_zhong'];
+    for(const id of s.formation)if(id)s.roster[id]={id,level:50,realm:4,stars:5,skillLv:5,awakened:true};
+    const linked=formationPower(s);
+    const {state}=createBattleState(CAMPAIGN_STAGES[0],s,31);
+    const core=state.units.find(u=>u.statuses.some(st=>st.kind==='heartlink'))!;
+    expect(linked.links.map(l=>l.name)).toContain('补天契 · '+DEITIES[core.deityId].name);
+    expect(linked.links.filter(l=>l.name.startsWith('感电'))).toHaveLength(1);
+    expect(linked.bonds).toBe(linked.faction+linked.links.reduce((n,l)=>n+l.score,0));
+    [s.formation[0],s.formation[3]]=[s.formation[3],s.formation[0]];
+    const swapped=formationPower(s);
+    expect(swapped.deities).toBe(linked.deities);
+    expect(swapped.total).toBeLessThan(linked.total);
+    expect(swapped.links.some(l=>l.name.startsWith('擎天代受'))).toBe(false);
+  });
   it('quotes a base rating even for an uncollected card',()=>{
     const s=createFreshSave(1),before=structuredClone(s);
     for(const [kind,ids] of [['deity',PLAYABLE_DEITY_IDS],['treasure',ALL_TREASURE_IDS],['scroll',ALL_SCROLL_IDS]] as const) {

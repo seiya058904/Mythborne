@@ -1,4 +1,5 @@
 import { DEITIES } from '../data/deities';
+import { ROUND_LIMIT } from './limits';
 import { CREATION_MAX } from '../data/ascendantSkills';
 import { SECRET_SCROLLS } from '../data/scrolls';
 import { TREASURES } from '../data/treasures';
@@ -69,18 +70,23 @@ function publicPosition(state: BattleState, adverse = false): Projection {
 // Evaluate the projected end of combat, not the printed damage on a card. All numbers are
 // in fractions of a normal unit's maximum health. Knockouts, living supports and boss HP
 // matter more than damage that can be healed away or shield in excess of the cap.
-function unitValue(u: BattleUnit): number {
+function unitValue(u: BattleUnit, urgency:number, press:boolean): number {
   if (!u.alive) return 0;
   const hp = u.hp / u.maxHp;
   const boss = u.isBoss;
   const player = u.team === 'player';
   const support = DEITIES[u.deityId]?.role === 'support';
   let value = player ? 1.02 : 0.68;
-  value += hp * (boss ? 3.7 : player ? 1 : 1.18);
+  // Overhealing a safe squad does not buy a turn. Price the last quarter of
+  // HP and surplus protection below a clean hit, particularly near timeout.
+  const safe=player?Math.min(1,Math.max(0,(hp-.55)/.35)):0;
+  const protection=1-safe*.84*urgency;
+  value += hp * (boss ? press?6.7:3.7 : player ? 1 : press?2.18:1.18);
+  if(player)value-=Math.max(0,hp-.72)*.8*urgency;
   value += Math.min(0.18, hp) * 0.8;
   if (support) value += 0.2;
   if (u.creationStacks) {
-    value += u.creationStacks * .018 + (u.creationStacks >= 3 ? .05 : 0);
+    value += (u.creationStacks * .018 + (u.creationStacks >= 3 ? .05 : 0))*protection;
     if (u.creationStacks >= CREATION_MAX) value += hp < .45 ? .36 : .15;
   }
   value += u.rage / 100 * 0.22 + (u.rage >= 100 ? (boss ? 0.45 : 0.14) : 0);
@@ -88,8 +94,8 @@ function unitValue(u: BattleUnit): number {
     if (!s.turns) continue;
     // Only persistent effects survive into this evaluation (the engine ticks durations).
     switch (s.kind) {
-      case 'shield': value += s.value / u.maxHp * (boss ? 2.5 : 0.42); break;
-      case 'undying': value += hp < 0.45 ? 0.35 : 0.09; break;
+      case 'shield': value += s.value / u.maxHp * (boss ? 2.5 : 0.42*protection); break;
+      case 'undying': value += hp < 0.45 ? 0.35 : 0.09*protection; break;
       case 'regen': value += Math.min(1 - hp, s.value) * 0.75; break;
       case 'stun': value -= 0.4; break;
       case 'seal': value -= u.rage >= 95 ? 0.22 : 0.025; break;
@@ -99,19 +105,24 @@ function unitValue(u: BattleUnit): number {
         value -= Math.min(hp, fraction) * (boss ? 3 : 1);
         break;
       }
-      case 'atk_up': case 'def_up': case 'crit_up': value += s.value * 0.32; break;
+      case 'def_up': value+=s.value*.32*protection;break;
+      case 'atk_up': case 'crit_up': value += s.value * 0.32; break;
       case 'weak_spot': case 'atk_down': case 'def_down': value -= s.value * (boss ? 0.72 : 0.32); break;
       case 'sword_mark': value -= s.stacks * 0.055; break;
+      case 'duel': value -= s.stacks * (boss ? .047 : .023); break;
+      case 'heartlink': value += s.stacks*.039 + Number(s.stacks===3 && hp<.55)*.11; break;
+      case 'reserve': value += s.stacks*(u.rage>=65?.045:.023); break;
       case 'wet': case 'shock': value -= 0.022; break;
     }
   }
   return value;
 }
 
-function boardValue(state: BattleState): number {
+function boardValue(state: BattleState,press:boolean): number {
   if (state.winner === 'player') return 1000;
   let value = state.winner === 'enemy' ? -1000 : 0;
-  for (const u of state.units) value += unitValue(u) * (u.team === 'player' ? 1 : -1);
+  const urgency=press?Math.min(1,Math.max(0,(state.round-9)/14)):0;
+  for (const u of state.units) value += unitValue(u,urgency,press) * (u.team === 'player' ? 1 : -1);
   for (const arr of [state.playerArray, state.enemyArray]) {
     if (!arr) continue;
     const anchor = state.units.find((u) => u.uid === arr.anchorUid);
@@ -174,11 +185,15 @@ export function* searchTurn(
   // Add a safety margin when a declared ultimate or damaged ally makes a high roll lethal.
   const risk = state.units.some((u) => u.alive && (u.team === 'player' ? u.hp < u.maxHp * 0.35 : u.intent?.actionKind === 'ultimate'));
   const initial = publicPosition(state, risk);
+  // Decide once, before exploring alternatives. Crossing the safety threshold
+  // in one projection must never change the ruler for that particular branch.
+  const press=state.units.every(u=>u.team!=='player'||(u.alive && u.hp>=.8*u.maxHp &&
+    u.hp+(u.statuses.find(st=>st.kind==='shield')?.value??0)>=1.08*u.maxHp));
   const evaluate = (s: BattleState) => {
-    if (s.winner) return boardValue(s);
+    if (s.winner) return boardValue(s,press);
     const arena = publicPosition(s, risk);
     if (!arena.winner && arena.phase !== 'finished') resolve(arena);
-    return boardValue(arena);
+    return boardValue(arena,press);
   };
   const passValue = evaluate(initial);
   const plan = { ...empty, value: passValue, passValue };
@@ -195,7 +210,8 @@ export function* searchTurn(
         if (!play(position, card.uid).ok) continue;
         const sequence = [...branch.sequence, card.uid];
         const mask = branch.mask | 1 << i;
-        const cost = branch.cost + reserveCost(branch.state, card);
+        // Only the remaining turns can benefit from holding a non-reusable card.
+        const cost = branch.cost + reserveCost(branch.state, card)*Math.min(1,Math.max(0,ROUND_LIMIT-state.round)/5);
         const art = SECRET_SCROLLS[card.sourceId]?.artEffect;
         const requested = art?.kind === 'spirit_draw' ? art.secondaryValue ?? 1 : TREASURES[card.sourceId]?.active.drawCards ?? 0;
         const draw = Math.min(available, 7 - position.hand.length, branch.draw + requested);

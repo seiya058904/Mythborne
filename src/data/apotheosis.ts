@@ -16,11 +16,11 @@ function path(title: string, gift: string, ordeal: string, rank: PathOfStars['ra
 
 // Birth quality is a summon attribute. A new form belongs to the owned character.
 export const ASCENSIONS: Record<string, PathOfStars> = {
-  sun_wukong: path('斗战胜佛', '替身挡死，三棒连击', '踏碎凌霄', 'legend'),
+  sun_wukong: path('斗战胜佛', '燃命叠痕，三棒追击', '踏碎凌霄', 'legend'),
   yang_jian: path('二郎显圣', '穿甲猎杀，专破护盾', '天眼照魔', 'legend'),
   nezha: path('莲华法身', '免疫灼烧，暴击加速', '莲火焚海', 'legend'),
   pangu: path('万象之祖', '开天巨盾，持盾抗控', '清浊初分', 'origin'),
-  nuwa: path('大地之母', '造化续命，同列传承', '五色补天', 'origin'),
+  nuwa: path('大地之母', '灵契护主，造化续命', '五色补天', 'origin'),
   fuxi: path('太昊天皇', '八卦护阵，卜算破绽', '河图逆命', 'origin'),
   laojun: path('大道天尊', '首牌增威，免疫封法', '炉炼真铅', 'origin'),
   yuanshi: path('万炁之宗', '全军聚怒，雷荡增益', '玉虚劈暗', 'origin'),

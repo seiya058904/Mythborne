@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { deityAspect } from '../../data/apotheosis';
-import { AWAKENING_GIFTS, CHAMPIONS } from '../../data/ascendantSkills';
+import { AWAKENING_GIFTS, BOSS_DRAIN_LIMIT, CHAMPIONS } from '../../data/ascendantSkills';
 import { CAMPAIGN_STAGES } from '../../data/campaign';
 import { DEITIES, PLAYABLE_DEITY_IDS, getSkillDescription } from '../../data/deities';
 import type { BattleEvent, BattleState, BattleUnit, StatusKind } from '../../types';
 import { createBattleState, executeArenaRound, getEffectiveAtk, getShieldTotal, getStatus, planAutoTurn, playCard, previewCardPlay } from '../battleEngine';
 import { createFreshSave } from '../saveManager';
 import { searchTurn } from '../autoPlanner';
+import { absorb, bank, creditBoost, DUEL, LINK } from '../battleLinks';
 
 type EventOf<T extends BattleEvent['type']> = Extract<BattleEvent, { type: T }>;
 function eventsOf<T extends BattleEvent['type']>(events: BattleEvent[], type: T) {
@@ -75,6 +76,115 @@ function action(state: BattleState, hero: BattleUnit, kind: 'basic' | 'ultimate'
   return {events, cast, slice, damage, direct: damage.filter(e => !(e.isReaction || e.isCounter || e.isDot)),
     bonus: damage.filter(e => e.isReaction), status: eventsOf(slice, 'status'), rage: eventsOf(slice, 'rage')};
 }
+
+describe('契约、斗痕与战场贡献',()=>{
+  it('caps combined drains, converts boss seals once and credits interruptions only on commitment',()=>{
+    const {state,hero,allies:[,monk],foes:[boss]}=stage(['yang_jian','tang_sanzang']);
+    boss.isBoss=true;
+    boss.intent!.actionKind='ultimate';
+    boss.rage=100;
+    monk.spd=800;
+    arm(state,monk.deityId);
+    const {events}=action(state,hero);
+    const losses=eventsOf(events,'rage').filter(e=>e.targetUid===boss.uid&&e.delta<0);
+    expect(losses.reduce((n,e)=>n-e.delta,0)).toBe(BOSS_DRAIN_LIMIT);
+    expect(eventsOf(events,'status').filter(e=>e.pulse?.kind==='interrupt')).toHaveLength(1);
+    expect(eventsOf(events,'cast').find(e=>e.casterUid===boss.uid)?.skillKind).toBe('basic');
+    expect(getStatus(boss,'seal')).toBeUndefined();
+    expect(getStatus(boss,'atk_down')?.value).toBe(.2);
+    expect(hero.statsControl).toBe(2);
+    expect(monk.statsControl).toBe(1);
+  });
+  it('selects an attacker once, sustains the bond, and returns rage only at full health threshold',()=>{
+    const {state,hero,entry,allies:[,mother,other]}=stage(['sun_wukong',null,null,'nuwa','tang_sanzang']);
+    const open=eventsOf(entry,'status').find(e=>e.pulse?.kind==='bind')!;
+    expect(open.targetUid).toBe(hero.uid);
+    expect(getStatus(other,'heartlink')).toBeUndefined();
+    const turn=action(state,hero,'basic');
+    expect(getStatus(hero,'heartlink')?.stacks).toBe(2);
+    expect(open.statusesAfter?.find(s=>s.kind==='heartlink')?.stacks).toBe(1);
+    expect(eventsOf(turn.events,'cast').find(e=>e.casterUid===mother.uid)?.wardUid).toBe(hero.uid);
+    hero.rage=0;
+    const next=action(state,hero,'basic');
+    expect(getStatus(hero,'heartlink')?.stacks).toBe(LINK.max);
+    expect(eventsOf(next.events,'rage').some(e=>e.targetUid===hero.uid&&e.delta===LINK.rage)).toBe(true);
+    expect(mother.statsDealt).toBe(0);
+    expect(mother.statsAssist).toBeGreaterThan(0);
+  });
+  it('trades two layers for exactly one crisis response and never mistakes it for a resurrection',()=>{
+    const {state,hero,allies:[,mother],foes}=stage(['sun_wukong',null,null,'nuwa']);
+    getStatus(hero,'heartlink')!.stacks=3;
+    hero.hp=Math.floor(hero.maxHp*.26);
+    add(mother,'stun');
+    foes[0].atk=300;
+    const {events}=action(state,hero,'basic');
+    const rescue=eventsOf(events,'status').filter(e=>e.pulse?.kind==='rescue');
+    expect(rescue).toHaveLength(1);
+    expect(rescue[0].statusesAfter?.find(s=>s.kind==='heartlink')?.stacks).toBe(1);
+    const heal=eventsOf(events,'heal').find(e=>e.sourceUid===mother.uid);
+    expect(heal?.amount).toBe(Math.round(hero.maxHp*LINK.rescue));
+    expect(heal?.revive).toBeFalsy();
+    expect(events.indexOf(heal!)).toBeGreaterThan(events.indexOf(rescue[0]));
+  });
+  it('pays once, then marks each surviving foe after contact, without triggering its own death save',()=>{
+    const {state,hero,foes}=stage(['sun_wukong']);
+    const price=Math.round(DUEL.price*hero.maxHp);
+    const {direct,status,cast}=action(state,hero);
+    expect(cast.fuel).toBe(price);
+    expect(status.find(e=>e.pulse?.kind==='vow')?.hpAfter).toBe(hero.maxHp-price);
+    expect(status.filter(e=>e.kind==='duel'&&e.applied).map(e=>e.pulse?.level)).toEqual([1,2,3]);
+    expect(direct[1].amount/direct[0].amount).toBeCloseTo(1.1,2);
+    expect(direct[2].amount/direct[0].amount).toBeCloseTo(1.2,2);
+    hero.hp=price;
+    const second=action(state,hero);
+    expect(second.cast.fuel).toBeUndefined();
+    expect(second.status.filter(e=>e.pulse?.kind==='pursuit')).toHaveLength(1);
+    expect(getStatus(foes[0],'duel')?.stacks).toBe(DUEL.max);
+    expect(hero.passiveUsed).toBe(false);
+  });
+  it('retains a capped reserve on cancellation, spends it only once on a legal attack',()=>{
+    const {state,hero,allies:[,friend]}=stage(['hou_yi','jiang_ziya']);
+    const store:BattleEvent[]=[];
+    for(let i=0;i<6;i++)bank(friend,hero,store);
+    expect(store).toHaveLength(3);
+    add(hero,'stun',1,1);
+    hero.rage=100;
+    const skipped=executeArenaRound(state);
+    expect(eventsOf(skipped,'action_cancelled')).toHaveLength(1);
+    expect(getStatus(hero,'reserve')?.stacks).toBe(3);
+    const {status}=action(state,hero);
+    expect(status.filter(e=>e.pulse?.kind==='release')).toHaveLength(1);
+    expect(getStatus(hero,'reserve')).toBeUndefined();
+    expect(friend.statsAssist).toBeGreaterThan(0);
+  });
+  it('attributes consumed shield in order, preserving the queued snapshot and excluding overkill',()=>{
+    const {state,hero,allies:[,mother]}=stage(['pangu','nuwa']);
+    const shield=getStatus(hero,'shield')!;
+    const original=shield.value;
+    shield.shares=[...shield.shares!,{sourceId:mother.uid,amount:40}];
+    shield.value+=40;
+    const frozen=shield.shares;
+    absorb(state,shield,original+15);
+    expect(frozen.at(-1)?.amount).toBe(40);
+    expect(shield.shares).toEqual([{sourceId:mother.uid,amount:25}]);
+    expect(hero.statsGuarded).toBe(hero.statsShielded);
+    expect(hero.statsGuarded).toBeLessThan(original); // the opening faction shield has no caster
+    expect(mother.statsGuarded).toBe(15);
+    const boost=[{sourceId:mother.uid,factor:1.2}];
+    creditBoost(state,boost,120,10,0,1,10);
+    expect(mother.statsAssist??0).toBe(0);
+    creditBoost(state,boost,120,115,0,1,115);
+    expect(mother.statsAssist).toBe(15);
+  });
+  it('rewards only the first allied water primer for a multi-hit reaction',()=>{
+    const {state,hero,allies:[,setter],foes}=stage(['wen_zhong','ao_bing']);
+    add(foes[0],'wet');
+    getStatus(foes[0],'wet')!.sourceId=setter.uid;
+    const {status,rage}=action(state,hero);
+    expect(status.filter(e=>e.pulse?.kind==='relay'&&e.targetUid===setter.uid)).toHaveLength(1);
+    expect(rage.filter(e=>e.targetUid===setter.uid&&e.delta===12).length).toBeGreaterThanOrEqual(1);
+  });
+});
 
 describe('Two forms, one public combat queue', () => {
   it('defines exactly the playable gifts and independent champion identities', () => {

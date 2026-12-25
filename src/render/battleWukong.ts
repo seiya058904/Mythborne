@@ -207,7 +207,7 @@ export function avatarStroke(b: Brush): void {
       Math.min(span(pivot, rod.tip), span(old.pivot, old.tip)) : span(pivot, rod.tip);
     const streak = alpha * smooth(Math.abs(sweep) / 0.6) *
       (1 - smooth((action.time - action.contactAt) / 0.23));
-    const ink: RGB = ascended ? MOSS : action.index === 1 ? [0.27, 0.12, 0.47] : RED;
+    const ink: RGB = action.cast.fuel ? [.47,.044,.038] : ascended ? MOSS : action.index === 1 ? [0.27, 0.12, 0.47] : RED;
     b.ribbon(old.tip,sample((tailK + launch)*.5).tip,rod.tip,
       w*(action.last ? .483 : .317),ink,streak);
     b.arc(pivot, radius, rod.angle, sweep, ink, streak*.63, 0.18, false);
@@ -227,6 +227,20 @@ export function avatarStroke(b: Brush): void {
   }
   b.beam(pivot, rod.tip, GOLD, 0.52 * alpha, 56, 18);
   b.sprite('prop_jingu_bang', rod.center, rod.width, rod.angle, alpha);
+  if(action.cast.fuel && !reduced) {
+    // A pulse of cinnabar traverses the actual grip-to-tip segment. The
+    // final blow forges all three gilt bands into one white-hot edge.
+    const reach=span(pivot,rod.tip);
+    const phase=smooth(launch*1.28);
+    for(let i=0;i<=action.index && i<3;i++) {
+      const s=(.12+i*.114)*(1-phase)+(.94-.065*i)*phase;
+      const p=extend(pivot,rod.angle,s*reach);
+      b.quad(p,w*.039,w*.146,RED,alpha,rod.angle,64,0,false);
+      b.star(p,w*(.076+.147*phase),GOLD,alpha,rod.angle);
+    }
+    const tip=extend(pivot,rod.angle,reach*phase);
+    b.beam(pivot,tip,action.last?IVORY:RED,alpha*.92,w*(action.last?.081:.052),13);
+  }
   b.sprite('prop_wukong_grip', avatar, w, roll, alpha, false, side < 0);
   b.star(pivot, w * 0.18, IVORY, 0.84 * alpha);
   b.star(rod.tip, w * (0.13 + launch * 0.11), IVORY, alpha, 0.22);

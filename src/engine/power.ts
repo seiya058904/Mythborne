@@ -1,10 +1,12 @@
 import { MAX_HEROES, MAX_RELICS, MAX_SCROLLS } from './limits';
-import { DEITIES, getSkillMultiplier } from '../data/deities';
+import { DEITIES } from '../data/deities';
 import { SECRET_SCROLLS } from '../data/scrolls';
 import { computeResonance, getTreasureActiveMultiplier, getTreasurePassiveValue, TREASURES, TREASURE_TIER_INFO } from '../data/treasures';
 import type { CombatCardCategory, OwnedDeity, OwnedTreasure, SaveSlotData, TargetPattern } from '../types';
 import { computeSynergies } from './battleEngine';
 import { hasCard, slotsOf, type Collection } from './loadout';
+import { assess } from './skillValue';
+import { corePressure, LINK } from './battleLinks';
 import { computeDeityStats } from './progression';
 
 /** Display estimates only. Combat, unlocks and card play never consume these numbers.
@@ -21,24 +23,14 @@ const parts = (body:number,tactic:number):PowerParts => {
   return {body,tactic,total:body+tactic};
 };
 
+export function deityPower(o:OwnedDeity):PowerParts {
+  return DEITIES[o.id]?.playable ? assess(o) : parts(0,0);
+}
+
 function reach(target:TargetPattern) {
   if (target==='all_enemies' || target==='all_allies') return 1.65;
   if (target==='enemy_row' || target==='enemy_col') return 1.32;
   return 1;
-}
-
-export function deityPower(o:OwnedDeity): PowerParts {
-  const def=DEITIES[o.id];
-  if (!def?.playable) return parts(0,0);
-  const {hp,atk,def:armor,spd,crit,critDmg}=computeDeityStats(o);
-  const skillScale=getSkillMultiplier(o.skillLv);
-  const body=hp*.45 + armor*2.4 + spd*2 + atk*3.6*(1+crit*(critDmg-1))*skillScale;
-  // A split hit's listed multiplier is distributed across hits by combat.
-  const {skill:s,reusable,cost}=def.exclusive;
-  const strength=s.power+(s.healRatio??0)+(s.shieldRatio??0)+6*((s.selfHealMaxHpRatio??0)+(s.selfShieldMaxHpRatio??0));
-  const utility=(s.statuses?.length??0)+(s.allyStatuses?.length??0)+Number(!!(s.cleanseCount||s.breakArray||s.dispelCount||s.rageGrant));
-  const factor=.4 + .19*strength*reach(s.target) + .13*utility + (reusable ? .16 : 0) - .055*cost;
-  return parts(body,(atk+hp*.024)*factor*skillScale);
 }
 
 export function treasurePower(o:OwnedTreasure): PowerParts {
@@ -73,6 +65,67 @@ export function tacticPower(s:SaveSlotData,category:CombatCardCategory,id:string
   return cardPower(s,category==='deity'||category==='treasure'?category:'scroll',id).tactic;
 }
 
+// Count opportunities across different heroes. A catalyst can pay out once
+// per round, so do not score its Cartesian product with every possible finisher.
+function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>) {
+  const links:{name:string;score:number}[]=[];
+  const members=heroes.map(id=>{
+    const d=DEITIES[id],o=s.roster[id],a=computeDeityStats(o);
+    const skills=[d.basic,d.ultimate,d.exclusive.skill];
+    const slot=s.formation.indexOf(id);
+    return {id,name:d.name,slot,role:d.role,spd:a.spd,body:bodies.get(id)!,
+      critRoom:(1-a.crit)*(a.critDmg-1),
+      pressure:corePressure(id,a.atk,a.crit,a.critDmg,o.skillLv),
+      seeds:skills.map(sk=>sk.statuses?.filter(st=>!st.onSelf).map(st=>st.kind)??[]),
+      element:skills.some(sk=>sk.power>0)?d.element:null};
+  });
+  const add=(name:string,value:number)=>{if(value>=.5)links.push({name,score:Math.round(value)});};
+  const mother=members.find(m=>m.id==='nuwa');
+  const core=members.filter(m=>m!==mother&&m.pressure>0).sort((a,b)=>b.pressure-a.pressure)[0];
+  if(mother&&core) {
+    const fit=Math.min(1,core.pressure/core.body*3);
+    add('补天契 · '+core.name, Math.min(mother.body,core.body)*LINK.bonus*2*fit);
+  }
+  // An uncovered opponent can grant one crit, not one for each ally.
+  // Discount a partner that already crits reliably without help.
+  const sage=members.find(m=>m.id==='baize'&&s.roster[m.id].awakened);
+  if(sage) {
+    let best=0;
+    for(const m of members)if(m!==sage && m.pressure>0)
+      best=Math.max(best,Math.min(m.body,sage.body,m.pressure*2)*m.critRoom);
+    add('白泽 · 破绽必暴',best*.092);
+  }
+  let cover=0;
+  for(const a of members) {
+    const other=members.find(b=>b.slot===a.slot+(a.slot<3?3:-3));
+    if(other) {
+      const pair=Math.min(a.body,other.body);
+      if(a.id==='pangu'&&a.slot<3)add('擎天代受 · '+other.name,pair*(other.role==='tank'?.028:.073));
+      if(a.id==='ao_bing')add('龙鳞 · '+other.name,pair*.045);
+      if(a.id==='zhu_bajie')add('代吞 · '+other.name,pair*.023);
+    }
+    if(a.slot>=3 && a.id==='hou_yi')add('后排 · 神射',a.body*.085);
+    if(a.slot<3 && members.length>1)
+      cover+=a.body*(a.role==='tank'?.052:a.role==='warrior'?.024:0);
+    let peak=0,description='';
+    for (const b of members) {
+      if(a===b||!b.element)continue;
+      const match=({thunder:['wet','感电'],metal:['burn','熔甲'],wood:['wet','滋养'],
+        earth:['burn','崩岩'],water:null,fire:null} as const)[b.element];
+      if(!match)continue;
+      const [prime,name]=match;
+      const index=a.seeds.findIndex(list=>list.includes(prime)||b.element==='earth'&&list.includes('shock'));
+      if(index<0)continue;
+      const chance=(index===0?1:.58)*(a.spd>=b.spd?1:.82);
+      const score=Math.min(a.body,b.body)*.049*chance;
+      if(score>peak){peak=score;description=name+' · '+a.name+'与'+b.name;}
+    }
+    add(description,peak);
+  }
+  add('前排坚守',cover);
+  return links;
+}
+
 export function formationPower(s:SaveSlotData) {
   const valid=(kind:Collection,n:number)=>Array.from(new Set(slotsOf(s,kind).slice(0,n)
     .filter((id):id is string=>!!id&&hasCard(s,kind,id))));
@@ -81,8 +134,10 @@ export function formationPower(s:SaveSlotData) {
   const scrolls=valid('scroll',MAX_SCROLLS);
   const paths=computeResonance(relics);
   let deities=0,treasures=0,exclusives=0,actives=0,manuscripts=0,attunement=0;
+  const bodies=new Map<string,number>();
   for(const id of heroes) {
     const p=deityPower(s.roster[id]);
+    bodies.set(id,p.body);
     deities+=p.body;
     exclusives+=p.tactic;
     const b=paths.perPathBonus[DEITIES[id].path];
@@ -99,9 +154,11 @@ export function formationPower(s:SaveSlotData) {
   for(const id of scrolls)manuscripts+=cardPower(s,'scroll',id).tactic;
   if(paths.triSynergyBonus)attunement+=deities*.032;
   const resonance=Math.round(attunement);
-  const bonds=Math.round(deities*computeSynergies(heroes).reduce((sum,b)=>sum+[0,.052,.119][b.tier],0));
+  const faction=Math.round(deities*computeSynergies(heroes).reduce((sum,b)=>sum+[0,.052,.119][b.tier],0));
+  const links=partnerships(s,heroes,bodies);
+  const bonds=links.reduce((sum,b)=>sum+b.score,faction);
   const deck=exclusives+actives+manuscripts;
   const total=deities+treasures+deck+resonance+bonds;
-  return {total,deities,treasures,deck,exclusives,actives,manuscripts,resonance,bonds};
+  return {total,deities,treasures,deck,exclusives,actives,manuscripts,resonance,bonds,links,faction};
 }
 export type FormationPower=ReturnType<typeof formationPower>;

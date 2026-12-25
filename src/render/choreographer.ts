@@ -982,7 +982,7 @@ export class BattleChoreographer {
               x: tv.baseX, y: tv.baseY + (this.arena?.unitH ?? 116) * .42 });
             return;
           }
-          const buff = ['atk_up', 'def_up', 'spd_up', 'crit_up', 'undying', 'regen', 'thorns', 'taunt'].includes(ev.kind);
+          const buff = ['atk_up', 'def_up', 'spd_up', 'crit_up', 'undying', 'regen', 'thorns', 'taunt','heartlink','reserve'].includes(ev.kind);
           const groupSize = this.action?.statusSummary.get(ev) ?? this.relic?.statusSummary.get(ev);
           if (groupSize === 0) return;
           if (groupSize) {

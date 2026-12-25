@@ -361,7 +361,7 @@ export class MythborneApp {
       } else if (e.code === 'Space' && this.screen === 'battle' && this.battleState && this.modal === 'none') {
         e.preventDefault();
         if (this.choreo.isBusy()) {
-          this.choreo.flushRemaining(this.battleVisuals, this.battleState, this.makeChoreoCallbacks());
+          this.choreo.flushRemaining(this.battleVisuals, this.battleState, this.makeChoreoCallbacks(true));
           this.presentationSnap = null;
           this.syncBattleHud();
         } else if (!this.battleAutoPlay && this.battleState.phase === 'player_planning' && !this.handFan.isCardInFlight()) {
@@ -728,6 +728,7 @@ export class MythborneApp {
       const du = snap.units.get(ev.targetUid);
       if (du) {
         if (ev.creationStacksAfter != null) du.creationStacks = ev.creationStacksAfter;
+        if (ev.hpAfter != null) du.hp = ev.hpAfter;
         if (ev.statusesAfter) {
           du.statuses = ev.statusesAfter;
           du.shield = du.statuses.find(s => s.kind === 'shield')?.value ?? 0;
@@ -992,7 +993,7 @@ export class MythborneApp {
     this.syncBattleHud();
   }
 
-  private makeChoreoCallbacks(): ChoreoCallbacks {
+  private makeChoreoCallbacks(skipping=false): ChoreoCallbacks {
     return {
       onFloatingText: (c: FloatingCallout) => {
         if (this.screen === 'battle' && !this.battleResult) this.presentation.callout(this.fxTextLayer, c, this.gl.width, this.gl.height);
@@ -1037,6 +1038,16 @@ export class MythborneApp {
       onEventDispatched: (ev: BattleEvent) => {
         if (ev.type === 'cast' || ev.type === 'card_played') this.presentation.beginAction();
         this.applyPresentationEvent(ev);
+        if(!skipping && ev.type==='status' && ev.pulse && this.settings.battleSpeed!==3) {
+          const src=this.battleVisuals.get(ev.pulse.sourceUid),dst=this.battleVisuals.get(ev.targetUid);
+          if(!src||!dst)return;
+          const pulse=ev.pulse;
+          const opening=!this.settings.reducedMotion && pulse.kind==='bind' && this.battleState?.round===1;
+          if(!opening)this.sound.playLink(pulse);
+          if(!this.settings.reducedMotion)
+            this.fx.impacts.seals.start(pulse,ev.targetUid,src,dst,this.board.unitH,
+              opening?()=>this.sound.playLink(pulse):undefined);
+        }
       },
     };
   }

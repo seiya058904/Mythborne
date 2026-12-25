@@ -40,7 +40,7 @@ export function partyPreview(current:SaveSlotData,draft:SaveSlotData) {
 export function powerLedger(s:SaveSlotData,gl:GlEngine) {
   const p=formationPower(s);
   const contributions:[string,number][]=[
-    ['神将本体',p.deities],['灵宝被动',p.treasures],['战术牌库',p.deck],['阵营羁绊',p.bonds],['道统共鸣',p.resonance],
+    ['神将本体',p.deities],['灵宝被动',p.treasures],['战术牌库',p.deck],['羁绊联动',p.bonds],['道统共鸣',p.resonance],
   ];
   const deck=[
     ...s.formation.flatMap(id=>id?[{id,name:DEITIES[id].exclusive.skill.name,category:'deity' as const}]:[]),
@@ -75,7 +75,11 @@ export function powerLedger(s:SaveSlotData,gl:GlEngine) {
       <div class="rating-parts">${parts.map(({name,v,color,share},i)=>`<div style="--share:${share}%;--key:${color}">
         ${i<3?jewel((['roster','treasures','scroll'] as const)[i]):'<i class="miniature"></i>'}
         <span>${name}</span><b>${fmt(v)}</b><i class="balance-line"></i></div>`).join('')}</div>
-      <div class="graces"><p>${tags.map(v=>`<b>${v.name} · ${v.count} 人</b>`).join('')||'尚未结成羁绊'}</p>
+      ${p.bonds?`<details class="link-ledger"><summary>查看站位与招式联动</summary>
+        ${[...(p.faction?[{name:'阵营羁绊',score:p.faction}]:[]),...p.links].map(link=>
+          `<div><span>${link.name}</span><b>+${fmt(link.score)}</b></div>`).join('')}
+        <small>同一引子只计最强配合，实战取决于出招时机。</small></details>`:''}
+      <div class="graces"><p>${tags.map(v=>`<b>${v.name} · ${v.count} 人</b>`).join('')||'尚未结成阵营羁绊'}</p>
         <p>${resonance.summary}</p></div>
       ${idle.map(v=>`<p class="notice">${v}</p>`).join('')}
     </section>

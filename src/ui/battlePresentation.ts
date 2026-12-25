@@ -177,6 +177,7 @@ interface FloatingNumber {
   height: number;
   major: boolean;
   minor: boolean;
+  blocked?: boolean;
   lift: number;
 }
 
@@ -482,7 +483,8 @@ export class BattlePresentation {
     const number: FloatingNumber = { element: el, x: previous && !c.anchor ? previous.x : c.x, y: previous && !c.anchor ? previous.y : c.y,
       captionTeam: c.captionTeam, follow, raiseOverWeapon: c.raiseOverWeapon, turboSlot: c.turboSlot,
       pin: c.anchor && { world: c.anchor, left: 0, top: 0, offsetX: 0, offsetY: 0, maxLift: 0 },
-      width: 0, height: 0, age: 0, major, minor, lift: 0, life: calloutLifetime(major, minor) };
+      width: 0, height: 0, age: 0, major, minor, lift: 0, life: calloutLifetime(major, minor),
+      blocked: c.cls==='ft-shield' && !c.value?.startsWith('+') };
     this.place(number, width, height);
     if (c.targetUid && c.cls === 'ft-chain' && c.value && c.anchor) this.leadingBonus.set(c.targetUid,number);
     if (caption) this.captions.set(caption, number);
@@ -544,12 +546,22 @@ export class BattlePresentation {
     const bottom=Math.max(floor,line ? (slot.y<line?line:height*.804)-h/2-6 : height-h/2-5);
     const x0=clamp(number.x,w/2+6,width-w/2-6);
     const y0=clamp(number.y,floor,bottom);
+    // A fully absorbed blow has no HP loss. Leave it on its own line when
+    // the next swing shatters the shield, outside the weapon combo total.
+    const target=el.dataset.target;
+    const blockPair=(n:FloatingNumber)=>target && (number.blocked || n.blocked) &&
+      n.element.dataset.target===target && n.age<n.life*.88;
+    let split=false;
+    if (!slot && target) for(const n of this.numbers) {
+      if (blockPair(n)) {split=true; break;}
+    }
     let x=x0,y=y0,best=Infinity;
     // Score short horizontal as well as vertical moves against where the
     // other labels are now. Crossing a rank to avoid a tiny tag is costly.
     const dx=Math.min(w+5,width*.18), dy=h+5;
     const sign=x0>width/2?-1:1;
     const choices=[[0,0],[0,-1],[0,1],[1,0],[-1,0],[.65,.72],[-.65,.72],[.65,-.72],[-.65,-.72],[0,1.75],[0,-1.75]];
+    if (split) choices.push([0,-1.36],[0,1.36],[-1.73,0],[1.73,0],[0,.29],[0,.44],[0,.61]);
     if (slot) {
       choices.push([1.5,-.05],[-1.5,-.05],[1.6,-1.09],[-1.6,-1.09],[0,-2.35],[2.1,0],[-2.1,0]);
       for (const offset of [1.14,1.97]) {
@@ -557,10 +569,13 @@ export class BattlePresentation {
       }
     }
     for(const [ox,oy] of choices) {
-      if (number.pin && (ox || oy)) break;
+      if (number.pin && !split && (ox || oy)) break;
+      if (number.pin && ox) continue;
       const vx=clamp(x0+ox*dx*sign,w/2+6,width-w/2-6);
       const vy=clamp(y0+oy*dy,floor,bottom);
       let score=Math.hypot(vx-x0,(vy-y0)*(height<520?1.6:1.1));
+      // The bottom of a pinned card already carries its HP strip.
+      if (number.pin && split && oy>0) score+=128;
       if (slot && cover) {
         // Reserve the actual side strip and HP plate geometrically. Reading
         // DOM dimensions here forces layout during mass strikes.
@@ -572,9 +587,10 @@ export class BattlePresentation {
       }
       for (const n of this.numbers) {
         if(n.age>n.life*.88) continue;
-        const ix=(n.width+w)*(slot ? .598 : .51)-Math.abs(n.x-vx);
-        const iy=(n.height+h)*(slot ? .687 : .52)-Math.abs(n.y-n.lift-vy);
-        if(ix>0&&iy>0) score+=slot ? 245 + 7*Math.min(ix,iy) : (Math.min(ix,iy)+7)*(n.minor&&major?1.15:5);
+        const together=slot || split && blockPair(n);
+        const ix=(n.width+w)*(together ? .598 : .51)-Math.abs(n.x-vx);
+        const iy=(n.height+h)*(slot ? .687 : together ? .63 : .52)-Math.abs(n.y-n.lift-vy);
+        if(ix>0&&iy>0) score+=together ? 245 + 7*Math.min(ix,iy) : (Math.min(ix,iy)+7)*(n.minor&&major?1.15:5);
       }
       if(score<best){best=score;x=vx;y=vy;}
       if(best===0)break;

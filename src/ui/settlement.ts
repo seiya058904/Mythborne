@@ -20,24 +20,30 @@ export type Result = {
   rounds:number;
 };
 
-const headings={dealt:'伤害',taken:'承伤',healed:'治疗',shielded:'护盾'};
+const headings={dealt:'伤害',taken:'承伤',healed:'治疗',shielded:'施盾',assist:'增伤',guarded:'挡伤',control:'控场'};
 type Metric=keyof typeof headings;
 const keys=Object.keys(headings) as Metric[];
 const notes:Record<Metric,string>={
   dealt:'计入打破的护盾，扣除溢出伤害。',taken:'包含护盾代为承受的伤害。',
-  healed:'只统计实际恢复的气血。',shielded:'统计实际获得的护盾，不含超出上限的部分。',
+  healed:'只统计实际恢复的气血。',shielded:'累计施加的护盾，扣除超出上限的部分。',
+  assist:'队友额外伤害估算，已计入总伤害。',
+  guarded:'神将施加的护盾实际吸收的伤害。',
+  control:'神将成功净化、驱散和压制的次数。',
 };
-type Figure=Pick<BattleSummaryReport['unitReports'][number],'dealt'|'taken'|'healed'|'shielded'>;
+type Figure=Pick<BattleSummaryReport['unitReports'][number],Metric>;
 export function contributions(report:BattleSummaryReport) {
   const byCards:Figure={dealt:report.cardDamage??0,healed:report.cardHealing??0,shielded:report.cardShielding??0,taken:0};
   const rows=[...report.unitReports,byCards];
-  const totals={dealt:0,taken:0,healed:0,shielded:0};
+  // Older reports did not attribute support. Missing measurements are not zeroes.
+  const metrics=keys.filter(k=>rows.some(row=>row[k]!==undefined));
+  const totals:Figure={dealt:0,taken:0,healed:0,shielded:0};
   const peaks={...totals};
-  for(const row of rows) for (const k of keys) {
-    totals[k]+=row[k];
-    peaks[k]=Math.max(row[k],peaks[k]);
+  for(const row of rows) for (const k of metrics) {
+    const value=row[k]??0;
+    totals[k]=(totals[k]??0)+value;
+    peaks[k]=Math.max(value,peaks[k]??0);
   }
-  return {rows,totals,peaks};
+  return {rows,totals,peaks,metrics};
 }
 
 /** Round shares without labelling a nonzero contribution as zero, or a near-solo as 100%. */
@@ -117,7 +123,7 @@ function prizeSummary(s:SaveSlotData,gl:GlEngine,r:ClaimedRewardSummary) {
 }
 
 function ledger(s:SaveSlotData,gl:GlEngine,r:BattleSummaryReport) {
-  const {rows,totals,peaks}=contributions(r);
+  const {rows,totals,peaks,metrics}=contributions(r);
   const counts=[['出牌',r.cardsPlayed],['专属',r.exclusivesPlayed],['灵宝',r.treasuresActivated],['立阵',r.arraysDeployed],
     ['护法',r.guardiansTriggered],['连携',r.reactionsTriggered]];
   return `<section class="war-ledger" aria-label="演武战报">
@@ -125,12 +131,17 @@ function ledger(s:SaveSlotData,gl:GlEngine,r:BattleSummaryReport) {
     <header><h2>演武战报</h2><span>全阵战力 ${powerMark(formationPower(s).total)}</span></header>
     <div class="war-sheet">
       <div class="round-facts">${counts.map(([k,n])=>`<span>${k} <b>${n}</b></span>`).join('')}</div>
-      <div class="metric-selector" role="group" aria-label="切换统计">${keys.map(k=>`<button class="measure ${k}" aria-pressed="${k==='dealt'}" data-measure="${k}"${totals[k]>=100000?' data-wide':''}>
-        <i aria-hidden="true"></i>${headings[k]}<strong>${fmt(totals[k])}</strong></button>`).join('')}</div>
+      <div class="metric-selector" role="group" aria-label="切换统计" style="--metrics:${metrics.length}">${metrics.map(k=>{
+        const value=fmt(totals[k]??0);
+        return `<button class="measure ${k}" aria-pressed="${k==='dealt'}" data-measure="${k}" title="${notes[k]}"${value.length>=7?' data-wide':''}>
+          <i aria-hidden="true"></i>${headings[k]}<strong style="--digits:${value.length}">${value}</strong></button>`;
+      }).join('')}</div>
+      <p class="ledger-note" aria-live="polite">${metrics.map(k=>`<span data-value="${k}">${notes[k]}</span>`).join('')}<span>点选神将查看成长</span></p>
       <div class="war-rows" data-scroll="results">${rows.map((f,i)=>{
         const u=r.unitReports[i],id=u?.deityId;
-        const bars=keys.map(k=>{
-          const value=f[k], total=totals[k];
+        const bars=metrics.map(k=>{
+          if(!u&&f[k]===undefined)return `<span class="hero-metric" data-value="${k}">仅统计神将</span>`;
+          const value=f[k]??0, total=totals[k]??0;
           const lead=value>0&&value===peaks[k];
           return `<span class="measure score ${k}" data-value="${k}"${lead?' data-peak':''}${value>=100000?' data-wide':''}>
             <i aria-hidden="true"><i style="--p:${total?value/total:0}"></i></i><strong>${fmt(value)}</strong>
@@ -145,7 +156,6 @@ function ledger(s:SaveSlotData,gl:GlEngine,r:BattleSummaryReport) {
           <span class="unit-outcome"><b>${u.name}</b><small>${health}</small>${powerMark(cardPower(s,'deity',id).total)}</span>
           ${bars}<span class="row-chevron" aria-hidden="true">›</span></button>`;
       }).join('')}</div>
-      <p class="ledger-note">${keys.map(k=>`<span data-value="${k}">${notes[k]}</span>`).join('')}<span>点选神将查看成长</span></p>
     </div>
   </section>`;
 }
@@ -183,7 +193,7 @@ export function settlement(s:SaveSlotData,gl:GlEngine,stage:StageDef,result:Resu
 }
 
 export function selectMetric(root:HTMLElement,key:string) {
-  if(!keys.includes(key as Metric))return;
+  if(!keys.includes(key as Metric)||!root.querySelector(`[data-measure="${key}"]`))return;
   root.dataset.score=key;
   for(const b of root.querySelectorAll<HTMLElement>('[data-measure]')){
     b.setAttribute('aria-pressed',String(b.dataset.measure===key));

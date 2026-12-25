@@ -1,10 +1,12 @@
+import { absorb, bank, commitStroke, creditBoost, creditControl, DUEL, LINK, nurture, RESERVE,
+  statusFrame as emitStatus, type Boost } from './battleLinks';
 import { DEITIES, FACTION_INFO, getElementModifier, getSkillDescription, getSkillMultiplier } from '../data/deities';
-import { AWAKENING_GIFTS, CREATION_MAX } from '../data/ascendantSkills';
+import { AWAKENING_GIFTS, BOSS_DRAIN_LIMIT, CREATION_MAX } from '../data/ascendantSkills';
 import { deityAspect } from '../data/apotheosis';
 import { describeFormation, describeGuardian, SECRET_SCROLLS } from '../data/scrolls';
 import { computeResonance, getTreasureActiveDescription, getTreasureActiveMultiplier, getTreasurePassiveValue, TREASURES } from '../data/treasures';
 import { computeDeityStats } from './progression';
-import { MAX_HEROES, MAX_RELICS, MAX_SCROLLS } from './limits';
+import { MAX_HEROES, MAX_RELICS, MAX_SCROLLS, ROUND_LIMIT } from './limits';
 import { forecastCrit, isForecast, searchTurn, type AutoPlan } from './autoPlanner';
 import type {
   ActiveArrayState,
@@ -110,7 +112,7 @@ function isDebuff(kind: StatusKind): boolean {
     kind === 'def_down' ||
     kind === 'spd_down' ||
     kind === 'weak_spot' ||
-    kind === 'sword_mark'
+    kind === 'sword_mark' || kind === 'duel'
   );
 }
 
@@ -124,11 +126,12 @@ function isBuff(kind: StatusKind): boolean {
     kind === 'undying' ||
     kind === 'thorns' ||
     kind === 'taunt' ||
-    kind === 'regen'
+    kind === 'regen' || kind === 'reserve'
   );
 }
 
 const STATUS_CN: Record<StatusKind, string> = {
+  heartlink: '补天契', duel: '斗痕', reserve: '蓄势',
   shield: '护盾',
   burn: '灼烧',
   shock: '感电',
@@ -360,14 +363,20 @@ function addRage(unit: BattleUnit, delta: number, events: BattleEvent[], state?:
   }
 }
 
-// A label alone cannot express a cleanse, immunity or an expired shield. Capture the state at
-// this exact point in the sequence, before a later hit mutates the same status objects.
-function emitStatus(target: BattleUnit, events: BattleEvent[], kind: StatusKind, label = '', applied = false): void {
-  events.push({
-    type: 'status', targetUid: target.uid, kind, applied, label,
-    statusesAfter: target.statuses.map((status) => ({ ...status })),
-    creationStacksAfter: target.creationStacks,
-  });
+// All hostile drains draw from one budget. Spending rage on an ultimate never
+// counts against it. Credits and transfers use the amount actually removed.
+function suppress(state:BattleState, target:BattleUnit, amount:number, events:BattleEvent[], caster?:BattleUnit) {
+  const before=target.rage;
+  const key='drain:'+target.uid;
+  const used=state.roundProcs??={};
+  const cap=target.isBoss?Math.max(0,BOSS_DRAIN_LIMIT-(used[key]??0)):amount;
+  addRage(target,-Math.min(cap,amount),events);
+  const paid=before-target.rage;
+  if(target.isBoss && paid>0)used[key]=(used[key]??0)+paid;
+  if(paid>0 && caster)creditControl(caster);
+  if(cap<amount && before>paid && takeProc(state,'braced:'+target.uid))
+    emitStatus(target,events,'seal','霸体·定气');
+  return paid;
 }
 
 function isCardSource(id: string) {
@@ -414,6 +423,9 @@ function addStatus(
 
   // Boss CC Resilience: Bosses cannot be trivially stun/seal-locked -> explicit fallback (ATK-20% + DEF-15%)!
   if (target.isBoss && (spec.kind === 'stun' || spec.kind === 'seal')) {
+    const attack=getStatus(target,'atk_down'), armor=getStatus(target,'def_down');
+    if(!attack||attack.value<.2||attack.turns<2||!armor||armor.value<.15||armor.turns<2)
+      creditControl(state.units.find(u=>u.uid===sourceUid));
     emitStatus(target, events, spec.kind, '霸体·转降攻破甲');
     addStatus(state, target, sourceUid, { kind: 'atk_down', turns: 2, value: 0.2 }, events);
     addStatus(state, target, sourceUid, { kind: 'def_down', turns: 2, value: 0.15 }, events);
@@ -484,6 +496,9 @@ function addStatus(
     const shieldAfter = Math.min(maxShieldCap, before + amt);
     const gained = shieldAfter - before;
     if (existing) {
+      if(gained>0) existing.shares = [
+        ...existing.shares ?? [{sourceId:existing.sourceId,amount:before}], {sourceId:sourceUid,amount:gained}
+      ];
       existing.value = shieldAfter;
       existing.turns = Math.max(existing.turns, spec.turns);
     } else {
@@ -492,7 +507,7 @@ function addStatus(
         kind: 'shield',
         turns: spec.turns,
         stacks: 1,
-        value: shieldAfter,
+        value: shieldAfter, shares:[{sourceId:sourceUid,amount:gained}],
         sourceId: sourceUid,
       });
     }
@@ -514,12 +529,15 @@ function addStatus(
   const turns = spec.turns + Number(target.team === 'player' && (spec.kind === 'seal' || spec.kind === 'stun')
     && state.units.some((u) => u.uid === sourceUid && u.team === 'enemy'));
   const existing = target.statuses.find((s) => s.kind === spec.kind);
+  const capped=spec.kind==='duel' && existing?.stacks===DUEL.max;
   if (existing) {
     existing.turns = Math.max(existing.turns, turns);
-    if (spec.kind === 'sword_mark') {
+    if (spec.kind === 'duel') {
+      existing.stacks=Math.min(DUEL.max,existing.stacks+1);
+    } else if (spec.kind === 'sword_mark') {
       existing.stacks = Math.min(3, existing.stacks + (spec.stacks ?? 1));
     } else {
-      if (spec.kind === 'regen' && spec.value >= existing.value) existing.sourceId = sourceUid;
+      if (spec.value >= existing.value) existing.sourceId = sourceUid;
       existing.value = Math.max(existing.value, spec.value);
     }
   } else {
@@ -532,7 +550,13 @@ function addStatus(
       sourceId: sourceUid,
     });
   }
-  emitStatus(target, events, spec.kind, STATUS_CN[spec.kind], true);
+  if (spec.kind==='duel') {
+    const level=getStatus(target,'duel')!.stacks;
+    emitStatus(target, events, 'duel', !capped&&level===DUEL.max?'斗痕·满':'',true,capped?undefined:{kind:'pursuit',sourceUid,level});
+  } else emitStatus(target, events, spec.kind, STATUS_CN[spec.kind], true);
+  if (spec.kind==='stun'||spec.kind==='seal') {
+    if(!existing)creditControl(state.units.find(u=>u.uid===sourceUid));
+  }
   return true;
 }
 
@@ -580,6 +604,7 @@ function cleanseDebuffs(state: BattleState, target: BattleUnit, count: number, s
     }
   }
   if (removed > 0) {
+    creditControl(source??undefined,removed);
     emitStatus(target, events, 'regen', `净化×${removed}`);
     if (source?.deityId === 'guanyin') {
       addRage(target, 12, events, state);
@@ -691,7 +716,7 @@ function linkAllies(state: BattleState, actor: BattleUnit, target: BattleUnit, e
     const sage = livingHero(state, 'baize');
     if (sage && takeProc(state, 'baize_dispel:' + target.uid)) {
       emitStatus(sage, events, 'weak_spot', '万妖图·破法');
-      dispelBuffs(target, 1, events);
+      creditControl(sage,dispelBuffs(target, 1, events));
     }
   }
   if (actor.element === 'fire' && getStatus(target, 'burn')?.stacks === 3) {
@@ -914,7 +939,7 @@ function triggerArrayBacklash(state: BattleState, arr: ActiveArrayState, reason:
     case 'jiuqu_yellow_array':
       backlashText = '黄河反噬：全队流失25怒气！';
       for (const u of teamUnits) {
-        addRage(u, -25, events);
+        suppress(state,u,25,events);
       }
       break;
   }
@@ -969,6 +994,7 @@ function applyDamage(
     isAoE?: boolean;
     skipGuardianIntercept?: boolean;
     card?: { origin: string; path?: PathType; crit?: number; critDmg?: number };
+    reserve?: StatusEffect;
     burnShares?: Array<{ sourceId: string; amount: number }>;
   },
   events: BattleEvent[],
@@ -977,6 +1003,12 @@ function applyDamage(
 
   // Guardian: 替身草人诀 (on_fatal_hit) checked below when hp hits 0!
   let dmg = Math.max(1, rawDmg);
+  const direct = source?.team==='player' && !opts.isCounter && !opts.isReaction && !opts.isDot && !opts.isTrue;
+  let boosts:Boost[]|undefined;
+  const share=(sourceId:string|undefined, factor:number)=>{
+    if(!direct || !sourceId || factor<=1 || sourceId===source?.uid || isForecast(state))return;
+    if(state.units.some(u=>u.uid===sourceId && u.team==='player'))(boosts??=[]).push({sourceId,factor});
+  };
   let crit = false;
   let critFollowWeight = 0;
   let critEvents: BattleEvent[] | undefined;
@@ -993,6 +1025,25 @@ function applyDamage(
     if (source && DEITIES[source.deityId]?.passive.key === 'yangjian_pupil') defVal *= 0.75;
     const defDown = getStatus(target, 'def_down');
     if (defDown) defVal *= Math.max(0.45, 1 - defDown.value);
+    if (direct && source) {
+      const up=getStatus(source,'atk_up');
+      if(up)share(up.sourceId,1+up.value);
+      if(state.zhaoWealthStacks>=2)
+        share(livingHero(state,'zhao_gongming')?.uid,1+Math.min(.18,Math.floor(state.zhaoWealthStacks/2)*.06));
+      if(defDown)share(defDown.sourceId,(260+target.def*(source.deityId==='yang_jian'?.75:1))/(260+defVal));
+      const bond=getStatus(source,'heartlink');
+      if(bond && livingHero(state,'nuwa')?.uid===bond.sourceId) {
+        dmg*=1+bond.stacks*LINK.bonus;
+        share(bond.sourceId,1+bond.stacks*LINK.bonus);
+      }
+      if(opts.reserve) {
+        let prior=1;
+        for(const layer of opts.reserve.shares??[]) {
+          share(layer.sourceId,(prior+RESERVE.bonus)/prior);
+          prior+=RESERVE.bonus;
+        }
+      }
+    }
     const mitigation = 260 / (260 + Math.max(0, defVal));
     dmg *= mitigation;
 
@@ -1024,7 +1075,10 @@ function applyDamage(
         getStatus(target, 'weak_spot') && livingHero(state, 'baize', true) && takeProc(state, 'baize:' + target.uid);
       const chance = exposed ? 1 : Math.min(0.95, critRate);
       const predicting = isForecast(state);
-      crit = nextRand(state) < chance;
+      const roll=nextRand(state);
+      crit = roll < chance;
+      if(exposed && roll>=Math.min(.95,critRate))share(livingHero(state,'baize',true)?.uid,source.critDmg);
+      else if(crit && critUp && roll>=Math.min(.95,critRate-critUp.value))share(critUp.sourceId,source.critDmg);
       critFollowWeight = predicting && !exposed ? forecastCrit(state, chance, source.team === 'enemy') : Number(crit);
       if (crit || predicting) {
         dmg *= 1 + (source.critDmg - 1) * critFollowWeight;
@@ -1076,7 +1130,7 @@ function applyDamage(
     }
 
     const ws = getStatus(target, 'weak_spot');
-    if (ws) dmg *= 1 + ws.value;
+    if (ws) { dmg *= 1 + ws.value; share(ws.sourceId,1+ws.value); }
     if (opts.executeThreshold && target.hp / target.maxHp < opts.executeThreshold) dmg *= 1.38;
     if (opts.columnBonus) dmg *= 1.12;
 
@@ -1128,8 +1182,9 @@ function applyDamage(
   let shieldAbsorbed = 0;
   let hpDmg = Math.max(1, Math.round(dmg));
   const shieldStatus = target.statuses.find((s) => s.kind === 'shield' && s.value > 0);
+  const shieldBefore=opts.ignoreShield ? 0 : shieldStatus?.value??0;
+  const breakMult = (opts.shieldBreakerMult ?? 1.0) * (opts.element === 'thunder' ? 1.2 : 1.0);
   if (shieldStatus && !opts.ignoreShield) {
-    const breakMult = (opts.shieldBreakerMult ?? 1.0) * (opts.element === 'thunder' ? 1.2 : 1.0);
     const shieldHit = Math.round(hpDmg * breakMult);
     if (shieldStatus.value >= shieldHit) {
       shieldStatus.value -= shieldHit;
@@ -1141,6 +1196,7 @@ function applyDamage(
       shieldStatus.value = 0;
       hpDmg = Math.max(1, Math.round(hpDmg * remRatio));
     }
+    if(!isForecast(state))absorb(state,shieldStatus,shieldAbsorbed);
     if (shieldStatus.value <= 0) {
       target.statuses = target.statuses.filter((s) => s !== shieldStatus);
     }
@@ -1149,6 +1205,7 @@ function applyDamage(
   // Keep the big impact number, but only actual damage may feed lifesteal or the report.
   // A save/transform is a response to a hit: the hit must be observable even on a lethal intercept.
   const effective = Math.min(hpDmg, target.hp);
+  if(boosts)creditBoost(state,boosts,dmg,target.hp,shieldBefore,breakMult,effective+shieldAbsorbed);
   target.hp -= effective;
   if (opts.burnShares) {
     // One visual tick for up to three layers. Split only the effective damage between sources.
@@ -1239,6 +1296,18 @@ function applyDamage(
     cleanseDebuffs(state, target, Infinity, target, events);
     addRage(target, 100, events, state);
     addStatus(state, target, target.uid, { kind: 'undying', turns: 2, value: 1 }, events);
+  }
+
+  // A nonlethal crisis spends the bond only after the triggering hit.
+  const bond=target.hp>0 && effective>0 && target.hp<=target.maxHp*LINK.threshold && getStatus(target,'heartlink');
+  if(bond && bond.stacks===LINK.max) {
+    const mother=livingHero(state,'nuwa');
+    if(mother && mother.uid===bond.sourceId) {
+      bond.stacks=1;
+      emitStatus(target,events,'heartlink','灵契·回生',false,{kind:'rescue',sourceUid:mother.uid,level:LINK.max});
+      cleanseDebuffs(state,target,1,mother,events);
+      healUnit(state,mother,target,target.maxHp*LINK.rescue,events);
+    }
   }
 
   // Lifesteal
@@ -1352,6 +1421,29 @@ function applyDamage(
         const lowest = state.units.filter((u) => u.alive && u.team === source.team).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
         if (lowest) healUnit(state, source, lowest, Math.round(lowest.maxHp * 0.1 * reactMult), events);
       }
+      // The first cross-character reaction each round rewards the setter.
+      // Bonus hits cannot enter this branch, including thunder forks and burn ticks.
+      if(source.team==='player') {
+        const primer=atkElem==='metal'?getStatus(target,'burn'):atkElem==='earth'?
+          getStatus(target,'shock')??getStatus(target,'burn'):getStatus(target,'wet');
+        const setter=primer && state.units.find(u=>u.uid===primer.sourceId && u.alive && u!==source && u.team==='player');
+        if(setter && takeProc(state,'relay:'+setter.uid)) {
+          let label='';
+          if(atkElem==='thunder' && setter.rage<100) {
+            addRage(setter,12,events,state);
+            label='引雷·回怒';
+          } else if(atkElem==='metal' && primer.stacks>=2) {
+            bank(setter,source,events);
+          } else if(atkElem==='wood' && cleanseDebuffs(state,setter,1,source,events)) {
+            label='甘霖·涤尘';
+          } else if(atkElem==='earth' && getShieldTotal(setter)<Math.round(setter.maxHp*.48)) {
+            addStatus(state,setter,source.uid,{kind:'shield',turns:2,value:setter.maxHp*.08},events);
+            label='岩甲·护持';
+          }
+          if(label)emitStatus(setter,events,atkElem==='earth'?'shield':'regen',label,false,
+            {kind:'relay',sourceUid:source.uid,level:1});
+        }
+      }
       applyDamage(state, source, target, reaction.bonus, { isTrue: true, isReaction: true, shieldBreakerMult: reaction.kind === 'earth_shatter' ? 2.0 : 1.0 }, events);
       if (source.team === 'player' && reaction.kind === 'electro_charge') {
         const marshal = livingHero(state, 'wen_zhong');
@@ -1407,6 +1499,13 @@ function applyDamage(
     target.exclusiveOverride = null;
     events.push({ type: 'death', targetUid: target.uid, killerUid: source?.uid || 'env' });
 
+    if (target.deityId==='nuwa') {
+      for(const ally of state.units) {
+        if (getStatus(ally,'heartlink')?.sourceId!==target.uid)continue;
+        ally.statuses=ally.statuses.filter(st=>st.kind!=='heartlink');
+        emitStatus(ally,events,'heartlink','灵契中断');
+      }
+    }
     if (source && source.alive) {
       source.passiveStacks += 1;
       // Shi Shen Spear (kill_momentum): team-wide +20 rage & momentum stack on kill!
@@ -1862,6 +1961,14 @@ function beginRound(state: BattleState, events: BattleEvent[]): void {
   for (const u of pAlive) {
     const pkey = DEITIES[u.deityId]?.passive.key;
     if (pkey === 'nuwa_nurture') {
+      const contract=nurture(pAlive,u,events);
+      const core=contract?.core;
+      if(core && u.awakened && getStatus(core,'heartlink')?.stacks===LINK.max
+          && core.hp>=LINK.healthy*core.maxHp && core.rage<100) {
+        addRage(core,LINK.rage,events,state);
+        if(!contract.grew)
+          emitStatus(core,events,'heartlink','灵契·归元',true,{kind:'relay',sourceUid:u.uid,level:LINK.max});
+      }
       const lowest = [...pAlive].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
       if (lowest) {
         healUnit(state, u, lowest, Math.round(lowest.maxHp * 0.1), events);
@@ -1914,7 +2021,7 @@ function beginRound(state: BattleState, events: BattleEvent[]): void {
       }
       // Intents are declared immediately below. Draining an already charged
       // enemy here would keep every ultimate permanently below the threshold.
-      if (e.rage < 100) addRage(e, -10, events);
+      if (e.rage < 100) suppress(state,e,10,events);
     }
   }
   const cycleT = getTeamTreasurePassive(state, 'primordial_cycle');
@@ -2303,7 +2410,9 @@ export function playCard(state: BattleState, cardUid: string): { ok: boolean; re
       addStatus(state, owner, blessed.uid, { kind: 'undying', turns: 2, value: 1 }, events);
     }
     // Jiang Ziya passive: when any exclusive is armed, lowest ally +8 rage
-    if (pAlive.some((u) => u.deityId === 'jiang_ziya')) {
+    const marshal=livingHero(state,'jiang_ziya');
+    if (marshal) {
+      if(takeProc(state,'banner'))bank(marshal,owner,events);
       const lowest = [...pAlive].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
       if (lowest) addRage(lowest, 8, events, state);
     }
@@ -2359,7 +2468,7 @@ export function playCard(state: BattleState, cardUid: string): { ok: boolean; re
         }
         if (tg.alive) {
           if (eff.dispelCount) dispelBuffs(tg, eff.dispelCount, events);
-          if (eff.rageDrain) addRage(tg, -eff.rageDrain, events);
+          if (eff.rageDrain) suppress(state,tg,eff.rageDrain,events);
           if (eff.statuses) {
             for (const st of eff.statuses) {
               if (st.onSelf) continue;
@@ -2519,7 +2628,10 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
       (getStatus(actor, 'seal') && (actor.exclusiveOverride || actor.rage >= 100))) &&
       livingHero(state, 'tang_sanzang') && takeProc(state, 'tang_sanzang')) {
     actor.statuses = actor.statuses.filter(s => s.kind !== 'stun' && s.kind !== 'seal');
+    const monk=livingHero(state,'tang_sanzang')!;
+    creditControl(monk);
     emitStatus(actor, events, 'regen', DEITIES.tang_sanzang.passive.name + '·解控');
+    bank(monk,actor,events);
   }
 
   // Check Stun (cancels action cleanly; never silently substitutes another action!)
@@ -2560,6 +2672,9 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
       skillKind = 'ultimate';
       addRage(actor, -100, events);
     } else {
+      // A later hit may refill rage. Only signal an interruption at commitment.
+      if(wantsUlt && actor.rage<100)
+        emitStatus(actor,events,'seal','绝技受阻',false,{kind:'interrupt',sourceUid:actor.uid,level:1});
       skill = def.basic;
       skillKind = 'basic';
     }
@@ -2710,6 +2825,7 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
       ['front_enemy','back_enemy','any_enemy'].includes(skill.target) && !isFrontRow(targets[0])) {
     const guard = otherInColumn(state, targets[0]);
     if (guard?.deityId === 'pangu' && getShieldTotal(guard) && takeProc(state, 'pangu_guard')) {
+      bank(guard,targets[0],events);
       targets = [guard];
       emitStatus(guard, events, 'shield', '盘古·擎天代受');
     }
@@ -2760,7 +2876,13 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
     addRage(actor, 15, events, state);
   }
 
+  const hpBefore=actor.hp;
+  const stroke=commitStroke(actor,skillKind,events);
+  if(stroke?.risk)cast.fuel=hpBefore-actor.hp;
+  if(actor.deityId==='nuwa')
+    cast.wardUid=state.units.find(u=>u.alive&&getStatus(u,'heartlink')?.sourceId===actor.uid)?.uid;
   const skillScale = getSkillMultiplier(actor.skillLv);
+  const enhanced=skillScale*(1+(stroke?.reserve?.stacks??0)*RESERVE.bonus);
   const effAtk = getEffectiveAtk(state, actor);
   const westUltMult = actor.team === 'player' && skillKind !== 'basic' && getSynergyTier(state.playerSynergies, 'west') >= 2 ? 1.24 : 1.0;
 
@@ -2819,7 +2941,7 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
       }
 
       const power = ti === 0 ? skill.power : skill.secondaryPower ?? skill.power;
-      const perHitRaw = (effAtk * power * skillScale * westUltMult * statusMult * bossDamageNerf) / (isMultiRandom ? Math.max(1, hitList.length) : hits);
+      const perHitRaw = (effAtk * power * enhanced * (stroke?.risk?1+DUEL.burst:1) * westUltMult * statusMult * bossDamageNerf) / (isMultiRandom ? Math.max(1, hitList.length) : hits);
       const colBonus = !isMultiRandom && skill.target === 'front_enemy' && getColIndex(actor) === getColIndex(tg);
 
       const isAoESkill = skill.target === 'all_enemies' || skill.target === 'enemy_row' || skill.target === 'enemy_col';
@@ -2829,7 +2951,10 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
         const shielded = getStatus(tg, 'shield');
         const sunArrow = awakened === 'hou_yi' && (h === 2 || skillKind === 'exclusive');
         if (pursue) remaining--;
-        applyDamage(state, actor, tg, perHitRaw, {
+        const pressing=actor.team==='player' && actor.deityId==='sun_wukong';
+        const step=pressing ? getStatus(tg,'duel')?.stacks??0 : 0;
+        applyDamage(state, actor, tg, perHitRaw*(1+step*DUEL.bonus), {
+          reserve:stroke?.reserve,
           element: actor.element,
           ignoreShield: skill.ignoreShield || sunArrow,
           shieldBreakerMult: skill.shieldBreakerMult,
@@ -2838,6 +2963,9 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
           columnBonus: colBonus,
           isAoE: isAoESkill,
         }, events);
+        if(pressing && actor.alive && tg.alive) {
+          addStatus(state,tg,actor.uid,{kind:'duel',turns:2,value:DUEL.bonus},events);
+        }
         if (sunArrow && actor.alive) {
           markGift(cast);
           if (tg.alive && tg.hp < tg.maxHp) {
@@ -2853,6 +2981,11 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
             addRage(actor, 20, events, state);
             if (tg.alive) applyDamage(state, actor, tg, Math.round(effAtk * .8), { isReaction: true, isTrue: true, bonusLabel: '破盾' }, events);
           } else if (tg.team === 'player') {
+            const ferryman = livingHero(state,'sha_wujing');
+            if(ferryman && tg.alive && tg.hp<tg.maxHp && takeProc(state,'crossing')) {
+              emitStatus(tg,events,'regen','流沙渡厄',false,{kind:'relay',sourceUid:ferryman.uid,level:1});
+              healUnit(state,ferryman,tg,(tg.maxHp-tg.hp)*.22,events);
+            }
             const prince = livingHero(state, 'ao_bing', true);
             if (prince && takeProc(state, 'reverse_tide', 2)) {
               emitStatus(prince, events, 'wet', AWAKENING_GIFTS.ao_bing.name);
@@ -2897,15 +3030,17 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
       if (tg.alive) {
         if (announced) {
           markGift(cast);
-          addRage(tg, -45, events);
+          suppress(state,tg,45,events,actor);
           addStatus(state, tg, actor.uid, { kind: 'seal', turns: 1, value: 1 }, events);
         }
         const dispel = (skill.dispelCount ?? 0) + Number(def.passive.key === 'yuanshi_qi');
-        if (dispel) dispelled += dispelBuffs(tg, dispel, events, wind);
+        if (dispel) {
+          const stripped=dispelBuffs(tg, dispel, events, wind);
+          dispelled+=stripped;
+          creditControl(actor,stripped);
+        }
         if (skill.rageDrain) {
-          const before = tg.rage;
-          addRage(tg, -skill.rageDrain, events);
-          const drained = before - tg.rage;
+          const drained = suppress(state,tg,skill.rageDrain,events,actor);
           if (skill.rageSteal && drained > 0) addRage(actor, drained, events);
           if (def.passive.key === 'yunxiao_array' && drained > 0) {
             const allies = state.units.filter(u => u.alive && u.team === actor.team);
@@ -2962,7 +3097,7 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
         }
         // Jiuqu Yellow River Array anchor drains 18 rage + atk_down on hit!
         if (myArrNow?.effectKey === 'jiuqu_yellow_array' && myArrNow.anchorUid === actor.uid && ti === 0) {
-          addRage(tg, -18, events);
+          suppress(state,tg,18,events,actor);
           addRage(actor, 12, events, state);
           addStatus(state, tg, actor.uid, { kind: 'atk_down', turns: 1, value: 0.16 }, events);
         }
@@ -3081,8 +3216,8 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
     for (const ally of destAllies) {
       if (!ally.alive) continue;
       if (actor.deityId === 'nuwa' && actor.team === 'player') grantCreation(ally, 1, events);
-      if (skill.healRatio) healUnit(state, actor, ally, Math.round(effAtk * skill.healRatio * skillScale), events);
-      if (skill.shieldRatio) addStatus(state, ally, actor.uid, { kind: 'shield', turns: 2, value: Math.round(effAtk * skill.shieldRatio * skillScale) }, events);
+      if (skill.healRatio) healUnit(state, actor, ally, Math.round(effAtk * skill.healRatio * enhanced), events);
+      if (skill.shieldRatio) addStatus(state, ally, actor.uid, { kind: 'shield', turns: 2, value: Math.round(effAtk * skill.shieldRatio * enhanced) }, events);
       if (skill.cleanseCount) {
         const injured = ally.hp < ally.maxHp;
         const removed = cleanseDebuffs(state, ally, skill.cleanseCount, actor, events);
@@ -3094,6 +3229,9 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
       }
     }
   }
+
+  if(actor.alive && actor.team==='player' && actor.deityId==='hou_yi' && !isFrontRow(actor) && skillKind==='basic')
+    bank(actor,actor,events);
 
   // Fuxi Exclusive extends player Array by 1 round!
   if (skill.id === 'fuxi_ex' && state.playerArray) {
@@ -3185,7 +3323,7 @@ export function executeArenaRound(state: BattleState): BattleEvent[] {
       // Tick status durations
       if (u.statuses.length) {
         for (const st of u.statuses) {
-          st.turns -= 1;
+          if(st.kind!=='heartlink')st.turns -= 1;
           if (st.burnLayers) {
             st.burnLayers = st.burnLayers.filter((layer) => layer.turns > 1).map((layer) => ({ ...layer, turns: layer.turns - 1 }));
             st.stacks = st.burnLayers.length;
@@ -3205,7 +3343,7 @@ export function executeArenaRound(state: BattleState): BattleEvent[] {
         const anc = state.units.find((u) => u.alive && u.uid === arr.anchorUid);
         if (anc) healUnit(state, null, anc, Math.round(anc.maxHp * 0.12), events, 'array');
       } else if (arr.effectKey === 'jiuqu_yellow_array') {
-        for (const opp of state.units.filter((u) => u.alive && u.team !== team)) addRage(opp, -12, events);
+        for (const opp of state.units.filter((u) => u.alive && u.team !== team)) suppress(state,opp,12,events);
       }
     }
 
@@ -3223,7 +3361,7 @@ export function executeArenaRound(state: BattleState): BattleEvent[] {
 
     checkWinner(state, events);
     if (!state.winner) {
-      if (state.round >= 25) {
+      if (state.round >= ROUND_LIMIT) {
         // Hard round limit safety
         finishBattle(state, 'enemy', events);
       } else if (!isForecast(state)) {
@@ -3263,6 +3401,9 @@ function buildReport(state: BattleState, winner: 'player' | 'enemy'): BattleSumm
         taken: u.statsTaken,
         healed: u.statsHealed,
         shielded: u.statsShielded,
+        guarded: u.statsGuarded??0,
+        assist: u.statsAssist??0,
+        control: u.statsControl??0,
         exclusiveCasts: u.exclusiveCasts,
       })),
   };

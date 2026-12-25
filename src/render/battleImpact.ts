@@ -2,6 +2,7 @@ import { GOLD, IVORY, bearing } from './battleBrush';
 import { castSky, type BattleSky } from './battleSky';
 import { smooth, type ArenaProjection, type MotionFrame, type Point, type RGB } from './battleMotion';
 import type { GlEngine } from './glEngine';
+import { BattleSeals } from './battleSeals';
 
 interface Print extends Point {
   age: number;
@@ -37,12 +38,14 @@ interface Shell extends Point {
  * All fragments run on the stopped effect clock. Only a confirmed final
  * casualty carries the current cast's light beyond the end of the pose. */
 export class BattleImpact {
+  readonly seals=new BattleSeals();
   private marks: Print[] = [];
   private shields: Shell[] = [];
   private blossoms: Array<Shell & { revival: boolean }> = [];
   private release?: Release;
 
   clear(): void {
+    this.seals.clear();
     this.marks.length = 0;
     this.shields.length = 0;
     this.blossoms.length = 0;
@@ -50,6 +53,7 @@ export class BattleImpact {
   }
 
   reflow(p: ArenaProjection, width: number, height: number): void {
+    this.seals.reflow(p);
     for (const mark of this.marks) {
       Object.assign(mark, p.point(mark.x, mark.y));
       mark.radius *= p.scale;
@@ -117,6 +121,7 @@ export class BattleImpact {
   }
 
   update(dt: number): void {
+    this.seals.update(dt);
     for (let i = this.blossoms.length - 1; i >= 0; i--) {
       const flower = this.blossoms[i];
       if ((flower.age += dt) > (flower.revival ? 1.03 : .64)) this.blossoms.splice(i, 1);
@@ -165,6 +170,7 @@ export class BattleImpact {
   }
 
   overlay(gl: GlEngine): void {
+    this.seals.draw(gl);
     for (const flower of this.blossoms) {
       const { x, y, size, age, tone, revival } = flower;
       const t = age / (revival ? 1.03 : .64);

@@ -27,6 +27,14 @@ describe('战报',()=>{
     expect(result.rows).toHaveLength(2);
     expect(result.totals).toEqual({dealt:351,taken:24,healed:12,shielded:146});
     expect(result.peaks).toEqual({dealt:200,taken:24,healed:12,shielded:80});
+    expect(result.metrics).toHaveLength(4);
+    Object.assign(report.unitReports[0],{guarded:45,assist:78,control:2});
+    const live=contributions(report);
+    expect(live.metrics).toHaveLength(7);
+    expect(live.totals).toEqual({...result.totals,guarded:45,assist:78,control:2});
+    expect(live.rows.at(-1)?.guarded).toBeUndefined();
+    expect(live.rows.at(-1)?.assist).toBeUndefined();
+    expect(live.rows.at(-1)?.control).toBeUndefined();
   });
   it('continues through chapters, into endless, and at the active endless floor after a replay',()=>{
     const s=createFreshSave(0);

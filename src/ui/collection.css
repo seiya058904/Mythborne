@@ -384,3 +384,12 @@
   .growing .dossier .ledger-buttons .invest b { font-size:19px; }
   .growing .dossier .ledger-buttons .invest span { font-size:14px; }
 }
+.contributions { display:grid; grid-template-columns:repeat(5,1fr); gap:.42em 1px; margin:.76em 0; font:500 clamp(12px,.85vw,16px)/1.33 var(--font-ui); }
+.contributions>div { display:flex; grid-column:1/-1; height:6px; background:#080d19; transform:skewX(-25deg); }
+.contributions i { background:linear-gradient(#ffffff88,transparent 44%,#060b2244),var(--pigment); box-shadow:inset -1px 0 #100e20; }
+.contributions span { text-align:center; color:var(--pigment); }
+.contributions b { display:block; color:var(--moon); font:600 1.09em/1.43 Georgia,serif; }
+@media(prefers-reduced-motion:no-preference) {
+  .contributions>div { animation:reveal-channels .36s ease-out; }
+}
+@keyframes reveal-channels { from { clip-path:inset(0 100% 0 0); } to { clip-path:inset(0); } }
