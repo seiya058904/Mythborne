@@ -1,4 +1,8 @@
-# Mythborne V5 · 5.0.0
+# Mythborne V5 · 5.1.0
+
+5.1 的战力构成、配队、技能与换将对照见 [灵契与斗痕](docs/v51-combat.md)。继续使用 V5 三槽存档与同一份体验档。新战报包含增伤、挡伤、控场，历史战报保留原有栏目。新增的验证脚本与调试数据不进入玩家构建。
+
+本机 5.1 的离线包在 `output/v51/edition/`。横竖屏完整成片为 `output/v51/Mythborne-5.1-wide.mp4` 和 `output/v51/Mythborne-5.1-portrait.mp4`。原始采集及逐击时间戳在 `output/v3/films/v51-take2-wide/` 和 `output/v3/films/v51-portrait/`。5.0 的文件保留作对照。
 
 当前维护入口为 [V5 维护与复验](docs/v5-handoff.md)、[实机报告](VERIFICATION_REPORT.md) 和 [美术分镜](docs/v5-art.md)。从 [GitHub Pages](https://seiya058904.github.io/Mythborne/) 游玩，或用本地正式构建。下方 V4 及更早的检查点仅供历史查阅。
 

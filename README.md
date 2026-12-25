@@ -35,16 +35,16 @@
 </p>
 
 <p align="center">
-  <sub>V5.0.0 &nbsp;·&nbsp; 26 HEROES &nbsp;·&nbsp; 24 TREASURES &nbsp;·&nbsp; 18 SCROLLS &nbsp;·&nbsp; WEBGL 2 &nbsp;·&nbsp; 简体中文</sub>
+  <sub>V5.1.0 &nbsp;·&nbsp; 26 HEROES &nbsp;·&nbsp; 24 TREASURES &nbsp;·&nbsp; 18 SCROLLS &nbsp;·&nbsp; WEBGL 2 &nbsp;·&nbsp; 简体中文</sub>
 </p>
 
 <p align="center">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/v5-contact.jpg" />
-    <img src="docs/media/v5-staff.webp" width="100%" alt="Sun Wukong lands three staff strikes against Luohou in V5." />
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/v51-contact.jpg" />
+    <img src="docs/media/v51-staff.webp" width="100%" alt="Sun Wukong lands three staff strikes against Luohou in V5.1." />
   </picture>
   <br />
-  <sub><strong>Sun Wukong · Three-hit ultimate</strong> &nbsp;·&nbsp; Endless Trial XX &nbsp;·&nbsp; 26,775 damage &nbsp;·&nbsp; <a href="docs/media/v5-contact.jpg">View final impact</a></sub>
+  <sub><strong>Sun Wukong · Three-hit ultimate</strong> &nbsp;·&nbsp; Endless Trial XX &nbsp;·&nbsp; 43,258 damage &nbsp;·&nbsp; <a href="docs/media/v51-contact.jpg">View final impact</a></sub>
 </p>
 
 ---
@@ -88,25 +88,25 @@
 Watch the ground under the target. Lightning races across the stone, a shield catches the blow or splits apart, and the card recoils. Pangu saves the drum for the last cut of his axe. Nuwa's lotus blooms beneath the ally she saves.
 
 <p align="center">
-  <a href="docs/media/v5-monkey.jpg"><img src="docs/media/v5-monkey.jpg" width="100%" alt="Sun Wukong raises his staff against a red sun" /></a>
+  <a href="docs/media/v51-monkey.jpg"><img src="docs/media/v51-monkey.jpg" width="100%" alt="Sun Wukong raises his staff against a red sun" /></a>
   <br />
-  <sub><strong>Sun Wukong</strong> — His staff splits the sky in V5.</sub>
+  <sub><strong>Sun Wukong</strong> — Three strikes, three rising damage numbers.</sub>
 </p>
 
 <table>
   <tr>
-    <td width="50%" align="center" valign="top"><a href="docs/media/v5-contact.jpg"><img src="docs/media/v5-contact.jpg" width="100%" alt="The final strike of Sun Wukong's three-hit combo" /></a></td>
-    <td width="50%" align="center" valign="top"><a href="docs/media/v5-nuwa.jpg"><img src="docs/media/v5-nuwa.jpg" width="100%" alt="Nuwa casts Five-Colored Stone during the Endless Trial" /></a></td>
+    <td width="50%" align="center" valign="top"><a href="docs/media/v51-contact.jpg"><img src="docs/media/v51-contact.jpg" width="100%" alt="The final strike of Sun Wukong's three-hit combo" /></a></td>
+    <td width="50%" align="center" valign="top"><a href="docs/media/v51-nuwa.jpg"><img src="docs/media/v51-nuwa.jpg" width="100%" alt="Nuwa casts Five-Colored Stone during the Endless Trial" /></a></td>
   </tr>
   <tr>
-    <td align="center"><strong>The third strike</strong><br /><sub>13,372 damage to Luohou.</sub></td>
+    <td align="center"><strong>The third strike</strong><br /><sub>15,730 damage to Luohou.</sub></td>
     <td align="center"><strong>Five-Colored Stone · 五色石·补天圣佑</strong><br /><sub>Nuwa brings divine protection to the party.</sub></td>
   </tr>
 </table>
 
 <p align="center">
   <a href="docs/media/v5-thunder.jpg"><img width="30%" src="docs/media/v5-thunder.jpg" alt="Leizhenzi takes flight against a lightning storm" /></a>
-  <a href="docs/media/v5-hit.jpg"><img width="30%" src="docs/media/v5-hit.jpg" alt="The third staff strike lands for 13,372 damage" /></a>
+  <a href="docs/media/v51-hit.jpg"><img width="30%" src="docs/media/v51-hit.jpg" alt="The third staff strike lands for 15,730 damage" /></a>
   <a href="docs/media/v5-lotus.jpg"><img width="30%" src="docs/media/v5-lotus.jpg" alt="Luohou calls forth the black lotus" /></a>
   <br /><sub>Leizhenzi &nbsp;·&nbsp; Sun Wukong &nbsp;·&nbsp; Luohou — V5 portrait battle</sub>
 </p>
@@ -127,12 +127,12 @@ Watch the ground under the target. Lightning races across the stone, a shield ca
   <tr>
     <td width="50%" valign="top">
       <h3>Distinct Playstyles</h3>
-      <p>Ascended Wukong can redirect a combo when his target falls. Nuwa builds layers of <strong>造化</strong>, progressing from damage reduction to healing and fatal-blow protection. Her ascended form protects a companion in the same column.</p>
-      <p><a href="docs/v4-heroes.md"><strong>Explore all 26 heroes →</strong></a></p>
+      <p>Wukong spends health to power his three strikes. Each hit leaves a mark that makes the next blow against that enemy stronger. Nuwa binds herself to a key attacker, building up a rescue that can keep a wounded ally in the fight.</p>
+      <p><a href="docs/v51-combat.md"><strong>Explore bonds and team tactics →</strong></a></p>
     </td>
     <td width="50%" valign="top">
       <h3>Meaningful Growth</h3>
-      <p>Train to level 50 with automatic advancement milestones. Open <strong>神将</strong> and choose a hero to inspect both forms under <strong>证道预览</strong>. Compare individual cards and your formation with the estimated <strong>战力</strong> power ledger.</p>
+      <p>Train to level 50 and preview both forms in <strong>神将</strong>. A hero’s power includes offense, survival, aid, control and resource flow. Open <strong>全阵战力</strong> to see who protects your back line and which pairs can trigger elemental reactions.</p>
     </td>
   </tr>
 </table>
@@ -163,6 +163,14 @@ The first clear of **4-3** awards one Dao Source and **5-3** awards two. Every t
 1. Save the linked JSON file to your device. Open **设置 → 存档管理 · 导入 / 导出**. Choose **导入** on an **空白存档** and select the file.
 2. Check the name **九霄 · 万象归一** and choose **确认导入**. Leave your usual playthrough in its own slot.
 3. Start **无尽 · 第 20 重** at **1×** with **智能出牌** on. Ao Bing sets up lightning reactions while Pangu and Nuwa sustain the formation. Watch Luohou’s second phase and Wukong’s three-hit staff. Your draws may vary.
+4. In the result screen, select **增伤** for damage enabled by allies, **挡伤** for shields actually consumed or **控场** for successful control and removal effects.
+
+<p align="center">
+  <a href="docs/media/v51-profile.jpg"><img width="26%" src="docs/media/v51-profile.jpg" alt="Nuwa’s power breakdown with zero offense and 47,740 aid" /></a>
+  &nbsp;
+  <a href="docs/media/v51-report.jpg"><img width="26%" src="docs/media/v51-report.jpg" alt="A four-round victory with all six heroes surviving and the seven combat metrics visible" /></a>
+  <br /><sub>Nuwa’s contribution · From the hero book to the battle report</sub>
+</p>
 
 The file includes all 26 heroes at level 50, 23 ascensions, all 24 treasures at level 20, all 18 scrolls and three formations. Keep the water and thunder team or load **三昧焚天** or **四剑贯日** from **阵容 → 预设**. Sha Wujing, Laozi and Yunxiao are ready to demonstrate each price tier using the 99 Dao Sources in the save.
 
