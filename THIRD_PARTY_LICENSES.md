@@ -7,6 +7,8 @@ The [updated roster](docs/hero-trial.md) uses original AI-assisted pixel art cre
 
 The V3 interface combines original AI-assisted artwork created specifically for this project with procedural pixel and material work. Dedicated source sheets under `public/assets/ui/` supply lacquer, brush strokes, silk, reliefs, seals, title lettering, weapons, treasure cases and shrine architecture. The game composes the controls, text, cards, individual layers and animations at runtime. Commercial game footage and full-screen design studies used during development are excluded from the game and offline archive.
 
+V5 adds four original AI-assisted WebP assets in `public/assets/ui/`. The `daoyuan` icon and `omensEast`, `omensWest` and `immortals` landscape sheets were made for Mythborne. V5 also revises 27 portrait paintings and the ascended Pangu battle figure using original project art and AI-assisted redraws. The game uses locally prepared masks and procedural animation. See [generation and scene notes](docs/v5-art.md). External study material is excluded.
+
 ---
 
 ## 1. Background music

@@ -182,7 +182,11 @@ function meleeStroke(b: Brush): void {
       b.beam(strike.pivot, strike.tip, IVORY, alpha * through * .828, strike.width * .196, 16);
     }
   }
-  b.figure(prop, strike.center, strike.width, strike.angle, alpha, false, WHITE);
+  if (motif === 'ember') {
+    b.quad(strike.center, strike.width, strike.width * .294, RED, alpha, strike.angle, 59, 0, false);
+  } else {
+    b.figure(prop, strike.center, strike.width, strike.angle, alpha, false, WHITE);
+  }
   if (giant) drawTitanGrip(b,alpha);
   b.star(strike.tip, scale * (11 + 18 * launch), IVORY, 0.88 * alpha);
 }

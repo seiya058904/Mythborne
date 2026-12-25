@@ -53,11 +53,13 @@ export function availableGrowth(s: SaveSlotData, kind: Collection, id: string): 
   const item=(kind==='deity'?s.roster:s.treasures)[id];
   if(!item)return [];
   const trial=kind==='deity' && trialStatus(s,id);
-  if(trial && (trial.state==='ready'||trial.state==='deploy')) return ['应劫'];
+  const options=trial && trial.state==='ready'?['证道']:[];
   const {reachable,milestone}=range(s,kind,item.level);
-  if(reachable===item.level)return [];
-  if(reachable>=milestone) return [kind==='deity'?'突破':'进阶'];
-  return [kind==='deity'?'修行':'强化'];
+  if(reachable>item.level) {
+    if(reachable>=milestone)options.push(kind==='deity'?'突破':'进阶');
+    else options.push(kind==='deity'?'修行':'强化');
+  }
+  return options;
 }
 
 function deityGains(a: OwnedDeity, b: OwnedDeity): Gain[] {

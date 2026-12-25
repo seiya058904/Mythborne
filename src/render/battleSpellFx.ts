@@ -486,10 +486,22 @@ function elements(b: Brush): void {
     }
   } else if (delivery === 'void') {
     const sizeNow = size * (1.4 - 0.76 * launch);
-    b.sprite(prop, start, size, 0.2 * side, alpha);
     b.beam(start, tip, INK, alpha, 51 * scale, 37, false);
     b.quad(tip, sizeNow, sizeNow, INK, alpha * 0.9, 0, 1, 5, false);
     b.quad(tip, sizeNow, sizeNow * 0.58, color, 0.76 * alpha, time * 1.92, 2, 4.5);
+    if (motif === 'abyss') {
+      const crystal = size * (.8 + .21 * windup - .44 * k);
+      b.quad(start, crystal * .55, crystal, color, alpha, 0, 60, 0, false);
+      if (!reduced && a.strong) {
+        // Two halves close over the target on the contact frame.
+        const half = size * .38 * Math.sin(Math.PI * k);
+        for (const sign of [-1, 1]) {
+          const end = add(tip, sign * half, 0);
+          b.wisp(start, end, [.96,.31,1], .89 * alpha, scale * 10);
+          b.quad(end, size * .18, size * .48, color, alpha * k, sign * (1-k), 60, 0, false);
+        }
+      }
+    } else b.sprite(prop, start, size, 0.2 * side, alpha);
   } else {
     b.sprite(prop, start, size, -0.13, alpha);
     b.sprite(motif === 'taiji' ? 'prop_array_bagua' : 'prop_array_five_elem', tip, size * 1.25, -time * 0.9, alpha * 0.8, true);

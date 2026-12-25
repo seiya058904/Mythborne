@@ -10,6 +10,7 @@ interface Print extends Point {
   angle: number;
   foot: number;
   body: boolean;
+  lightning: boolean;
   heavy: boolean;
   last: boolean;
   index: number;
@@ -29,6 +30,7 @@ interface Shell extends Point {
   size: number;
   age: number;
   tone: RGB;
+  struck?: 'block' | 'break';
 }
 
 /** A hit is consumed once, even if the pose is re-sampled on resize.
@@ -65,8 +67,17 @@ export class BattleImpact {
   }
 
   guard(uid: string, p: Point, size: number, tone?: RGB): void {
-    if (this.shields.some(s => s.uid === uid)) return;
+    if (this.shields.some(s => s.uid === uid && !s.struck)) return;
     this.shields.push({ uid, x: p.x, y: p.y, size, tone: tone ?? [.23, .74, 1], age: 0 });
+  }
+
+  intercept(uid: string, p: Point, size: number, broken: boolean): void {
+    // Replace an unfinished casting halo at the actual damage snapshot.
+    // A subsequent re-application can coexist with the outgoing shards.
+    const i = this.shields.findIndex(s => s.uid === uid && s.struck !== 'break');
+    const shell: Shell = { uid, x:p.x, y:p.y, size, age:0, tone:[.28,.82,1], struck:broken?'break':'block' };
+    if (i < 0) this.shields.push(shell);
+    else this.shields[i] = shell;
   }
 
   bloom(uid: string, p: Point, size: number, revival: boolean): void {
@@ -85,7 +96,7 @@ export class BattleImpact {
     const force = (heavy ? a.last ? 1.48 : 1.23 : a.strong ? .94 : .71) * (a.damagedUids.size > 1 ? .83 : 1);
     this.marks.push({
       x: target.x, y: target.y, age: 0,
-      foot: (arena?.unitH ?? scale * 138) * .40,
+      foot: (arena?.unitH ?? scale * 138) * .47, lightning: delivery === 'bolt',
       radius: 129 * size * force, tone: color, angle: bearing(actor, target),
       body: body && heavy, heavy, last: heavy && a.last, index: a.index,
     });
@@ -111,11 +122,12 @@ export class BattleImpact {
       if ((flower.age += dt) > (flower.revival ? 1.03 : .64)) this.blossoms.splice(i, 1);
     }
     for (let i = this.shields.length - 1; i >= 0; i--) {
-      if ((this.shields[i].age += dt) > .74) this.shields.splice(i, 1);
+      const s = this.shields[i];
+      if ((s.age += dt) > (s.struck === 'break' ? .46 : s.struck ? .23 : .74)) this.shields.splice(i, 1);
     }
     for (let i = this.marks.length - 1; i >= 0; i--) {
       const m = this.marks[i];
-      if ((m.age += dt) >= (m.body ? .77 : .26)) this.marks.splice(i, 1);
+      if ((m.age += dt) >= (m.body ? .77 : m.heavy ? .43 : .26)) this.marks.splice(i, 1);
     }
     if (this.release && (this.release.age += dt) >= this.release.lifetime) this.release = undefined;
   }
@@ -137,6 +149,13 @@ export class BattleImpact {
 
   ground(gl: GlEngine): void {
     for (const m of this.marks) {
+      if (m.heavy && m.age < .43) {
+        // Low grazing light remains at the point of impact as the card recoils.
+        const t = m.age / .43;
+        const span = m.radius * (m.lightning ? 2.14 : 1.76);
+        gl.pushFxQuad(m.x,m.y+m.foot*1.21,span,span*.35,[...m.tone,.96*(1-smooth(t))],
+          0,61,t,m.lightning ? 1 : 0,true);
+      }
       if (!m.body) continue;
       const w = m.radius * 2.49;
       const phase = m.age / .77;
@@ -174,6 +193,14 @@ export class BattleImpact {
       }
     }
     for (const s of this.shields) {
+      if (s.struck) {
+        const broken = s.struck === 'break';
+        const t = s.age / (broken ? .46 : .23);
+        const span = s.size * (broken ? 2.07 : 1.31);
+        gl.pushFxQuad(s.x,s.y,span,span*1.09,[...s.tone,1-smooth((t-.23)/.77)],
+          0,62,t,broken ? 1 : 0,false);
+        continue;
+      }
       const q = s.age / .74;
       const size = s.size * (1.08 + .23 * smooth(q * 4.7) - .08 * smooth((q - .3) * 2.8));
       gl.pushFxQuad(s.x, s.y, size, size * 1.14, [...s.tone, .91 * (1 - smooth((q - .41) / .59))],

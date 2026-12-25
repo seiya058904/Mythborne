@@ -1379,7 +1379,12 @@ function applyDamage(
   // Boss Phase 2 Transition at <= 50% HP!
   if (target.hp > 0 && target.isBoss && target.bossPhase < target.bossMaxPhases && target.hp <= target.maxHp * 0.5) {
     target.bossPhase += 1;
-    const label = target.deityId === 'boss_luohou' ? '魔祖真身·灭世黑莲绽放' : target.deityId === 'boss_wenzhong' ? '雷神降世·九霄雷阵开' : '首领狂暴·二阶觉醒';
+    const phaseNames:Record<string,string>={
+      boss_luohou:'魔祖真身·灭世黑莲绽放',boss_wenzhong:'雷神降世·九霄雷阵开',
+      boss_aobing:'海眼洞开·万顷逆潮',boss_niumowang:'平天怒相·焰山崩',
+      boss_lijing:'七宝玲珑·金阙镇妖',
+    };
+    const label=phaseNames[target.deityId]??'首领狂暴·二阶觉醒';
     events.push({ type: 'phase_transition', uid: target.uid, deityId: target.deityId, phase: target.bossPhase, label });
     addStatus(state, target, target.uid, { kind: 'shield', turns: 2, value: Math.round(target.maxHp * 0.16) }, events);
     addStatus(state, target, target.uid, { kind: 'atk_up', turns: 3, value: 0.18 }, events);

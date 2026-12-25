@@ -58,7 +58,7 @@ export function battleScreen(stage:StageDef,st:BattleState,l:BattleLayout) {
     <header class="war-court">
       <div class="battle-heading">
         <button id="btn-retreat" aria-label="撤退" title="撤退">${icon('back')}</button>
-        <div class="battle-stage-title" title="${stage.name}">${seal(stage.trialHero?'应劫':stage.chapter===6?'无尽':stage.id)}<span>${stage.chapter===6?`第 ${stage.stageNum} 重天`:stage.name.split(' · ')[stage.trialHero?1:0]}</span></div>
+        <div class="battle-stage-title" title="${stage.name}">${seal(stage.chapter===6?'无尽':stage.id)}<span>${stage.chapter===6?`第 ${stage.stageNum} 重天`:stage.name.split(' · ')[0]}</span></div>
         <b id="battle-round-pill"></b>
       </div>
       ${bosses.length>1?`<div class="boss-top-banner paired" id="boss-banner">${bosses.map((v,i)=>
@@ -196,7 +196,7 @@ function formation(s:BattleState,a:ActiveArrayState) {
 }
 export function battleOrders(s:BattleState,eff:LiveEffects,units:VisibleUnit[],stage:StageDef,gl:GlEngine) {
   const g=eff.playerGuardian;
-  return `<div class="orders-intro"><b>${stage.trialHero?'应劫':stage.id} · ${stage.name}</b>　${stage.tacticalTip}</div>
+  return `<div class="orders-intro"><b>${stage.id} · ${stage.name}</b>　${stage.tacticalTip}</div>
     <div class="reading-orders">
       ${(['enemy','player'] as const).map(team=>`<div><h3>${team==='enemy'?'敌方意图':'我方行动'}</h3>${s.units.map((u,j)=>{
         const d=units[j];

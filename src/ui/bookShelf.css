@@ -195,3 +195,25 @@
   .catalogue footer>span { width:100%; justify-content:center; }
   .catalogue footer button:is(.quiet,.plain) { min-height:34px; padding-inline:3px; }
 }
+
+/* One localized reflection on the chosen frame, including touch selection. */
+.enlightened .cameo::after {
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:linear-gradient(118deg,transparent 37%,var(--tier) 48%,#fff6cc 50%,transparent 58%) 154% 0/248% 100%;
+  mix-blend-mode:screen; opacity:.46;
+}
+.enlightened.天曜 .mini-art {border-image:linear-gradient(120deg,#ae79ee,#a9fff4,#ffec9d,#ff92bf) 1;}
+.enlightened.太初 .mini-art {border-image:linear-gradient(135deg,#dc412b,#ffdfa5,#a7291d,#ffd976) 1;}
+.enlightened.神品 .mini-art {border-image:linear-gradient(135deg,#f4a734,#fff2bd,#58ccb8,#e9a332) 1;}
+@media(prefers-reduced-motion:no-preference){
+ body:not(.calm) .enlightened:is(:hover,:focus-visible,[aria-pressed=true]) .cameo::after {animation:leaf-light .63s ease-out both}
+ body:not(.calm) .specimen:active .mini-art {scale:.962;}
+}
+@keyframes leaf-light { to {background-position:-49% 0} }
+
+.shelf-head .dao-stock { margin-left:.75em; white-space:nowrap; color:#034f44; }
+.shelf-head .dao-stock .dao-gem { display:inline-block; width:1.55em; height:1.55em; vertical-align:-.35em; }
+@media(max-height:555px) and (orientation:landscape) {
+  .shelf-head .dao-stock { color:#8ff5da; margin-left:.32em; }
+  .shelf-head .dao-stock .dao-gem { display:none; }
+}

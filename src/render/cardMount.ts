@@ -168,6 +168,18 @@ vec3 apotheosisFilm(vec3 c, vec2 px, vec2 uv, vec2 tilt, float clock, bool unlit
   // Dispersion travels along raised engraving. The varnish is darker
   // between the cuts, avoiding additive white washout over the gold.
   vec3 prism = .65+.32*cos(6.28318*(f+vec3(.03,.67,.36)));
+  // Hammered electrum with jade cloisons on the first ascended tier.
+  // Only metal, foil and the outer frame respond, never faces or text.
+  if (u_finish==3) {
+    float grain=fract(dot(floor(px),vec2(.382,.679)));
+    float cut=abs(fract((px.x+px.y)*.08333)-.5);
+    float shine=unlit?0.:smoothstep(.922,1.,cos(6.283*f+grain*.3));
+    vec3 brass=mix(vec3(.79,.374,.063),vec3(1.,.883,.44),grain);
+    if(pin||mount==7||frame&&bevel>=3.&&bevel<5.)
+      return mix(brass,vec3(.072,.47,.396),step(.3,cut))+.19*shine;
+    float spec=setting?.54:smoothstep(.27,.81,max(metal,foil))*.44;
+    return mix(c,c*.71+brass*(.425+.27*shine),spec);
+  }
   vec3 glaze = iridescent ? prism : vec3(.74,.082,.114);
   float lit = unlit ? 0. : pow(max(0.,cos(f*6.28318)),14.);
   if (setting) {
@@ -182,7 +194,11 @@ vec3 apotheosisFilm(vec3 c, vec2 px, vec2 uv, vec2 tilt, float clock, bool unlit
     vec3 goldFilm = iridescent ? mix(prism,vec3(1.,.91,.67),.24) : vec3(1.,.69,.19);
     float comb = step(.5,fract((px.x+px.y)*.0625+a));
     c = mix(c,c*.52+goldFilm*.52,bright*(.49+comb*.24));
-    return c+lit*bright*goldFilm*.16;
+    // Opposed chevrons in enamel, a travelling split reflection on prism.
+    float lane=abs(fract((px.x-px.y)*.0625)-.5);
+    float crest=iridescent?smoothstep(.92,1.,cos(12.566*f+.8*lane)):
+      step(.37,lane)*step(1.5,bevel)*step(bevel,4.);
+    return c+bright*goldFilm*(lit*.16+.15*crest);
   }
   float gloss = max(smoothstep(.3,.75,foil),smoothstep(.36,.79,metal)*.74);
   float guard = smoothstep(.065,.31,dot(c,vec3(.30,.56,.14)));

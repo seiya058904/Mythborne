@@ -14,6 +14,8 @@ import { BattleChoreographer, calloutLifetime, calloutSpeed, type ChoreoCallback
 import { FxSystem } from '../fxSystem';
 import { formationCaption, SkillTrack, type Cast, type Damage } from '../battleMotion';
 import { drawAction, drawChargedEdge, meleePose, playImpact } from '../battleActionFx';
+import { paintOmen } from '../battleOmen';
+import { landscapes } from '../../ui/landscapes';
 import { castSky } from '../battleSky';
 import { cudgelPose, palmSeal } from '../battleWukong';
 import { erlangPose, houndPose } from '../battleErlang';
@@ -78,6 +80,35 @@ function timeline(events: BattleEvent[], state?: BattleState) {
 }
 
 describe('Causal battle choreography', () => {
+  it.each(['pangu','xingtian','wen_zhong','leizhenzi'])('articulates every %s contact without replaying the full drum', id => {
+    const s = timeline([cast(id), hit(), hit(), hit()]);
+    const notes: unknown[] = [];
+    s.callbacks.onAudioCue = (cue, _fx, _tier, index, last, sequence) => {
+      if (cue === 'impact') notes.push([s.time(),index,last,sequence]);
+    };
+    while (s.director.isBusy() && s.time() < 8) s.step(s.dispatched.length > 1 ? 2 : 1);
+    const damage = s.log.filter(e => e.name === 'damage');
+    expect(damage).toHaveLength(3);
+    expect(notes).toEqual(damage.map(({time},i) => [time,i,i===2,['pangu','xingtian'].includes(id)?'cleave':'bolt']));
+    expect(s.log.filter(e => e.name === 'sfx:hit').map(e => e.time)).toEqual([damage[2].time]);
+  });
+
+  it.each([
+    [0, 12, 'block', '护盾吸收', '81'],
+    [0, 0, 'shatter', '破盾', '81'],
+    [27, 0, 'shatter', '破盾 81', '-27'],
+  ] as const)('matches sound and shield state on contact for damage %i with shield %i left',
+    (amount, shieldAfter, sound, label, value) => {
+      const s = timeline([cast('wen_zhong'), { ...hit(), amount, shieldAfter, shieldAbsorbed:81 }]);
+      const breaks: boolean[] = [];
+      s.FX.impacts.intercept = (_uid, _p, _size, broken) => breaks.push(broken);
+      while (s.director.isBusy() && s.time() < 8) s.step();
+      expect(breaks).toEqual([shieldAfter === 0]);
+      expect(s.callouts).toContainEqual(expect.objectContaining({ label, value }));
+      const time = s.log.find(e => e.name === 'damage')!.time;
+      for (const name of ['impact','sfx:'+sound]) expect(s.log).toContainEqual({name,time});
+    });
+
   it('shows only landed results in action briefs and separates consecutive identical casts', () => {
     const move = cast('sun_wukong');
     const direct = hit(), second = { ...hit(), crit:true }, follow = { ...hit(), isReaction:true };
@@ -1461,12 +1492,40 @@ describe('Causal battle choreography', () => {
     expect(s.dispatched).toEqual(ev);
     expect(s.time()).toBeLessThan(1.47);
     const manual = timeline(ev);
-    for (let i = 0; i < 116; i++) manual.step();
+    // Abort after the swing has begun and before the first impact, even
+    // when the exclusive cut changes duration or the skill name expands.
+    while ((manual.FX.actionFrame?.launch ?? 0) < .43 && manual.time() < 4) manual.step();
+    expect(manual.log.some(x => x.name === 'swing')).toBe(true);
+    expect(manual.FX.actionFrame!.launch).toBeLessThan(1);
     manual.director.flushRemaining(manual.visuals, manual.state, manual.callbacks);
     manual.step();
     expect(manual.dispatched).toEqual(ev);
     expect(manual.director.isBusy()).toBe(false);
     expect(manual.FX.actionFrame).toBeNull();
     expect(manual.log.some(x => x.name === 'impact')).toBe(false);
+  });
+});
+
+describe('V5 celestial stage',()=>{
+  const castIds=[...PLAYABLE_DEITY_IDS,...Object.keys(DEITIES).filter(id=>id.startsWith('boss_'))];
+  it('assigns one distinct landscape per hero and boss',()=>{
+    expect(castIds).toHaveLength(31);
+    expect(Object.keys(landscapes).sort()).toEqual([...castIds].sort());
+    expect(new Set(Object.values(landscapes).map(x=>x.join(':'))).size).toBe(31);
+  });
+  it('keeps the ground pass finite, bounded and quiet when motion is reduced',()=>{
+    for(const id of castIds)for(const tier of ['basic','exclusive','ultimate'] as const){
+      const a=new SkillTrack(cast(id,tier),[hit()],false,[],4,5,!id.startsWith('boss_'));
+      a.time=a.launchAt+.7*(a.contactAt-a.launchAt);
+      const quads:number[][]=[];
+      const gl={pushFxQuad:(...args:number[])=>quads.push(args)} as unknown as GlEngine;
+      const sample=(reduced:boolean)=>a.sample({x:206,y:576},{x:206,y:197},412,892,reduced);
+      paintOmen(gl,sample(true));
+      expect(quads).toHaveLength(0);
+      paintOmen(gl,sample(false));
+      expect(quads.flat(2).every(x=>typeof x==='boolean'||Number.isFinite(x))).toBe(true);
+      expect(quads.length).toBeLessThan(32);
+      expect(quads.length).toBeGreaterThan(tier==='basic'?0:1);
+    }
   });
 });

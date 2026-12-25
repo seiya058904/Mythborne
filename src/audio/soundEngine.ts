@@ -1505,6 +1505,63 @@ export class SoundEngine {
     this.playBianzhongBell(PENTATONIC_HZ[8], 0.72, 0.22, 0.19, slot.bus);
   }
 
+  public playPhase(id?:string) {
+    const speed=this.settings.battleSpeed;
+    if(speed===3)return this.playWarDrum(.56);
+    const slot=this.claimVoice('boss-phase',350,3,1.11);
+    if(!slot)return;
+    const bus=slot.bus;
+    this.playWarDrumInto(.41,0,bus);
+    if(id==='boss_aobing'){
+      this.weaponWind(bus,0,.56/speed,280,3100,.42,-.3);
+      this.weaponWind(bus,.26/speed,.51/speed,2400,118,.32,.29);
+    }else if(id==='boss_wenzhong'){
+      for(let i=0;i<3;i++)this.weaponWind(bus,i*.11/speed,.09,4900,193,.37,i%2?-.28:.28);
+    }else if(id==='boss_lijing'){
+      this.playBianzhongBell(392,.92,.22,0,bus);
+      this.playBianzhongBell(587,.78,.18,.16/speed,bus);
+    }else if(id==='boss_niumowang'){
+      this.houndCry(bus,speed*.79);
+    }else{
+      this.weaponWind(bus,.03,.52/speed,1130,81,.31);
+      this.playBianzhongBell(147,.91,.23,.1/speed,bus);
+    }
+    this.playSolidImpactThumpInto(.3,.36/speed,84,bus);
+  }
+
+  /** A shield that holds gives one muted bronze note, without the glass tail. */
+  public playBlock():void {
+    const slot=this.claimVoice('shield-block',94,2,.28);
+    if(!slot)return;
+    this.playSolidImpactThumpInto(.16,0,172,slot.bus);
+    this.playJadeQingInto(745,.19,.1,.004,slot.bus,1650);
+  }
+
+  /** One voice per fracture, shared by simultaneous victims. No delayed
+   * gameplay callbacks: the final chord is triggered by the last real death. */
+  public playRupture(kind:'shatter'|'final'):void {
+    const final=kind==='final', speed=this.settings.battleSpeed;
+    const slot=this.claimVoice(kind,final?500:142,3,final?1.18:.46);
+    if(!slot)return;
+    const bus=slot.bus;
+    if(final){
+      this.duckBgm(.47,.24);
+      this.weaponWind(bus,0,.28,1780,128,.28);
+      this.playSolidImpactThumpInto(.39,0,81,bus);
+      this.playWarDrumInto(.27,.046,bus);
+      this.playBianzhongBell(PENTATONIC_HZ[0]*.5,1.03,.17,.066,bus);
+      this.playJadeQingInto(PENTATONIC_HZ[3],.83,.119,.136,bus,2400);
+      return;
+    }
+    this.weaponWind(bus,0,.081,6300,1220,.27);
+    this.playSolidImpactThumpInto(.18,.008,153,bus);
+    for(let i=0;i<(speed===3?1:3);i++){
+      const delay=[0,.023,.066][i]/speed;
+      this.playJadeQingInto([1823,2771,1283][i],.24-i*.035,.092-i*.018,delay,bus,4900);
+      this.weaponWind(bus,delay,.055,3400+i*430,5900,.119,i%2?-.38:.38);
+    }
+  }
+
   /** Clear, distinct harmonic chord cue for each of the 4 Five-Element Reactions. */
   public playElementReaction(kind: ElementReactionKind): void {
     const slot = this.claimVoice(`reaction:${kind}`, 120, 2, 0.7);
@@ -1513,6 +1570,8 @@ export class SoundEngine {
 
     switch (kind) {
       case 'electro_charge': {
+        this.weaponWind(slot.bus,0,.046,760,5300,.17,-.36);
+        this.weaponWind(slot.bus,.044,.068,4900,1400,.14,.36);
         // 感电：清脆高频水雷三和弦 + 极轻电弧泛音
         this.playBianzhongBell(PENTATONIC_HZ[6], 0.36, 0.18, 0, slot.bus);
         this.playBianzhongBell(PENTATONIC_HZ[8], 0.42, 0.18, 0.045, slot.bus);
@@ -1550,6 +1609,7 @@ export class SoundEngine {
         break;
       }
       case 'earth_shatter': {
+        this.weaponWind(slot.bus,0,.183,712,104,.19);
         // 震岳碎岩：沉厚磐石五度震响
         this.playWarDrumInto(0.32, 0, slot.bus);
         this.playBianzhongBell(PENTATONIC_HZ[0], 0.52, 0.22, 0.03, slot.bus);
@@ -1713,7 +1773,7 @@ export class SoundEngine {
   // a mid-cast speed change or a skipped portrait.
   public playBattleCue(
     cue: 'charge' | 'swing' | 'impact', vfx: SignatureVfxId, tier: Exclude<SkillSfxTier, 'treasure'>,
-    index = 0, last = true,
+    index = 0, last = true, sequence?: 'cleave' | 'bolt',
   ): void {
     const basic = tier === 'basic';
     const profile = this.resolveVfxProfile(vfx);
@@ -1725,9 +1785,9 @@ export class SoundEngine {
     const volley = tier === 'ultimate' && vfx === 'houyi_arrows';
     const hound = tier === 'exclusive' && vfx === 'yangjian_hound';
     const eye = tier === 'ultimate' && vfx === 'yangjian_eye';
-    const early = (cudgel || spear || silk || volley || hound) && cue === 'impact' && !last;
+    const early = (cudgel || spear || silk || volley || hound || !!sequence) && cue === 'impact' && !last;
     const quickStroke = (spear || silk || volley || hound) && cue === 'swing' && index>0;
-    const voice = this.claimVoice(`pose:${cue}:${profile.family}`, dense ? 100 : 54,
+    const voice = this.claimVoice(`pose:${cue}:${profile.family}${sequence && last ? ':resolve' : ''}`, dense ? 100 : 54,
       basic ? 1 : cue === 'impact' ? 3 : 2, basic ? 0.29 : early || quickStroke ? 0.32 : cue === 'impact' ? 1.06 : 0.48);
     if (!voice) return;
     const { bus } = voice;
@@ -1738,7 +1798,13 @@ export class SoundEngine {
     if (cue === 'charge') {
       if (basic) this.playPluckedGuzheng(note * 0.5, 0.13, 0.054, bus, 0.84, 0);
       else {
-        this.playChargeSwellInto(note * (heavy ? 0.5 : 0.75), dense ? 0.11 : 0.32, dense ? 0.065 : 0.115, bus);
+        const rise=dense?.11:.32/this.settings.battleSpeed;
+        this.playChargeSwellInto(note*(heavy?.5:.75),rise,dense?.065:.115,bus);
+        if(!dense){
+          // A pair of approaching resonances, kept out of the contact transient.
+          this.weaponWind(bus,0,rise,heavy?176:341,soft?1420:2760,.112,-.29);
+          this.weaponWind(bus,rise*.31,rise*.69,soft?1630:3190,heavy?431:1160,.091,.29);
+        }
         this.playBianzhongBell(PENTATONIC_HZ[third], 0.46, 0.094, 0, bus);
       }
     } else if (cue === 'swing') {
@@ -1799,6 +1865,30 @@ export class SoundEngine {
       if (soft) this.playJadeQingInto(note, 0.23, 0.09, 0, bus);
     } else {
       const hit = this.buffers.get(profile.sample);
+      if (sequence === 'cleave') {
+        const edge = this.buffers.get('skill_blade');
+        const weight = last ? 1 : index ? .48 : .69;
+        const duration = last ? .41 : .135 / this.settings.battleSpeed;
+        if (edge) this.playSampleInto(edge,bus,.44*weight,last ? .74 : 1.16-index*.046,0,4400,duration);
+        this.playSolidImpactThumpInto(.31*weight,0,last ? 86 : 158-index*7,bus);
+        this.playJadeQingInto(last ? 324 : 531+index*57,duration,.096*weight,.009,bus,3100);
+        if (last) {
+          this.playWarDrumInto(.31,.016,bus);
+          this.playBianzhongBell(192,.59,.14,.046,bus);
+        }
+        return;
+      }
+      if (sequence === 'bolt') {
+        const pitch = 1440 + Math.min(index,6)*304;
+        this.weaponWind(bus,0,.073/this.settings.battleSpeed,pitch,4900,.24,index%2 ? -.23 : .23);
+        this.playJadeQingInto(pitch,.083,.062,.007,bus,4700);
+        if (last) {
+          const thunder = this.buffers.get('skill_thunder');
+          if (thunder) this.playSampleInto(thunder,bus,.39,.92,0,5200,.54);
+          this.playSolidImpactThumpInto(.28,.012,98,bus);
+        }
+        return;
+      }
       if (hound) {
         if (hit) this.playSampleInto(hit,bus,last ? .29 : .16,last ? .84 : 1.23,0,3700,last ? .34 : .108);
         this.playSolidImpactThumpInto(last ? .32 : .145,0,last ? 93 : 138,bus);
@@ -1839,6 +1929,11 @@ export class SoundEngine {
       }
       if (hit && profile.sample !== 'atk_swing' && profile.sample !== 'ui_swoosh') {
         this.playSampleInto(hit, bus, basic ? 0.23 : dense ? 0.32 : 0.44, heavy ? 0.88 : 1.01, 0, 5300, basic ? 0.23 : 0.86);
+      }
+      if(!dense && (heavy || profile.family==='blade')){
+        const root=heavy?332:821;
+        this.playJadeQingInto(root,basic?.11:.27,basic?.048:.075,.006,bus,3100);
+        if(!basic)this.playJadeQingInto(root*2.72,.147,.046,.017,bus,4000);
       }
       if (!soft) this.playSolidImpactThumpInto(basic ? 0.105 : heavy ? 0.32 : 0.23, 0, heavy ? 90 : 120, bus);
       if (!basic) {
@@ -1930,6 +2025,24 @@ export class SoundEngine {
     } else amplitude.connect(bus);
     wind.start(start);
     wind.stop(start+width+.009);
+  }
+
+  /** Ascension runs on the gallery clock, independent of battle speed.
+   * A single bell, two paired answers or three ascending triplets reach
+   * the jade strike together as the offering closes at 920 ms. */
+  public playOffering(cost:number):void {
+    const voice=this.claimVoice('offering',120,3,.94,true);
+    if(!voice)return;
+    const {bus}=voice;
+    const steps=cost===9?9:cost===4?4:1;
+    this.weaponWind(bus,0,.45,281,1813,.109);
+    this.playBianzhongBell(PENTATONIC_HZ[0]*.5,.79,.165,0,bus);
+    for(let i=0;i<steps;i++){
+      const delay=steps===1?.14:i*.406/(steps-1);
+      const pitch=PENTATONIC_HZ[steps===1?5:Math.round(i*8/(steps-1))];
+      const gain=steps===9?(i%3===0?.107:.054):steps===4?.103:.155;
+      this.playJadeQingInto(pitch,.33,gain,delay,bus,3400);
+    }
   }
 
   public playGrowth(major: boolean): void {

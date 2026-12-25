@@ -3,7 +3,7 @@ import { CAMPAIGN_STAGES } from '../data/campaign';
 import { deityAspect } from '../data/apotheosis';
 import { powerLedger, powerMark } from './powerDisplay';
 import { cardName, portrait } from './catalogue';
-import { originalSlots, migrationReceipt, deleteSlot, listAllSlots, persistSettings, previewBackup, saveSlot, slotBackupText, slotIssue } from '../engine/saveManager';
+import { previousSlot, originalSlots, migrationReceipt, deleteSlot, listAllSlots, persistSettings, previewBackup, saveSlot, slotBackupText, slotIssue } from '../engine/saveManager';
 import type { BattleState, SaveSlotData, SettingsData } from '../types';
 import type { MythborneApp } from './app';
 import { corners, fmt, headline, icon, jewel } from './insignia';
@@ -103,7 +103,7 @@ function saveSummary(s:SaveSlotData,gl:MythborneApp['gl']) {
     <div class="profile-rank">全阵战力 ${powerMark(formationPower(s).total)}</div>
     <div class="profile-stat"><span>神将 ${Object.keys(s.roster).length}</span><span>灵宝 ${Object.keys(s.treasures).length}</span>
       <span>${progress}</span>${floor>0?`<span>无尽 ${fmt(floor)} 重</span>`:''}</div>
-    <div class="profile-funds"><span>${jewel('gold')}修为 ${fmt(s.gold)}</span><span>${jewel('jade')}灵玉 ${fmt(s.jade)}</span></div>
+    <div class="profile-funds"><span>${jewel('gold')}修为 ${fmt(s.gold)}</span><span>${jewel('jade')}灵玉 ${fmt(s.jade)}</span><span>道源 ${s.daoSource}</span></div>
   </div>`;
 }
 
@@ -112,16 +112,16 @@ function importWarning(old:SaveSlotData, next:SaveSlotData) {
   const relics=Object.keys(old.treasures).filter(id=>!next.treasures[id]).length;
   const forms=Object.keys(old.roster).filter(id=>old.roster[id].awakened && !next.roster[id]?.awakened).length;
   const stages=CAMPAIGN_STAGES.filter(({id})=>old.clearedStages.includes(id) && !next.clearedStages.includes(id)).length;
-  const missing=[absent&&`${absent} 名神将`,relics&&`${relics} 件灵宝`,forms&&`${forms} 个证道形态`,
+  const missing=[old.daoSource>next.daoSource&&`${fmt(old.daoSource-next.daoSource)} 枚道源`,absent&&`${absent} 名神将`,relics&&`${relics} 件灵宝`,forms&&`${forms} 个证道形态`,
     stages&&`${stages} 关进度`,old.endlessFloor>next.endlessFloor&&`无尽 ${fmt(old.endlessFloor-next.endlessFloor)} 重进度`].filter(Boolean);
-  return missing.length?`导入将覆盖原档，失去 ${missing.join('、')}。建议先备份。`:'导入后将覆盖原档，建议先备份。';
+  return missing.length?`导入将覆盖原档，失去 ${missing.join('、')}。保留最近一次覆盖或重置前的副本。`:'导入后将覆盖原档，保留最近一次覆盖或重置前的副本。';
 }
 
 function slotsPanel(app:MythborneApp, slots:(SaveSlotData|null)[], intent?:Confirmation) {
   const {save:live,gl}=app;
   if (intent) {
     const {slot,save,kind}=intent, restore=kind==='restore', prior=slots[slot];
-    const warning=restore?(prior?importWarning(prior,save):'确认后将载入这份备份。'):'重置将清空这个存档的全部收藏、阵容和战役进度。';
+    const warning=restore?(prior?importWarning(prior,save):'确认后将载入这份备份。'):'重置会清空收藏、阵容和战役进度。保留最近一次覆盖或重置前的副本。';
     return `<section class="restore">
       <div class="restore-note"><div><h3>${restore?'导入至':'重置'}存档 ${slot+1}</h3>
       <p id="slot-warning" class="${prior?'negative':''}">${warning}</p></div>
@@ -152,8 +152,9 @@ function slotsPanel(app:MythborneApp, slots:(SaveSlotData|null)[], intent?:Confi
           ${!issue?`<button class="quiet" data-import="${i}" aria-label="导入至存档 ${i+1}">导入</button>`:''}
           ${s&&!issue?`<button class="quiet erase" data-reset-slot="${i}" aria-label="重置存档 ${i+1}">重置</button>`:''}
           ${here && issue?`<button class="quiet" data-snapshot>备份本次进度</button>`:''}
-          ${([4,3] as const).map(v=>originalSlots(i,v).map((_,j,list)=>
-            `<button class="quiet" data-original="${i}" data-before="${v}" data-copy="${j}">导出${v===4?' V3 原档':'旧档'}${list.length>1?' '+(j+1):''}</button>`
+          ${previousSlot(i)?`<button class="quiet" data-previous="${i}">导出覆盖或重置前存档</button>`:''}
+          ${([5,4,3] as const).map(v=>originalSlots(i,v).map((_,j,list)=>
+            `<button class="quiet" data-original="${i}" data-before="${v}" data-copy="${j}">导出${v===5?' V4 原档':v===4?' V3 原档':'旧档'}${list.length>1?' '+(j+1):''}</button>`
           ).reverse().join('')).join('')}
           </div>
         </div></article>`;
@@ -236,8 +237,9 @@ export class GamePanel {
     d.innerHTML=`<div class="lacquer paper-card sheet-${tab}">${corners}
         <header>${headline(titles[tab])}<button data-close-modal="1" class="quiet" aria-label="关闭">${icon('close')}</button></header>
         <div class="paper-content" data-scroll="panel-${tab}" tabindex="0">${inside}</div>
-        <footer><span role="status">${tab==='settings'?'即时生效，三个存档共用。':''}</span>${close}${tab==='retreat'?'<button class="plain danger" data-retreat>确认撤退</button>':''}</footer>
+        <footer><span role="status">${tab==='settings'?'设置自动保存':''}</span>${tab!=='settings'?'':app.screen==='battle'?'<button class="plain" data-snapshot>导出进度（不含本场）</button>':'<button class="plain" data-manage>存档管理 · 导入 / 导出</button>'}${close}${tab==='retreat'?'<button class="plain danger" data-retreat>确认撤退</button>':''}</footer>
       </div>`;
+    app.gl.gallery.register(d);
     const el=d.querySelector<HTMLElement>('.paper-card')!;
     const status=el.querySelector<HTMLElement>('[role=status]')!;
     const file=el.querySelector<HTMLInputElement>('#backup-file');
@@ -255,7 +257,7 @@ export class GamePanel {
       window.setTimeout(syncTier,700);
     }
     const savePreferences=()=>{
-      const msg=persistSettings(opts)?'已保存 · 三个存档共用':'本次设置仅在当前页面有效';
+      const msg=persistSettings(opts)?'已保存':'本次设置仅在当前页面有效';
       if (status.textContent!==msg) status.textContent=msg;
       const listen=el.querySelector<HTMLButtonElement>('[data-listen]')!;
       listen.disabled=opts.muted||!opts.masterVol||!opts.sfxVol;
@@ -310,8 +312,10 @@ export class GamePanel {
       const b=button.dataset;
       if (b.closeModal!=null) { app.dismissPanel(); return; }
       if (b.viewUnit!=null || b.viewOrders!=null) { app.inspectBattle(b.viewUnit); return; }
+      if (b.snapshot!=null) { download(JSON.stringify(app.save),app.save.slotIndex); return; }
       if (b.retreat!=null) { app.dismissPanel(); app.navigate('campaign'); return; }
       if (tab==='settings') {
+        if(b.manage!=null){app.openPanel('slots');return;}
         if (b.listen!=null) { app.sound.playCardCastReady(); return; }
         const active=button.getAttribute('aria-pressed')==='true';
         if (b.setQual) {
@@ -334,9 +338,14 @@ export class GamePanel {
         return;
       }
       if (b.switchSlot) { app.switchSave(Number(b.switchSlot)); return; }
-      if (b.snapshot!=null) { download(JSON.stringify(app.save),app.save.slotIndex); return; }
+      if(b.previous!=null){
+        const slot=Number(b.previous), raw=previousSlot(slot);
+        if(raw)download(raw,slot,'_previous');
+        else status.textContent='未找到备份';
+        return;
+      }
       if (b.original!=null) {
-        const slot=Number(b.original), v=b.before==='4'?4:3;
+        const slot=Number(b.original), v=b.before==='5'?5:b.before==='4'?4:3;
         const raw=originalSlots(slot,v)[Number(b.copy)];
         if(raw!=null) download(raw,slot,`_before_v${v}_${Number(b.copy)+1}`);
         else status.textContent='未找到旧档';

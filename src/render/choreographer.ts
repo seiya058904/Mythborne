@@ -90,8 +90,8 @@ export interface ChoreoCallbacks {
   onFloatingText: (callout: FloatingCallout) => void;
   onAudioSkill: (vfx: string, tier: 'basic' | 'ultimate' | 'exclusive' | 'treasure') => void;
   onAudioCue?: (cue: 'charge' | 'swing' | 'impact', vfx: SignatureVfxId, tier: 'basic' | 'ultimate' | 'exclusive',
-    index?: number, last?: boolean) => void;
-  onAudioSfx: (kind: 'hit' | 'crit' | 'heal' | 'shield' | 'death' | 'array' | 'array_break' | 'guardian' | 'reaction' | 'phase', extra?: string) => void;
+    index?: number, last?: boolean, sequence?: 'cleave' | 'bolt') => void;
+  onAudioSfx: (kind: 'hit' | 'crit' | 'heal' | 'shield' | 'death' | 'block' | 'shatter' | 'final' | 'array' | 'array_break' | 'guardian' | 'reaction' | 'phase', extra?: string) => void;
   onDuckBgm: (durationSec: number, ratio?: number) => void;
   onBattleEnded: (winner: 'player' | 'enemy', rounds: number, report: BattleSummaryReport) => void;
   onStateVisualDirty: () => void;
@@ -455,7 +455,10 @@ export class BattleChoreographer {
         const group = a.damagedUids.size > 1 || a.groupSupport;
         const lead = a.groupSupport ? .12 : group ? .48 : .91;
         const push = a.technique.delivery === 'avatar' ? a.last ? 1.124 : 1.071 :
-          a.technique.delivery === 'blade' ? 1.057 : 1.096;
+          a.technique.delivery === 'blade' ? 1.057 :
+          a.technique.delivery === 'arrow' ? a.last?1.137:1.055 :
+          a.technique.delivery === 'cleave' ? 1.118 :
+          a.cast.deityId.startsWith('boss_') ? 1.068 : 1.096;
         this.focusCameraOn(f.width*.5 + (f.target.x-f.width*.5)*lead,
           f.height*.45 + (f.target.y-f.height*.45)*lead, f.width, f.height, a.support ? 1.034 : push,
           a.contactAt - a.time + (a.last ? .21 : .335), reduced);
@@ -614,17 +617,23 @@ export class BattleChoreographer {
     const major = strong || ev.crit;
     const tv = visuals.get(ev.targetUid);
     const col: RGB = ev.crit ? [1, 0.88, 0.39] : direct ? a.technique.color : [0.65, 0.85, 1];
+    const delivery = a?.technique.delivery;
+    // One swing can cross several targets. Give each contact its own
+    // articulation, but reserve the low drum and decay for the final one.
+    const sequence = strong && a.hits.length > 1 && (delivery === 'cleave' || delivery === 'bolt')
+      && !fx.turbo && fx.actionFrame && cb.onAudioCue ? delivery : undefined;
     if (a && direct && fx.actionFrame) {
       playImpact(fx, fx.actionFrame);
-      if (!fx.turbo && a.accentedStroke) {
-        cb.onAudioCue?.('impact', a.cast.vfx, a.cast.skillKind, a.index, a.last);
+      if (!fx.turbo && (a.accentedStroke || sequence)) {
+        cb.onAudioCue?.('impact', a.cast.vfx, a.cast.skillKind, a.index, a.last, sequence);
       }
       a.land(fx.actionFrame.target, fx.actionFrame.actor);
       this.frameDt = 0;
     }
     if (!fx.turbo && !fx.reducedMotion && !secondary) {
       const heavy = strong && (!a?.index || a.last);
-      this.hitstopTimer = heavy ? (a?.last ? 0.097 : 0.067) : ev.crit ? 0.051 : strong ? 0.022 : 0.029;
+      const heavyPause=a?.technique.delivery==='cleave'?.124:a?.technique.delivery==='arrow'?.078:.097;
+      this.hitstopTimer = heavy ? (a?.last ? heavyPause : 0.059) : ev.crit ? 0.051 : strong ? 0.022 : 0.029;
       this.frameDt = 0;
     }
     this.settleTimer = Math.max(this.settleTimer, calloutLifetime(major, false) * 0.9);
@@ -634,7 +643,9 @@ export class BattleChoreographer {
     const dx = src ? tv.x - src.x : 0;
     const dy = src ? tv.y - src.y : (tv.y < this.screenH * 0.5 ? -1 : 1);
     const len = Math.max(1, Math.hypot(dx, dy));
-    const impulse = fx.reducedMotion ? 3 : secondary ? 9 : major ? 33 : 23;
+    const stopped=ev.shieldAbsorbed>0 && ev.amount===0;
+    const impulse = fx.reducedMotion ? 3 : stopped ? 6 : secondary ? 9 :
+      strong && !a.last ? 14 : major ? 33 : 23;
     if (!fx.turbo && !fx.reducedMotion && major && tv.ghosts.length < 3) {
       tv.ghosts.push({ x: tv.x, y: tv.y, roll: tv.roll, alpha: 0.38 });
     }
@@ -648,17 +659,18 @@ export class BattleChoreographer {
       fx.spawnSparks(tv.x, tv.y, 7, [...col, 0.96], 151, 6, 0.34, 52, 'shard');
     } else if (ev.isDot) fx.spawnFlame(tv.x, tv.y + 19, 26, [1, 0.46, 0.16, 0.8], 0.34);
     if (ev.crit) fx.spawnRing(tv.x, tv.y, 12, 71, [1, 0.87, 0.36, 0.87], 0.37, 4);
-    if (ev.shieldAbsorbed > 0 && (ev.shieldAfter === 0 || ev.amount > 0)) fx.playShieldBreak(tv.x, tv.y);
-
-    const blocked = ev.shieldAbsorbed > 0 && ev.amount === 0;
-    const name = blocked ? '护盾吸收' : ev.isCounter ? '反震' : ev.isDot ? '灼烧' : ev.isReaction ? ev.bonusLabel || '连携' :
+    const shattered=ev.shieldAbsorbed>0 && ev.shieldAfter===0;
+    if (ev.shieldAbsorbed && !fx.reducedMotion && !fx.turbo)
+      fx.impacts.intercept(ev.targetUid, tv, this.arena?.unitH ?? 111, shattered);
+    const name = stopped ? shattered ? '破盾' : '护盾吸收' : ev.isCounter ? '反震' : ev.isDot ? '灼烧' : ev.isReaction ? ev.bonusLabel || '连携' :
       ev.crit ? '暴击' : ev.elementMod === 'advantage' ? '克制' : '';
-    const label = !blocked && ev.shieldAbsorbed ? (name ? name + ' · ' : '') + '破盾 ' + ev.shieldAbsorbed : name;
-    const value = blocked ? String(ev.shieldAbsorbed) : '-' + ev.amount;
-    const cls = blocked ? 'ft-shield' : ev.isDot ? 'ft-dot' : ev.isReaction ? 'ft-chain' :
+    const label = !stopped && ev.shieldAbsorbed ? (name ? name + ' · ' : '') + (shattered?'破盾 ':'吸收 ') + ev.shieldAbsorbed : name;
+    const value = stopped ? String(ev.shieldAbsorbed) : '-' + ev.amount;
+    const cls = stopped ? 'ft-shield' : ev.isDot ? 'ft-dot' : ev.isReaction ? 'ft-chain' :
       ev.crit ? 'ft-crit' : strong ? 'ft-heavy' : ev.elementMod === 'advantage' || ev.isCounter ? 'ft-adv' : 'ft-dmg';
     this.unitCallout(cb, tv, ev.targetUid, cls, label, value, ev.crit ? 'critical' : major ? 'major' : 'normal');
-    cb.onAudioSfx(ev.crit ? 'crit' : 'hit');
+    if (shattered || stopped) cb.onAudioSfx(shattered?'shatter':'block');
+    else if (!sequence || a?.last) cb.onAudioSfx(ev.crit?'crit':'hit');
     const outgoing = ev.sourceUid === 'treasure' && this.relic?.pending.size;
     this.waitTimer = fx.turbo ? 0.008 : secondary ? 0.065 : direct || outgoing ? 0.024 : 0.098;
   }
@@ -863,7 +875,7 @@ export class BattleChoreographer {
           this.activeBanner = {
             kicker: `${def?.title || ''} · ${def?.name || ''} 形态蜕变`,
             title: ev.label,
-            tag: 'phase',
+            tag: 'phase', deityId:ev.deityId,
             accentHex: '#FF6B78',
             timer: 1.6,
             maxTimer: 1.6,
@@ -874,7 +886,7 @@ export class BattleChoreographer {
             this.focusCameraOn(v.x, v.y, screenW, screenH, 1.08, 0.95, false);
           }
         }
-        cb.onAudioSfx('phase');
+        cb.onAudioSfx('phase',ev.deityId);
         if (v) playBossPhase(fx, ev.deityId, v, screenW, screenH);
         this.waitTimer = turbo ? 0.36 : 0.96;
         return;
@@ -1017,7 +1029,7 @@ export class BattleChoreographer {
           }
           fx.playDeathShatter(tv.x, tv.y);
           this.unitCallout(cb, tv, ev.targetUid, 'ft-status', '陨落', '', 'minor');
-          cb.onAudioSfx('death');
+          cb.onAudioSfx(final&&!turbo?'final':'death');
         }
         this.settleTimer = Math.max(this.settleTimer, 0.83);
         this.waitTimer = turbo ? 0.055 : 0.165;

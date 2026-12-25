@@ -145,3 +145,20 @@ input.level-range::-moz-range-thumb { width:17px; height:17px; transform:rotate(
   .growing .training .progression button { height:32px; min-height:32px; }
   .mastered { padding:8px 0; }
 }
+
+/* The lit section of the bridge previews the exact level on the slider.
+   Existing checkpoints remain jade. Only the next purchase reflects gold. */
+.training .checkpoints::before {
+  left:var(--first); right:var(--first);
+  background:linear-gradient(90deg,#9eeabe,#ffe08f var(--span),#876b45 var(--span));
+}
+.training .mastered {
+  background:linear-gradient(0deg,#071e1e 0%,#071e1e85 40%,#081c1866 70%,#071e1e),
+    var(--immortals) 1% 99%/204% 204%;
+  border-block:1px solid #dbb76b63; text-shadow:0 1px 3px #000;
+}
+.training .mastered p {color:#ffeec3;}
+@media(prefers-reduced-motion:no-preference) {
+  body:not(.calm) .training .checkpoints button[aria-pressed=true] i {animation:reached .31s ease-out;}
+}
+@keyframes reached {0%{transform:scale(.88)}48%{transform:scale(1.16)}}

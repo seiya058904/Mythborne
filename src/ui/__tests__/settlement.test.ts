@@ -40,7 +40,7 @@ describe('战报',()=>{
   });
   it('opens a ready ascension from both the defeat shortcut and ledger, never offers a capped upgrade',()=>{
     const s=createFreshSave(0);
-    s.roster.baize.level=50;
+    s.daoSource=9; s.roster.baize.level=50;
     s.clearedStages.push('4-3','5-3','endless-3');
     const report:BattleSummaryReport={
       winner:'enemy',rounds:25,cardsPlayed:4,exclusivesPlayed:1,treasuresActivated:3,
@@ -52,7 +52,7 @@ describe('战报',()=>{
       report,winner:report.winner,rounds:report.rounds,
     });
     const ready=render();
-    expect(ready).toContain('应劫 · 白泽');
+    expect(ready).toContain('证道 · 白泽');
     expect(ready.match(/data-result-hero="baize" data-result-rite/g)).toHaveLength(2);
     expect(ready).not.toContain('修行 · 白泽');
     s.roster.baize.awakened=true;

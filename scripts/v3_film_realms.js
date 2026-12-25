@@ -6,14 +6,15 @@ import { resolve } from 'node:path';
 import { buildEndlessStage } from '../src/data/campaign';
 import { advanceGrowth } from '../src/engine/progression';
 import { formationPower } from '../src/engine/power';
-import { awardAscension, trialStage } from '../src/engine/trials';
+import { ascend, trialStage, trialStatus } from '../src/engine/trials';
 import { createBattleState, executeArenaRound, pickAutoCardUid, playCard, simulateFullBattle } from '../src/engine/battleEngine';
 
 const path=resolve('output/v3/films');
 const source=process.env.MYTHBORNE_CAST || 'casting-v3';
 const prefix=process.env.MYTHBORNE_REALMS || 'realms';
 if(![source,prefix].every(v=>/^[a-zA-Z0-9_-]+$/.test(v)))throw Error('Choose named fixture folders');
-const book=readFileSync(resolve(path,source,'gallery.json'),'utf8');
+const showcase=process.env.MYTHBORNE_ENSEMBLES==='endgame';
+const book=readFileSync(showcase?'docs/Mythborne-V5-Endgame.json':resolve(path,source,'gallery.json'),'utf8');
 const seeds=[2719,3336,8923,15041,63101,605,9001,39157,482,2015,33777,65179];
 const sets=[
   {key:'creation',name:'造化补天',floor:19,
@@ -38,8 +39,14 @@ const sets=[
     pages:['art_divine_focus','art_battle_drum','array_liangyi','guard_tishen']},
 ];
 
+if(showcase) {
+  const save=JSON.parse(book);
+  sets.push({key:'endgame',team:save.formation,floor:save.endlessFloor});
+}
+
 function prepare(set){
   const save=JSON.parse(book);
+  if(showcase)return {save,power:formationPower(save).total};
   save.playerName=set.name;
   save.endlessFloor=set.floor;
   save.clearedStages=save.clearedStages.filter(id=>!id.startsWith('endless-')||Number(id.slice(8))<set.floor);
@@ -64,7 +71,8 @@ function prepare(set){
       trials.push({id,seed,winner,rounds});
       save.totalBattles++;
       if(winner!=='player')continue;
-      if(!awardAscension(save,trial,lineup))throw Error('Not qualified: '+id);
+      save.daoSource=trialStatus(save,id).cost; // staged rehearsal only
+      if (!ascend(save,id,()=>true))throw Error('Not qualified: '+id);
       break;
     }
     if(!save.roster[id].awakened)throw Error('No trial won: '+id);
@@ -120,7 +128,7 @@ function audition(set,save,seed){
 const only=process.env.MYTHBORNE_ENSEMBLES?.split(',')??sets.map(s=>s.key);
 if(!only.length || only.some(key=>!sets.some(s=>s.key===key)))throw Error('Unknown ensemble');
 for(const set of sets.filter(s=>only.includes(s.key))){
-  const record=prepare(set),all=seeds.map(seed=>audition(set,record.save,seed));
+  const record=prepare(set),all=(showcase?[3201]:seeds).map(seed=>audition(set,record.save,seed));
   const winning=all.filter(s=>s.winner==='player'&&s.seconds<=200);
   const expect=winning.sort((a,b)=>b.score-a.score)[0];
   if(!expect)throw Error('No timely first clear '+set.key);

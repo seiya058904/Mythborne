@@ -504,7 +504,33 @@
   border:1px solid #ffefa468; background-color:#07171b; color:var(--brass); box-shadow:0 1px 3px #070f0f; }
 .presets .miniature small { line-height:1.25; color:var(--moon); text-align:center; }
 .presets .preset-size { display:inline-block; }
-.on-stage .relic-rack b { text-wrap:balance; }
+/* Keep an eight-character treasure on the baseline of the shorter names.
+   Below 13px per glyph, give the entire row a shared two-line title. */
+.relic-caption { width:100%; min-width:0; container-type:inline-size; }
+.on-stage .relic-rack .relic-caption b {
+  display:grid; align-content:center; text-wrap:balance;
+  height:clamp(19px,1.58vw,36px);
+  font-size:clamp(13px,calc(99cqi / var(--letters)),clamp(16px,1.36vw,31px));
+}
+@container (width < 106px) {
+  .on-stage .relic-rack .relic-caption b { height:32px; font-size:14px; line-height:16px; }
+}
+@media(max-width:380px) {
+  .on-stage .arrange-heading .command-tip { font-size:12px; margin:0; }
+}
+@media(min-width:551px) and (max-width:959px) and (max-height:500px) {
+  .workbench.campaign .on-stage .arrange-heading { margin:0; }
+  .workbench.campaign .on-stage .squad-field { margin-bottom:2px; gap:4px; }
+  .campaign .on-stage .relic-rack button { padding:0; }
+  .campaign .on-stage .relic-rack .relic-stand { width:32%; flex:none; }
+  .campaign .on-stage .relic-caption b { font-size:13px; line-height:14px; height:28px; }
+  .campaign .on-stage .relic-caption { line-height:1.05; }
+  .campaign .on-stage .relic-caption .rating { font-size:13px; }
+}
+@media(min-width:960px) and (max-height:700px) {
+  .on-stage .squad-field { margin-bottom:4px; }
+  .squad-field button.fighter { --portrait-h:clamp(60px,calc(31vh - 126px),86px); }
+}
 @media(max-width:1170px) {
   .scroll-rack .binding { width:36px; }
   .scroll-rack button { gap:5px; }

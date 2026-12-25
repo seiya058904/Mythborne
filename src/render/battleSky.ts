@@ -1,3 +1,4 @@
+import { WOODCUTS } from './woodcuts';
 import { smooth, type MotionFrame, type RGB } from './battleMotion';
 
 /** Additional shapes use the existing instanced pixel brush. A positive
@@ -674,7 +675,7 @@ export const BATTLE_STROKE_GLSL = `
     if (top>.824 || abs(top-.679)<.029) paper=blue;
     rgb = paper * (.89 + .11*sin(blade+seed) - .28*step(.391,centre));
     a = v_color.a;
-  } else {
+  } else if (mode < 49.5) {
     // Raised, overlapping plates. The staggered rows taper to a
     // single keel. Keep the white edges thin against the icy body.
     float v = q.y*.5+.5;
@@ -694,6 +695,7 @@ export const BATTLE_STROKE_GLSL = `
     if (abs(tip)<.047 || edge>.941) rgb=pearl;
     if (edge>.978 || abs(q.x)<.018) rgb=vec3(1.,.715,.281);
     a = v_color.a;
+  ${WOODCUTS}
   }
 `;
 
@@ -702,6 +704,7 @@ export interface BattleSkyUniforms {
   u_battleCue: WebGLUniformLocation | null;
   u_battleStrike: WebGLUniformLocation | null;
   u_battleSigil: WebGLUniformLocation | null;
+  u_reflection: WebGLUniformLocation | null;
 }
 
 export interface BattleSky {
@@ -711,6 +714,7 @@ export interface BattleSky {
   aspect: number;
   grade: number;
   mode: number;
+  reflection?: number;
   startX: number;
   startY: number;
   endX: number;
@@ -726,6 +730,7 @@ export function bindBattleSky(gl: WebGL2RenderingContext, u: BattleSkyUniforms, 
     gl.uniform4f(u.u_battleTone, 0, 0, 0, 0);
     return;
   }
+  gl.uniform1i(u.u_reflection,sky.reflection??0);
   gl.uniform4f(u.u_battleTone, ...sky.tone, sky.weight);
   gl.uniform4f(u.u_battleCue, sky.time, sky.aspect, sky.grade, sky.mode);
   gl.uniform4f(u.u_battleStrike, sky.startX, sky.startY, sky.endX, sky.endY);
@@ -764,6 +769,17 @@ function aspectOf(f: MotionFrame): number {
   }
 }
 
+// A second exposure for the ascended company. The brightest terrain detail
+// catches it first. Each family has a different direction and decay.
+const reflections:Record<string,number>={
+  ao_bing:1, yunxiao:1, sha_wujing:1, zhao_gongming:1, zhu_bajie:1, boss_aobing:1,
+  wen_zhong:2, leizhenzi:2, boss_wenzhong:2,
+  niu_mowang:3, hong_haier:3, boss_niumowang:3,
+  fuxi:4, laojun:4, tang_sanzang:4, guanyin:4,
+  hou_yi:5, tieshan:5, jiang_ziya:5,
+  baize:6, shen_gongbao:6, boss_luohou:6, boss_lijing:6,
+};
+
 export function castSky(frame: MotionFrame, zoom: number, offsetX: number, offsetY: number): BattleSky | undefined {
   const { action: a, width, height, windup, launch, recover, home, sweepTarget } = frame;
   if (!a.strong || frame.reduced || !windup || recover >= 1) return;
@@ -776,6 +792,7 @@ export function castSky(frame: MotionFrame, zoom: number, offsetX: number, offse
     0.47 + 0.53 * Math.max(frame.fade, 1 - recover) : 0.34 + 0.66 * frame.fade);
   return {
     tone: a.technique.color, weight,
+    reflection:a.awakened||a.cast.deityId.startsWith('boss_')?reflections[a.cast.deityId]:undefined,
     time: a.time - a.windupAt, aspect: width / height, grade: a.grade * 0.25, mode: aspectOf(frame),
     startX: x(home.x), startY: y(home.y), endX: x(sweepTarget.x), endY: y(sweepTarget.y),
     windup, launch: a.index ? 1 : launch, impact: strike * (a.last ? 1 : a.index ? 0.38 : 0.74), finish: 0,
@@ -787,6 +804,15 @@ uniform vec4 u_battleTone;
 uniform vec4 u_battleCue;
 uniform vec4 u_battleStrike;
 uniform vec4 u_battleSigil;
+uniform int u_reflection;
+
+// Angular interpolation at three scales gives a fork an irregular contour.
+// The root stays pinned to its cloud, even between consecutive strikes.
+float cleft(float x) {
+  vec2 n = fract((floor(x)+vec2(0.,1.))*.1031);
+  n *= n+33.33;
+  return mix(fract(n.x*(n.x+n.x)),fract(n.y*(n.y+n.y)),fract(x))-.5;
+}
 
 float battleLine(float d, float w) {
   return 1. - smoothstep(w * .35, w, abs(d));
@@ -952,12 +978,17 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
   if (mode == 2 || mode == 14) {
     // The storm gathers on the horizon. Lightning descending onto a unit
     // belongs to the physical spell, not the sky behind the other rank.
-    float u = p.x + .014 * floor(t * 6.);
-    float spine = abs(fract(u * 6.31) - .5) * .093 + abs(fract(u * 18.4 + .13) - .5) * .046;
-    float delta = p.y - .118 - .037 * cos(u * 8.) - spine;
+    float leader = floor(max(0.,t)*5.);
+    float u = local.x * .96;
+    float spine = .098*cleft(u*7.+21.) + .045*cleft(u*31.+13.+leader) + .021*cleft(u*107.+leader*7.);
+    float delta = p.y - .116 - .082*abs(u) - spine;
+    float slot = fract(u*4.8+.71);
+    float tail = slot-.26;
+    float fork = delta + tail*(u<0.?.19:-.16) + .02*cleft(u*83.+leader)*tail;
+    float branch = battleLine(fork,.0026)*(1.-smoothstep(.08,.52,tail))*step(0.,tail);
     float power = pulse + .23 * throwK + .24 * grade;
     float extent = 1. - smoothstep(.12,.53 + grade * .16,abs(local.x));
-    vec3 bolt = tone * battleLine(delta,.051) * .38 + vec3(.91,.97,1.) * battleLine(delta,.0051);
+    vec3 bolt = tone * battleLine(delta,.035) * .47 + vec3(.91,.97,1.) * (battleLine(delta,.0038)+.75*branch);
     shade += bolt * (.39 + .43 * power) * extent * (1. - groundAlpha);
     shade += tone * battleLine(local.x,.073) * pulse * .37 * crown;
     if (mode == 14) {
@@ -1044,6 +1075,46 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
     shade += reach * border * (.684 * edge + .417 * web) * (.473+.527*throwK);
     shade += reach * amber * battleLine(seam,.047) * (.417 + .491 * pulse);
   }
+  if (u_reflection > 0 && groundAlpha>.025 && release<.001) {
+    // Foreshorten the same ripples in landscape and portrait. The locus
+    // travels with the weapon. The floor itself stays under the camera.
+    vec2 foot = (p-mix(start,hit,throwK)*ratio)*vec2(1.,2.45);
+    vec2 pattern = floor(ground*vec2(768.,432.));
+    float ink = smoothstep(.05,.47,light) * groundAlpha;
+    float spread = length(foot);
+    float pool = 1.-smoothstep(.06,.53+.21*pulse,spread);
+    float glow = 0.;
+    vec3 rim = tone;
+    if (u_reflection==1) {
+      float shift = cleft(.43*pattern.y+floor(t*5.));
+      float sheet = length(foot+vec2(.067*shift,.019*shift));
+      float tide = sin(sheet*54.-6.5*t+5.*shift);
+      glow = smoothstep(.63,1.,tide)*pool + .38*battleLine(foot.x+.038*shift,.053)*crown;
+      rim = mix(tone,vec3(.27,.98,.91),.54);
+    } else if (u_reflection==2) {
+      float fork = foot.x+.042*cleft(pattern.y*.24)+.093*cleft(pattern.y*.063);
+      glow = battleLine(fork,.067)*.67 + battleLine(abs(fork)-.093,.01)*pool;
+      rim = vec3(.6,.72,1.);
+    } else if (u_reflection==3) {
+      float seam = abs(foot.x+.16*cleft(pattern.y*.04)) + abs(foot.y-.015)*.51;
+      glow = battleLine(seam-.39*throwK,.022)+smoothstep(.63,1.,sin(seam*87.-3.*t))*pool;
+      rim = vec3(1.,.354,.066);
+    } else if (u_reflection==4) {
+      float pillar=foot.x+.091*foot.y;
+      float silk=sin(pillar*29.+.91*t)+sin(pillar*103.-t)*.37;
+      glow=pool*(.5+.5*silk)+.5*battleLine(abs(pillar)-.127,.022);
+      rim=mix(tone,vec3(1.,.89,.49),.49);
+    } else if (u_reflection==5) {
+      float shaft=foot.x*.7+foot.y*.28;
+      glow=pool*smoothstep(.26,.84,sin(shaft*46.+6.*t))+.56*battleLine(shaft,.113);
+    } else {
+      float ring=length(floorPos);
+      float phi=atan(floorPos.y,floorPos.x+.0001);
+      float fan=pow(max(0.,cos(phi*12.+t)),5.);
+      glow=battleLine(ring-.28-.125*throwK,.017)+fan*pool;
+    }
+    shade += rim*(.27+.34*pulse)*glow*ink;
+  }
   float field = 1. - smoothstep(.03,.43 + .12*grade,distanceToHit);
   shade += tone * field * field * (.044 + .095 * throwK + .52 * pulse);
   if (release > .001) {
@@ -1058,7 +1129,22 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
     float silk = max(0.,cos(shaft * 23.) * .61 + .31 * cos(shaft * 37.));
     float veil = battleLine(shaft,.95) * smoothstep(-.04,.15,-local.y) * (.35 + silk);
     vec3 gold = mix(tone,vec3(1.,.82,.32),.48);
-    shade += gold * (rays * .48 + rise * veil * .57 + .27 * rim * (1. - release));
+    // The last line runs from the attacker through the defeated unit.
+    // Darken the distant plate for a beat, keeping damage and HUD untouched.
+    vec2 axis=(hit-start)*ratio;
+    axis=length(axis)>.001?normalize(axis):vec2(.79,-.613);
+    float along=dot(local,axis);
+    float across=dot(local,vec2(-axis.y,axis.x));
+    float widthK=.005+.066*rise*max(0.,1.-1.83*abs(along));
+    float edge=across+.012*cleft(along*34.);
+    float tip=1.-smoothstep(.18,.66,abs(along));
+    float stroke=battleLine(edge,widthK)*tip;
+    float nib=battleLine(edge-widthK*.87,.0041)*tip*smoothstep(.15,.78,rise);
+    float streak=step(.18,fract((across+.045*cleft(along*5.))*64.+along*1.2));
+    vec3 paper=vec3(.028,.015,.061)+vec3(.28,.113,.064)*smoothstep(.19,.79,light);
+    shade=mix(shade,paper,rise*.91);
+    shade += gold * (rays * .53 + rise * veil * .57 + .27 * rim * (1. - release));
+    shade += rise*(vec3(1.,.94,.72)*nib*.74+gold*stroke*(.19+.65*streak));
   }
   return mix(col, max(vec3(0.),shade), weight);
 }

@@ -29,7 +29,8 @@ account.formation=[hero,null,null,null,null,null];
 account.deckScrolls=[];
 account.totalBattles=account.totalWins;
 account.updatedAt=1760000000000;
-if(trialStatus(account,hero).state!=='ready') throw Error('Fixture cannot enter the trial');
+account.daoSource=trialStatus(account,hero).cost;
+if(trialStatus(account,hero).state!=='ready') throw Error('Fixture has insufficient level or source');
 
 function write(id,stage,save) {
   const seed=2719;

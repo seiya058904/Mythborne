@@ -222,6 +222,13 @@ export function summarizeSupport(recipients: readonly string[], queue: readonly 
 
 export class SkillTrack {
   readonly technique: Technique;
+  private firstAim?:Point;
+
+  // Lock the scenery to the initial sight line. Reproject it on orientation
+  // changes, without freezing the actual contact or retargeting the weapon.
+  scenery(aim:Point){
+    return this.firstAim??={...aim};
+  }
   readonly strong: boolean;
   readonly close: boolean;
   readonly support: boolean;
@@ -286,7 +293,7 @@ export class SkillTrack {
     this.groupSupport = !!this.supportEvents;
     this.recipientUids = this.revivalTargets.size ? [...new Set([...this.revivalTargets, ...recipients])] :
       this.support || this.groupSupport ? recipients : [];
-    this.cutIn = showCut && this.strong ? 1.16 + Math.min(0.18, Math.max(0, cast.skillName.length - 6) * 0.036) : 0;
+    this.cutIn = showCut && this.strong ? (cast.skillKind === 'exclusive' ? .98 : 1.16) + Math.min(0.18, Math.max(0, cast.skillName.length - 6) * 0.036) : 0;
     this.windupAt = Math.max(0, this.cutIn - 0.19);
     const heavy = this.technique.delivery === 'cleave' || this.technique.delivery === 'avatar';
     const gather = this.strong ? (heavy ? 0.48 : 0.4) : heavy ? .313 : this.close ? .254 : .226;
@@ -325,7 +332,7 @@ export class SkillTrack {
 
   /** Contact and the previous stroke are snapshots, independent of recoil. */
   reflow(p: ArenaProjection, target?: Point, previous?: Point): void {
-    for (const point of [this.impactPoint, this.previousPoint, this.previousPose, this.piercedPoint]) {
+    for (const point of [this.impactPoint, this.previousPoint, this.previousPose, this.piercedPoint, this.firstAim]) {
       if (!point) continue;
       const center = point === this.impactPoint ? target : point === this.previousPoint ? previous : undefined;
       Object.assign(point, p.point(point.x, point.y, center));
@@ -439,6 +446,46 @@ export class SkillTrack {
       actor.tiltX = (0.26 * anticipation - 0.12 * travel) * side * intensity;
       actor.tiltY = -0.17 * windup * intensity;
       actor.pulse = (0.12 * windup - 0.08 * travel) * intensity;
+    }
+    // A short preparation unique to the instrument. The offset vanishes
+    // exactly at contact, so the sampled melee tip and hurtbox stay coupled.
+    if(!reduced && !this.index){
+      const beat=Math.sin(launch*Math.PI)*intensity;
+      const spring=beat*scale*(this.strong?1:.73);
+      const load=anticipation*intensity*scale;
+      switch(this.cast.deityId){
+        case 'sun_wukong': actor.y-=23*spring; actor.roll+=hand*.19*beat;break;
+        case 'nezha': actor.y-=16*spring;actor.x+=hand*11*spring;break;
+        case 'yang_jian': actor.y-=9*load;actor.tiltX+=hand*.19*beat;break;
+        case 'pangu': actor.y+=11*load-21*spring;actor.roll-=hand*.16*beat;break;
+        case 'xingtian': actor.roll-=hand*.24*beat;actor.x-=hand*13*load;break;
+        case 'hou_yi': actor.x-=hand*15*load;actor.roll+=hand*.16*beat;break;
+        case 'ao_bing': actor.y+=9*load-8*spring;actor.tiltY-=.14*beat;break;
+        case 'niu_mowang': case 'boss_niumowang':
+          actor.y+=14*load+8*spring;actor.roll+=hand*.17*beat;break;
+        case 'zhu_bajie':actor.roll+=hand*.25*beat;actor.x-=hand*12*spring;break;
+        case 'tongtian':actor.y-=24*load;actor.tiltX-=hand*.21*beat;break;
+        case 'yuanshi':actor.y-=20*spring;actor.pulse+=.09*beat;break;
+        case 'wen_zhong':case 'boss_wenzhong':
+          actor.roll+=hand*Math.sin(2*Math.PI*launch)*.16*beat;break;
+        case 'hong_haier':actor.y-=21*spring;actor.roll-=hand*.14*beat;break;
+        case 'tieshan':actor.roll-=hand*.26*beat;actor.tiltY+=.21*beat;break;
+        case 'yunxiao':actor.x-=hand*18*spring;actor.y-=11*load;break;
+        case 'leizhenzi':actor.y-=31*spring;actor.tiltY+=.2*beat;break;
+        case 'shen_gongbao':actor.x-=hand*19*spring;actor.roll+=hand*.12*beat;break;
+        case 'nuwa':actor.y-=17*spring;actor.pulse+=.074*beat;break;
+        case 'laojun':actor.roll+=.17*beat;actor.y-=11*load;break;
+        case 'fuxi':actor.tiltX+=.23*beat;actor.pulse+=.074*load;break;
+        case 'zhao_gongming':actor.x+=hand*18*spring;actor.tiltX+=.14*beat;break;
+        case 'guanyin':actor.y-=14*load;actor.lift+=.7*beat;break;
+        case 'jiang_ziya':actor.roll-=hand*.14*beat;actor.y+=12*spring;break;
+        case 'tang_sanzang':actor.lift+=.96*beat;actor.pulse+=.1*beat;break;
+        case 'sha_wujing':actor.x+=hand*9*spring;actor.roll-=hand*.2*beat;break;
+        case 'baize':actor.y-=11*spring;actor.tiltX-=hand*.19*beat;break;
+        case 'boss_luohou':actor.pulse+=.18*beat;actor.y-=21*load;break;
+        case 'boss_lijing':actor.y-=25*load;actor.y+=12*spring;break;
+        case 'boss_aobing':actor.y-=26*spring;actor.roll+=hand*.19*beat;break;
+      }
     }
     if (this.index && this.previousPose && launch < 1) {
       const shift = smooth(launch);

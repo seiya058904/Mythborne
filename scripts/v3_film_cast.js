@@ -11,7 +11,7 @@ import { buildEndlessStage, CAMPAIGN_STAGES } from '../src/data/campaign';
 import { PLAYABLE_DEITY_IDS } from '../src/data/deities';
 import { claimBattleVictory, loadOrCreateSlot } from '../src/engine/saveManager';
 import { advanceGrowth } from '../src/engine/progression';
-import { awardAscension, trialStage } from '../src/engine/trials';
+import { ascend, trialStage, trialStatus } from '../src/engine/trials';
 import { createBattleState, executeArenaRound, pickAutoCardUid, playCard, simulateFullBattle } from '../src/engine/battleEngine';
 
 const store = new Map();
@@ -57,7 +57,8 @@ function lineup(team,floor) {
       trials.push({id,seed,winner,rounds});
       s.totalBattles++;
       if (winner!=='player') continue;
-      if (!awardAscension(s,stage,deployed)) throw Error('Unavailable ascension '+id);
+      s.daoSource=trialStatus(s,id).cost; // staged rehearsal only
+      if (!ascend(s,id,()=>true)) throw Error('Unavailable ascension '+id);
       complete=true;
       break;
     }

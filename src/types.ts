@@ -524,6 +524,7 @@ export interface SaveSlotData {
   clearedStages: string[];
   claimedRewards: string[];
   endlessFloor: number;
+  daoSource: number;
   totalPulls: number;
   totalTreasurePulls: number;
   totalBattles: number;

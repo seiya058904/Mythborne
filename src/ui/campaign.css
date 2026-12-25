@@ -204,3 +204,11 @@
   .workbench.campaign .relic-rack small { font-size:12px; }
   .workbench.campaign .squad-content .command-tip { margin-top:3px; }
 }
+
+.war-portrait .fief {
+  position:absolute; inset:0; opacity:.67; image-rendering:pixelated; pointer-events:none;
+  mask-image:linear-gradient(#000 28%,#0009 79%,transparent); transition:transform .43s,opacity .24s;
+}
+.fighter:is(:focus-visible,:hover) .fief { transform:scale(1.09) translateY(-2%); opacity:.95; }
+.fighter:has(.fief) .hero-name b { color:color-mix(in srgb,var(--tier),#ffedce 62%); }
+.fighter:has(.fief) .war-portrait { box-shadow:inset 0 2px color-mix(in srgb,var(--tier),#ffeec2 32%); }

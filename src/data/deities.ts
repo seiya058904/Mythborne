@@ -2011,7 +2011,7 @@ export const DEITIES: Record<string, DeityDef> = {
   enemy_fire_demon: {
     id: 'enemy_fire_demon',
     name: '赤焰妖将',
-    title: '火焰山先锋',
+    title: '焚山大将军',
     rarity: 1,
     path: 'martial',
     faction: 'west',
@@ -2019,7 +2019,7 @@ export const DEITIES: Record<string, DeityDef> = {
     role: 'warrior',
     playable: false,
     artId: 'enemy_fire_demon',
-    lore: '火焰山熔岩妖将，挥炎刀焚烧前排。',
+    lore: '曾以一刀劈开熔岩河，如今披熔甲镇守火焰山。炎刀挥落，敌军前排尽入火海。',
     baseStats: { hp: 1320, atk: 164, def: 86, spd: 104, crit: 0.14, critDmg: 1.55 },
     passive: { name: '炎躯', desc: '灼热难近。', key: 'none' },
     basic: {
@@ -2194,7 +2194,7 @@ export const DEITIES: Record<string, DeityDef> = {
   enemy_chaos_fiend: {
     id: 'enemy_chaos_fiend',
     name: '混沌魔灵',
-    title: '太虚孽障',
+    title: '太虚玄后',
     rarity: 2,
     path: 'immortal',
     faction: 'primordial',
@@ -2202,7 +2202,7 @@ export const DEITIES: Record<string, DeityDef> = {
     role: 'mage',
     playable: false,
     artId: 'enemy_chaos_fiend',
-    lore: '太虚裂隙溢出的混沌玄石魔灵，擅破甲与虚空列攻。',
+    lore: '玄石化形，执掌太虚。她将一道裂隙封在掌中，抬眼破甲，覆手便能击穿整列。',
     baseStats: { hp: 1380, atk: 174, def: 96, spd: 108, crit: 0.16, critDmg: 1.6 },
     passive: { name: '混沌外壳', desc: '坚韧诡谲。', key: 'none' },
     basic: {

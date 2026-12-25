@@ -39,7 +39,7 @@ function specimen(o: Entry, gl: GlEngine, current: string, pin: string) {
       <div class="mini-art"><div class="cameo">${portrait(gl,o.kind,o.id,'relic',o.awakened)}</div>
         ${lv?`<span class="ordinal">${lv}</span>`:''}
         ${installed?`<span class="installed">${installed}</span>`:''}
-        ${ready?`<span class="ready-actions ${ready==='突破'||ready==='进阶'||ready==='应劫'?'ascend':''}" title="可${ready}">${alertDot('可'+ready)}<i>${ready}</i></span>`:''}
+        ${ready?`<span class="ready-actions ${ready==='突破'||ready==='进阶'||ready==='证道'?'ascend':''}" title="可${ready}">${alertDot('可'+ready)}<i>${ready}</i></span>`:''}
         ${pin===o.id?'<span class="pin-mark">固定</span>':''}
       </div><b>${o.name}</b>${powerMark(o.power)}
     </button>`;
@@ -63,7 +63,7 @@ export class BookShelf {
     const order = k==='scroll' ? ['排序','灵力','战力'] : ['排序','品阶','战力','等级'];
     const equipped = '已'+wornLabel[k];
     const quick = ['全部','已拥有',equipped,k==='scroll'?'未选用':'可成长','未解锁'];
-    const extended = ['全部','已拥有',equipped,'未选用',...(k==='scroll'?[]:['可成长',k==='deity'?'可突破':'可进阶']),...(k==='deity'?['可应劫','已证道']:[]),'未解锁'];
+    const extended = ['全部','已拥有',equipped,'未选用',...(k==='scroll'?[]:['可成长',k==='deity'?'可突破':'可进阶']),...(k==='deity'?['可证道','已证道']:[]),'未解锁'];
     const buttons = (key:Facet, labels:string[]) => labels.map((v,i) =>
       `<button data-facet="${key}" data-pick="${i?esc(v):''}" aria-pressed="${(i?v:'')===f[key]}">${esc(v)}</button>`).join('');
     const group = (key:Facet, title:string) => {
@@ -100,13 +100,13 @@ export class BookShelf {
     </footer>`;
   }
 
-  render(items: Entry[], gl: GlEngine, k: Collection, id: string, pin: string, position?:string) {
+  render(items: Entry[], gl: GlEngine, k: Collection, id: string, pin: string, daoSource:number, position?:string) {
     this.items=items;
     return `<section class="catalogue" data-register="${k}">
       <div class="shelf-head">
         <h2>${position?'选择'+kindLabel[k]:kindLabel[k]+'图鉴'}</h2>
         ${position?`<button class="editing-now" data-book="selected">${position} · 查看已选 ›</button>`:
-          `<span>已获 ${items.filter(i=>i.owned).length} / ${items.length}</span>`}
+          `<span>已获 ${items.filter(i=>i.owned).length} / ${items.length}${k==='deity'?`<b class="dao-stock" title="鸿蒙道源 · 用于神将证道"><i class="dao-gem"></i>道源 ${daoSource}</b>`:''}</span>`}
       </div>
       <div class="book-leaf">${this.controls(k)}${this.results(gl,k,id,pin,!!position)}</div>
     </section>`;
@@ -145,6 +145,7 @@ export class BookShelf {
       const area=document.createElement('template');
       area.innerHTML=this.results(gl,k,id,pin,editing);
       for(const part of ['.shelf','footer']) book.querySelector(part)!.replaceWith(area.content.querySelector(part)!);
+      gl.gallery.register(book);
       fine.hidden=!this.expanded;
       quick.hidden=this.expanded;
       toggle.setAttribute('aria-expanded',String(this.expanded));

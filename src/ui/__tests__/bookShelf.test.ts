@@ -22,6 +22,18 @@ describe('The illustrated register',()=>{
       expect(cards).toEqual(original);
     });
   }
+  it('keeps breakthroughs visible while a form is affordable, and sorts finishes independently of birth rarity',()=>{
+    const s=createFreshSave(0);
+    s.daoSource=9; s.gold=200000;
+    for(const id of ['ao_bing','laojun','yunxiao'])s.roster[id]={id,level:45,stars:5,skillLv:5,realm:4};
+    const eligible=entry(s,'deity','laojun');
+    for(const status of ['可证道','可突破'])expect(findCards([eligible],'deity',{...empty,status})).toEqual([eligible]);
+    const forms=['laojun','ao_bing','yunxiao'].map(id=>{
+      s.roster[id].awakened=true;
+      return entry(s,'deity',id);
+    });
+    expect(findCards(forms,'deity',{...empty,order:'品阶'}).map(o=>o.tier)).toEqual(['天曜','太初','神品']);
+  });
   it('combines effect text, element, path, role, affiliation and affordable milestones',()=>{
     const file=createFreshSave(0);
     file.gold=50000;

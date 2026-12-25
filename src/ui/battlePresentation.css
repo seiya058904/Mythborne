@@ -230,7 +230,7 @@
    use the battle clock, so pause, fast-forward and reduced motion agree. */
 .is-awakened .cut-wheel::before {
   content: ""; position: absolute; inset: 0; aspect-ratio: 1;
-  background: url('/assets/ui/aureoles.png') 0 0 / 201.9% 206.2% no-repeat;
+  background: var(--aureoles) 0 0 / 201.9% 206.2% no-repeat;
   transform: rotate(calc(-34deg - 86deg * var(--progress))) scale(calc(1.04 + var(--progress) * .10));
 }
 .is-awakened[data-crest="lotus"] .cut-wheel::before { background-position: 100% 0; }
@@ -424,8 +424,11 @@
   #fx-text-layer .float-text { --number:clamp(17px,5.4vh,25px); }
   #fx-text-layer .ft-major { --number:clamp(23px,7.3vh,34px); }
   #fx-text-layer .float-text span,#fx-text-layer .ft-minor b { font-size:12px; }
-  .battle-edict { padding-block:3px; }
-  .battle-edict strong { font-size:22px; }
+  .battle-edict {
+    top:86%; padding-block:4px; display:flex; gap:10px; justify-content:center; align-items:center;
+  }
+  .battle-edict small { font-size:12px; letter-spacing:.05em; }
+  .battle-edict strong { font-size:21px; }
 }
 
 /* Four mythic vistas. Motion follows the same clock as the foreground pose. */
@@ -480,6 +483,50 @@
   .has-vision .cut-name { top:62%; }
 }
 
+/* Bind glints to the 192 x 224 cutout before the enemy reflection. */
+.cut-hero div:has(.cut-glint) { position:relative; }
+.cut-glint {
+  position:absolute; width:100%; height:100%; pointer-events:none;
+  transform:translate(calc(-50% + var(--progress)*var(--dx)),calc(-50% + var(--progress)*var(--dy)));
+  background:radial-gradient(ellipse 14% 12%,#fff 1%,currentColor 18%,transparent 80%);
+  mix-blend-mode:screen; opacity:calc(.58 + var(--flare)*.42);
+}
+.cut-glint::before {
+  content:""; position:absolute; inset:42% 40%; background:#fffbd9;
+  clip-path:polygon(0 50%,44% 45%,50% 0,56% 45%,100% 50%,56% 55%,50% 100%,44% 55%);
+  transform:rotate(calc(var(--progress)*85deg)) scale(calc(.51 + var(--flare)*.61));
+}
+body.calm .cut-glint { display:none; }
+[data-caster="hou_yi"]:not(.is-awakened) .cut-hero div,
+[data-caster="enemy_fire_demon"] .cut-hero div,
+[data-caster="enemy_chaos_fiend"] .cut-hero div { position:relative; }
+[data-caster="hou_yi"]:not(.is-awakened) .cut-hero div::after,
+[data-caster="enemy_fire_demon"] .cut-hero div::after,
+[data-caster="enemy_chaos_fiend"] .cut-hero div::after {
+  content:""; position:absolute; pointer-events:none;
+  background:radial-gradient(ellipse,#fffbe8 0%,#ffe994 10%,#ff761494 37%,transparent 70%);
+  mix-blend-mode:screen;
+  opacity:calc(.62 + .38*var(--flare));
+}
+[data-caster="hou_yi"]:not(.is-awakened) .cut-hero div::after {
+  left:20%; top:55%; width:28%; height:5%;
+  transform:translate(calc(var(--progress)*282%),calc(var(--progress)*-217%)) rotate(-9deg);
+}
+[data-caster="enemy_fire_demon"] .cut-hero div::after {
+  left:35%; top:84%; width:34%; height:9%;
+  transform:translate(calc(var(--progress)*158%),calc(var(--progress)*-202%)) rotate(-26deg);
+}
+[data-caster="enemy_fire_demon"] .cut-wheel { color:#ff6c2d; }
+[data-caster="enemy_chaos_fiend"] .cut-hero div::after {
+  left:4%; top:31%; width:27%; height:41%;
+  background:radial-gradient(ellipse,#fff7ff 0%,#fff2ff 4%,#d545ff 9%,transparent 60%);
+  transform:scaleX(calc(.34 + 1.15*var(--flare) + .33*var(--progress)));
+}
+[data-caster="enemy_chaos_fiend"] .cut-paper,
+[data-caster="enemy_chaos_fiend"] .cut-stroke { filter:hue-rotate(-76deg); }
+[data-caster="enemy_chaos_fiend"] .cut-wheel { color:#e49bff; }
+[data-caster="enemy_chaos_fiend"] .cut-title span { color:#ffebff; }
+
 /* Let the weapon read against distant scenery in the smaller plates. */
 .has-vision[data-crest="dragon"] .cut-landscape { opacity:.88; }
 .has-vision[data-element="water"] .cut-wheel { color:#8ceeff; }
@@ -496,4 +543,65 @@
   [data-caster="nezha"] .cut-angle { transform:rotate(-5deg); }
   [data-caster="nuwa"].cut-in { --side:41%; }
   .has-vision .cut-shadow { background-color:#060d19b3; }
+}
+
+.has-vision .cut-name::before {
+  opacity:.92;
+  background:radial-gradient(ellipse,#0c0812eb 10%,#110916b3 54%,transparent 74%),var(--inks) 40.08% 59.92% / 625% 625% no-repeat;
+}
+.cut-in.from-east .cut-landscape {clip-path:inset(0 calc(var(--outro)*100%) 0 calc(var(--intro)*100%));}
+.cut-in.from-east .cut-landscape div {transform:translateX(calc((.5 - var(--progress))*6%)) scale(calc(1.03 + var(--progress)*.061));}
+.cut-in[data-finish="gilt"] .cut-rule {color:#98f5d3;}
+
+/* A narrow strip below the board leaves the phase shield and its target visible. */
+.phase-scroll {
+  position:absolute;left:50%;bottom:9%;width:min(95vw,max(570px,90vh),1100px);height:clamp(80px,16vh,180px);
+  transform:translate3d(-50%,calc((var(--intro) + var(--outro))*55%),0);
+  clip-path:polygon(0 18%,7% 16%,4% 7%,49% 10%,96% 4%,93% 13%,100% 16%,97% 58%,100% 86%,93% 84%,97% 96%,27% 92%,2% 98%,6% 88%,0 81%,3% 50%);
+  isolation:isolate; display:grid; place-items:center; padding-left:min(24vw,22vh,264px);
+  border-block:1px solid var(--phase); background:#090713; color:#ffedc3;
+  text-align:center;text-shadow:0 2px #190506,0 0 6px #000;
+}
+.phase-print,.phase-portrait {position:absolute;image-rendering:pixelated;z-index:-1;}
+.phase-print {inset:-4%;opacity:.8;mask-image:linear-gradient(90deg,#000,#0003 51%,#0004 84%,#000);}
+.phase-portrait {left:5%;height:190%;top:-27%;transform:translateX(calc((1 - var(--progress))*20%));}
+.phase-scroll small {font-size:clamp(12px,1.4vw,20px);letter-spacing:.19em;color:color-mix(in srgb,var(--phase),white 60%);}
+.phase-scroll strong {display:block;font:normal min(5.55vw,4.9vh,44px)/1.18 var(--brush);}
+@media(max-width:580px) {.phase-portrait {left:-4%;}.phase-scroll {padding-left:27%;}}
+
+/* An exclusive is a quick diagonal leaf between two actions. The heavens
+   open edge to edge only on the longer ultimate. All edges use score time. */
+.cut-in[data-strike="exclusive"] {
+  --fold:calc((var(--intro) + var(--outro)) * 22%);
+  --top:calc(12% + var(--fold)); --bottom:calc(77% - var(--fold));
+  --edge:10%;
+  clip-path:polygon(0 calc(var(--top) + var(--edge)),100% var(--top),100% var(--bottom),0 calc(var(--bottom) + var(--edge)));
+}
+.cut-in[data-strike="exclusive"] .cut-landscape { mask-image:none; }
+.cut-in[data-strike="exclusive"] .cut-landscape div {
+  transform:translateX(calc((.5 - var(--progress))*8%)) scale(calc(1.21 - var(--progress)*.154));
+}
+.cut-in[data-strike="exclusive"]::before,
+.cut-in[data-strike="exclusive"]::after {
+  content:""; position:absolute; inset:0; z-index:4;
+  --border-at:var(--top);
+  background:linear-gradient(110deg,var(--ink),var(--accent) 26%,#fff9cc 47%,var(--accent) 52%,var(--ink)) 0 0 / 164% 100%;
+  background-position:calc((1 - var(--progress))*100%) 0;
+  clip-path:polygon(0 calc(var(--border-at) + var(--edge)),100% var(--border-at),100% calc(var(--border-at) + 2px),81% calc(var(--border-at) + var(--edge)*.19 + 4px),0 calc(var(--border-at) + var(--edge) + 2px));
+}
+.cut-in[data-strike="exclusive"]::after {
+  --border-at:calc(var(--bottom) - 3px);
+  background-position:calc(var(--progress)*100%) 0;
+}
+@media(max-aspect-ratio:1/1) {
+  .cut-in[data-strike="exclusive"] {--top:calc(14% + var(--fold));--bottom:calc(78% - var(--fold));--edge:6%;}
+  .cut-in[data-strike="exclusive"] .cut-landscape {inset:0;}
+}
+
+#cinematic-banner-host:has(.cut-in[data-strike="exclusive"]) {background:#0306138c;}
+@media (min-aspect-ratio:1/1) {
+  .cut-in:is([data-caster="laojun"],[data-caster="fuxi"],[data-caster="baize"]) .cut-relic.long-arm {
+    left:31%; top:71%; width:min(31vw,56vh);
+  }
+  .cut-in[data-strike="exclusive"]:not(.is-avatar,.from-east) .cut-hero {top:53%;}
 }

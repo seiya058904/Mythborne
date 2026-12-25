@@ -1,5 +1,6 @@
+import { landscapes, vistaStyle } from './landscapes';
 import { assetUrl } from '../assets';
-import { DEITIES } from '../data/deities';
+import { DEITIES, ELEMENT_INFO } from '../data/deities';
 import { deityAspect } from '../data/apotheosis';
 import { weaponMount } from '../render/ceremonialWeapons';
 import { ERLANG_MOUNTS } from '../render/battleErlang';
@@ -20,19 +21,37 @@ const pigments: Record<ElementType, string> = {
   water: '#175895', earth: '#8b4c19', wood: '#126152',
 };
 
-// Four signature scenes and nine shared mythic realms. The physical plate
-// is fixed for a cast, only the compositor moves during the performance.
-const signature = new Set(['sun_wukong', 'nezha', 'nuwa', 'tongtian']);
-const realms: Record<string,number> = {
-  pangu:0, xingtian:0, yang_jian:1, yuanshi:1, yunxiao:1,
-  hong_haier:2, niu_mowang:2, tieshan:2, ao_bing:3, sha_wujing:3,
-  zhu_bajie:3, leizhenzi:4, wen_zhong:4, shen_gongbao:5, hou_yi:5,
-  zhao_gongming:6, tang_sanzang:6, guanyin:7, baize:7, jiang_ziya:7,
-  fuxi:8, laojun:8,
+// Follow the painted edge in source pixels. A separate prop would create
+// a second weapon, sometimes crossing the hands or the title in portrait.
+type Glint = [x:number, y:number, endX:number, endY:number, color:string];
+const paintedArmaments: Record<string, Glint[]> = {
+  wen_zhong: [[19,171,21,47,'#ffd364'],[175,166,171,40,'#9bdfff']],
+  wen_zhong_awakened: [[93,202,22,157,'#66dfff'],[102,204,170,154,'#86adff']],
+  baize_awakened: [[90,167,29,152,'#ffd578'],[101,168,169,148,'#ffd578']],
+  fuxi: [[14,184,179,203,'#ffda89']],
+  xingtian: [[23,74,37,11,'#ffad49']],
+  xingtian_awakened: [[32,65,77,16,'#69ffff']],
+  pangu: [[15,79,61,12,'#4affe4']],
+  shen_gongbao_awakened: [[124,160,165,130,'#74cfff']],
+  tieshan: [[115,209,187,119,'#b3f478']],
+  tieshan_awakened: [[131,216,189,150,'#7bf5b9']],
+  yunxiao: [[134,112,182,97,'#ffdb75']],
+  yunxiao_awakened: [[79,173,167,156,'#ffdb75']],
+  boss_lijing: [[38,121,36,42,'#ffbc34']],
+  boss_luohou: [[57,149,58,109,'#f282ff']],
+  enemy_sky_guard: [[116,182,160,115,'#ffe676']],
 };
 
 function nameplate(b: CinematicBanner, gl: GlEngine): string {
   const d = b.deityId && DEITIES[b.deityId];
+  if(d && b.tag==='phase' && landscapes[d.id]){
+    const frame=gl.cardFrames[d.artId];
+    return `<div class="phase-scroll" style="--phase:${ELEMENT_INFO[d.element].color}">
+      <div class="phase-print" style="${vistaStyle(d.id)}"></div>
+      <div class="phase-portrait" style="${sprite(frame,'cards')}${sprite(frame,'cards_figure').replaceAll('background-','mask-')}"></div>
+      <div><small>${d.name} · 第二相</small><strong>${escapeHtml(b.title)}</strong></div>
+    </div>`;
+  }
   if (!d || (b.tag !== 'ultimate' && b.tag !== 'exclusive')) {
     return `<div class="battle-edict" style="--accent:${b.accentHex}">
       <small>${escapeHtml(b.kicker)}</small><strong>${escapeHtml(b.title)}</strong>
@@ -44,7 +63,9 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
   const key = (id: string) => battlePropId(d.id, ascended, id, gl.propFrames);
   const prop = (id: string) => gl.propFrames[key(id)];
   const relicId = b.propId || d.signatureProp || '';
-  const weapon = prop(relicId);
+  const glints = relicId === 'prop_godslayer' ? undefined : paintedArmaments[aspect.artId];
+  const inHand = glints || aspect.artId === 'hou_yi' || d.id === 'enemy_fire_demon' || d.id === 'enemy_chaos_fiend';
+  const weapon = !inHand && prop(relicId);
   function illustration(id: string, tag: 'div' | 'i', cls = '', extra = '') {
     const mounted = weaponMount(key(id)), frame = prop(id);
     const style = mounted ? `aspect-ratio:${frame.w}/${frame.h}` : sprite(frame);
@@ -76,26 +97,25 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
   const hero = avatar ? sprite(avatar) + `mask-image:${ink};`
     : sprite(card, 'cards') + sprite(card, 'cards_figure').replaceAll('background-', 'mask-');
   const crest = d.id === 'sun_wukong' || d.id === 'nezha' ? 'lotus' : PATH_CREST[d.path];
-  const tile = realms[d.id];
-  const vision = signature.has(d.id) || tile != null;
-  const vista = tile == null ? 'visions' : 'realms';
-  const crop = tile == null ? '' : `background-size:304% 304%;background-position:${1+tile%3*49}% ${1+Math.floor(tile/3)*49}%`;
+  const vision=landscapes[d.id];
   const title = b.title.replace(/[【】]/g, '').trim();
   const chars = [...title].map((c, i) => `<span style="--i:${i}" data-glyph="${escapeHtml(c)}">${escapeHtml(c)}</span>`).join('');
   const sweep = weapon && weapon.w > weapon.h * 1.45;
   const upright = weapon && weapon.h > weapon.w * 1.25;
   return `<div class="cut-in ${vision ? 'has-vision' : ''} ${enemy ? 'from-east' : ''} ${avatar ? 'is-avatar' : ''} ${trinity ? 'is-trinity' : ''} ${ascended ? 'is-awakened' : ''}"
-    data-caster="${d.id}" data-element="${d.element}" data-finish="${aspect.finish}" data-crest="${crest}"
+    data-caster="${d.id}" data-strike="${b.tag}" data-element="${d.element}" data-finish="${aspect.finish}" data-crest="${crest}"
     style="--ink:${pigments[d.element]};--accent:${b.accentHex};--prism:${aspect.color};--count:${Math.max(5, title.length)}">
     <div class="cut-shadow"></div>
-    ${vision ? `<div class="cut-landscape"><div style="background-image:url('${assetUrl('./assets/ui/'+vista+'.png')}');${crop}"></div></div>` : ''}
+    ${vision ? `<div class="cut-landscape"><div style="${vistaStyle(d.id)}"></div></div>` : ''}
     <div class="cut-angle">
       <div class="cut-paper"><b></b><i></i></div>
       <div class="cut-stroke"></div>
       <div class="cut-wheel">${astrolabe}</div>
       <div class="cut-hero" style="${avatar ? '' : `mask-image:${ink},${ink};`}">
         ${blades}
-        <div style="${hero}"></div>
+        <div style="${hero}">${glints?.map(([x,y,u,v,color]) =>
+          `<i class="cut-glint" style="left:${100*x/192}%;top:${100*y/224}%;--dx:${100*(u-x)/192}%;--dy:${100*(v-y)/224}%;color:${color}"></i>`
+        ).join('') ?? ''}</div>
         ${ring ? `<i class="cut-ring" style="${mount(TRINITY_MOUNTS.ring)}${sprite(ring)}"></i>` : ''}
         ${grip ? `${illustration(handId, 'i', 'cut-staff', handMount)}<i class="cut-grip" style="${sprite(grip)}"></i>` : ''}
         ${pupil ? `<i class="cut-pupil" style="${mount(ERLANG_MOUNTS.eye)}${sprite(pupil)}"></i>` : ''}
@@ -177,8 +197,7 @@ export class BattlePresentation {
   prepare(cast: readonly string[], settings: SettingsData) {
     const paths = new Set(['ui/enamel', 'ui/inks', 'ui/jewels', 'ui/writ', 'ui/aureoles', 'cards_atlas']);
     if (settings.battleSpeed !== 3 && !settings.skipUltCutscene) {
-      if (cast.some(id => signature.has(id))) paths.add('ui/visions');
-      if (cast.some(id => realms[id] != null)) paths.add('ui/realms');
+      for(const id of cast)if(landscapes[id])paths.add('ui/'+landscapes[id][0]);
       for (const name of ['ui/cinnabar','ui/washes','cards_figure_atlas','props_atlas']) paths.add(name);
       for (const deityId of cast) {
         const d = DEITIES[deityId];
@@ -197,7 +216,7 @@ export class BattlePresentation {
       if (this.brushes.has(path)) continue;
       const img = new Image();
       img.decoding = 'async';
-      img.src = assetUrl(`./assets/${path}.png`);
+      img.src = assetUrl(`./assets/${path}${path.includes(".")?"":".png"}`);
       this.brushes.set(path, img);
       void img.decode().catch(() => {
         if (this.brushes.get(path) === img) this.brushes.delete(path);

@@ -346,3 +346,11 @@
 #ui-layer:has(.campaign.workbench) > .power-rise .power-veil { padding:3px 8px; }
 #ui-layer:has(.campaign.workbench) > .power-rise .power-ink header { font-size:13px; }
 #ui-layer:has(.campaign.workbench) > .power-rise .power-emblem { width:1.55em; height:1.55em; }
+
+.power-rise.summit:not(.still) .power-veil::before {
+  background:linear-gradient(90deg,#100a08cb,#220f0aeb 50%,#100b0cc9),var(--immortals) 99% 93%/204% 253%;
+}
+.power-rise.summit .power-digits strong:not(.counting) {
+  background:linear-gradient(#fff9d5 29%,#ffe690 49%,#f7a244 55%,#ffe899 83%);
+  background-clip:text; color:transparent; filter:drop-shadow(0 2px #78301b);
+}

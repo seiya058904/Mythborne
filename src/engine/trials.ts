@@ -43,21 +43,22 @@ const trials: Record<string, Trial> = {
 };
 
 const thresholds = {
-  gold: { level:30, gate:'3-3', hp:1.62, atk:1.24 },
-  prism: { level:40, gate:'4-3', hp:2.1, atk:1.6 },
-  origin: { level:45, gate:'5-3', hp:2.46, atk:1.72 },
-  legend: { level:50, gate:'endless-3', hp:2.82, atk:1.9 },
+  gold: { level:30, hp:1.62, atk:1.24 },
+  prism: { level:40, hp:2.1, atk:1.6 },
+  origin: { level:45, hp:2.46, atk:1.72 },
+  legend: { level:50, hp:2.82, atk:1.9 },
 };
 
 export function trialStatus(s:SaveSlotData,id:string) {
   const p=ASCENSIONS[id],o=s.roster[id];
-  const {level,gate}=thresholds[p.rank];
-  const cleared=s.clearedStages.includes(gate);
-  const deployed=s.formation.includes(id);
-  const state=!o?'missing':o.awakened?'complete':o.level<level?'train':!cleared?'gate':!deployed?'deploy':'ready';
-  return { level,gate,cleared,deployed,state,gateLabel:gate==='endless-3'?'无尽第三重':'战役 '+gate } as const;
+  const {level}=thresholds[p.rank];
+  const cost={gold:1,origin:4,legend:9,prism:9}[p.rank];
+  const state=!o?'missing':o.awakened?'complete':o.level<level?'train':
+    !Number.isSafeInteger(s.daoSource)||s.daoSource<cost?'source':'ready';
+  return {level,cost,state} as const;
 }
 
+// Historical battle definitions remain available for replay fixtures only.
 export function trialStage(id:string):StageDef {
   const p=ASCENSIONS[id], t=thresholds[p.rank];
   const [scene,array,front,back,tacticalTip]=trials[id];
@@ -78,12 +79,15 @@ export function trialPreview(s:SaveSlotData,id:string) {
     oldPower:deityPower(before).total,newPower:deityPower(after).total,oldTeam:team(before),newTeam:team(after) };
 }
 
-/** Called on the final impact callback. An ordeal cannot also grant stage loot. */
-export function awardAscension(s: SaveSlotData, stage:StageDef, deployedIds:string[]): boolean {
-  const id=stage.trialHero;
-  if(!id||!DEITIES[id]?.playable||stage.id!=='trial-'+id||!deployedIds.includes(id)||
-    trialStatus(s,id).state!=='ready')return false;
-  s.roster[id].awakened=true;
-  s.totalWins++;
-  return true;
+export function ascend(s:SaveSlotData,id:string, persist:(s:SaveSlotData)=>boolean):boolean {
+  if (!DEITIES[id]?.playable) return false;
+  const {state,cost}=trialStatus(s,id);
+  if(state!=='ready')return false;
+  const original=s.roster[id];
+  s.daoSource-=cost;
+  s.roster[id]={...original,awakened:true};
+  if(persist(s))return true;
+  s.roster[id]=original;
+  s.daoSource+=cost;
+  return false;
 }

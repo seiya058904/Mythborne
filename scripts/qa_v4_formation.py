@@ -106,7 +106,7 @@ def exercise(ctx, p, base, out, result):
     press('[data-nav=campaign]')
     pause(420)
     start=state()
-    assert start['version']==4 and start['gear'][-1] is None and len(start['gear'])==4,start
+    assert start['version']==5 and start['gear'][-1] is None and len(start['gear'])==4,start
     assert p.evaluate("JSON.parse(localStorage.getItem('mythborne_save_v1_slot_0_before_v4')).version===3")
     result['checks'].append('v3 migration')
     shot('start')

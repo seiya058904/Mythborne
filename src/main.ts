@@ -8,6 +8,10 @@ for (const atlas of ['regalia', 'waves', 'icons', 'scroll', 'washes', 'dais', 'o
   document.documentElement.style.setProperty(`--${atlas}`, `url("${assetUrl(`./assets/ui/${atlas}.png`)}")`);
 }
 
+for (const name of ['daoyuan','immortals']) {
+  document.documentElement.style.setProperty(`--${name}`, `url("${assetUrl(`./assets/ui/${name}.webp`)}")`);
+}
+
 const opening = document.querySelector<HTMLDialogElement>('#opening')!;
 opening.querySelector('.sunrise')!.innerHTML = astrolabe;
 for(const layer of ['far','mid','fg']) {

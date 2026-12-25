@@ -62,7 +62,7 @@ function heroLink(s:SaveSlotData,id:string) {
   const label=action?'可'+action:'查看成长';
   return {
     action,label,dot:action?alertDot(label):'',
-    attrs:`data-result-hero="${id}"${action==='应劫'?' data-result-rite':''}`,
+    attrs:`data-result-hero="${id}"${action==='证道'?' data-result-rite':''}`,
   };
 }
 
@@ -108,6 +108,7 @@ function prizeSummary(s:SaveSlotData,gl:GlEngine,r:ClaimedRewardSummary) {
   return `${heading}
     <div class="spoils">${coin('gold','修为')}${coin('jade','灵玉')}</div>
     <div class="special-loot">
+      ${r.source?`<button data-result-source><i class="dao-gem"></i><span>鸿蒙道源 ×${r.source}</span><b>证道 ›</b></button>`:''}
       ${r.bonusPack?`<button data-result-gift="deity">${jewel('packs')}<span>${PACK_TIERS[r.bonusPack].name} ×1</span><b>启封 ›</b></button>`:''}
       ${r.bonusTreasurePack?`<button data-result-gift="treasure">${jewel('treasures')}<span>${TREASURE_PACK_TIERS[r.bonusTreasurePack].name} ×1</span><b>启匣 ›</b></button>`:''}
       ${(r.unlockedScrollIds??[]).map(id=>`<button data-result-scroll="${id}">${portrait(gl,'scroll',id)}

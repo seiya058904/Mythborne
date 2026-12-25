@@ -17,7 +17,8 @@ export function showcaseLabel(show: Showcase,s:SaveSlotData) {
   const obj=show.kind==='treasure'?TREASURES[show.id]:DEITIES[show.id];
   const type='tier' in obj?TREASURE_TIER_INFO[obj.tier].name:deityAspect(obj.id,s.roster[obj.id]?.awakened).tier+'神将';
   const title='tier' in obj||!s.roster[obj.id]?.awakened?obj.name:deityAspect(obj.id,true).title;
-  return `<strong>${title}</strong><span>${type} <em>·</em> 战力 ${fmt(cardPower(s,show.kind,show.id).total)}</span>`;
+  const gem='tier' in obj?'':deityAspect(obj.id,s.roster[obj.id]?.awakened).color;
+  return `<strong style="--jewel:${gem||'#ffda8f'}">${title}</strong><span>${type} <em>·</em> 战力 ${fmt(cardPower(s,show.kind,show.id).total)}</span>`;
 }
 
 export function sanctum(gl:GlEngine,s: SaveSlotData, stage: StageDef, show: Showcase) {

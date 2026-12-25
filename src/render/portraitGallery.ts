@@ -1,0 +1,133 @@
+import type { AtlasFrame } from './glEngine';
+import { POSE_FLOATS, poseAt, portraits } from './portraitRig';
+
+interface Pane {
+  canvas:HTMLCanvasElement;
+  artId:string;
+  dialog:boolean;
+  onScreen:boolean;
+  width:number;
+  ctx?:CanvasRenderingContext2D;
+}
+
+/**
+ * One WebGL context serves both the live board and the HTML collection.
+ * Before drawing the opaque scene, borrow its back buffer as a tile sheet.
+ * Copy complete tiles to the visible canvases only. No readPixels, encoded
+ * images, per-card animation loops, layout calls or new WebGL contexts.
+ */
+export class PortraitGallery {
+  private panes=new Map<HTMLCanvasElement,Pane>();
+  private visible=new Set<Pane>();
+  private batch:Pane[]=[];
+  private next=0;
+  private pose=new Float32Array(POSE_FLOATS);
+  private program!:WebGLProgram;
+  private joint!:WebGLUniformLocation|null;
+  private corner!:WebGLUniformLocation|null;
+  private update(pane:Pane) {
+    if(pane.onScreen && pane.width>=41) {
+      if(!this.visible.size)this.next=0;
+      this.visible.add(pane);
+    } else this.visible.delete(pane);
+  }
+
+  private sizes=new ResizeObserver(entries=>{
+    for(const entry of entries) {
+      const pane=this.panes.get(entry.target as HTMLCanvasElement);
+      if(!pane)continue;
+      pane.width=entry.contentRect.width;
+      this.update(pane);
+    }
+  });
+
+  private observer=new IntersectionObserver(events=>{
+    for(const entry of events) {
+      const pane=this.panes.get(entry.target as HTMLCanvasElement);
+      if(!pane)continue;
+      pane.onScreen=entry.isIntersecting && entry.intersectionRatio>=.001;
+      this.update(pane);
+    }
+  },{threshold:.001});
+
+  prune() {
+    for(const [node,pane] of this.panes) {
+      if(node.isConnected)continue;
+      this.observer.unobserve(node);
+      this.sizes.unobserve(node);
+      this.panes.delete(node);
+      this.visible.delete(pane);
+    }
+  }
+
+  register(root:HTMLElement) {
+    this.prune();
+    for(const canvas of root.querySelectorAll<HTMLCanvasElement>('canvas[data-portrait]')) {
+      const artId=canvas.dataset.portrait!;
+      if(this.panes.has(canvas)||!portraits[artId])continue;
+      this.panes.set(canvas,{canvas,artId,dialog:!!canvas.closest('dialog'),onScreen:false,width:0});
+      this.sizes.observe(canvas);
+      this.observer.observe(canvas);
+    }
+  }
+
+  bind(gl:WebGL2RenderingContext,program:WebGLProgram) {
+    this.program=program;
+    this.joint=gl.getUniformLocation(program,'u_pose[0]');
+    this.corner=gl.getUniformLocation(program,'u_corner');
+    gl.useProgram(program);
+    gl.uniform1i(gl.getUniformLocation(program,'u_atlasTex'),0);
+    gl.uniform1i(gl.getUniformLocation(program,'u_maskTex'),1);
+    this.next=0;
+  }
+
+  draw(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext,textures:Map<string,WebGLTexture>,
+       frames:Record<string,AtlasFrame>,time:number,dialog:boolean,low:boolean) {
+    // A paused battle resumes on its own clock after a live modal closes.
+    if(!this.visible.size || (time<this.next && this.next-time<.1))return;
+    // Retain the fractional frame on 60/90 Hz displays. Rebase after a
+    // clock switch instead of replaying missed ticks in a burst.
+    const interval=1/(low?14:24);
+    this.next=(this.next<=time && time-this.next<interval ? this.next : time)+interval;
+    const w=192,h=224;
+    const cols=Math.floor(canvas.width/w),rows=Math.floor(canvas.height/h);
+    if(!cols||!rows)return;
+    const batch=this.batch;
+    for(const pane of this.visible) {
+      if(pane.dialog!==dialog||!pane.canvas.isConnected||!frames[pane.artId])continue;
+      if(!pane.ctx) {
+        const ctx=pane.canvas.getContext('2d',{alpha:false});
+        if(!ctx)continue;
+        pane.canvas.width=w;
+        pane.canvas.height=h;
+        pane.ctx=ctx;
+      }
+      batch.push(pane);
+    }
+    if(!batch.length)return;
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    gl.disable(gl.BLEND);
+    gl.useProgram(this.program);
+    gl.bindVertexArray(null);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D,textures.get('cards_atlas')!);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D,textures.get('cards_mask_atlas')!);
+    for(let first=0;first<batch.length;first+=cols*rows) {
+      const n=Math.min(cols*rows,batch.length-first);
+      for(let i=0;i<n;i++) {
+        const id=batch[first+i].artId;
+        const {x,y}=frames[id];
+        gl.viewport(i%cols*w,canvas.height-(Math.floor(i/cols)+1)*h,w,h);
+        gl.uniform2f(this.corner,x,y);
+        gl.uniform4fv(this.joint,poseAt(this.pose,id,time));
+        gl.drawArrays(gl.TRIANGLES,0,3);
+      }
+      for(let i=0;i<n;i++) {
+        const pane=batch[first+i];
+        pane.ctx!.drawImage(canvas,i%cols*w,Math.floor(i/cols)*h,w,h,0,0,w,h);
+      }
+    }
+    batch.length=0;
+  }
+}

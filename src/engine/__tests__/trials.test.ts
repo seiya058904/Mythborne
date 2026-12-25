@@ -7,7 +7,7 @@ import { createBattleState } from '../battleEngine';
 import { formationPower } from '../power';
 import { applyGrowthRank } from '../progression';
 import { createFreshSave, migrateSaveSlot } from '../saveManager';
-import { awardAscension, trialPreview, trialStage, trialStatus } from '../trials';
+import { ascend, trialPreview, trialStage, trialStatus } from '../trials';
 
 describe('证道 · 26 位神将的两重神相',()=>{
   it('keeps story companions separate from summon tiers and enemy forms',()=>{
@@ -19,7 +19,7 @@ describe('证道 · 26 位神将的两重神相',()=>{
     expect(new Set(PLAYABLE_DEITY_IDS.map(id=>deityAspect(id,true).title))).toHaveLength(26);
     expect(new Set(PLAYABLE_DEITY_IDS.map(id=>JSON.stringify(trialStage(id).enemies)))).toHaveLength(26);
   });
-  it('uses a real appearance, powers, stages, deployment and unlock once for every ascension',()=>{
+  it('changes the appearance and powers once, without trial or deployment requirements',()=>{
     for(const id of PLAYABLE_DEITY_IDS) {
       const s=createFreshSave(0), stage=trialStage(id), base=deityAspect(id),destiny=deityAspect(id,true);
       expect(destiny.title).not.toBe(base.title);
@@ -33,21 +33,26 @@ describe('证道 · 26 位神将的两重神相',()=>{
       s.roster[id]={id,level:1,realm:0,stars:1,skillLv:1};
       const v=trialStatus(s,id);
       expect(v.state).toBe('train');
+      expect([v.cost,destiny.finish]).toEqual(
+        destiny.tier==='神品'?[1,'gilt']:destiny.tier==='太初'?[4,'primordial']:[9,'iridescent']);
       s.roster[id].level=v.level;applyGrowthRank(s.roster[id]);
-      expect(trialStatus(s,id).state).toBe('gate');
-      s.clearedStages.push(v.gate);
-      expect(trialStatus(s,id).state).toBe('deploy');
-      expect(awardAscension(s,stage,[id])).toBe(false);
+      expect(trialStatus(s,id).state).toBe('source');
+      s.daoSource=v.cost-1;
+      expect(ascend(s,id,()=>true)).toBe(false);
+      s.daoSource++;
+      expect(ascend(s,id,()=>false)).toBe(false);
+      expect(s.daoSource).toBe(v.cost);
+      expect(trialStatus(s,id).state).toBe('ready');
       s.formation[0]=id;
       expect(trialStatus(s,id).state).toBe('ready');
       const forecast=trialPreview(s,id);
       const before=formationPower(s).total;
       expect(before).toBe(forecast.oldTeam);
-      expect(awardAscension(s,stage,[])).toBe(false);
-      expect(awardAscension(s,stage,[id])).toBe(true);
-      expect(awardAscension(s,stage,[id])).toBe(false);
-      expect(s.totalWins).toBe(1);
-      expect(s.clearedStages).toEqual([v.gate]);
+      expect(ascend(s,id,()=>true)).toBe(true);
+      expect(ascend(s,id,()=>true)).toBe(false);
+      expect(s.totalWins).toBe(0);
+      expect(s.daoSource).toBe(0);
+      expect(s.clearedStages).toEqual([]);
       expect(formationPower(s).total).toBe(forecast.newTeam);
       expect(forecast.newPower).toBeGreaterThan(forecast.oldPower*1.2);
       const restored=migrateSaveSlot(JSON.parse(JSON.stringify(s)));

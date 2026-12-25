@@ -13,6 +13,7 @@ import { BATTLE_SKY_GLSL, BATTLE_STROKE_GLSL } from './battleSky';
 
 import { BATTLE_REALMS_GLSL } from './realmShaders';
 import { CARD_MOUNT_GLSL } from './cardMount';
+import { PORTRAIT_GLSL } from './portraitShader';
 
 export const FULLSCREEN_VS = `#version 300 es
 precision highp float;
@@ -318,6 +319,7 @@ uniform float u_danger;
 out vec4 fragColor;
 
 ${CARD_MOUNT_GLSL}
+${PORTRAIT_GLSL}
 
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -420,17 +422,26 @@ void main() {
   // The portrait material atlas is also a hand-authored silhouette. Read
   // native texels here, so a narrow strand of hair or a bowstring can never
   // inherit light from the painted paper. The wheel is drawn independently.
+  bool alive = !unlit && !isTreasure && u_pose[0].z>0.;
   if (u_figureOnly) {
     ivec2 atlas = textureSize(u_maskTex,0);
     ivec2 origin = ivec2(round(u_uvRect.xy*vec2(atlas)));
     ivec2 size = ivec2(round((u_uvRect.zw-u_uvRect.xy)*vec2(atlas)));
-    ivec2 cell = ivec2(floor(v_localUv*vec2(size)));
+    vec2 art=v_localUv*vec2(size);
+    vec2 span=footprint*vec2(size)/cardGrid;
+    if(alive)art=posePoint(art);
+    ivec2 cell = ivec2(floor(art));
     if (any(lessThan(cell,ivec2(0))) || any(greaterThanEqual(cell,size))) discard;
     ivec2 sampleAt = origin + cell;
     vec4 material = texelFetch(u_maskTex,sampleAt,0);
     if (material.a < .35) discard;
     vec2 point = (vec2(cell)+.5)/vec2(size);
     vec3 ink = texelFetch(u_atlasTex,sampleAt,0).rgb;
+    if(alive) {
+      vec2 src=inkSample(art,span);
+      ink=textureLod(u_atlasTex,(vec2(origin)+src)/vec2(atlas),0.).rgb;
+      ink=liveInk(ink,src,material);
+    }
     if (!unlit) {
       vec2 tilt = clamp(u_tilt/.36,vec2(-1.),vec2(1.));
       float clock = u_reducedMotion>.5 ? 0. : u_time;
@@ -658,6 +669,7 @@ void main() {
     vec2 size = round((u_uvRect.zw-u_uvRect.xy)*atlasSize);
     vec2 density = size/imageGrid;
     vec2 position = (v_localUv*cardGrid-borderPx)*density;
+    if(alive) position=posePoint(position);
     vec2 p = floor(position);
     vec2 atlasUv = mix(u_uvRect.xy, u_uvRect.zw, (p + 0.5) / size);
     // Inverse-map the three authored depth bands from nearest to farthest.
@@ -684,7 +696,10 @@ void main() {
     // over the footprint to keep the eyes, fingers and gilding stable.
     vec2 span = footprint*density;
     float detail = max(span.x, span.y);
-    if (detail < 1.02) {
+    if (alive && detail <= 1.78) {
+      vec2 sub=inkSample(position,span)-p-.5;
+      baseCol=textureLod(u_atlasTex,atlasUv+sub/atlasSize,0.).rgb;
+    } else if (detail < 1.02) {
       baseCol = texelFetch(u_atlasTex, ivec2(atlasUv*atlasSize), 0).rgb;
     } else {
       vec2 sub = (fract(position)-0.5)*smoothstep(1.0, 1.53, span);
@@ -704,6 +719,7 @@ void main() {
     mHolo = maskSample.g;
     mEmissive = isPostnatal ? 0.0 : maskSample.b;
 
+    if(alive)baseCol=liveInk(baseCol,atlasUv*atlasSize-round(u_uvRect.xy*atlasSize)+fract(position)-.5,maskSample);
     if (!unlit && (px.y < borderPx + 3.0 || px.x < borderPx + 2.0)) {
       baseCol *= 0.86;
     }

@@ -27,7 +27,7 @@ def profile(folder,key,title,src):
     source=MEDIA/'films'/src
     data=read(source)
     save=data.get('save',data)
-    assert save['version'] in (3,4) and save['slotIndex']==0
+    assert save['version'] in (3,4,5) and save['slotIndex']==0
     save['playerName']=title
     output=folder/(key+'.json')
     if (key,title,src) in ENSEMBLES:
@@ -71,7 +71,7 @@ def exercise(browser,origin,out,key,title,src):
 
     def inspect():
         current=p.evaluate('window.__MYTHBORNE__.save')
-        assert current['slotIndex']==1 and current['version']==4
+        assert current['slotIndex']==1 and current['version']==5
         for name in ('playerName','roster','treasures','formation','equippedTreasures',
                      'deckScrolls','endlessFloor','gold','jade'):
             expected=save[name]

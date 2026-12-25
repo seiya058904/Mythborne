@@ -219,13 +219,14 @@ def run(options):
                 realm = cast.get('realm')
                 expected = {
                     None: {'sun_wukong','nezha','yang_jian'},
+                    'endgame': {'ao_bing','pangu','sun_wukong','wen_zhong','nuwa','leizhenzi'},
                     'creation': {'nezha','sun_wukong','ao_bing','nuwa','tongtian','yang_jian'},
                     'west': {'zhu_bajie','sun_wukong','tang_sanzang','sha_wujing','guanyin'},
                     'stars': {'jiang_ziya','fuxi','shen_gongbao','hou_yi','laojun'},
                     'storm': {'ao_bing','zhao_gongming','wen_zhong','leizhenzi','yunxiao'},
                     'flame': {'xingtian','niu_mowang','tieshan','hong_haier','nuwa'},
                 }[realm]
-                if realm and cast['stage']!={'creation':'endless-19','west':'endless-11','stars':'endless-13',
+                if realm and cast['stage']!={'endgame':'endless-20','creation':'endless-19','west':'endless-11','stars':'endless-13',
                                              'storm':'endless-14','flame':'endless-15'}[realm]:
                     raise RuntimeError('Incorrect realm for this team')
                 if set(initial['awakened'])!=expected or initial['formation']!=cast['save']['formation']:

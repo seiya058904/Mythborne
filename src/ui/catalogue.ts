@@ -36,7 +36,9 @@ export function portrait(gl: GlEngine, kind: Collection, id: string, form:'card'
   }
   const style = kind === 'deity' ? sprite(gl.cardFrames[deityAspect(id,awakened).artId], 'cards') :
     sprite(gl.treasureFrames[TREASURES[id].artId+(form==='relic'?'_icon':'')], 'treasures');
-  return `<i class="artwork${awakened?' awakened':''}" style="${style}"></i>`;
+  const canvas=kind==='deity'
+    ? `<canvas aria-hidden="true" data-portrait="${deityAspect(id,awakened).artId}" width="0" height="0"></canvas>`:'';
+  return `<i class="artwork${awakened?' awakened':''}" style="${style}">${canvas}</i>`;
 }
 
 export function entry(s: SaveSlotData, kind: Collection, id: string) {
@@ -49,7 +51,10 @@ export function entry(s: SaveSlotData, kind: Collection, id: string) {
     const path = DEITY_PATH_INFO[d.path].name;
     const faction = FACTION_INFO[d.faction].name;
     const role = roleName[d.role], element = ELEMENT_INFO[d.element].name;
-    return { ...common, tier: tier.tier, rank: tier.rarity, color: tier.color, group: path, faction, role,
+    // The draw pool and battle stat curves keep the birth rarity. Only
+    // the register orders painted forms above unawakened cards of that rank.
+    const rank=tier.finish==='iridescent'?6:tier.finish==='primordial'?5:tier.finish==='gilt'?3.5:tier.rarity;
+    return { ...common, tier: tier.tier, rank, color: tier.color, group: path, faction, role,
       tags: [tier.tier,path,element,role,faction], subtitle: tier.title, level: o?.level ?? 0, grade: o?.stars ?? 0,
       power: cardPower(s,'deity',id).total, caption: o ? `${REALM_NAMES[o.realm]} · ${o.level} / ${growthCap('deity')} 级` : '基础属性',
       keywords: [star.title,star.ordeal,star.gift,gift.name,gift.desc,d.title,d.lore,role,element,d.basic.name,d.basic.desc,d.ultimate.name,d.ultimate.desc,d.exclusive.skill.name,d.exclusive.skill.desc,d.passive.name,d.passive.desc],

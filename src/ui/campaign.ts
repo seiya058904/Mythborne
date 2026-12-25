@@ -1,3 +1,4 @@
+import { vistaStyle } from './landscapes';
 import { vaultCover } from './vault';
 import { assetUrl } from '../assets';
 import { CHAPTER_INFO } from '../data/campaign';
@@ -5,6 +6,7 @@ import { DEITIES, DEITY_PATH_INFO, ELEMENT_INFO, FACTION_INFO } from '../data/de
 import { PACK_TIERS } from '../data/packs';
 import { SCROLL_CATEGORY_INFO, SECRET_SCROLLS } from '../data/scrolls';
 import { computeResonance, TREASURES, TREASURE_PACK_TIERS } from '../data/treasures';
+import { firstSource } from '../engine/saveManager';
 import { accessibleStages, nextStage, stagePrizes, suggestFormation } from '../engine/campaignPlan';
 import { MAX_DECK, MAX_HEROES, MAX_RELICS, MAX_SCROLLS } from '../engine/limits';
 import { computeSynergies, openingHandSize } from '../engine/battleEngine';
@@ -150,7 +152,7 @@ export class CampaignView {
       const empty = '上阵';
       return `<button data-form-slot="${i}" ${draft?'disabled':actionButton('deity',i)} class="fighter ${o?'':'vacant'}"
           style="--tier:${o?.color||'#c4a165'}" aria-label="${pos} ${d?.name||empty}">
-        ${o && d?`<div class="commander"><div class="war-portrait">${portrait(gl,'deity',o.id,'card',o.awakened)}</div>
+        ${o && d?`<div class="commander"><div class="war-portrait">${o.awakened?`<i class="fief" style="${vistaStyle(o.id)}"></i>`: ''}${portrait(gl,'deity',o.id,'card',o.awakened)}</div>
           <span class="level-mark">${o.level}级</span>
           <span class="element-mark" style="--element:${ELEMENT_INFO[d.element].color}">${ELEMENT_INFO[d.element].name}</span>
           ${o.upgrades.length && !draft?alertDot(`可${o.upgrades.join('、')}`):''}</div>
@@ -191,15 +193,16 @@ export class CampaignView {
       <button class="plain" id="btn-auto-form" data-plan="suggest">推荐阵容</button></div>
       ${this.reserveOpen?this.reserves(s,gl):''}
       ${this.field(s,gl)}
-      <div class="arrange-heading"><h3>灵宝 <small>${s.equippedTreasures.filter(Boolean).length} / ${MAX_RELICS}</small></h3><button class="quiet attunement" data-camp-tab="synergy">${res.title.split(' · ')[0]} ›</button></div>
+      <div class="arrange-heading"><h3>灵宝 <small>${s.equippedTreasures.filter(Boolean).length} / ${MAX_RELICS}</small></h3>
+        <span class="command-tip">点按更换 · 拖动换位</span>
+        <button class="quiet attunement" data-camp-tab="synergy">${res.title.split(' · ')[0]} ›</button></div>
       <div class="relic-rack">${slotsOf(s,'treasure').map((id,i)=>{
         const o=id?entry(s,'treasure',id):null;
         return `<button ${actionButton('treasure',i)} aria-label="灵宝${i+1} ${o?.name||'空位'}" style="--tier:${o?.color||'#b98452'}">
-          ${o?`<div class="relic-stand">${portrait(gl,'treasure',o.id,'relic')}</div><div><b>${o.name}</b>
+          ${o?`<div class="relic-stand">${portrait(gl,'treasure',o.id,'relic')}</div><div class="relic-caption"><b style="--letters:${o.name.length}">${o.name}</b>
             <small>${o.group.slice(0,2)} · ${o.level}级</small>${powerMark(o.power)}</div>${o.upgrades.length?alertDot(o.upgrades.join('、')):''}`:
             `<div class="relic-stand vacant">${icon('plus')}</div><b>装备灵宝</b>`}</button>`;
-      }).join('')}</div>
-      <p class="command-tip">轻点换将或换宝，拖动头像即可换位。</p>`;
+      }).join('')}</div>`;
   }
 
   private deck(s: SaveSlotData, gl: GlEngine) {
@@ -330,7 +333,8 @@ export class CampaignView {
   private enemy(gl:GlEngine,s:SaveSlotData,stage:StageDef) {
     const prizes=stagePrizes(s,stage);
     const companion=prizes.companion;
-    const extra=[companion && DEITIES[companion].name+(prizes.duplicate?' · 重复转修为':'入册'),prizes.bonusPack && PACK_TIERS[prizes.bonusPack].name,prizes.bonusTreasurePack && TREASURE_PACK_TIERS[prizes.bonusTreasurePack].name,
+    const source=prizes.firstClear?firstSource(stage.id):0;
+    const extra=[source?`鸿蒙道源 ×${source}`:'',companion && DEITIES[companion].name+(prizes.duplicate?' · 重复转修为':'入册'),prizes.bonusPack && PACK_TIERS[prizes.bonusPack].name,prizes.bonusTreasurePack && TREASURE_PACK_TIERS[prizes.bonusTreasurePack].name,
       ...prizes.unlocks.map(v=>v.name)].filter(Boolean).join(' · ');
     const target=stage.enemies.find(v=>v.slot===this.scout);
     const detail=target && DEITIES[target.deityId];

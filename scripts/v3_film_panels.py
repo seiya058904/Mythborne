@@ -213,7 +213,7 @@ def legacy(page,out,url,backup):
         assert page.evaluate("""()=>[...document.querySelectorAll('dialog[open] .profile,dialog[open] .paper-content')]
           .every(el=>el.scrollWidth<=el.clientWidth+1)""")
     open_at(page,url)
-    assert page.evaluate('game.save.gold')==initial and page.evaluate('game.save.version')==4
+    assert page.evaluate('game.save.gold')==initial and page.evaluate('game.save.version')==5
     open_menu(page,'slots')
     page.locator('[data-switch-slot="0"]').click()
     page.wait_for_function("game.save.slotIndex===0 && game.modal==='none'")

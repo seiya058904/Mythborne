@@ -10,6 +10,9 @@ import {
   SPRITE_FS,
   SPRITE_VS,
 } from './shaders';
+import { PortraitGallery } from './portraitGallery';
+import { CAMEO_FS } from './portraitShader';
+import { POSE_FLOATS, poseAt } from './portraitRig';
 import { armourySheets, weaponMount } from './ceremonialWeapons';
 import { CASE_VERTICES, PACK_FS, PACK_VS } from './reliquary';
 import { assetUrl, fetchAsset } from '../assets';
@@ -59,7 +62,7 @@ export interface CardRenderItem {
   elemColor: [number, number, number];
   element?: ElementType;
   /** Ascended deity foil. Colour and bloom are independent of the base rarity. */
-  finish?: 'standard' | 'iridescent' | 'primordial';
+  finish?: import('../data/apotheosis').DeityFinish;
   /** Draw the authored 6:7 figure over a separate backdrop, without a card or shadow. */
   figureOnly?: boolean;
   disableLighting?: boolean;
@@ -69,6 +72,8 @@ export interface CardRenderItem {
   engraving?: number;
   /** Stable reflected lane colour, even while a combatant crosses the board. */
   battleTeam?: 'player' | 'enemy';
+  /** Signed pose is sampled at the same instant as windup, strike and recoil. */
+  effort?: number;
 }
 
 export interface PackRenderItem {
@@ -186,6 +191,7 @@ interface SpriteUniforms {
 }
 
 interface CardUniforms {
+  u_pose: WebGLUniformLocation | null;
   u_atlasTex: WebGLUniformLocation | null;
   u_maskTex: WebGLUniformLocation | null;
   u_backTex: WebGLUniformLocation | null;
@@ -284,6 +290,10 @@ export class GlEngine {
   private uBackdrop!: BackdropUniforms;
   private uSprite!: SpriteUniforms;
   private uCard!: CardUniforms;
+  private progCameo!: WebGLProgram;
+  public readonly gallery=new PortraitGallery();
+  private readonly pose=new Float32Array(POSE_FLOATS);
+  private readonly atRest=new Float32Array(POSE_FLOATS);
   private uPack!: PackUniforms;
   private uFxBatch!: FxBatchUniforms;
   private uReflection!: ReflectionUniforms;
@@ -456,7 +466,7 @@ export class GlEngine {
       this.submit(FULLSCREEN_VS, BACKDROP_FS), this.submit(SPRITE_VS, SPRITE_FS),
       this.submit(CARD_VS, CARD_FS), this.submit(PACK_VS, PACK_FS),
       this.submit(FX_BATCH_VS, FX_BATCH_FS), this.submit(FX_BATCH_VS, CARD_REFLECTION_FS),
-      this.submit(FULLSCREEN_VS, POST_PROCESS_FS),
+      this.submit(FULLSCREEN_VS, POST_PROCESS_FS), this.submit(FULLSCREEN_VS, CAMEO_FS),
     ];
     if (parallel) {
       gl.flush();
@@ -467,7 +477,7 @@ export class GlEngine {
       }
     }
     if (gl.isContextLost()) return;
-    [this.progBackdrop,this.progSprite,this.progCard,this.progPack,this.progFxBatch,this.progReflection,this.progPost]
+    [this.progBackdrop,this.progSprite,this.progCard,this.progPack,this.progFxBatch,this.progReflection,this.progPost,this.progCameo]
       = programs.map(p=>this.checked(p));
 
     this.uBackdrop = {
@@ -484,6 +494,7 @@ export class GlEngine {
       u_battleTone: gl.getUniformLocation(this.progBackdrop, 'u_battleTone'),
       u_battleCue: gl.getUniformLocation(this.progBackdrop, 'u_battleCue'),
       u_battleStrike: gl.getUniformLocation(this.progBackdrop, 'u_battleStrike'),
+      u_reflection: gl.getUniformLocation(this.progBackdrop,'u_reflection'),
       u_battleSigil: gl.getUniformLocation(this.progBackdrop, 'u_battleSigil'),
     };
 
@@ -499,7 +510,9 @@ export class GlEngine {
       u_weather: gl.getUniformLocation(this.progSprite, 'u_weather'),
     };
 
+    this.gallery.bind(gl,this.progCameo);
     this.uCard = {
+      u_pose: gl.getUniformLocation(this.progCard,'u_pose[0]'),
       u_atlasTex: gl.getUniformLocation(this.progCard, 'u_atlasTex'),
       u_maskTex: gl.getUniformLocation(this.progCard, 'u_maskTex'),
       u_backTex: gl.getUniformLocation(this.progCard, 'u_backTex'),
@@ -833,6 +846,11 @@ export class GlEngine {
 
   public isReady(): boolean {
     return this.ready && !this.contextLost;
+  }
+
+  public drawCameos(time:number,dialog:boolean):void {
+    if(this.ready && !this.settings.reducedMotion)
+      this.gallery.draw(this.canvas,this.gl,this.textures,this.cardFrames,time,dialog,this.qualityTier==='low');
   }
 
   public beginScenePass(): void {
@@ -1291,7 +1309,7 @@ export class GlEngine {
     finally { gl.disable(gl.SCISSOR_TEST); }
   }
 
-  public drawCards(cards: CardRenderItem[], time: number, scene?: SceneId): void {
+  public drawCards(cards: CardRenderItem[], time: number, scene?: SceneId, poseTime=time): void {
     if (!this.ready || cards.length === 0) return;
     const gl = this.gl;
     const deityAtlas = this.textures.get('cards_atlas');
@@ -1393,6 +1411,9 @@ export class GlEngine {
         gl.uniform1i(u.u_maskTex, 1);
       }
 
+      const still=wantTreasure||this.settings.reducedMotion||card.disableLighting;
+      gl.uniform4fv(u.u_pose,still?this.atRest:poseAt(this.pose,card.artId,poseTime,
+        Math.tanh(card.tiltX*3),Math.tanh(card.tiltY*3),card.effort,Math.min(1,card.hitFlash)));
       gl.uniform2f(u.u_pos, card.x, card.y);
       gl.uniform2f(u.u_size, card.w, card.h);
       gl.uniform2f(u.u_tilt, card.tiltX, card.tiltY);
@@ -1418,7 +1439,7 @@ export class GlEngine {
       gl.uniform1f(u.u_alpha, card.alpha ?? 1.0);
       gl.uniform1f(u.u_danger, card.dangerGlow ?? 0.0);
       gl.uniform1f(u.u_engraving, card.engraving ?? 0);
-      gl.uniform1i(u.u_finish, card.finish === 'iridescent' ? 1 : card.finish === 'primordial' ? 2 : 0);
+      gl.uniform1i(u.u_finish, card.finish === 'iridescent' ? 1 : card.finish === 'primordial' ? 2 : card.finish === 'gilt' ? 3 : 0);
       gl.uniform1i(u.u_figureOnly, card.figureOnly && !wantTreasure ? 1 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }

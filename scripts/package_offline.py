@@ -16,13 +16,13 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[1]
 SOUNDS = json.loads((ROOT / 'scripts/sfx_sha256.json').read_text(encoding='utf8'))
 SCENES = 'east_sea flame_mountain heaven_gate primordial_chaos sanctum sword_array'.split()
-MIME = {'.png':'image/png', '.json':'application/json', '.m4a':'audio/mp4', '.woff2':'font/woff2'}
+MIME = {'.webp':'image/webp', '.png':'image/png', '.json':'application/json', '.m4a':'audio/mp4', '.woff2':'font/woff2'}
 VERSION = json.loads((ROOT / 'package.json').read_text(encoding='utf8'))['version']
 
 
 def approved_assets() -> set[str]:
     """Check the package independently of the build plugin, including unexpected files."""
-    files = {'ui/visions.png', 'ui/realms.png', 'bgm/bgm_menu.m4a', 'bgm/bgm_battle.m4a', 'ui/regalia.png', 'ui/waves.png', 'ui/icons.png', 'ui/scroll.png', 'ui/washes.png', 'ui/dais.png', 'ui/omens.png', 'ui/jewels.png', 'ui/register.png', 'ui/dragoncase.png', 'ui/aureoles.png', 'ui/ascension.png', 'ui/cirrus.png', 'ui/ming.png', 'ui/portal.png', 'ui/lacquer.png', 'ui/medallions.png', 'ui/skyarchive.png', 'ui/invocations.png', 'ui/caskets.png', 'ui/oracle.png', 'ui/clasps.png', 'ui/writ.png', 'ui/votives.png', 'ui/cinnabar.png', 'ui/pillars.png', 'ui/axes.png', 'ui/dawn.png', 'ui/enamel.png', 'ui/glaives.png', 'ui/tempest.png', 'ui/inks.png', 'ui/edicts.png', 'ui/swords.png', 'ui/crest.png', 'ui/decrees.png',
+    files = {'ui/omensEast.webp', 'ui/omensWest.webp', 'ui/immortals.webp', 'ui/visions.png', 'ui/realms.png', 'bgm/bgm_menu.m4a', 'bgm/bgm_battle.m4a', 'ui/regalia.png', 'ui/waves.png', 'ui/daoyuan.webp', 'ui/icons.png', 'ui/scroll.png', 'ui/washes.png', 'ui/dais.png', 'ui/omens.png', 'ui/jewels.png', 'ui/register.png', 'ui/dragoncase.png', 'ui/aureoles.png', 'ui/ascension.png', 'ui/cirrus.png', 'ui/ming.png', 'ui/portal.png', 'ui/lacquer.png', 'ui/medallions.png', 'ui/skyarchive.png', 'ui/invocations.png', 'ui/caskets.png', 'ui/oracle.png', 'ui/clasps.png', 'ui/writ.png', 'ui/votives.png', 'ui/cinnabar.png', 'ui/pillars.png', 'ui/axes.png', 'ui/dawn.png', 'ui/enamel.png', 'ui/glaives.png', 'ui/tempest.png', 'ui/inks.png', 'ui/edicts.png', 'ui/swords.png', 'ui/crest.png', 'ui/decrees.png',
              'card_back.png', 'card_back_mask.png', 'cards_mask_atlas.png', 'cards_figure_atlas.png', 'treasures_mask_atlas.png',
              'scenes/altar.png', 'scenes/life.png', 'type/ma-shan-zheng.woff2', 'type/ma-shan-zheng-extended.woff2', 'type/OFL.txt'}
     files.update(f'{atlas}_atlas.{suffix}' for atlas in ['cards','treasures','fx','props']
@@ -102,7 +102,7 @@ def standalone(files: dict[str,bytes]) -> bytes:
         raise ValueError('Unresolved CSS dependency')
     replace_once(f'<link rel="stylesheet" crossorigin href="./{style}">', f'<style>{css}</style>')
     assets = [(k, MIME[Path(k).suffix], b64encode(data).decode('ascii')) for k,data in files.items()
-              if Path(k).suffix in ('.png','.json','.m4a') and k!='assets/scenes/altar.png']
+              if Path(k).suffix in ('.png','.webp','.json','.m4a') and k!='assets/scenes/altar.png']
     loader = LOADER.replace('__ASSETS__', json.dumps(assets, separators=(',',':')))
     code = re.sub('</script', lambda _:r'<\/script', code, flags=re.I)
     replace_once(f'<script type="module" crossorigin src="./{script}"></script>',

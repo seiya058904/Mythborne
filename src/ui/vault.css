@@ -325,9 +325,16 @@
   }
   .harvest .prize-card .seal { top:50%; right:11px; transform:translateY(-50%); animation:none; font-size:17px; }
   .harvest .prize-card .seal~.prize-note { padding-right:19px; }
-  .harvest .prize-card .duplicate { writing-mode:horizontal-tb; max-width:5.4em; border:0; background:none; padding:0; margin:0; font-size:13px; text-align:end; }
+  /* Share the power line with the duplicate payout. Long titles keep the
+     full width beneath it, even when a five-card draw earns five payouts. */
+  .harvest .prize-card:has(.duplicate) .prize-note { grid-area:1/2/2/-1; }
+  .harvest .prize-card .duplicate {
+    grid-area:1/2/2/-1; justify-self:end; white-space:nowrap;
+    writing-mode:horizontal-tb; border:0; background:none; padding:0 4px; margin:6px 0 0;
+    font-size:13px; color:var(--jade); animation:deal-gifts .44s var(--delay) backwards;
+  }
   .harvest .prize-card strong { font-size:clamp(18px,2.82vh,26px); }
-  .harvest .prize-note small { font-size:clamp(12px,1.65vh,16px); margin-top:.16em; }
+  .harvest .prize-note small { font-size:clamp(12px,1.65vh,16px); margin-top:.16em; text-wrap:balance; }
 }
 @media(max-height:646px) and (max-width:660px) and (orientation:portrait) {
   .workbench.harvest { padding-block:4px 7px; gap:4px; }
@@ -336,7 +343,7 @@
   .harvest .sum-heading .cloud { display:none; }
   .harvest .sum-heading p { font-size:12px; }
   .harvest .prizes .prize-card { padding:3px 9px; gap:4px; }
-  .harvest .prize-card .duplicate { max-width:3.3em; font-size:12px; }
+  .harvest .prize-card .duplicate { font-size:12px; }
   .harvest .prize-note { padding-block:2px; }
 }
 @media(max-height:374px) and (orientation:landscape) {
@@ -355,5 +362,36 @@
   .harvest .prizes .prize-slot { width:16vw; }
   .harvest .prizes .prize-card { background:linear-gradient(90deg,transparent calc(16vw + 10px),#071818ec calc(16vw + 11px)); }
   .harvest .prize-card .seal~.prize-note { padding-right:23px; }
-  .harvest .prize-card .duplicate { max-width:3em; font-size:12px; }
+  .harvest .prize-card .duplicate { font-size:12px; }
+}
+
+.source-chance { display:flex;align-items:center;gap:.5em;line-height:1.5;color:#a5f7df;font-weight:600; }
+.source-chance .dao-gem {flex:none;}
+.harvest .sum-heading:has(.source-drop) {
+  background:linear-gradient(90deg,transparent,#092d31e6 37% 63%,transparent);
+  border-block:1px solid transparent;
+  border-image:linear-gradient(90deg,transparent,#af9358 28%,#fff5bc,#af9358 72%,transparent) 1;
+  padding:.22em .6em .4em;
+}
+.harvest .source-drop {
+  font-size:clamp(26px,min(4vw,5.8vh),58px);
+  display:flex; align-items:center; justify-content:center; gap:.31em; text-align:left;
+  color:#fff3c1; text-shadow:0 2px #062520;
+}
+.source-drop b {display:block; font:400 1em/1.1 var(--brush); white-space:nowrap;}
+.source-drop em {color:#8ffff1; font:bold italic .83em Georgia,serif;}
+.source-drop small {font:600 clamp(12px,1.16vw,21px)/1.4 var(--font-ui);color:#9ff9df;display:block;}
+.harvest .source-drop .dao-gem {width:1.86em;height:1.86em;flex:none;}
+@media (max-height:670px),(max-width:590px) {
+  .harvest .sum-heading:has(.source-drop) {display:flex; justify-content:center; align-items:center; gap:1em;padding:.23em 0;}
+  .harvest .source-drop {font-size:clamp(20px,min(6.8vw,5.95vh),32px);}
+  .harvest .sum-heading:has(.source-drop) p {max-width:6.2em; text-align:left;line-height:1.5;word-break:keep-all;}
+}
+@media(prefers-reduced-motion:no-preference){
+  body:not(.calm) .harvest .source-drop .dao-gem {animation:rare-seed .82s cubic-bezier(.16,.74,.21,1) both;}
+}
+@keyframes rare-seed {
+  0% {transform:translateY(-1em) scale(.5);opacity:0}
+  44% {transform:scale(1.21);filter:brightness(1.45) drop-shadow(0 0 .65em #30efd4);}
+  100% {filter:drop-shadow(0 0 .27em #5feec5);}
 }

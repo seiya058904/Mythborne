@@ -172,7 +172,7 @@
 .special-loot:has(button+button) {
   display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
 }
-.special-loot [data-result-scroll],.special-loot button:only-child { grid-column:1/-1; }
+.special-loot [data-result-scroll],.special-loot [data-result-source],.special-loot button:only-child { grid-column:1/-1; }
 .special-loot .artwork { width:2.16em; filter:drop-shadow(0 2px 1px #020705); }
 .special-loot:has(button+button) [data-result-gift] {
   display:grid; grid-template-columns:auto 1fr; align-items:center; gap:0 .45em;
@@ -464,4 +464,15 @@ body.calm .settlement,body.calm .verdict-crown::after,body.calm .outcome-rewards
   .war-verdict .seal,.war-verdict h1::before,.war-verdict h1::after { display:none; }
   .special-loot button,.regroup button { font-size:13px; padding-inline:2px; }
   .outcome-rewards .bounty span { font-size:13px; }
+}
+
+.settlement.won::before {
+  background:linear-gradient(100deg,#280f16a1,#071320da 63%,#030e18ef),
+    var(--immortals) 99.2% 99% / 204% 205% no-repeat;
+  image-rendering:pixelated;
+}
+.special-loot [data-result-source] {color:#a2f9e0;background:linear-gradient(100deg,#16574e91,#0b242f88);border-color:#91e9d8;}
+.special-loot [data-result-source] .dao-gem {flex:none;filter:drop-shadow(0 0 5px #19d6ce8f);}
+@media(max-aspect-ratio:1/1){
+  .settlement.won::before {background-size:100% 100%,330% 202%;background-position:center,88% 99%;}
 }

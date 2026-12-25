@@ -235,7 +235,7 @@ export class CollectionView {
     const comparison = this.page==='compare' && canCompare;
     const assign = o.slot>=0 ? '调整位置' : k==='deity' ? '上阵' : k==='scroll'?'加入牌库':'装备';
     return `<main class="workbench collection interactive ${this.compactDetail?'view-detail':''} ${p?'picking':''} ${growth?'growing':''} ${comparison?'comparing':''}">
-      ${this.shelf.render(items,gl,k,this.id,p?'':this.pin,p?slotNames[k][p.slot]:undefined)}
+      ${this.shelf.render(items,gl,k,this.id,p?'':this.pin,s.daoSource,p?slotNames[k][p.slot]:undefined)}
       ${comparison?'':this.gallery(o,gl)}
       <section class="dossier ${p||comparison?'':'unbound'}">
         <div class="folio" data-scroll="folio-${k}-${o.id}-${this.page}-${p?.slot}${p?.remove?'x':''}">
@@ -259,7 +259,7 @@ export class CollectionView {
         <footer class="ledger-buttons">
           ${edit ? edit.footer : active ?
             `<button class="plain" data-book="equip">${assign}</button>${active.level===active.cap?
-              k==='deity'?`<button class="imperial invest" data-destiny="${o.id}"><b>${o.awakened?'证道圆满':o.upgrades.includes('应劫')?'前往应劫':'证道之路'}</b></button>`:
+              k==='deity'?`<button class="imperial invest" data-destiny="${o.id}"><b>${o.awakened?'证道圆满':o.upgrades.includes('证道')?'前往证道':'证道之路'}</b></button>`:
               '<button class="imperial invest" data-book-tab="detail"><b>查看宝术</b></button>':cultivationButton(active)}` :
             k==='scroll' ? `<button class="plain" data-nav="campaign">返回出征</button><button class="imperial" data-book="${o.owned?'equip':'seek'}">${o.owned?assign:'前往解锁'}</button>` :
             o.owned ? `<button class="plain" data-book="equip">${assign}</button><button class="imperial" data-book-tab="grow">${k==='deity'?'修行':'强化'}</button>` :

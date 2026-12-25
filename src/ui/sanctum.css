@@ -196,3 +196,15 @@
 @media(max-height:574px) and (orientation:landscape) {
   .home-commands .enter-world .first-call { font-size:12px; letter-spacing:0; }
 }
+
+#title-showcase-label strong { color:color-mix(in srgb,var(--jewel),#fff2cf 64%); text-shadow:0 2px 2px #190907,0 0 14px color-mix(in srgb,var(--jewel),transparent 45%); }
+.title-stage .enter-world { isolation:isolate; }
+.title-stage .enter-world::after {
+  content:"";position:absolute;inset:12% 9%;pointer-events:none;
+  background:linear-gradient(113deg,transparent 41%,#ffd98442 49%,#fff4c469 50%,transparent 54%) 150% 50%/250% 100%;
+  clip-path:polygon(8% 0,92% 0,100% 50%,92% 100%,8% 100%,0 50%);
+}
+@media(prefers-reduced-motion:no-preference) {
+ body:not(.calm) .title-stage .enter-world::after {animation:gate-glint 6.8s 1s infinite;}
+}
+@keyframes gate-glint { 0%{background-position:150% 50%} 19%,100% {background-position:-40% 50%} }

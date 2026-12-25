@@ -1,8 +1,8 @@
 import { ASCENSIONS, deityAspect } from '../data/apotheosis';
 import { AWAKENING_GIFTS } from '../data/ascendantSkills';
 import { DEITIES, ELEMENT_INFO } from '../data/deities';
-import { SECRET_SCROLLS } from '../data/scrolls';
-import { trialPreview, trialStage, trialStatus } from '../engine/trials';
+import { saveSlot } from '../engine/saveManager';
+import { trialPreview, ascend, trialStatus } from '../engine/trials';
 import type { GlEngine, CardRenderItem } from '../render/glEngine';
 import type { SaveSlotData } from '../types';
 import type { MythborneApp } from './app';
@@ -13,7 +13,7 @@ import { riteMantle } from '../render/riteMantle';
 import { PowerDigits } from './powerDigits';
 import './ascension.css';
 
-type Scene = 'preview'|'earned'|'defeat'|'replay';
+type Scene = 'preview'|'earned'|'replay';
 const verse: Record<string,[string,string]>={
   sun_wukong:['五行山下客','一念斗战佛'],
   yang_jian:['纵目开千嶂','金锋照九幽'],
@@ -49,22 +49,22 @@ const rgb=(hex:string):[number,number,number]=>[1,3,5].map(i=>parseInt(hex.slice
 
 export function destinyLink(s:SaveSlotData,gl:GlEngine,id:string){
   const v=trialStatus(s,id), tier=deityAspect(id,true);
-  const label=v.state==='complete'?'已证道':v.state==='ready'||v.state==='deploy'?'可应劫':'证道预览';
-  return `<button data-destiny="${id}" class="destiny-link ${tier.finish} ${label==='可应劫'?'attainable':''}" style="--tint:${tier.color}">
+  const label=v.state==='complete'?'已证道':v.state==='ready'?'可证道':'证道预览';
+  return `<button data-destiny="${id}" class="destiny-link ${tier.finish} ${label==='可证道'?'attainable':''}" style="--tint:${tier.color}">
     <span class="future-face">${portrait(gl,'deity',id,'card',true)}</span>
     <span><b>${tier.title}</b><small>${ASCENSIONS[id].gift}</small></span><strong>${label} <em>›</em></strong>
   </button>`;
 }
 
 /** Both the in-book preview and the award render the real two portraits.
- * Neither writes an unlock. Playback only starts after the trial has settled. */
+ * Neither writes an unlock. Playback follows a successful save. */
 export class AscensionRite {
   private readonly hero;
   private readonly promise;
   private readonly path;
   private readonly gain;
-  private readonly stage;
   private readonly gate;
+  private offering:HTMLElement|null=null;
   private readonly gift;
   private evolved=true;
   private lastSwap=-4;
@@ -83,7 +83,6 @@ export class AscensionRite {
     this.path=ASCENSIONS[id];
     this.gift=AWAKENING_GIFTS[id];
     this.gain=trialPreview(s,id);
-    this.stage=trialStage(id);
     this.gate=trialStatus(s,id);
     this.reduced=calm||matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.unveiling=mode==='earned'||mode==='replay';
@@ -101,19 +100,18 @@ export class AscensionRite {
 
   private offer(gl:GlEngine,s:SaveSlotData) {
     const {oldStats,newStats,oldPower,newPower}=this.gain;
-    const {level,state,gateLabel,cleared,deployed}=this.gate;
+    const {level,state,cost}=this.gate;
     const owned=s.roster[this.id], ready=state==='ready', done=state==='complete';
     const champion=this.hero.name;
     const objective=(checked:boolean,goal:string)=>`<li class="${checked?'met':''}">${icon(checked?'check':'lock')}${goal}</li>`;
     const campaignId=companionStage(this.id);
-    const button={missing:campaignId?'前往 '+campaignId:'前往寻仙',train:'去修行',deploy:'安排上阵',gate:'前往挑战',ready:this.mode==='defeat'?'再战':'应劫',complete:'重温证道'}[state];
+    const button={missing:campaignId?'前往 '+campaignId:'前往寻仙',train:'去修行',source:'去寻仙',ready:'消耗 '+cost+' 枚证道',complete:'重温证道'}[state];
     const stats=([['hp','气血'],['atk','攻击'],['def','防御']] as const).map(([key,label])=>
       `<div><span>${label}</span><b>${fmt(oldStats[key])}</b><i>➜</i><strong>${fmt(newStats[key])}</strong></div>`).join('');
-    const opponents=[...this.stage.enemies].sort((a,b)=>Number(b.isBoss)-Number(a.isBoss));
     return `<div class="destiny-left">${this.costume(gl)}</div>
       <aside class="destiny-record">
         <div class="destiny-leaf" data-scroll="rite-${this.id}" tabindex="0">
-          <header><div>${cloud} ${champion} · ${this.mode==='defeat'?'应劫未成':done?'证道圆满':'证道'} ${cloud}</div>
+          <header><div>${cloud} ${champion} · ${done?'证道圆满':'证道'} ${cloud}</div>
             <h1><span>${this.promise.title}</span>${seal(this.promise.tier)}</h1></header>
           <div class="destiny-count"><small>${owned?owned.level+' 级':'1 级'} · 单卡战力</small>
             <span>${fmt(oldPower)}</span><i>➜</i><strong>${fmt(newPower)}</strong>
@@ -121,18 +119,27 @@ export class AscensionRite {
           <div class="destiny-stats">${stats}</div>
           <article><h2>${icon('spark')}${this.gift.name}<small>${done?'已掌握':'证道神通'}</small></h2>
             <p>${this.gift.desc}</p></article>
-          ${done?`<p class="achieved">${seal('成')}已破「${this.path.ordeal}」 · 神通已生效</p>`:`
+          ${done?`<p class="achieved">${seal('成')}道成「${this.path.ordeal}」 · 神通已生效</p>`:`
           <section class="trial-plan">
-            <h2>${icon('campaign')}${this.path.ordeal}<small>${SECRET_SCROLLS[this.stage.enemyArrayId!].name}</small></h2>
-            <ul>${objective(!!owned&&owned.level>=level,level+' 级')}${objective(cleared,'通关'+gateLabel)}${objective(deployed,champion+'上阵')}</ul>
-            <div class="trial-foes">${opponents.map(e=>`<i class="${e.isBoss?'lord':''}" title="${DEITIES[e.deityId].name}" aria-label="${DEITIES[e.deityId].name}">${portrait(gl,'deity',e.deityId)}</i>`).join('')}</div>
-            <p>${this.stage.tacticalTip}</p>
+            <div class="source-offer"><i class="dao-gem"></i><div>
+              <h2>鸿蒙道源 <small>持有 ${s.daoSource} / 需 ${cost}</small></h2>
+              <ul>${objective(!!owned&&owned.level>=level,level+' 级')}${objective(s.daoSource>=cost,'道源 ×'+cost)}</ul>
+            </div></div>
+            <p>寻仙启卷有机会获得。首通 4-3、5-3 分别得 1、2 枚，无尽每三重首通再得 1 枚。</p>
             ${state==='missing'?`<p class="obtain">${campaignId?'首通 '+campaignId+' 后，'+champion+' 将加入神将册。':'寻仙开启神将卷，可得'+champion+'。'}</p>`:''}
           </section>`}
         </div>
-        <footer>${this.mode==='defeat'?
-          '<button class="plain" data-rite-act="arrange">调整阵容</button>':`<span>${ready?'沿用当前阵容 · 胜后证道':done?'神通常驻 · 随时重温':'应劫无需消耗修为'}</span>`}
-          <button data-rite-act="next" class="imperial">${button} ${icon(ready?'campaign':'star')}</button></footer>
+        ${ready?`<section class="rite-pledge" aria-live="polite">
+          <header><div>${cloud} ${champion} · 证道 ${cloud}</div>
+            <h1><span>${this.promise.title}</span>${seal(this.promise.tier)}</h1></header>
+          <div class="pledge-gem"><i class="dao-gem"></i></div>
+          <p id="pledge-cost">献上鸿蒙道源 <strong>× ${cost}</strong></p>
+          <p>持有 ${s.daoSource} 枚　→　剩余 ${s.daoSource-cost} 枚</p>
+          <small>习得${this.gift.name} · 战力 +${fmt(newPower-oldPower)}</small>
+        </section>`:''}
+        <footer><span>${ready?'道源 '+s.daoSource+' 枚':done?'神通常驻 · 随时重温':state==='source'?'还差 '+(cost-s.daoSource)+' 枚':'初相与证道共享修为'}</span>
+          <button data-rite-act="next" class="imperial"><span>${button} ${icon(ready?'campaign':'star')}</span>${ready?`<span class="pledge-label">确认消耗 ${cost} 枚</span>`:''}</button>
+          ${ready?'<button class="plain" data-rite-act="cancel" aria-describedby="pledge-cost">再想想</button>':''}</footer>
       </aside>`;
   }
 
@@ -140,7 +147,11 @@ export class AscensionRite {
     const [left,right]=verse[this.id],{oldPower,newPower,oldTeam,newTeam}=this.gain;
     const stamp=this.mode==='replay'?'重温':'证道';
     const team=newTeam!==oldTeam;
-    return `<div class="zenith-words"><span>${left}</span><span>${right}</span></div>
+    const cost=this.gate.cost;
+    const points=Array.from({length:cost},(_,i)=>`<i style="--arc:${360*i/cost}deg"></i>`).join('');
+    const offering=this.mode==='earned'&&!this.jump?`<div class="offering" aria-hidden="true">
+      <div class="orbital">${points}</div><i class="dao-gem"></i></div>`:'';
+    return `${offering}<div class="zenith-words"><span>${left}</span><span>${right}</span></div>
       <div class="awakening-seal"><b>${this.hero.name}</b><span>${stamp}</span></div>
       <footer class="ascension-plate">
         <div class="glory-title"><small>${this.promise.tier} <i></i> ${this.hero.name}</small><h1><span>${this.promise.title}</span>${seal(stamp)}</h1></div>
@@ -163,6 +174,7 @@ export class AscensionRite {
 
   bind(root:HTMLElement,host:MythborneApp) {
     const page=this.sceneRoot=root.querySelector<HTMLElement>('.destiny')!;
+    this.offering=page.querySelector('.offering');
     const total=page.querySelector<HTMLElement>('[data-drums]');
     if(total) {
       this.count=new PowerDigits(total,this.gain.oldPower,this.gain.newPower);
@@ -172,6 +184,7 @@ export class AscensionRite {
       const b=(e.target as Element).closest('button')?.dataset;
       if(!b)return;
       if(b.form) {
+        this.cancelPledge();
         const next=b.form==='new';
         if(next===this.evolved)return;
         this.evolved=next;
@@ -181,36 +194,49 @@ export class AscensionRite {
         return;
       }
       if(b.riteAct==='skip')return this.skip();
+      if(b.riteAct==='cancel')return this.cancelPledge();
       if(b.riteAct==='back'||b.riteAct==='accept')return this.back(host);
       if(b.riteAct==='arrange')return host.rearrange();
       if(b.riteAct!=='next')return;
-      const {state,gate}=trialStatus(host.save,this.id);
+      const {state}=trialStatus(host.save,this.id);
       const campaignId=companionStage(this.id);
       if(state==='missing') return campaignId?host.seekStage(campaignId):host.seek('deity');
       if(state==='complete')return host.showDestiny(this.id,'replay');
       if(state==='train')return host.navigate('roster',{focus:this.id,grow:true});
-      if(state==='deploy')return host.navigate('roster',{focus:this.id,equip:true});
-      if(state==='gate') {
-        const route=gate==='endless-3'?
-          (host.save.clearedStages.includes('5-3')?'endless-'+host.save.endlessFloor:'5-3'):gate;
-        return host.seekStage(route);
+      if(state==='source')return host.seek('deity');
+      if(!page.classList.contains('pledging')){
+        if(!this.evolved)page.querySelector<HTMLButtonElement>('[data-form=new]')!.click();
+        page.classList.add('pledging');
+        page.querySelector<HTMLButtonElement>('[data-rite-act=cancel]')!.focus({preventScroll:true});
+        host.sound.playGuzhengNote(523,.52,.15);
+        return;
       }
-      host.startBattle(this.stage);
+      if(ascend(host.save,this.id,saveSlot))host.showDestiny(this.id,'earned');
+      else host.showToast('未能保存，道源未扣除。请检查存档。');
     };
     if(this.unveiling && this.jump) host.sound.playGrowth(true);
     if(!this.unveiling)host.sound.playCardLift();
   }
 
+  private cancelPledge() {
+    if(!this.sceneRoot?.classList.contains('pledging'))return false;
+    this.sceneRoot.classList.remove('pledging');
+    this.sceneRoot.querySelector<HTMLButtonElement>('[data-rite-act=next]')!.focus({preventScroll:true});
+    return true;
+  }
+
   private skip(){
     this.jump=true;
+    this.offering=null;
     this.sceneRoot?.classList.add('settled');
     this.count?.at(1);
   }
 
   back(host:MythborneApp){
+    if(this.cancelPledge())return;
     if(this.unveiling&&!this.jump&&this.age<2.76) return this.skip();
     if(this.mode==='replay')return host.showDestiny(this.id);
-    if(this.unveiling||this.mode==='defeat')return host.navigate('roster',{focus:this.id});
+    if(this.unveiling)return host.navigate('roster',{focus:this.id});
     host.closeDestiny();
   }
 
@@ -218,11 +244,19 @@ export class AscensionRite {
     this.clock+=dt;
     if(!this.unveiling||this.jump||this.age>3.4)return;
     this.age+=dt;
+    if(this.offering){
+      const draw=fade(this.age,.08,.49), close=fade(this.age,.62,1.06);
+      const style=this.offering.style;
+      style.setProperty('--rise',draw.toFixed(3));
+      style.setProperty('--join',close.toFixed(3));
+      style.setProperty('--spin',(this.age*123+close*131).toFixed(1)+'deg');
+      if(this.age>=1.07)this.offering=null;
+    }
     const cues=[0,.45,.92,1.19,1.88];
     while(this.nextTone<cues.length && this.age>=cues[this.nextTone]){
       const i=this.nextTone++;
       if(i===0) {host.sound.duckBgm(2.85,.36);host.sound.playWarDrum(.45);}
-      if(i===1) host.sound.playRevealChargeStep(2,4);
+      if(i===1) host.sound.playOffering(this.gate.cost);
       if(i===2) host.sound.playGuzhengNote(392,.83,.2);
       if(i===3) host.sound.playGrowth(true);
       if(i===4) host.sound.playPower(true,true,true);
@@ -253,7 +287,7 @@ export class AscensionRite {
       vertical?Math.min(h*.456,w*.93):Math.min(h*.84,w*.62);
     const height=size*(1+.075*(1-swap)+.15*(1-fade(t,1.06,1.82))*Number(fresh) - .12*Number(!fresh&&ceremonial));
     const x=w*eyeX+px*size*.012*drift;
-    const y=h*eyeY+(Math.sin(turn*1.55)*.008+py*.008*drift+.115*(1-fade(t,1.03,1.93))*Number(fresh))*size;
+    const y=h*eyeY+(py*.008*drift+.115*(1-fade(t,1.03,1.93))*Number(fresh))*size;
     const ringY=y-height*.15, radius=height*(fresh?1.13:1.01);
     const seal=this.id==='sun_wukong'||this.id==='nezha'||['guanyin','tang_sanzang','nuwa','hong_haier'].includes(this.id)?'lotus':
       this.hero.element==='water'?'tide':this.hero.path==='martial'?'dragon':'sky';

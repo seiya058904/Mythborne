@@ -358,3 +358,19 @@ body.calm .paper-modal[open],body.calm .paper-modal .setting-check input::before
   gap: min(5%, 1em);
 }
 .profile-relics:has(>span:nth-child(4)) > span { width:20%; }
+
+.paper-card.sheet-settings footer :is([data-manage],[data-snapshot]) {
+  color:#c1fff1; background:linear-gradient(100deg,#0b4541,#102f35);
+  border:1px solid #a58d54; white-space:nowrap; min-height:36px;
+}
+@media(max-width:640px) {
+  .paper-modal .paper-card.sheet-settings>footer:has(:is([data-manage],[data-snapshot])) {
+    gap:6px; flex-wrap:wrap; justify-content:space-between;
+    padding:4px 10px 6px; min-height:46px;
+  }
+  .paper-card.sheet-settings footer:has(:is([data-manage],[data-snapshot])) [role=status] {
+    font-size:12px; flex-basis:100%; text-align:center; line-height:1.1;
+  }
+  .paper-modal .paper-card.sheet-settings>footer :is([data-manage],[data-snapshot]) { flex:1; font-size:14px; }
+  .paper-modal .paper-card.sheet-settings>footer [data-close-modal] { width:5em; }
+}

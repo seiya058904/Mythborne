@@ -1,7 +1,7 @@
 import { DEITIES, RARITY_INFO } from './deities';
 import type { Rarity } from '../types';
 
-export type DeityFinish = 'standard' | 'iridescent' | 'primordial';
+export type DeityFinish = 'standard' | 'gilt' | 'iridescent' | 'primordial';
 
 export interface PathOfStars {
   title: string;
@@ -61,7 +61,7 @@ export function deityAspect(id: string, awakened = false): DeityAspect {
     return { title: d.title, artId: d.artId, rarity: d.rarity, tier: info.name, color: info.color, finish: 'standard' };
   }
   const glow = { title: v.title, artId: d.artId + '_awakened' };
-  if (v.rank === 'gold') return { ...glow, rarity: 3, tier: '神品', color: RARITY_INFO[3].color, finish: 'standard' };
+  if (v.rank === 'gold') return { ...glow, rarity: 3, tier: '神品', color: RARITY_INFO[3].color, finish: 'gilt' };
   if (v.rank === 'origin') return { ...glow, rarity: 4, tier: '太初', color: '#ff8269', finish: 'primordial' };
   return { ...glow, rarity: 4, tier: '天曜', color: '#8ef4e6', finish: 'iridescent' };
 }

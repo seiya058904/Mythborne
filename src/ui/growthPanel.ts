@@ -29,6 +29,10 @@ export function cultivationButton(q:GrowthOption) {
   return `<button class="imperial invest" data-purchase="${q.target}" data-from="${q.level}" data-cost="${q.cost}"
     ${q.shortfall||q.level===q.cap?'disabled':''}>${cta(q)}</button>`;
 }
+function bridgeFill(q:GrowthOption) {
+  const first=growthPath(q.kind)[0];
+  return Math.max(0,100*(q.target-first)/(q.cap-first))+'%';
+}
 export function growthPanel(q:GrowthOption, balance:number) {
   const {kind,level,cap,target,reachable}=q;
   const maxed=level===cap;
@@ -41,7 +45,7 @@ export function growthPanel(q:GrowthOption, balance:number) {
       <button data-step="1" aria-label="增加一级" ${target>=cap?'disabled':''}>+</button>
     </div>
     <input class="level-range" type="range" aria-label="目标等级" min="${level+1}" max="${cap}" value="${target}" style="--progress:${progress}%">
-    <div class="checkpoints">${growthPath(kind).map(n=>`<button data-step-to="${n}" aria-pressed="${target===n}"
+    <div class="checkpoints" style="--first:${50/growthPath(kind).length}%;--span:${bridgeFill(q)}">${growthPath(kind).map(n=>`<button data-step-to="${n}" aria-pressed="${target===n}"
       class="${n<=target?'lit':''}" ${n<=level?'disabled':''}><i>${n<=level?icon('check'):n}</i><span>${milestoneLabel(kind,n)}</span></button>`).join('')}</div>
     <div class="cultivation-purse"><span>${token('gold')}修为 <b>${fmt(balance)}</b></span>
       <button data-step-to="${level+1}">单级</button>
@@ -56,6 +60,7 @@ export function adjustGrowth(root:HTMLElement,s:SaveSlotData,base:GrowthOption,r
   const q=forecastGrowth(s,base.kind,base.id,requested);
   if(!q || q.level!==base.level || q.level===q.cap)return base.target;
   const slider=root.querySelector<HTMLInputElement>('.level-range')!;
+  root.querySelector<HTMLElement>('.checkpoints')!.style.setProperty('--span',bridgeFill(q));
   slider.value=String(q.target);
   slider.style.setProperty('--progress',`${100*(q.target-q.level-1)/(q.cap-q.level-1||1)}%`);
   root.querySelector('[data-level]')!.textContent=String(q.target);

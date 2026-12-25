@@ -3,7 +3,7 @@ import { powerMark } from './powerDisplay';
 import { DEITIES, DEITY_PATH_INFO, RARITY_INFO } from '../data/deities';
 import { HERO_PITY, PACK_TIERS } from '../data/packs';
 import { TREASURES, TREASURE_PACK_TIERS, TREASURE_TIER_INFO, TREASURE_TIER_ORDER } from '../data/treasures';
-import { openBoosterPack, openTreasureVault } from '../engine/saveManager';
+import { sourceChance, openBoosterPack, openTreasureVault } from '../engine/saveManager';
 import type { SaveSlotData } from '../types';
 import type { MythborneApp } from './app';
 import { alertDot, fmt, headline, pedestal, seal, token } from './insignia';
@@ -28,6 +28,7 @@ export class Vault {
   ripProgress=0;
   dissolve=0;
   items: Draw[]=[];
+  private source=0;
   revealIdx=0;
   flipped=false;
   cardFlip=Math.PI;
@@ -70,9 +71,11 @@ export class Vault {
       this.confirm=true; this.ripProgress=0; host.renderUi(); return;
     }
     const items: Draw[]=[];
+    this.source=0;
     if (this.mode==='deity') {
       const r=openBoosterPack(host.save,this.deityTierId);
       if (!r.ok || !r.pulls) { host.showToast(r.msg||'无法启封'); return; }
+      this.source=r.source??0;
       for (const p of r.pulls) {
         const d=DEITIES[p.deityId], tier=RARITY_INFO[d.rarity];
         items.push({ kind:'deity',id:d.id,name:d.name,rank:d.rarity,color:tier.color,newCard:p.isNew,growth:p.growthGained,subtitle:`${tier.name} · ${DEITY_PATH_INFO[d.path].name} · ${d.title}` });
@@ -114,6 +117,7 @@ export class Vault {
     this.turnAt=0; this.charge=0;
     this.phase=idx>=this.items.length?'summary':'revealing';
     this.cardFlip=Math.PI;
+    if(this.phase==='summary' && this.source)host.sound.playGrowth(true);
     host.renderUi();
   }
   advance(host: MythborneApp) {
@@ -190,6 +194,7 @@ export class Vault {
       <div data-scroll="rates-${this.mode}">
         ${headline(hero?'召神机缘':'寻宝机缘')}
         <h4>基础概率</h4>
+        ${hero?`<p class="source-chance"><i class="dao-gem"></i>每卷另有 ${sourceChance[this.deityTierId]*100}% 获得鸿蒙道源 ×1 · 持有 ${s.daoSource}</p>`:''}
         ${rates.filter(([,rate])=>rate>0).map(([name,rate,color])=>`<div class="odds-line"><span style="color:${color}">${name}</span>
           <i style="--amount:${rate}%;--tone:${color}"><em></em></i><b>${rate}%</b></div>`).join('')}
         <h4>保底进度</h4>
@@ -210,7 +215,11 @@ export class Vault {
       const total=this.items.filter(o=>o.newCard).length;
       const growth=this.items.reduce((sum,o)=>sum+o.growth,0);
       return `<main class="workbench harvest interactive" data-count="${this.items.length}">
-        <div class="sum-heading">${headline(hero?'群英入卷':'宝光归藏')}<p>新收录 ${total}　${growth?'修为 +'+fmt(growth):'已收入图鉴'}</p></div>
+        <div class="sum-heading">
+          ${this.source?`<div class="source-drop"><i class="dao-gem"></i>
+            <div><b>鸿蒙道源 <em>+1</em></b><small>证道珍宝 · 持有 ${fmt(s.daoSource)}</small></div></div>`:headline(hero?'群英入卷':'宝光归藏')}
+          <p>新收录 ${total}　${growth?'修为 +'+fmt(growth):'已收入图鉴'}</p>
+        </div>
         <div class="prizes" data-scroll="prizes" tabindex="0">${this.items.map((item,i)=>`<button data-reward="${item.id}"
           style="--tone:${item.color};--delay:${i*.09}s" class="prize-card ${item.rank===4?'keystone':''}">
           ${item.newCard?seal('新获'):''}
@@ -298,7 +307,7 @@ export class Vault {
           if (this.phase==='revealing') this.advance(host);
           else if (e.detail===0 && !this.confirm) this.open(host);
           return;
-        case 'btn-reveal-skip': this.phase='summary'; this.displayTime=0; break;
+        case 'btn-reveal-skip': this.reveal(host,this.items.length); return;
         case 'btn-pack-again': this.reset(); break;
         default:return;
       }

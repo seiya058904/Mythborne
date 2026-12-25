@@ -1,0 +1,509 @@
+{
+  "version": 5,
+  "slotIndex": 1,
+  "updatedAt": 1798156800000,
+  "playerName": "九霄 · 万象归一",
+  "gold": 888888,
+  "daoSource": 99,
+  "jade": 88888,
+  "freePacks": {
+    "bronze": 2,
+    "epic": 1,
+    "primordial": 1
+  },
+  "freeTreasurePacks": {
+    "postnatal": 2,
+    "innate": 1,
+    "chaos_vault": 1
+  },
+  "pityEpic": 0,
+  "pityLegend": 0,
+  "treasurePitySupreme": 0,
+  "treasurePityChaos": 0,
+  "roster": {
+    "zhu_bajie": {
+      "id": "zhu_bajie",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "nezha": {
+      "id": "nezha",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "yang_jian": {
+      "id": "yang_jian",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "baize": {
+      "id": "baize",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "yunxiao": {
+      "id": "yunxiao",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5
+    },
+    "pangu": {
+      "id": "pangu",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "sun_wukong": {
+      "id": "sun_wukong",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "xingtian": {
+      "id": "xingtian",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "hou_yi": {
+      "id": "hou_yi",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "tongtian": {
+      "id": "tongtian",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "yuanshi": {
+      "id": "yuanshi",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "hong_haier": {
+      "id": "hong_haier",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "tieshan": {
+      "id": "tieshan",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "leizhenzi": {
+      "id": "leizhenzi",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "shen_gongbao": {
+      "id": "shen_gongbao",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "nuwa": {
+      "id": "nuwa",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "laojun": {
+      "id": "laojun",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5
+    },
+    "fuxi": {
+      "id": "fuxi",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "zhao_gongming": {
+      "id": "zhao_gongming",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "guanyin": {
+      "id": "guanyin",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "jiang_ziya": {
+      "id": "jiang_ziya",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "sha_wujing": {
+      "id": "sha_wujing",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5
+    },
+    "ao_bing": {
+      "id": "ao_bing",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "wen_zhong": {
+      "id": "wen_zhong",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "niu_mowang": {
+      "id": "niu_mowang",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "tang_sanzang": {
+      "id": "tang_sanzang",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    }
+  },
+  "formation": [
+    "ao_bing",
+    "pangu",
+    "sun_wukong",
+    "wen_zhong",
+    "nuwa",
+    "leizhenzi"
+  ],
+  "treasures": {
+    "fantian_yin": {
+      "id": "fantian_yin",
+      "level": 20,
+      "refine": 5
+    },
+    "dinghai_pearls": {
+      "id": "dinghai_pearls",
+      "level": 20,
+      "refine": 5
+    },
+    "merit_golden_lotus": {
+      "id": "merit_golden_lotus",
+      "level": 20,
+      "refine": 5
+    },
+    "jin_jiao_scissors": {
+      "id": "jin_jiao_scissors",
+      "level": 20,
+      "refine": 5
+    },
+    "feng_huo_banner": {
+      "id": "feng_huo_banner",
+      "level": 20,
+      "refine": 5
+    },
+    "zi_jin_gourd": {
+      "id": "zi_jin_gourd",
+      "level": 20,
+      "refine": 5
+    },
+    "huang_jin_rope": {
+      "id": "huang_jin_rope",
+      "level": 20,
+      "refine": 5
+    },
+    "yu_jing_bottle": {
+      "id": "yu_jing_bottle",
+      "level": 20,
+      "refine": 5
+    },
+    "xuanyuan_sword": {
+      "id": "xuanyuan_sword",
+      "level": 20,
+      "refine": 5
+    },
+    "jin_gang_zhuo": {
+      "id": "jin_gang_zhuo",
+      "level": 20,
+      "refine": 5
+    },
+    "ba_jiao_fan": {
+      "id": "ba_jiao_fan",
+      "level": 20,
+      "refine": 5
+    },
+    "luo_shu_hetu": {
+      "id": "luo_shu_hetu",
+      "level": 20,
+      "refine": 5
+    },
+    "ren_shen_branch": {
+      "id": "ren_shen_branch",
+      "level": 20,
+      "refine": 5
+    },
+    "shi_shen_spear": {
+      "id": "shi_shen_spear",
+      "level": 20,
+      "refine": 5
+    },
+    "qian_kun_ding": {
+      "id": "qian_kun_ding",
+      "level": 20,
+      "refine": 5
+    },
+    "zhuxian_sword_map": {
+      "id": "zhuxian_sword_map",
+      "level": 20,
+      "refine": 5
+    },
+    "pangu_banner": {
+      "id": "pangu_banner",
+      "level": 20,
+      "refine": 5
+    },
+    "taiji_scroll": {
+      "id": "taiji_scroll",
+      "level": 20,
+      "refine": 5
+    },
+    "chaos_bell": {
+      "id": "chaos_bell",
+      "level": 20,
+      "refine": 5
+    },
+    "kaiti_axe": {
+      "id": "kaiti_axe",
+      "level": 20,
+      "refine": 5
+    },
+    "chaos_green_lotus": {
+      "id": "chaos_green_lotus",
+      "level": 20,
+      "refine": 5
+    },
+    "annihilation_mill": {
+      "id": "annihilation_mill",
+      "level": 20,
+      "refine": 5
+    },
+    "jade_disc_fate": {
+      "id": "jade_disc_fate",
+      "level": 20,
+      "refine": 5
+    },
+    "hongmeng_ruler": {
+      "id": "hongmeng_ruler",
+      "level": 20,
+      "refine": 5
+    }
+  },
+  "equippedTreasures": [
+    "kaiti_axe",
+    "chaos_green_lotus",
+    "jade_disc_fate",
+    "hongmeng_ruler"
+  ],
+  "unlockedScrolls": [
+    "art_spirit_breath",
+    "art_shift_formation",
+    "art_aegis_bell",
+    "art_golden_elixir",
+    "art_break_array",
+    "art_battle_drum",
+    "art_weak_curse",
+    "art_divine_focus",
+    "array_zhuxian",
+    "array_bagua",
+    "array_liangyi",
+    "array_wuxing",
+    "array_jiuqu",
+    "guard_jinguang",
+    "guard_dinghai",
+    "guard_qimen",
+    "guard_qingxin",
+    "guard_tishen"
+  ],
+  "deckScrolls": [
+    "art_spirit_breath",
+    "art_battle_drum",
+    "array_wuxing",
+    "guard_tishen"
+  ],
+  "presets": [
+    {
+      "id": "preset_1",
+      "name": "沧海雷庭",
+      "formation": [
+        "ao_bing",
+        "pangu",
+        "sun_wukong",
+        "wen_zhong",
+        "nuwa",
+        "leizhenzi"
+      ],
+      "treasures": [
+        "kaiti_axe",
+        "chaos_green_lotus",
+        "jade_disc_fate",
+        "hongmeng_ruler"
+      ],
+      "deckScrolls": [
+        "art_spirit_breath",
+        "art_battle_drum",
+        "array_wuxing",
+        "guard_tishen"
+      ]
+    },
+    {
+      "id": "preset_2",
+      "name": "三昧焚天",
+      "formation": [
+        "nezha",
+        "sun_wukong",
+        "xingtian",
+        "hong_haier",
+        "yang_jian",
+        "guanyin"
+      ],
+      "treasures": [
+        "kaiti_axe",
+        "chaos_green_lotus",
+        "jade_disc_fate",
+        "hongmeng_ruler"
+      ],
+      "deckScrolls": [
+        "art_spirit_breath",
+        "art_battle_drum",
+        "array_zhuxian",
+        "guard_tishen"
+      ]
+    },
+    {
+      "id": "preset_3",
+      "name": "四剑贯日",
+      "formation": [
+        "pangu",
+        "niu_mowang",
+        "yang_jian",
+        "hou_yi",
+        "tongtian",
+        "fuxi"
+      ],
+      "treasures": [
+        "kaiti_axe",
+        "annihilation_mill",
+        "jade_disc_fate",
+        "hongmeng_ruler"
+      ],
+      "deckScrolls": [
+        "art_spirit_breath",
+        "art_battle_drum",
+        "array_bagua",
+        "guard_tishen"
+      ]
+    }
+  ],
+  "clearedStages": [
+    "1-1",
+    "1-2",
+    "1-3",
+    "2-1",
+    "2-2",
+    "2-3",
+    "3-1",
+    "3-2",
+    "3-3",
+    "4-1",
+    "4-2",
+    "4-3",
+    "5-1",
+    "5-2",
+    "5-3",
+    "endless-1",
+    "endless-2",
+    "endless-3",
+    "endless-4",
+    "endless-5",
+    "endless-6",
+    "endless-7",
+    "endless-8",
+    "endless-9",
+    "endless-10",
+    "endless-11",
+    "endless-12",
+    "endless-13",
+    "endless-14",
+    "endless-15",
+    "endless-16",
+    "endless-17",
+    "endless-18",
+    "endless-19"
+  ],
+  "claimedRewards": [],
+  "endlessFloor": 20,
+  "totalPulls": 0,
+  "totalTreasurePulls": 0,
+  "totalBattles": 34,
+  "totalWins": 34,
+  "starterGranted": true
+}

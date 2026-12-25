@@ -151,10 +151,6 @@
 .trial-plan li { display:flex; gap:3px; align-items:center; color:var(--gold); font-size:var(--small); }
 .trial-plan li.met { color:var(--jade); }
 .destiny-record .achieved .seal { font-size:.95em; }
-.trial-foes>i .artwork { display:block; width:100%; }
-.destiny-record .trial-foes { display:flex; align-items:center; gap:.58em; margin-block:9px; }
-.trial-foes>i { width:min(13%,57px); overflow:hidden; position:relative; aspect-ratio:1; border:1px solid #957153; background:#070f13; }
-.trial-foes .lord { width:min(15%,66px); border-color:var(--cinnabar); box-shadow:0 0 0 2px #3f1b08,0 0 0 3px #ffb26478; }
 .trial-plan .obtain { margin-top:.42em; color:var(--gold); }
 .destiny-record footer {
   display:flex; align-items:center; gap:.5em; justify-content:space-between;
@@ -181,16 +177,26 @@
   border-inline:1px solid transparent;
   border-image:linear-gradient(transparent,#d79540,#997357,transparent) 1;
 }
-.unveiling .awakening-seal { position:absolute; top:38%; left:50%; transform:translate(-50%,-50%); opacity:0; text-align:center; }
-.awakening-seal b {
-  letter-spacing:.29em; text-indent:.29em; font:600 clamp(20px,3.96vh,46px)/1.3 var(--font-display); display:block;
-  white-space:nowrap; color:#ffefab; text-shadow:0 2px 1px #210b06,0 0 5px #391405;
-  padding:.21em .79em; background:linear-gradient(90deg,transparent,#511f0cec 16% 84%,transparent);
-  mask-image:linear-gradient(90deg,transparent,#000 11% 89%,transparent);
-  border-block:1px solid #ecc988;
+.unveiling .awakening-seal {
+  position:absolute; top:37%; left:15%; transform:translate(-50%,-50%); opacity:0;
+  display:flex; align-items:flex-start; flex-direction:row-reverse;
+  text-align:center; pointer-events:none;
 }
-.awakening-seal span { font:normal 18vmin/1.25 var(--brush); color:#fff0b0; text-shadow:0 6px #60280b,0 0 26px #ff9200; }
-.unveiling .skip-ascension { left:auto; right:2%; opacity:0; pointer-events:none!important; visibility:hidden; }
+.awakening-seal b,.awakening-seal span { writing-mode:vertical-rl; white-space:nowrap; }
+.awakening-seal b {
+  letter-spacing:.13em; text-indent:.13em; padding:.38em .18em; margin-top:.5em;
+  font:600 clamp(14px,3.15vmin,40px)/1.14 var(--font-display); color:#ffefab;
+  text-shadow:0 2px 1px #210b06; background:linear-gradient(90deg,#731f0cee,#af3721,#701106ee);
+  border:1px solid #ffc975; border-radius:3px; box-shadow:0 1px 5px #320f13,inset 0 0 0 2px #661a09;
+}
+.awakening-seal span {
+  font:normal 14vmin/1.06 var(--brush); color:#fff0b0; text-shadow:0 .04em #60280b,0 0 .09em #220c0a,0 0 .39em #ff9200;
+  filter:drop-shadow(0 3px 4px #130709);
+}
+@media(max-aspect-ratio:25/26){
+  .unveiling .awakening-seal {top:32%; left:12%;}
+  .awakening-seal span {font-size:10.7vmin;}
+}
 .ascension-plate {
   position:absolute; left:0; right:0; bottom:0; min-height:18vh;
   display:flex; justify-content:center; align-items:center; gap:3.25vw;
@@ -235,7 +241,7 @@
 @keyframes orb-fade { from,to { opacity:0; } 41% { opacity:.85; } }
 @keyframes promise-show { from { transform:scaleY(.5);opacity:0; } }
 @keyframes promise-stamp {
-  from {opacity:0;transform:translate(-50%,-50%) scale(2);}
+  from {opacity:0;transform:translate(-50%,-50%) scale(1.4);}
   35% {opacity:1;transform:translate(-50%,-50%);}
   74% {opacity:1;transform:translate(-50%,-50%) scale(.97);}
   to {opacity:0;transform:translate(-50%,-50%) scale(.61);}
@@ -299,7 +305,6 @@
   .destiny-record h2 { font-size:1.35em; margin-top:10px; }
   .destiny-record .seal { font-size:16px; }
   .destiny-record header { margin-bottom:.8vh; }
-  .destiny-record .trial-foes i { width:6.8vw; }
   .destiny-count strong { font-size:1.86em; }
   .destiny-stats { font-size:1em; }
   .destiny-record footer { padding-top:11px; }
@@ -373,4 +378,72 @@
   .heaven-power::before { inset:-96% -11% -38%; }
   .ascension-plate .heaven-power>div+div { font-size:11px; gap:.4em; }
   .ascension-plate .heaven-power>div>span { padding-left:.41em; }
+}
+.dao-gem {
+  display:inline-block; width:2em; height:2em; vertical-align:middle;
+  background:var(--daoyuan) center/contain no-repeat;
+}
+.source-offer {display:flex;gap:1em;align-items:center;padding:.5em;background:linear-gradient(90deg,#051d21eb,#081521a8 72%,#0308113d),var(--immortals) 0% 100%/204% 205%;border-block:1px solid #a9f6e32e}
+.source-offer .dao-gem {width:4.4em;height:4.4em;filter:drop-shadow(0 0 10px #3dffdc66)}
+.source-drop {color:var(--jade)}
+.offering {
+  --rise:0; --join:0; --spin:0deg;
+  position:absolute; left:50%; top:69%; width:clamp(60px,15vmin,182px); aspect-ratio:1;
+  transform:translate(-50%,calc(18% - var(--rise)*74% - var(--join)*24%));
+  z-index:6; pointer-events:none; opacity:calc(var(--rise) * (1 - var(--join)*var(--join)));
+}
+.offering .dao-gem {
+  position:absolute; inset:0; width:100%; height:100%;
+  transform:scale(calc(.55 + var(--rise)*.55 - var(--join)*.86));
+  filter:brightness(calc(1 + var(--join)*2.8)) drop-shadow(0 0 .78em var(--tint));
+}
+.offering .orbital {
+  position:absolute; inset:-79%; border-radius:50%;
+  transform:scaleY(.46) rotate(-11deg) scale(calc((1.63 - var(--rise)*.63) * (1 - var(--join))));
+  background:radial-gradient(ellipse,#0654588a,transparent 68%,var(--tint) 70%,transparent 70.7%);
+  box-shadow:inset 0 0 0 1px #ffdc80,0 0 22px #ffd97c5c;
+}
+.offering .orbital i {
+  position:absolute; width:7%; height:7%; left:46.5%; top:46.5%;
+  background:radial-gradient(white 14%,#fff1ad 28%,var(--tint) 53%,transparent 72%);
+  box-shadow:0 0 1em var(--tint); border-radius:50%;
+  transform:rotate(calc(var(--arc) + var(--spin))) translateX(705%)
+    rotate(calc(-1 * (var(--arc) + var(--spin)))) scaleY(2.17);
+}
+.settled .offering,.calm .offering {display:none}
+
+/* Confirm on the opposite side of the rail. A repeat tap always backs out. */
+.destiny:not(.pledging) :is(.rite-pledge,.pledge-label,button[data-rite-act=cancel]),
+.destiny.pledging :is(.destiny-leaf,footer>span,[data-rite-act=next]>span:first-child) { display:none; }
+.destiny.pledging .destiny-record { height:85vh; }
+.destiny .destiny-record footer:has(.pledge-label) button { width:47%; min-width:0; padding-inline:3px; flex:none; }
+.destiny .destiny-record footer .pledge-label { font-size:clamp(13px,4vw,1em); }
+@media(max-width:370px) {
+  .destiny-record footer:has(.pledge-label) .imperial { font-size:13px; min-height:44px; }
+  .destiny-record footer:has(.pledge-label) .sigil { display:none; }
+}
+.rite-pledge {
+  flex:1; overflow:auto; display:flex; flex-direction:column; text-align:center;
+  justify-content:safe center; align-items:center; gap:clamp(3px,1vh,12px); padding-block:4px 9px;
+}
+.rite-pledge header { margin:0; }
+.pledge-gem {
+  width:100%; display:grid; place-items:center; flex:none; padding:1.4vh 0;
+  border-block:1px solid var(--hair);
+  background:linear-gradient(90deg,#061c1bba,transparent,#061c1bba),var(--immortals) 0 100%/204% 204%;
+}
+.pledge-gem .dao-gem { width:clamp(50px,16vmin,165px); height:auto; aspect-ratio:1; filter:drop-shadow(0 0 .42em #7affcf); }
+.rite-pledge p:first-of-type { font:normal clamp(20px,3vmin,34px)/1.2 var(--brush); color:var(--silk); }
+.rite-pledge strong,.rite-pledge small { color:var(--jade); }
+@media(prefers-reduced-motion:no-preference) {
+  body:not(.calm) .pledge-gem .dao-gem { animation:pledge-emerge .32s ease-out both; }
+}
+@keyframes pledge-emerge { from { opacity:0; transform:translateY(14%) scale(.78); } }
+@media(max-aspect-ratio:25/26) {
+  .destiny.pledging .destiny-record { height:100%; }
+  .unveiling .sky-bank { mask-image:linear-gradient(#000 79%,transparent); }
+}
+@media(max-height:665px) {
+  .rite-pledge { gap:2px; padding-block:2px; font-size:13px; }
+  .pledge-gem { padding:2px; }
 }

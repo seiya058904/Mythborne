@@ -1,6 +1,7 @@
 import type { FxClipInstance, GlEngine, PropDrawItem, ShockwaveItem } from './glEngine';
 import type { ActiveGuardianState, ElementReactionKind, SignatureVfxId } from '../types';
 import { DEITIES } from '../data/deities';
+import { paintOmen } from './battleOmen';
 import { drawAction, drawChargedEdge, playImpact } from './battleActionFx';
 import { castSky } from './battleSky';
 import { BattleImpact } from './battleImpact';
@@ -634,12 +635,6 @@ export class FxSystem {
     }
   }
 
-  /** Shattering shield / unit defeat feedback! */
-  public playShieldBreak(x: number, y: number): void {
-    this.spawnRing(x, y, 24, 74, [0.65, 0.92, 1.0, 0.9], 0.35, 5, false, true);
-    this.spawnSparks(x, y, 16, [0.70, 0.95, 1.0, 0.95], 210, 9, 0.48, 170, 'shard', true);
-  }
-
   public playDeathShatter(x: number, y: number): void {
     this.addShake(7);
     this.spawnSlash(x, y, 130, 56, 0.25, [0.08, 0.06, 0.14, 0.85], 5, 0.55, false);
@@ -778,6 +773,7 @@ export class FxSystem {
       drawFormations(engine, activeArrays, this.deployment, time, this.reducedMotion, !!this.actionFrame?.action.strong);
     }
 
+    if(this.actionFrame && !this.turbo)paintOmen(engine,this.actionFrame);
     this.impacts.ground(engine);
     for (const tm of this.treasureManifests) tm.ground(engine, this.turbo || this.reducedMotion);
     for (const l of this.lights) {

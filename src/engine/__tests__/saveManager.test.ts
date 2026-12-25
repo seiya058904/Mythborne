@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   claimBattleVictory, createFreshSave, deleteSlot, listAllSlots, loadOrCreateSlot, loadSettings, loadSlot,
   migrateSaveSlot, openBoosterPack, openTreasureVault, persistSettings, saveSlot, slotIssue,
-  previewBackup, slotBackupText, legacySlotBackupText, migrationReceipt, preV4SlotBackupText, applyPreset, saveCurrentAsPreset,
+  previousSlot, originalSlots, previewBackup, slotBackupText, legacySlotBackupText, migrationReceipt, preV4SlotBackupText, applyPreset, saveCurrentAsPreset,
 } from '../saveManager';
 
-import { CAMPAIGN_STAGES } from '../../data/campaign';
+import { CAMPAIGN_STAGES, buildEndlessStage } from '../../data/campaign';
 import { PACK_TIERS } from '../../data/packs';
 import { TREASURE_PACK_TIERS } from '../../data/treasures';
 
@@ -44,7 +44,7 @@ describe('Local slots', () => {
     expect(roundTrip.deckScrolls).toEqual([]);
   });
 
-  it.each(['{', 'null', '{"roster":{}}', '{"roster":{"unknown":{}}}', '{"version":5,"roster":{"nezha":{}}}'])(
+  it.each(['{', 'null', '{"roster":{}}', '{"roster":{"unknown":{}}}', '{"version":6,"roster":{"nezha":{}}}'])(
     'protects unreadable and future records when opening or saving (%s)', raw => {
       db.set(key, raw);
       const fallback = loadOrCreateSlot(0);
@@ -119,13 +119,13 @@ describe('V4 存档转换', () => {
     const bytes = JSON.stringify(raw, null, 2);
     db.set(key, bytes);
     db.set(key+'_before_v3','earlier');
-    expect(listAllSlots()[0]?.version).toBe(4);
+    expect(listAllSlots()[0]?.version).toBe(5);
     expect(db.get(key)).toBe(bytes);
     const s = loadOrCreateSlot(0);
     expect(preV4SlotBackupText(0)).toBe(bytes);
     expect(legacySlotBackupText(0)).toBe('earlier');
     expect(migrationReceipt(s)).toBeNull();
-    expect(s).toMatchObject({ version:4, gold:raw.gold, formation:raw.formation, deckScrolls:[] });
+    expect(s).toMatchObject({ version:5, gold:raw.gold, formation:raw.formation, deckScrolls:[] });
     expect(s.presets).toHaveLength(5);
     for (const p of s.presets) expect(p.treasures).toEqual([...raw.equippedTreasures, null]);
     s.roster.sun_wukong = { ...s.roster.nezha, id:'sun_wukong' };
@@ -182,7 +182,7 @@ describe('V4 存档转换', () => {
     const converted = 4 + 5*20 + 6*15 + 7 + 32 + (8+9)*5;
     expect(s.gold).toBe(raw.gold + converted);
     expect(migrationReceipt(s)).toEqual({ fromVersion: 2, converted, total: s.gold });
-    expect(s).toMatchObject({ version: 4, jade: 347, pityLegend: 14, treasurePityChaos: 19,
+    expect(s).toMatchObject({ version: 5, jade: 347, pityLegend: 14, treasurePityChaos: 19,
       deckScrolls: [], clearedStages: raw.clearedStages, claimedRewards: raw.claimedRewards });
     expect(s.unlockedScrolls).toContain('art_aegis_bell');
     expect(s.roster.nezha).toEqual({ id:'nezha', level:30, stars:5, realm:3, skillLv:4 });
@@ -193,7 +193,7 @@ describe('V4 存档转换', () => {
     expect(after).toEqual(s);
     expect(migrationReceipt(after)).toBeNull();
     expect(migrateSaveSlot({ ...raw, version: 3 }).gold).toBe(raw.gold);
-    expect(() => migrateSaveSlot({ ...raw, version: 5 })).toThrow();
+    expect(() => migrateSaveSlot({ ...raw, version: 6 })).toThrow();
   });
 
   it('lists without writing and commits the original bytes before the converted slot', () => {
@@ -341,5 +341,75 @@ describe('存档备份', () => {
     for (const value of ['{}','[]','null','{',JSON.stringify({...createFreshSave(0),version:99})])
       expect(()=>previewBackup(value,0,loadSlot(0))).toThrow();
     expect(slotBackupText(0)).toEqual(bytes);
+  });
+});
+
+describe('V5 道源与覆盖保护',()=>{
+  it('preserves V4, grants past boss income once, and keeps empty positions',()=>{
+    const s=createFreshSave(0);
+    s.roster.nezha.awakened=true;
+    const raw=JSON.stringify({...s,version:4,daoSource:undefined,deckScrolls:[],
+      clearedStages:['4-3','5-3','endless-3','endless-3','endless-4','endless-6']});
+    db.set(key,raw);
+    expect(loadOrCreateSlot(0)).toMatchObject({daoSource:5,deckScrolls:[],formation:s.formation,roster:s.roster});
+    expect(originalSlots(0,5)).toEqual([raw]);
+    expect(loadOrCreateSlot(0).daoSource).toBe(5);
+    expect(originalSlots(0,5)).toEqual([raw]);
+  });
+  it('only grants the boss drop on a distinct first clear',()=>{
+    const s=loadOrCreateSlot(0);
+    for(const [id,n] of [['3-3',0],['4-3',1],['5-3',2]] as const){
+      const stage=CAMPAIGN_STAGES.find(x=>x.id===id)!;
+      expect(claimBattleVictory(s,stage,id).source).toBe(n);
+      expect(claimBattleVictory(s,stage,id+'retry').source).toBe(0);
+    }
+    const stage=buildEndlessStage(30);
+    expect(claimBattleVictory(s,stage,'last').source).toBe(1);
+    expect(claimBattleVictory(s,stage,'last').alreadyClaimed).toBe(true);
+    expect(loadSlot(0)?.daoSource).toBe(4);
+  });
+  it('rolls once per paid or free hero pack, never on insufficient funds',()=>{
+    const s=loadOrCreateSlot(0);
+    s.jade=0;s.freePacks.epic=1;
+    expect(openBoosterPack(s,'epic',()=>.039).source).toBe(1);
+    expect(openBoosterPack(s,'epic',()=>0).ok).toBe(false);
+    s.jade=8000;
+    expect(openBoosterPack(s,'primordial',()=>.1).source).toBe(0);
+    expect(loadSlot(0)?.daoSource).toBe(1);
+  });
+  it('protects malformed source data and preserves the last backup if the main write fails',()=>{
+    const s=loadOrCreateSlot(0);
+    const live=slotBackupText(0);
+    for(const value of [null,undefined,-1,3.5,'9']) {
+      expect(()=>previewBackup(JSON.stringify({...s,daoSource:value}),0,s)).toThrow('道源');
+    }
+    db.set(key+'_previous','last safe copy');
+    const incoming=previewBackup(JSON.stringify({...s,daoSource:24}),0,s);
+    const put=localStorage.setItem;
+    localStorage.setItem=(k,v)=>{if(k===key)throw Error('quota');put(k,v);};
+    expect(saveSlot(incoming)).toBe(false);
+    expect(slotBackupText(0)).toBe(live);
+    expect(previousSlot(0)).toBe('last safe copy');
+    localStorage.setItem=put;
+    expect(deleteSlot(0,s)).toBe(true);
+    expect(previousSlot(0)).toBe(live);
+    expect(slotBackupText(0)).toBeNull();
+  });
+  it('backs up exact occupied bytes only on confirmation, including a quota failure',()=>{
+    const s=loadOrCreateSlot(0);
+    const raw=slotBackupText(0)!;
+    const replacement=previewBackup(JSON.stringify({...s,daoSource:52}),0,s);
+    expect(previousSlot(0)).toBeNull();
+    const put=localStorage.setItem;
+    localStorage.setItem=(k,v)=>{if(k===key+'_previous')throw Error('quota');put(k,v);};
+    expect(saveSlot(replacement)).toBe(false);
+    expect(slotBackupText(0)).toBe(raw);
+    localStorage.setItem=put;
+    expect(saveSlot(replacement)).toBe(true);
+    expect(previousSlot(0)).toBe(raw);
+    replacement.gold++;
+    expect(saveSlot(replacement)).toBe(true);
+    expect(previousSlot(0)).toBe(raw);
+    expect(loadSlot(0)?.daoSource).toBe(52);
   });
 });

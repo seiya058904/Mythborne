@@ -110,6 +110,8 @@
   font-size:var(--hud-text); line-height:1.12; white-space:nowrap; color:#fff;
   transform-origin:center; transition:opacity .16s; touch-action:manipulation;
 }
+/* During the landing the presentation clock supplies the opacity on each frame. */
+.skirmish:has(> .muster-seal) button.battle-unit-ov { transition:none; }
 .skirmish .battle-unit-ov.enemy { --unit-color:#ff6555; }
 .battle-unit-ov:is(:hover,:focus-visible) { z-index:5; }
 .bu-preview-ring { position:absolute; inset:-5%; border:1px solid transparent; pointer-events:none; }
@@ -408,6 +410,14 @@
 .mini .bu-plate { gap:1px; }
 .mini .bu-signs span { padding:1px 2px; }
 .mini .bu-plate .bu-hp-num { font-size:11px; }
+/* The five-digit life and guard values share the baseline, including
+   when a shield crosses 10,000 during the opening array. */
+@container plate (min-width:53px) and (max-width:78px) {
+  .skirmish .has-shield .bu-hp-num {
+    flex-wrap:nowrap; font-size:clamp(11px,17cqw,12px);
+    transform:scaleX(.84); letter-spacing:-.03em;
+  }
+}
 .narrow .bu-signs { left:57%; top:-10px; white-space:nowrap; }
 .narrow .bu-signs span { padding:1px 3px; }
 .narrow .bu-anchor-pin { position:absolute; right:-6px; top:calc(100% + 2px); translate:40% 0; }
