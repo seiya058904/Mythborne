@@ -35,16 +35,16 @@
 </p>
 
 <p align="center">
-  <sub>V5.1.0 &nbsp;·&nbsp; 26 HEROES &nbsp;·&nbsp; 24 TREASURES &nbsp;·&nbsp; 18 SCROLLS &nbsp;·&nbsp; WEBGL 2 &nbsp;·&nbsp; 简体中文</sub>
+  <sub>V6.0.0 &nbsp;·&nbsp; 26 HEROES &nbsp;·&nbsp; 24 TREASURES &nbsp;·&nbsp; 18 SCROLLS &nbsp;·&nbsp; WEBGL 2 &nbsp;·&nbsp; 简体中文</sub>
 </p>
 
 <p align="center">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/v51-contact.jpg" />
-    <img src="docs/media/v51-staff.webp" width="100%" alt="Sun Wukong lands three staff strikes against Luohou in V5.1." />
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/v6-contact.jpg" />
+    <img src="docs/media/v6-staff.webp" width="100%" alt="Sun Wukong unleashes his V6.0 three-hit ultimate with full manifestation art and flame impact." />
   </picture>
   <br />
-  <sub><strong>Sun Wukong · Three-hit ultimate</strong> &nbsp;·&nbsp; Endless Trial XX &nbsp;·&nbsp; 43,258 damage &nbsp;·&nbsp; <a href="docs/media/v51-contact.jpg">View final impact</a></sub>
+  <sub><strong>Sun Wukong · 法天象地·擎天一棒</strong> &nbsp;·&nbsp; V6.0 reconstructed ultimate &nbsp;·&nbsp; 26,413 damage &nbsp;·&nbsp; <a href="docs/media/v6-contact.jpg">View final impact</a></sub>
 </p>
 
 ---
@@ -59,8 +59,8 @@
   <tr>
     <td width="50%" valign="top">
       <h3>⚔️ Divine Combat</h3>
-      <p><sub>PIXEL ART · SIGNATURE ULTIMATES · DYNAMIC EFFECTS</sub></p>
-      <p>Layered weapon arcs, elemental effects and character-specific cut-ins bring each strike, spell and rescue to life. Watch the action at normal speed or accelerate the battle.</p>
+      <p><sub>27 BATTLE SHEETS · 64 CLOSE-UPS · 32 NEW AUDIO CUES</sub></p>
+      <p>Full-bleed manifestations, synced weapon arcs, dynamic portraits and layered impact seals bring every strike, spell and rescue to life across both forms of all 26 gods.</p>
     </td>
     <td width="50%" valign="top">
       <h3>☯️ Ascension</h3>
@@ -76,8 +76,8 @@
     </td>
     <td width="50%" valign="top">
       <h3>🏯 Journey Through the Realms</h3>
-      <p><sub>5 BATTLEFIELDS · 15 CAMPAIGN ENCOUNTERS · ENDLESS TRIAL</sub></p>
-      <p>Travel from the East Sea to Primordial Chaos. Recruit heroes, discover treasures, improve your party and test your strongest builds against escalating challenges.</p>
+      <p><sub>5 BATTLEFIELDS · 15 ENCOUNTERS · 16 ENDLESS COMPANIES</sub></p>
+      <p>Travel from the East Sea to Primordial Chaos, then face all 26 gods in the Endless Trial — expanding to full six-hero enemy companies from Floor 19 onward.</p>
     </td>
   </tr>
 </table>
@@ -85,30 +85,30 @@
 <a id="combat"></a>
 ## ⚔️ A Battlefield of Gods · 神魔演武
 
-Watch the ground under the target. Lightning races across the stone, a shield catches the blow or splits apart, and the card recoils. Pangu saves the drum for the last cut of his axe. Nuwa's lotus blooms beneath the ally she saves.
+V6.0 (**诸神临世**) reconstructs combat choreography across all 26 heroes' dual forms, campaign bosses, treasures and scrolls. Basic attacks preserve board readability, signature cards unfurl calligraphy banners and relics, and ultimates summon bespoke horizons, full-frame close-ups and divine manifestations timed to 32 new combat sound cues.
 
 <p align="center">
-  <a href="docs/media/v51-monkey.jpg"><img src="docs/media/v51-monkey.jpg" width="100%" alt="Sun Wukong raises his staff against a red sun" /></a>
+  <a href="docs/media/v6-monkey.jpg"><img src="docs/media/v6-monkey.jpg" width="100%" alt="Sun Wukong Victorious Fighting Buddha full-frame V6.0 manifestation cut-in" /></a>
   <br />
-  <sub><strong>Sun Wukong</strong> — Three strikes, three rising damage numbers.</sub>
+  <sub><strong>Sun Wukong · 斗战胜佛</strong> — Full-bleed V6.0 close-up leading into the three-hit staff sequence.</sub>
 </p>
 
 <table>
   <tr>
-    <td width="50%" align="center" valign="top"><a href="docs/media/v51-contact.jpg"><img src="docs/media/v51-contact.jpg" width="100%" alt="The final strike of Sun Wukong's three-hit combo" /></a></td>
-    <td width="50%" align="center" valign="top"><a href="docs/media/v51-nuwa.jpg"><img src="docs/media/v51-nuwa.jpg" width="100%" alt="Nuwa casts Five-Colored Stone during the Endless Trial" /></a></td>
+    <td width="50%" align="center" valign="top"><a href="docs/media/v6-tongtian.jpg"><img src="docs/media/v6-tongtian.jpg" width="100%" alt="Tongtian manifests the Four Immortal-Slaying Swords across five enemies" /></a></td>
+    <td width="50%" align="center" valign="top"><a href="docs/media/v6-nuwa.jpg"><img src="docs/media/v6-nuwa.jpg" width="100%" alt="Nuwa raises the Five-Colored Stone to heal and shield bonded allies" /></a></td>
   </tr>
   <tr>
-    <td align="center"><strong>The third strike</strong><br /><sub>15,730 damage to Luohou.</sub></td>
-    <td align="center"><strong>Five-Colored Stone · 五色石·补天圣佑</strong><br /><sub>Nuwa brings divine protection to the party.</sub></td>
+    <td align="center"><strong>Four Immortal-Slaying Swords · 诛仙四剑</strong><br /><sub>Tongtian sweeps five targets in a 9-hit barrage (31,285 damage).</sub></td>
+    <td align="center"><strong>Five-Colored Stone · 五色石·补天圣佑</strong><br /><sub>Nuwa weaves healing and shields through her divine bonds.</sub></td>
   </tr>
 </table>
 
 <p align="center">
-  <a href="docs/media/v5-thunder.jpg"><img width="30%" src="docs/media/v5-thunder.jpg" alt="Leizhenzi takes flight against a lightning storm" /></a>
-  <a href="docs/media/v51-hit.jpg"><img width="30%" src="docs/media/v51-hit.jpg" alt="The third staff strike lands for 15,730 damage" /></a>
-  <a href="docs/media/v5-lotus.jpg"><img width="30%" src="docs/media/v5-lotus.jpg" alt="Luohou calls forth the black lotus" /></a>
-  <br /><sub>Leizhenzi &nbsp;·&nbsp; Sun Wukong &nbsp;·&nbsp; Luohou — V5 portrait battle</sub>
+  <a href="docs/media/v6-nezha.jpg"><img width="30%" src="docs/media/v6-nezha.jpg" alt="Nezha in Three-Heads Six-Arms form unleashes the Red Armillary Sash in portrait mode" /></a>
+  <a href="docs/media/v6-pangu.jpg"><img width="30%" src="docs/media/v6-pangu.jpg" alt="Pangu cleaves the mountains with his colossal axe in portrait mode" /></a>
+  <a href="docs/media/v6-luohou.jpg"><img width="30%" src="docs/media/v6-luohou.jpg" alt="Luohou Phase 2 unveils the Twelve-Petal Black Lotus in portrait mode" /></a>
+  <br /><sub>Nezha &nbsp;·&nbsp; Pangu &nbsp;·&nbsp; Luohou (Phase 2) — V6.0 portrait battle</sub>
 </p>
 
 <a id="heroes"></a>
@@ -128,7 +128,7 @@ Watch the ground under the target. Lightning races across the stone, a shield ca
     <td width="50%" valign="top">
       <h3>Distinct Playstyles</h3>
       <p>Wukong spends health to power his three strikes. Each hit leaves a mark that makes the next blow against that enemy stronger. Nuwa binds herself to a key attacker, building up a rescue that can keep a wounded ally in the fight.</p>
-      <p><a href="docs/v51-combat.md"><strong>Explore bonds and team tactics →</strong></a></p>
+      <p><a href="docs/v6-battle.md"><strong>Explore V6.0 combat &amp; Endless companies →</strong></a> &nbsp;·&nbsp; <a href="docs/v51-combat.md">Bonds &amp; lineup notes</a></p>
     </td>
     <td width="50%" valign="top">
       <h3>Meaningful Growth</h3>
@@ -209,12 +209,12 @@ Explore the East Sea, Flaming Mountains, Heavenly Gate, Sword Array and Primordi
 3. Open **寻仙** to discover heroes and treasures. Train your favorites, then compare their ascended forms in **神将**.
 4. Return to the campaign or challenge the Endless Trial with your strongest formation.
 
-> **No account required.** A modern WebGL 2 browser keeps progress in three local slots. You can export a backup from Settings. V5 reads saves from V1 through V4.
+> **No account required.** A modern WebGL 2 browser keeps progress in three local slots. You can export a backup from Settings. V6.0 preserves the V5 three-slot save format and reads saves from V1 through V5.
 
 <p align="center">
   <a href="https://seiya058904.github.io/Mythborne/"><strong>▶ Begin Your Journey · 踏入洪荒</strong></a>
   &nbsp;·&nbsp;
-  <a href="VERIFICATION_REPORT.md">V5 Playtest Report</a>
+  <a href="VERIFICATION_REPORT.md">V6.0 Playtest Report</a>
   &nbsp;·&nbsp;
   <a href="#top">Back to Top ↑</a>
 </p>
@@ -280,11 +280,11 @@ The Python packager uses the standard library. It verifies the files and sound h
 <details>
 <summary><strong>Art, credits and project notes</strong></summary>
 
-The cover is an AI-assisted illustration created for this page. The portraits are game assets. The portrait layouts were captured in a simulated phone viewport. The battle loop is a silent excerpt from a V5 run at normal speed. The deck and hand examples show the existing V4 controls.
+The cover is an AI-assisted illustration created for this page. The portraits are game assets. The portrait layouts were captured in a simulated phone viewport. The battle loop is a silent excerpt from a V6.0 capture at normal speed, and V6.0 adds 27 original AI-assisted battle sheets, 64 battle close-ups and 32 edited combat sound effects. The deck and hand examples show the existing V4 controls.
 
 Mythborne draws on traditional mythology, *Journey to the West* and *Investiture of the Gods*. The game's portraits, encounters and character interpretations were created for this project. Selected effect frames, sound samples and shader techniques come from [OpenDuelyst](https://github.com/open-duelyst/duelyst). The Chinese display face is [Ma Shan Zheng](https://fonts.google.com/specimen/Ma+Shan+Zheng). See [LICENSE](LICENSE) and [third-party provenance](THIRD_PARTY_LICENSES.md).
 
-[V5 art and motion](docs/v5-art.md) · [Art direction](docs/v3-design.md) · [Rendering studies](docs/v3-art.md) · [Combat choreography](docs/v3-choreography.md) · [Strategy research](docs/v3-strategy-live.md) · [Project handoff](HANDOFF.md)
+[V6.0 battle &amp; verification](docs/v6-battle.md) · [V5 art and motion](docs/v5-art.md) · [Art direction](docs/v3-design.md) · [Rendering studies](docs/v3-art.md) · [Combat choreography](docs/v3-choreography.md) · [Strategy research](docs/v3-strategy-live.md) · [Project handoff](HANDOFF.md)
 
 </details>
 

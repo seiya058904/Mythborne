@@ -1,4 +1,10 @@
-# Mythborne V5 · 5.1.0
+# Mythborne V6.0 · 诸神临世
+
+本机交付基于 `aa72f7a`。先读 [V6 战斗与复验](docs/v6-battle.md)。可直接打开 `output/v6/v60/offline/index.html`，分发包在 `output/v6/v60/Mythborne-6.0.0-offline.zip`，正式网页构建在 `output/v6/v60-web/`。保持 V5 三槽存档与空位。用独立浏览器的空槽导入 [后期体验档](docs/Mythborne-V5-Endgame.json)，避免覆盖实际进度。
+
+八场同招对照从 `output/v6/观演.html` 打开，需保留相邻的 `output/playwright/v6/films-base/` 和 `output/playwright/v6/v60-close/`。原速与慢放 MP4 可单独播放。美术母稿、声音原件、正式离线包和录制全部留在本机，未纳入 Git。线上版本由 `main` 触发 GitHub Pages 工作流从同源构建部署，公开入口为 [GitHub Pages](https://seiya058904.github.io/Mythborne/)。
+
+## 历史版本 · 5.1.0
 
 5.1 的战力构成、配队、技能与换将对照见 [灵契与斗痕](docs/v51-combat.md)。继续使用 V5 三槽存档与同一份体验档。新战报包含增伤、挡伤、控场，历史战报保留原有栏目。新增的验证脚本与调试数据不进入玩家构建。
 
