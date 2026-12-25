@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify real formation gestures, replacement rolls and reload in an isolated V3 build.
+"""Verify real formation gestures, replacement rolls and reload in an isolated V4 build.
 
 Generate the mature fixture using v3_film_cast.js first.
 python -X utf8 scripts/qa_v3_swipe.py --web dist --cast casting-take-02 --name swipe-check
@@ -154,19 +154,28 @@ def replay(browser, origin, size, save, out):
             target=center(f'[data-form-slot="{dst}"]')
             trial(grip,target,hold)
             row=page.evaluate(SNAP)
-            log['drags'].append(dict(src=src,dst=dst,hold=hold,preview=row))
-            assert row['screen']=='roster' and row['picker']['slot']==dst and row['id']==save['formation'][src],row
-            assert row['picker']['from']=='campaign' and row['commit']=='确认互换' and not row['ghost'],row
-            assert row['party']==save['formation'] and [e[0] for e in row['events']]==['pointerdown','pointerup'],row
-            log['drags'][-1]['power']=inspect_power(True)
-            page.screenshot(path=out/f'review-{src}-{dst}.png')
-            log['drags'][-1]['afterCancel']=cancel()
+            expected=list(save['formation'])
+            expected[src],expected[dst]=expected[dst],expected[src]
+            log['drags'].append(dict(src=src,dst=dst,hold=hold,swapped=row))
+            assert row['screen']=='campaign' and not row['ghost'] and row['power']==before['power'],row
+            assert row['party']==expected and [e[0] for e in row['events']]==['pointerdown','pointerup'],row
+            assert page.evaluate("JSON.parse(localStorage.getItem('mythborne_save_v1_slot_0')).formation")==expected
+            page.screenshot(path=out/f'swap-{src}-{dst}.png')
+            press('[data-plan=undo]')
+            page.wait_for_timeout(370)
+            raw=page.evaluate("localStorage.getItem('mythborne_save_v1_slot_0')")
+            assert json.loads(raw)['formation']==save['formation']
+            log['drags'][-1]['afterUndo']=unchanged()
+
+        # A mature cast may already use Tang Sanzang. Choose an actual reserve.
+        reserve=min((v for v in save['roster'].values() if v['id'] not in save['formation']),
+                    key=lambda v:v['level'])['id']
 
         if w==320:
             # Use a real unequal replacement. The six-digit before/after pair
             # and its five-digit decrease used to split off their last digits.
             press('[data-form-slot="0"]')
-            press('[data-candidate=tang_sanzang]')
+            press(f'[data-candidate={reserve}]')
             page.wait_for_timeout(460)
             log['replacement']=inspect_power(False)
             page.screenshot(path=out/'replacement.png')
@@ -192,7 +201,7 @@ def replay(browser, origin, size, save, out):
                 raise AssertionError('Expected a scrollable narrow squad')
         assert not log['errors'] and len(log['nav'])==1,log['errors']
         if w in (320,1366):
-            lower=commit('tang_sanzang','down',before['power'])
+            lower=commit(reserve,'down',before['power'])
             restored=commit(save['formation'][0],'up',lower)
             assert restored==before['power']
             assert not log['errors'] and len(log['nav'])==3,log['errors']

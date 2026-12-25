@@ -32,10 +32,7 @@ export type { SfxKey } from './samples';
 export type BgmMood = 'menu' | 'battle' | 'boss';
 export type SkillSfxTier = 'basic' | 'ultimate' | 'exclusive' | 'treasure';
 
-declare const __MYTHBORNE_PUBLIC_BUILD__: boolean | undefined;
-const IS_PUBLIC_BUILD = typeof __MYTHBORNE_PUBLIC_BUILD__ !== 'undefined' && !!__MYTHBORNE_PUBLIC_BUILD__;
-
-const BGM_URLS: Record<BgmMood, string> = IS_PUBLIC_BUILD ? { menu: '', battle: '', boss: '' } : {
+const BGM_URLS: Record<BgmMood, string> = {
   menu: './assets/bgm/bgm_menu.m4a',
   battle: './assets/bgm/bgm_battle.m4a',
   boss: './assets/bgm/bgm_battle.m4a',
@@ -102,7 +99,8 @@ export class SoundEngine {
   // Real BGM streaming/buffer state
   private bgmBuffers = new Map<string, AudioBuffer>();
   private bgmPromises = new Map<string, Promise<AudioBuffer | null>>();
-  private bgmFailedUrls = new Set<string>();
+  private duckTarget = 1;
+  private bgmRetry: number | undefined;
   private currentBgmUrl: string | null = null;
   private currentBgmSource: AudioBufferSourceNode | null = null;
   private currentBgmTrackGain: GainNode | null = null;
@@ -202,18 +200,15 @@ export class SoundEngine {
 
       this.applySettings(this.settings);
       void this.preloadSfx();
-      // Public builds skip fetching stripped local BGM files (zero HTTP 404s!) and play original pentatonic BGM cleanly
-      if (IS_PUBLIC_BUILD) {
-        this.enableFallbackBgm();
-      } else {
-        void this.loadBgmBuffer(BGM_URLS.menu);
-        void this.loadBgmBuffer(BGM_URLS.battle);
-        void this.transitionBgm(this.bgmMood);
-      }
+      void this.transitionBgm(this.bgmMood);
+      void this.loadBgmBuffer(this.bgmMood === 'menu' ? BGM_URLS.battle : BGM_URLS.menu);
 
       if (!this.visibilityBound) {
         this.visibilityBound = true;
-        document.addEventListener('visibilitychange', () => this.updateVisibilityAndDrone());
+        document.addEventListener('visibilitychange', () => {
+          this.updateVisibilityAndDrone();
+          if (!document.hidden && this.bgmMode === 'fallback') void this.transitionBgm(this.bgmMood);
+        });
       }
     }
 
@@ -224,7 +219,7 @@ export class SoundEngine {
   }
 
   public setBgmMood(mood: BgmMood): void {
-    if (this.bgmMood === mood) return;
+    if (this.bgmMood === mood && this.bgmMode !== 'fallback') return;
     this.bgmMood = mood;
     this.fallbackStep = 0;
     if (!this.ctx) return;
@@ -276,7 +271,8 @@ export class SoundEngine {
   public duckBgm(durationSec = 1.1, targetRatio = 0.35): void {
     if (!this.ctx || !this.bgmDuckGain) return;
     const now = this.ctx.currentTime;
-    const clampedRatio = Math.max(0.18, Math.min(1.0, targetRatio));
+    const clampedRatio = Math.max(0.18, Math.min(1.0, targetRatio, now < this.duckHoldUntil ? this.duckTarget : 1));
+    this.duckTarget = clampedRatio;
     const holdUntil = Math.max(this.duckHoldUntil, now + Math.max(0.2, durationSec));
     this.duckHoldUntil = holdUntil;
 
@@ -297,25 +293,19 @@ export class SoundEngine {
     if (!this.ctx) return null;
     const cached = this.bgmBuffers.get(url);
     if (cached) return cached;
-    if (this.bgmFailedUrls.has(url)) return null;
 
     const inflight = this.bgmPromises.get(url);
     if (inflight) return inflight;
 
     const promise = (async () => {
       try {
-        const res = await fetch(url);
-        if (!res.ok) {
-          this.bgmFailedUrls.add(url);
-          return null;
-        }
+        const res = await fetchAsset(url);
         const arr = await res.arrayBuffer();
         if (!this.ctx) return null;
         const decoded = await this.ctx.decodeAudioData(arr);
         this.bgmBuffers.set(url, decoded);
         return decoded;
       } catch {
-        this.bgmFailedUrls.add(url);
         return null;
       } finally {
         this.bgmPromises.delete(url);
@@ -326,20 +316,17 @@ export class SoundEngine {
     return promise;
   }
 
-  private async transitionBgm(mood: BgmMood): Promise<void> {
+  private async transitionBgm(mood: BgmMood, retry = true): Promise<void> {
     if (!this.ctx || !this.bgmDuckGain) return;
-    if (IS_PUBLIC_BUILD) {
-      this.enableFallbackBgm();
-      return;
-    }
+    // Invalidate an in-flight change even when returning to the playing cue.
+    const seq = ++this.bgmTransitionSeq;
+    window.clearTimeout(this.bgmRetry);
     const url = BGM_URLS[mood];
 
     // Keep flowing smoothly if the target mood resolves to the exact same track already playing
     if (this.bgmMode === 'audio' && this.currentBgmUrl === url && this.currentBgmSource) {
       return;
     }
-
-    const seq = ++this.bgmTransitionSeq;
 
     // If audio isn't cached yet and takes >900ms, gently wake fallback so there's never dead silence
     const slowFallbackTimer = window.setTimeout(() => {
@@ -357,6 +344,9 @@ export class SoundEngine {
       // Missing file or decode failure -> graceful soft pentatonic guzheng fallback, never throw!
       this.fadeOutCurrentBgmTrack();
       this.enableFallbackBgm();
+      if (retry) this.bgmRetry = window.setTimeout(() => {
+        if (seq === this.bgmTransitionSeq) void this.transitionBgm(mood, false);
+      }, 2500);
       return;
     }
 

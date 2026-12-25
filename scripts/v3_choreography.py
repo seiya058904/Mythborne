@@ -29,7 +29,7 @@ CASES = [
 SERVER = """
 import {createServer} from 'vite';
 const s = await createServer({
-  configFile: false, logLevel: 'error', define: { __MYTHBORNE_PUBLIC_BUILD__: 'true' },
+  configFile: false, logLevel: 'error',
   server: {host: '127.0.0.1', port: 0, watch: null, hmr: false},
 });
 await s.listen();

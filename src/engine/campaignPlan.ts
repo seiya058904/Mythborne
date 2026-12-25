@@ -1,3 +1,4 @@
+import { MAX_HEROES } from './limits';
 import { buildEndlessStage, CAMPAIGN_STAGES } from '../data/campaign';
 import { DEITIES, RARITY_INFO, STAGE_COMPANIONS } from '../data/deities';
 import { duplicateGrowth } from '../data/packs';
@@ -38,13 +39,13 @@ export function suggestFormation(s: SaveSlotData, st: StageDef): Array<string | 
   const pool = Object.values(s.roster).map(o=>({
     id:o.id, power:deityPower(o).total, stats:computeDeityStats(o), role:DEITIES[o.id].role,
   })).sort((a,b)=>b.power-a.power);
-  const formation: Array<string|null> = Array(6).fill(null);
+  const formation: Array<string|null> = Array(MAX_HEROES).fill(null);
   const tankScore = (v:typeof pool[number]) => v.stats.hp + v.stats.def*6 + (v.role==='tank'?v.stats.hp*.36:0);
   const front = pool.filter(v=>v.role==='tank'||v.role==='warrior').sort((a,b)=>tankScore(b)-tankScore(a)).slice(0,2);
   const support = pool.find(v=>v.role==='support');
   const back = support ? [support] : [];
   for (const u of pool) {
-    if (front.length+back.length===5) break;
+    if (front.length+back.length===MAX_HEROES) break;
     if (!front.includes(u) && !back.includes(u)) back.push(u);
   }
   while (back.length>3 || (front.length===0 && back.length>0)) {

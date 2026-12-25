@@ -1,11 +1,12 @@
 <p align="center">
-  <img src="docs/media/v3-sanctum.png" width="100%" alt="Nezha at the gates of the celestial court in Mythborne V3" />
+  <img src="docs/media/v4-nezha.jpg" width="100%" alt="Nezha in battle in Mythborne V4" />
 </p>
 
 <h1 align="center">Mythborne</h1>
-<p align="center"><strong>洪荒神话 · 封神录　/　V3</strong></p>
+<p align="center"><strong>洪荒神话 · 封神录　/　V4</strong></p>
 
 <p align="center">
+  <a href="https://seiya058904.github.io/Mythborne/"><strong>Play now</strong></a> ·
   <a href="#first-expedition">First expedition</a> ·
   <a href="#the-collection">Collection</a> ·
   <a href="#controls">Controls</a> ·
@@ -13,31 +14,35 @@
   <a href="VERIFICATION_REPORT.md">Playtest report</a>
 </p>
 
-Choose five heroes, leave one position open and give the company three treasures. The empty space matters. A spear thrust can reach the second rank. A dragon can guard a companion in the same column. After his ascension, the Monkey King can change targets in the middle of his three-hit ultimate.
+Field up to six heroes in two ranks and equip up to four treasures. An empty position can still be a tactical choice. A spear thrust can reach the second rank. A dragon can guard a companion in the same column. After his ascension, the Monkey King can change targets in the middle of his three-hit ultimate.
 
 **Mythborne** is a single-player formation and deck-building RPG set in a Chinese mythological world. The game plays your hand and resolves battles automatically by default. You can take over card play at any time. The interface and story are in Simplified Chinese.
 
-The screenshots below show the original V3 artwork. The local build includes [new pixel portraits](docs/hero-trial.md) for all 26 heroes in both forms and all 11 campaign opponents. The [hosted game](https://seiya058904.github.io/Mythborne/) has a separate deployment history.
+The six-hero formation and battle sequence below come from V4. The game includes [pixel portraits](docs/hero-trial.md) for all 26 heroes in both forms and all 11 campaign opponents.
 
 ## First expedition
 
-1. Select **踏入洪荒**. The opening party already has five heroes, three treasures and four scrolls. Inspect the enemy line on the right (under **敌情** on mobile) or drag a portrait to preview a move. Choose **出征** when ready.
-2. Watch the opening hand fly into battle. **智能出牌** considers public enemy intentions and can save a card for the next round. Select **战况** (the pause icon on narrow screens) to pause and inspect either side.
-3. Clear **1-1** to recruit Sun Wukong. Open his card, compare the two forms and spend **修为** to train him. Preview the exchange with a deployed hero before confirming.
+1. Select **踏入洪荒**. The opening party already has five heroes, three treasures and four scrolls. Inspect the enemy line on the right (under **敌情** on mobile) or drag a portrait to reposition it. Choose **出征** when ready.
+2. Watch the opening hand fly into battle. Decks with 13 or 14 cards start with five cards. Smaller decks start with four. **智能出牌** considers public enemy intentions and can save a card for the next round. Select **战况** (the pause icon on narrow screens) to pause and inspect either side.
+3. Clear **1-1** to recruit Sun Wukong. Open his card, compare the two forms and spend **修为** to train him. Try him in the open sixth position.
 4. Open **寻仙** and swipe right on the seal of a hero scroll or treasure chest. The result links directly to each new item. Return to the map to take the next stage or save the party as a preset.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/media/v3-monkey.jpg" alt="The Monkey King draws his staff across the vermilion banner" /><br /><strong>Before the strike</strong> · The golden staff follows Wukong’s grip as he leans into the swing.</td>
-    <td width="50%"><img src="docs/media/v3-contact.jpg" alt="The third blow connects on the heavenly battlefield" /><br /><strong>On impact</strong> · The combat ribbon counts the hits as the weapon reaches each target.</td>
+    <td width="50%"><img src="docs/media/v4-monkey.jpg" alt="Sun Wukong raises his staff against a red sun" /><br /><strong>Before the strike</strong> · The setting sun frames Wukong as he prepares his three-hit ultimate.</td>
+    <td width="50%"><img src="docs/media/v4-contact.jpg" alt="Wukong lands the third hit on Wen Zhong" /><br /><strong>On impact</strong> · The combat ribbon counts the hits as the weapon reaches each target.</td>
   </tr>
   <tr>
-    <td><img src="docs/media/v3-campaign.png" alt="Stage scroll, editable two-rank formation and enemy scouting report" /><br /><strong>Formation</strong> · Every equipped hero and treasure contributes a card to the twelve-card deck.</td>
-    <td><img src="docs/media/v3-treasure.jpg" alt="Side-by-side relic comparison with projected formation power" /><br /><strong>Trade-offs</strong> · Equipping a stronger relic can break a resonance. Check the whole party before swapping.</td>
+    <td><img src="docs/media/v4-campaign.jpg" alt="Stage scroll, editable two-rank formation and enemy scouting report" /><br /><strong>Formation</strong> · Every equipped hero and treasure contributes a card to a deck of up to fourteen cards.</td>
+    <td><img src="docs/media/v4-scrolls.jpg" alt="Scroll selection in the deck" /><br /><strong>Deck building</strong> · Choose four scrolls to complement your heroes and treasures.</td>
   </tr>
 </table>
 
 ## The collection
+
+Nuwa builds **造化** on her allies. One stone reduces direct damage, three grant healing at the end of each round and five can avert a fatal blow. Place a second hero in the same column to benefit from her ascended form. See [all 26 heroes](docs/v4-heroes.md) for more combinations.
+
+The **牌库** tab groups four elective scrolls separately from hero and treasure cards. Select a scroll to filter its replacements by school, or drag between slots to swap. With four treasures, **共鸣** explains which consecutive hero cards can refund spirit. A jade **+1** marks eligible cards in hand.
 
 - **26 playable heroes.** Ten start at 仙品, ten at 神品 and six at 洪荒. All have a second portrait, a personal ordeal and a new ability. Ao Bing, the Bull Demon King and Wen Zhong also have separate boss identities.
 - **24 treasures across four tiers.** Match Martial, Immortal and Mystic paths for a focused, paired or three-path resonance. Open a card in the gallery to inspect the reverse, turn the foil under the light or reveal the original pixels.
@@ -49,7 +54,7 @@ Training and treasure enhancement share **修为**. Choose a target level and co
 **战力** estimates the value of a collection card or a whole team. The team ledger counts each dedicated card once, alongside the four scrolls, the heroes' base contributions, passive effects, bonds and resonance. The hint never blocks a formation. To earn the second form, meet the hero's level and campaign requirements and win the personal ordeal with that hero on the field.
 
 <p align="center">
-  <img src="docs/media/v3-buddha.jpg" width="100%" alt="After the trial, Sun Wukong takes the form of the Victorious Fighting Buddha" />
+  <img src="docs/media/v4-nuwa.jpg" width="100%" alt="Nuwa casts Five-Colored Stone in the Endless Trial" />
   <br /><sub>Sun Wukong's ordeal requires level 50 and the third Endless Trial. A frame from the uninterrupted 1× run.</sub>
 </p>
 
@@ -57,8 +62,8 @@ Training and treasure enhancement share **修为**. Choose a target level and co
 
 | Action | Mouse, touch or keyboard |
 | --- | --- |
-| Change positions or equipment | Select a slot to browse and compare. Drag a portrait to another position, then confirm or cancel. |
-| Choose your own cards | Switch to **手动出牌**. Drag upward or select a card, then play it. Unused cards carry over. |
+| Change positions or equipment | Select a slot to compare. Drag a hero to move or swap immediately, or open **候补** and drag a reserve onto the field. **撤销** reverses the last edit. |
+| Choose your own cards | Switch to **手动出牌**. Drag upward or select a card, then play it. Unused cards carry over. **免费换牌** exchanges one card each round. |
 | End a manual planning phase | **结束出牌** or Space with no control focused |
 | Advance a sequence | With no control focused, Space advances the pack reveal or skips the current action queue. |
 | Inspect the fight | **战况** (pause icon) or select a combatant. Use **继续演武** to return. |
@@ -66,7 +71,7 @@ Training and treasure enhancement share **修为**. Choose a target level and co
 | Dismiss a dialog, step back from the collection or cancel a hand selection | Escape |
 | Frame statistics | F3 |
 
-There are three local save slots and up to five party presets per slot. Select the portrait beside **本地存档** on the title screen to export a backup before moving a file or changing browsers. Development saves from older builds are outside V3 acceptance.
+There are three local save slots and up to five party presets per slot. Select the portrait beside **本地存档** on the title screen to export a backup before moving a file or changing browsers. V4 preserves V3 formations, empty slots and presets.
 
 ## Run locally
 
@@ -78,20 +83,19 @@ npm run dev
 npm test
 ```
 
-For a local production build, use `npm run build` and `npm run preview`. Local builds can use personal music under the ignored `public/assets/bgm/`. Keep them private.
+For a local production build, use `npm run build` and `npm run preview`.
 
-### Public asset set and offline archive
+### Web and offline builds
 
-The public switch limits the asset set to the allowlist and selects the procedural soundtrack. In PowerShell, use fresh output directories.
+Both builds use the same two 8-bit arrangements. The procedural score plays if the browser cannot load or decode a track. Use a fresh output directory.
 
 ```powershell
-$env:MYTHBORNE_PUBLIC_BUILD = '1'
 npm run build -- --outDir output/public-web --emptyOutDir false
 python scripts/package_offline.py output/public-web output/offline-edition
 python scripts/qa_v3_offline.py output/offline-edition --browser chrome
 ```
 
-For a POSIX shell, prefix the build command with `MYTHBORNE_PUBLIC_BUILD=1`. The Python packager uses the standard library. It verifies the files and sound hashes, writes the ZIP, reads every member back and creates an extracted copy with a manifest. Extract the ZIP and open `index.html` in a modern WebGL 2 browser with hardware acceleration and support for textures at least 2,172 pixels wide. The archive contains no personal music. The optional browser check uses Python Playwright and an installed Chrome.
+The Python packager uses the standard library. It verifies the files and sound hashes, writes the ZIP, reads every member back and creates an extracted copy with a manifest. Extract the ZIP and open `index.html` in a modern WebGL 2 browser with hardware acceleration and support for textures at least 2,172 pixels wide. The optional browser check uses Python Playwright and an installed Chrome.
 
 ### Art and production notes
 
@@ -105,7 +109,7 @@ All game assets needed to play are checked in. To check the portraits, material 
 | Card play | [Planner](src/engine/autoPlanner.ts), [battle engine](src/engine/battleEngine.ts) | [Public-information strategy trials](docs/v3-strategy-live.md) |
 | Acceptance | [Verification report](VERIFICATION_REPORT.md) | [Project handoff](HANDOFF.md) |
 
-The screenshots above are actual V3 gameplay. Mobile layouts in the report are browser simulations. The measurements apply to the documented desktop hardware.
+All screenshots on this page come from V4. Mobile layouts in the report are browser simulations. The measurements apply to the documented desktop hardware.
 
 ## Credits
 

@@ -3,7 +3,7 @@ import { CAMPAIGN_STAGES } from '../data/campaign';
 import { deityAspect } from '../data/apotheosis';
 import { powerLedger, powerMark } from './powerDisplay';
 import { cardName, portrait } from './catalogue';
-import { legacySlotBackupText, migrationReceipt, deleteSlot, listAllSlots, persistSettings, previewBackup, saveSlot, slotBackupText, slotIssue } from '../engine/saveManager';
+import { originalSlots, migrationReceipt, deleteSlot, listAllSlots, persistSettings, previewBackup, saveSlot, slotBackupText, slotIssue } from '../engine/saveManager';
 import type { BattleState, SaveSlotData, SettingsData } from '../types';
 import type { MythborneApp } from './app';
 import { corners, fmt, headline, icon, jewel } from './insignia';
@@ -152,7 +152,9 @@ function slotsPanel(app:MythborneApp, slots:(SaveSlotData|null)[], intent?:Confi
           ${!issue?`<button class="quiet" data-import="${i}" aria-label="导入至存档 ${i+1}">导入</button>`:''}
           ${s&&!issue?`<button class="quiet erase" data-reset-slot="${i}" aria-label="重置存档 ${i+1}">重置</button>`:''}
           ${here && issue?`<button class="quiet" data-snapshot>备份本次进度</button>`:''}
-          ${legacySlotBackupText(i)?`<button class="quiet" data-legacy="${i}">导出旧档</button>`:''}
+          ${([4,3] as const).map(v=>originalSlots(i,v).map((_,j,list)=>
+            `<button class="quiet" data-original="${i}" data-before="${v}" data-copy="${j}">导出${v===4?' V3 原档':'旧档'}${list.length>1?' '+(j+1):''}</button>`
+          ).reverse().join('')).join('')}
           </div>
         </div></article>`;
     }).join('')}</div><input type="file" id="backup-file" accept="application/json,.json" hidden>`;
@@ -333,9 +335,10 @@ export class GamePanel {
       }
       if (b.switchSlot) { app.switchSave(Number(b.switchSlot)); return; }
       if (b.snapshot!=null) { download(JSON.stringify(app.save),app.save.slotIndex); return; }
-      if (b.legacy!=null) {
-        const raw=legacySlotBackupText(Number(b.legacy));
-        if(raw!=null) download(raw,Number(b.legacy),'_before_v3');
+      if (b.original!=null) {
+        const slot=Number(b.original), v=b.before==='4'?4:3;
+        const raw=originalSlots(slot,v)[Number(b.copy)];
+        if(raw!=null) download(raw,slot,`_before_v${v}_${Number(b.copy)+1}`);
         else status.textContent='未找到旧档';
         return;
       }

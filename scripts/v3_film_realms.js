@@ -10,12 +10,16 @@ import { awardAscension, trialStage } from '../src/engine/trials';
 import { createBattleState, executeArenaRound, pickAutoCardUid, playCard, simulateFullBattle } from '../src/engine/battleEngine';
 
 const path=resolve('output/v3/films');
-const source=process.env.MYTHBORNE_CAST || 'casting-take-02';
+const source=process.env.MYTHBORNE_CAST || 'casting-v3';
 const prefix=process.env.MYTHBORNE_REALMS || 'realms';
 if(![source,prefix].every(v=>/^[a-zA-Z0-9_-]+$/.test(v)))throw Error('Choose named fixture folders');
 const book=readFileSync(resolve(path,source,'gallery.json'),'utf8');
 const seeds=[2719,3336,8923,15041,63101,605,9001,39157,482,2015,33777,65179];
 const sets=[
+  {key:'creation',name:'造化补天',floor:19,
+    team:['nezha','sun_wukong','ao_bing','nuwa','tongtian','yang_jian'],
+    relics:['dinghai_pearls','zhuxian_sword_map','merit_golden_lotus','fantian_yin'],
+    pages:['art_spirit_breath','art_battle_drum','array_zhuxian','guard_dinghai']},
   {key:'west',name:'西行渡海',floor:11,
     team:['zhu_bajie','sun_wukong',null,'tang_sanzang','sha_wujing','guanyin'],
     relics:['shi_shen_spear','pangu_banner','yu_jing_bottle'],
@@ -42,7 +46,7 @@ function prepare(set){
   save.gold=120000;
   save.formation=set.team;
   save.deckScrolls=set.pages;
-  save.equippedTreasures=set.relics;
+  save.equippedTreasures=Array.from({length:4},(_,i)=>set.relics[i]??null);
   if(set.pages.some(p=>!save.unlockedScrolls.includes(p)))throw Error('Unavailable scroll');
   const train=(kind,id,to,entry)=>{
     if(!entry || (entry.level<to&&!advanceGrowth(save,kind,id,to-entry.level)))throw Error(id);
@@ -52,7 +56,7 @@ function prepare(set){
   for(const id of set.relics)train('treasure',id,15,save.treasures[id]);
   const trials=[];
   for(const id of lineup){
-    if(id==='sun_wukong'&&save.roster[id].awakened)continue; // from v3_film_cast
+    if(['sun_wukong','nezha','yang_jian'].includes(id)&&save.roster[id].awakened)continue; // from v3_film_cast
     if(save.roster[id].awakened)throw Error('Expected initial form: '+id);
     const trial=trialStage(id);
     for(const seed of seeds){
@@ -99,7 +103,9 @@ function audition(set,save,seed){
     if(actor&&event.type==='damage'&&event.sourceUid===actor&&!event.isReaction&&!event.isDot&&!event.isCounter)
       ultHits.at(-1).push([event.amount,event.targetUid,event.crit]);
   }
-  const emphasis=set.key==='west'||set.key==='stars'
+  const emphasis=set.key==='creation'
+    ? ['sun_wukong','nuwa','nezha','tongtian'].filter(id=>featured.has(id)).length*25+10*ultHits.length
+    : set.key==='west'||set.key==='stars'
     ? 50*Number(featured.size===5)+8*Number(strong.some(c=>c[0]==='boss_aobing'||c[0]==='boss_lijing'))
     : set.key==='storm'
     ? 7*Number(featured.has('wen_zhong'))+6*Number(featured.has('leizhenzi'))+Math.min(8,reactions.length)

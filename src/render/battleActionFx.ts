@@ -240,10 +240,50 @@ export function drawChargedEdge(gl: GlEngine, f: MotionFrame): void {
     [...color, windup * fade * (.22 + action.grade * .135)], axis, 16, action.time, action.grade, true);
 }
 
+/** From a tight coil above the owner to a line of flight. These are
+ * wind and embers, never target markers. The action clock also stops
+ * their drift on a hit stop, pause or mid-cast viewport change. */
+function drawCastWind(b: Brush): void {
+  const f = b.frame;
+  const { action:a, arena, windup, fade, home, launch, side, scale } = f;
+  if (!a.strong || b.quiet || f.reduced) return;
+  const { delivery, color } = a.technique;
+  const petals = a.support || delivery === 'silk' || delivery === 'trinity';
+  const wind = a.index ? 1 : smooth(launch*1.32);
+  const t = Math.max(0,a.time-a.windupAt);
+  const h = arena?.unitH ?? 124*scale;
+  const count = b.gl.qualityTier === 'low' ? 9 : 19;
+  for (let i=0; i<count; i++) {
+    const depth = (i*.618034) % 1;
+    const k = (t*(.51+.46*depth) + i*.347) % 1;
+    const turn = i*2.387 + k*(1.18+depth);
+    const radial = h*(.37+k*.62);
+    const x = home.x + Math.cos(turn)*radial;
+    const y = home.y + Math.sin(turn)*radial*.66 - h*k*.429;
+    const sweep = arena?.split ? side : 0;
+    const drift = petals ? .418 : .879;
+    const px = f.width*(.5+.34*Math.sin(i*5.73) + (k-.5)*sweep*drift);
+    const py = f.height*(.48+.27*Math.cos(i*4.929) - (k-.5)*(petals ? .35 : sweep ? .09 : .57));
+    const p = { x:mix(x,px,wind), y:mix(y,py,wind) };
+    const power = windup*fade*Math.sin(k*Math.PI)*(.57+.42*depth);
+    const size = h*(.041+.089*depth);
+    const tint = i%4 ? color : IVORY;
+    if (petals) {
+      b.quad(p,size*1.4,size*(.26+.33*Math.abs(Math.cos(turn*3))),tint,power,turn+k*3,28,0,false);
+    } else {
+      const length = size*(1.29+wind*1.6);
+      const angle = mix(turn + 1.57, sweep ? -.13*side : -1.54, wind);
+      b.quad(p,length,size*.41,tint,power,angle,43,.41,false);
+      if (depth > .69) b.star(p,size*.98,IVORY,power*.93,angle);
+    }
+  }
+}
+
 export function drawAction(gl: GlEngine, time: number, f: MotionFrame, quiet = false): void {
   if (f.windup <= 0 || f.fade <= 0) return;
   const b = new Brush(gl, f, quiet);
   gl.beginFxBatch();
+  drawCastWind(b);
   switch (f.action.technique.delivery) {
     case 'avatar': avatarStroke(b); break;
     case 'trinity': drawTrinity(b); break;

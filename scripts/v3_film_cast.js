@@ -46,7 +46,7 @@ function lineup(team,floor) {
     if(!PLAYABLE_DEITY_IDS.includes(id) || !s.roster[id]) throw Error('Unavailable character '+id);
     if (!advanceGrowth(s,'deity',id,50-s.roster[id].level)) throw Error('Training '+id);
   }
-  for (const id of s.equippedTreasures) if (!advanceGrowth(s,'treasure',id,9)) throw Error('Relic training '+id);
+  for (const id of s.equippedTreasures.filter(Boolean)) if (!advanceGrowth(s,'treasure',id,9)) throw Error('Relic training '+id);
   s.totalBattles=s.totalWins;
   const trials=[];
   for (const id of core) {

@@ -6,15 +6,17 @@ import { PACK_TIERS } from '../data/packs';
 import { SCROLL_CATEGORY_INFO, SECRET_SCROLLS } from '../data/scrolls';
 import { computeResonance, TREASURES, TREASURE_PACK_TIERS } from '../data/treasures';
 import { accessibleStages, nextStage, stagePrizes, suggestFormation } from '../engine/campaignPlan';
-import { computeSynergies } from '../engine/battleEngine';
-import { slotNames, slotsOf, type Collection } from '../engine/loadout';
+import { MAX_DECK, MAX_HEROES, MAX_RELICS, MAX_SCROLLS } from '../engine/limits';
+import { computeSynergies, openingHandSize } from '../engine/battleEngine';
+import { applyLineup, canUndoLineup, propose, undoLineup, slotNames, slotsOf, type Collection } from '../engine/loadout';
 import { partyPreview, powerMark, squadSeal } from './powerDisplay';
 import { cardPower, formationPower } from '../engine/power';
 import { applyPreset, saveCurrentAsPreset, saveSlot } from '../engine/saveManager';
 import type { GlEngine } from '../render/glEngine';
 import type { SaveSlotData, StageDef } from '../types';
 import type { MythborneApp } from './app';
-import { cardName, deckCost, entry, lineupSummary, portrait, roleName } from './catalogue';
+import { kindLabel, cardName, deckCost, entry, lineupSummary, portrait, roleName } from './catalogue';
+import { scrollPairs } from './scrollPairs';
 import { alertDot, corners, fmt, headline, icon, jewel, seal, token } from './insignia';
 import { astrolabe, escapeHtml as esc } from './ornament';
 import './campaign.css';
@@ -51,8 +53,24 @@ export class CampaignView {
   private pending: { id:string; overwrite:boolean }|null = null;
   private proposal: Array<string|null>|null = null;
   private presetName = '';
+  private reserveOpen = false;
+  private reserveId = '';
+  private scrollSlot = -1;
+  private scrollFilter = '';
+  private scrollChoice = '';
+
+  private closeScrollPicker() {
+    this.scrollSlot = -1;
+    this.scrollFilter = this.scrollChoice = '';
+  }
+
+  private undoButton(s: SaveSlotData) {
+    return canUndoLineup(s) ? '<button class="quiet undo-lineup" data-plan="undo" aria-label="撤销上次调整">撤销</button>' : '';
+  }
 
   reset(s: SaveSlotData) {
+    this.reserveOpen=false; this.reserveId='';
+    this.closeScrollPicker();
     this.selection = nextStage(s).id;
     this.tab='formation';
     this.pane='squad';
@@ -62,6 +80,8 @@ export class CampaignView {
     this.scout=-1;
   }
   select(id: string) {
+    this.reserveOpen=false; this.reserveId='';
+    this.closeScrollPicker();
     this.selection=id;
     this.scout=-1;
     this.pending=null;
@@ -115,23 +135,42 @@ export class CampaignView {
   }
 
   private field(s: SaveSlotData, gl: GlEngine, draft=false) {
-    return `<div class="squad-field ${draft?'draft':''}">
+    const selected=!draft && this.reserveOpen && this.reserveId;
+    const before=selected?formationPower(s).total:0;
+    return `<div class="squad-field ${draft?'draft':''} ${selected?'choosing':''}">
       <div class="war-compass" aria-hidden="true">${astrolabe}</div>
       ${s.formation.map((id,i)=>{
       const pos = slotNames.deity[i];
       const d=id?DEITIES[id]:null;
       const o=id?entry(s,'deity',id):null;
-      const empty = s.formation.filter(Boolean).length===5?'可移位':'上阵';
+      const plan=selected && propose(s,'deity',i,selected);
+      const delta=plan && plan.ok ? formationPower(plan.draft).total-before : null;
+      const rating=delta===null ? (o?powerMark(o.power):'') :
+        `<span class="rating ${delta>=0?'gain':'loss'}">全阵 ${delta>0?'+':''}${fmt(delta)}</span>`;
+      const empty = '上阵';
       return `<button data-form-slot="${i}" ${draft?'disabled':actionButton('deity',i)} class="fighter ${o?'':'vacant'}"
           style="--tier:${o?.color||'#c4a165'}" aria-label="${pos} ${d?.name||empty}">
         ${o && d?`<div class="commander"><div class="war-portrait">${portrait(gl,'deity',o.id,'card',o.awakened)}</div>
           <span class="level-mark">${o.level}级</span>
           <span class="element-mark" style="--element:${ELEMENT_INFO[d.element].color}">${ELEMENT_INFO[d.element].name}</span>
           ${o.upgrades.length && !draft?alertDot(`可${o.upgrades.join('、')}`):''}</div>
-          <div class="hero-name"><b>${o.name}</b><small>${pos}·${o.role}</small></div>${powerMark(o.power)}` :
-          `<div class="commander">${astrolabe}${icon('plus')}</div><b>${empty}</b><small>${pos}</small>`}
+          <div class="hero-name"><b>${o.name}</b><small>${pos}·${o.role}</small></div>${rating}` :
+          `<div class="commander">${astrolabe}${icon('plus')}</div>${selected?`<b>${pos}</b>`:`<b>${empty}</b><small>${pos}</small>`}${rating}`}
       </button>`;
     }).join('')}</div>`;
+  }
+
+  private reserves(s: SaveSlotData, gl: GlEngine) {
+    const candidates=Object.keys(s.roster).filter(id=>!s.formation.includes(id))
+      .map(id=>entry(s,'deity',id)).sort((a,b)=>b.power-a.power);
+    const tip=this.reserveId ? `${cardName('deity',this.reserveId)} · 轻点阵位上阵，再点头像取消` :
+      candidates.length ? '拖入阵位，或点选候补查看战力变化' : '暂无候补，可在寻仙或首通时获得神将';
+    return `<section class="reserves"><p class="command-tip" aria-live="polite">${tip}</p>
+      <div class="reserve-list" data-scroll="reserves">${candidates.map(o=>
+        `<button data-reserve="${o.id}" aria-pressed="${this.reserveId===o.id}" style="--tier:${o.color}">
+          <i>${portrait(gl,'deity',o.id,'card',o.awakened)}</i>
+          <span><b>${o.name}</b><small>${o.role} · ${o.level}级</small></span>
+        </button>`).join('')}</div></section>`;
   }
 
   private formation(s: SaveSlotData, gl: GlEngine) {
@@ -143,31 +182,35 @@ export class CampaignView {
           <p>前排优先抵挡敌方主力，后排保留辅助与输出。</p></div>
         <div class="pair"><button class="plain" data-plan="cancel">取消</button><button class="imperial" data-plan="adopt">采用阵容</button></div>`;
     }
+    if(this.reserveId && s.formation.includes(this.reserveId)) this.reserveId='';
     const count=s.formation.filter(Boolean).length;
     const res=computeResonance(s.equippedTreasures);
-    return `<div class="arrange-heading"><h3>神将 <small>${count} / 5</small></h3>
-      ${squadSeal(s)}
+    return `<div class="arrange-heading"><h3>神将 <small>${count} / ${MAX_HEROES}</small></h3>
+      ${squadSeal(s)}${this.undoButton(s)}
+      <button class="plain" data-plan="reserves" aria-expanded="${this.reserveOpen}">${this.reserveOpen?'收起':'候补'}</button>
       <button class="plain" id="btn-auto-form" data-plan="suggest">推荐阵容</button></div>
+      ${this.reserveOpen?this.reserves(s,gl):''}
       ${this.field(s,gl)}
-      <div class="arrange-heading"><h3>灵宝</h3><button class="quiet attunement" data-camp-tab="synergy">${res.title.split(' · ')[0]} ›</button></div>
-      <div class="relic-rack">${s.equippedTreasures.map((id,i)=>{
+      <div class="arrange-heading"><h3>灵宝 <small>${s.equippedTreasures.filter(Boolean).length} / ${MAX_RELICS}</small></h3><button class="quiet attunement" data-camp-tab="synergy">${res.title.split(' · ')[0]} ›</button></div>
+      <div class="relic-rack">${slotsOf(s,'treasure').map((id,i)=>{
         const o=id?entry(s,'treasure',id):null;
         return `<button ${actionButton('treasure',i)} aria-label="灵宝${i+1} ${o?.name||'空位'}" style="--tier:${o?.color||'#b98452'}">
           ${o?`<div class="relic-stand">${portrait(gl,'treasure',o.id,'relic')}</div><div><b>${o.name}</b>
             <small>${o.group.slice(0,2)} · ${o.level}级</small>${powerMark(o.power)}</div>${o.upgrades.length?alertDot(o.upgrades.join('、')):''}`:
-            `${icon('plus')}灵宝${i+1}`}</button>`;
+            `<div class="relic-stand vacant">${icon('plus')}</div><b>装备灵宝</b>`}</button>`;
       }).join('')}</div>
-      <p class="command-tip">点选换将或灵宝，拖动神将可调整站位。</p>`;
+      <p class="command-tip">轻点换将或换宝，拖动头像即可换位。</p>`;
   }
 
   private deck(s: SaveSlotData, gl: GlEngine) {
     const deck=deckCost(s);
-    return `<div class="arrange-heading"><h3>战术牌 <small>${deck.size} / 12</small></h3><span>牌库战力 <strong>${fmt(formationPower(s).deck)}</strong> · 均耗 ${deck.average}</span></div>
-      <p class="command-tip">点击卡牌可替换对应神将、灵宝或秘卷。</p>
+    if (this.scrollSlot >= 0) return this.scrollPicker(s,gl);
+    return `<div class="arrange-heading"><h3>战术牌 <small>${deck.size} / ${MAX_DECK}</small></h3><span>牌库战力 <strong>${fmt(formationPower(s).deck)}</strong></span>${this.undoButton(s)}</div>
+      <p class="command-tip">起手 ${Math.min(deck.size,openingHandSize(deck.size))} 张 · 均耗 ${deck.average} 灵力 · 低费 ${deck.cheap} 张</p>
       ${(['scroll','deity','treasure'] as const).map((k,i)=>`<section class="card-row" data-kind="${k}">
-        <h4>${['自选秘卷','神将专属','灵宝主动'][i]}</h4>
+        <h4>${['自选秘卷','神将专属','灵宝主动'][i]}${k==='scroll'?`<small>${s.deckScrolls.length} / ${MAX_SCROLLS}</small><button class="plain" data-edit-scroll="${s.deckScrolls.length<MAX_SCROLLS?s.deckScrolls.length:0}">更换秘卷</button>`:'<small>随'+kindLabel[k]+'入库</small>'}</h4>
         <div class="scroll-rack">${slotsOf(s,k).map((id,slot)=>{
-          if (!id) return k==='scroll'?`<button ${actionButton(k,slot)}>${icon('plus')} 选择秘卷</button>`:'';
+          if (!id) return k==='scroll'?`<button data-edit-scroll="${slot}">${icon('plus')} 选择秘卷</button>`:'';
           const d=DEITIES[id], t=TREASURES[id], sc=SECRET_SCROLLS[id];
           const tint=k==='scroll'?SCROLL_CATEGORY_INFO[sc.category].color:k==='deity'?ELEMENT_INFO[d.element].color:DEITY_PATH_INFO[t.path].color;
           const card=k==='deity'?d.exclusive:k==='treasure'?t.active:sc;
@@ -181,6 +224,46 @@ export class CampaignView {
       <p class="command-tip">循环牌进入弃牌堆，消耗牌本场移出。专属牌取代本轮自动行动并保留怒气。</p>`;
   }
 
+  private scrollPicker(s: SaveSlotData, gl: GlEngine) {
+    const slot = this.scrollSlot;
+    const slots = slotsOf(s,'scroll');
+    const old = slots[slot];
+    const choice = this.scrollChoice;
+    const plan = propose(s,'scroll',slot,choice || null);
+    const card = SECRET_SCROLLS[choice];
+    const paired = (id:string) => scrollPairs(id).find(p=>slots.some((v,i)=>v===p.id && i!==slot));
+    const cards = s.unlockedScrolls.filter(id=>!slots.includes(id) &&
+      (!this.scrollFilter || SECRET_SCROLLS[id].category===this.scrollFilter));
+    const summary = plan.ok ? deckCost(plan.draft) : deckCost(s);
+    const pair = card && paired(choice);
+    return `<div class="scroll-picker">
+      <div class="arrange-heading"><h3>更换秘卷</h3>
+        <button class="quiet" ${actionButton('scroll',slot)}>查看全册 ›</button>
+        <button class="plain" data-plan="close-scroll">返回牌库</button>
+      </div>
+      <div class="scroll-slots" aria-label="点选秘卷或拖动互换">${slots.map((id,i)=>`<button data-edit-scroll="${i}" aria-pressed="${i===slot}">
+        ${id?portrait(gl,'scroll',id):icon('plus')}<b>${cardName('scroll',id)}</b></button>`).join('')}</div>
+      <div class="scroll-filters">${['',...Object.keys(SCROLL_CATEGORY_INFO)].map(c=>
+        `<button data-school="${c}" aria-pressed="${c===this.scrollFilter}">${c ? SCROLL_CATEGORY_INFO[c as keyof typeof SCROLL_CATEGORY_INFO].shortName : '全部'}</button>`).join('')}</div>
+      <div class="scroll-rack" data-scroll="candidates-${this.scrollFilter}">${cards.map(id=>{
+        const sc=SECRET_SCROLLS[id], cat=SCROLL_CATEGORY_INFO[sc.category];
+        return `<button data-learn="${id}" aria-pressed="${id===choice}" style="--tint:${cat.color}">
+          <span class="binding">${portrait(gl,'scroll',id)}</span>
+          <span><b>${sc.name}</b><small>${cat.shortName} · ${sc.reusable?'循环':'消耗'}${paired(id)?' · 可联动':''}</small></span>
+          <em aria-label="${sc.cost} 灵力">${sc.cost}</em></button>`;
+      }).join('')||'<p>暂无可换秘卷，可在全册查看解锁方式。</p>'}</div>
+      <div class="scroll-confirm" aria-live="polite">
+        ${card&&plan.ok?`<b>${cardName('scroll',old)} → ${card.name} · 均耗 ${summary.average} 灵力</b>
+          <p>${card.shortTag}${pair?' · 配合'+SECRET_SCROLLS[pair.id].name:''}</p>${partyPreview(s,plan.draft)}`:
+          `<p>${slotNames.scroll[slot]} · ${old?cardName('scroll',old):'空位'}，点选下方秘卷替换，拖动上方秘卷互换。</p>`}
+        <div class="pair">${old?'<button class="quiet" data-plan="remove-scroll">移出</button>':''}
+          ${card?`<button class="plain" data-details="${choice}">效果详情</button>`:''}
+          <button class="imperial" data-plan="commit-scroll" ${card&&plan.ok?'':'disabled'}>${old?'确认更换':'加入牌库'}</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
   private synergy(s: SaveSlotData,gl:GlEngine) {
     const res=computeResonance(s.equippedTreasures);
     const members=s.formation.filter((id):id is string=>!!id);
@@ -191,7 +274,7 @@ export class CampaignView {
       <div class="resonance-crest">
         ${astrolabe}${s.equippedTreasures.map((id,i)=>
           `<button ${actionButton('treasure',i)} aria-label="${id?TREASURES[id].name:'选择灵宝'}">${id?portrait(gl,'treasure',id,'relic'):icon('plus')}</button>`).join('')}
-        <h3>${res.title.replace(/ \([0-3]-[0-3]-[0-3]\)$/,'')}</h3>
+        <h3>${res.title.replace(/ \([0-4]-[0-4]-[0-4]\)$/,'')}</h3>
       </div><p>${res.summary}</p>
       ${(['martial','immortal','mystic'] as const).map(k=>{
         const info=DEITY_PATH_INFO[k];
@@ -291,8 +374,8 @@ export class CampaignView {
       ${this.route(s,stage)}
       <section class="strategy-board ${this.tab==='formation'&&!this.proposal?'on-stage':'lacquer'}">${this.tab==='formation'&&!this.proposal?'':corners}
         <nav class="book-tabs">${(Object.keys(sectionName) as Section[]).map(k=>
-          `<button data-camp-tab="${k}" aria-pressed="${this.tab===k}">${sectionName[k]}${k==='deck'?` ${deck.size}/12`:''}</button>`).join('')}</nav>
-        <div class="squad-content" data-tab="${this.tab}" data-scroll="board-${this.tab}${this.pending?.id??''}${!!this.proposal}" tabindex="0">
+          `<button data-camp-tab="${k}" aria-pressed="${this.tab===k}">${sectionName[k]}${k==='deck'?` ${deck.size}/${MAX_DECK}`:''}</button>`).join('')}</nav>
+        <div class="squad-content" data-tab="${this.tab}" data-scroll="board-${this.tab}${this.scrollSlot>=0?'-edit':''}${this.pending?.id??''}${!!this.proposal}" tabindex="0">
           ${this.tab==='formation'?this.formation(s,gl):this.tab==='deck'?this.deck(s,gl):this.tab==='synergy'?this.synergy(s,gl):this.presets(s,gl)}
         </div>
       </section>
@@ -301,7 +384,7 @@ export class CampaignView {
         <div class="sortie-summary"><b>${stage.chapter===6?`无尽 ${stage.stageNum}`:stage.id+' · '+stage.name.split(' · ')[0]}</b>
           <small>${d?`${d} 名神将 · ${deck.size} 张牌`:'请先上阵神将'}</small></div>
         <button class="plain" data-plan="mode" aria-pressed="${settings.autoPlayCards}" aria-label="智能出牌"><span>${settings.autoPlayCards?'智能出牌':'手动出牌'}</span><i aria-hidden="true"></i></button>
-        <button class="imperial" id="btn-launch-battle" data-plan="launch" ${d && !this.pending && !this.proposal?'':'disabled'}>出征</button>
+        <button class="imperial" id="btn-launch-battle" data-plan="launch" ${d && !this.pending && !this.proposal && this.scrollSlot<0?'':'disabled'}>出征</button>
       </div>
     </main>`;
   }
@@ -312,13 +395,34 @@ export class CampaignView {
     const s = host.save;
     const nameInput=page.querySelector<HTMLInputElement>('#preset-name');
     if (nameInput) nameInput.oninput=()=>{this.presetName=nameInput.value;};
+    page.onkeydown=e=>{
+      if(e.key==='Escape' && this.scrollSlot>=0) {
+        this.closeScrollPicker();
+        host.renderUi();
+        document.querySelector<HTMLButtonElement>('.card-row [data-edit-scroll]')?.focus({preventScroll:true});
+      }
+    };
     page.onclick=e=>{
       const button=(e.target as Element).closest('button');
       if (!button || button.disabled) return;
       const b=button.dataset;
       const before=formationPower(s).total;
       let update='';
-      if (b.selectCh) {
+      if (b.reserve) {
+        this.reserveId=this.reserveId===b.reserve?'':b.reserve;
+      } else if (b.editScroll!==undefined) {
+        this.scrollSlot=Math.min(Number(b.editScroll),s.deckScrolls.length);
+        this.scrollChoice='';
+      } else if (b.school!==undefined) {
+        this.scrollFilter=b.school;
+        this.scrollChoice='';
+      } else if (b.learn) {
+        this.scrollChoice=b.learn;
+      } else if (b.details) {
+        host.navigate('scrolls',{slot:this.scrollSlot,focus:b.details});
+        this.closeScrollPicker();
+        return;
+      } else if (b.selectCh) {
         const stages=accessibleStages(s).filter(st=>st.chapter===Number(b.selectCh));
         this.select((stages.find(st=>!s.clearedStages.includes(st.id)) || stages[0]).id);
       } else if (b.selectStage) {
@@ -326,27 +430,61 @@ export class CampaignView {
       } else if (b.scout) {
         this.scout=Number(b.scout)===this.scout?-1:Number(b.scout);
       } else if (b.campTab) {
+        this.reserveId='';
+        this.closeScrollPicker();
         this.tab=b.campTab as Section;
         this.pending=null; this.proposal=null;
       } else if (b.paneTo) {
+        this.reserveId='';
+        this.closeScrollPicker();
         this.pane=b.paneTo as Pane;
         this.pending=null; this.proposal=null;
+      } else if (b.pick==='deity' && this.reserveId && this.tab==='formation') {
+        const plan=propose(s,'deity',Number(b.pickSlot),this.reserveId);
+        if (!plan.ok) { host.showToast(plan.reason); return; }
+        applyLineup(s,plan.draft);
+        saveSlot(s);
+        update=cardName('deity',this.reserveId)+' · '+slotNames.deity[plan.destination];
+        this.reserveId='';
       } else if (b.pick) {
+        this.reserveId='';
+        this.closeScrollPicker();
         host.navigate(screens[b.pick as Collection],{slot:Number(b.pickSlot)});
         return;
       } else if (b.loadPreset || b.overwrite) {
         this.pending={ id:(b.loadPreset || b.overwrite)!,overwrite:!!b.overwrite };
       } else switch(b.plan) {
+        case 'reserves':
+          this.reserveOpen=!this.reserveOpen;
+          this.reserveId='';
+          break;
+        case 'undo':
+          this.reserveId='';
+          if(!undoLineup(s)) return;
+          saveSlot(s);
+          update='已撤销上次调整'; break;
+        case 'close-scroll': this.closeScrollPicker(); break;
+        case 'remove-scroll':
+        case 'commit-scroll': {
+          const selected=b.plan==='remove-scroll' ? null : this.scrollChoice;
+          const change=propose(s,'scroll',this.scrollSlot,selected);
+          if(!change.ok) { host.showToast(change.reason); return; }
+          applyLineup(s,change.draft);
+          saveSlot(s);
+          this.closeScrollPicker();
+          update=selected ? cardName('scroll',selected)+' · 已入库' : '已移出秘卷';
+          break;
+        }
         case 'launch':
           host.startBattle(this.current(s)); return;
         case 'mode':
           host.setAutoPlay(!host.settings.autoPlayCards);
           host.showToast(host.settings.autoPlayCards?'自动组合出牌，布阵后可直接观战。':'每轮由你先出牌，再开始演武。'); break;
-        case 'suggest': this.proposal=suggestFormation(s,this.current(s)); break;
+        case 'suggest': this.reserveId=''; this.proposal=suggestFormation(s,this.current(s)); break;
         case 'cancel': this.pending=null; this.proposal=null; break;
         case 'adopt':
           if (!this.proposal) return;
-          s.formation=[...this.proposal]; this.proposal=null; saveSlot(s);
+          applyLineup(s,{...s,formation:this.proposal}); this.proposal=null; saveSlot(s);
           update='已采用推荐阵容'; break;
         case 'store': {
           const preset=saveCurrentAsPreset(s,this.presetName);
@@ -370,6 +508,17 @@ export class CampaignView {
       }
       host.sound.playCardHover();
       host.renderUi();
+      // The comparison footer grows on selection. Keep the chosen card in
+      // view without moving the outer formation panel or hiding the filters.
+      if (b.learn) {
+        const item=document.querySelector<HTMLElement>('.scroll-picker [data-learn][aria-pressed=true]');
+        const rack=item?.parentElement;
+        if (rack && item) {
+          const box=item.getBoundingClientRect(), bounds=rack.getBoundingClientRect();
+          if(box.bottom>bounds.bottom) rack.scrollTop+=box.bottom-bounds.bottom+2;
+          else if(box.top<bounds.top) rack.scrollTop-=bounds.top-box.top+2;
+        }
+      }
       if (b.scout && this.scout>=0) {
         const at=document.querySelector<HTMLElement>('.scout-content');
         const block=at?.querySelector('.enemy-detail');
@@ -381,25 +530,46 @@ export class CampaignView {
       }
       if(update)host.power.change(host,before,formationPower(s).total,update);
     };
-    this.bindDragPreview(page,host);
+    // A second drag can suppress the browser's next synthetic click. Handle
+    // stationary touch releases here and cancel only that compatibility click.
+    const undo=page.querySelector<HTMLButtonElement>('[data-plan="undo"]');
+    if (undo) {
+      let tap: Touch | undefined;
+      undo.ontouchstart=e=>{ tap=e.touches.length===1 ? e.touches[0] : undefined; };
+      undo.addEventListener('touchend',e=>{
+        const end=e.changedTouches[0];
+        if (!tap || !e.cancelable || end.identifier!==tap.identifier || Math.hypot(end.clientX-tap.clientX,end.clientY-tap.clientY)>9) return;
+        e.preventDefault();
+        undo.click();
+      },{passive:false});
+    }
+    this.bindFormationDrag(page,host);
   }
 
-  /** A drag between two formation slots opens the same review as a tap. */
-  private bindDragPreview(page: HTMLElement, host: MythborneApp) {
-    const field = page.querySelector<HTMLElement>('.squad-field:not(.draft)');
+  /** The same pointer path handles board moves, reserves and the four manuscript slots. */
+  private bindFormationDrag(page: HTMLElement, host: MythborneApp) {
+    const scrolls=!!page.querySelector('.scroll-slots');
+    const kind=scrolls?'scroll':'deity';
+    const selector=scrolls?'.scroll-slots [data-edit-scroll]':'[data-form-slot]:enabled';
+    const position=(el:HTMLElement)=>Number(scrolls?el.dataset.editScroll:el.dataset.formSlot);
+    const field = page.querySelector<HTMLElement>(scrolls?'.scroll-slots':'.squad-field:not(.draft)');
     const scroller = field?.closest<HTMLElement>('.squad-content');
     if (!scroller || !field) return;
     // With no vertical overflow the entire card can lift. Otherwise keep
     // native scrolling on names and stats, with a two-axis portrait grip.
     field.classList.toggle('free-drag',scroller.scrollHeight<=scroller.clientHeight+1);
-    field.querySelectorAll<HTMLButtonElement>('[data-form-slot]:enabled').forEach(el=>{
+    page.querySelectorAll<HTMLButtonElement>(selector+', [data-reserve]').forEach(el=>{
       el.oncontextmenu=e=>{if((e as PointerEvent).pointerType==='touch') e.preventDefault();};
       el.onpointerdown=e=>{
         if (!e.isPrimary || e.button!==0 || page.querySelector('.moving-card')) return;
-        const id=host.save.formation[Number(el.dataset.formSlot)];
+        const reserve=el.dataset.reserve;
+        const source=reserve?-1:position(el);
+        const list=slotsOf(host.save,kind);
+        const id=reserve||list[source];
         if (!id) return;
         const x=e.clientX,y=e.clientY;
         let ghost:HTMLElement|undefined, target:HTMLElement|null=null;
+        const hit=(v:PointerEvent)=>document.elementFromPoint(v.clientX,v.clientY)?.closest<HTMLElement>(selector)??null;
         const cleanup=()=>{
           target?.classList.remove('aimed');
           ghost?.remove(); el.classList.remove('moving');
@@ -409,23 +579,60 @@ export class CampaignView {
         el.onpointermove=v=>{
           if (v.pointerId!==e.pointerId || !ghost && Math.hypot(v.clientX-x,v.clientY-y)<10) return;
           if (!ghost) {
-            ghost=document.createElement('div'); ghost.className='moving-card';
-            ghost.innerHTML=portrait(host.gl,'deity',id,'card',host.save.roster[id]?.awakened); page.appendChild(ghost);
+            ghost=document.createElement('div'); ghost.className='moving-card'; ghost.dataset.hint='松手取消';
+            ghost.innerHTML=portrait(host.gl,kind,id,'card',host.save.roster[id]?.awakened); page.appendChild(ghost);
             el.classList.add('moving'); host.sound.playCardLift();
           }
           ghost.style.transform=`translate3d(${v.clientX}px,${v.clientY}px,0) translate(-50%,-50%) rotate(-5deg)`;
+          const next=hit(v);
+          if (next===target) return;
           target?.classList.remove('aimed');
-          target=document.elementFromPoint(v.clientX,v.clientY)?.closest<HTMLElement>('[data-form-slot]:enabled')??null;
-          if (target && el!==target) target.classList.add('aimed');
+          target=next;
+          if (target && el!==target) {
+            const preview=propose(host.save,kind,position(target),id);
+            if (!preview.ok) {
+              ghost.dataset.hint=preview.reason;
+              return;
+            }
+            target.classList.add('aimed');
+            const action=reserve?'上阵':preview.action==='swap'?'交换':'移至';
+            ghost.dataset.hint=action+' · '+slotNames[kind][preview.destination];
+          } else ghost.dataset.hint='松手取消';
         };
         el.onpointercancel=el.onlostpointercapture=cleanup;
-        el.onpointerup=()=>{
+        el.onpointerup=v=>{
+          if (v.pointerId!==e.pointerId) return;
           cleanup();
+          target=hit(v);
           if (!ghost) return;
           const block=(ev:MouseEvent)=>{ev.stopPropagation(); ev.preventDefault();};
           el.addEventListener('click',block,{once:true,capture:true});
           setTimeout(()=>el.removeEventListener('click',block,true),100);
-          if (target && target!==el) host.navigate('roster',{slot:Number(target.dataset.formSlot),focus:id});
+          if (!target || target===el || !field.contains(target) || !page.isConnected) return;
+          const destination=position(target);
+          const plan=propose(host.save,kind,destination,id);
+          if (!plan.ok) { host.showToast(plan.reason); return; }
+          const before=reserve ? formationPower(host.save).total : 0;
+          this.reserveId='';
+          if(scrolls) this.closeScrollPicker();
+          const a=el.getBoundingClientRect(), b=target.getBoundingClientRect();
+          applyLineup(host.save,plan.draft);
+          saveSlot(host.save);
+          host.sound.playCardHover();
+          host.renderUi();
+          if (scrolls) {
+            host.showToast(cardName(kind,id)+' · '+slotNames.scroll[plan.destination]);
+            return;
+          }
+          if (reserve) host.power.change(host,before,formationPower(host.save).total,cardName(kind,id)+' · '+slotNames.deity[destination]);
+          if (host.settings.reducedMotion) return;
+          const moved=document.querySelector<HTMLElement>(`.squad-field [data-form-slot="${destination}"]`);
+          moved?.animate([{scale:'.92',filter:'brightness(1.6)'},{scale:'1.04',offset:.54},{scale:'1',filter:'none'}],220);
+          if(plan.action==='swap') {
+            const other=document.querySelector<HTMLElement>(`.squad-field [data-form-slot="${source}"] .commander`);
+            other?.animate([{translate:`${b.x-a.x}px ${b.y-a.y}px`,opacity:.65},{translate:'0 0',opacity:1}],
+              {duration:210,easing:'cubic-bezier(.16,.85,.3,1)'});
+          }
         };
       };
     });

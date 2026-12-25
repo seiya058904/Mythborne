@@ -1,5 +1,5 @@
 import { deityAspect } from '../data/apotheosis';
-import { AWAKENING_GIFTS } from '../data/ascendantSkills';
+import { AWAKENING_GIFTS, CREATION_MAX } from '../data/ascendantSkills';
 import { DEITIES, DEITY_PATH_INFO, ELEMENT_INFO, getSkillDescription } from '../data/deities';
 import { TREASURES, formatTreasurePassiveValue } from '../data/treasures';
 import type { GlEngine } from '../render/glEngine';
@@ -11,7 +11,7 @@ import { layoutVars, type BattleLayout } from './battleLayout';
 import { lockLabels } from './battleIntent';
 import './battleHud.css';
 
-export type VisibleUnit = Pick<BattleUnit,'slot'|'alive'|'hp'|'maxHp'|'rage'|'bossPhase'|'statuses'|'intent'|'plannedAction'> & {shield:number};
+export type VisibleUnit = Pick<BattleUnit,'slot'|'alive'|'hp'|'maxHp'|'rage'|'bossPhase'|'creationStacks'|'statuses'|'intent'|'plannedAction'> & {shield:number};
 export interface LiveEffects {
   playerArray:ActiveArrayState|null;
   enemyArray:ActiveArrayState|null;
@@ -120,7 +120,7 @@ export function mountUnitPlate(el:HTMLElement,u:BattleUnit) {
   el.className=`battle-unit-ov ${u.team}${u.isBoss?' commander-plate':''}`;
   el.dataset.uid=u.uid;
   el.innerHTML=`<i class="bu-preview-ring" data-ring-uid="${u.uid}"></i>
-    <span class="bu-signs"></span><span class="bu-statuses"></span>
+    <span class="bu-creation"></span><span class="bu-signs"></span><span class="bu-statuses"></span>
     <span class="bu-plate"><span class="bu-legend"><b>${DEITIES[u.deityId].name}</b><span class="bu-hp-num"></span></span>
       <i class="bu-hp-track"><i class="bu-echo"></i><i class="bu-hp-fill"></i><i class="bu-shield-fill"></i></i>
       <i class="bu-rage-track"><i class="bu-rage-fill"></i></i></span>`;
@@ -128,6 +128,8 @@ export function mountUnitPlate(el:HTMLElement,u:BattleUnit) {
 export function syncUnitPlate(el:HTMLElement,u:BattleUnit,d:VisibleUnit,eff:LiveEffects) {
   const max=Math.max(1,d.maxHp);
   const anchor=eff.playerArray?.anchorUid===u.uid||eff.enemyArray?.anchorUid===u.uid;
+  const life=d.creationStacks??0;
+  markup(el.querySelector('.bu-creation'),life?`<i class="${life===CREATION_MAX?'whole':''}" aria-label="造化${life}层">造${life}</i>`:'');
   const flags=d.statuses.filter(s=>s.kind!=='shield');
   const danger=d.intent?.isDanger;
   const glyph=d.intent ? `<span class="bu-intent ${danger?'danger':''}">${danger?'<i>危</i>':''}${targetTag(d.intent)}</span>`
@@ -173,7 +175,7 @@ export function updateBoss(st:BattleState,visible:VisibleUnit[]) {
   markup(document.getElementById('boss-phase-txt'),maxPhase>1?`${b.bossPhase} 阶`:'');
 }
 
-export function currentCardDetail(c:CombatCardInstance,p:CardPlayPreview,armed:boolean,canTuck:boolean,power:number) {
+export function currentCardDetail(c:CombatCardInstance,p:CardPlayPreview,armed:boolean,canTuck:boolean,power:number,used=false) {
   const source=c.category==='treasure'?TREASURES[c.sourceId]?.name:
     c.category==='deity'?DEITIES[c.sourceId]?.name:undefined;
   const prefix=source&&!c.name.includes(source)?source+' · ':'';
@@ -182,7 +184,7 @@ export function currentCardDetail(c:CombatCardInstance,p:CardPlayPreview,armed:b
     <div class="preview-copy" tabindex="0"><p><b class="preview-rating">${prefix}战力 ${fmt(power)}</b> ${c.desc}</p>
     <strong>${p.playable?p.summaryText:p.reason || '暂时无法出牌'}</strong></div>
     ${armed?`<div class="prepare-card"><button class="quiet" data-card-order="cancel">取消</button>
-      ${canTuck?'<button class="plain" data-card-order="tuck" title="每轮可免费换一张">换一张</button>':''}
+      ${canTuck?'<button class="plain" data-card-order="tuck" title="每轮可免费换一张">免费换牌</button>':`<button class="plain" disabled>${used?'已换牌':'无牌可换'}</button>`}
       <button class="imperial" data-card-order="play" ${p.playable?'':'disabled'}>打出</button></div>`:''}
   </section>`;
 }
@@ -203,7 +205,7 @@ export function battleOrders(s:BattleState,eff:LiveEffects,units:VisibleUnit[],s
         const skill=d.intent?.skillName||(d.plannedAction==='exclusive'?v.exclusive.skill:v[d.plannedAction]).name;
         return `<button class="order-row ${d.intent?.isDanger?'danger':''}" data-view-unit="${u.uid}">
           ${portrait(gl,'deity',u.deityId,'card',u.awakened)}<span><b>${v.name} · ${d.alive?skill:'已离场'}</b>
-          <small>${d.alive&&d.intent?targetTag(d.intent)+' · ':''}气血 ${fmt(d.hp)} · 怒气 ${d.rage}</small></span>›</button>`;
+          <small>${d.alive&&d.intent?targetTag(d.intent)+' · ':''}气血 ${fmt(d.hp)} · 怒气 ${d.rage}${d.creationStacks?` · 造化 ${d.creationStacks} 层`:''}</small></span>›</button>`;
       }).join('')}</div>`).join('')}
     </div>
     <div class="reading-orders">
@@ -232,7 +234,7 @@ export function battleDossier(u:BattleUnit,d:VisibleUnit,gl:GlEngine) {
       <p>${deityAspect(u.deityId,u.awakened).title} · ${DEITY_PATH_INFO[u.path].name} · ${ELEMENT_INFO[u.element].name}系</p>
       <p>气血 ${fmt(d.hp)}/${fmt(d.maxHp)}　护盾 ${fmt(d.shield)}　怒气 ${d.rage}</p>
       <small>基础攻击 ${u.atk} · 防御 ${u.def} · 速度 ${u.spd}</small>
-    </section></div><div class="war-status">${chips}</div>
+    </section></div><div class="war-status">${d.creationStacks?`<span class="good">造化 ${d.creationStacks}/${CREATION_MAX} · 直伤减 8%${d.creationStacks>=3?' · 轮末回血 6%':' · 3 层回春'}${d.creationStacks===CREATION_MAX?' · 可抵挡致命伤并回血 30%':' · 满层免死'}</span>`:''}${chips}</div>
     ${d.intent&&d.alive?liveIntent(d.intent):''}
     <div class="reading-orders">${[v.passive,v.basic,v.ultimate,...(u.team==='player'?[v.exclusive.skill]:[])].map((skill,i)=>
       `<section><h3>${['被动','常规技','绝技','专属技'][i]} · ${skill.name}</h3>

@@ -72,9 +72,17 @@ async ({ seed, stage, width, height, fps, codec, bitrate, probe }) => {
     video.contentHint='motion';
     await video.applyConstraints({frameRate:{ min:fps, ideal:fps, max:fps }});
     info.capture = video.getSettings();
-    if (info.capture.width !== width || info.capture.height !== height) throw Error('Capture size mismatch');
+    // Chrome can report the pre-emulation viewport before the first tab frame.
+    for (let i=0;i<20 && (info.capture.width!==width || info.capture.height!==height);i++) {
+      await new Promise(resolve=>setTimeout(resolve,50));
+      info.capture = video.getSettings();
+    }
+    if (info.capture.width !== width || info.capture.height !== height) {
+      video.stop();
+      throw Error(`Capture size mismatch: ${info.capture.width}x${info.capture.height}, expected ${width}x${height}`);
+    }
     const ctx = app.sound.ctx;
-    if (!ctx || ctx.state !== 'running' || app.sound.getBgmMode() !== 'fallback') throw Error('Public game sound unavailable');
+    if (!ctx || ctx.state !== 'running' || app.sound.getBgmMode() !== 'audio') throw Error('Public game sound unavailable');
     dest = ctx.createMediaStreamDestination();
     app.sound.masterGain.connect(dest);
     info.sampleRate = ctx.sampleRate;

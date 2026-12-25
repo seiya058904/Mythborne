@@ -1,5 +1,7 @@
 import type { DeityDef } from '../types';
 
+export const CREATION_MAX = 5;
+
 // These playable identities have their own skill and prop keys. A scenario's
 // boss_* entry never acquires the corresponding player's abilities.
 export const CHAMPIONS: Record<string, DeityDef> = {
@@ -97,7 +99,7 @@ export const CHAMPIONS: Record<string, DeityDef> = {
       cost: 2, subtitle: '冲锋贯列 · 嗜血护阵',
       skill: {
         id: 'niu_mowang_ex', name: '莽牛踏阵', kind: 'exclusive', target: 'enemy_col',
-        desc: '真身撞穿一列，造成{power}土伤，破盾伤害提高100%，按实际扣血量的25%吸血。自身嘲讽2轮。',
+        desc: '冲向护盾总量最高的一列，造成{power}土伤，破盾伤害+100%，按实际扣血量的25%吸血。自身嘲讽2轮。',
         rageGain: 0, rageCost: 0, power: 2.68, vfx: 'boss_cleave', propId: 'prop_iron_staff',
         lifesteal: .25, shieldBreakerMult: 2, statuses: [{ kind: 'taunt', value: 1, turns: 2, onSelf: true }],
       },
@@ -144,7 +146,7 @@ export const AWAKENING_GIFTS: Record<string, { name: string; desc: string }> = {
   },
   nuwa: {
     name: '五色还魂',
-    desc: '绝技先复活1名队友至30%生命，专属技改为复活所有队友至45%生命。复活后解封专属牌，照常接受本次治疗。',
+    desc: '绝技先救1人至30%血，专属改救全员至45%血。造化免死时，同列另一人获2层造化。',
   },
   fuxi: {
     name: '河图归位',

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CAMPAIGN_STAGES } from '../../data/campaign';
 import { PLAYABLE_DEITY_IDS } from '../../data/deities';
 import { ALL_SCROLL_IDS } from '../../data/scrolls';
-import { ALL_TREASURE_IDS } from '../../data/treasures';
+import { ALL_TREASURE_IDS, computeResonance, TREASURES } from '../../data/treasures';
 import { createBattleState } from '../battleEngine';
 import { forecastGrowth, purchaseGrowth } from '../growth';
 import { cardPower, formationPower, tacticPower } from '../power';
@@ -34,6 +34,36 @@ describe('战力只读估算',()=>{
       const cards=deck.map(c=>cardPower(s,c.category==='deity'||c.category==='treasure'?c.category:'scroll',c.sourceId));
       expect(p.total).toBe(cards.reduce((sum,c)=>sum+c.total,0)+p.resonance+p.bonds);
       expect(p.total).toBe(p.deities+p.treasures+p.deck+p.resonance+p.bonds);
+    }
+  });
+  it('counts the sixth exclusive and fourth active exactly once and matches real opening cards',()=>{
+    const s=createFreshSave(0);
+    s.roster.sun_wukong={...s.roster.nezha,id:'sun_wukong'};
+    s.formation[2]='sun_wukong';
+    s.treasures.xuanyuan_sword={id:'xuanyuan_sword',level:1,refine:1};
+    s.equippedTreasures[3]='xuanyuan_sword';
+    const {state}=createBattleState(CAMPAIGN_STAGES[0],s,42);
+    const cards=[...state.drawPile,...state.hand];
+    expect(cards).toHaveLength(14);
+    expect(state.hand).toHaveLength(5);
+    expect(formationPower(s).deck).toBe(cards.reduce((sum,c)=>sum+tacticPower(s,c.category,c.sourceId),0));
+    expect(state.resonance.pattern).toBe('2-1-1');
+    expect(formationPower(s).total).toBeGreaterThan(formationPower(createFreshSave(0)).total);
+  });
+  it.each(['4-0-0','3-1-0','2-2-0','2-1-1'])('four relics resolve %s independently of order',pattern=>{
+    const paths=['martial','immortal','mystic'] as const;
+    const counts=pattern.split('-').map(Number);
+    for (let i=0;i<3;i++) {
+      const ids=counts.flatMap((n,j)=>ALL_TREASURE_IDS.filter(id=>TREASURES[id].path===paths[(i+j)%3]).slice(0,n));
+      const r=computeResonance(ids);
+      expect(r.pattern).toBe(pattern);
+      expect(computeResonance([...ids].reverse())).toEqual(r);
+      expect(!!r.triSynergyBonus).toBe(pattern==='2-1-1');
+      for (const path of paths) {
+        expect(r.perPathBonus[path].atkPct>0).toBe(r.counts[path]>0);
+        for(let j=0;j<4;j++) expect(r.perPathBonus[path].atkPct)
+          .toBeGreaterThanOrEqual(computeResonance(ids.filter((_,index)=>index!==j)).perPathBonus[path].atkPct);
+      }
     }
   });
   it('only counts deployed identities, effective resonance paths and enabled passives',()=>{

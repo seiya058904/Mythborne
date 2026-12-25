@@ -4,7 +4,7 @@ import { formationPower } from '../engine/power';
 import { partyPreview, powerMark, type PowerDisplay } from './powerDisplay';
 import { computeResonance } from '../data/treasures';
 import { forecastGrowth, purchaseGrowth } from '../engine/growth';
-import { propose, slotNames, slotsOf, type Collection } from '../engine/loadout';
+import { applyLineup, propose, slotNames, slotsOf, type Collection } from '../engine/loadout';
 import { saveSlot } from '../engine/saveManager';
 import type { CardRenderItem, GlEngine } from '../render/glEngine';
 import type { SaveSlotData } from '../types';
@@ -77,7 +77,7 @@ export class CollectionView {
 
   private equip(list:Array<string|null>) {
     const current=list.indexOf(this.id),empty=list.indexOf(null);
-    const slot=current>=0?current:this.kind==='deity' && list.filter(Boolean).length>=5?0:Math.max(0,empty);
+    const slot=current>=0?current:Math.max(0,empty);
     this.picker={slot,from:'library',remove:false,original:this.id};
     this.page=list[slot]&&list[slot]!==this.id?'compare':'detail';
   }
@@ -199,10 +199,13 @@ export class CollectionView {
     const label = plan.ok ? plan.action==='remove'?removal[k] : plan.action==='add'?wornLabel[k]:actions[plan.action] : '';
     const describe = plan.ok ?
       `${slotNames[k][plan.destination]} · ${cardName(k,target)} ${plan.action==='swap'?'⇄':'→'} ${cardName(k,p.remove?null:this.id)}` : plan.reason;
+    const from = change && k!=='scroll' ? lineupSummary(s,'scroll') : '';
+    const to = change && k!=='scroll' ? lineupSummary(plan.draft,'scroll') : '';
     const benefits = change && k==='treasure' ? computeResonance(plan.draft.equippedTreasures).summary : '';
     return {
       info: `<div class="proposal"><b>${describe}</b>${plan.ok?partyPreview(s,plan.draft):''}
         ${preview && old!==preview ? `<p>原 · ${old}</p><strong>新 · ${preview}</strong>` : ''}
+        ${from!==to ? `<p>牌库 · ${from} → ${to}</p>` : ''}
         ${benefits ? `<p>${benefits}</p>` : ''}</div>`,
       footer: `<button class="plain" data-book="cancel">取消</button>
         ${target ? `<button class="plain danger" data-book="remove">${p.remove?'保留':removal[k]}</button>`:''}
@@ -424,7 +427,7 @@ export class CollectionView {
           if (!result.ok) { host.showToast(result.reason); return; }
           const name = cardName(k,p.remove?list[p.slot]:this.id);
           const before=formationPower(s).total;
-          Object.assign(s,result.draft);
+          applyLineup(s,result.draft);
           saveSlot(s);
           this.back(host,true);
           host.power.change(host,before,formationPower(s).total,`${name} · ${p.remove?`已${removal[k]}`:slotNames[k][result.destination]}`);

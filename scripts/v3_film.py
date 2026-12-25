@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Record an uncut, real-time Mythborne battle from a single private Chrome tab.
 
-    python scripts/v3_film.py --web output/v3/draft-web3 --fresh --name first
+    python scripts/v3_film.py --web output/v4/release/web --fresh --name first
     node_modules/.bin/vite-node scripts/v3_film_cast.js
     python scripts/v3_film.py --web dist --name wukong
 
 Only public web builds with the approved game samples are accepted. No desktop,
-camera, microphone, personal profile, private music, screen synthesis or clock
+camera, microphone, personal profile, screen synthesis or clock
 control. Python Playwright, Chrome, PyAV and NumPy are local QA tools only.
 """
 from __future__ import annotations
@@ -37,34 +37,11 @@ CODECS = {
 
 
 def verify_web(web):
-    if not (web/'index.html').is_file() or not (web/'assets').is_dir():
-        raise ValueError('Expected a regular public Vite web distribution.')
-    allowed = json.loads((ROOT/'scripts/sfx_sha256.json').read_text(encoding='utf-8'))
-    seen = set()
+    from package_offline import verify
     fingerprint = hashlib.sha256()
-    for path in sorted(web.rglob('*')):
-        if path.resolve() != path or path.is_symlink() or path.name.lower() == 'bgm':
-            raise ValueError('Refusing linked paths or local music')
-        if path.is_dir():
-            continue
-        rel = path.relative_to(web).as_posix()
-        if rel != 'index.html' and not rel.startswith('assets/'):
-            raise ValueError('Unexpected distribution layout: '+rel)
-        if path.suffix not in {'.css','.html','.js','.woff2','.txt','.json','.png','.m4a'}:
-            raise ValueError('Unknown public asset type: '+rel)
-        if path.suffix == '.m4a' and (rel != 'assets/sfx/'+path.name or path.name not in allowed):
-            raise ValueError('Unapproved audio path')
-        data = path.read_bytes()
+    for rel, data in verify(web).items():
         digest = hashlib.sha256(data).hexdigest()
-        if path.suffix == '.m4a':
-            if digest != allowed[path.name]:
-                raise ValueError('Unapproved sample')
-            seen.add(path.name)
-        if path.suffix == '.js' and any(s in data for s in [b'bgm_battle.m4a', b'bgm_menu.m4a', b'data:audio/']):
-            raise ValueError('Only a public game build is permitted')
         fingerprint.update((rel+'='+digest+'\n').encode())
-    if seen != set(allowed):
-        raise ValueError('Missing approved sound samples')
     return fingerprint.hexdigest()
 
 
@@ -164,7 +141,7 @@ def setup(page, origin, options, cast):
         page.locator('[data-nav=campaign]:visible').first.tap()
     else:
         page.locator('[data-nav=campaign]').first.click()
-    page.wait_for_function("window.__MYTHBORNE__.sound.getBgmMode()==='fallback' && window.__MYTHBORNE__.sound.buffers.size===24")
+    page.wait_for_function("window.__MYTHBORNE__.sound.getBgmMode()==='audio' && window.__MYTHBORNE__.sound.buffers.size===24")
     page.evaluate("() => document.fonts.ready.then(()=>true)")
     select_stage(page,cast['stage'],options.portrait)
     page.wait_for_timeout(700)
@@ -242,12 +219,13 @@ def run(options):
                 realm = cast.get('realm')
                 expected = {
                     None: {'sun_wukong','nezha','yang_jian'},
+                    'creation': {'nezha','sun_wukong','ao_bing','nuwa','tongtian','yang_jian'},
                     'west': {'zhu_bajie','sun_wukong','tang_sanzang','sha_wujing','guanyin'},
                     'stars': {'jiang_ziya','fuxi','shen_gongbao','hou_yi','laojun'},
                     'storm': {'ao_bing','zhao_gongming','wen_zhong','leizhenzi','yunxiao'},
                     'flame': {'xingtian','niu_mowang','tieshan','hong_haier','nuwa'},
                 }[realm]
-                if realm and cast['stage']!={'west':'endless-11','stars':'endless-13',
+                if realm and cast['stage']!={'creation':'endless-19','west':'endless-11','stars':'endless-13',
                                              'storm':'endless-14','flame':'endless-15'}[realm]:
                     raise RuntimeError('Incorrect realm for this team')
                 if set(initial['awakened'])!=expected or initial['formation']!=cast['save']['formation']:

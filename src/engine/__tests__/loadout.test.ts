@@ -3,7 +3,7 @@ import { ALL_TREASURE_IDS } from '../../data/treasures';
 import { PLAYABLE_DEITY_IDS } from '../../data/deities';
 import { createFreshSave } from '../saveManager';
 import { availableGrowth, forecastGrowth, purchaseGrowth, growthPath } from '../growth';
-import { propose } from '../loadout';
+import { applyLineup, canUndoLineup, propose, undoLineup } from '../loadout';
 
 describe('阵容编辑器', () => {
   it('moves or swaps a deployed card, without mutating a save or preset', () => {
@@ -14,15 +14,36 @@ describe('阵容编辑器', () => {
     expect(propose(s, 'deity', 2, 'nezha')).toMatchObject({ ok: true, action: 'move',
       draft: { formation: [null,'zhu_bajie','nezha','yang_jian','yunxiao','baize'] } });
     expect(propose(s, 'treasure', 2, 'fantian_yin')).toMatchObject({ ok: true, action: 'swap',
-      draft: { equippedTreasures: ['merit_golden_lotus','dinghai_pearls','fantian_yin'] } });
+      draft: { equippedTreasures: ['merit_golden_lotus','dinghai_pearls','fantian_yin',null] } });
     expect(propose(s, 'treasure', 0, null)).toMatchObject({ ok: true, action: 'remove' });
     expect(s).toEqual(before);
   });
-  it('blocks locked and sixth heroes, duplicate slots and out-of-range positions', () => {
+  it('undoes consecutive swaps without rolling back progression, presets or another profile', () => {
+    const s=createFreshSave(0), other=createFreshSave(1);
+    const before=structuredClone(s);
+    for (const [slot,id] of [[1,'nezha'],[2,'nezha']] as const) {
+      const result=propose(s,'deity',slot,id);
+      if (!result.ok) throw new Error(result.reason);
+      applyLineup(s,result.draft);
+    }
+    s.gold++;
+    s.presets[0].name='新阵';
+    expect(canUndoLineup(other)).toBe(false);
+    expect(canUndoLineup(s)).toBe(true);
+    expect(undoLineup(s)).toBe(true);
+    expect(s.formation[1]).toBe('nezha');
+    expect(undoLineup(s)).toBe(true);
+    expect(s.formation).toEqual(before.formation);
+    expect(s.gold).toBe(before.gold+1);
+    expect(s.presets[0].name).toBe('新阵');
+    expect(undoLineup(s)).toBe(false);
+  });
+  it('allows six heroes and rejects locked, duplicate and out-of-range assignments', () => {
     const s = createFreshSave(0);
     expect(propose(s,'deity',0,'sun_wukong').ok).toBe(false);
     s.roster.sun_wukong = { ...s.roster.nezha, id: 'sun_wukong' };
-    expect(propose(s,'deity',2,'sun_wukong').ok).toBe(false);
+    expect(propose(s,'deity',2,'sun_wukong').ok).toBe(true);
+    expect(propose(s,'deity',6,'sun_wukong').ok).toBe(false);
     expect(propose(s,'deity',0,'sun_wukong')).toMatchObject({ ok: true, action: 'replace' });
     expect(propose(s,'deity',0,'nezha').ok).toBe(false);
     expect(propose(s,'treasure',-1,null).ok).toBe(false);

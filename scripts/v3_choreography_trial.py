@@ -41,7 +41,7 @@ def setup(page, origin, save, seed):
         raise RuntimeError(f"Unsupported build or codec: {info}")
     page.keyboard.press("Shift")  # unlock Web Audio, without entering a different screen
     page.wait_for_function(
-        "window.__MYTHBORNE__.sound.getBgmMode()==='fallback' && window.__MYTHBORNE__.sound.buffers.size===24"
+        "window.__MYTHBORNE__.sound.getBgmMode()==='audio' && window.__MYTHBORNE__.sound.buffers.size===24"
     )
     page.evaluate("() => document.fonts.ready.then(()=>true)")
     profile = page.evaluate("window.__MYTHBORNE__.save")

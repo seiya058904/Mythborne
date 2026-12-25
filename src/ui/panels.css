@@ -351,3 +351,10 @@
   .paper-modal .paper-card>footer { padding-top:4px; }
 }
 body.calm .paper-modal[open],body.calm .paper-modal .setting-check input::before { animation:none; transition:none; }
+
+.profile-crew:has(>span:nth-child(6)) > span { width:15%; }
+.profile-relics:has(>span:nth-child(4)) {
+  flex-wrap:nowrap;
+  gap: min(5%, 1em);
+}
+.profile-relics:has(>span:nth-child(4)) > span { width:20%; }

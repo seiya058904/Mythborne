@@ -79,10 +79,25 @@ export function drawTitan(b: Brush, alpha: number, strike: WeaponPose): void {
     const nimbus = add(center, -side * w * .086, -w * .24);
     b.quad(center, w * 2.65, w * 2.399, INK, alpha, 0, 1, 16, false);
     b.quad(nimbus, w * 1.916, w * 1.916, ex ? JADE : GOLD, alpha * .772, 0, 1, 12);
-    b.crest(nimbus, w * 1.341, GOLD, alpha * .834);
+    b.crest(nimbus, w * 1.341, GOLD, alpha * .516);
     b.figure('prop_pangu_avatar', center, w, posture, alpha, side < 0);
     const feet = add(center, 0, w * .451);
     b.quad(feet, w * 1.574, w * .291, JADE, alpha * .789, 0, 2, 4);
+    if (!reduced && !b.quiet) {
+      // Pull two ridges apart. Their gold edge opens during the lift
+      // and sheds pieces toward the axe, leaving the centre dark.
+      const part = a.index ? 1 : smooth(launch*1.23);
+      for (const sign of [-1,1]) for (let i=0;i<4;i++) {
+        const ridge = add(feet,sign*w*(.233+i*.087+.093*part),-.114*w);
+        const climb = w*(1.112-i*.23)*windup;
+        const peak = add(ridge,sign*climb*(.236+.166*part),-climb);
+        b.quad(lerpPoint(ridge,peak,.5),span(ridge,peak),w*.226,
+          i%2 ? COPPER : JADE,alpha*.891,bearing(ridge,peak),39,i*.51,false);
+        const drift = (time*.83 + .33*i + 1) % 1;
+        const chip = add(peak,sign*drift*w*.186,-w*.117*drift);
+        b.quad(chip,w*.047,w*.066,GOLD,alpha*Math.sin(drift*Math.PI),time*3.45+i,12,0,false);
+      }
+    }
     for (const dir of [-1, 1]) {
       const from = add(feet, dir * w * .142, 0);
       const to = add(nimbus, dir * w * .396, w * .064 * Math.sin(time * 5));

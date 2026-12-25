@@ -1,3 +1,4 @@
+import { MAX_HEROES, MAX_RELICS, MAX_SCROLLS } from './limits';
 import { DEITIES, getSkillMultiplier } from '../data/deities';
 import { SECRET_SCROLLS } from '../data/scrolls';
 import { computeResonance, getTreasureActiveMultiplier, getTreasurePassiveValue, TREASURES, TREASURE_TIER_INFO } from '../data/treasures';
@@ -75,9 +76,9 @@ export function tacticPower(s:SaveSlotData,category:CombatCardCategory,id:string
 export function formationPower(s:SaveSlotData) {
   const valid=(kind:Collection,n:number)=>Array.from(new Set(slotsOf(s,kind).slice(0,n)
     .filter((id):id is string=>!!id&&hasCard(s,kind,id))));
-  const heroes=valid('deity',6).slice(0,5);
-  const relics=valid('treasure',3);
-  const scrolls=valid('scroll',4);
+  const heroes=valid('deity',MAX_HEROES);
+  const relics=valid('treasure',MAX_RELICS);
+  const scrolls=valid('scroll',MAX_SCROLLS);
   const paths=computeResonance(relics);
   let deities=0,treasures=0,exclusives=0,actives=0,manuscripts=0,attunement=0;
   for(const id of heroes) {

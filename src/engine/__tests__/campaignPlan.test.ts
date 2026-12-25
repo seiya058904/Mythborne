@@ -52,6 +52,15 @@ describe('出征 → 奖励 → 养成', () => {
     expect(applyPreset(s,s.presets[0].id)).toBe(true);
     expect(s.deckScrolls).toEqual([]);
   });
+  it('fills both rows with six unique owned heroes when available', () => {
+    const s = createFreshSave(0);
+    s.roster.sun_wukong = { ...s.roster.nezha, id:'sun_wukong' };
+    for (const stage of CAMPAIGN_STAGES) {
+      const ids = suggestFormation(s,stage).filter(Boolean);
+      expect(new Set(ids).size).toBe(6);
+      expect(ids.sort()).toEqual(Object.keys(s.roster).sort());
+    }
+  });
   it('previews valid unique formations even with fewer than five deities', () => {
     const s=createFreshSave(0);
     for (const id of Object.keys(s.roster)) {

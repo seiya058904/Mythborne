@@ -1,3 +1,5 @@
+import { applyLineup } from './loadout';
+import { MAX_HEROES, MAX_RELICS, MAX_SCROLLS } from './limits';
 import { duplicateGrowth, PACK_TIERS, rollPackCards, type PullOutcome } from '../data/packs';
 import { DEITIES } from '../data/deities';
 import { SECRET_SCROLLS, STARTER_SCROLL_IDS } from '../data/scrolls';
@@ -7,7 +9,8 @@ import { applyGrowthRank } from './progression';
 import type { OwnedDeity, OwnedTreasure, SaveSlotData, SettingsData, SquadPreset, StageDef } from '../types';
 
 const SAVE_PREFIX = 'mythborne_save_v1_slot_';
-const SAVE_VERSION = 3;
+const SAVE_VERSION = 4;
+const SUPPORTED_VERSIONS = [1, 2, 3, SAVE_VERSION];
 const SETTINGS_KEY = 'mythborne_settings_v1';
 const ACTIVE_SLOT_KEY = 'mythborne_active_slot_v1';
 
@@ -74,7 +77,7 @@ export function createFreshSave(slotIndex: number): SaveSlotData {
       dinghai_pearls: makeOwnedTreasure('dinghai_pearls', 1),   // 先天·仙法
       merit_golden_lotus: makeOwnedTreasure('merit_golden_lotus', 1), // 先天至宝·玄道·功德
     },
-    equippedTreasures: ['fantian_yin', 'dinghai_pearls', 'merit_golden_lotus'],
+    equippedTreasures: ['fantian_yin', 'dinghai_pearls', 'merit_golden_lotus', null],
     unlockedScrolls: [...STARTER_SCROLL_IDS],
     deckScrolls: ['art_spirit_breath', 'art_shift_formation', 'array_bagua', 'guard_dinghai'],
     presets: [
@@ -82,7 +85,7 @@ export function createFreshSave(slotIndex: number): SaveSlotData {
         id: 'preset_1',
         name: '三才混元阵',
         formation: ['nezha', 'zhu_bajie', null, 'yang_jian', 'yunxiao', 'baize'],
-        treasures: ['fantian_yin', 'dinghai_pearls', 'merit_golden_lotus'],
+        treasures: ['fantian_yin', 'dinghai_pearls', 'merit_golden_lotus', null],
         deckScrolls: ['art_spirit_breath', 'art_shift_formation', 'array_bagua', 'guard_dinghai'],
       },
     ],
@@ -101,6 +104,7 @@ type ProfileInput = Partial<SaveSlotData> & Partial<Record<'elixir' | 'spiritSto
 export interface MigrationReceipt { fromVersion: 1 | 2; converted: number; total: number }
 const conversions = new WeakMap<SaveSlotData, MigrationReceipt>();
 const legacySource = new WeakMap<SaveSlotData, string>();
+const v3Source = new WeakMap<SaveSlotData, string>();
 
 export function migrationReceipt(save: SaveSlotData): MigrationReceipt | null {
   return conversions.get(save) ?? null;
@@ -115,11 +119,11 @@ function ids(value: unknown): string[] {
   return Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === 'string'))] : [];
 }
 
-function slots(input: unknown, length: number, max: number, inventory: object): Array<string | null> {
+function slots(input: unknown, length: number, inventory: object): Array<string | null> {
   const seen = new Set<string>();
   return Array.from({ length }, (_, i) => {
     const id = Array.isArray(input) && input[i];
-    if (typeof id !== 'string' || !Object.hasOwn(inventory, id) || seen.has(id) || seen.size >= max) return null;
+    if (typeof id !== 'string' || !Object.hasOwn(inventory, id) || seen.has(id)) return null;
     seen.add(id);
     return id;
   });
@@ -127,7 +131,7 @@ function slots(input: unknown, length: number, max: number, inventory: object): 
 
 export function migrateSaveSlot(raw: ProfileInput): SaveSlotData {
   const version = raw.version ?? 1;
-  if (version !== 1 && version !== 2 && version !== SAVE_VERSION) throw new Error('无法读取此版本的存档');
+  if (!SUPPORTED_VERSIONS.includes(version)) throw new Error('无法读取此版本的存档');
   const slotIdx = typeof raw.slotIndex === 'number' ? raw.slotIndex : 0;
   const fresh = createFreshSave(slotIdx);
   const { elixir, spiritStone, scroll, essence, ...base } = raw;
@@ -171,18 +175,18 @@ export function migrateSaveSlot(raw: ProfileInput): SaveSlotData {
       refine: Math.max(1, count(v.refine, 1, 5)) };
     applyGrowthRank(migrated.treasures[id]);
   }
-  if (version < SAVE_VERSION) {
+  if (version < 3) {
     const total = migrated.gold + converted;
     if (!Number.isSafeInteger(total)) throw new Error('存档资源数量异常');
     migrated.gold = total;
     conversions.set(migrated, { fromVersion: version === 2 ? 2 : 1, converted, total });
   }
-  migrated.formation = slots(migrated.formation, 6, 5, migrated.roster);
-  migrated.equippedTreasures = slots(migrated.equippedTreasures, 3, 3, migrated.treasures) as SquadPreset['treasures'];
+  migrated.formation = slots(migrated.formation, MAX_HEROES, migrated.roster);
+  migrated.equippedTreasures = slots(migrated.equippedTreasures, MAX_RELICS, migrated.treasures) as SquadPreset['treasures'];
   migrated.claimedRewards = ids(raw.claimedRewards);
   migrated.clearedStages = ids(raw.clearedStages);
   migrated.unlockedScrolls = ids(migrated.unlockedScrolls).filter(id => Object.hasOwn(SECRET_SCROLLS, id));
-  const isLegacyMigration = version < SAVE_VERSION || !Array.isArray(raw.unlockedScrolls);
+  const isLegacyMigration = version < 3 || !Array.isArray(raw.unlockedScrolls);
   if (migrated.unlockedScrolls.length === 0) {
     migrated.unlockedScrolls = [...STARTER_SCROLL_IDS];
   }
@@ -197,7 +201,7 @@ export function migrateSaveSlot(raw: ProfileInput): SaveSlotData {
       }
     }
   }
-  const deck = (v: unknown) => ids(v).filter(id => migrated.unlockedScrolls.includes(id)).slice(0, 4);
+  const deck = (v: unknown) => ids(v).filter(id => migrated.unlockedScrolls.includes(id)).slice(0, MAX_SCROLLS);
   // Empty is a legal, deliberately smaller deck. Missing is a legacy save.
   migrated.deckScrolls = deck(raw.deckScrolls ?? fresh.deckScrolls);
   if (Array.isArray(raw.presets)) {
@@ -207,8 +211,8 @@ export function migrateSaveSlot(raw: ProfileInput): SaveSlotData {
       let id = typeof p.id === 'string' && /^[a-z0-9_-]+$/i.test(p.id) ? p.id : `preset_${i}`;
       while (used.has(id)) id += '_';
       used.add(id);
-      return [{ id, name: p.name.slice(0, 32), formation: slots(p.formation, 6, 5, migrated.roster),
-        treasures: slots(p.treasures, 3, 3, migrated.treasures) as SquadPreset['treasures'], deckScrolls: deck(p.deckScrolls) }];
+      return [{ id, name: p.name.slice(0, 32), formation: slots(p.formation, MAX_HEROES, migrated.roster),
+        treasures: slots(p.treasures, MAX_RELICS, migrated.treasures) as SquadPreset['treasures'], deckScrolls: deck(p.deckScrolls) }];
     });
   } else {
     migrated.presets = [
@@ -281,7 +285,7 @@ const hasValidProfile = (data: Partial<SaveSlotData>) => data && typeof data.ros
   !!data.roster && !Array.isArray(data.roster) && (!data.treasures || (typeof data.treasures==='object' && !Array.isArray(data.treasures)));
 function decodeProfile(data: Partial<SaveSlotData>, slotIndex:number) {
   if (!hasValidProfile(data)) throw new Error('无法识别此存档');
-  if (data.version!=null && ![1,2,SAVE_VERSION].includes(data.version)) throw new Error('无法读取更高版本的存档');
+  if (data.version!=null && !SUPPORTED_VERSIONS.includes(data.version)) throw new Error('无法读取更高版本的存档');
   if (data.presets && (!Array.isArray(data.presets) || data.presets.length>100)) throw new Error('预设数据异常');
   const migrated=migrateSaveSlot({ ...data, slotIndex });
   if (!Object.keys(migrated.roster).length || Object.keys(data.roster!).length!==Object.keys(migrated.roster).length ||
@@ -304,6 +308,9 @@ export function previewBackup(text: string, slotIndex:number, expected: SaveSlot
   const localSource = expected && legacySource.get(expected);
   if (localSource) legacySource.set(copy, localSource);
   else if (conversions.has(copy)) legacySource.set(copy, text);
+  const localV3 = expected && v3Source.get(expected);
+  if (localV3) v3Source.set(copy, localV3);
+  else if (data.version === 3) v3Source.set(copy, text);
   return copy;
 }
 
@@ -312,10 +319,26 @@ export function slotBackupText(slotIndex: number) {
   catch { return null; }
 }
 
-/** The original pre-conversion slot stays available even after further V3 saves. */
-export function legacySlotBackupText(slotIndex: number): string | null {
-  try { return localStorage.getItem(`${SAVE_PREFIX}${slotIndex}_before_v3`); }
-  catch { return null; }
+// A slot can hold several unrelated campaigns over its lifetime. Never
+// replace a previous original when the slot is reused or a write is retried.
+function migrationCopies(key: string): string[] {
+  const copies: string[] = [];
+  for (;;) {
+    const text = localStorage.getItem(copies.length ? key+'_'+copies.length : key);
+    if (text === null) return copies;
+    copies.push(text);
+  }
+}
+
+export function originalSlots(index: number, before: 3 | 4): string[] {
+  try { return migrationCopies(`${SAVE_PREFIX}${index}_before_v${before}`); }
+  catch { return []; }
+}
+export function legacySlotBackupText(index: number) {
+  return originalSlots(index,3).at(-1) ?? null;
+}
+export function preV4SlotBackupText(index: number) {
+  return originalSlots(index,4).at(-1) ?? null;
 }
 export function slotIssue(index: number): string | undefined {
   switch (issues.get(index)) {
@@ -338,13 +361,14 @@ export function loadSlot(slotIndex: number): SaveSlotData | null {
   try {
     const data = JSON.parse(raw) as Partial<SaveSlotData>;
     if (!hasValidProfile(data)) throw new Error();
-    if (data.version != null && ![1, 2, SAVE_VERSION].includes(data.version)) {
+    if (data.version != null && !SUPPORTED_VERSIONS.includes(data.version)) {
       issues.set(slotIndex, 'newer');
       return null;
     }
     const migrated = decodeProfile(data,slotIndex);
     revisions.set(migrated, raw);
     if (conversions.has(migrated)) legacySource.set(migrated, raw);
+    if (data.version === 3) v3Source.set(migrated, raw);
     if (issues.get(slotIndex) !== 'changed') issues.delete(slotIndex);
     return migrated;
   } catch {
@@ -365,13 +389,14 @@ export function saveSlot(data: SaveSlotData): boolean {
     }
     // Require a readable, byte-for-byte backup before replacing an old record.
     // A failed/quota-limited backup leaves the old primary completely intact.
-    const original = legacySource.get(data);
-    if (original) {
-      const backupKey = key + '_before_v3';
-      if (localStorage.getItem(backupKey) === null) {
-        localStorage.setItem(backupKey, original);
-        if (localStorage.getItem(backupKey) !== original) throw new Error('无法保存旧存档');
-      }
+    for (const [suffix, source] of [['_before_v3', legacySource], ['_before_v4', v3Source]] as const) {
+      const original = source.get(data);
+      if (!original) continue;
+      const copies = migrationCopies(key + suffix);
+      if (copies.at(-1) === original) continue;
+      const backupKey = key + suffix + (copies.length ? '_'+copies.length : '');
+      localStorage.setItem(backupKey, original);
+      if (localStorage.getItem(backupKey) !== original) throw new Error('无法保存旧存档');
     }
     const updatedAt = Date.now();
     const raw = JSON.stringify({ ...data, updatedAt });
@@ -379,6 +404,7 @@ export function saveSlot(data: SaveSlotData): boolean {
     data.updatedAt = updatedAt;
     revisions.set(data, raw);
     legacySource.delete(data);
+    v3Source.delete(data);
     issues.delete(idx);
     return true;
   } catch {
@@ -406,7 +432,7 @@ export function loadOrCreateSlot(slotIndex: number): SaveSlotData {
   const existing = loadSlot(slotIndex);
   if (existing) {
     issues.delete(slotIndex);
-    if (conversions.has(existing)) saveSlot(existing);
+    if (conversions.has(existing) || v3Source.has(existing)) saveSlot(existing);
     return existing;
   }
   const fresh = createFreshSave(slotIndex);
@@ -415,7 +441,15 @@ export function loadOrCreateSlot(slotIndex: number): SaveSlotData {
 }
 
 export function listAllSlots(): Array<SaveSlotData | null> {
-  return [loadSlot(0), loadSlot(1), loadSlot(2)];
+  return [0,1,2].map(index => {
+    // Reading disk for a preview does not make a failed write durable.
+    const pending = issues.get(index);
+    const slot = loadSlot(index);
+    if (!issues.has(index) && (pending === 'unavailable' || pending === 'changed')) {
+      issues.set(index, pending);
+    }
+    return slot;
+  });
 }
 
 export function openBoosterPack(
@@ -506,13 +540,11 @@ export function saveCurrentAsPreset(save: SaveSlotData, name: string, presetId?:
 export function applyPreset(save: SaveSlotData, presetId: string): boolean {
   const p = save.presets.find((x) => x.id === presetId);
   if (!p) return false;
-  save.formation = p.formation.map((id) => (id && save.roster[id] ? id : null));
-  save.equippedTreasures = [
-    p.treasures[0] && save.treasures[p.treasures[0]] && TREASURES[p.treasures[0]] ? p.treasures[0] : null,
-    p.treasures[1] && save.treasures[p.treasures[1]] && TREASURES[p.treasures[1]] ? p.treasures[1] : null,
-    p.treasures[2] && save.treasures[p.treasures[2]] && TREASURES[p.treasures[2]] ? p.treasures[2] : null,
-  ];
-  save.deckScrolls = p.deckScrolls.filter((sid) => save.unlockedScrolls.includes(sid)).slice(0, 4);
+  applyLineup(save, {
+    formation: slots(p.formation, MAX_HEROES, save.roster),
+    equippedTreasures: slots(p.treasures, MAX_RELICS, save.treasures) as SquadPreset['treasures'],
+    deckScrolls: ids(p.deckScrolls).filter((sid) => save.unlockedScrolls.includes(sid)).slice(0, MAX_SCROLLS),
+  });
   saveSlot(save);
   return true;
 }

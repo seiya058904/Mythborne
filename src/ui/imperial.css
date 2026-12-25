@@ -131,6 +131,13 @@ button:is(.plain,.quiet,.imperial):hover:enabled { filter:brightness(1.19) satur
 .toast-item { background:#0d2325; font-size:var(--reading); text-align:center; max-width:90vw; min-width:min(90vw,17em); }
 #toast-layer { top:calc(var(--court-h) + 6px); }
 @media(max-width:959px) { #toast-layer { top:auto; bottom:clamp(67px,12vh,113px); } }
+/* Keep the confirmation row and every card exposed during rapid changes. */
+#ui-layer:is([data-screen="campaign"],[data-screen="battle"]) ~ #toast-layer {
+  top: max(3px,env(safe-area-inset-top)); bottom:auto; width:max-content; max-width:94vw;
+}
+#ui-layer:is([data-screen="campaign"],[data-screen="battle"]) ~ #toast-layer .toast-item {
+  min-width:0; padding:5px 12px;
+}
 
 .court {
   flex:none; display:grid; grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr) auto;

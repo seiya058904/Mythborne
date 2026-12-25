@@ -578,7 +578,7 @@ void main() {
     }
     if (scorchEdge > 0.5) col *= 0.45;
     if (u_hitFlash > 0.01) col = mix(col, vec3(1.0, 0.96, 0.86), u_hitFlash * (u_reducedMotion > 0.5 ? 0.45 : 0.85));
-    if (u_dim > 0.01) col *= (1.0 - 0.52 * u_dim);
+    if (u_dim > 0.01) col *= (1.0 - vec3(.72,.691,.608) * u_dim);
     fragColor = vec4(min(col, vec3(1.0)), cardAlpha);
     return;
   }
@@ -993,7 +993,7 @@ void main() {
   if (u_hitFlash > 0.01) {
     col = mix(col, vec3(1.0, 0.98, 0.94), u_hitFlash * (u_reducedMotion > 0.5 ? 0.45 : 0.9));
   }
-  if (u_dim > 0.01) col *= (1.0 - 0.52 * u_dim);
+  if (u_dim > 0.01) col *= (1.0 - vec3(.72,.691,.608) * u_dim);
 
   fragColor = vec4(min(col, vec3(1.0)), cardAlpha);
 }

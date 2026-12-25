@@ -88,7 +88,7 @@ def run(options):
             page.wait_for_function("window.__MYTHBORNE__?.gl?.isReady() && !document.querySelector('#opening')?.open")
             page.evaluate((ROOT/'scripts/v3_film_trace.js').read_text(encoding='utf-8'))
             page.locator('[data-nav=campaign]').first.click()
-            page.wait_for_function("window.__MYTHBORNE__.sound.getBgmMode()==='fallback' && window.__MYTHBORNE__.sound.buffers.size===24")
+            page.wait_for_function("window.__MYTHBORNE__.sound.getBgmMode()==='audio' && window.__MYTHBORNE__.sound.buffers.size===24")
             page.evaluate("() => document.fonts.ready.then(()=>true)")
             page.wait_for_timeout(900)
             if not options.light:

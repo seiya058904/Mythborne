@@ -33,10 +33,16 @@ export function cudgelPose(f: MotionFrame, k: number) {
   const portrait = f.arena != null && !f.arena.split && width <= height;
   const y = portrait ? height * (.426 + .039 * anticipation) : Math.min(height * 0.6,
     Math.max(height * .305, target.y - (28 - 54 * anticipation) * scale * rise));
-  const step = !f.arena?.split ? 0 : backswing ? -height * (.026 + .068 * low) * force :
-    final ? -21 * scale * force : 0;
-  const pivot = add(target, -side * distance, y - target.y + Math.sin(k * Math.PI) * 10 * scale + step);
-  const roll = side * mix(backswing ? 0.28 : final ? -0.26 : -0.14, 0.11 - 0.22 * rebound + 0.07 * slam, punch);
+  // Draw the whole shoulder back, spring above the low parry, then
+  // settle under the weight of the last blow. Endpoints are shared
+  // across consecutive strokes, even when a victim vanishes.
+  const leap = Math.sin(k * Math.PI) * rise;
+  const step = f.arena?.split ? backswing ? -height * (.026 + .068 * low) * force :
+    final ? -height * .116 * leap : -height * .039 * leap : 0;
+  const drive = (f.arena?.split ? .215 : .109) * avatarWidth * rise;
+  const pivot = add(target, -side * (distance + drive * (force - .37 * slam + .51 * f.recover)),
+    y - target.y + step + (f.arena?.split ? height * (.019 * slam - .031*low) : 0));
+  const roll = side * mix(backswing ? .32 : final ? -.34 : -.21, .14 - .29 * rebound + .12 * slam, punch);
   const fistX = side * avatarWidth * (138 - 96) / 192;
   const fistY = avatarWidth * (100 - 112) / 192;
   const avatar = add(pivot, -fistX * Math.cos(roll) + fistY * Math.sin(roll), -fistX * Math.sin(roll) - fistY * Math.cos(roll));
@@ -139,6 +145,12 @@ export function avatarStroke(b: Brush): void {
   const alpha = windup * fade;
   const ex = action.cast.skillKind === 'exclusive';
 
+  if (!reduced && !b.quiet) {
+    const bank = add(aura, -side*w*.168, -w*(.073 + .043*windup));
+    const d = w * (1.105 + .119 * windup);
+    b.gl.pushFxQuad(bank.x,bank.y,d,d,[...(ascended ? MOSS : RED),alpha*.889],0,46,
+      action.time - action.windupAt,0,false);
+  }
   if (launch < 0.42) b.beam(f.actor, pivot, GOLD, 0.72 * alpha * (1 - launch * 2.3), 54, 24);
   b.quad(aura, w * 1.9, w * 1.4, ascended ? JADE : RED, 0.48 * alpha, 0, 1, 6);
   const shoulder = add(avatar, -side * w * 0.15, w * 0.02);
@@ -156,11 +168,13 @@ export function avatarStroke(b: Brush): void {
       opacity *= 1 - .44 * pull * (1 - smooth(along * 2.4));
     }
     const cloth: RGB = ascended ? i ? GOLD : JADE : i ? [0.77, 0.12, 0.14] : RED;
-    b.beam(shoulder, tail, cloth, opacity * alpha, w * (i ? 0.26 : 0.4), i ? 25 : 28, false);
+    if (reduced || b.quiet) b.beam(shoulder, tail, cloth, opacity * alpha, w * (i ? .26 : .4), i ? 25 : 28, false);
+    else {
+      const waveTop = add(shoulder,(tail.x-shoulder.x)*.55,(tail.y-shoulder.y)*.55+w*(wave+(i ? .162 : -.127)));
+      b.ribbon(tail,waveTop,shoulder,w*(i?.168:.231),cloth,opacity*alpha);
+    }
   }
-  b.quad(aura, w * 1.07, w * 1.07, GOLD, 0.30 * alpha, action.time * 0.32, 7, -1);
-  b.quad(aura, w * 1.25, w * 1.25, GOLD, 0.31 * alpha, 0, 2, 3.5);
-  b.crest(aura, w * 1.65, GOLD, alpha);
+  b.crest(aura, w * 1.31, GOLD, alpha * .48);
   if (ascended) consecration(b, rod, alpha);
   if (action.grade >= 3 && !ascended) {
     const crown = add(avatar, -side * w * .02, -w * .27);
@@ -183,7 +197,10 @@ export function avatarStroke(b: Brush): void {
   if (ex && !reduced) hairDoubles(b, rod, alpha);
   b.figure('prop_wukong_avatar', avatar, w, roll, alpha, side < 0);
   if (!reduced && launch > 0.12 && fade > 0) {
-    const old = cudgelPose(f, Math.max(0, launch - (action.index ? 0.33 : 0.4)));
+    // Include the old victim when a finisher shifts columns.
+    const sample = (k: number) => cudgelPose(action.sample(f.home, f.target, f.width, f.height, false, f.arena, k), k);
+    const tailK = Math.max(0, launch - (action.index ? .29 : .37));
+    const old = sample(tailK);
     const delta = rod.angle - old.angle;
     const sweep = Math.atan2(Math.sin(delta), Math.cos(delta));
     const radius = action.index % 2 && !action.last ?
@@ -191,15 +208,17 @@ export function avatarStroke(b: Brush): void {
     const streak = alpha * smooth(Math.abs(sweep) / 0.6) *
       (1 - smooth((action.time - action.contactAt) / 0.23));
     const ink: RGB = ascended ? MOSS : action.index === 1 ? [0.27, 0.12, 0.47] : RED;
-    b.arc(pivot, radius, rod.angle, sweep, ink, streak, 0.29, false);
+    b.ribbon(old.tip,sample((tailK + launch)*.5).tip,rod.tip,
+      w*(action.last ? .483 : .317),ink,streak);
+    b.arc(pivot, radius, rod.angle, sweep, ink, streak*.63, 0.18, false);
     if (ascended) b.arc(pivot, radius * .823, rod.angle, sweep, JADE, streak * .917, .103);
     b.arc(pivot, radius * 1.027, rod.angle, sweep, GOLD, streak * 0.89, 0.13);
     let previous = rod.tip;
     for (let i = 1; i <= 7; i++) {
       const k = launch - i * 0.035;
       if (k <= 0) break;
-      const past = cudgelPose(f, k);
-      const opacity = alpha * (1 - i / 8);
+      const past = sample(k);
+      const opacity = streak * (1 - i / 8);
       if (i % 2 === 0) b.sprite('prop_jingu_bang', past.center, past.width, past.angle, 0.33 * opacity, true, false, GOLD);
       b.beam(previous, past.tip, i < 4 ? IVORY : GOLD, opacity * 0.77, 14, 12);
       b.star(past.tip, 11, GOLD, opacity);

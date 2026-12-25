@@ -1,4 +1,15 @@
-# Mythborne V3 · 工作交接
+# Mythborne V4 · 工作交接
+
+本轮起点为本机 main 的 `7279714`。正式版为 4.0.0。公开入口为 [GitHub Pages](https://seiya058904.github.io/Mythborne/)，由 main 的 Pages 工作流构建。下轮从最近成功部署的提交开始，核对 Actions 的 headSha 与线上 index.html 引用的 JS 和 CSS。仅修改文档不会触发部署。构建、验收与限制见 [V4 实机报告](VERIFICATION_REPORT.md)，逐将检验点见 [26 将](docs/v4-heroes.md)。
+
+- 本机实机入口为 `output/v4/index.html`，交付目录为 `output/v4/release/`。离线双击 `edition/offline/index.html`，Web 构建在 `web/`。所有发行方式使用同一对音乐，所有者已经确认两首现有文件的公开分发权限。下方 V3 关于隔离音乐和版本发布的约束已被本轮用户指示取代。
+- 存档升级到 V4，V1 至 V3 兼容。保留 V3 迁移前副本、已有旧版资产转换备份和空位。正式测试使用独立浏览器上下文，试演样本只导入空槽。
+- 可复现的六将阵容由 `scripts/v3_film_cast.js`、`v3_film_gallery.js`、`v3_film_realms.js` 依次生成，命令见实机报告。录制工具仍沿用 `output/v3/films` 目录，V4 用 `myth4-wide`、`myth4-tall` 和 `release4`，请勿按目录版本号整批清理。
+- 本地入口已独立于外部归档。原版游戏和画册见 `output/v3/index.html`，全员对照见 `output/cast/report/index.html`，其中试玩链接打开当前 V4。本地 Git 保留 V3 原版 `9ed4975`、双将试绘 `fcb539f` 和全阵容 `509cbe8`、`7279714`。V3 十一部旧录像已下架，未纳入 Git。外部归档目录已整体移入 D 盘回收站。回收前后 2,740 个文件的路径、大小及 SHA-256 均与原清单一致，记录见 `output/v4/archive-review/coverage.json`。以下历史路径仅反映当时状态。
+
+---
+
+## Mythborne V3 · 历史交接
 
 **最终入口请看文末恢复点 25 和 [V3 实机报告](VERIFICATION_REPORT.md)。** 本机 `output/v3/edition/offline/index.html` 可直接游戏，`output/v3/index.html` 可看原录、同局双屏、二十六将及新旧对照。中间记录按时间保留，早期构建、旧档计划和临时验收结论已被后续记录取代。
 

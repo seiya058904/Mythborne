@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   claimBattleVictory, createFreshSave, deleteSlot, listAllSlots, loadOrCreateSlot, loadSettings, loadSlot,
   migrateSaveSlot, openBoosterPack, openTreasureVault, persistSettings, saveSlot, slotIssue,
-  previewBackup, slotBackupText, legacySlotBackupText, migrationReceipt,
+  previewBackup, slotBackupText, legacySlotBackupText, migrationReceipt, preV4SlotBackupText, applyPreset, saveCurrentAsPreset,
 } from '../saveManager';
 
 import { CAMPAIGN_STAGES } from '../../data/campaign';
@@ -44,7 +44,7 @@ describe('Local slots', () => {
     expect(roundTrip.deckScrolls).toEqual([]);
   });
 
-  it.each(['{', 'null', '{"roster":{}}', '{"roster":{"unknown":{}}}', '{"version":4,"roster":{"nezha":{}}}'])(
+  it.each(['{', 'null', '{"roster":{}}', '{"roster":{"unknown":{}}}', '{"version":5,"roster":{"nezha":{}}}'])(
     'protects unreadable and future records when opening or saving (%s)', raw => {
       db.set(key, raw);
       const fallback = loadOrCreateSlot(0);
@@ -66,6 +66,21 @@ describe('Local slots', () => {
     expect(slotIssue(0)).toBeUndefined();
   });
 
+  it.each([false,true])('keeps export of the unsaved session available after listing slots (empty %s)', empty => {
+    const live = empty ? createFreshSave(0) : loadOrCreateSlot(0);
+    const before = slotBackupText(0);
+    live.gold += 900;
+    const failure = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    expect(saveSlot(live)).toBe(false);
+    listAllSlots();
+    expect(slotIssue(0)).toContain('当前页面');
+    expect(slotBackupText(0)).toBe(before);
+    failure.mockRestore();
+    expect(saveSlot(live)).toBe(true);
+    expect(listAllSlots()[0]?.gold).toBe(live.gold);
+    expect(slotIssue(0)).toBeUndefined();
+  });
+
   it('repairs duplicate and unowned assignments without changing owned progress', () => {
     const old = createFreshSave(0);
     old.formation = ['nezha', 'nezha', 'missing', 'baize'];
@@ -75,7 +90,7 @@ describe('Local slots', () => {
     const migrated = migrateSaveSlot(old);
     expect(migrated.formation).toEqual(['nezha', null, null, 'baize', null, null]);
     expect(migrated.presets[0].formation).toEqual(migrated.formation);
-    expect(migrated.equippedTreasures).toEqual([null, 'fantian_yin', null]);
+    expect(migrated.equippedTreasures).toEqual([null, 'fantian_yin', null, null]);
     expect(migrated.roster).toEqual(old.roster);
     expect(migrated.deckScrolls).toEqual(['art_shift_formation']);
   });
@@ -92,7 +107,58 @@ describe('Local slots', () => {
   });
 });
 
-describe('V3 存档转换', () => {
+describe('V4 存档转换', () => {
+  it('archives V3 without converting XP or disturbing an older backup, then persists all 14 cards', () => {
+    const raw = createFreshSave(0);
+    raw.version = 3;
+    raw.equippedTreasures = ['fantian_yin', 'dinghai_pearls', 'merit_golden_lotus'];
+    raw.deckScrolls = [];
+    raw.presets = Array.from({length:5}, (_, i) => ({
+      ...raw.presets[0], id:'team'+i, treasures:raw.equippedTreasures, deckScrolls:[],
+    }));
+    const bytes = JSON.stringify(raw, null, 2);
+    db.set(key, bytes);
+    db.set(key+'_before_v3','earlier');
+    expect(listAllSlots()[0]?.version).toBe(4);
+    expect(db.get(key)).toBe(bytes);
+    const s = loadOrCreateSlot(0);
+    expect(preV4SlotBackupText(0)).toBe(bytes);
+    expect(legacySlotBackupText(0)).toBe('earlier');
+    expect(migrationReceipt(s)).toBeNull();
+    expect(s).toMatchObject({ version:4, gold:raw.gold, formation:raw.formation, deckScrolls:[] });
+    expect(s.presets).toHaveLength(5);
+    for (const p of s.presets) expect(p.treasures).toEqual([...raw.equippedTreasures, null]);
+    s.roster.sun_wukong = { ...s.roster.nezha, id:'sun_wukong' };
+    s.treasures.chaos_bell = { id:'chaos_bell', level:1, refine:1 };
+    s.formation[2]='sun_wukong';
+    s.equippedTreasures[3]='chaos_bell';
+    s.deckScrolls=createFreshSave(0).deckScrolls;
+    saveCurrentAsPreset(s,'满阵','team4');
+    expect(applyPreset(s,'team0')).toBe(true);
+    expect(s.deckScrolls).toEqual([]);
+    expect(applyPreset(s,'team4')).toBe(true);
+    const copy=previewBackup(slotBackupText(0)!,1,null);
+    expect(copy.formation.filter(Boolean)).toHaveLength(6);
+    expect(copy.equippedTreasures[3]).toBe('chaos_bell');
+    expect(copy.deckScrolls).toHaveLength(4);
+    expect(copy.presets[4].treasures).toEqual(s.equippedTreasures);
+    expect(loadSlot(0)).toEqual(s);
+    expect(preV4SlotBackupText(0)).toBe(bytes);
+  });
+
+  it.each([2,3])('keeps distinct originals when reusing a version %i slot', version => {
+    const backup=key+'_before_v'+(version+1);
+    db.set(backup, 'earlier');
+    const bytes=JSON.stringify({...createFreshSave(0),version,gold:700});
+    db.set(key,bytes);
+    const save=loadOrCreateSlot(0);
+    expect(db.get(backup)).toBe('earlier');
+    expect((version===3?preV4SlotBackupText:legacySlotBackupText)(0)).toBe(bytes);
+    expect(save.gold).toBe(700);
+    expect(saveSlot(save)).toBe(true);
+    expect(db.has(backup+'_2')).toBe(false);
+  });
+
   function oldProfile() {
     const raw = { ...createFreshSave(0), version: 2, gold: 1568, jade: 347,
       elixir: 4, spiritStone: 5, scroll: 6, essence: 7 };
@@ -116,7 +182,7 @@ describe('V3 存档转换', () => {
     const converted = 4 + 5*20 + 6*15 + 7 + 32 + (8+9)*5;
     expect(s.gold).toBe(raw.gold + converted);
     expect(migrationReceipt(s)).toEqual({ fromVersion: 2, converted, total: s.gold });
-    expect(s).toMatchObject({ version: 3, jade: 347, pityLegend: 14, treasurePityChaos: 19,
+    expect(s).toMatchObject({ version: 4, jade: 347, pityLegend: 14, treasurePityChaos: 19,
       deckScrolls: [], clearedStages: raw.clearedStages, claimedRewards: raw.claimedRewards });
     expect(s.unlockedScrolls).toContain('art_aegis_bell');
     expect(s.roster.nezha).toEqual({ id:'nezha', level:30, stars:5, realm:3, skillLv:4 });
@@ -127,7 +193,7 @@ describe('V3 存档转换', () => {
     expect(after).toEqual(s);
     expect(migrationReceipt(after)).toBeNull();
     expect(migrateSaveSlot({ ...raw, version: 3 }).gold).toBe(raw.gold);
-    expect(() => migrateSaveSlot({ ...raw, version: 4 })).toThrow();
+    expect(() => migrateSaveSlot({ ...raw, version: 5 })).toThrow();
   });
 
   it('lists without writing and commits the original bytes before the converted slot', () => {

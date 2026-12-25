@@ -487,3 +487,11 @@ body.calm .intent-guide path,body.calm .lotus-jewel { animation:none; }
   .boss-top-banner.paired b { font-size:16px; }
   .boss-top-banner.paired button>span { gap:4px; }
 }
+
+.bu-creation { position:absolute; left:1%; top:4%; pointer-events:none; }
+.bu-creation i {
+  display:block; padding:2px 4px; border:1px solid #8eedce; border-radius:2px 8px;
+  font:700 clamp(11px,1vw,16px)/1 var(--font-ui); color:#caffe8;
+  background:#06342f; box-shadow:0 1px 3px #000c;
+}
+.bu-creation i.whole { color:#fff3a1; border-color:#ffe17e; box-shadow:0 0 7px #78ffd3; }

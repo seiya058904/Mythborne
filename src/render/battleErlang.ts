@@ -94,7 +94,24 @@ export function drawErlang(b: Brush) {
   const light = form ? MOON : GOLD;
   const t = reduced ? 0 : action.time;
   b.quad(avatar, w * 1.68, w * 1.527, INK, .93 * alpha, 0, 1, 6, false);
-  b.crest(avatar, w * 1.627, light, alpha);
+  b.crest(avatar, w * 1.395, light, alpha*.447);
+  if (!b.quiet && !reduced) {
+    // Open a second, much wider almond silhouette behind the crown.
+    // Four sight lines converge as the real pupil discharges.
+    const opening = smooth(windup) * (1 - .467*smooth(launch));
+    const radius = Math.min(f.width*.435,w*.91);
+    const iris = add(avatar,0,-w*.151);
+    for (const dir of [-1,1]) {
+      const corner = add(iris,dir*radius,0);
+      for (const wing of [-1,1]) {
+        const lid = add(iris,0,wing*w*.498*opening);
+        const fold = add(iris,dir*radius*.523,wing*w*.397*opening);
+        b.ribbon(corner,fold,lid,w*.109,light,alpha*.98);
+      }
+      b.star(corner,w*.169,IVORY,alpha);
+      b.beam(add(corner,dir*w*.143,0),corner,light,alpha,w*.087,13);
+    }
+  }
   if (form) {
     const moon = add(avatar, -side * w * .224, -w * .152);
     b.quad(moon, w * 1.4, w * 1.4, NIGHT, .91 * alpha, 0, 1, 7, false);

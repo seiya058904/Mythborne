@@ -80,19 +80,23 @@ export function trinityPose(f: MotionFrame, k: number) {
   const { action, side, reduced, width, height, sweepTarget: target, arena, windup } = f;
   const wide = arena?.split;
   const outgoing = action.index % 2 === 0 ? 1 : -1;
-  const recoil = action.index ? Math.sin(k * Math.PI) : 1 - k ** 2.32;
+  // Draw, hold briefly at full tension, then release. The third pair
+  // descends on the last victim instead of repeating the first feint.
+  const recoil = action.index ? k < .39 ? smooth(k / .39) : 1 - ((k - .39) / .61) ** 2.16 : 1 - k ** 2.32;
   const motion = reduced ? .21 : 1;
   const pull = recoil * motion;
   const ceiling = (arena?.top ?? 48) + 4;
   const w = (wide ? Math.min(width * .289, height * .468) : Math.min(width * .553, height * .32))
     * (.73 + .27 * windup) * (1 - .087 * f.recover);
-  const roll = side * (.067 - outgoing * pull * .207);
+  const lastDive = action.last && action.index ? pull : 0;
+  const bank = action.index ? Math.sin(Math.PI * k) * motion : 0;
+  const roll = side * (.067 - outgoing * pull * .267 + .082 * lastDive);
   const center = wide ? {
-    x: width / 2 + .24 * (target.x - width * (.5 + side * .232)) - side * w * (.098 + .17 * pull),
-    y: height * .44 + .19 * (target.y - height * .5) + w * (.15 * (1 - windup) + .076 * pull * outgoing),
+    x: width / 2 + .24 * (target.x - width * (.5 + side * .232)) - side * w * (.052 + .269 * pull),
+    y: height * .44 + .19 * (target.y - height * .5) + w * (.15 * (1 - windup) + .094 * pull * outgoing - .069*lastDive),
   } : {
-    x: width / 2 - side * w * (.231 + .041 * pull),
-    y: height * .574 + w * (.126 * (1 - windup) - .047 * pull),
+    x: width / 2 - side * w * (.231 + .041 * pull + .106*bank*outgoing),
+    y: height * .522 + w * (.126 * (1 - windup) - .079 * pull),
   };
   const anchor = (x: number, y: number) => {
     const dx = (x - 96) * w / 192 * side, dy = (y - 84) * w / 192;
@@ -100,7 +104,7 @@ export function trinityPose(f: MotionFrame, k: number) {
   };
   const pivot = anchor(...TRINITY_MOUNTS.spear);
   const reach = span(pivot, target);
-  const arc = wide ? (action.last ? .93 : .691) : .407;
+  const arc = wide ? (action.last ? .797 : .691) : .407;
   const angle = bearing(pivot, target) - side * outgoing * arc * pull;
   const desired = mix(reach, Math.min(w * .76, reach * .71), recoil) * (1 - .45 * f.recover);
   // The raised spear can be longer than the margin above the enemy row.
@@ -130,7 +134,7 @@ export function drawTrinity(b: Brush): void {
   b.quad(heel, w * 1.21, w * .24, INK, .76 * alpha, 0, 1, 4, false);
   b.quad(crown, w * .98, w * .98, INK, alpha * .9, 0, 1, 2, false);
   b.quad(crown, w * 1.63, w * 1.51, action.awakened ? JADE : RED, halo * .38, 0, 1, 6);
-  b.crest(crown, w * 1.29, GOLD, halo * .79);
+  b.crest(crown, w * 1.06, GOLD, halo * .52);
   if (action.awakened) sevenLights(b, crown, w * .883, alpha, false);
   else for (let i = 0; i < 12; i++) {
     const angle = TAU * (i / 12) + time * .21;
@@ -138,6 +142,24 @@ export function drawTrinity(b: Brush): void {
     b.quad(petal, w * .156, w * .359, i % 2 ? GOLD : RED, halo * .53, angle + Math.PI / 2, 8, 1);
   }
   const sash = add(p.knot, -side * w * (.312 + .09 * p.pull), w * .165);
+  if (!reduced && !b.quiet) {
+    // Two long hems turn against the wind wheels. The outer cloth
+    // follows the bank, the inner edge lags behind the shoulder.
+    for (const dir of [-1, 1]) {
+      const fold = Math.sin(time*7 + dir) * .063;
+      const end = add(avatar, -side*w*(.947 + .17*p.pull), w*(dir*.248 + fold));
+      const bend = add(avatar, -side*w*.567, w*(dir*.417 + fold + p.roll*.235));
+      const anchor = dir < 0 ? p.knot : ring;
+      b.ribbon(end, bend, anchor, w*.171, dir < 0 ? RED : action.awakened ? JADE : GOLD, alpha);
+      for (let i=0; i<5; i++) {
+        const travel = (time*1.168 + i*.2 + 1.1) % 1;
+        const chip = add(bend, -side*w*(travel*.534), w*(fold + dir*.115*Math.sin(travel*5+i)));
+        const d = w*(.046 + .043*(i%2));
+        b.quad(chip,d,d*.51, i%2 ? GOLD : PEARL, alpha*Math.sin(Math.PI*travel),
+          dir*.55 + time*2+i,28,0,false);
+      }
+    }
+  }
   silk(b, p.silk, sash, w * .461, .94 * alpha, side, 1.04);
   silk(b, p.silk, add(sash, side * w * .186, -.273 * w), w * .389, .92 * alpha, -side, .77);
   b.arc(crown, w * .463, .24 + time, 2.98, GOLD, .86 * halo, .051);
@@ -149,13 +171,17 @@ export function drawTrinity(b: Brush): void {
   // A 19 / 64 centreline radius puts the upper-right edge in the
   // left fist near (63, 106) while the ring hangs free of the armour.
   b.sprite('prop_universe_ring', ring, w * .403, -time * 2.1, alpha);
-  if (!reduced && launch > .23) {
-    const lag = trinityPose(f, Math.max(0, launch - .236));
+  if (!reduced && !b.quiet && launch > .23) {
+    const sample = (k: number) => trinityPose(action.sample(f.home, f.target, f.width, f.height, false, f.arena, k),k);
+    const tail = Math.max(0,launch - .294);
+    const lag = sample(tail);
     const delta = Math.atan2(Math.sin(p.angle - lag.angle), Math.cos(p.angle - lag.angle));
     const radius = span(p.pivot, p.tip);
-    b.arc(p.pivot, radius, p.angle, delta, action.awakened ? JADE : RED, .87 * alpha, .22);
-    b.arc(p.pivot, radius * .954, p.angle, delta, IVORY, .91 * alpha, .066);
-    if (f.arena?.split) b.sprite('prop_fire_spear', lag.center, lag.width, lag.angle, alpha * .24, true, false, GOLD);
+    const power = alpha * (1-smooth((action.time-action.contactAt)/.142));
+    b.ribbon(lag.tip,sample((launch+tail)*.5).tip,p.tip,w*.165,action.awakened ? JADE : RED,power);
+    b.arc(p.pivot, radius, p.angle, delta, action.awakened ? JADE : RED, .61 * power, .125);
+    b.arc(p.pivot, radius * .954, p.angle, delta, IVORY, .91 * power, .046);
+    if (f.arena?.split) b.sprite('prop_fire_spear', lag.center, lag.width, lag.angle, power * .24, true, false, GOLD);
   }
   if (f.arena?.split) spear();
   b.sprite('prop_nezha_grip', avatar, w, p.roll, alpha, false, side < 0);

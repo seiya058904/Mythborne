@@ -20,7 +20,7 @@ export const ASCENSIONS: Record<string, PathOfStars> = {
   yang_jian: path('二郎显圣', '穿甲猎杀，专破护盾', '天眼照魔', 'legend'),
   nezha: path('莲华法身', '免疫灼烧，暴击加速', '莲火焚海', 'legend'),
   pangu: path('万象之祖', '开天巨盾，持盾抗控', '清浊初分', 'origin'),
-  nuwa: path('大地之母', '炼石救亡，逐轮净化', '五色补天', 'origin'),
+  nuwa: path('大地之母', '造化续命，同列传承', '五色补天', 'origin'),
   fuxi: path('太昊天皇', '八卦护阵，卜算破绽', '河图逆命', 'origin'),
   laojun: path('大道天尊', '首牌增威，免疫封法', '炉炼真铅', 'origin'),
   yuanshi: path('万炁之宗', '全军聚怒，雷荡增益', '玉虚劈暗', 'origin'),

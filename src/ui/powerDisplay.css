@@ -338,3 +338,11 @@
   .power-rise.training-pulse .power-digits strong { font-size:clamp(19px,min(3.72vw,6.3vh),28px); }
   .power-rise.training-pulse .power-digits em { font-size:clamp(14px,min(2.68vw,4.7vh),20px); }
 }
+
+/* A formation change should leave the tab strip and undo action available. */
+#ui-layer:has(.campaign.workbench) > .power-rise {
+  top:1px; width:min(315px,69vw); font-size:min(26px,6vw);
+}
+#ui-layer:has(.campaign.workbench) > .power-rise .power-veil { padding:3px 8px; }
+#ui-layer:has(.campaign.workbench) > .power-rise .power-ink header { font-size:13px; }
+#ui-layer:has(.campaign.workbench) > .power-rise .power-emblem { width:1.55em; height:1.55em; }

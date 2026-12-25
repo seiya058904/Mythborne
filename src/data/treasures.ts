@@ -1,3 +1,4 @@
+import { MAX_RELICS } from '../engine/limits';
 import type {
   PathType,
   ResonancePattern,
@@ -1037,15 +1038,15 @@ function scalePathBonus(path: PathType, factor: number): ResonanceState['perPath
 }
 
 /**
- * Computes the 3-Path Treasure Resonance from up to 3 equipped treasure IDs.
+ * Computes the 3-Path Treasure Resonance from up to four equipped treasure IDs.
  * - 3-0-0 (极道专精): 100% power to the chosen path, 0% to others — peak mono-path spike.
  * - 2-1-0 (双修辅佐): 68% to primary path, 38% to secondary path — resilient hybrid comp.
  * - 1-1-1 (三才混元): 42% to all three paths + Tri-Synergy (Round 1 first card refunds 1 spirit,
- *   +28% elemental reaction damage/gain, and treasure/scroll combo boost).
+ *   +28% elemental reaction damage/gain).
  */
 export function computeResonance(equippedIds: Array<string | null>): ResonanceState {
   const counts: Record<PathType, number> = { martial: 0, immortal: 0, mystic: 0 };
-  const validSlots = new Set(equippedIds.slice(0, 3));
+  const validSlots = new Set(equippedIds.slice(0, MAX_RELICS));
   let total = 0;
 
   for (const id of validSlots) {
@@ -1082,6 +1083,26 @@ export function computeResonance(equippedIds: Array<string | null>): ResonanceSt
           ? '装备 3 件灵宝以激活三系共鸣：3-0-0 极道专精 / 2-1-0 双修互济 / 1-1-1 三才混元。'
           : `已感应部分灵宝道韵，再装备 ${need} 件灵宝即可彻底激活三系完整共鸣！`,
       perPathBonus,
+    };
+  }
+
+  // Preserve three-relic strengths when a fourth is added, including the tri-path refund.
+  if (total === MAX_RELICS) {
+    const tri = c3 > 0;
+    const pattern = c1 === 4 ? '4-0-0' : c1 === 3 ? '3-1-0' : c2 === 2 ? '2-2-0' : '2-1-1';
+    const [name, summary] = {
+      '4-0-0': ['极道圆满', `${PATH_INFO[p1].name}独享 112% 共鸣。每轮首次连出两张该系专属牌，返还 1 灵力。`],
+      '3-1-0': ['主辅相成', `${PATH_INFO[p1].name}获得 100% 共鸣，${PATH_INFO[p2].name}获得 38%。每轮首次按此顺序连出两系专属牌，返还 1 灵力。`],
+      '2-2-0': ['双极并立', `${PATH_INFO[p1].name}与${PATH_INFO[p2].name}各获 68% 共鸣。每轮首次连出两系各一张专属牌，顺序不限，返还 1 灵力。`],
+      '2-1-1': ['三才归元', `${PATH_INFO[p1].name}获得 68% 共鸣，其余两系各获 42%。首轮首张付费牌返还 1 灵力，五行反应收益提高 28%。`],
+    }[pattern];
+    const bonus = (path: PathType) => scalePathBonus(path, [0, tri ? .42 : .38, .68, 1, 1.12][counts[path]]);
+    return {
+      pattern, counts, primaryPath: p1, secondaryPath: tri || !c2 ? null : p2,
+      title: `${name} · ${PATH_INFO[p1].shortName}${c1}${c2 ? PATH_INFO[p2].shortName+c2 : ''}${tri ? PATH_INFO[p3].shortName+c3 : ''} (${pattern})`,
+      summary,
+      perPathBonus: { martial: bonus('martial'), immortal: bonus('immortal'), mystic: bonus('mystic') },
+      triSynergyBonus: tri ? triSynergy() : undefined,
     };
   }
 
@@ -1138,11 +1159,15 @@ export function computeResonance(equippedIds: Array<string | null>): ResonanceSt
     title: '三才混元 · 万法归宗 (1-1-1)',
     summary: '三系共享 42% 共鸣。首轮第一张付费牌返还 1 灵力，五行反应收益提高 28%。',
     perPathBonus,
-    triSynergyBonus: {
-      firstCardSpiritRefund: true,
-      reactionMultBonus: 0.28,
-      label: '首轮首张付费牌返还1灵力 · 五行反应+28%',
-    },
+    triSynergyBonus: triSynergy(),
+  };
+}
+
+function triSynergy() {
+  return {
+    firstCardSpiritRefund: true,
+    reactionMultBonus: 0.28,
+    label: '首轮首张付费牌返还1灵力 · 五行反应+28%',
   };
 }
 

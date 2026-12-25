@@ -278,7 +278,7 @@ export interface OwnedTreasure {
   shards?: number;               // Version 2 input only
 }
 
-export type ResonancePattern = '3-0-0' | '2-1-0' | '1-1-1' | 'none';
+export type ResonancePattern = '3-0-0' | '2-1-0' | '1-1-1' | '4-0-0' | '3-1-0' | '2-2-0' | '2-1-1' | 'none';
 
 export interface ResonanceState {
   pattern: ResonancePattern;
@@ -476,11 +476,15 @@ export interface StageDef {
   };
 }
 
+// Legacy fixtures and backups may still supply three slots. Loaded profiles always have four.
+type LegacyRelics = [string | null, string | null, string | null];
+type RelicSlots = LegacyRelics | [...LegacyRelics, string | null];
+
 export interface SquadPreset {
   id: string;
   name: string;
   formation: Array<string | null>;           // length 6
-  treasures: [string | null, string | null, string | null];
+  treasures: RelicSlots;
   deckScrolls: string[];                     // length <= 4
 }
 
@@ -513,9 +517,9 @@ export interface SaveSlotData {
   roster: Record<string, OwnedDeity>;
   formation: Array<string | null>;           // Length 6: [0,1,2]=Front Row, [3,4,5]=Back Row
   treasures: Record<string, OwnedTreasure>;
-  equippedTreasures: [string | null, string | null, string | null];
+  equippedTreasures: RelicSlots;
   unlockedScrolls: string[];
-  deckScrolls: string[];                     // Up to 4 chosen scrolls for 12-card battle deck
+  deckScrolls: string[];                     // Up to 4 chosen scrolls for 14-card battle deck
   presets: SquadPreset[];
   clearedStages: string[];
   claimedRewards: string[];
@@ -572,6 +576,7 @@ export interface BattleUnit {
   statuses: StatusEffect[];
   passiveUsed: boolean;
   passiveStacks: number;
+  creationStacks?: number;       // Nuwa's enduring blessing belongs to each recipient.
   exclusiveOverride: ExclusiveCardSpec | null; // Set when player plays this deity's Exclusive Card this round!
   plannedAction: 'basic' | 'ultimate' | 'exclusive';
   intent: EnemyIntent | null;    // Publicly declared at start of round for enemies
@@ -729,7 +734,7 @@ export type BattleEvent =
     }
   | { type: 'heal'; sourceUid: string; targetUid: string; amount: number; revive?: boolean }
   | { type: 'shield'; sourceUid: string; targetUid: string; amount: number; shieldAfter?: number }
-  | { type: 'status'; targetUid: string; kind: StatusKind; applied: boolean; label: string; statusesAfter?: StatusEffect[] }
+  | { type: 'status'; targetUid: string; kind: StatusKind; applied: boolean; label: string; statusesAfter?: StatusEffect[]; creationStacksAfter?: number }
   | { type: 'rage'; targetUid: string; delta: number; value: number }
   | { type: 'death_intercept'; targetUid: string; label: string; healAmount: number }
   | { type: 'death'; targetUid: string; killerUid: string }
@@ -760,6 +765,7 @@ export interface BattleState extends CardContribution {
   discardPile: CombatCardInstance[];   // Only reusable cards go here to reshuffle!
   tuckUsedThisRound: boolean;          // Allows 1 free tactical "置底换牌" per round!
   cardsPlayedThisRound: number;
+  previousExclusivePath?: PathType; // Only consecutive successful plays can pair.
   reusablePlayedUidsThisRound: string[]; // Anti-infinite-loop guard: each reusable card playable once per round
   nextRoundSpiritPenalty: number;        // Wuxing array break backlash penalty
   nextSpiritBonus?: number;

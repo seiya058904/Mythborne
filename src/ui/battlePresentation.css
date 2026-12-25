@@ -284,7 +284,7 @@
     opacity: .34;
   }
 }
-.battle-unit-ov.out-of-focus { opacity: .06; }
+.skirmish.focusing .battle-unit-ov.out-of-focus:not(.has-responded) { visibility:hidden; }
 .skirmish.focusing .battle-unit-ov.has-responded:not(.is-gone) { opacity: .88; }
 .skirmish.focusing .battle-unit-ov.contact-target:not(.has-responded) .bu-plate { opacity: .36; }
 .battle-unit-ov.contact-target { z-index: 4; }
@@ -426,4 +426,74 @@
   #fx-text-layer .float-text span,#fx-text-layer .ft-minor b { font-size:12px; }
   .battle-edict { padding-block:3px; }
   .battle-edict strong { font-size:22px; }
+}
+
+/* Four mythic vistas. Motion follows the same clock as the foreground pose. */
+.cut-landscape {
+  position:absolute; inset:0; overflow:hidden;
+  mask-image:linear-gradient(transparent,#000 13%,#000 84%,transparent);
+  clip-path:inset(0 calc(var(--intro)*100%) 0 calc(var(--outro)*100%));
+}
+.cut-landscape div {
+  position:absolute; inset:-4%; background-size:201% 201%; background-repeat:no-repeat;
+  transform:translateX(calc((var(--progress) - .5)*5%)) scale(calc(1.07 - var(--progress)*.07));
+  image-rendering:pixelated;
+}
+.has-vision .cut-paper, .has-vision .cut-stroke { display:none; }
+.has-vision .cut-name::before { opacity:.66; }
+.has-vision .cut-wheel { opacity:.46; }
+.has-vision .cut-wheel svg { opacity:.45; }
+.has-vision .cut-motes b { box-shadow:0 0 6px var(--accent); }
+[data-caster="sun_wukong"] .cut-angle { transform:rotate(-3deg); }
+[data-caster="sun_wukong"] .cut-wheel { display:none; }
+[data-caster="sun_wukong"] .cut-landscape div { background-position:0 0; }
+[data-caster="nezha"] .cut-angle { transform:rotate(-9deg); }
+[data-caster="nezha"] .cut-landscape div { background-position:100% 0; transform:translateY(calc(4% - 8%*var(--progress))); }
+[data-caster="nezha"] .cut-wheel { color:#ff7154; transform:translate(calc(-50% + var(--shift)),-50%) rotate(calc(var(--progress)*-126deg)); }
+[data-caster="nuwa"] .cut-angle { transform:none; }
+[data-caster="nuwa"] .cut-landscape div { background-position:0 100%; }
+[data-caster="nuwa"] .cut-wheel { color:#9fffe1; opacity:.85; }
+[data-caster="nuwa"] .cut-motes b {
+  background:#baffeb; box-shadow:0 0 8px #4bf8fc; border-radius:100% 0;
+  transform:translateY(calc(14vh - var(--progress)*24vh)) rotate(calc(var(--progress)*180deg + var(--i)*42deg)) scaleX(2);
+}
+[data-caster="nuwa"] .cut-title span { color:#ccfff2; }
+[data-caster="tongtian"] .cut-landscape div { background-position:100% 100%; }
+[data-caster="tongtian"] .cut-angle { transform:rotate(2deg); }
+[data-caster="tongtian"] .cut-wheel { display:none; }
+[data-caster="tongtian"] .cut-motes b {
+  width:2px; height:13vh; background:linear-gradient(transparent,#ebcbff);
+  box-shadow:none; transform:rotate(14deg) translateY(calc(-65vh + var(--progress)*95vh + var(--i)*9vh));
+}
+@media (min-aspect-ratio: 101/100) {
+  [data-caster="sun_wukong"].cut-in { --side:30%; }
+  [data-caster="sun_wukong"] .cut-hero { top:57%; }
+  [data-caster="sun_wukong"] .cut-name { top:41%; }
+  [data-caster="nuwa"].cut-in { --side:29%; }
+  [data-caster="nuwa"] .cut-relic { top:74%; }
+  [data-caster="tongtian"] .cut-hero { left:31%; }
+  [data-caster="tongtian"] .cut-name { top:53%; }
+}
+@media (max-aspect-ratio:1/1) {
+  .cut-landscape { inset:6% 0; }
+  .cut-landscape div { right:-65%; }
+  .has-vision .cut-name { top:62%; }
+}
+
+/* Let the weapon read against distant scenery in the smaller plates. */
+.has-vision[data-crest="dragon"] .cut-landscape { opacity:.88; }
+.has-vision[data-element="water"] .cut-wheel { color:#8ceeff; }
+.has-vision[data-element="thunder"] .cut-wheel { color:#abd7ff; }
+.has-vision[data-element="thunder"] .cut-motes b {
+  background:#e4ffff; box-shadow:0 0 8px #a6beff;
+  transform:translateY(calc(var(--progress)*14vh)) rotate(-40deg) scaleX(3);
+}
+.has-vision[data-element="water"] .cut-motes b {
+  background:#91ebff; box-shadow:0 0 6px #56c7ff; border-radius:80% 0;
+  transform:translate(calc(var(--progress)*12vw),calc((var(--i) - var(--progress)*3)*4vh)) rotate(-32deg);
+}
+@media (max-aspect-ratio:1/1) {
+  [data-caster="nezha"] .cut-angle { transform:rotate(-5deg); }
+  [data-caster="nuwa"].cut-in { --side:41%; }
+  .has-vision .cut-shadow { background-color:#060d19b3; }
 }

@@ -164,6 +164,17 @@ export function drawSunBow(b: Brush): void {
     }
     if (flight > .02 && !reduced) {
       const fire = smooth(flight * 2.47) * op;
+      if (action.strong && s.index===step && !b.quiet) {
+        // A pair of burning pinions folds into the arrowhead. Their
+        // trailing edges stay behind the first physical point of contact.
+        for (const dir of [-1,1]) {
+          const back = extend(tail,s.angle+dir*Math.PI*.5,w*.043);
+          const bend = extend(lerpPoint(tail,head,.39),s.angle+dir*Math.PI*.5,w*.153);
+          b.ribbon(back,bend,head,w*.157,dir>0 ? GOLD : RED,fire);
+          const point = extend(head,s.angle+Math.PI+dir*.196,w*.42);
+          b.quad(point,w*.601,w*.079,IVORY,fire*.88,s.angle+dir*.196,43,dir*.5,false);
+        }
+      }
       b.beam(tail, head, RED, fire * .84, w * .23, 22);
       b.beam(tail, head, IVORY, fire, w * .084, 13);
       if (action.grade >= 2 && s.index === step) {

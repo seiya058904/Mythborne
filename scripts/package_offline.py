@@ -22,7 +22,7 @@ VERSION = json.loads((ROOT / 'package.json').read_text(encoding='utf8'))['versio
 
 def approved_assets() -> set[str]:
     """Check the package independently of the build plugin, including unexpected files."""
-    files = {'ui/regalia.png', 'ui/waves.png', 'ui/icons.png', 'ui/scroll.png', 'ui/washes.png', 'ui/dais.png', 'ui/omens.png', 'ui/jewels.png', 'ui/register.png', 'ui/dragoncase.png', 'ui/aureoles.png', 'ui/ascension.png', 'ui/cirrus.png', 'ui/ming.png', 'ui/portal.png', 'ui/lacquer.png', 'ui/medallions.png', 'ui/skyarchive.png', 'ui/invocations.png', 'ui/caskets.png', 'ui/oracle.png', 'ui/clasps.png', 'ui/writ.png', 'ui/votives.png', 'ui/cinnabar.png', 'ui/pillars.png', 'ui/axes.png', 'ui/dawn.png', 'ui/enamel.png', 'ui/glaives.png', 'ui/tempest.png', 'ui/inks.png', 'ui/edicts.png', 'ui/swords.png', 'ui/crest.png', 'ui/decrees.png',
+    files = {'ui/visions.png', 'ui/realms.png', 'bgm/bgm_menu.m4a', 'bgm/bgm_battle.m4a', 'ui/regalia.png', 'ui/waves.png', 'ui/icons.png', 'ui/scroll.png', 'ui/washes.png', 'ui/dais.png', 'ui/omens.png', 'ui/jewels.png', 'ui/register.png', 'ui/dragoncase.png', 'ui/aureoles.png', 'ui/ascension.png', 'ui/cirrus.png', 'ui/ming.png', 'ui/portal.png', 'ui/lacquer.png', 'ui/medallions.png', 'ui/skyarchive.png', 'ui/invocations.png', 'ui/caskets.png', 'ui/oracle.png', 'ui/clasps.png', 'ui/writ.png', 'ui/votives.png', 'ui/cinnabar.png', 'ui/pillars.png', 'ui/axes.png', 'ui/dawn.png', 'ui/enamel.png', 'ui/glaives.png', 'ui/tempest.png', 'ui/inks.png', 'ui/edicts.png', 'ui/swords.png', 'ui/crest.png', 'ui/decrees.png',
              'card_back.png', 'card_back_mask.png', 'cards_mask_atlas.png', 'cards_figure_atlas.png', 'treasures_mask_atlas.png',
              'scenes/altar.png', 'scenes/life.png', 'type/ma-shan-zheng.woff2', 'type/ma-shan-zheng-extended.woff2', 'type/OFL.txt'}
     files.update(f'{atlas}_atlas.{suffix}' for atlas in ['cards','treasures','fx','props']
@@ -54,13 +54,12 @@ def verify(src: Path) -> dict[str, bytes]:
     payload = {name:disk.read_bytes() for name,disk in files.items()}
     for name, data in payload.items():
         if name.endswith(('.js','.css','.html')):
-            if re.search(rb'assets[/\\]+bgm|bgm_(menu|battle)\.m4a', data, re.I):
-                raise ValueError('Local soundtrack code found. Use MYTHBORNE_PUBLIC_BUILD=1.')
-        elif name.endswith('.m4a'):
+            continue
+        if name.startswith('assets/sfx/'):
             if sha256(data).hexdigest() != SOUNDS[Path(name).name]:
                 raise ValueError('Unapproved sample: '+name)
         elif data != (ROOT/'public'/name).read_bytes():
-            raise ValueError('Stale or changed art, font or metadata: '+name)
+            raise ValueError('Stale or changed resource: '+name)
     return payload
 
 
@@ -127,23 +126,11 @@ INTRO = f"""洪荒神话 · 封神录  V{VERSION}
 浏览器无痕模式或禁用存储时，请在关页前手动导出备份。
 """
 
-CREDITS = """# Third-party components of this offline edition
-
-- OpenDuelyst, CC0 1.0 Universal. Selected shader math, repacked VFX atlas and 24 processed sound samples.
-  https://github.com/open-duelyst/duelyst/tree/df697549cad25dae6f7a2a863989e2e380841a5b
-- Ma Shan Zheng, Copyright 2018 The Ma Shan Zheng Project Authors. Local Chinese display subset.
-  https://github.com/googlefonts/mashanzheng (SIL Open Font License 1.1, included as OFL.txt)
-
-The accompanying original soundtrack is synthesized in the browser using Web Audio.
-All other rights are reserved as stated in LICENSE.
-"""
-
-
 def package(src: Path, destination: Path):
     files = verify(src)
     members = {
         'index.html': standalone(files), 'LICENSE':(ROOT/'LICENSE').read_bytes(),
-        'OFL.txt':files['assets/type/OFL.txt'], 'THIRD_PARTY_LICENSES.md':CREDITS.encode('utf8'),
+        'OFL.txt':files['assets/type/OFL.txt'], 'THIRD_PARTY_LICENSES.md':(ROOT/'THIRD_PARTY_LICENSES.md').read_bytes(),
         '打开说明.txt':INTRO.encode('utf-8-sig'),
     }
     destination.mkdir(parents=True, exist_ok=False)

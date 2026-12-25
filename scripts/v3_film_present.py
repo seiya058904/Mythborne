@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Physical-machine comparison of browser presentation feedback; never records a desktop.
 
-python -X utf8 scripts/v3_film_present.py --old output/v3/v2/dist --web dist --name public --pairs 4 --check-speeds
+python -X utf8 scripts/v3_film_present.py --old output/v4/before --web dist --name public --pairs 4 --check-speeds
 
 One headless public game tab in a fresh Chrome process per run. No screenshots,
 video, network access outside the isolated loopback game server or frame-rate
@@ -31,7 +31,7 @@ CATEGORIES = ['disabled-by-default-display.framedisplayed', 'blink.user_timing']
 LIMITS = (1000 / 60, 1000 / 30, 50, 100)
 MIB = 1024 ** 2
 READY = "window.__MYTHBORNE__?.gl?.isReady() && !document.querySelector('#opening')?.open"
-SOUND_READY = "window.__MYTHBORNE__.sound.getBgmMode()==='fallback' && window.__MYTHBORNE__.sound.buffers.size===24"
+SOUND_READY = "window.__MYTHBORNE__.sound.getBgmMode()==='audio' && window.__MYTHBORNE__.sound.buffers.size===24"
 
 INSTALL = """seed => {
   const game = window.__MYTHBORNE__;
@@ -73,7 +73,7 @@ INSTALL = """seed => {
   const s=game.save;
   return {
     heroes:s.formation.map(id=>id ? [id,s.roster[id].level,s.roster[id].stars,s.roster[id].realm,s.roster[id].skillLv] : null),
-    relics:s.equippedTreasures.map(id=>id?[id,s.treasures[id].level,s.treasures[id].refine]:null),
+    relics:s.equippedTreasures.filter(Boolean).map(id=>id?[id,s.treasures[id].level,s.treasures[id].refine]:null),
     deck:s.deckScrolls
   };
 }"""
@@ -257,7 +257,7 @@ def run(pw, web, out, key, digest, seed, speed=1, skip=False, reduced=False, cas
     for point in ('viewport','end'):
         snap=result[point]
         if (snap['css']!=[WIDTH,HEIGHT] or snap['canvas']!=[WIDTH,HEIGHT] or snap['dpr']!=1 or snap['tier']!='high' or not snap['visible'] or
-            not snap['auto'] or snap['speed']!=speed or snap['skip']!=skip or snap['reduced']!=reduced or snap['sound']!='fallback'):
+            not snap['auto'] or snap['speed']!=speed or snap['skip']!=skip or snap['reduced']!=reduced or snap['sound']!='audio'):
             raise RuntimeError(f'Wrong render settings {snap}')
     measured,dt=analyze(trace)
     report=dict(key=key,**raw,**measured)
@@ -266,9 +266,26 @@ def run(pw, web, out, key, digest, seed, speed=1, skip=False, reduced=False, cas
     return report,dt
 
 
+def baseline_digest(web):
+    # Historical builds differ in their UI atlases. Pin every file, including
+    # both soundtrack files, without imposing today's asset set on yesterday.
+    files = sorted(web.rglob('*'))
+    for key in ('index.html', 'assets/bgm/bgm_menu.m4a', 'assets/bgm/bgm_battle.m4a'):
+        if not (web/key).is_file():
+            raise ValueError(f'Missing comparison asset {key}')
+    digest = hashlib.sha256()
+    for path in files:
+        if path.is_symlink() or path.resolve()!=path:
+            raise ValueError(f'Linked comparison path {path}')
+        if path.is_file():
+            rel = path.relative_to(web).as_posix()
+            digest.update((rel+'='+hashlib.sha256(path.read_bytes()).hexdigest()+'\n').encode())
+    return digest.hexdigest()
+
+
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('--old',default='output/v3/v2/dist')
+    parser.add_argument('--old',default='output/v4/before')
     parser.add_argument('--web',default='dist')
     parser.add_argument('--name',required=True)
     parser.add_argument('--seed',type=int,default=2719)
@@ -278,8 +295,8 @@ def main():
     if not re.fullmatch('[A-Za-z0-9_-]+',options.name):
         raise ValueError('Invalid sample name')
     root=OUTPUT/options.name
-    builds={'v2':(ROOT/options.old).resolve(),'v3':(ROOT/options.web).resolve()}
-    digests={key:verify_web(web) for key,web in builds.items()}
+    builds={'before':(ROOT/options.old).resolve(),'after':(ROOT/options.web).resolve()}
+    digests={'before':baseline_digest(builds['before']), 'after':verify_web(builds['after'])}
     root.mkdir(parents=True,exist_ok=False)
     write(root/'config.json',dict(options=vars(options),builds=digests,trace=CATEGORIES,os=platform.system(),
         architecture=platform.machine(),logicalCpus=psutil.cpu_count(),memoryGiB=round(psutil.virtual_memory().total/1024**3,1)))
@@ -306,12 +323,12 @@ def main():
         if options.check_speeds:
             for speed,skip,reduced in [(2,False,False),(3,False,False),(1,True,True)]:
                 key=f'check-{speed}x'
-                record,_=run(pw,builds['v3'],root/key,key,digests['v3'],options.seed,speed,skip,reduced)
+                record,_=run(pw,builds['after'],root/key,key,digests['after'],options.seed,speed,skip,reduced)
                 result=record['result']
-                if baseline['v3']!=result['outcomeSha256']:
+                if baseline['after']!=result['outcomeSha256']:
                     raise RuntimeError(f'Different outcome at {key}')
                 extra.append(key)
-    if any(digests[k]!=verify_web(web) for k,web in builds.items()):
+    if digests['before']!=baseline_digest(builds['before']) or digests['after']!=verify_web(builds['after']):
         raise RuntimeError('A build changed during sampling')
     combined={side:summarize(np.concatenate(series)) for side,series in frames.items()}
     write(root/'summary.json',dict(pooled=combined,order=list(samples),samples=samples,speedChecks=extra))

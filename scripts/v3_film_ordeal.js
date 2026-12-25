@@ -45,7 +45,7 @@ function write(id,stage,save) {
 }
 
 write('trial',trialStage(hero),{...account,equippedTreasures:[null,null,null]});
-for(const id of account.equippedTreasures) {
+for(const id of account.equippedTreasures.filter(Boolean)) {
   if(!advanceGrowth(account,'treasure',id,9)) throw Error('Relic training');
 }
 write('cap',buildEndlessStage(3),account);

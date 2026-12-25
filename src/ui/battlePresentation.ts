@@ -20,6 +20,17 @@ const pigments: Record<ElementType, string> = {
   water: '#175895', earth: '#8b4c19', wood: '#126152',
 };
 
+// Four signature scenes and nine shared mythic realms. The physical plate
+// is fixed for a cast, only the compositor moves during the performance.
+const signature = new Set(['sun_wukong', 'nezha', 'nuwa', 'tongtian']);
+const realms: Record<string,number> = {
+  pangu:0, xingtian:0, yang_jian:1, yuanshi:1, yunxiao:1,
+  hong_haier:2, niu_mowang:2, tieshan:2, ao_bing:3, sha_wujing:3,
+  zhu_bajie:3, leizhenzi:4, wen_zhong:4, shen_gongbao:5, hou_yi:5,
+  zhao_gongming:6, tang_sanzang:6, guanyin:7, baize:7, jiang_ziya:7,
+  fuxi:8, laojun:8,
+};
+
 function nameplate(b: CinematicBanner, gl: GlEngine): string {
   const d = b.deityId && DEITIES[b.deityId];
   if (!d || (b.tag !== 'ultimate' && b.tag !== 'exclusive')) {
@@ -65,14 +76,19 @@ function nameplate(b: CinematicBanner, gl: GlEngine): string {
   const hero = avatar ? sprite(avatar) + `mask-image:${ink};`
     : sprite(card, 'cards') + sprite(card, 'cards_figure').replaceAll('background-', 'mask-');
   const crest = d.id === 'sun_wukong' || d.id === 'nezha' ? 'lotus' : PATH_CREST[d.path];
+  const tile = realms[d.id];
+  const vision = signature.has(d.id) || tile != null;
+  const vista = tile == null ? 'visions' : 'realms';
+  const crop = tile == null ? '' : `background-size:304% 304%;background-position:${1+tile%3*49}% ${1+Math.floor(tile/3)*49}%`;
   const title = b.title.replace(/[【】]/g, '').trim();
   const chars = [...title].map((c, i) => `<span style="--i:${i}" data-glyph="${escapeHtml(c)}">${escapeHtml(c)}</span>`).join('');
   const sweep = weapon && weapon.w > weapon.h * 1.45;
   const upright = weapon && weapon.h > weapon.w * 1.25;
-  return `<div class="cut-in ${enemy ? 'from-east' : ''} ${avatar ? 'is-avatar' : ''} ${trinity ? 'is-trinity' : ''} ${ascended ? 'is-awakened' : ''}"
+  return `<div class="cut-in ${vision ? 'has-vision' : ''} ${enemy ? 'from-east' : ''} ${avatar ? 'is-avatar' : ''} ${trinity ? 'is-trinity' : ''} ${ascended ? 'is-awakened' : ''}"
     data-caster="${d.id}" data-element="${d.element}" data-finish="${aspect.finish}" data-crest="${crest}"
     style="--ink:${pigments[d.element]};--accent:${b.accentHex};--prism:${aspect.color};--count:${Math.max(5, title.length)}">
     <div class="cut-shadow"></div>
+    ${vision ? `<div class="cut-landscape"><div style="background-image:url('${assetUrl('./assets/ui/'+vista+'.png')}');${crop}"></div></div>` : ''}
     <div class="cut-angle">
       <div class="cut-paper"><b></b><i></i></div>
       <div class="cut-stroke"></div>
@@ -161,6 +177,8 @@ export class BattlePresentation {
   prepare(cast: readonly string[], settings: SettingsData) {
     const paths = new Set(['ui/enamel', 'ui/inks', 'ui/jewels', 'ui/writ', 'ui/aureoles', 'cards_atlas']);
     if (settings.battleSpeed !== 3 && !settings.skipUltCutscene) {
+      if (cast.some(id => signature.has(id))) paths.add('ui/visions');
+      if (cast.some(id => realms[id] != null)) paths.add('ui/realms');
       for (const name of ['ui/cinnabar','ui/washes','cards_figure_atlas','props_atlas']) paths.add(name);
       for (const deityId of cast) {
         const d = DEITIES[deityId];

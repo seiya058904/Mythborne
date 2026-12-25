@@ -254,7 +254,7 @@ describe('Mythborne V3 — Core Content, Rules, Edge Cases & Controlled Strategy
       claimedRewards: ['tok_1'],
     };
     const migrated = migrateSaveSlot(legacyV1);
-    expect(migrated.version).toBe(3);
+    expect(migrated.version).toBe(4);
     expect(migrated.gold).toBe(1259);
     expect(migrated.jade).toBe(567);
     expect(migrated.roster.nezha.level).toBe(12);

@@ -153,6 +153,20 @@ export function drawScales(b: Brush, source: Point): void {
   const center = add(source, 0, size * .19 * smooth(launch * 3));
   const foot = extend(center, angle, -size * .704);
   b.crest(center, size * 1.74, ICE, alpha);
+  if (!b.quiet) {
+    // Plate by plate the dragon mantle closes behind the spear.
+    // Its two halves fan open again as the ward travels outward.
+    const spread = f.reduced ? .72 : smooth(launch);
+    for (const dir of [-1,1]) for (let i=3; i>=0; i--) {
+      const open = smooth(windup*1.52-i*.167);
+      if (open<.01) continue;
+      const turn = dir * (.167+i*(.207+.119*spread))*open;
+      const root = add(center,0,-size*.48);
+      const d = size*(1.197-i*.13)*open;
+      const p = extend(root,Math.PI*.5+turn,d*.54);
+      b.gl.pushFxQuad(p.x,p.y,size*.493,d,[...ICE,alpha*open*.976],turn,49,0,0,false);
+    }
+  }
   if (action.awakened) {
     const socket = extend(center, angle, .744 * size);
     starCanopy(b, socket, size * 1.26, alpha);
@@ -164,6 +178,7 @@ export function drawScales(b: Brush, source: Point): void {
   for (const p of receivers) {
     const end = lerpPoint(foot, p, smooth(launch));
     b.wisp(foot, end, ICE, .86 * alpha, scale * 19);
+    b.ribbon(foot,add(lerpPoint(foot,end,.5),0,-size*.155),end,size*.117,ICE,alpha);
     if (launch < .48) continue;
     const w = (f.arena?.unitW ?? 94 * scale) * 1.17;
     b.gl.pushFxQuad(end.x, end.y, w, w * 1.28, [...ICE, alpha], 0, 27, launch, .215, false);

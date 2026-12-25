@@ -49,7 +49,7 @@ export function drawHeavenStones(b: Brush, source: Point): void {
   const reach = (.244 + .54 * windup) * w;
   const seal = add(center, 0, (exclusive ? -.346 : -.107) * w * k);
   b.quad(seal, w * 2.64, w * 2.64, INK, alpha * .95, 0, 1, 12, false);
-  b.sprite('prop_array_five_elem', seal, 1.548 * w * breath, -time * .54, alpha * .674, true);
+  b.sprite('prop_array_five_elem', seal, 1.548 * w * breath, -time * .54, alpha * .427, true);
   const serpent = a.awakened && b.gl.propFrames.prop_earth_serpent ?
     earthSerpentPose(f, center, w) : undefined;
   if (serpent) {
@@ -61,13 +61,25 @@ export function drawHeavenStones(b: Brush, source: Point): void {
   } else b.sprite(a.technique.prop, seal, w * .742, -.27 * time, alpha * (1 - .731 * k));
   const crown = STONES.map((_, i) => {
     const p = extend(seal, turn + i * TAU / 5, reach);
-    if (!exclusive) return p;
-    const angle = Math.PI * (1.07 + i * .211);
-    return lerpPoint(p, extend(seal, angle, w * .795), smooth(f.launch * 1.72));
+    // Unfold the five jewels above the serpent. The first and last
+    // pillars clear the eyes even at the narrowest portrait scale.
+    const angle = Math.PI * (1.033 + i * .234);
+    const span = exclusive ? .79 : .952;
+    const arch = extend(seal, angle, w * span);
+    return lerpPoint(p, arch, smooth((windup - .32) * 1.43 + k * .25));
   });
   for (let i = 0; i < 5; i++) {
     const start = crown[i], tone = GEMS[i];
     const next = crown[(i + (exclusive ? 1 : 2)) % 5];
+    if (!b.quiet && !reduced) {
+      const sky = {x: f.width*(.146+.177*i), y:f.height*(.142+.024*Math.sin(i*3.71))};
+      const bend = add(lerpPoint(sky, start, .5), w*(i-2)*.155, -w*.163);
+      b.ribbon(sky, bend, start, w*.216, tone, alpha*(.75-.57*k));
+      const travel = (time*.86 + i*.481 + 1) % 1;
+      const bead = add(lerpPoint(sky,start,travel),4*(bend.x-(sky.x+start.x)*.5)*travel*(1-travel),
+        -w*.652*travel*(1-travel));
+      b.star(bead,w*.165,tone,alpha*Math.sin(Math.PI*travel));
+    }
     if (serpent) {
       b.wisp(serpent.jewel, start, tone, alpha * .726, w * .052);
       if (i < 4 || !exclusive) b.wisp(start, next, tone, alpha * .631, w * .036);
@@ -77,7 +89,7 @@ export function drawHeavenStones(b: Brush, source: Point): void {
     }
     b.quad(start, w * .484, w * .514, tone, alpha * .784, 0, 1, 4);
     b.star(start, w * .261, tone, alpha);
-    b.sprite(STONES[i], start, w * (.136 + .074 * windup), turn * .577 + i * 1.26, alpha);
+    b.sprite(STONES[i], start, w * (.162 + .106 * windup), turn * .577 + i * 1.26, alpha);
   }
   if (!k) return;
   for (let i = 0; i < destinations.length; i++) {
@@ -85,12 +97,13 @@ export function drawHeavenStones(b: Brush, source: Point): void {
     const revive = a.revivalTargets.has(uid);
     const from = crown[i % 5], to = destinations[i];
     const tint = revive ? GOLD : GEMS[i % 5];
-    const lift = w * (exclusive ? .368 : .192);
+    const lift = w * (exclusive ? .368 : .192) * (reduced ? .37 : 1);
     const p = arch(from, to, k, lift);
     const tail = arch(from, to, clamp(k - .266), lift);
     const dim = alpha * (a.responded.has(uid) ? .29 : 1);
     b.wisp(tail, p, tint, dim, w * .151);
-    b.beam(from, p, tint, .438 * dim, w * .096, 11);
+    if (reduced || b.quiet) b.beam(from, p, tint, .438 * dim, w * .096, 11);
+    else b.ribbon(from, arch(from,to,k*.5,lift), p, w*.119, tint, dim*.95);
     b.star(p, (revive ? .4 : .216) * w, IVORY, dim);
     if (revive && !reduced) {
       for (const dir of [-1, 1]) {
@@ -133,6 +146,15 @@ export function drawRiverMap(b: Brush, source: Point): void {
     const tip = extend(origin, phi, side * windup * w * (.29 + .374 * (1 - charge)));
     const start = add(tone, 0, (i - 3) * w * .022);
     b.beam(start, tip, i % 2 ? GOLD : tint, alpha * (.55 - .36 * charge), w * .036, 13);
+    if (!reduced && !b.quiet) {
+      // A plucked string has fixed ends. Stagger the first seven
+      // antinodes above the soundboard from bass to treble.
+      const phase = time*(4.2+i*.54) + i*.47;
+      const end = add(disc,side*w*(i-3)*.254,-w*(.535+.314*Math.cos(i*.473-1.42)));
+      const knee = add(lerpPoint(start,end,.5),w*.079*Math.sin(phase),0);
+      b.ribbon(start,knee,end,w*.046,i%2 ? GOLD : tint,alpha*.925);
+      b.star(end,w*.119,IVORY,alpha*(.72+.26*Math.sin(phase)));
+    }
     if ((i + a.index) % 3 === 0) b.star(tip, w * .111, IVORY, alpha);
   }
   if (!launch && first) return;

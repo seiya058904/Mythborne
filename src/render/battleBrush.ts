@@ -101,6 +101,22 @@ export class Brush {
     this.quad(lerpPoint(a, b, .5), span(a, b), width, color, alpha, bearing(a, b), 38, 0);
   }
 
+  /** A tapered lacquer stroke through the sampled flight. Encode the normal
+   * displacement in local quad units so the bend survives camera zoom. */
+  ribbon(start: Point, through: Point, end: Point, width: number, color: RGB, alpha: number): void {
+    if (this.frame.reduced || this.quiet || alpha < .02) return;
+    const dx = end.x - start.x, dy = end.y - start.y;
+    const length = Math.hypot(dx, dy);
+    if (length < 5) return;
+    const u = clamp(((through.x - start.x) * dx + (through.y - start.y) * dy) / (length * length));
+    const normal = ((through.y - start.y) * dx - (through.x - start.x) * dy) / length;
+    const bend = Math.min(.62 * length, Math.max(-.62 * length, normal / Math.max(.45, 4 * u * (1 - u))));
+    const radius = Math.min(width * .5, length * .18);
+    const extent = Math.abs(bend) + radius * 1.42;
+    this.gl.pushFxQuad((start.x + end.x) * .5, (start.y + end.y) * .5, length, extent * 2,
+      [...color, clamp(alpha)], Math.atan2(dy, dx), 45, bend / extent, radius / extent, false);
+  }
+
   crest(p: Point, diameter: number, color: RGB, alpha: number, aspect = 1): void {
     const { action, windup, launch, reduced, height, width } = this.frame;
     const { grade, stars, time } = action;
@@ -108,10 +124,10 @@ export class Brush {
     const painted = !this.quiet && !reduced && stars >= 3 && action.strong;
     if (painted) {
       const hero = DEITIES[action.cast.deityId];
-      const kind = hero.id === 'nezha' || action.awakened && hero.id === 'sun_wukong' ? 'lotus' :
+      const kind = hero.id === 'nezha' ? 'lotus' :
         hero.element === 'water' ? 'tide' : PATH_CREST[hero.path];
       const full = stars === 5;
-      const linger = action.index ? .176 : 1 - .87 * smooth((launch - .16) * 1.38);
+      const linger = action.index ? .105 : 1 - .895 * smooth((launch - .06) * 1.58);
       const ceiling = height * (width > height ? .681 : .49);
       const size = Math.min(width * .688, ceiling, diameter * (aspect < .8 ? .88 : 1.06)) *
         (.81 + .19 * windup) * (full ? 1.069 : 1);

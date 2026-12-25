@@ -1,7 +1,7 @@
 """Index *uncut* public Chrome tab takes for quick seeking from file://.
 
 Example:
- python -X utf8 scripts/v3_projection.py --web output/v3/gold-web final-trio
+ python -X utf8 scripts/v3_projection.py --web output/v4/release/web myth4-wide
 Requires FFmpeg with the WebM muxer and the same local PyAV as the recorder.
 The original master remains untouched. Compare every compressed A/V packet
 per track, including its order and presentation time, before trusting the copy.
@@ -56,7 +56,7 @@ def project(folder: Path, fingerprint: str):
         assert log['initial']['viewport'][:3]==[390,844,2] and log['initial']['viewport'][3]>0
     assert (log['width'],log['height'])==((780,1688) if portrait else (1920,1080))
     assert (log['capture']['width'],log['capture']['height'])==(log['width'],log['height'])
-    assert log['samples']==24 and log['bgm']=='fallback' and log['settings']['battleSpeed']==1
+    assert log['samples']==24 and log['bgm']=='audio' and log['settings']['battleSpeed']==1
     assert log['bytes']==master.stat().st_size
     assert log['settings']['autoPlayCards'] and not log['settings']['skipUltCutscene']
     assert summary['codecs']==dict(video='vp9', audio='opus'), summary['codecs']
@@ -127,7 +127,7 @@ def decode(folder: Path):
 
 if __name__=='__main__':
     cli=ArgumentParser(description=__doc__)
-    cli.add_argument('--web',default='output/v3/gold-web')
+    cli.add_argument('--web',default='output/v4/release/web')
     cli.add_argument('names',nargs='+')
     cli.add_argument('--decode',action='store_true',help='Also decode the whole indexed copy and verify every frame')
     opts=cli.parse_args()

@@ -14,6 +14,7 @@ import { BattleChoreographer, calloutLifetime, calloutSpeed, type ChoreoCallback
 import { FxSystem } from '../fxSystem';
 import { formationCaption, SkillTrack, type Cast, type Damage } from '../battleMotion';
 import { drawAction, drawChargedEdge, meleePose, playImpact } from '../battleActionFx';
+import { castSky } from '../battleSky';
 import { cudgelPose, palmSeal } from '../battleWukong';
 import { erlangPose, houndPose } from '../battleErlang';
 import { steedPose } from '../battleFamiliars';
@@ -327,6 +328,38 @@ describe('Causal battle choreography', () => {
           expect(p.tip.y).toBeCloseTo(target.y,4);
         }
       }
+    }
+  });
+
+  it('keeps the four signature strokes on the cast clock and suppresses new trails at reduced motion and turbo', () => {
+    const field = battleLayout(1120,630,false);
+    const home = field.coordinates('player',1), target = field.coordinates('enemy',4);
+    const marks: number[][] = [];
+    const renderer = {
+      width:1120, height:630, propFrames:atlas.frames,
+      beginFxBatch() {}, flushFxBatch() {}, drawAureole() {}, drawProps() {},
+      pushFxQuad(x:number,y:number,w:number,h:number,rgba:number[],rot:number,mode:number,seed:number,size:number) {
+        if (mode >= 45) marks.push([mode,x,y,w,h,...rgba,rot,seed,size]);
+      }
+    } as unknown as GlEngine;
+    for (const [id,kind] of [['sun_wukong','ultimate'],['nezha','exclusive'],['nuwa','ultimate'],['tongtian','exclusive']] as const) {
+      const track = new SkillTrack(cast(id,kind),[hit()],false,[],4,5,true);
+      const time = track.time = track.launchAt + .83*(track.contactAt-track.launchAt);
+      const draw = (reduced:boolean,quiet:boolean) => {
+        const f = track.sample(home,target,1120,630,reduced,field);
+        f.receivers.push(home);
+        if (id==='nuwa') expect(castSky(f,1,0,0)?.mode).toBe(reduced ? undefined : 16);
+        drawAction(renderer,time,f,quiet);
+        return marks.splice(0);
+      };
+      const original = draw(false,false);
+      expect(original.some(m=>m[0]===45),id).toBe(true);
+      expect(original.every(m=>m.every(Number.isFinite)),id).toBe(true);
+      expect(original.some(m=>m[0]===46),id).toBe(id==='sun_wukong');
+      expect(draw(false,false)).toEqual(original);
+      expect(draw(false,true)).toEqual([]);
+      expect(draw(true,false)).toEqual([]);
+      expect(track.time).toBe(time);
     }
   });
 

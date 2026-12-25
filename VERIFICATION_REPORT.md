@@ -1,3 +1,104 @@
+# 封神录 V4 · 六将实机记录
+
+本机入口是 `output/v4/index.html`，可直接游戏、回看横竖屏两局、导入六将样本，或查看 52 招实机对照。离线游戏单独放在 `output/v4/release/edition/offline/index.html`。原录与测试存档留在本地。请给试演档选择空白槽，导入前先核对名字。玩家重玩会重新抽牌。
+
+外部归档目录整体回收后，以断网 Chrome 复测 V3 游戏、原版画册和 V4 演示。全员对照页在 320、390、501、810、1440 像素宽度下通过检查，桌面试玩链接可打开 V4 离线游戏。
+
+## 4.0.0 交付复验
+
+23 个测试文件共 312 项通过。重新构建的 121 个文件与 Web ZIP 和离线打包清单的 SHA-256 逐项相符。Chrome 159 断网打开解压版，三倍速完成首战，选中 1-2，刷新后胜场和倍速保留。两首配乐切换正常，24 个音效载入，无外部请求或 WebGL 错误。
+
+## 出征与构筑
+
+- 新档仍从五将三宝出发。通关 1-1 后，可把孙悟空直接拖进第六格。阵上可换位、移到空位、取消和撤销。先点阵位仍可逐人比较。拖动秘卷时，提示按实际落位显示，点选可按学派筛选，确认前保留原牌。
+- 上限为六张专属、四件灵宝和四张自选秘卷。13 至 14 张起手五张，其余起手四张，手牌上限七张。每轮可免费换牌一次。四宝同系、三加一、两两分组时，各有不同的专属连出顺序，符合时手牌标明返灵。2-1-1 保留首轮首张付费牌返灵和五行反应加成。
+- 旧档不会自行填满阵容。迁移前保存原文，同槽再次导入不同旧档时分别保存。存储空间耗尽时允许单独导出尚未保存的进度。
+- [26 将机制与检验点](docs/v4-heroes.md)涵盖 19 个新设计和 7 个保留机制。试演档把女娲放在哪吒身后，可在战况中读造化层数。一层减伤、三层轮末治疗、五层挡致命伤，证道后同列也能接到造化。
+
+## 视听取舍
+
+参考 [TFT 对站位规则密度的取舍](https://teamfighttactics.leagueoflegends.com/en-gb/news/game-updates/teamfight-tactics-patch-12-11-notes/)，阵位只表达前后排和同列，具体联动在神将详情与战况内展开。沿用[实机与设计研究](docs/v3-design.md)，对照 [Riot 对角色轮廓、特效强度与命中范围的讨论](https://www.leagueoflegends.com/en-us/news/dev/clarity-in-league/)，将角色特写和实战命中分开验收。特写先看脸与招名，落回战场后看兵器、落点和血条。
+
+两张原创 AI 辅助背景图集提供 13 幅景别。哪吒、孙悟空、女娲、通天教主各有主题画面，另 22 将按意象分配其余九幅。人物、光影、墨迹与粒子分层演出。横竖屏各跑 100 条动作路径和 95 个受控场景，各有 67 次兵器末端采样。这些是 WebGL 受控回放，真实连续演出另见下表。
+
+曾经的公开构建开关会同时排除音轨并跳过加载，离线内嵌资源也未走同一读取路径。项目方确认两首编曲可随游戏分发后，开发、Web、Pages 构建和离线打包使用同一套资源。首次交互后主界面播放《未白镇》，战斗使用《云宫迅音》。切入首领时保持进度，跨曲淡变 0.65 秒，连续重击按较强的压低幅度让出声场。慢加载或解码失败时启用合成音乐，失败后自动重试一次，回到前台还能重试。
+
+![女娲在无尽十九重施放五色石](docs/media/v4-nuwa.jpg)
+
+## 无尽十九重 · 默认 1× 全程
+
+| 实录 | 时长 | 视频帧 | 采集频率 | 最大帧间隔 | 音频峰值 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1920 × 1080 | 67.356 秒 | 4,007 | 59.49 Hz | 67 ms | −3.08 dBFS |
+| 390 × 844 触控模拟，2 倍像素密度 | 66.867 秒 | 3,972 | 59.43 Hz | 67 ms | −3.56 dBFS |
+
+两次录制各从相同的预置收藏存档进入正常出征，固定种子 2719，智能出牌、完整特写。先在另一存档预热 4 秒，并预热录制编码器。录像包括出征、四轮战斗和结算。每局出牌 8 张、27 次行动、34 条命中记录。横屏第 35.336 秒、竖屏第 35.101 秒可看女娲。悟空第三棒分别在第 56.311 和 55.764 秒命中闻仲，最后一击 14,318，三击合计 27,046。取自两场的实际帧，原片保留。
+
+<table><tr>
+<td width="58%"><img src="docs/media/v4-contact.jpg" alt="横屏悟空第三击的伤害和战况卷轴"></td>
+<td width="21%"><img src="docs/media/v4-nezha.jpg" alt="竖屏哪吒混天绫起手"></td>
+<td width="21%"><img src="docs/media/v4-scrolls.jpg" alt="撤销后继续更换秘卷的预览"></td>
+</tr></table>
+
+原录与增加索引后的文件逐包比对，音视频编码流和时间戳一致。完整解码 7,979 帧，两个混音轨均无满幅采样。未预热的两次试录在出征时出现 162 和 188 毫秒采集间隔。预热能改善录制条件，玩家冷启动仍有等待。未进行实体手机测试、外接音响听测或硬件声画延迟测量。
+
+## 帧时间与战斗回归
+
+桌面 Chrome 159、RX 7900 XT、1920 × 1080、高画质，新档 1-1，固定种子 2719。旧、新、新、旧顺序，各两局。下面是浏览器实际呈现间隔，包含开场长帧，单位毫秒。
+
+| 构建 | 样本数 | P95 | P99 | P99.9 | 最长 | 超过 50 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 迭代前 | 11,727 | 3.140 | 3.178 | 22.717 | 68.745 | 2 |
+| V4 交付 | 11,728 | 3.141 | 3.160 | 22.707 | 68.738 | 2 |
+
+两轮差异很小。记录的浏览器进程组私有内存峰值约 2 GiB，仍需关注低内存设备。V4 的 2×、极速和跳过特写加减弱动态均与本版 1× 的完整结果摘要一致。最后一种设置下开场有一次 121.823 毫秒间隔，早期构建同项为 121.852 毫秒。结果不代表实机手机帧率。
+
+固定种子战斗对照覆盖 26 将，共 2,784 场，加 264 场高层压力测试。用七套阵容、16 个种子比对旧五将三宝、新五将三宝、新六将四宝。下表是特定样本的观测值，实际胜率还取决于培养、出牌和敌人。
+
+| 组别 | 旧版五将三宝 | 新版五将三宝 | 新版六将四宝 |
+| --- | ---: | ---: | ---: |
+| 非纯防剧情 | 512 / 512 | 512 / 512 | 512 / 512 |
+| 剧情平均轮数 | 6.13 | 6.11 | 4.43 |
+| 非纯防无尽 | 204 / 288 | 202 / 288 | 258 / 288 |
+| 纯防合计 | 0 / 128 | 0 / 128 | 8 / 128 |
+
+六将队优势明显，纯防阵容仍易拖到第 25 轮超时。高层测试记录造化免死 265 次，同列传层 113 次。另查四宝组合 10,626 种、专属路径 95,634 对、换牌情形 2,016 个。脚本与结果留在 `output/v4/sim/`。
+
+## 交付与复验
+
+- 23 个测试文件的 312 项测试通过。TypeScript 和 Vite 构建成功，两次生成的 121 个文件摘要一致。主脚本压缩前约 898 kB，仍有 Vite 分块提示。
+- 320 × 568、390 × 844、667 × 375、844 × 390、1366 × 768、1920 × 1080 六种视窗从旧档走完移位、交换、取消、候补、秘卷筛选和互换、预设、重载、出征与换牌。短屏和长名称组合下布阵栏可以纵向滚动。对连续撤销后的确认按钮与战斗手牌增加了提示遮挡检查。另测 20 种尺寸七张手牌及桌面点击、手机横竖屏触控。
+- Chrome 断网打开离线包，无外部请求，首场两轮获胜。24 个音效加载，音乐从山门切到战斗，再回山门。六将样本验证导入预览、撤销、确认、导出与重载，保留原槽。Web 检查音频信号、音量归零、快速反向切换、同曲续播、阻断请求后的回退与恢复。将 Web 压缩包内容直接挂在本机 `/Mythborne/` 路径，两曲均有输出，无缺失请求。未推送、运行远程 Actions、部署或发布。
+- 本机 `output/v4/release/` 下，离线包 `edition/Mythborne-4.0.0-offline.zip` 共 102,105,618 字节，SHA-256 为 `4477d989c6da25c06a780243add2d73414fdb05eb2eee5c6a33ad549e699fbba`。Web 包 `Mythborne-4.0.0-web.zip` 共 97,429,991 字节，SHA-256 为 `83d8c1d90337aabb34df2dce56af7aa9c4b20db4f29d394beef6ae74051b40b1`。
+- 录制与帧时间数据位于 `output/v3/films/{myth4-wide,myth4-tall,release4}`。受控演出日志位于 `output/v4/art/review`，交互截图在 `output/v4/formation/final-build`。
+
+在新目录复验时可用以下 PowerShell 命令。浏览器脚本需本机 Chrome 与 Python Playwright，录制另需 PyAV 和 FFmpeg。录制名和样本名需未占用。
+
+```powershell
+npm test
+npm run build -- --outDir output/verify4/web --emptyOutDir false
+python -X utf8 scripts/package_offline.py output/verify4/web output/verify4/edition
+python -X utf8 scripts/qa_v3_offline.py output/verify4/edition --browser chrome
+python -X utf8 scripts/qa_v4_audio.py output/verify4/web
+# 在另一个终端运行 npm run dev，按实际端口调整
+python -X utf8 scripts/qa_v4_formation.py --url http://localhost:5173
+python -X utf8 scripts/v3_film_hands.py --name verify4hands --interactive --full-hand --edges
+$env:MYTHBORNE_CAST='verify4cast'
+$env:MYTHBORNE_ENSEMBLES='creation'
+$env:MYTHBORNE_REALMS='verify4'
+node_modules/.bin/vite-node.cmd scripts/v3_film_cast.js
+node_modules/.bin/vite-node.cmd scripts/v3_film_gallery.js
+node_modules/.bin/vite-node.cmd scripts/v3_film_realms.js
+python -X utf8 scripts/qa_v3_rehearsals.py --web output/verify4/web --edition output/verify4/edition --name verify4practice --creation verify4-creation
+python -X utf8 scripts/v3_film.py --web output/verify4/web --cast verify4-creation --name verify4wide --mbps 15 --probe --warm 4 --prime
+python -X utf8 scripts/v3_film.py --web output/verify4/web --cast verify4-creation --name verify4tall --portrait --mbps 11 --probe --warm 4 --prime
+python -X utf8 scripts/v3_projection.py --web output/verify4/web --decode verify4wide verify4tall
+```
+
+---
+
+以下保留 V3 的历史验收记录。`output/v3/index.html` 现提供原版游戏、画册与 V4 演示。V3 十一部旧录像已下架，未纳入 Git。早期构建、研究缓存与临时测试数据已按本轮归档整理计划精简，旧记录中的路径和音乐规则只适用于当时的版本。
+
 # 洪荒神话 · 封神录 V3 实机验收
 
 2026 年 12 月 25 日 · Windows 11 本地公开素材版 · 产品源码 `1f67cb8`

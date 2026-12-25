@@ -35,6 +35,8 @@ function conjure(b: Brush, mount: Beast, p: ReturnType<typeof steedPose>, tone: 
     const trample = extend(toe,p.roll,-side*w*(.382 + .271 * Math.sin(launch*Math.PI)));
     b.beam(trample,toe,tone,alpha*.711,w*.136,16);
     b.star(toe,w*.123,IVORY,alpha*.747);
+    const wake = add(trample,-side*w*.257,-w*.055);
+    b.ribbon(wake,add(trample,0,w*.086),toe,w*.133,tone,alpha*.836);
   }
   for (let i=0; i<3; i++) {
     const phase = i - 1;
@@ -59,7 +61,7 @@ export function whiteBull(b: Brush, tip: Point, alpha: number) {
 
 export function thunderMount(b: Brush, origin: Point, alpha: number) {
   const { action, side, launch, windup, arena, width, scale, reduced } = b.frame;
-  const w = Math.min(width * .414, (arena?.unitH ?? scale * 144) * 1.425);
+  const w = Math.min(width * .479, (arena?.unitH ?? scale * 144) * 1.72);
   const recoil = reduced ? 0 : Math.sin(launch*Math.PI);
   const shoulder = add(origin,-side * w*.198, w * (.244 - .116 * recoil));
   const p = steedPose(shoulder,w * (.68 + .32 * windup),side * (.07 - .121 * recoil),side,false);
@@ -72,7 +74,7 @@ export function thunderMount(b: Brush, origin: Point, alpha: number) {
 
 export function tigerMount(b: Brush, origin: Point, alpha: number, night = false) {
   const { action, side, windup, launch, arena, width, reduced, scale } = b.frame;
-  const w = Math.min(width*.428, (arena?.unitH ?? scale * 133)*1.384);
+  const w = Math.min(width*.464, (arena?.unitH ?? scale * 133)*1.62);
   const stride = reduced ? 0 : Math.sin(Math.PI*launch);
   const shoulder = add(origin, -side*w * (.181 - .127*stride), w*(.194 - .105*stride));
   const p = steedPose(shoulder,w * (.632 + windup*.368),side*(.05 - .145*stride),side,false);
@@ -177,8 +179,22 @@ export function drawBook(b: Brush, origin: Point) {
   const w = Math.min(f.width * .422,(arena?.unitH ?? scale * 143) * (ex ? 1.08 : 1.258));
   const center = add(origin,0,w * (.131 + .035 * Math.sin(t*3.2)));
   const shine = alpha * (1 - smooth((action.time - action.contactAt)/.384));
-  b.crest(center,w*1.719,color,alpha);
+  b.crest(center,w*1.719,color,alpha*.41);
   b.quad(center,w*1.87,w*1.265,INK,alpha*.919,0,1,2,false);
+  if (!b.quiet) {
+    const lift = action.index ? 1 : smooth(launch);
+    const spread = reduced ? 1 : smooth(windup*.96);
+    const panel = add(center,0,-w*(.141+.126*lift));
+    const width = Math.min(f.width*.839,w*2.218) * (.193 + .807*spread);
+    const tilt = side * (.1 - lift*.176);
+    b.gl.pushFxQuad(panel.x,panel.y,width,w*.911,[...color,alpha*.956],tilt,48,t*1.56,0,false);
+    for (const dir of [-1,1]) {
+      const pin = extend(panel,tilt,dir*width*.506);
+      b.quad(pin,w*.965,w*.083,GOLD,alpha,tilt+Math.PI*.5,44,0,false);
+      const bottom = extend(pin,tilt+Math.PI*.5,w*.403);
+      b.star(bottom,w*.146,IVORY,alpha);
+    }
+  }
   if (action.awakened) antlers(b,center,w,alpha);
   const open = .57 + .43 * smooth(windup);
   const roll = side * (-.18 + .231 * open) + .061*Math.sin(t*2.03);
@@ -194,7 +210,7 @@ export function drawBook(b: Brush, origin: Point) {
     const source = lerpPoint(hinge,seat,windup);
     const paper = current ? pageFlight(source,target,launch,w*.225) : source;
     const pulse = current ? smooth(launch * 2) : 0;
-    const sw = w*(.133 + pulse * .181);
+    const sw = w*(.173 + pulse * .235);
     const tilt = mixRotation(a,side,pulse,t+i);
     b.sprite(ex ? 'prop_third_eye' : 'prop_talisman_seal',paper,sw,tilt,current ? shine : alpha);
     if (current) {
@@ -202,6 +218,7 @@ export function drawBook(b: Brush, origin: Point) {
       b.beam(hinge,paper,color,alpha*(.273+.58*k),w*.136,22);
       if (launch > .18) {
         const past = pageFlight(source,target,clamp(launch-.276),w*.225);
+        b.ribbon(source,pageFlight(source,target,launch*.5,w*.225),paper,w*.123,color,shine);
         b.beam(past,paper,IVORY,shine*.82,w*.091,19);
       }
       b.star(paper,sw*.851,IVORY,shine);

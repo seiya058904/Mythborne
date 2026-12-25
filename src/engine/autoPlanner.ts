@@ -1,4 +1,5 @@
 import { DEITIES } from '../data/deities';
+import { CREATION_MAX } from '../data/ascendantSkills';
 import { SECRET_SCROLLS } from '../data/scrolls';
 import { TREASURES } from '../data/treasures';
 import type { BattleState, BattleUnit, CombatCardInstance } from '../types';
@@ -41,6 +42,7 @@ function publicPosition(state: BattleState, adverse = false): Projection {
       maxHp: u.maxHp, hp: u.hp, atk: u.atk, def: u.def, spd: u.spd, crit: u.crit, critDmg: u.critDmg,
       rage: u.rage, alive: u.alive, statuses: u.statuses.map((s) => ({ ...s })),
       passiveUsed: u.passiveUsed, passiveStacks: u.passiveStacks, intent: u.intent,
+      creationStacks: u.creationStacks,
       exclusiveOverride: u.team === 'player' ? u.exclusiveOverride : null,
       plannedAction: u.team === 'player' ? u.plannedAction : 'basic',
       statsDealt: 0, statsTaken: 0, statsHealed: 0, statsShielded: 0, exclusiveCasts: 0,
@@ -51,6 +53,7 @@ function publicPosition(state: BattleState, adverse = false): Projection {
     resonance: state.resonance, spirit: state.spirit, maxSpirit: state.maxSpirit,
     hand: state.hand.map((c) => ({ ...c })), drawPile: [], discardPile: [], exhaustPile: [],
     tuckUsedThisRound: state.tuckUsedThisRound, cardsPlayedThisRound: state.cardsPlayedThisRound,
+    previousExclusivePath: state.previousExclusivePath,
     reusablePlayedUidsThisRound: [...state.reusablePlayedUidsThisRound],
     nextRoundSpiritPenalty: state.nextRoundSpiritPenalty, nextSpiritBonus: state.nextSpiritBonus,
     roundProcs: { ...state.roundProcs }, ccImmunityUsedUids: [...state.ccImmunityUsedUids],
@@ -76,6 +79,10 @@ function unitValue(u: BattleUnit): number {
   value += hp * (boss ? 3.7 : player ? 1 : 1.18);
   value += Math.min(0.18, hp) * 0.8;
   if (support) value += 0.2;
+  if (u.creationStacks) {
+    value += u.creationStacks * .018 + (u.creationStacks >= 3 ? .05 : 0);
+    if (u.creationStacks >= CREATION_MAX) value += hp < .45 ? .36 : .15;
+  }
   value += u.rage / 100 * 0.22 + (u.rage >= 100 ? (boss ? 0.45 : 0.14) : 0);
   for (const s of u.statuses) {
     if (!s.turns) continue;
@@ -197,7 +204,10 @@ export function* searchTurn(
         // number of cards and available slots. The identities of draws remain unknown.
         const nextDraw = Math.min(3, available - draw, 7 - position.hand.length - draw);
         const drawBonus = draw * (position.spirit ? 0.085 : 0.02) + (nextDraw - ifHeld) * 0.055;
-        const value = board - cost + (board < 1000 ? drawBonus : 0);
+        // Equal board results should prefer the order that actually earns the
+        // four-relic refund, leaving enough spirit for another legal play.
+        const paired = position.roundProcs?.duoRefund && !initial.roundProcs?.duoRefund;
+        const value = board - cost + (board < 1000 ? drawBonus + (paired ? .055 : 0) : 0);
         if (value > plan.value + 1e-6) {
           plan.value = value;
           plan.sequence = sequence;

@@ -9,16 +9,12 @@ The V3 interface combines original AI-assisted artwork created specifically for 
 
 ---
 
-## 1. Local Personal-Use BGM Tracks (Strictly Isolated from Public Distribution Builds)
+## 1. Background music
 
-For local personal builds & demonstration playback only, two user-supplied local audio files were transcoded and loudness-normalized into `public/assets/bgm/`:
+The project owner supplied the two 8-bit arrangements and confirmed permission to distribute them with the game. The arrangements and underlying compositions remain the property of their respective rights holders.
+
 - `public/assets/bgm/bgm_menu.m4a`: Non-battle BGM transcoded from local file `【8bit音乐改编】宝可梦-未白镇 (8-bit ver.)_Pokémon-Littleroot Town (8-bit ver.) FC红白机风格BGM_音频.mp4`.
 - `public/assets/bgm/bgm_battle.m4a`: Battle/Boss BGM transcoded from local file `自制8bit音乐：云宫迅音（波形同步）_音频.mp4`.
-- *(Evaluated & rejected)*: Local file `关大洲 《象王行（特别版）》` was tested via `scripts/try_xiangwang_8bit.py`; because dense orchestral polyphony degraded under 8-bit resynthesis (`tonal_concentration 0.7805` vs native 8-bit `0.9362`), its temporary output was deleted and NOT shipped.
-
-**Distribution isolation**
-
-With `MYTHBORNE_PUBLIC_BUILD=1` the build emits only the reviewed art, data, type and 24 sound effects. The two private music files never enter the output tree. The sound engine instead plays the original procedural pentatonic score without requesting private audio. `scripts/sfx_sha256.json` pins the processed CC0 samples. `python scripts/package_offline.py dist` separately checks all public file names, content and music references. The offline packager accepts only a verified public build.
 
 ---
 

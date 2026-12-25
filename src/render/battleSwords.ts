@@ -10,17 +10,27 @@ function bladeCourt(f: MotionFrame, source: Point) {
   const exclusive = a.cast.skillKind === 'exclusive';
   const time = reduced ? .22 : a.time - a.windupAt;
   const w = Math.min(width * (arena?.split ? .268 : .403), height * (arena?.split ? .392 : .253));
-  const roll = side * Math.sin(time * 2.548) * .061;
-  const center = arena?.split ? add(source, -side * w * .136, w * (.159 + .146 * (1 - windup))) :
-    { x: width * (.5 - side * .137), y: height * .563 };
+  const command = !reduced && a.strong ? Math.sin(Math.PI*f.launch) : 0;
+  const roll = side * (Math.sin(time * 2.548) * .061 - .054*command);
+  const center = arena?.split ? add(source, -side * w * .136, w * (.037 + .146 * (1 - windup))) :
+    { x: width * (.5 - side * .137), y: height * .508 };
+  center.y -= w * (.027*command + .042*Math.sin(time*2.47));
   const joint = (x: number, y: number) => avatarJoint(center, w, roll, side, 192, 192, x, y);
   return { center, w, roll, exclusive, time, hands: [joint(53, 110), joint(145, 105)], brow: joint(96, 38), eyes: joint(95, 53) };
 }
 
-function flight(start: Point, dest: Point, t: number, bend: number, exclusive: boolean) {
+function flight(start: Point, dest: Point, t: number, bend: number, exclusive: boolean, f: MotionFrame) {
   const arc = Math.sin(Math.PI * t) * bend;
   const axis = exclusive ? bearing(start, dest) - Math.PI * .5 : 0;
-  return extend(lerpPoint(start, dest, t), axis, arc);
+  const probe = extend(lerpPoint(start, dest, t), axis, arc);
+  // The suspended blade must turn above the action scroll. Clamp
+  // the bend alone, leaving both the true origin and impact intact.
+  const inset = f.width * .047;
+  const low = f.arena?.split ? .753 : .804;
+  return {
+    x: Math.max(Math.min(inset,start.x,dest.x),Math.min(Math.max(f.width-inset,start.x,dest.x),probe.x)),
+    y: Math.max(Math.min(f.height*.119,start.y,dest.y),Math.min(Math.max(f.height*low,start.y,dest.y),probe.y)),
+  };
 }
 
 /** Every straight blade in the atlas has its tip at (93,16), not x=96.
@@ -40,19 +50,25 @@ export function swordPose(f: MotionFrame, source: Point, i: number, court = blad
   const slot = !armed ? source : exclusive ?
     add(center, w * (.624 + .189 * windup) * Math.cos(phi), w * .563 * Math.sin(phi)) :
     add(center, side * w * (i - 1.5) * .365, w * (-.452 - .219 * (i === 1 || i === 2 ? 1 : 0) + .049 * Math.cos(time * 4.71 + i)));
-  const length = armed ? w * (.439 + .177 * smooth(2.49 * t)) :
+  const reach = armed ? w * (.439 + .297 * smooth(2.49 * t)) :
     Math.min(f.width * .248, 119 * f.scale) * (.71 + .29 * windup);
   const rest = !armed ? bearing(source, point) : exclusive ? phi + Math.PI * .5 : Math.PI * .5 + side * (i - 1.5) * .217;
-  const tip0 = extend(slot, rest, length * 45 / 96);
-  const arc = reduced ? 0 : armed ? w * (exclusive ? .264 : .184) * sign : side * 42 * f.scale;
-  const tip = flight(tip0, point, t, arc, exclusive || !armed);
-  const near = flight(tip0, point, Math.max(0, t - .071), arc, exclusive || !armed);
+  const tip0 = extend(slot, rest, (armed ? w*.439 : reach) * 45 / 96);
+  const arc = reduced ? 0 : armed ? w * (exclusive ? .382 : .238) * sign : side * 42 * f.scale;
+  const tip = flight(tip0, point, t, arc, exclusive || !armed, f);
+  const near = flight(tip0, point, Math.max(0, t - .071), arc, exclusive || !armed, f);
   const tangent = bearing(near, tip);
   const offset = Math.atan2(Math.sin(tangent - rest), Math.cos(tangent - rest));
   const angle = rest + offset * smooth(t * 4.23);
+  // Foreshorten only the hilt as the blade clears the lower rank.
+  // The physical tip stays registered during both flight and recall.
+  const room = (f.height*.771 - tip.y) / Math.max(.01,-Math.sin(angle));
+  const length = armed && f.arena?.split && t > 0 ?
+    mix(reach,Math.min(reach,Math.max(w*.32,room)),smooth(t*2.4)) : reach;
   return {
     tip, angle, length, center: extend(tip, angle, -length * 45 / 96),
-    tail: extend(tip, angle, -length * .843), active, returning, t
+    tail: extend(tip, angle, -length * .843), active, returning, t,
+    origin: tip0, bend: arc, destination: point,
   };
 }
 
@@ -69,18 +85,23 @@ export function drawSwords(b: Brush, source: Point) {
     b.quad(center, w * 2.137, w * 2.196, INK, alpha, 0, 1, 12, false);
     b.crest(seal, w * 1.412, a.technique.color, alpha);
     b.sprite('prop_array_sword', seal, radius * 2.002, time * (exclusive ? -.617 : .368),
-      alpha * (ascended ? .554 : .822), false);
+      alpha * (ascended ? .361 : .822), false);
     if (ascended) {
       b.quad(brow, w * .944, w * .946, a.technique.color, alpha * .516, 0, 1, 8);
       for (const hand of hands) b.quad(hand, w * .433, w * .433, IVORY, alpha * .917, 0, 7, 1);
     }
     // The additional swords are a static aureole; no simulated impacts.
     if (exclusive) {
-      const count = ascended ? 16 : 8;
+      const count = ascended ? 12 : 8;
       for (let i = 0; i < count; i++) {
-        const angle = i * TAU / count - time * .526;
-        const p = extend(seal, angle, radius * .975);
-        b.sprite(RELICS[i % 4], p, w * (ascended ? .303 : .248), angle + .449, alpha * .633, true);
+        // The guard points away from the crown in four squads. Each
+        // salutes its own blade, without joining the flight to the target.
+        const squad = i % 4;
+        const angle = squad * TAU / 4 - time*.318 + (Math.floor(i/4)-1)*.26;
+        const prime = a.index % 4 === squad;
+        const length = w * (prime ? .412 : .286);
+        const p = extend(seal, angle, radius * (.822 + (prime ? .097 : 0)));
+        b.sprite(RELICS[squad], p, length, angle, alpha * (prime ? .731 : .278), true, false, AURAS[squad]);
       }
     }
   }
@@ -107,6 +128,13 @@ export function drawSwords(b: Brush, source: Point) {
       b.star(from, w * .168, tone, alpha);
     }
     if (p.t > .01) {
+      if (a.strong && !reduced && !b.quiet && p.active) {
+        const via = flight(p.origin, p.destination, p.t*.5, p.bend, exclusive, f);
+        const power = alpha * smooth(p.t*4) * (1 - smooth((a.time-a.contactAt)/.146));
+        b.ribbon(p.origin, via, p.tip, w*.187, tone, power);
+        const charge = extend(p.tip,p.angle,-p.length*.176);
+        b.quad(charge,w*.737,w*.192,tone,power*.88,p.angle,1,8);
+      }
       const back = extend(p.tail, p.angle, -p.length * .611);
       b.wisp(back, p.tip, tone, alpha * .862, p.length * .169);
       if (!reduced && p.active) {
@@ -117,7 +145,7 @@ export function drawSwords(b: Brush, source: Point) {
       }
     }
     const id = a.strong ? RELICS[i] : a.technique.prop;
-    const opacity = p.active ? alpha : alpha * (.836 + .116 * p.t);
+    const opacity = p.active ? alpha : alpha * (p.returning ? .457 + .151*p.t : .671);
     b.figure(id, p.center, p.length, p.angle, opacity, false);
     if (p.active) b.star(p.tip, p.length * .224, IVORY, alpha);
   }

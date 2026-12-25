@@ -10,6 +10,7 @@ interface Print extends Point {
   angle: number;
   foot: number;
   body: boolean;
+  heavy: boolean;
   last: boolean;
   index: number;
 }
@@ -86,7 +87,7 @@ export class BattleImpact {
       x: target.x, y: target.y, age: 0,
       foot: (arena?.unitH ?? scale * 138) * .40,
       radius: 129 * size * force, tone: color, angle: bearing(actor, target),
-      body: body && heavy, last: heavy && a.last, index: a.index,
+      body: body && heavy, heavy, last: heavy && a.last, index: a.index,
     });
     if (this.marks.length > 6) this.marks.shift();
   }
@@ -152,6 +153,17 @@ export class BattleImpact {
       const opacity = 1 - smooth((t - .51) / .49);
       gl.pushFxQuad(x, y + size * .201, w, w * .477, [...tone, opacity], 0, 25, t, revival ? 1 : 0, false);
       gl.pushFxQuad(x, y + size * .28, w * 1.21, w * .36, [...tone, opacity * .82], 0, 1, 0, 7, true);
+      // The recipient, not the caster, sheds the petals. Keep the
+      // centre column clear for healing and shield totals.
+      for (const side of [-1,1]) for (let i=0; i<3; i++) {
+        const k = (t-i*.077)*1.19;
+        if (k<=0 || k>=1) continue;
+        const arc = side*(.283 + .185*Math.sin(k*Math.PI) + i*.052);
+        const drift = .29 - (.72 + i*.059)*k;
+        const d = size*(.082+.027*i);
+        gl.pushFxQuad(x+arc*size, y+drift*size, d, d*(.38+.26*Math.sin(k*6+i)),
+          [...(i===1 ? IVORY : tone), Math.sin(k*Math.PI)],side*(k*3.71+i),28,k,2,false);
+      }
       if (revival) {
         const d = size * (.94 + .4 * smooth(t * 1.72));
         gl.pushFxQuad(x, y, d, d, [...tone, opacity * .86], 0, 14, t * 3, 4, true);
@@ -171,7 +183,12 @@ export class BattleImpact {
       const t = m.age / (m.body ? .25 : .19);
       if (t < 1) {
         const w = m.radius * 1.98;
-        gl.pushFxQuad(m.x, m.y, w, w * .80, [...m.tone, (1 - smooth(t)) * (m.body ? .98 : .86)],
+        if (m.heavy) {
+          const span = w * (m.last ? 1.19 : .957);
+          gl.pushFxQuad(m.x,m.y,span,span*.81,[...m.tone,.99*(1-smooth(t))],
+            m.angle,47,t,.317*m.index,false);
+        }
+        gl.pushFxQuad(m.x, m.y, w, w * .80, [...m.tone, (1 - smooth(t)) * (m.heavy ? .68 : .86)],
           m.angle + m.index * .21, 11, t, 1, false);
       }
       if (m.body) this.debris(gl, m);

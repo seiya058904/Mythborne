@@ -167,15 +167,12 @@ export class BattleChoreographer {
     const delivery = f.action.technique.delivery;
     const familiar = ['insight','lotus','wings','fan','samadhi','convoy'].includes(f.action.technique.motif) || f.action.awakened &&
       ['niu_mowang','wen_zhong','zhao_gongming','shen_gongbao','nuwa','laojun','pangu','tongtian','yuanshi','ao_bing'].includes(f.action.cast.deityId);
-    const rite = f.action.support || delivery === 'music' || ['binding', 'river'].includes(f.action.technique.motif);
-    if (delivery !== 'trinity' && delivery !== 'silk' && delivery !== 'arrow' && delivery !== 'avatar' &&
-        delivery !== 'eye' && delivery !== 'hound' && delivery !== 'cleave' && !familiar && !rite) return base;
     const a = f.action;
     const manifested = familiar || delivery === 'trinity' || delivery === 'avatar' || delivery === 'eye' || delivery === 'hound';
     const caster = manifested ? .12 + .814 * smooth((f.windup - .52) / .46) : .23;
     const exposure = a.support ? a.responded.has(uid) ? .19 : uid === a.cast.casterUid ? caster : .799 :
       uid === a.cast.casterUid ? caster :
-      uid === a.targetUid ? .76 - f.launch * .44 : a.responded.has(uid) ? .61 : .87;
+      uid === a.targetUid ? .72 - smooth(f.launch * 1.4) * .617 : a.responded.has(uid) ? .59 : .947;
     return Math.min(1, Math.max(base, exposure * f.windup * (1 - f.recover)));
   }
   public formationCenter(team: 'player' | 'enemy'): { cx: number; cy: number } {
@@ -452,8 +449,16 @@ export class BattleChoreographer {
         else if (!a.index) cb.onAudioSkill(a.cast.vfx, a.cast.skillKind);
       }
       if (a.strong && !fx.turbo) {
-        this.focusCameraOn(f.target.x, f.target.y, this.screenW, this.screenH, a.support ? 1.045 : 1.105,
-          a.contactAt - a.time + 0.21, reduced);
+        // Keep the ensemble in frame through a group action. During a
+        // long volley track the line of fire instead of snapping between
+        // victims or zooming back out on every pause between columns.
+        const group = a.damagedUids.size > 1 || a.groupSupport;
+        const lead = a.groupSupport ? .12 : group ? .48 : .91;
+        const push = a.technique.delivery === 'avatar' ? a.last ? 1.124 : 1.071 :
+          a.technique.delivery === 'blade' ? 1.057 : 1.096;
+        this.focusCameraOn(f.width*.5 + (f.target.x-f.width*.5)*lead,
+          f.height*.45 + (f.target.y-f.height*.45)*lead, f.width, f.height, a.support ? 1.034 : push,
+          a.contactAt - a.time + (a.last ? .21 : .335), reduced);
       } else if (!fx.turbo && a.close && f.arena?.split && f.height > 470) {
         // A small push, centred between the footsteps and the contact.
         const lead = .064;
@@ -918,7 +923,7 @@ export class BattleChoreographer {
         const revival = heal && !!ev.revive;
         const major = revival || a?.support && a.strong && !paired && !group;
         if (heal) {
-          if (!turbo && !reducedMotion && !repeat && (revival || a?.technique.motif === 'dew')) {
+          if (!turbo && !reducedMotion && !repeat && (revival || a?.technique.motif === 'dew' || a?.technique.motif === 'stones')) {
             fx.impacts.bloom(ev.targetUid, tv, this.arena?.unitH ?? 111, revival);
           }
           fx.spawnSparks(tv.x, tv.y, repeat ? 3 : 8, [0.35, 0.96, 0.62, 0.95], 95, 6, 0.45, -55, 'star');

@@ -1,3 +1,4 @@
+import { MAX_HEROES } from '../engine/limits';
 import { PACK_TIERS } from '../data/packs';
 import { TREASURE_PACK_TIERS } from '../data/treasures';
 import { accessibleStages } from '../engine/campaignPlan';
@@ -78,7 +79,7 @@ function advice(s:SaveSlotData,stage:StageDef,r:BattleSummaryReport) {
       hint='五行造化阵与兵主加持已在牌库，可减少守御神将，让强攻和五行连携破盾。';
     }
     hint='战至回合上限。'+hint;
-  } else if(r.unitReports.length<5) hint='还有空余的上阵名额，补齐五名神将后再来挑战。';
+  } else if(r.unitReports.length<MAX_HEROES) hint='阵中还有空位，可上阵更多神将再战。';
   const growth=[...dead,...r.unitReports.filter(u=>u.alive)]
     .map(u=>({name:u.name,...heroLink(s,u.deityId)})).find(g=>g.action);
   return `<h3>整军再战</h3><p>${hint}</p>

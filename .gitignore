@@ -1,7 +1,9 @@
 node_modules/
 dist/
 output/
-public/assets/bgm/
+public/assets/bgm/*
+!public/assets/bgm/bgm_menu.m4a
+!public/assets/bgm/bgm_battle.m4a
 *.log
 *.zip
 .DS_Store

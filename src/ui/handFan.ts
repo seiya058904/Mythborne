@@ -1,6 +1,6 @@
 import { DEITIES } from '../data/deities';
 import { TREASURES } from '../data/treasures';
-import { previewCardPlay } from '../engine/battleEngine';
+import { earnsDuoRefund, previewCardPlay } from '../engine/battleEngine';
 import type { GlEngine } from '../render/glEngine';
 import type { BattleState, CardPlayPreview, CombatCardInstance } from '../types';
 import { fanPose, type BattleLayout } from './battleLayout';
@@ -459,11 +459,13 @@ export class HandFanController {
       el.classList.toggle('unplayable',!p.playable);
       el.classList.toggle('sealed',!!c.sealed);
       el.classList.toggle('playable',p.playable);
+      const refund=p.playable && earnsDuoRefund(s,c);
+      el.classList.toggle('refund',refund);
       el.classList.toggle('is-flying-out',this.flight===c.uid);
       el.querySelector('.hc-cost')!.classList.toggle('lack',s.spirit<c.cost);
-      el.querySelector('.hc-hint')!.textContent=c.sealed?'封存':!p.playable?(s.spirit<c.cost?'缺灵':'不可用'):c.reusable?'循环':'消耗';
+      el.querySelector('.hc-hint')!.textContent=c.sealed?'封存':!p.playable?(s.spirit<c.cost?'缺灵':'不可用'):refund?'返灵':c.reusable?'循环':'消耗';
       const source=c.category==='treasure'?TREASURES[c.sourceId].name+' · ':'';
-      el.setAttribute('aria-label',`${source}${c.name} · ${c.cost} 灵力 · ${p.playable?c.desc:p.reason}`);
+      el.setAttribute('aria-label',`${source}${c.name} · ${c.cost} 灵力 · ${refund?'共鸣返还 1 灵力 · ':''}${p.playable?c.desc:p.reason}`);
       if(this.shown.has(c.uid))continue;
       this.shown.add(c.uid);
       if(from && !this.reduced && speed<3) {

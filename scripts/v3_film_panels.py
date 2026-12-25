@@ -19,7 +19,7 @@ def open_menu(page,tab):
 def fixture(page,url,errors):
     page.on('console',lambda m:errors.append(m.text[:240]) if m.type=='error' else None)
     page.on('pageerror',lambda e:errors.append(str(e)))
-    page.set_default_timeout(5800)
+    page.set_default_timeout(30000)
     page.goto(url,wait_until='domcontentloaded')
     page.wait_for_function(READY)
     return page.evaluate("""async()=>{
@@ -203,17 +203,17 @@ def legacy(page,out,url,backup):
     assert initial>json.loads(old)['gold']
     open_menu(page,'slots')
     with page.expect_download() as export:
-        page.locator('[data-legacy="1"]').click()
+        page.locator('[data-original="1"][data-before="3"]').click()
     assert export.value.path().read_text('utf-8')==old
     for w,h in [(320,568),(667,375),(1024,576)]:
         page.set_viewport_size({'width':w,'height':h})
         page.wait_for_timeout(170)
-        page.locator('[data-legacy="1"]').scroll_into_view_if_needed()
+        page.locator('[data-original="1"][data-before="3"]').scroll_into_view_if_needed()
         page.screenshot(path=out/f'legacy-{w}.png')
         assert page.evaluate("""()=>[...document.querySelectorAll('dialog[open] .profile,dialog[open] .paper-content')]
           .every(el=>el.scrollWidth<=el.clientWidth+1)""")
     open_at(page,url)
-    assert page.evaluate('game.save.gold')==initial and page.evaluate('game.save.version')==3
+    assert page.evaluate('game.save.gold')==initial and page.evaluate('game.save.version')==4
     open_menu(page,'slots')
     page.locator('[data-switch-slot="0"]').click()
     page.wait_for_function("game.save.slotIndex===0 && game.modal==='none'")

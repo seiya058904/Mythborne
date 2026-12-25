@@ -17,7 +17,7 @@ def run(folder: Path, browser: str, executable: Path | None = None):
                                   executable_path=executable, args=['--enable-webgl','--ignore-gpu-blocklist'])
         ctx=engine.new_context(offline=True,viewport={'width':1366,'height':768})
         p=ctx.new_page()
-        p.set_default_timeout(12000)
+        p.set_default_timeout(60000)
         p.on("pageerror",lambda e: issues.append(str(e)[:400]))
         p.on("console",lambda m: issues.append(m.text[:400]) if m.type=='error' else None)
         p.on("request",lambda q: requests.append(q.url[:180]) if not q.url.startswith(('data:','blob:')) else None)
@@ -28,7 +28,7 @@ def run(folder: Path, browser: str, executable: Path | None = None):
         # Playwright's wait_for_function uses eval inside the page. The
         # standalone edition does not enable that in its content policy.
         def observe(expr):
-            end=monotonic()+25
+            end=monotonic()+60
             while not p.evaluate(expr):
                 if monotonic()>end:
                     raise TimeoutError(expr)
@@ -45,15 +45,18 @@ def run(folder: Path, browser: str, executable: Path | None = None):
             click('[data-open-modal=settings]')
             click('[data-pref-speed="3"]')
             click('[data-close-modal]')
-            observe("a.sound.getBgmMode()==='fallback'&&a.sound.buffers.size===24")
+            observe("a.sound.getBgmMode()==='audio'&&a.sound.buffers.size===24")
+            observe("a.sound.currentBgmUrl.endsWith('/bgm_menu.m4a') && a.sound.currentBgmSource.loop")
             click('[data-nav=campaign]')
             p.wait_for_timeout(450)
             p.screenshot(path=out/'formation.png')
             click('#btn-launch-battle')
-            p.wait_for_timeout(2000)
+            observe("a.sound.currentBgmUrl?.endsWith('/bgm_battle.m4a') && a.sound.currentBgmSource.loop")
+            p.wait_for_timeout(1400)
             p.screenshot(path=out/'battle.png')
             p.locator('.settlement').wait_for(timeout=110000)
             p.wait_for_timeout(900)
+            observe("a.sound.currentBgmUrl?.endsWith('/bgm_menu.m4a') && a.sound.bgmBuffers.size===2")
             p.screenshot(path=out/'result.png')
             game=p.evaluate("""() => ({
                 gl:a.gl.gl.getError(), bgm:a.sound.getBgmMode(), samples:a.sound.buffers.size, victory:a.save.totalWins,

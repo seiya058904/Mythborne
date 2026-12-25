@@ -582,7 +582,7 @@ export const BATTLE_STROKE_GLSL = `
     if (vane < .081 || vane > .641 || u > .923) rgb = vec3(1.,.873,.468);
     else if (barb < .237) rgb = mix(rgb,vec3(.854,.93,.941),.46);
     a = v_color.a;
-  } else {
+  } else if (mode < 44.5) {
     // Leizhenzi's gilded thunder rod discharges through the outer cap.
     float d = abs(q.x);
     float lathe = abs(q.y);
@@ -593,6 +593,106 @@ export const BATTLE_STROKE_GLSL = `
     if (d > .691 && d < .884) band = vec3(.12,.737,.848);
     if (lathe > edge - .132) band = vec3(.204,.063,.072);
     rgb = abs(q.y + .248) < .121 ? vec3(1.,.957,.684) : band * (.809 - q.y * .31);
+    a = v_color.a;
+  } else if (mode < 45.5) {
+    // Dyed silk with gold selvage. The back of the stroke frays into
+    // narrow threads, the front comes to a point at the weapon itself.
+    float u = q.x * .5 + .5;
+    float bow = max(0.,1. - q.x*q.x);
+    float d = (q.y - seed * bow) / max(.0001,pW);
+    float w = sqrt(bow) * (.36 + .62*u);
+    float edge = abs(d) / max(.001,w);
+    if (edge > 1.34) discard;
+    float thread = sin((d + .096 * sin(u*11.)) * 37. + u*2.);
+    float fleck = fract((d + .032 * sin(u*14.)) * 8.42 + u*.19);
+    if (edge > 1. && (edge < 1.18 || fleck < .54)) discard;
+    if (u < .54 && edge > .23 && fleck < (.54 - u)*1.36) discard;
+    vec3 gold = vec3(1.,.724,.268);
+    vec3 light = mix(vec3(1.,.98,.87),rgb,.13);
+    vec3 body = mix(rgb*.31,rgb*1.22,step(-.15,d));
+    if (thread > .72) body += rgb * .17;
+    rgb = edge > .91 ? gold : edge > .76 ? rgb*.15 : edge < .126 ? light : body;
+    a = v_color.a * smoothstep(.0,.38,u) * (edge > 1. ? .61 : .934);
+  } else if (mode < 46.5) {
+    // The setting sun behind the Great Sage. Cut the low cloud bank
+    // and streamers out of the disc so the distant scene shows through.
+    if (r > 1.) discard;
+    vec2 px = floor(q*107.)/107.;
+    float y = px.y;
+    float edge = length(px);
+    float drift = px.x + seed*.17;
+    float hill = .56 + .06*sin(7.*drift) + .06*cos(17.*drift + y);
+    float mist = sin(y*47. + .36*cos(drift*11.) + 1.1*sin(drift*3.));
+    if (edge > .94) {
+      if (edge < .985 || sin(theta*9. + seed*.72) < -.4) discard;
+      rgb = vec3(1.,.847,.42);
+    } else if (edge > .909) rgb = vec3(1.,.91,.58);
+    else if (y > hill) {
+      if (y > hill + .049 && mist < .45) discard;
+      rgb = mix(rgb,vec3(1.,.72,.25),.28);
+    } else {
+      float band = floor(clamp(.44+.67*y,0.,1.)*8.)/8.;
+      rgb = mix(vec3(1.,.87,.42),rgb,band);
+      if (y > -.48 && mist > .81 && abs(drift) > .31) rgb *= vec3(.86,.56,.51);
+      if (y > .23 && mist > .91) discard;
+    }
+    a = v_color.a;
+  } else if (mode < 47.5) {
+    // An inked impact fan. All splinters start behind the edge and
+    // separate outwards, leaving a transparent window over the contact.
+    float k = seed;
+    float angle = theta * 4.615 + pW;
+    float spoke = floor(angle);
+    float grain = hash1(spoke + pW);
+    float len = (.39 + grain*.56) * (.71 + .29*smoothstep(.0,.42,k));
+    float t = r / len;
+    float v = abs(fract(angle) - .5);
+    float radius = (.22 + .78*grain) * (1.-t) * (1. - k);
+    if (v > radius || t > 1. || t < .13 + .68*k || r > .97) discard;
+    rgb = v > radius*.76 ? vec3(.117,.044,.082) :
+          v < radius*.229 ? vec3(1.,.977,.864) : mix(rgb,vec3(1.,.78,.27),grain*.63);
+    a = v_color.a;
+  } else if (mode < 48.5) {
+    // Bai Ze's folding bamboo screen. Two ranges painted across the
+    // slips, a cinnabar sun, gold end stops and dark lacing.
+    vec2 uv = floor(q*vec2(139.,59.))/vec2(139.,59.);
+    float blade = floor((uv.x + 1.)*12.5);
+    float centre = abs(fract((uv.x + 1.)*12.5)-.5);
+    float top = abs(uv.y + .076*sin(blade*.57+seed));
+    if (top>.893 || centre>.469) discard;
+    vec3 blue = vec3(.041,.157,.184);
+    vec3 gold = vec3(1.,.767,.287);
+    vec3 silk = vec3(.979,.868,.59);
+    float x = uv.x;
+    float ridge = .09 - abs(.48*sin(x*6.2) + .08*cos(x*19.) + .033*sin(x*54.));
+    float nearest = .467 - abs(.481*sin(x*7.41+.9) + .077*sin(x*26.) + .041*cos(x*67.));
+    vec3 paper = mix(silk,rgb,.15+.17*uv.y);
+    if (length((uv-vec2(.267,-.352))*vec2(2.35,1.))<.217) paper=vec3(.82,.219,.094);
+    if (uv.y>ridge) paper=mix(rgb,blue,.421 + .29*(uv.y-ridge));
+    if (uv.y>nearest) paper=blue;
+    if (top>.774 || abs(top-.619)<.024) paper=gold;
+    if (top>.824 || abs(top-.679)<.029) paper=blue;
+    rgb = paper * (.89 + .11*sin(blade+seed) - .28*step(.391,centre));
+    a = v_color.a;
+  } else {
+    // Raised, overlapping plates. The staggered rows taper to a
+    // single keel. Keep the white edges thin against the icy body.
+    float v = q.y*.5+.5;
+    float width = .99 - .73*v*v;
+    float edge = abs(q.x)/width;
+    if (edge>1. || v > .989 - .097*edge) discard;
+    vec2 cell = vec2(q.x*3.5,v*5.);
+    float row = floor(cell.y);
+    cell.x += .5*mod(row,2.);
+    vec2 d = vec2(fract(cell.x)-.5,fract(cell.y));
+    float rim = length(d*vec2(1.,.72));
+    float tip = .684 - rim;
+    vec3 jade = vec3(.037,.163,.321);
+    vec3 pearl = vec3(.843,1.,.957);
+    rgb = mix(jade,rgb,.22+.61*rim);
+    if (tip<.0) rgb = jade;
+    if (abs(tip)<.047 || edge>.941) rgb=pearl;
+    if (edge>.978 || abs(q.x)<.018) rgb=vec3(1.,.715,.281);
     a = v_color.a;
   }
 `;
@@ -637,6 +737,7 @@ export function bindBattleSky(gl: WebGL2RenderingContext, u: BattleSkyUniforms, 
 const SUN = 0, RIFT = 1, STORM = 2, TIDE = 3, LOTUS = 4, ECLIPSE = 5, FLAME = 6, SAMADHI = 7, DUSK = 8;
 
 function aspectOf(f: MotionFrame): number {
+  if (f.action.cast.deityId === 'nuwa') return 16;
   if (f.action.awakened) {
     if (f.action.cast.deityId === 'sun_wukong') return 9;
     if (f.action.cast.deityId === 'nezha') return 10;
@@ -724,6 +825,7 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
   else if (mode == 13) wash = vec3(.807,.171,.081);
   else if (mode == 14) wash = vec3(.117,.379,.635);
   else if (mode == 15) wash = vec3(.488,.147,.337);
+  else if (mode == 16) wash = vec3(.096,.317,.486);
   vec3 shade = col * (.36 - .28 * limb) + light * (.18 + wash * (.52 + .21 * crown));
   shade += wash * (.035 + .085 * crown) * (1. - groundAlpha * .6);
 
@@ -809,6 +911,34 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
   vec2 local = p - hit * ratio;
   vec2 floorPos = local * vec2(1., 2.55);
   float distanceToHit = length(floorPos);
+  // Lower the horizon contrast before introducing the foreground light.
+  // The centre aisle stays dark enough to frame the moving outline.
+  float centre = smoothstep(.0,.33,screen.y) * (1. - smoothstep(.71,1.,screen.y));
+  shade *= .81 - .27 * centre;
+  if (mode == 16) {
+    // A rent in the firmament. Colour floods into the broken edges
+    // as the five fragments separate. The seam knits from left to right.
+    vec2 cloth = p / ratio;
+    float x = cloth.x;
+    float crack = abs(fract(3.71*x)-.5) + .35*abs(fract(x*9.1)-.5) +
+                  .15*abs(fract(x*19.2)-.5);
+    float dy = cloth.y - .075 - crack*.148;
+    float lip = abs(dy);
+    if (lip < .26) {
+      float join = smoothstep(x-.21,x+.21,throwK*1.5-.25);
+      float breadth = (.071+.024*sin(x*23.))*(1.-join) + .004;
+      vec3 gold = vec3(1.,.77,.34);
+      vec3 glass = .54 + .454*cos(vec3(.0,4.19,2.09) + x*6.283 + .26*t);
+      float thread = battleLine(lip-breadth,.0046);
+      float seam = 1. - smoothstep(.0,.073,abs(lip-breadth));
+      vec3 mosaic = mix(vec3(.012,.016,.074),glass,.37*floor(crack*8.)*.125);
+      if (lip < breadth) shade = mix(shade,mosaic,.883);
+      shade += (.61 + .12*join) * (mix(glass,gold,join) * seam + gold * thread);
+      float fall = 1. - smoothstep(.0,.25,max(.0,dy-breadth));
+      float ray = pow(abs(cos((x+.18*dy)*61. + t*.65)),10.);
+      if (dy > breadth) shade += glass * ray * fall * (.08+.21*join);
+    }
+  }
   if (mode == 1) {
     float ramp = smoothstep(.14,.97,throwK);
     float heightK = max(-local.y,0.);
@@ -915,7 +1045,7 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
     shade += reach * amber * battleLine(seam,.047) * (.417 + .491 * pulse);
   }
   float field = 1. - smoothstep(.03,.43 + .12*grade,distanceToHit);
-  shade += tone * field * field * (.044 + .095 * throwK + .45 * pulse);
+  shade += tone * field * field * (.044 + .095 * throwK + .52 * pulse);
   if (release > .001) {
     float echo = length(local);
     float rise = smoothstep(0.,.18,release) * (1. - smoothstep(.17,.65,release));

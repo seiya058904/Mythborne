@@ -91,6 +91,7 @@ function presentationSnapshot(st: BattleState) {
       hp: u.hp, maxHp: u.maxHp, slot: u.slot, shield: getShieldTotal(u),
       rage: u.rage, alive: u.alive, bossPhase: u.bossPhase,
       intent: u.intent && { ...u.intent }, plannedAction: u.plannedAction,
+      creationStacks: u.creationStacks,
       statuses: u.statuses.map(s => ({ ...s })),
     }])),
   };
@@ -310,6 +311,14 @@ export class MythborneApp {
     });
 
     window.addEventListener('click', touchSeal, { capture:true, passive:true });
+    // A receipt for the last action should never obscure the next decision.
+    const dismissReceipt = () => {
+      if (this.toastLayer.firstChild && (this.screen === 'campaign' || this.screen === 'battle')) {
+        this.toastLayer.replaceChildren();
+      }
+    };
+    window.addEventListener('pointerdown', dismissReceipt, { capture:true, passive:true });
+    window.addEventListener('keydown', dismissReceipt, { capture:true, passive:true });
     const unlock = () => this.sound.unlock();
     window.addEventListener('pointerdown', unlock, { passive: true });
     window.addEventListener('keydown', unlock, { passive: true });
@@ -650,6 +659,7 @@ export class MythborneApp {
       bossPhase: u.bossPhase,
       intent: u.intent && displayedIntent(u.intent,id=>this.battleState?.units.find(v=>v.uid===id)?.slot),
       plannedAction: u.plannedAction,
+      creationStacks: u.creationStacks,
       statuses: u.statuses,
     };
   }
@@ -703,6 +713,7 @@ export class MythborneApp {
     } else if (ev.type === 'status') {
       const du = snap.units.get(ev.targetUid);
       if (du) {
+        if (ev.creationStacksAfter != null) du.creationStacks = ev.creationStacksAfter;
         if (ev.statusesAfter) {
           du.statuses = ev.statusesAfter;
           du.shield = du.statuses.find(s => s.kind === 'shield')?.value ?? 0;
@@ -945,6 +956,8 @@ export class MythborneApp {
       return;
     }
     this.sound.playCardDraw(0);
+    const drawn = this.battleState.hand.at(-1);
+    if (drawn) this.showToast(`换得「${drawn.name}」`);
     this.hoveredCardUid = null;
     this.hoveredCardPreview = null;
     this.syncBattleHud();
@@ -1698,7 +1711,7 @@ export class MythborneApp {
       const card=st?.hand.find(c=>c.uid===this.hoveredCardUid);
       const armed=this.handFan.isArmed();
       const show=!!(p && st && card && !this.battleAutoPlay && !this.choreo.isBusy());
-      host.innerHTML=show?currentCardDetail(card!,p!,armed,this.handFan.canExchange(),tacticPower(this.save,card!.category,card!.sourceId)):'';
+      host.innerHTML=show?currentCardDetail(card!,p!,armed,this.handFan.canExchange(),tacticPower(this.save,card!.category,card!.sourceId),!!this.battleState?.tuckUsedThisRound):'';
       host.onclick=e=>{
         const op=(e.target as Element).closest<HTMLButtonElement>('[data-card-order]')?.dataset.cardOrder;
         if(op) this.handFan.command(op);

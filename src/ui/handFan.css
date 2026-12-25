@@ -154,3 +154,11 @@ body.calm .hc-glare { display:none; }
   .hc-cost { font-size:14px; }
   .hc-foot { font-size:9px; }
 }
+
+.hand-card.refund .hc-cost { box-shadow:0 0 0 2px #afffcf,0 0 9px #30ffbf; border-radius:50%; }
+.hand-card.refund .hc-hint { color:#9bffd1; }
+.hand-card.refund .hc-cost::after {
+  position:absolute; content:'+1'; top:82%; left:1px; padding:1px 3px;
+  font:700 max(10px,.56em)/1.05 var(--font-ui); color:#b9ffdf; background:#074e42;
+  border:1px solid #6cd4ac; border-radius:5px 1px;
+}

@@ -523,3 +523,120 @@
   .scroll-rack b { font-size:16px; }
   .presets .miniature small { text-wrap:balance; }
 }
+
+/* Four artifact stands share one row. The empty stand remains a full touch target. */
+.campaign .relic-rack { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.campaign .relic-rack button { min-width:0; }
+.relic-rack .relic-stand.vacant { min-height:clamp(55px,min(9.3vh,7.64vw),144px); margin-bottom:1vh; }
+.relic-stand.vacant .sigil { width:2.3em; height:2.3em; color:#d9bd7b; padding:6px; border:1px dashed; border-radius:50%; }
+.on-stage .relic-rack button:nth-child(4) .artwork { animation-delay:-3s; }
+.campaign .relic-rack .rating { margin-inline:0; }
+.campaign .resonance-crest button { max-width:19%; }
+.campaign .undo-lineup { color:#91f6dc; font-weight:600; }
+.campaign .moving-card { width:clamp(62px,9vw,115px); }
+.campaign .moving-card::after {
+  content:attr(data-hint); position:absolute; bottom:96%; left:50%; translate:-50% 0;
+  padding:4px 8px; white-space:nowrap; color:#ffe8a7; font-size:14px;
+  background:#0b2228; border-radius:9px 2px; border:1px solid #eab85b;
+}
+.campaign .card-row h4 small { font:500 var(--small) var(--font-ui); color:var(--pale); }
+.campaign .card-row h4::after { order:1; }
+.campaign .card-row h4 button { order:2; font:600 var(--small) var(--font-ui); min-height:36px; padding:5px 12px; }
+.campaign .scroll-picker { display:flex; flex-direction:column; gap:8px; height:100%; }
+.scroll-picker .arrange-heading { margin-block:4px; }
+.scroll-picker .scroll-slots,.scroll-picker .scroll-filters { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; }
+.scroll-picker :is(.scroll-slots,.scroll-filters) button {
+  background:#0b2325; border:1px solid #b89050a8; color:var(--paper); border-radius:10px 3px;
+  display:grid; place-items:center; font-size:var(--small); padding:6px 2px; min-height:38px;
+}
+.scroll-picker .scroll-slots :is(.artwork,.sigil) { width:clamp(32px,6vh,72px); }
+.scroll-picker .scroll-slots .sigil { height:30px; }
+.scroll-picker .scroll-slots button[aria-pressed=true],.scroll-picker .scroll-rack button[aria-pressed=true] {
+  background:radial-gradient(ellipse at center,#296159,#122c2e); border-color:#95ffcf;
+  color:#fff2b6; box-shadow:inset 0 0 0 2px #13201e,inset 0 0 0 3px #96dec4;
+}
+.scroll-picker .scroll-filters button[aria-pressed=true] { background:linear-gradient(#ffe5a5,#e1a548); color:#321709; }
+.scroll-picker .scroll-rack { overflow:auto; min-height:91px; align-content:start; flex:1; padding:2px; }
+.scroll-picker .scroll-rack p { grid-column:1/-1; color:var(--pale); }
+.scroll-confirm { border-top:1px solid #edc57861; text-align:center; padding-block:6px; }
+.scroll-confirm p { font-size:var(--small); color:var(--pale); margin-block:3px; }
+.scroll-confirm .pair { margin:5px 0; justify-content:center; }
+.scroll-confirm .power-compare { margin:6px auto; }
+.scroll-confirm .pair button { padding:6px 12px; min-height:40px; }
+@media(max-width:590px) {
+  .campaign .relic-rack .relic-stand.vacant { min-height:clamp(39px,7.4vh,92px); }
+  .campaign .relic-rack .relic-stand .artwork { max-width:88%; }
+  .campaign .scroll-picker .scroll-slots button { font-size:13px; }
+  .campaign .scroll-picker .arrange-heading button { padding-inline:5px; }
+  .scroll-confirm .pair button { padding-inline:8px; }
+  .campaign .scroll-confirm { font-size:14px; }
+}
+@media(min-width:551px) and (max-width:959px) and (max-height:500px) {
+  .campaign .relic-rack .relic-stand.vacant { min-height:35px; margin-bottom:0; }
+  .campaign .on-stage .relic-rack button { justify-content:center; }
+  .campaign .scroll-picker { display:grid; height:auto; grid-template-columns:1fr 1fr; }
+  .scroll-picker .arrange-heading,.scroll-picker .scroll-slots { grid-column:1/3; }
+  .scroll-picker .scroll-rack { grid-column:1; grid-template-columns:1fr; max-height:40vh; }
+  .scroll-picker .scroll-confirm { grid-area:3/2/5/3; align-self:start; }
+}
+
+@media(max-width:550px) and (max-height:705px) {
+  .campaign .scroll-picker { gap:4px; }
+  .campaign .scroll-picker .arrange-heading { margin:0; }
+  .campaign .scroll-picker .scroll-slots :is(.artwork,.sigil) { display:none; }
+  .campaign .scroll-picker :is(.scroll-slots,.scroll-filters) button { padding:2px; min-height:34px; }
+  .campaign .scroll-picker .scroll-rack { min-height:60px; }
+  .campaign .scroll-picker .scroll-rack button { min-height:53px; padding:4px; }
+  .campaign .scroll-picker .scroll-confirm { padding:3px 0 0; }
+  .campaign .scroll-picker .scroll-confirm .pair { margin:3px 0 0; }
+  .campaign .scroll-picker .power-compare { flex-wrap:nowrap; margin-block:1px; padding-block:2px; }
+  .campaign .scroll-picker .power-compare em { flex-basis:auto; }
+  .campaign .scroll-confirm .pair button { min-height:34px; padding-block:3px; font-size:14px; }
+}
+
+/* Reserve portraits are two-axis grips. The name strip stays pannable. */
+.reserves { margin-bottom:7px; background:linear-gradient(90deg,transparent,#031a20d9 10% 90%,transparent); }
+.reserve-list { display:flex; gap:7px; overflow-x:auto; overscroll-behavior-x:contain; padding:3px; }
+.reserve-list button {
+  display:flex; flex:none; align-items:center; gap:6px; padding:3px 9px 3px 4px; cursor:grab;
+  background:linear-gradient(105deg,color-mix(in srgb,var(--tier) 25%,#0c2024),#092023);
+  color:#ffecc0; border:1px solid #c59554; border-radius:12px 4px;
+}
+.reserve-list button>i { width:clamp(44px,6.3vh,80px); aspect-ratio:1; overflow:hidden; border-radius:10px 2px; touch-action:none; }
+.reserve-list button>i .artwork { width:100%; }
+.reserve-list button b,.reserve-list button small { display:block; }
+.reserve-list button small { font-size:var(--small); color:var(--pale); }
+.reserve-list button[aria-pressed=true],.arrange-heading button[aria-expanded=true],.scroll-slots button.aimed {
+  border-color:#8dffe0; box-shadow:inset 0 0 16px #61ffd966; outline:1px solid #83efda;
+}
+.scroll-picker .scroll-slots button { touch-action:none; cursor:grab; }
+:is(.reserve-list,.scroll-slots) .moving { opacity:.45; }
+.squad-field.choosing .fighter .rating { font-size:clamp(12px,1.04vw,19px); }
+.squad-field.choosing .fighter .rating.gain { color:#91ffcf; }
+.squad-field.choosing .fighter .rating.loss { color:#ffaca3; }
+.campaign .reserves+.squad-field .fighter { --portrait-h:clamp(62px,10vh,165px); }
+@media(min-width:960px) and (max-width:1260px) {
+  .campaign .on-stage .arrange-heading .squad-seal { display:none; }
+}
+@media(max-width:590px) {
+  .campaign .reserves+.squad-field button.fighter { --portrait-h:clamp(42px,8vh,80px); }
+  .campaign .reserves+.squad-field .hero-name small { display:none; }
+  .campaign .on-stage .arrange-heading:has([data-plan=reserves]) { padding:0; gap:2px; }
+  .campaign .on-stage .arrange-heading:has([data-plan=reserves]) button { padding-inline:7px; }
+}
+@media(max-width:550px) and (max-height:665px) {
+  .campaign .reserves+.squad-field button.fighter { --portrait-h:42px; }
+  .campaign .reserves+.squad-field .hero-name b { font-size:15px; }
+  .campaign .reserves+.squad-field .fighter .rating { font-size:12px; }
+  .reserve-list button>i { width:36px; }
+}
+@media(min-width:551px) and (max-width:959px) and (max-height:500px) {
+  .campaign .on-stage .war-compass { inset-inline:0; }
+  .campaign .reserves+.squad-field button.fighter { --portrait-h:42px; }
+  .campaign .reserves+.squad-field .fighter .rating { font-size:12px; }
+  .reserves { display:flex; align-items:center; gap:6px; }
+  .reserves .command-tip { flex:0 0 10em; }
+  .reserve-list button>i { width:36px; }
+  .scroll-picker .scroll-confirm .pair { gap:4px; }
+  .scroll-picker .scroll-confirm .pair button { padding-inline:6px; }
+}
