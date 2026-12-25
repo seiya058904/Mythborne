@@ -21,6 +21,8 @@
 <p align="center">
   <a href="https://seiya058904.github.io/Mythborne/"><strong>▶ Play in Your Browser</strong></a>
   &nbsp;·&nbsp;
+  <a href="#showcase">Endgame Save</a>
+  &nbsp;·&nbsp;
   <a href="#combat">⚔️ Combat</a>
   &nbsp;·&nbsp;
   <a href="#heroes">✦ Heroes</a>
@@ -33,23 +35,23 @@
 </p>
 
 <p align="center">
-  <sub>V4.0.0 &nbsp;·&nbsp; 26 HEROES &nbsp;·&nbsp; 24 TREASURES &nbsp;·&nbsp; 18 SCROLLS &nbsp;·&nbsp; WEBGL 2 &nbsp;·&nbsp; 简体中文</sub>
+  <sub>V5.0.0 &nbsp;·&nbsp; 26 HEROES &nbsp;·&nbsp; 24 TREASURES &nbsp;·&nbsp; 18 SCROLLS &nbsp;·&nbsp; WEBGL 2 &nbsp;·&nbsp; 简体中文</sub>
 </p>
 
 <p align="center">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/v4-contact.jpg" />
-    <img src="docs/media/v4-staff.webp" width="100%" alt="Real V4 combat: Sun Wukong strikes Wen Zhong three times in the Endless Trial." />
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/v5-contact.jpg" />
+    <img src="docs/media/v5-staff.webp" width="100%" alt="Sun Wukong lands three staff strikes against Luohou in V5." />
   </picture>
   <br />
-  <sub><strong>Sun Wukong · Three-hit ultimate</strong> &nbsp;·&nbsp; Endless Trial XIX &nbsp;·&nbsp; 27,046 damage &nbsp;·&nbsp; <a href="docs/media/v4-contact.jpg">View final impact</a></sub>
+  <sub><strong>Sun Wukong · Three-hit ultimate</strong> &nbsp;·&nbsp; Endless Trial XX &nbsp;·&nbsp; 26,775 damage &nbsp;·&nbsp; <a href="docs/media/v5-contact.jpg">View final impact</a></sub>
 </p>
 
 ---
 
 > **Six gods. Fourteen cards. A world of myth.**
 >
-> Recruit a pantheon of legendary figures, position your heroes in two ranks and build a deck that grows with your formation. Let intelligent card play guide the battle, or take direct control of every hand. Win personal trials to awaken a second form — changing both the hero's portrait and the way they fight.
+> Recruit a pantheon of legendary figures, position your heroes in two ranks and build a deck that grows with your formation. Let intelligent card play guide the battle, or take direct control of every hand. Choose who receives your next **鸿蒙道源**. An ascension changes the hero’s title, portrait, abilities and performance in battle.
 
 ## ✦ The Mythborne Experience
 
@@ -62,8 +64,8 @@
     </td>
     <td width="50%" valign="top">
       <h3>☯️ Ascension</h3>
-      <p><sub>26 HEROES · TWO FORMS · PERSONAL TRIALS</sub></p>
-      <p>Train familiar gods and immortals, overcome their ordeals, unlock new portraits and awaken distinct abilities. Build around the heroes you love.</p>
+      <p><sub>26 HEROES · TWO FORMS · ONE RARE OFFERING</sub></p>
+      <p>Spend one, four or nine pieces of primordial jade to awaken a trained hero. Preview the new portrait, divine gift and effect on your party before you commit.</p>
     </td>
   </tr>
   <tr>
@@ -83,40 +85,40 @@
 <a id="combat"></a>
 ## ⚔️ A Battlefield of Gods · 神魔演武
 
-Each hero brings a distinct visual identity to the battlefield, from the Monkey King's sweeping staff to Nezha's fire lotus and Nuwa's protection. Skill cut-ins, contact flashes, particles and damage feedback are timed to the action.
+Watch the ground under the target. Lightning races across the stone, a shield catches the blow or splits apart, and the card recoils. Pangu saves the drum for the last cut of his axe. Nuwa's lotus blooms beneath the ally she saves.
 
 <p align="center">
-  <a href="docs/media/v4-monkey.jpg"><img src="docs/media/v4-monkey.jpg" width="100%" alt="Sun Wukong raises his staff against a red sun" /></a>
+  <a href="docs/media/v5-monkey.jpg"><img src="docs/media/v5-monkey.jpg" width="100%" alt="Sun Wukong raises his staff against a red sun" /></a>
   <br />
-  <sub><strong>Sun Wukong</strong> — A signature ultimate, captured in V4 combat.</sub>
+  <sub><strong>Sun Wukong</strong> — His staff splits the sky in V5.</sub>
 </p>
 
 <table>
   <tr>
-    <td width="50%" align="center" valign="top"><a href="docs/media/v4-contact.jpg"><img src="docs/media/v4-contact.jpg" width="100%" alt="The final strike of Sun Wukong's three-hit combo" /></a></td>
-    <td width="50%" align="center" valign="top"><a href="docs/media/v4-nuwa.jpg"><img src="docs/media/v4-nuwa.jpg" width="100%" alt="Nuwa casts Five-Colored Stone during the Endless Trial" /></a></td>
+    <td width="50%" align="center" valign="top"><a href="docs/media/v5-contact.jpg"><img src="docs/media/v5-contact.jpg" width="100%" alt="The final strike of Sun Wukong's three-hit combo" /></a></td>
+    <td width="50%" align="center" valign="top"><a href="docs/media/v5-nuwa.jpg"><img src="docs/media/v5-nuwa.jpg" width="100%" alt="Nuwa casts Five-Colored Stone during the Endless Trial" /></a></td>
   </tr>
   <tr>
-    <td align="center"><strong>The final impact</strong><br /><sub>Three strikes, one decisive finish.</sub></td>
-    <td align="center"><strong>Five-Colored Stone · 五色补天</strong><br /><sub>Nuwa brings divine protection to the party.</sub></td>
+    <td align="center"><strong>The third strike</strong><br /><sub>13,372 damage to Luohou.</sub></td>
+    <td align="center"><strong>Five-Colored Stone · 五色石·补天圣佑</strong><br /><sub>Nuwa brings divine protection to the party.</sub></td>
   </tr>
 </table>
 
 <p align="center">
-  <a href="docs/media/v4-nezha.jpg"><img width="30%" src="docs/media/v4-nezha.jpg" alt="Nezha summons a ring of fire" /></a>
-  <a href="docs/media/v4-hit.jpg"><img width="30%" src="docs/media/v4-hit.jpg" alt="Wukong lands the third strike for 14,318 damage" /></a>
-  <a href="docs/media/v4-blessing.jpg"><img width="30%" src="docs/media/v4-blessing.jpg" alt="Nuwa raises the Five-Colored Stone" /></a>
-  <br /><sub>Nezha &nbsp;·&nbsp; Sun Wukong &nbsp;·&nbsp; Nuwa — V4 portrait-layout gameplay captures</sub>
+  <a href="docs/media/v5-thunder.jpg"><img width="30%" src="docs/media/v5-thunder.jpg" alt="Leizhenzi takes flight against a lightning storm" /></a>
+  <a href="docs/media/v5-hit.jpg"><img width="30%" src="docs/media/v5-hit.jpg" alt="The third staff strike lands for 13,372 damage" /></a>
+  <a href="docs/media/v5-lotus.jpg"><img width="30%" src="docs/media/v5-lotus.jpg" alt="Luohou calls forth the black lotus" /></a>
+  <br /><sub>Leizhenzi &nbsp;·&nbsp; Sun Wukong &nbsp;·&nbsp; Luohou — V5 portrait battle</sub>
 </p>
 
 <a id="heroes"></a>
 ## ✦ From Mortal Legend to Divine Form · 神将证道
 
-**26 playable gods and immortals**, each with a unique combat identity, personal ordeal and a second form. Ao Bing, Sun Wukong and Nuwa showcase the transformation from the initial portrait to ascension.
+**26 playable gods and immortals**, each with a personal gift and a second form. Ao Bing, Sun Wukong and Nuwa showcase the transformation from the initial portrait to ascension.
 
 <p align="center">
-  <kbd><img width="116" src="docs/media/v4-ao_bing.webp" alt="Ao Bing, initial form" /><img width="116" src="docs/media/v4-ao_bing_awakened.webp" alt="Ao Bing, ascended form" /><br /><sub>敖丙 · Ao Bing</sub></kbd>
-  <kbd><img width="116" src="docs/media/v4-sun_wukong.webp" alt="Sun Wukong, initial form" /><img width="116" src="docs/media/v4-sun_wukong_awakened.webp" alt="Sun Wukong, ascended form" /><br /><sub>孙悟空 · Sun Wukong</sub></kbd>
+  <kbd><img width="116" src="docs/media/v4-ao_bing.webp" alt="Ao Bing, initial form" /><img width="116" src="art/deities/ao_bing_awakened.png" alt="Ao Bing, ascended form" /><br /><sub>敖丙 · Ao Bing</sub></kbd>
+  <kbd><img width="116" src="docs/media/v4-sun_wukong.webp" alt="Sun Wukong, initial form" /><img width="116" src="art/hero-trial/sun_wukong_awakened.png" alt="Sun Wukong, ascended form" /><br /><sub>孙悟空 · Sun Wukong</sub></kbd>
   <kbd><img width="116" src="docs/media/v4-nuwa.webp" alt="Nuwa, initial form" /><img width="116" src="docs/media/v4-nuwa_awakened.webp" alt="Nuwa, ascended form" /><br /><sub>女娲 · Nuwa</sub></kbd>
   <br /><sub>INITIAL FORM → ASCENDED FORM &nbsp;·&nbsp; Original in-game card art</sub>
 </p>
@@ -125,15 +127,44 @@ Each hero brings a distinct visual identity to the battlefield, from the Monkey 
   <tr>
     <td width="50%" valign="top">
       <h3>Distinct Playstyles</h3>
-      <p>Ascended Wukong can redirect a combo when his target falls. Nuwa builds layers of <strong>造化</strong>, progressing from damage reduction to healing and fatal-blow protection; her ascended form protects a companion in the same column.</p>
+      <p>Ascended Wukong can redirect a combo when his target falls. Nuwa builds layers of <strong>造化</strong>, progressing from damage reduction to healing and fatal-blow protection. Her ascended form protects a companion in the same column.</p>
       <p><a href="docs/v4-heroes.md"><strong>Explore all 26 heroes →</strong></a></p>
     </td>
     <td width="50%" valign="top">
       <h3>Meaningful Growth</h3>
-      <p>Train to level 50 with automatic advancement milestones. Earn the second form through a personal trial. Compare individual cards and your formation with the estimated <strong>战力</strong> power ledger.</p>
+      <p>Train to level 50 with automatic advancement milestones. Open <strong>神将</strong> and choose a hero to inspect both forms under <strong>证道预览</strong>. Compare individual cards and your formation with the estimated <strong>战力</strong> power ledger.</p>
     </td>
   </tr>
 </table>
+
+### Choosing an ascension
+
+The base rarity determines summon odds. Each hero has one destined second form. Ascension keeps levels, stars, skill ranks and formation slots. Preview the new form and your remaining Dao Sources before confirming. You can revisit the ceremony free of charge.
+
+<p align="center">
+  <a href="docs/media/v5-pledge.jpg"><img width="64%" src="docs/media/v5-pledge.jpg" alt="Laozi's ascension preview with the offering and remaining Dao Sources" /></a>
+  <a href="docs/media/v5-ascended.jpg"><img width="17%" src="docs/media/v5-ascended.jpg" alt="The new portrait, title and power gain after ascension" /></a>
+  <br /><sub>太上老君 → 大道天尊 &nbsp;·&nbsp; An offering of four Dao Sources</sub>
+</p>
+
+| Destined form | Training | 鸿蒙道源 | Finish |
+| --- | ---: | ---: | --- |
+| 神品 | 30 | 1 | Hammered gold and jade |
+| 太初 | 45 | 4 | Cinnabar lacquer with gold inlay |
+| 天曜 | 40, or 50 for Wukong, Nezha and Yang Jian | 9 | Iridescent foil |
+
+The first clear of **4-3** awards one Dao Source and **5-3** awards two. Every third Endless floor gives one on its first clear. Each hero pack can independently award one extra, including free packs. The chances are **1%** for 玄鹤灵卷, **4%** for 紫霄仙卷 and **10%** for 洪荒圣卷. This roll leaves the hero guarantees intact.
+
+<a id="showcase"></a>
+### Try the endgame · 九霄万象
+
+[Download the V5 endgame save](https://raw.githubusercontent.com/seiya058904/Mythborne/main/docs/Mythborne-V5-Endgame.json) · [Inspect the JSON](docs/Mythborne-V5-Endgame.json)
+
+1. Save the linked JSON file to your device. Open **设置 → 存档管理 · 导入 / 导出**. Choose **导入** on an **空白存档** and select the file.
+2. Check the name **九霄 · 万象归一** and choose **确认导入**. Leave your usual playthrough in its own slot.
+3. Start **无尽 · 第 20 重** at **1×** with **智能出牌** on. Ao Bing sets up lightning reactions while Pangu and Nuwa sustain the formation. Watch Luohou’s second phase and Wukong’s three-hit staff. Your draws may vary.
+
+The file includes all 26 heroes at level 50, 23 ascensions, all 24 treasures at level 20, all 18 scrolls and three formations. Keep the water and thunder team or load **三昧焚天** or **四剑贯日** from **阵容 → 预设**. Sha Wujing, Laozi and Yunxiao are ready to demonstrate each price tier using the 99 Dao Sources in the save.
 
 <a id="formation"></a>
 ## 🃏 Build Your Own Pantheon · 布阵与神通
@@ -141,7 +172,7 @@ Each hero brings a distinct visual identity to the battlefield, from the Monkey 
 Your lineup is your deck. A full formation brings six hero cards, four treasure cards and four chosen scrolls into a fourteen-card deck. Leaving a seat empty can also be a tactical choice.
 
 <p align="center">
-  <a href="docs/media/v4-campaign.jpg"><img src="docs/media/v4-campaign.jpg" width="100%" alt="Six heroes in two ranks, four treasures, and the enemy scouting panel" /></a>
+  <a href="docs/media/v5-campaign.jpg"><img src="docs/media/v5-campaign.jpg" width="100%" alt="Six heroes in two ranks, four treasures, and the enemy scouting panel" /></a>
   <br /><sub><strong>Formation &amp; scouting</strong> · Six editable positions, four treasures and a preview of the opposing lineup.</sub>
 </p>
 
@@ -151,13 +182,13 @@ Your lineup is your deck. A full formation brings six hero cards, four treasure 
     <td width="50%" align="center" valign="top"><a href="docs/media/v4-hand.webp"><img src="docs/media/v4-hand.webp" width="100%" alt="Bai Ze's selected card in a five-card opening hand" /></a></td>
   </tr>
   <tr>
-    <td valign="top"><strong>Deckcraft &amp; resonance</strong><br /><sub>Choose four scrolls from eighteen; equip treasures across Martial, Immortal and Mystic paths to unlock resonance effects.</sub></td>
+    <td valign="top"><strong>Deckcraft &amp; resonance</strong><br /><sub>Choose four scrolls from eighteen. Equip treasures across Martial, Immortal and Mystic paths to unlock resonance effects.</sub></td>
     <td valign="top"><strong>Your hand, your decision</strong><br /><sub>Take over from intelligent card play, plan skill chains, preserve unused cards and exchange one card for free each round.</sub></td>
   </tr>
 </table>
 
-- **24 treasures across four tiers** — inspect their art, active abilities and passive effects; enhance them with the same training resource used for heroes.
-- **18 elective scrolls** — combine arts, arrays and reactive guardians; choose replacements without rebuilding the whole party.
+- **24 treasures across four tiers** — inspect their art, active abilities and passive effects. Enhance them with the same training resource used for heroes.
+- **18 elective scrolls** — combine arts, arrays and reactive guardians. Choose replacements without rebuilding the whole party.
 - **Five party presets per save** — compare builds, swap positions directly and explore different combinations.
 
 <a id="first-expedition"></a>
@@ -167,15 +198,15 @@ Explore the East Sea, Flaming Mountains, Heavenly Gate, Sword Array and Primordi
 
 1. Choose **踏入洪荒** to begin with five heroes, three treasures and four scrolls. Inspect the enemy and select **出征**.
 2. Clear the first encounter to recruit the Monkey King, then try him in the sixth seat.
-3. Open **寻仙** to discover heroes and treasures. Train your favorites, complete personal trials and strengthen your party.
+3. Open **寻仙** to discover heroes and treasures. Train your favorites, then compare their ascended forms in **神将**.
 4. Return to the campaign or challenge the Endless Trial with your strongest formation.
 
-> **No account required.** Play directly in a modern WebGL 2 browser; progress is stored locally. Three save slots, exportable backups and V3 save migration are supported.
+> **No account required.** A modern WebGL 2 browser keeps progress in three local slots. You can export a backup from Settings. V5 reads saves from V1 through V4.
 
 <p align="center">
   <a href="https://seiya058904.github.io/Mythborne/"><strong>▶ Begin Your Journey · 踏入洪荒</strong></a>
   &nbsp;·&nbsp;
-  <a href="VERIFICATION_REPORT.md">V4 Playtest Report</a>
+  <a href="VERIFICATION_REPORT.md">V5 Playtest Report</a>
   &nbsp;·&nbsp;
   <a href="#top">Back to Top ↑</a>
 </p>
@@ -205,7 +236,9 @@ The game is in Simplified Chinese. Select **踏入洪荒**, inspect the enemy fo
 | Dismiss a dialog, step back from the collection or cancel a hand selection | Escape |
 | Frame statistics | F3 |
 
-There are three local save slots and up to five party presets per slot. Select the portrait beside **本地存档** on the title screen to export a backup before moving a file or changing browsers. V4 preserves V3 formations, empty slots and presets.
+Each of the three slots stores up to five party presets. Open **设置 → 存档管理 · 导入 / 导出** or the player portrait on the title screen. Export your main slot before changing browsers or devices. In battle, Settings exports saved progress without the live turn.
+
+Import shows both profiles before you confirm an overwrite. The latest pre-replacement or pre-reset copy is available for export, alongside migration originals. An invalid or newer save stays protected. An older campaign keeps its trained heroes, existing ascensions, presets and deliberately empty slots. Past qualifying first clears award their Dao Sources once on migration.
 
 </details>
 
@@ -239,11 +272,11 @@ The Python packager uses the standard library. It verifies the files and sound h
 <details>
 <summary><strong>Art, credits and project notes</strong></summary>
 
-The cover is an AI-assisted illustration created for this page. The portraits are game assets. The portrait layouts were captured in a simulated phone viewport. The battle loop is a silent excerpt from a V4 run at normal speed.
+The cover is an AI-assisted illustration created for this page. The portraits are game assets. The portrait layouts were captured in a simulated phone viewport. The battle loop is a silent excerpt from a V5 run at normal speed. The deck and hand examples show the existing V4 controls.
 
 Mythborne draws on traditional mythology, *Journey to the West* and *Investiture of the Gods*. The game's portraits, encounters and character interpretations were created for this project. Selected effect frames, sound samples and shader techniques come from [OpenDuelyst](https://github.com/open-duelyst/duelyst). The Chinese display face is [Ma Shan Zheng](https://fonts.google.com/specimen/Ma+Shan+Zheng). See [LICENSE](LICENSE) and [third-party provenance](THIRD_PARTY_LICENSES.md).
 
-[Art direction](docs/v3-design.md) · [Rendering studies](docs/v3-art.md) · [Combat choreography](docs/v3-choreography.md) · [Strategy research](docs/v3-strategy-live.md) · [Project handoff](HANDOFF.md)
+[V5 art and motion](docs/v5-art.md) · [Art direction](docs/v3-design.md) · [Rendering studies](docs/v3-art.md) · [Combat choreography](docs/v3-choreography.md) · [Strategy research](docs/v3-strategy-live.md) · [Project handoff](HANDOFF.md)
 
 </details>
 

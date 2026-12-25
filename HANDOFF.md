@@ -1,4 +1,14 @@
-# Mythborne V4 · 工作交接
+# Mythborne V5 · 5.0.0
+
+当前维护入口为 [V5 维护与复验](docs/v5-handoff.md)、[实机报告](VERIFICATION_REPORT.md) 和 [美术分镜](docs/v5-art.md)。从 [GitHub Pages](https://seiya058904.github.io/Mythborne/) 游玩，或用本地正式构建。下方 V4 及更早的检查点仅供历史查阅。
+
+- 证道使用鸿蒙道源。已拥有的初相可直接查看目标神相和消耗，复核余量后再确认。保留旧档中的培养、空位及证道成果。使用独立浏览器空槽导入 [九霄 · 万象归一](docs/Mythborne-V5-Endgame.json)。
+- 63 张画的固定编号与 27 幅改绘见美术说明。交接时审阅的全员第三版在本机 `output/v5/numbered-v3.png`，原始交接过程存于 `output/v5/final/handoff-original.md`。正式 Web 和离线包在本机 `output/v5/final/gold/`，两份完整录制在 `output/v3/films/v5-gold-wide/` 与 `output/v3/films/v5-gold-portrait/`。这些本机目录由 Git 忽略。
+- 上线链路为 main 触发 Pages 工作流。以实际部署提交、线上入口引用的脚本和样式及空槽实测为准。不要按目录版本号清理本机验证资料。
+
+---
+
+## Mythborne V4 · 历史交接
 
 本轮起点为本机 main 的 `7279714`。正式版为 4.0.0。公开入口为 [GitHub Pages](https://seiya058904.github.io/Mythborne/)，由 main 的 Pages 工作流构建。下轮从最近成功部署的提交开始，核对 Actions 的 headSha 与线上 index.html 引用的 JS 和 CSS。仅修改文档不会触发部署。构建、验收与限制见 [V4 实机报告](VERIFICATION_REPORT.md)，逐将检验点见 [26 将](docs/v4-heroes.md)。
 
