@@ -2,7 +2,7 @@
 
 ## 2026-12-26 V7.0 性能与战力精修 · 已完成验收与收尾发布
 
-本轮基于 V7.0 `92a9496` 完成**旗舰级性能优化 + 移动端群伤/多段流畅度与画面降噪 + 战力校准验收 + 离线包与离线 HTML 报告**，已定向提交并推送至 `main` 触发 GitHub Pages 部署。本机全部终版证据与基线（`output/refine/{base,opt2,release-v2,*.json,*.log}`、`output/playwright/refine/{{base,v2}*,pixels-v2,courts-v2,showcase-v2-*}`）及历史 `output/v3..v7` 完整保留；经授权已将本轮已淘汰的 1.56 GB 中间产物移入 Windows 回收站。仓库内原有的 2 个历史未跟踪文件（`public/assets/ui/river.webp`、`scripts/v61_cleanup_recycle.ps1`）未纳入提交并原样保留。
+本轮基于 V7.0 `92a9496` 完成**旗舰级性能优化 + 移动端群伤/多段流畅度与画面降噪 + 战力校准验收 + 离线包与离线 HTML 报告**，已定向提交（代码部署提交 `3cae593`）并推送至 `main`，GitHub Actions `#51967433254` 已自动部署并验收线上页面通过。本机全部终版证据与基线（`output/refine/{base,opt2,release-v2,*.json,*.log}`、`output/playwright/refine/{{base,v2}*,pixels-v2,courts-v2,showcase-v2-*}`）及历史 `output/v3..v7` 完整保留；经授权已将本轮已淘汰的 `1.56 GB` 中间产物及 2 个历史未跟踪遗留文件（`public/assets/ui/river.webp`、`scripts/v61_cleanup_recycle.ps1`）安全移入 Windows 回收站，当前工作区完全干净（`3.97 GB`）。
 
 ### 终版产物与核心结果
 
