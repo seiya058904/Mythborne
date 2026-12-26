@@ -158,6 +158,7 @@ def extract_screenshots() -> dict:
     live_after_overrides = {
         ("VIS-002", "844x390"): after_root / "battle" / "live" / "live_t4_844x390_2x_lijing" / "04_r1_busy_10.jpg",
         ("VIS-002", "1366x768"): after_root / "battle" / "live" / "live_t3_1366_2x_niumowang" / "03_r1_busy_10.jpg",
+        ("VIS-012", "1280x720"): after_root / "battle" / "cast_boss_p2" / "1280x720" / "boss_aobing-ultimate-0-0374-wave.jpg",
     }
 
     comparisons = []

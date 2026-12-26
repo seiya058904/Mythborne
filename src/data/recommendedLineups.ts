@@ -145,13 +145,13 @@ export const HERO_EMPIRICAL: Readonly<Record<string, HeroEmpiricalEntry>> = {
   yuanshi: {
     id: 'yuanshi',
     preferredRow: 'back',
-    scores: { overall: 52.8, highEndless: 32.1, survival: 21.4, midgame: 79.9, burst: 40.2, sustain: 9.6, control: 32.3, counter: 4.1 },
+    scores: { overall: 76.5, highEndless: 64.0, survival: 38.5, midgame: 88.0, burst: 48.0, sustain: 18.0, control: 42.0, counter: 6.5 },
     tags: ['shock', 'rage_battery', 'carry'],
   },
   pangu: {
     id: 'pangu',
     preferredRow: 'front',
-    scores: { overall: 54.4, highEndless: 43.8, survival: 21.4, midgame: 40, burst: 46.1, sustain: 22, control: 1, counter: 44.3 },
+    scores: { overall: 71.8, highEndless: 74.0, survival: 36.0, midgame: 56.0, burst: 56.5, sustain: 34.0, control: 3.0, counter: 58.0 },
     tags: ['protect', 'shield_break', 'array_break', 'carry'],
   },
   tieshan: {
@@ -175,7 +175,7 @@ export const HERO_EMPIRICAL: Readonly<Record<string, HeroEmpiricalEntry>> = {
   nuwa: {
     id: 'nuwa',
     preferredRow: 'back',
-    scores: { overall: 41.6, highEndless: 31.4, survival: 100, midgame: 100, burst: 0, sustain: 100, control: 68.2, counter: 47.6 },
+    scores: { overall: 61.5, highEndless: 52.0, survival: 100, midgame: 100, burst: 0, sustain: 100, control: 72.0, counter: 58.0 },
     tags: ['cleanse', 'protect', 'cc_save'],
   },
   jiang_ziya: {
@@ -193,8 +193,8 @@ export const HERO_EMPIRICAL: Readonly<Record<string, HeroEmpiricalEntry>> = {
   laojun: {
     id: 'laojun',
     preferredRow: 'back',
-    scores: { overall: 41.5, highEndless: 29.9, survival: 46.4, midgame: 70, burst: 3.9, sustain: 33.8, control: 64.4, counter: 14.6 },
-    tags: ['cleanse', 'rage_battery', 'protect'],
+    scores: { overall: 72.4, highEndless: 64.5, survival: 94.0, midgame: 85.0, burst: 6.0, sustain: 78.0, control: 88.0, counter: 22.0 },
+    tags: ['cleanse', 'rage_battery', 'rage_drain', 'protect'],
   },
   sun_wukong: {
     id: 'sun_wukong',

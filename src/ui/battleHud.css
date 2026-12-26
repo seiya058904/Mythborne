@@ -314,7 +314,7 @@
 .battle-alert.danger { background:#401b19b5; border-color:#f09977; }
 .skirmish .compact-wing {
   display:none; align-items:center; gap:5px; position:absolute;
-  left:auto; right:6px; top:calc(var(--header-h) + 2px); transform:none; z-index:20;
+  left:50%; right:auto; top:calc(var(--header-h) + 2px); transform:translateX(-50%); z-index:20;
   padding:2px 8px; max-width:94vw; min-height:22px; border-radius:999px;
   background:#07191cd9; border:1px solid #d5ab6478; box-shadow:0 2px 6px #0008;
   font-size:11px; line-height:1.15; font-weight:600; color:var(--moon); white-space:nowrap;
@@ -326,7 +326,7 @@
 .skirmish .compact-wing .cw-foe { color:#ffba9c; }
 .skirmish .compact-wing .cw-guard { color:#d9c0ff; }
 .skirmish .compact-wing .cw-danger { color:#ffd980; background:#7f1d1f; padding:0 5px; border-radius:999px; border:1px solid #ff9d7e99; }
-.skirmish.resolving .compact-wing { opacity:.35; }
+.skirmish.resolving .compact-wing { opacity:.62; }
 .skirmish.focusing .compact-wing { opacity:0; pointer-events:none; }
 @media(max-width:1230px) {
   .battle-stage-title { font-size:19px; }

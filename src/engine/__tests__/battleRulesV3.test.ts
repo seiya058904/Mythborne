@@ -363,8 +363,8 @@ describe('Displayed values and their combat sources', () => {
     const desc = (id: string) => hand.find((c) => c.sourceId === id)!.desc;
     expect(desc('xingtian')).toContain('气血上限29.04%的护盾');
     expect(desc('xingtian')).toContain('22%攻击加成');
-    expect(desc('yuanshi')).toContain('270.6%雷伤');
-    expect(desc('yuanshi')).toContain('191.4%雷伤');
+    expect(desc('yuanshi')).toContain('283.8%雷伤');
+    expect(desc('yuanshi')).toContain('204.6%雷伤');
     expect(desc('taiji_scroll')).toContain('恢复34.02%气血');
     expect(desc('taiji_scroll')).toContain('气血上限34.02%的护盾');
     expect(desc('taiji_scroll')).toContain('减伤18%');
@@ -374,7 +374,7 @@ describe('Displayed values and their combat sources', () => {
     const { state, allies: [hero, ally] } = fixture(['pangu', 'zhu_bajie'], { skill: 4 });
     hero.rage = 100;
     const before = getShieldTotal(hero);
-    const expected = Math.round(getEffectiveAtk(state, hero) * 0.9 * getSkillMultiplier(4));
+    const expected = Math.round(getEffectiveAtk(state, hero) * 1.15 * getSkillMultiplier(4));
     const events = executeArenaRound(state);
     expect(events.filter((e) => e.type === 'shield' && e.sourceUid === hero.uid)).toMatchObject([
       { amount: expected, shieldAfter: before + expected },

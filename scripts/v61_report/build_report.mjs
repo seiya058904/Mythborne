@@ -217,7 +217,10 @@ function buildPayload() {
   }
 
   // 3. Exact Battle Counts Ledger (zero fabrication)
+  const phaseAExact = 3600;
+  const phaseAFast = 25200;
   const items = [
+    { label: 'Phase A 引擎双模式校准 (exact vs fast 97.92% 一致)', exact: phaseAExact, fast: phaseAFast },
     { label: 'V6.0 基线 Exp1 全26将对照 (heroes_v60)', exact: getExactCount(h60.meta), fast: getFastCount(h60.meta) },
     { label: 'V6.0 基线 Exp2 灵宝/共鸣/秘卷 (loadout_v60)', exact: getExactCount(l60.meta), fast: getFastCount(l60.meta) },
     { label: 'V6.0 基线 Exp3 11赛道进化 + 28队 Held-Out', exact: getExactCount(lu60.meta), fast: getFastCount(lu60.meta) },
@@ -229,7 +232,7 @@ function buildPayload() {
     { label: 'V6.1 Final Exp3 11赛道进化 + 29队×600场双 Held-Out', exact: getExactCount(lu61.meta), fast: getFastCount(lu61.meta) },
     { label: 'V6.1 Final Exp4 52k 协同矩阵 + 首领热力图终验', exact: getExactCount(m61.meta), fast: 0 },
     { label: 'Exp6 实证推荐引擎 A/B 对照 (8画像 × 3方法)', exact: getExactCount(recEval.meta), fast: 0 },
-    { label: 'Suite 1 战斗引擎 Fuzz 压力测试 (fuzz_engine.mjs)', exact: 3196, fast: 0 },
+    { label: 'Suite 1 战斗引擎 Fuzz 压力测试 (fuzz_engine.ts)', exact: 3196, fast: 0 },
   ];
 
   const v60Exact = getExactCount(h60.meta) + getExactCount(l60.meta) + getExactCount(lu60.meta) + getExactCount(ab60.meta) + getExactCount(m60.meta);
@@ -238,8 +241,8 @@ function buildPayload() {
   const p1Fast = getFastCount(luP1.meta);
   const finExact = getExactCount(h61.meta) + getExactCount(l61.meta) + getExactCount(lu61.meta) + getExactCount(m61.meta);
   const finFast = getFastCount(lu61.meta);
-  const coreExact = v60Exact + p1Exact + finExact;
-  const coreFast = v60Fast + p1Fast + finFast;
+  const coreExact = phaseAExact + v60Exact + p1Exact + finExact;
+  const coreFast = phaseAFast + v60Fast + p1Fast + finFast;
   const recExact = getExactCount(recEval.meta);
   const fuzzExact = 3196;
   const grandTotal = coreExact + coreFast + recExact + fuzzExact;
@@ -461,7 +464,13 @@ function buildPayload() {
     v60Soak: benchV60.soak,
     v61Soak: benchV61.soak,
     compatSource,
-    compatEnv: compat.environment,
+    compatEnv: {
+      chromeChannel: compat.environment?.chromeChannel || 'Chrome Stable',
+      playwrightChromium: compat.environment?.playwrightChromium ? 'Playwright Chromium (isolated)' : null,
+      playwrightFirefox: compat.environment?.playwrightFirefox ? 'Playwright Firefox (isolated)' : null,
+      edgeInstalled: Boolean(compat.environment?.edgeInstalled),
+      adbDevices: compat.environment?.adbDevices ?? 0,
+    },
     compatCases: compat.cases.map(c => ({
       engine: c.engine,
       mode: c.mode,
@@ -484,7 +493,7 @@ function buildPayload() {
       hasV61Compat,
       hasV61After: assets.screenshots.hasV61AfterDir,
       afterMatches: assets.screenshots.afterMatchesFound,
-      vitestTotal: 393,
+      vitestTotal: 394,
       vitestBaseline: 360,
       fuzzSaveChecks: 3316,
       battleCounts: {

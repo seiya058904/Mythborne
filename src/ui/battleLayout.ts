@@ -9,7 +9,7 @@ export function battleLayout(w:number, h:number, boss:boolean) {
   const top=(short?44:stack?48:clamp(h*.07,55,78))+(twoTiers?29:0);
   const fanHeight=Math.round(short?clamp(h*.215,60,110):stack?clamp(h*.166,83,167):clamp(h*.214,105,246));
   const dock=fanHeight+(stack?60:short?10:20);
-  const arenaTop=split?Math.max(top+7,h*.266):top;
+  const arenaTop=split?Math.max(top+7,h*.266):(w<=1090?top+24:top);
   const remaining=h-arenaTop-dock;
   const pitch=remaining/(split?2:4.12);
   const lane=split?Math.min(.118*w,.228*h):Math.min((w>=1050 && !short?.194:.291)*w,h*(short?.545:.335),352);
@@ -30,7 +30,7 @@ export function battleLayout(w:number, h:number, boss:boolean) {
     }
     return {
       x:Math.round(w/2+((slot%3)-1)*lane-(lateral?Math.min(36,lane*.132):0)),
-      y:Math.round(top+pitch*(row+.5+(enemy?0:.12))),
+      y:Math.round(arenaTop+pitch*(row+.5+(enemy?0:.12))),
     };
   };
   return { width:w,height:h,short,stack,split,top,arenaTop,fanHeight,dock,pitch,lane,lateral,unitW,unitH,handW,sides,coordinates };

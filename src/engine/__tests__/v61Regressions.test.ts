@@ -437,22 +437,63 @@ describe('V6.1 Task 3 & Task 4: Balance mechanics, power calibration & copy accu
     expect(getStatus(tongtian, 'heartlink')).toBeDefined();
     // Awakened Nuwa exclusive card has no contradictory '复活1名队友' text
     const nuwaCard = [...state.hand, ...state.drawPile].find((c) => c.sourceId === 'nuwa')!;
-    expect(nuwaCard.desc).toContain('复活全部阵亡队友至45%气血');
+    expect(nuwaCard.desc).toContain('复活全部阵亡队友至60%气血');
     expect(nuwaCard.desc).not.toContain('复活1名队友');
 
-    // Nuwa ultimate grants atk_up 0.15 and keeps statsDealt === 0
+    // Nuwa ultimate grants atk_up 0.22 + crit_up 0.16 and keeps statsDealt === 0
     nuwa.rage = 100;
     executeArenaRound(state);
-    expect(getStatus(tongtian, 'atk_up')?.value).toBe(0.15);
+    expect(getStatus(tongtian, 'atk_up')?.value).toBe(0.22);
+    expect(getStatus(tongtian, 'crit_up')?.value).toBe(0.16);
     expect(nuwa.statsDealt).toBe(0);
     expect(assess({ id: 'nuwa', level: 50, realm: 4, stars: 5, skillLv: 5, awakened: true }).profile.strike).toBe(0);
 
-    // Awakened max-Heartlink at >=75% HP grants reserve + rage at round start
+    // Awakened max-Heartlink at >=70% HP grants reserve + rage at round start
     getStatus(tongtian, 'heartlink')!.stacks = 3;
-    tongtian.hp = Math.round(tongtian.maxHp * 0.76);
+    tongtian.hp = Math.round(tongtian.maxHp * 0.72);
     tongtian.rage = 0;
     executeArenaRound(state);
     expect(getStatus(tongtian, 'reserve')?.stacks).toBeGreaterThanOrEqual(1);
+  });
+
+  it('Origin Four-Saint buffs: Pangu 30% shield/24% DR/50% axe, Yuanshi team buffs+fallback rage, Laojun AoE debuffs+elixir, Nuwa +35 rage revive', () => {
+    // 1. Pangu opening shield 30%
+    const pg = makeFixture(['pangu'], [{ deityId: 'enemy_yaksha', slot: 3, level: 10, hpMult: 180, atkMult: 0.2 }]);
+    expect(getShieldTotal(pg.allies[0])).toBe(Math.round(pg.allies[0].maxHp * 0.30));
+
+    // 2. Yuanshi ult grants full-team atk_up 0.20 + crit_up 0.15 + fallback +12 rage when no enemy buffs
+    const ys = makeFixture(['yuanshi', 'tongtian'], [{ deityId: 'enemy_yaksha', slot: 3, level: 10, hpMult: 180, atkMult: 0.2 }]);
+    ys.allies[0].rage = 100;
+    ys.allies[1].rage = 0;
+    executeArenaRound(ys.state);
+    expect(getStatus(ys.allies[1], 'atk_up')?.value).toBe(0.20);
+    expect(getStatus(ys.allies[1], 'crit_up')?.value).toBe(0.15);
+    expect(ys.allies[1].rage).toBeGreaterThanOrEqual(12);
+
+    // 3. Laojun ult buffs allies AND applies AoE atk_down 0.24 + def_down 0.28 to enemies
+    const lj = makeFixture(['laojun', 'tongtian'], [
+      { deityId: 'enemy_yaksha', slot: 3, level: 10, hpMult: 180, atkMult: 0.2 },
+      { deityId: 'enemy_yaksha', slot: 4, level: 10, hpMult: 180, atkMult: 0.2 },
+    ]);
+    lj.allies[0].rage = 100;
+    executeArenaRound(lj.state);
+    expect(getStatus(lj.allies[1], 'atk_up')?.value).toBe(0.26);
+    expect(getStatus(lj.allies[1], 'def_up')?.value).toBe(0.24);
+    expect(getStatus(lj.allies[1], 'crit_up')?.value).toBe(0.16);
+    for (const foe of lj.foes) {
+      expect(getStatus(foe, 'atk_down')?.value).toBe(0.24);
+      expect(getStatus(foe, 'def_down')?.value).toBe(0.28);
+    }
+
+    // 4. Nuwa awakened ult revives fallen ally to 45% HP + 35 rage
+    const nw = makeFixture(['nuwa', 'tongtian'], [{ deityId: 'enemy_yaksha', slot: 3, level: 10, hpMult: 180, atkMult: 0.1 }]);
+    nw.allies[1].alive = false;
+    nw.allies[1].hp = 0;
+    nw.allies[1].rage = 0;
+    nw.allies[0].rage = 100;
+    executeArenaRound(nw.state);
+    expect(nw.allies[1].alive).toBe(true);
+    expect(nw.allies[1].rage).toBeGreaterThanOrEqual(35);
   });
 
   it('Sun Wukong carryover applies duel marks to next target', () => {
@@ -578,7 +619,8 @@ describe('V6.1 Task 3 & Task 4: Balance mechanics, power calibration & copy accu
     fLao.state.spirit = 8;
     expect(drawAndPlay(fLao.state, 'art_aegis_bell').res.ok).toBe(true);
     expect(drawAndPlay(fLao.state, 'fantian_yin').res.ok).toBe(true);
-    expect(getStatus(fLao.allies[1], 'atk_up')?.value).toBe(0.12);
+    expect(getStatus(fLao.allies[1], 'atk_up')?.value).toBe(0.18);
+    expect(getStatus(fLao.allies[1], 'reserve')?.stacks).toBeGreaterThanOrEqual(1);
   });
 
   it('Feng Huo Banner direct-damage bonus applies ONLY to fire attackers, and Qian Kun Ding thorns is capped at 45% defender maxHp', () => {

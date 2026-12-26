@@ -1501,12 +1501,14 @@
       ${s61.map((p, i) => `<circle cx="${sx(i).toFixed(1)}" cy="${sy(p.heapMB).toFixed(1)}" r="4" fill="#4fd4b5"/><text x="${sx(i).toFixed(1)}" y="${(sy(p.heapMB) - 8).toFixed(1)}" text-anchor="middle" fill="#4fd4b5" font-size="10">${p.heapMB.toFixed(2)}</text><text x="${sx(i).toFixed(1)}" y="${sH - 8}" text-anchor="middle" fill="#9ab0b8" font-size="10">第${p.battle}战</text>`).join('')}
     </svg>`;
 
+    const soakSpan = s61.length >= 2 ? `${s61[0].heapMB.toFixed(2)}→${s61[s61.length - 1].heapMB.toFixed(2)} MB` : '持平';
+
     $('#sec-perf-mount').innerHTML = `
       <div class="panel panel-gilt" style="margin-bottom:16px">
         <div class="panel-head">
           <div>
             <h3 class="panel-title">安静窗口 6 视口/倍速 V6.0 vs V6.1 实机性能 A/B 对比</h3>
-            <p class="panel-sub">数据源：V6.0 <code>bench_v60_quiet.json</code> vs V6.1 <code>${esc(D.meta.benchSource)}</code>（每项 2 轮重复中值 · AMD RX 7900 XT · 0 长任务 & 玩法一致）</p>
+            <p class="panel-sub">数据源：V6.0 <code>bench_v60_quiet.json</code> vs V6.1 <code>${esc(D.meta.benchSource)}</code>（每项 2 轮重复均值；首行 1366×768 1× 含 r0 冷启着色器首次编译，r1 暖启 Boot 为 1,274→286 ms、Frame0 为 74.9→71.9 ms）</p>
           </div>
           <span class="badge b-jade">已动态读取实机 JSON</span>
         </div>
@@ -1517,10 +1519,11 @@
         <div class="table-wrap" style="margin-top:12px">
           <table class="obs-table">
             <thead><tr><th>视口/倍速</th><th class="num">Boot (V6.0→V6.1)</th><th class="num">startBattle</th><th class="num">Frame0 rAF</th><th class="num">稳态 P99</th><th class="num">Evictions</th><th class="num">Peak VRAM</th></tr></thead>
-            <tbody>${cases.map(c => {
+            <tbody>${cases.map((c, ci) => {
               const v1 = v61Map[c.case] || {};
+              const coldTag = ci === 0 ? ' <small style="color:var(--parchment-dim)">(含r0冷启)</small>' : '';
               return `<tr>
-                <td style="font-weight:600">${esc(c.case)}</td>
+                <td style="font-weight:600">${esc(c.case)}${coldTag}</td>
                 <td class="num">${c.bootWallMs.toFixed(0)} → <strong style="color:var(--jade)">${(v1.bootWallMs || 0).toFixed(0)} ms</strong></td>
                 <td class="num">${c.startBattleMs.toFixed(1)} → <strong style="color:var(--jade)">${(v1.startBattleMs || 0).toFixed(1)} ms</strong></td>
                 <td class="num">${c.frame0RafMs.toFixed(1)} → ${(v1.frame0RafMs || 0).toFixed(1)} ms</td>
@@ -1555,7 +1558,7 @@
           <div class="panel-head">
             <div>
               <h3 class="panel-title">连战压力浸泡稳定性（0 内存泄漏 · 0 WebGL 错误）</h3>
-              <p class="panel-sub">连续 5 战安静窗口浸泡（V6.1 碧玉 7.88→8.67 MB 持平）+ 10 战全界面循环 GC 浸泡（10.7→11.55 MB）</p>
+              <p class="panel-sub">连续 5 战安静窗口浸泡（V6.1 碧玉 ${soakSpan} 持平）+ 10 战全界面循环 GC 浸泡（10.7→11.55 MB）</p>
             </div>
           </div>
           ${soakSvg}
@@ -1607,7 +1610,7 @@
     $('#sec-method-mount').innerHTML = `
       <div class="grid-2" style="margin-bottom:16px">
         <div class="panel panel-gilt">
-          <div class="panel-head"><h3 class="panel-title">1,872,832 场实测明细账本（精准策略 vs 快速预筛严格分层）</h3></div>
+          <div class="panel-head"><h3 class="panel-title">${fmtInt(bc.grandTotal)} 场实测明细账本（精准策略 vs 快速预筛严格分层）</h3></div>
           <div class="table-wrap"><table class="obs-table">
             <thead><tr><th>实验模块</th><th class="num">精准 autoPlanner</th><th class="num">快速引擎预筛</th><th class="num">小计</th></tr></thead>
             <tbody>
@@ -1626,7 +1629,7 @@
               <tr><td>Exp3 双盲 V6.0 对照 Held-Out</td><td class="num"><code>90011..90617</code> (400 场/队)</td><td>进化阶段从未见过的独立验证种子</td></tr>
               <tr><td>Exp3 全新 V6.1 独立 Held-Out</td><td class="num"><code>91009..91381</code> (200 场/队)</td><td>彻底排除超参过拟合风险</td></tr>
               <tr><td>Exp4 52k 矩阵 & 首领热力图</td><td class="num"><code>60400001</code> / <code>80111..80513</code></td><td>全 325 对神将均达 2,280–2,515 场</td></tr>
-              <tr><td>Vitest & Fuzz 确定性</td><td class="num"><strong>393/393</strong> 单测 · <strong>200/200</strong> 确定性</td><td><strong>500/500</strong> autoPlanner 零状态污染</td></tr>
+              <tr><td>Vitest & Fuzz 确定性</td><td class="num"><strong>${D.meta.vitestTotal}/${D.meta.vitestTotal}</strong> 单测 · <strong>200/200</strong> 确定性</td><td><strong>500/500</strong> autoPlanner 零状态污染</td></tr>
             </tbody>
           </table></div>
         </div>

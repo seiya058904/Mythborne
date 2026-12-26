@@ -18,7 +18,7 @@ export function corePressure(id:string, atk:number, crit:number, critDmg:number,
     (.45*basic.power+.55*peak) * reach * (1+Number(!!ultimate.ignoreShield)*.07);
 }
 
-export const LINK = {bonus:.09, max:3, threshold:.35, rescue:.18, healthy:.75, rage:18};
+export const LINK = {bonus:.12, max:3, threshold:.35, rescue:.18, healthy:.70, rage:22};
 export const DUEL = {bonus:.10, defPen:.05, max:4, price:.10, burst:.16};
 export const RESERVE = {bonus:.08, max:3};
 

@@ -310,8 +310,8 @@ describe('The three signature transformations', () => {
 
 describe('Protection, cleansing and return to the field', () => {
   it.each([
-    ['nuwa','exclusive',false,2,.45], ['nuwa','ultimate',false,1,.30],
-    ['nuwa','exclusive',true,1,.45], ['guanyin','exclusive',false,1,.50],
+    ['nuwa','exclusive',false,2,.60], ['nuwa','ultimate',false,1,.45],
+    ['nuwa','exclusive',true,1,.55], ['guanyin','exclusive',false,1,.50],
   ] as const)('%s %s, base form %s revives %s before the group heal', (id, kind, basic, count, ratio) => {
     const {state, hero, allies} = stage([id,'yang_jian','zhao_gongming'], [3], {basic});
     const fallen = allies.slice(1);
@@ -553,7 +553,7 @@ describe('Additional hits, projected elements and public marks', () => {
     foes[0].hp = 1;
     const {bonus, slice, direct} = action(state,hero);
     expect(direct).toHaveLength(3);
-    expect(bonus.map(e=>[e.targetUid,e.amount])).toEqual(foes.slice(1).map(f=>[f.uid,Math.round(opening*.45)]));
+    expect(bonus.map(e=>[e.targetUid,e.amount])).toEqual(foes.slice(1).map(f=>[f.uid,Math.round(opening*.50)]));
     expect(bonus.every(e=>e.isTrue)).toBe(true);
     const shield = eventsOf(slice,'shield')[0];
     expect(shield.shieldAfter!-shield.amount).toBe(opening);

@@ -1176,7 +1176,7 @@ function applyDamage(
         dmg *= 0.85;
       }
     }
-    if (DEITIES[target.deityId]?.passive.key === 'pangu_bastion' && getShieldTotal(target) > 0) dmg *= 0.82;
+    if (DEITIES[target.deityId]?.passive.key === 'pangu_bastion' && getShieldTotal(target) > 0) dmg *= 0.76;
     // Frontline brace vs exposed backliner vulnerability + Backline AoE cover!
     const tRole = DEITIES[target.deityId]?.role;
     if (isFrontRow(target)) {
@@ -1772,11 +1772,11 @@ export function createBattleState(
   let cardSeq = 1;
 
   const exclusiveGiftNotes: Partial<Record<string, string>> = {
-    pangu: '持盾出招时，对存活目标追加出手护盾值45%的真实伤害。',
-    nuwa: '专属技已升级为复活全部阵亡队友至45%气血。',
+    pangu: '持盾出招时，对存活目标追加出手护盾值50%的真实伤害。',
+    nuwa: '专属技已升级为复活全部阵亡队友至60%气血并各回复35点怒气。',
     fuxi: '出招后无主阵则立2轮八卦玄甲阵；已有主阵则阵眼回35怒并获20%气血护盾。',
     hou_yi: '命中后追加目标已损气血25%的穿盾真实伤害（上限175%攻击）。',
-    yuanshi: '每驱散1个增益全队+8怒（上限24）；未驱散则主目标40%破绽2轮。',
+    yuanshi: '每驱散1个增益全队+8怒（上限24）；未驱散则全队+12怒并令主目标40%破绽2轮。',
     nezha: '命中已有灼烧目标时，净化全队1减益并为残血队友加25%气血护盾。',
     yang_jian: '优先拦截本轮绝技目标（削45怒并封法），对拦截/首领加25%破绽，并向同列另一敌追加65%攻雷系真伤。',
     leizhenzi: '传导命中原目标外全体敌人，各受40%攻雷伤并感电2轮。',
@@ -1795,7 +1795,7 @@ export function createBattleState(
     const gift = u.awakened && AWAKENING_GIFTS[u.deityId];
     let text = getSkillDescription(def.exclusive.skill, u.skillLv);
     if (gift && u.deityId === 'nuwa') {
-      text = text.replace('复活1名队友至45%气血', '复活全部阵亡队友至45%气血');
+      text = text.replace('复活1名队友至55%气血、回复35点怒气', '复活全部阵亡队友至60%气血、各回复35点怒气');
     }
     const giftLine = gift
       ? `\n【${gift.name}】${exclusiveGiftNotes[u.deityId] ?? '证道神通已激活。'}`
@@ -1916,7 +1916,7 @@ export function createBattleState(
   for (const u of units) {
     const def = DEITIES[u.deityId];
     if (def?.passive.key === 'pangu_bastion') {
-      addStatus(state, u, u.uid, { kind: 'shield', turns: 3, value: Math.round(u.maxHp * 0.24) }, events);
+      addStatus(state, u, u.uid, { kind: 'shield', turns: 3, value: Math.round(u.maxHp * 0.30) }, events);
     }
   }
   const startShieldT = getTeamTreasurePassive(state, 'battle_start_shield');
@@ -2218,12 +2218,13 @@ export function previewCardPlay(state: BattleState, cardUid: string): CardPlayPr
       owner.deityId === 'nuwa' ? ' · 全队造化+1' : '';
     const ccWarn = !control ? '' : livingHero(state, 'tang_sanzang') ? ` · ${control}中，唐僧每轮可解控1人` :
       ` · ${control}中，未解控将取消本轮专属`;
+    const enemyDebuffs = isAllySkill && (def.exclusive.skill.statuses?.some((s) => !s.onSelf) || !!def.exclusive.skill.rageDrain);
     return {
       playable: true,
       cardUid,
       beneficiaryUids: isAllySkill ? [...targets, ...returning].map((u) => u.uid) :
         rescue && owner !== rescue ? [owner.uid, rescue.uid] : [owner.uid],
-      targetUids: isAllySkill ? [] : targets.map((u) => u.uid),
+      targetUids: isAllySkill ? (enemyDebuffs ? eAlive.map((u) => u.uid) : []) : targets.map((u) => u.uid),
       overrideInfo: {
         uid: owner.uid,
         deityName: def.name,
@@ -2423,7 +2424,7 @@ export function playCard(state: BattleState, cardUid: string): { ok: boolean; re
   const eAlive = state.units.filter((u) => u.alive && u.team === 'enemy');
   const teamAvgAtk = pAlive.length ? Math.round(pAlive.reduce((s, u) => s + getEffectiveAtk(state, u), 0) / pAlive.length) : 200;
   const laojunBoost = (card.category === 'art' || card.category === 'treasure') &&
-    pAlive.some((u) => u.deityId === 'laojun') && takeProc(state, 'laojun') ? 1.15 : 1;
+    pAlive.some((u) => u.deityId === 'laojun') && takeProc(state, 'laojun') ? 1.2 : 1;
   const alchemist = alchemyRefund(state, card);
   if (alchemist && takeProc(state, 'alchemy')) {
     state.spirit += 1;
@@ -2439,7 +2440,10 @@ export function playCard(state: BattleState, cardUid: string): { ok: boolean; re
         emitStatus(brewer, events, 'regen', pair);
         if (card.category === 'art') grantTeamRage(state, 12, events);
         else for (const ally of pAlive) cleanseDebuffs(state, ally, 1, brewer, events);
-        for (const ally of pAlive) addStatus(state, ally, brewer.uid, { kind: 'atk_up', turns: 2, value: 0.12 }, events);
+        for (const ally of pAlive) {
+          addStatus(state, ally, brewer.uid, { kind: 'atk_up', turns: 2, value: 0.18 }, events);
+          bank(brewer, ally, events);
+        }
       }
     }
   }
@@ -2979,7 +2983,7 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
   const reviveUlt = skillKind === 'ultimate' && hasGift(actor, 'nuwa');
   const reviveAll = skillKind === 'exclusive' && hasGift(actor, 'nuwa');
   if ((skill.id === 'nuwa_ex' || skill.id === 'guanyin_ex' || reviveUlt) && actor.team === 'player') {
-    const ratio = reviveUlt ? .3 : skill.id === 'guanyin_ex' ? .5 : .45;
+    const ratio = reviveUlt ? .45 : skill.id === 'guanyin_ex' ? .5 : (reviveAll ? .6 : .55);
     for (const fallen of state.units) {
       if (fallen.alive || fallen.team !== 'player') continue;
       if (reviveUlt || reviveAll) markGift(cast);
@@ -2991,6 +2995,7 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
       actor.statsHealed += fallen.hp;
       emitStatus(fallen, events, 'regen', '复活归阵', true);
       events.push({ type: 'heal', sourceUid: actor.uid, targetUid: fallen.uid, amount: fallen.hp, revive: true });
+      if (actor.deityId === 'nuwa') addRage(fallen, 35, events, state);
       setDeityCardsSealed(state, fallen.uid, false, events);
       if (!reviveAll) break;
     }
@@ -3004,7 +3009,7 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
     const awakened = strong && actor.awakened && actor.team === 'player' ? actor.deityId : undefined;
     const pursue = skillKind === 'ultimate' && awakened === 'sun_wukong';
     const wind = awakened === 'tieshan' ? {} : undefined;
-    const axe = awakened === 'pangu' ? Math.round(getShieldTotal(actor) * .45) : 0;
+    const axe = awakened === 'pangu' ? Math.round(getShieldTotal(actor) * .5) : 0;
     const conductors = def.passive.key === 'leizhenzi_wings'
       ? targets.filter(foe => getStatus(foe, 'wet') || getStatus(foe, 'shock')) : undefined;
     const hitList = pursue ? [...targets] : targets;
@@ -3262,9 +3267,10 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
       if (dispelled) {
         markGift(cast);
         grantTeamRage(state, Math.min(3, dispelled) * 8, events);
-      } else if (targets[0]?.alive) {
+      } else {
         markGift(cast);
-        addStatus(state, targets[0], actor.uid, { kind: 'weak_spot', turns: 2, value: .4 }, events);
+        grantTeamRage(state, 12, events);
+        if (targets[0]?.alive) addStatus(state, targets[0], actor.uid, { kind: 'weak_spot', turns: 2, value: .4 }, events);
       }
     }
     if (awakened === 'shen_gongbao' && targets[0]?.alive && shareCurse(state, actor, targets[0], events)) markGift(cast);
@@ -3348,6 +3354,20 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
         for (const st of skill.allyStatuses) addStatus(state, ally, actor.uid, st, events);
       }
       if (skill.id === 'tang_sanzang_ult') bank(actor, ally, events);
+    }
+  }
+
+  // Support skills with secondary enemy debuffs / rage drain (e.g. Laojun Yin-Yang inversion)
+  if (skill.power === 0 && isAllyTargeted && actor.alive) {
+    const foeStatuses = skill.statuses?.filter((s) => !s.onSelf) ?? [];
+    if (foeStatuses.length || skill.rageDrain) {
+      const foes = state.units.filter((u) => u.alive && u.team !== actor.team);
+      for (const foe of foes) {
+        if (skill.rageDrain) suppress(state, foe, skill.rageDrain, events, actor);
+        for (const st of foeStatuses) {
+          if (nextRand(state) <= (st.chance ?? 1)) addStatus(state, foe, actor.uid, st, events);
+        }
+      }
     }
   }
 

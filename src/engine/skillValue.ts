@@ -16,7 +16,7 @@ const REF_GUARD_HP = 3.0;
 
 function effect(s:SkillSpec,crit:number) {
   const v=empty();
-  const targets=s.target==='all_enemies'?2.2:s.target==='enemy_row'?1.68:s.target==='enemy_col'?1.46:1;
+  const targets=(s.target==='all_enemies' || (s.target==='all_allies' && s.power===0))?2.2:s.target==='enemy_row'?1.68:s.target==='enemy_col'?1.46:1;
   const friends=s.target==='all_allies'||s.allyTarget==='all'?2.55:1;
   const reach=s.power+(targets-1)*(s.secondaryPower??s.power);
   v.strike=reach*crit*(1+Number(!!s.ignoreShield)*.15+Math.max(0,(s.shieldBreakerMult??1)-1)*.08+
@@ -58,13 +58,13 @@ function traits(id:string,awakened:boolean,crit:number,hpPerAtk:number):Profile 
   const w=Number(awakened), v=empty();
   switch(id) {
     case 'pangu': // starting shield, mitigation, cover, then shield-scaled axe
-      v.guard=REF_GUARD_HP*.24*2.2+1.25; v.aid=1.05; v.strike=w*hpPerAtk*.45*.28*1.8;break;
+      v.guard=REF_GUARD_HP*.30*2.2+1.55; v.aid=1.15; v.strike=w*hpPerAtk*.50*.34*1.85;break;
     case 'nuwa': // five stones, maintaining a carry, timely returns
-      v.aid=hpPerAtk*(.1*2.2+.06*1.6+.18*.45+.3*.32+.45*.46+w*(.3*.58+.45*.35))+.9;
-      v.cycle=w*18*1.4/50;v.aid+=.09*2*4*1.6+w*.24;break;
+      v.aid=hpPerAtk*(.1*2.2+.06*1.6+.18*.45+.3*.32+.55*.46+w*(.45*.58+.60*.35))+.95;
+      v.cycle=w*22*1.45/50+(.35*.45+w*.35*.7);v.aid+=.12*2*4*1.6+w*.28;break;
     case 'fuxi':v.control=.24*3.3;v.aid=.12*4+.15*2+w*1.15;v.cycle=.62+w*.7;break;
-    case 'laojun':v.guard=.32;v.cycle=4*.15+1.15+w*1.55;v.aid=.75+.45;break;
-    case 'yuanshi':v.cycle=20*5/65+w*16*4/70;v.control=.22*4+w*.4;break;
+    case 'laojun':v.guard=.32;v.cycle=4*.20+1.25+w*1.55;v.aid=1.05+.55;break;
+    case 'yuanshi':v.cycle=20*5/65+w*(16*4/70+12*5/130);v.control=.22*4+w*.42;break;
     case 'tongtian':v.strike=.42*(3.3+w*1.8);v.control=.36;break;
     case 'sun_wukong':v.guard=REF_GUARD_HP*(.38*.64-.10);v.strike=crit*(.10*1.2*4+.12+w*.32);
       v.cycle=.35*.64;v.aid=w*.90*1.9;break;

@@ -11,3 +11,5 @@ Thumbs.db
 __pycache__/
 *.pyc
 scripts/v61_report/_asset_cache/
+scripts/v61_sim/.bundle/
+scripts/v61_audit/*.mjs
