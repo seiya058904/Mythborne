@@ -2,7 +2,7 @@ import { vistaStyle } from './landscapes';
 import { vaultCover } from './vault';
 import { assetUrl } from '../assets';
 import { CHAPTER_INFO } from '../data/campaign';
-import { DEITIES, DEITY_PATH_INFO, ELEMENT_INFO, FACTION_INFO } from '../data/deities';
+import { DEITIES, DEITY_PATH_INFO, ELEMENT_INFO } from '../data/deities';
 import { PACK_TIERS } from '../data/packs';
 import { SCROLL_CATEGORY_INFO, SECRET_SCROLLS } from '../data/scrolls';
 import { computeResonance, TREASURES, TREASURE_PACK_TIERS } from '../data/treasures';
@@ -11,6 +11,7 @@ import { accessibleStages, nextStage, stagePrizes } from '../engine/campaignPlan
 import { analyzeStage, extractSynergyBadges, recommendLineups, type AdoptScope, type LineupLoadout, type LineupRecommendation, type RecommendationMode } from '../data/recommendedLineups';
 import { MAX_DECK, MAX_HEROES, MAX_RELICS, MAX_SCROLLS } from '../engine/limits';
 import { computeSynergies, openingHandSize } from '../engine/battleSummaryHelpers';
+import { bondProgress } from '../engine/bonds';
 import { applyLineup, canUndoLineup, hasCard, propose, undoLineup, slotNames, slotsOf, type Collection } from '../engine/loadout';
 import { partyPreview, powerMark, squadSeal } from './powerDisplay';
 import { cardPower, formationPower } from '../engine/power';
@@ -23,8 +24,11 @@ import { scrollPairs } from './scrollPairs';
 import { alertDot, corners, fmt, headline, icon, jewel, seal, token } from './insignia';
 import { astrolabe, escapeHtml as esc } from './ornament';
 import { formatSkillText } from './richText';
+import { protectCommit } from './confirmPress';
 import './campaign.css';
 import './pavilion.css';
+import './expedition.css';
+import './expeditionPlans.css';
 
 type Pane = 'route'|'squad'|'enemy';
 type Section = 'formation'|'deck'|'synergy'|'presets';
@@ -143,7 +147,7 @@ export class CampaignView {
             return `<button data-select-stage="${st.id}" aria-pressed="${stage.id===st.id}" ${done?'data-cleared':''}>
               <span class="pinpoint${boss?' map-boss':''}">${boss?portrait(gl,'deity',boss.deityId):st.stageNum}</span>
               <span><strong>${st.chapter===6?`第 ${st.stageNum} 重天`:st.name.split(' · ')[0]}</strong>
-                <small>${mapLevel(st)} · ${done?'已通关':'未首通'}</small></span>
+                <small>${mapLevel(st)}<span> · ${done?'已通关':'未首通'}</span></small></span>
               ${boss?seal(leaders.length>1?'双王':'首领'):done?icon('check'):icon('campaign')}
             </button>`;
           }).join('')}</div>
@@ -157,6 +161,7 @@ export class CampaignView {
   private field(s: SaveSlotData, gl: GlEngine, draft=false) {
     const selected=!draft && this.reserveOpen && this.reserveId;
     const before=selected?formationPower(s).total:0;
+    const active=selected?computeSynergies(s.formation):[];
     return `<div class="squad-field ${draft?'draft':''} ${selected?'choosing':''}">
       <div class="war-compass" aria-hidden="true">${astrolabe}</div>
       ${s.formation.map((id,i)=>{
@@ -165,16 +170,18 @@ export class CampaignView {
       const o=id?entry(s,'deity',id):null;
       const plan=selected && propose(s,'deity',i,selected);
       const delta=plan && plan.ok ? formationPower(plan.draft).total-before : null;
+      const broken=id ? active.filter(b=>b.members.includes(id)) : [];
+      const warning=broken.length ? broken.map(b=>b.name).join('、')+'失效' : '';
       const rating=delta===null ? (o?powerMark(o.power):'') :
         `<span class="rating ${delta>=0?'gain':'loss'}">全阵 ${delta>0?'+':''}${fmt(delta)}</span>`;
       const empty = '上阵';
       return `<button data-form-slot="${i}" ${draft?'disabled':actionButton('deity',i)} class="fighter ${o?'':'vacant'}"
-          style="--tier:${o?.color||'#c4a165'}" aria-label="${pos} ${d?.name||empty}">
+          style="--tier:${o?.color||'#c4a165'}" title="${o && d?`${pos} · ${o.role} · ${o.level}级 · ${ELEMENT_INFO[d.element].name}`:pos}" aria-label="${pos} ${d?.name||empty}${o?` · ${o.level}级 · ${o.role}`:''}${warning?' · '+warning:''}">
         ${o && d?`<div class="commander"><div class="war-portrait">${o.awakened?`<i class="fief" style="${vistaStyle(o.id)}"></i>`: ''}${portrait(gl,'deity',o.id,'card',o.awakened)}</div>
           <span class="level-mark">${o.level}级</span>
           <span class="element-mark" style="--element:${ELEMENT_INFO[d.element].color}">${ELEMENT_INFO[d.element].name}</span>
           ${o.upgrades.length && !draft?alertDot(`可${o.upgrades.join('、')}`):''}</div>
-          <div class="hero-name"><b>${o.name}</b><small>${pos}·${o.role}</small></div>${rating}` :
+          <div class="hero-name"><b>${o.name}</b>${warning?`<small class="lost-bond" title="${warning}">${broken.length>1?broken.length+'组羁绊失效':warning}</small>`:`<small>${pos}·${o.role}</small>`}</div>${rating}` :
           `<div class="commander">${astrolabe}${icon('plus')}</div>${selected?`<b>${pos}</b>`:`<b>${empty}</b><small>${pos}</small>`}${rating}`}
       </button>`;
     }).join('')}</div>`;
@@ -233,20 +240,20 @@ export class CampaignView {
     const adoptLabel = adoptIdentical
       ? (state.scope === 'formation_only' ? '当前站位已一致' : '当前已是此方案')
       : state.scope === 'formation_only'
-        ? `采用推荐站位（调 ${rec.diff.heroesChanged} 将）`
+        ? `采用站位（${rec.diff.heroesChanged} 将）`
         : hasMissing
-          ? `采用平替方案（调 ${changeParts}）`
-          : `确认采用（调 ${changeParts}）`;
+          ? `采用替补（${changeParts}）`
+          : `采用（${changeParts}）`;
 
     const modes: Array<[RecommendationMode, string]> = [
-      ['best_owned', '当前最优'],
-      ['stage_counter', '关卡针对'],
-      ['meta_top', '巅峰榜'],
+      ['best_owned', '按练度'],
+      ['stage_counter', '针对本关'],
+      ['meta_top', '经典阵容'],
     ];
 
     return `<div class="rec-panel">
       <div class="arrange-heading rec-header">
-        <h3>军师荐阵 <small>${esc(stageTag)}</small></h3>
+        <h3>推荐阵容 <small>${esc(stageTag)}</small></h3>
         <button class="plain" data-plan="cancel">返回布阵</button>
       </div>
       <div class="rec-modes" role="tablist" aria-label="荐阵模式">${modes.map(([k, label]) =>
@@ -264,13 +271,13 @@ export class CampaignView {
           <button data-rec-view="playable" aria-pressed="${!viewingIdeal}">平替可上阵</button>
           <button data-rec-view="ideal" aria-pressed="${viewingIdeal}">理论满配原阵</button>
         </div>` : ''}
-        ${badges.length ? `<div class="rec-badges">${badges.map(b =>
-          `<span class="rec-badge tone-${b.tone}">${esc(b.label)}</span>`).join('')}</div>` : ''}
+        ${badges.length ? `<details class="rec-reasons"><summary>搭配亮点 · ${badges.length} 项</summary><div class="rec-badges">${badges.map(b =>
+          `<span class="rec-badge tone-${b.tone}">${esc(b.label)}</span>`).join('')}</div></details>` : ''}
       </div>
 
       <section class="rec-section">
         <div class="rec-sec-head">
-          <h4>六将站位 <small>前排承伤 · 后排输出</small></h4>
+          <h4>上阵神将</h4>
           <div class="rec-scope" aria-label="采用范围">
             <button data-rec-scope="full" aria-pressed="${state.scope === 'full'}">全套将宝卷</button>
             <button data-rec-scope="formation_only" aria-pressed="${state.scope === 'formation_only'}">仅调神将</button>
@@ -391,18 +398,24 @@ export class CampaignView {
     if(this.reserveId && s.formation.includes(this.reserveId)) this.reserveId='';
     const count=s.formation.filter(Boolean).length;
     const res=computeResonance(s.equippedTreasures);
-    return `<div class="arrange-heading"><h3>神将 <small>${count} / ${MAX_HEROES}</small></h3>
+    const bonds=bondProgress(s.formation);
+    const active=bonds.filter(b=>b.tier);
+    const near=bonds.find(b=>b.count===b.members.length-1);
+    const hint=active.length?active.map(b=>b.name).join('　·　'):
+      near?`${near.name} · 还差${DEITIES[near.members.find(id=>!s.formation.includes(id))!].name}`:'查看人物羁绊';
+    return `<div class="arrange-heading party-tools"><h3>神将 <small>${count} / ${MAX_HEROES}</small></h3>
       ${squadSeal(s)}${this.undoButton(s)}
       <button class="plain" data-plan="reserves" aria-expanded="${this.reserveOpen}">${this.reserveOpen?'收起':'候补'}</button>
       <button class="plain" id="btn-auto-form" data-plan="suggest">推荐阵容</button></div>
       ${this.reserveOpen?this.reserves(s,gl):''}
       ${this.field(s,gl)}
-      <div class="arrange-heading"><h3>灵宝 <small>${s.equippedTreasures.filter(Boolean).length} / ${MAX_RELICS}</small></h3>
-        <span class="command-tip">点按更换 · 拖动换位</span>
+      <button class="quiet bond-entry" data-camp-tab="synergy" data-bonds>
+        <b>羁绊</b><span>${hint}</span><i aria-hidden="true">›</i></button>
+      <div class="arrange-heading relic-tools"><h3>灵宝 <small>${s.equippedTreasures.filter(Boolean).length} / ${MAX_RELICS}</small></h3>
         <button class="quiet attunement" data-camp-tab="synergy">${res.title.split(' · ')[0]} ›</button></div>
       <div class="relic-rack">${slotsOf(s,'treasure').map((id,i)=>{
         const o=id?entry(s,'treasure',id):null;
-        return `<button ${actionButton('treasure',i)} aria-label="灵宝${i+1} ${o?.name||'空位'}" style="--tier:${o?.color||'#b98452'}">
+        return `<button ${actionButton('treasure',i)} title="${o?`${o.group.slice(0,2)} · ${o.level}级 · 战力 ${fmt(o.power)} · 点击更换`:'装备灵宝'}" aria-label="灵宝${i+1} ${o?.name||'空位'}" style="--tier:${o?.color||'#b98452'}">
           ${o?`<div class="relic-stand">${portrait(gl,'treasure',o.id,'relic')}</div><div class="relic-caption"><b style="--letters:${o.name.length}">${o.name}</b>
             <small>${o.group.slice(0,2)} · ${o.level}级</small>${powerMark(o.power)}</div>${o.upgrades.length?alertDot(o.upgrades.join('、')):''}`:
             `<div class="relic-stand vacant">${icon('plus')}</div><b>装备灵宝</b>`}</button>`;
@@ -474,7 +487,8 @@ export class CampaignView {
   private synergy(s: SaveSlotData,gl:GlEngine) {
     const res=computeResonance(s.equippedTreasures);
     const members=s.formation.filter((id):id is string=>!!id);
-    const factions=computeSynergies(members);
+    const bonds=bondProgress(members).sort((a,b)=>b.tier-a.tier ||
+      (a.members.length-a.count)-(b.members.length-b.count));
     const portraits=(ids:string[])=>ids.map(id=>`<button ${actionButton('deity',s.formation.indexOf(id))} title="${DEITIES[id].name}">
       <i>${portrait(gl,'deity',id,'card',s.roster[id]?.awakened)}</i><span>${DEITIES[id].name}</span></button>`).join('');
     return `<div class="bond-list">
@@ -492,14 +506,17 @@ export class CampaignView {
           <div class="companions">${portraits(party) || '<small>暂无本系神将上阵</small>'}</div>
           <p class="${active && party.length?'positive':''}">${active?res.perPathBonus[k].label:'未装备本系灵宝'}</p></section>`;
       }).join('')}
-      <h3>阵营羁绊</h3>
-      ${factions.map(f=>{
-        const info=FACTION_INFO[f.faction];
-        return `<section style="--line:${info.color}"><h4>${info.name} <small>${f.count} 人</small></h4>
-          <div class="companions">${portraits(members.filter(id=>DEITIES[id].faction===f.faction))}</div>
-          <p class="${f.tier?'positive':''}">${f.tier?icon('check'):''}${info.tier1Need} 人 · ${info.tier1Desc}</p>
-          <p class="${f.tier>1?'positive':''}">${f.tier>1?icon('check'):''}${info.tier2Need} 人 · ${info.tier2Desc}</p></section>`;
-      }).join('') || '<p>神将上阵后可触发同阵营羁绊。</p>'}
+      <h3 class="bond-title">人物羁绊</h3>
+      <p>同组齐上阵生效，换下任一人失效，换位不变。</p>
+      ${bonds.map(b=>{
+        const names=b.members.map(id=>DEITIES[id].name).join('、');
+        const missing=b.members.filter(id=>!members.includes(id)).map(id=>DEITIES[id].name);
+        return `<section class="character-bond" data-lit="${!!b.tier}" style="--line:${b.tier?'var(--jade)':'var(--brass)'}">
+          <h4><b>${b.rank}</b> ${b.name} <small>${b.tier?'已激活':b.count+' / '+b.members.length+' 人'}</small></h4>
+          <p class="bond-party">${b.tier?names:'还差 · '+missing.join('、')}</p>
+          ${!b.tier && b.count?`<p>已上阵 · ${b.members.filter(id=>members.includes(id)).map(id=>DEITIES[id].name).join('、')}</p>`:''}
+          <p>${b.bonusText}</p></section>`;
+      }).join('')}
     </div>`;
   }
 
@@ -543,27 +560,35 @@ export class CampaignView {
     const target=stage.enemies.find(v=>v.slot===this.scout);
     const detail=target && DEITIES[target.deityId];
     const [place, encounter] = stage.name.split(' · ');
-    return `<aside class="scouting lacquer">${corners}
+    const bosses=stage.enemies.filter(u=>u.isBoss);
+    const boss=bosses[0] && DEITIES[bosses[0].deityId];
+    const heading=boss ? bosses.map(u=>DEITIES[u.deityId].name).join('、') : place;
+    const notes=stage.bossMechanicSummary || stage.tacticalTip;
+    const [lead, ...rest]=notes.split(/(?<=。)/u);
+    return `<aside class="scouting enemy-scroll">
       <div data-scroll="enemy-${stage.id}" class="scout-content">
         <div class="scout-banner"><div class="omen" style="--omen-x:${(stage.chapter-1)%2*100}%;--omen-y:${Math.floor((stage.chapter-1)/2)*50}%" aria-hidden="true"></div>
-          <h3>${esc(place)}${encounter?`<em>${esc(encounter)}</em>`:''}</h3>
-          <small>${mapLevel(stage)}${stage.enemies.some(e=>e.isBoss)?' · 首领战':''}</small>
-          ${stage.enemyArrayId?`<span class="scout-array">${icon('campaign')}敌阵 · ${SECRET_SCROLLS[stage.enemyArrayId].name}</span>`:''}</div>
-        <h4>敌方站位 <small>点选查看招式</small></h4>
+          ${boss?`<div class="scout-portrait" aria-hidden="true">${portrait(gl,'deity',boss.id)}</div>`:''}
+          <h3 class="${heading.length>5?'long-name':''}">${boss?`<em>${bosses.length>1?'双首领':'首领'}</em>`:''}${esc(heading)}</h3>
+          <small><span>${mapLevel(stage)}</span>${encounter?'<span>'+esc(encounter)+'</span>':''}</small></div>
+        <h4>敌方站位 <button class="quiet" data-plan="suggest-counter">克制阵容 ›</button></h4>
         <div class="enemy-grid">${Array.from({length:6},(_,i)=>{
           const u=stage.enemies.find(v=>v.slot===i);
           if (!u) return '<span aria-hidden="true">◇</span>';
           const d=DEITIES[u.deityId];
-          return `<button data-scout="${i}" aria-pressed="${i===this.scout}" class="${u.isBoss?'boss':''}" aria-label="${d.name} ${u.level}级">
+          return `<button data-scout="${i}" aria-pressed="${i===this.scout}" class="${u.isBoss?'boss':''}" aria-label="${d.name} ${u.level}级" title="${u.level}级 · ${ELEMENT_INFO[d.element].name} · 查看招式">
             <div class="enemy-face">${portrait(gl,'deity',d.id)}</div><b>${u.isBoss?'<span>首领</span>':''}${d.name}</b><small>${u.level}</small>
             <em style="color:${ELEMENT_INFO[d.element].color}">${ELEMENT_INFO[d.element].name}</em></button>`;
         }).join('')}</div>
         ${detail?`<section class="enemy-detail">
-          <h4>${detail.name} · ${roleName[detail.role]}<button class="quiet" data-scout="-1">收起</button></h4>
+          <h4>${detail.name} · ${target.level}级 · ${ELEMENT_INFO[detail.element].name} · ${roleName[detail.role]}<button class="quiet" data-scout="-1">收起</button></h4>
           ${[detail.passive,detail.basic,detail.ultimate].map(a=>`<p><b>${a.name}</b> · ${formatSkillText(a.desc, { scaled: false })}</p>`).join('')}</section>`:
-          `<p>${formatSkillText(stage.bossMechanicSummary || stage.tacticalTip, { scaled: false })}</p>`}
-        <div class="scout-counter-bar"><button class="plain" data-plan="suggest-counter">针对此关荐阵 ›</button></div>
-        <h4>${prizes.firstClear?'首通所得':'重挑战利品'} <small>胜利后自动领取</small></h4>
+          `<section class="enemy-note">
+            <h4>敌阵提示 ${stage.enemyArrayId?`<small>${SECRET_SCROLLS[stage.enemyArrayId].name}</small>`:''}</h4>
+            <p>${formatSkillText(lead, { scaled: false })}</p>
+            ${rest.length?`<details><summary>更多</summary><p>${formatSkillText(rest.join(''),{scaled:false})}</p></details>`:''}
+          </section>`}
+        <h4>${prizes.firstClear?'首通奖励':'通关奖励'}</h4>
         ${prizeList(prizes)}${extra?`<div class="first-prizes">
           ${companion?portrait(gl,'deity',companion):''}
           ${prizes.bonusPack?`<img alt="" src="${assetUrl(`./assets/pack_${prizes.bonusPack}.png`)}">`:''}
@@ -583,7 +608,7 @@ export class CampaignView {
       ${this.route(s,stage,gl)}
       <section class="strategy-board ${this.tab==='formation'&&!this.recommender?'on-stage':'lacquer'}">${this.tab==='formation'&&!this.recommender?'':corners}
         <nav class="book-tabs">${(Object.keys(sectionName) as Section[]).map(k=>
-          `<button data-camp-tab="${k}" aria-pressed="${this.tab===k}">${sectionName[k]}${k==='deck'?` ${deck.size}/${MAX_DECK}`:''}</button>`).join('')}</nav>
+          `<button data-camp-tab="${k}" aria-pressed="${this.tab===k}">${sectionName[k]}${k==='deck'&&deck.size<MAX_DECK?` <small>${deck.size}/${MAX_DECK}</small>`:''}</button>`).join('')}</nav>
         <div class="squad-content" data-tab="${this.tab}" data-scroll="board-${this.tab}${this.scrollSlot>=0?'-edit':''}${this.pending?.id??''}${this.recommender?'-rec-'+this.recommender.mode:''}" tabindex="0">
           ${this.tab==='formation'?this.formation(s,gl,stage):this.tab==='deck'?this.deck(s,gl):this.tab==='synergy'?this.synergy(s,gl):this.presets(s,gl)}
         </div>
@@ -669,6 +694,7 @@ export class CampaignView {
       } else if (b.pick==='deity' && this.reserveId && this.tab==='formation') {
         const plan=propose(s,'deity',Number(b.pickSlot),this.reserveId);
         if (!plan.ok) { host.showToast(plan.reason); return; }
+        protectCommit(e,'[data-form-slot]');
         applyLineup(s,plan.draft);
         saveSlot(s);
         update=cardName('deity',this.reserveId)+' · '+slotNames.deity[plan.destination];
@@ -703,6 +729,7 @@ export class CampaignView {
           break;
         }
         case 'launch':
+          protectCommit(e,'[data-plan="launch"], .skirmish');
           host.startBattle(this.current(s)); return;
         case 'mode':
           host.setAutoPlay(!host.settings.autoPlayCards);
@@ -735,7 +762,7 @@ export class CampaignView {
         }
         case 'store': {
           const preset=saveCurrentAsPreset(s,this.presetName);
-          if (preset) { this.presetName=''; host.showToast(`已保存「${preset.name}」`); }
+          if (preset) { protectCommit(e,'[data-plan="store"]'); this.presetName=''; host.showToast(`已保存「${preset.name}」`); }
           break;
         }
         case 'preset': {
@@ -755,6 +782,9 @@ export class CampaignView {
       }
       host.sound.playCardHover();
       host.renderUi();
+      if (b.bonds!==undefined) {
+        document.querySelector('.squad-content .bond-title')?.scrollIntoView({block:'start'});
+      }
       // The comparison footer grows on selection. Keep the chosen card in
       // view without moving the outer formation panel or hiding the filters.
       if (b.learn) {
@@ -818,13 +848,30 @@ export class CampaignView {
         let ghost:HTMLElement|undefined, target:HTMLElement|null=null;
         const hit=(v:PointerEvent)=>document.elementFromPoint(v.clientX,v.clientY)?.closest<HTMLElement>(selector)??null;
         const cleanup=()=>{
+          window.removeEventListener('blur',interrupt);
+          document.removeEventListener('visibilitychange',interrupt);
+          document.removeEventListener('lostpointercapture',lostCapture,{capture:true});
           target?.classList.remove('aimed');
           ghost?.remove(); el.classList.remove('moving');
-          el.onpointercancel=el.onpointermove=el.onpointerup=el.onlostpointercapture=null;
+          el.onpointercancel=el.onpointermove=el.onpointerup=null;
+        };
+        // A release in another tab need not send pointerup to this card.
+        const interrupt=()=>{
+          cleanup();
+          if(el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+        };
+        const lostCapture=(v:PointerEvent)=>{
+          // If the original slot has been replaced, capture loss targets the document.
+          if(v.pointerId===e.pointerId && (v.target===el || !el.isConnected)) cleanup();
         };
         el.setPointerCapture(e.pointerId);
+        window.addEventListener('blur',interrupt);
+        document.addEventListener('visibilitychange',interrupt);
+        document.addEventListener('lostpointercapture',lostCapture,{capture:true});
         el.onpointermove=v=>{
-          if (v.pointerId!==e.pointerId || !ghost && Math.hypot(v.clientX-x,v.clientY-y)<10) return;
+          if (v.pointerId!==e.pointerId) return;
+          if (v.pointerType==='mouse' && !v.buttons) return interrupt();
+          if (!ghost && Math.hypot(v.clientX-x,v.clientY-y)<10) return;
           if (!ghost) {
             ghost=document.createElement('div'); ghost.className='moving-card'; ghost.dataset.hint='松手取消';
             ghost.innerHTML=portrait(host.gl,kind,id,'card',host.save.roster[id]?.awakened); page.appendChild(ghost);
@@ -850,7 +897,7 @@ export class CampaignView {
               action+' · '+slotNames[kind][preview.destination];
           } else ghost.dataset.hint='松手取消';
         };
-        el.onpointercancel=el.onlostpointercapture=cleanup;
+        el.onpointercancel=cleanup;
         el.onpointerup=v=>{
           if (v.pointerId!==e.pointerId) return;
           cleanup();

@@ -1,3 +1,4 @@
+import { protectCommit } from './confirmPress';
 import { SECRET_SCROLLS } from '../data/scrolls';
 import { scrollPairs } from './scrollPairs';
 import { computeDeityStats } from '../engine/progression';
@@ -185,7 +186,6 @@ export class CollectionView {
       const sc = SECRET_SCROLLS[o.id];
       return `<header class="incantation"><b>${sc.cost}</b> 灵力 <strong style="color:${o.color}">${o.tags[0]}</strong>
           <span>${sc.reusable?'每轮限用一次':'本场限用一次'}</span></header>
-        ${o.owned ? '' : `<div class="notice">未解锁 · ${d.source}</div>`}
         ${rules.length ? rules.map(ability).join('') + `<p class="caption">${formatSkillText(lead.desc, { scaled: false })}</p>` :
           `<p class="verse">${formatSkillText(lead.desc.replace(/(?:本场只能使用1次|每轮可用1次)。$/, ''))}</p>`}
         ${this.companions(o,s,gl)}`;
@@ -201,12 +201,18 @@ export class CollectionView {
       ${skills}${d.lore?`<blockquote>${d.lore}</blockquote>`:''}`;
   }
 
-  private comparison(s: SaveSlotData, a: string, b: string, gl: GlEngine) {
+  private comparison(s: SaveSlotData, a: string, b: string, gl: GlEngine, edit?: {info:string, action:string}) {
     const k = this.kind;
     const unit = k==='deity'?'名神将':k==='treasure'?'件灵宝':'卷秘卷';
     if (!a || a===b) return `<div class="notice">已固定「${cardName(k,b)}」。再选一${unit}对比。</div>`;
     const leftCard=entry(s,k,a),rightCard=entry(s,k,b);
-    const powerDelta=(v:number)=>v===0?'持平':`<b class="${v>0?'positive':'negative'}">${v>0?'+':''}${fmt(v)}</b>`;
+    const delta=rightCard.power-leftCard.power;
+    const difference=`<div class="card-difference"><span>${k==='treasure'?'单件':k==='deity'?'单将':'单卷'}差值</span><b class="${!delta?'':delta>0?'positive':'negative'}">${!delta?'持平':(delta>0?'+':'−')+fmt(Math.abs(delta))}</b></div>`;
+    const swap=edit?.action==='swap';
+    const direction=edit?.action?`<span class="duet-arrow" role="img" aria-label="${swap?'互换':'替换'}">
+      <svg viewBox="0 0 40 36" aria-hidden="true" fill="currentColor">${swap?
+        '<path d="M2 18Q6 8 27 9L24 3L37 12L23 17L27 12Q10 12 2 18M38 18Q34 28 13 27L16 33L3 24L17 19L13 24Q30 24 38 18"/>':
+        '<path d="M1 18L25 16L21 8L39 18L21 28L25 20Z"/>'}</svg></span>`:'';
     const left = sheet(s,k,a), right = sheet(s,k,b);
     const row = (l: string,r: string) => `<div class="duet"><div>${l}</div><div>${r}</div></div>`;
     const hero = (o:Entry,side:string) => `<div class="duet-face" style="--tier:${o.color}">${portrait(gl,k,o.id,'relic',o.awakened)}</div>
@@ -222,12 +228,12 @@ export class CollectionView {
     }).join('');
     const skills = Array.from({ length: Math.max(left.skills.length,right.skills.length) },(_,i) =>
       row(left.skills[i]?ability(left.skills[i]):'—', right.skills[i]?ability(right.skills[i]):'—')).join('');
-    return `<div class="compare-list"><div class="duet-header">${row(hero(leftCard,this.picker?'当前':'固定'),hero(rightCard,'候选'))}</div>
-      ${row('单卡战力差值',powerDelta(rightCard.power-leftCard.power))}${k==='deity'?compareAxes(s,a,b):''}
+    return `<div class="compare-list"><div class="duet-header">${row(hero(leftCard,this.picker?'当前':'固定'),hero(rightCard,'候选'))}${direction}</div>
+      <div class="proposal duet-power${swap?' swapping':''}">${edit?.info||''}${difference}</div>${k==='deity'?compareAxes(s,a,b):''}
       ${row(summary(leftCard),summary(rightCard))}${stats}${skills}</div>`;
   }
 
-  private editing(s: SaveSlotData, p: Picker) {
+  private editing(s: SaveSlotData, p: Picker, comparing:boolean) {
     const k = this.kind, target = slotsOf(s,k)[p.slot];
     const plan = propose(s,k,p.slot,p.remove?null:this.id);
     const change = plan.ok && plan.action !== 'swap' && plan.action !== 'move';
@@ -240,10 +246,11 @@ export class CollectionView {
     const to = change && k!=='scroll' ? lineupSummary(plan.draft,'scroll') : '';
     const benefits = change && k==='treasure' ? computeResonance(plan.draft.equippedTreasures).summary : '';
     return {
-      info: `<div class="proposal"><b>${describe}</b>${plan.ok?partyPreview(s,plan.draft):''}
-        ${preview && old!==preview ? `<p>原 · ${old}</p><strong>新 · ${preview}</strong>` : ''}
+      action:plan.ok?plan.action:'',
+      info: `${comparing&&plan.ok?'':`<b>${describe}</b>`}${plan.ok?partyPreview(s,plan.draft):''}
+        ${k!=='deity' && preview && old!==preview ? `<p>原 · ${old}</p><strong>新 · ${preview}</strong>` : ''}
         ${from!==to ? `<p>牌库 · ${from} → ${to}</p>` : ''}
-        ${benefits ? `<p>${benefits}</p>` : ''}</div>`,
+        ${benefits ? `<p>${benefits}</p>` : ''}`,
       footer: `<button class="plain" data-book="cancel">取消</button>
         ${target ? `<button class="plain danger" data-book="remove">${p.remove?'保留':removal[k]}</button>`:''}
         <button class="imperial" data-book="commit" ${plan.ok?'':'disabled'}>${plan.ok?`确认${label}`:target===this.id?'当前选用':'请选择'}</button>`,
@@ -265,7 +272,8 @@ export class CollectionView {
     const o = items.find(e=>e.id === this.id)!;
     const current = p ? slotsOf(s,k)[p.slot] : this.pin;
     const canCompare = !!current && current!==o.id;
-    const edit = p && this.editing(s,p);
+    const comparison = this.page==='compare' && canCompare;
+    const edit = p && this.editing(s,p,comparison);
     const tab = (key: Page, name: string, more = '') => `<button data-book-tab="${key}" aria-pressed="${key===this.page}">${name}${more}</button>`;
     const growth = this.page === 'grow' && o.owned && !p && k!=='scroll';
     const active=growth?forecastGrowth(s,k,o.id,this.targetLevel):null;
@@ -277,16 +285,15 @@ export class CollectionView {
       else if (gate.state === 'source' && active.level >= gate.level) growNote = `已到 ${gate.level} 级，证道还差 ${gate.cost - s.daoSource} 枚鸿蒙道源。`;
       else if (gate.state === 'train') growNote = `${gate.level} 级可证道，需 ${gate.cost} 枚鸿蒙道源。`;
     }
-    const comparison = this.page==='compare' && canCompare;
     const assign = o.slot>=0 ? '调整位置' : k==='deity' ? '上阵' : k==='scroll'?'加入牌库':'装备';
     return `<main class="workbench collection interactive ${this.compactDetail?'view-detail':''} ${p?'picking':''} ${growth?'growing':''} ${comparison?'comparing':''}">
       ${this.shelf.render(items,gl,k,this.id,p?'':this.pin,s.daoSource,p?slotNames[k][p.slot]:undefined)}
       ${comparison?'':this.gallery(o,gl)}
       <section class="dossier ${p||comparison?'':'unbound'}">
         <div class="folio" data-scroll="folio-${k}-${o.id}-${this.page}-${p?.slot}${p?.remove?'x':''}">
-        <div class="book-back"><button class="quiet" data-book="back" aria-label="返回">${icon('back')}<span>返回</span></button>
+        <div class="book-back"><button class="quiet" data-book="back" aria-label="返回列表">${icon('back')}<span>返回</span></button>
           <b>${p ? `调整${slotNames[k][p.slot]}` : `${kindLabel[k]}详情`}</b>
-          ${p?'<button data-book="cancel" class="quiet">取消</button>':'<span></span>'}</div>
+          <span></span></div>
         ${this.destinations(s,gl)}${p||comparison?'':this.identity(o)}
         <div class="book-tabs">
           ${tab('detail','详情')}
@@ -295,9 +302,8 @@ export class CollectionView {
           ${!p?`<button data-book="pin" aria-pressed="${!!this.pin}">${this.pin?'取消固定':'固定对比'}</button>`:''}
         </div>
         <div class="reading" data-scroll="read-${k}-${o.id}-${this.page}-${p?.slot}${p?.remove?'x':''}" tabindex="0">
-          ${edit?.info || ''}
-          ${comparison?this.comparison(s,current!,o.id,gl):
-            (p?this.identity(o):'')+(active?growthPanel(active,s,growNote):this.details(o,s,gl))}
+          ${comparison?this.comparison(s,current!,o.id,gl,edit||undefined):
+            (edit?`<div class="proposal">${edit.info}</div>${this.identity(o)}`:'')+(active?growthPanel(active,s,growNote):this.details(o,s,gl))}
           ${active&&k==='deity'?destinyLink(s,gl,o.id):''}
         </div>
         </div>
@@ -411,14 +417,19 @@ export class CollectionView {
       const b=button.dataset, p=this.picker, list=slotsOf(s,k);
       if(b.book==='more'){
         const el=reader();
-        el.scrollBy(0,Math.round(el.clientHeight*.74));
+        // Leave a full line of overlap below the pinned portraits.
+        const header=el.querySelector<HTMLElement>('.duet-header');
+        const pinned=header && getComputedStyle(header).position==='sticky' ? header.offsetHeight : 0;
+        const step=header ? Math.max(1,el.clientHeight-pinned-27) : Math.round(el.clientHeight*.74);
+        el.scrollBy(0,step);
         return;
       }
       if(b.axis){
+        const reset=button.getAttribute('aria-pressed')==='true';
         for(const command of main.querySelectorAll<HTMLButtonElement>('[data-axis]'))
-          command.setAttribute('aria-pressed',String(command===button));
+          command.setAttribute('aria-pressed',String(!reset&&command===button));
         for(const note of main.querySelectorAll<HTMLElement>('[data-explain]'))
-          note.hidden=note.dataset.explain!==b.axis;
+          note.hidden=note.dataset.explain!==(reset?'play':b.axis);
         updateHint();
         return;
       }
@@ -448,6 +459,7 @@ export class CollectionView {
           host.renderUi();
           return;
         }
+        protectCommit(e,'[data-purchase],[data-destiny],.invest');
         saveSlot(s);
         this.targetLevel=0;
         this.flipped=false;
@@ -465,7 +477,7 @@ export class CollectionView {
         this.page=list[p.slot] && list[p.slot]!==this.id ? 'compare' : 'detail';
       } else switch(b.book) {
         case 'back': this.compactDetail=false; break;
-        case 'cancel': this.back(host); return;
+        case 'cancel': protectCommit(e,'.campaign, .collection'); this.back(host); return;
         case 'flip': this.flipped=!this.flipped; host.sound.playCardLift(); return;
         case 'pixel': this.pixel=!this.pixel; break;
         case 'expand':
@@ -505,6 +517,7 @@ export class CollectionView {
           if (!result.ok) { host.showToast(result.reason); return; }
           const name = cardName(k,p.remove?list[p.slot]:this.id);
           const before=formationPower(s).total;
+          protectCommit(e,'.campaign, .collection');
           applyLineup(s,result.draft);
           saveSlot(s);
           this.back(host,true);

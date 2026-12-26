@@ -1,12 +1,15 @@
 import { MAX_HEROES, MAX_RELICS, MAX_SCROLLS } from '../engine/limits';
 import { ASCENSIONS } from './apotheosis';
-import { DEITIES, DEITY_PATH_INFO, getSkillMultiplier } from './deities';
+import { DEITIES, getSkillMultiplier } from './deities';
 import { formatScrollUnlockSource, SECRET_SCROLLS } from './scrolls';
-import { computeResonance, getTreasureActiveMultiplier, getTreasurePassiveValue, TREASURES } from './treasures';
+import { computeResonance, getTreasureActiveMultiplier, getTreasurePassiveValue, TREASURES, TREASURE_TIER_INFO } from './treasures';
 import { corePressure, suppliesShields } from '../engine/battleLinks';
 import { computeSynergies } from '../engine/battleSummaryHelpers';
+import { BONDS, bondStats } from '../engine/bonds';
 import { hasCard, slotsOf } from '../engine/loadout';
 import { computeDeityStats } from '../engine/progression';
+import { assess, AXES, type Profile } from '../engine/skillValue';
+import { cardPower, treasurePower } from '../engine/power';
 import type { ElementType, OwnedDeity, OwnedTreasure, PathType, RoleType, SaveSlotData, StageDef } from '../types';
 
 /**
@@ -393,7 +396,7 @@ export const SCROLL_EMPIRICAL: Readonly<Record<string, ScrollEmpiricalEntry>> = 
   array_liangyi: { id: 'array_liangyi', category: 'array', utilityScore: 28.6, deckDeltaWr: 0.0556, soloDeltaWr: 0.0083, tags: ['array', 'sustain', 'mystic'] },
   art_golden_elixir: { id: 'art_golden_elixir', category: 'art', utilityScore: 18.6, deckDeltaWr: 0.0222, soloDeltaWr: 0.0167, tags: ['art', 'heal', 'cleanse'] },
   art_shift_formation: { id: 'art_shift_formation', category: 'art', utilityScore: 17.1, deckDeltaWr: 0.0111, soloDeltaWr: 0.025, tags: ['art', 'reusable', 'reposition'] },
-  art_aegis_bell: { id: 'art_aegis_bell', category: 'art', utilityScore: 15, deckDeltaWr: 0.0278, soloDeltaWr: 0, tags: ['art', 'shield'] },
+  art_aegis_bell: { id: 'art_aegis_bell', category: 'art', utilityScore: 15, deckDeltaWr: 0.0278, soloDeltaWr: 0, tags: ['art', 'lifesteal'] },
   art_spirit_breath: { id: 'art_spirit_breath', category: 'art', utilityScore: 12.8, deckDeltaWr: 0.0222, soloDeltaWr: 0, tags: ['art', 'tempo'] },
   art_battle_drum: { id: 'art_battle_drum', category: 'art', utilityScore: 8.6, deckDeltaWr: -0.0111, soloDeltaWr: 0.025, tags: ['art', 'rage'] },
   art_weak_curse: { id: 'art_weak_curse', category: 'art', utilityScore: 7.1, deckDeltaWr: 0, soloDeltaWr: 0.0083, tags: ['art', 'debuff'] },
@@ -413,9 +416,9 @@ export const EMPIRICAL_META_LINEUPS: readonly EmpiricalMetaLineup[] = [
     f80_95Wr: 0.8819,
     maxFloorGe50Wr: 112,
     avgRounds: 8.61,
-    applicableScenarios: ['无尽高层极限冲层（F60–F112）', '高防首领真伤破防攻坚'],
+    applicableScenarios: ['无尽高层攻坚', '高防首领真伤破防攻坚'],
     coreStrategy: '仙法3玄道1共鸣，红孩儿铺灼烧配合通天真火熔甲与剑印爆发，赵公明与铁扇双控怒，老君稳血净化。',
-    strengths: ['全版本实证胜率第一（91.8%）', '极境冲层至 112 重天', '水雷与火金双反应高频触发'],
+    strengths: ['V6.1 原阵胜率 91.8%', 'V6.1 曾达 112 重天', '水雷与火金双反应高频触发'],
     caution: '高层面对托塔李靖与西行护法时，注意预留通天或铁扇专属牌破阵与控怒。',
     hardestCounters: ['西行护法', '擎天反戈', '焚金裂甲'],
     substitutes: {
@@ -466,9 +469,9 @@ export const EMPIRICAL_META_LINEUPS: readonly EmpiricalMetaLineup[] = [
     avgRounds: 8.49,
     applicableScenarios: ['压制首领绝技节奏', '不依赖灼烧的泛用控场体系'],
     coreStrategy: '赵公明潮湿接闻仲与元始雷击感电回怒，白泽伏羲双破绽拉满暴击爆发，全程封锁敌方绝技。',
-    strengths: ['F80–95 高层胜率最高（88.9%）', '三阵营羁绊齐发、推图节奏极快', '不依赖灼烧，泛用性极佳'],
+    strengths: ['V6.1 第 80–95 层胜率 88.9%', '破绽配合水雷控怒', '不依赖灼烧，泛用性极佳'],
     caution: '面对西行护法解控或擎天反戈反伤时，优先用灭世大磨与兵主加持集火点破核心。',
-    hardestCounters: ['西行护法', '擎天反戈', '慈航渡厄'],
+    hardestCounters: ['西行护法', '擎天反戈', '莲台渡厄'],
     substitutes: {
       0: [
         { id: 'hong_haier', role: 'mage', fitScore: 73.55, avgPairLift: -0.0082 },
@@ -517,9 +520,9 @@ export const EMPIRICAL_META_LINEUPS: readonly EmpiricalMetaLineup[] = [
     avgRounds: 9.92,
     applicableScenarios: ['零太初开荒与中后期过渡', '天曜与神品低成本高上限'],
     coreStrategy: '零太初却拥有三才归元 2-1-1 共鸣，水雷感电与火金熔甲齐鸣，哪吒+破阵玄光锥双保险破阵。',
-    strengths: ['无需任何太初神将（胜率 89.2%）', '冲层上限同样直达 112 重天', '自带破阵与双体系五行联动'],
-    caution: '遇到慈航渡厄与西行护法等高回复敌军时，宜集中红孩儿与哪吒爆发速破后排。',
-    hardestCounters: ['慈航渡厄', '西行护法', '两仪玄甲'],
+    strengths: ['原阵无需太初神将', 'V6.1 曾达 112 重天', '自带破阵与双体系五行联动'],
+    caution: '遇到莲台渡厄与西行护法等高回复敌军时，宜集中红孩儿与哪吒爆发速破后排。',
+    hardestCounters: ['莲台渡厄', '西行护法', '两仪玄甲'],
     substitutes: {
       0: [
         { id: 'pangu', role: 'tank', fitScore: 50.03, avgPairLift: 0.0099 },
@@ -567,9 +570,9 @@ export const EMPIRICAL_META_LINEUPS: readonly EmpiricalMetaLineup[] = [
     maxFloorGe50Wr: 112,
     avgRounds: 10.25,
     applicableScenarios: ['高血首领灼烧融解', '快速破盾压血推进'],
-    coreStrategy: '红孩儿与哪吒双火叠烧，牛魔王重击触发震岳崩岩双倍破盾，云霄闻仲水雷控怒，三阵营共鸣齐开。',
-    strengths: ['高盾首领克星（双倍破盾+真伤）', '阐/截/西三阵营羁绊+三才归元', 'F40–75 胜率高达 100%'],
-    caution: '高层面对托塔李靖或高净化阵容时有超时压力，注意留牛魔王与哪吒绝技破盾。',
+    coreStrategy: '红孩儿与哪吒双火叠烧，牛魔王重击触发震岳崩岩双倍破盾，云霄闻仲水雷控怒。',
+    strengths: ['高盾首领克星（双倍破盾+真伤）', '三才归元强化五行反应', 'V6.1 第 40–75 层胜率 100%'],
+    caution: '高层遇到托塔李靖或频繁净化的对手，留牛魔王与哪吒的绝技破盾。',
     hardestCounters: ['西行护法', '万妖蚀骨', '两仪玄甲'],
     substitutes: {
       0: [
@@ -619,7 +622,7 @@ export const EMPIRICAL_META_LINEUPS: readonly EmpiricalMetaLineup[] = [
     avgRounds: 9.09,
     applicableScenarios: ['中高层群攻清场与全队高速回怒', '克制敌方多单位铺场'],
     coreStrategy: '云霄与赵公明双潮湿控怒，闻仲、元始、伏羲三雷轰击高频触发水雷感电，定海神珠放大连锁回怒。',
-    strengths: ['全队怒气循环最快（F40–55 均 4 轮）', '截教 3 人 + 阐教 2 人双羁绊', '群体清场效率顶尖'],
+    strengths: ['V6.1 第 40–55 层平均 4 轮', '双潮湿接雷击传导', '擅长群体清场'],
     caution: '面对李靖高抗或强解控敌军时，可用兵主加持集中压低主目标防线。',
     hardestCounters: ['西行护法', '万妖蚀骨', '两仪玄甲'],
     substitutes: {
@@ -670,7 +673,7 @@ export const EMPIRICAL_META_LINEUPS: readonly EmpiricalMetaLineup[] = [
     avgRounds: 9.36,
     applicableScenarios: ['女娲通天补天灵契保核', '高压生存与防暴毙稳推'],
     coreStrategy: '赵公明和闻仲控怒，女娲护住主攻。女娲证道后，主攻满契又有蓄势时，打出攻击型专属技即可穿盾爆发。',
-    strengths: ['防暴毙容错极高（女娲补天救场）', '截教 3 人 + 洪荒古神 2 人羁绊', '推图稳健，中高层通吃'],
+    strengths: ['防暴毙容错极高（女娲补天救场）', '赵公明与闻仲联手控怒', '推图稳健，中高层通吃'],
     caution: '爆发消耗2层补天契。主攻残血时，可先留契救急。',
     hardestCounters: ['西行护法', '万妖蚀骨', '两仪玄甲'],
     substitutes: {
@@ -709,7 +712,8 @@ export const EMPIRICAL_META_LINEUPS: readonly EmpiricalMetaLineup[] = [
 ];
 
 // ==============================================================================
-// V6.1 EMPIRICAL LINEUP RECOMMENDER ENGINE (pure, tree-shakeable, lazy-loaded)
+// Free search keeps measured team priors. Repairing a specific vacancy
+// instead values the remaining team's coverage and the candidate's training.
 // ==============================================================================
 
 export type RecommendationMode = 'best_owned' | 'stage_counter' | 'meta_top';
@@ -730,7 +734,7 @@ export interface SubstitutionNote {
 }
 
 export interface SynergyBadge {
-  kind: 'resonance' | 'faction' | 'heartlink' | 'pangu_cover' | 'aobing_scales' | 'reaction' | 'counter' | 'relic';
+  kind: 'resonance' | 'bond' | 'heartlink' | 'pangu_cover' | 'aobing_scales' | 'reaction' | 'counter' | 'relic';
   label: string;
   tone: 'gold' | 'jade' | 'ice' | 'ember' | 'violet';
 }
@@ -777,6 +781,9 @@ export interface StageProfile {
 }
 
 interface HeroCacheEntry {
+  share: Profile;
+  readiness: number;
+  healer: boolean;
   id: string;
   owned: OwnedDeity;
   stats: ReturnType<typeof computeDeityStats>;
@@ -787,7 +794,7 @@ interface HeroCacheEntry {
   frontSuitability: number;
   tankiness: number;
   tags: ReadonlySet<HeroMechanicTag>;
-  factionIdx: number;
+  bondBit: number;
   seedMask: number;
   elemIdx: number;
   hasBasicAtk: boolean;
@@ -812,7 +819,12 @@ const TAG_BACKLINE_SNIPE = 8;
 const TAG_RAGE_DRAIN = 16;
 const TAG_RAGE_BATTERY = 32;
 const ELEM_INDEX: Record<ElementType, number> = { metal: 0, wood: 1, water: 2, fire: 3, earth: 4, thunder: 5 };
-const FACTION_INDEX: Record<string, number> = { primordial: 0, chan: 1, jie: 2, west: 3 };
+// Precompute member masks once. Avoid allocating a new set for every candidate team.
+const memberBit = new Map([...new Set(BONDS.flatMap(b => b.members))].map((id,i) => [id, 1 << i]));
+const bondScores = BONDS.map(b => ({
+  mask: b.members.reduce((mask,id) => mask | memberBit.get(id)!, 0),
+  score: {SSS:40, SS:22, S:17, A:13}[b.rank],
+}));
 
 type SearchEmphasis = 'balanced' | 'sustain_control' | 'burst_tempo' | 'stage_counter';
 
@@ -822,16 +834,16 @@ const PURE_HEALERS: Record<string, 1> = { nuwa: 1, guanyin: 1, tang_sanzang: 1 }
 const PURE_DEFENDERS: Record<string, 1> = { sha_wujing: 1, zhu_bajie: 1, ao_bing: 1 };
 const HEAVY_SHIELD_ENEMIES: Record<string, 1> = {
   boss_aobing: 1, boss_lijing: 1, boss_niumowang: 1, enemy_sky_guard: 1,
-  ao_bing: 1, pangu: 1, sha_wujing: 1, guanyin: 1,
+  ao_bing: 1, pangu: 1, sha_wujing: 1, guanyin: 1, xifang: 1,
 };
-const BACKLINE_SNIPER_ENEMIES: Record<string, 1> = { enemy_thunder_warden: 1, yang_jian: 1, hou_yi: 1 };
+const BACKLINE_SNIPER_ENEMIES: Record<string, 1> = { enemy_thunder_warden: 1, yang_jian: 1, hou_yi: 1, kunpeng: 1 };
 const HEAVY_DEBUFF_ENEMIES: Record<string, 1> = {
   boss_lijing: 1, boss_wenzhong: 1, boss_luohou: 1, wen_zhong: 1, shen_gongbao: 1,
   hong_haier: 1, yunxiao: 1, tieshan: 1, enemy_chaos_fiend: 1, enemy_thunder_warden: 1,
-  baize: 1, yuanshi: 1,
+  baize: 1, yuanshi: 1, donghuang: 1, yuhuang: 1, kunpeng: 1,
 };
 const HEALER_ENEMIES: Record<string, 1> = {
-  enemy_fox_spirit: 1, guanyin: 1, nuwa: 1, tang_sanzang: 1, laojun: 1, baize: 1,
+  enemy_fox_spirit: 1, guanyin: 1, nuwa: 1, tang_sanzang: 1, laojun: 1, baize: 1, hongjun: 1,
 };
 const COLUMN_LOCK_ENEMIES: Record<string, 1> = { boss_niumowang: 1, enemy_chaos_fiend: 1, ao_bing: 1, niu_mowang: 1 };
 const AOE_ULT_BOSSES: Record<string, 1> = {
@@ -859,13 +871,13 @@ const ENDLESS_COMPANY_HINTS: Record<
     preferTags: ['cleanse', 'rage_drain', 'carry'],
   },
   两仪玄甲: {
-    focus: '高盾阵地战，重破盾与灭世大磨削盾再集火敖丙后排',
+    focus: '敖丙护盾厚，先削盾，再集火他保护的后排',
     caution: '两仪玄甲叠盾极厚，务必先破敌阵与护盾再倾泻主力绝技。',
     preferScrolls: ['art_break_array', 'array_wuxing', 'art_divine_focus'],
     preferTags: ['shield_break', 'array_break', 'carry'],
   },
   穿云猎阵: {
-    focus: '杨戬后羿专切后排，用奇门截影与前排承伤护住核心',
+    focus: '杨戬、后羿直击后排，优先保护输出位',
     caution: '奇门截影阵与前排盘古/护盾可有效化解敌方穿排点杀。',
     preferScrolls: ['guard_qimen', 'guard_tishen', 'art_break_array'],
     preferTags: ['protect', 'carry'],
@@ -877,7 +889,7 @@ const ENDLESS_COMPANY_HINTS: Record<
     preferTags: ['rage_battery', 'carry'],
   },
   补天灵契: {
-    focus: '女娲高回复拖回合，需高爆发与控怒压制避免陷入超时',
+    focus: '女娲擅长恢复，先压怒气，再集中爆发。',
     caution: '切忌堆叠过多纯守御辅助，保持高输出与控怒速破后排女娲。',
     preferScrolls: ['art_divine_focus', 'array_jiuqu', 'art_break_array'],
     preferTags: ['carry', 'backline_snipe', 'rage_drain'],
@@ -889,20 +901,20 @@ const ENDLESS_COMPANY_HINTS: Record<
     preferTags: ['rage_drain', 'cleanse'],
   },
   万妖蚀骨: {
-    focus: '申公豹与白泽多减益叠加破法，必带净化与高频爆发速战',
+    focus: '申公豹与白泽会叠加减益，优先净化破绽',
     caution: '及时触发清心玉镜诀或老君/女娲净化，防止敌方叠加破绽破防。',
     preferScrolls: ['guard_qingxin', 'art_divine_focus', 'array_wuxing'],
     preferTags: ['cleanse', 'carry'],
   },
   摧城破阵: {
-    focus: '牛魔王破盾追击极痛，靠控怒与替身保命稳住前排防线',
+    focus: '牛魔王破盾后会追击，优先压制怒气',
     caution: '牛魔王破盾会回怒追真伤，前排血线危急时靠护法与控怒兜底。',
     preferScrolls: ['guard_tishen', 'guard_dinghai', 'array_jiuqu'],
     preferTags: ['rage_drain', 'carry'],
   },
-  慈航渡厄: {
-    focus: '慈航溢出疗转盾极易拖超时，必须拉满破盾爆发与削怒',
-    caution: '优先集中火力点破核心，避免平摊伤害让慈航连续抬盾拖满 20 轮。',
+  莲台渡厄: {
+    focus: '观音会把多余治疗转成护盾，优先集火治疗位',
+    caution: '赶在下一次治疗前集火，先打掉一人。',
     preferScrolls: ['art_divine_focus', 'array_wuxing', 'array_jiuqu'],
     preferTags: ['carry', 'shield_break', 'rage_drain'],
   },
@@ -919,7 +931,7 @@ const ENDLESS_COMPANY_HINTS: Record<
     preferTags: ['cleanse', 'rage_drain'],
   },
   西行护法: {
-    focus: '唐僧每轮解控且高续航，重硬爆发与多段削怒防超时',
+    focus: '唐僧每轮解控，靠多段削怒和集中爆发破局。',
     caution: '唐僧会抵消单次硬控，以高伤真伤、削怒与破阵强压其防线。',
     preferScrolls: ['art_divine_focus', 'array_wuxing', 'array_jiuqu'],
     preferTags: ['carry', 'rage_drain', 'shield_break'],
@@ -1048,6 +1060,67 @@ function detectTeamReactions(heroes: string[]): Array<{ kind: 'electro' | 'melt'
   return out;
 }
 
+function healsTeam(id: string) {
+  const def = DEITIES[id];
+  return [def.basic,def.ultimate,def.exclusive.skill].some(sk=>sk.healRatio &&
+    (sk.allyTarget==='all'||sk.target==='all_allies'||sk.target==='all_enemies'));
+}
+
+// Live mechanics are shared by team selection, scroll selection and visible badges.
+// Keep V6.1's tags and recorded results intact, including its original omissions.
+const activeTags = new Map<string, Set<HeroMechanicTag>>();
+export function lineupTags(id: string, awakened = false): ReadonlySet<HeroMechanicTag> {
+  const key = awakened ? id + ':awakened' : id;
+  const cached = activeTags.get(key);
+  if (cached) return cached;
+  const def = DEITIES[id];
+  const tags = new Set<HeroMechanicTag>();
+  for (const skill of [def.basic, def.ultimate, def.exclusive.skill]) {
+    if (skill.breakArray) tags.add('array_break');
+    if (skill.ignoreShield || skill.shieldBreakerMult) tags.add('shield_break');
+    if (skill.cleanseCount) tags.add('cleanse');
+    if (skill.rageDrain) tags.add('rage_drain');
+    if (skill.rageGrant) tags.add('rage_battery');
+    if (skill.target === 'back_enemy') tags.add('backline_snipe');
+    if (skill.shieldRatio || skill.selfShieldMaxHpRatio || skill.statuses?.some(st => st.kind === 'taunt')) tags.add('protect');
+    for (const st of skill.statuses ?? []) {
+      if (!st.onSelf && (st.kind === 'shock' || st.kind === 'burn' || st.kind === 'wet' || st.kind === 'sword_mark')) tags.add(st.kind);
+    }
+  }
+  // Passive and conditional effects resolved outside SkillSpec.
+  if (id === 'zhu_bajie') tags.add('cleanse');
+  if (id === 'fuxi') tags.add('rage_drain');
+  if (id === 'wen_zhong' || (awakened && (id === 'yunxiao' || id === 'xifang' || id === 'nuwa'))) tags.add('rage_battery');
+  if (awakened && id === 'hongjun') tags.add('shield_break');
+  if (id === 'guanyin' || (awakened && id === 'fuxi')) tags.add('protect');
+  if (id === 'guanyin' || id === 'nuwa' || id === 'tang_sanzang' || (awakened && id === 'xifang')) tags.add('cc_save');
+  if (HERO_EMPIRICAL[id]?.tags.includes('carry') || id === 'luohou' || id === 'kunpeng') tags.add('carry');
+  activeTags.set(key, tags);
+  return tags;
+}
+
+// Map the full-training power range of measured heroes onto their existing
+// score range. Only unmeasured heroes use this estimate. heroGrowthRatio below
+// applies the account's actual investment once. No invented win or pair rates.
+let scoreRange: { low: number; high: number; minScore: number; maxScore: number } | undefined;
+const trainedPower = new Map<string, number>();
+function estimatedScores(id: string, share: Profile) {
+  function fullPower(key: string) {
+    if (!trainedPower.has(key)) trainedPower.set(key, assess({ id:key, level:50, stars:5, skillLv:5, realm:4, awakened:true }).total);
+    return trainedPower.get(key)!;
+  }
+  if (!scoreRange) {
+    const powers = Object.keys(HERO_EMPIRICAL).map(fullPower);
+    const scores = Object.values(HERO_EMPIRICAL).map(h => h.scores.overall);
+    scoreRange = { low:Math.min(...powers), high:Math.max(...powers), minScore:Math.min(...scores), maxScore:Math.max(...scores) };
+  }
+  const { low, high, minScore, maxScore } = scoreRange;
+  const position = (fullPower(id) - low) / Math.max(1, high - low);
+  const overall = Math.max(0, Math.min(100, minScore + position * (maxScore - minScore)));
+  return { overall, midgame: overall, highEndless: overall, burst: 100 * share.strike,
+    control: 100 * share.control, survival: 100 * share.guard, sustain: 100 * share.aid };
+}
+
 function buildHeroCache(s: SaveSlotData, profile: StageProfile): Map<string, HeroCacheEntry> {
   const map = new Map<string, HeroCacheEntry>();
   const ownedList = Object.values(s.roster).filter((o) => DEITIES[o.id]?.playable);
@@ -1055,6 +1128,8 @@ function buildHeroCache(s: SaveSlotData, profile: StageProfile): Map<string, Her
 
   const rawGrowths = ownedList.map((o) => heroGrowthRatio(o)).sort((a, b) => b - a);
   const topN = Math.min(6, rawGrowths.length);
+  const values = new Map(ownedList.map(o => [o.id, assess(o)]));
+  const referencePower = Math.max(1,...[...values.values()].map(v=>v.total));
   const refGrowth = rawGrowths.slice(0, topN).reduce((sum, v) => sum + v, 0) / topN;
   const avgTopLv =
     ownedList
@@ -1072,7 +1147,10 @@ function buildHeroCache(s: SaveSlotData, profile: StageProfile): Map<string, Her
     const stats = computeDeityStats(owned);
     const pressure = corePressure(id, stats.atk, stats.crit, stats.critDmg, owned.skillLv);
     const relGrowth = heroGrowthRatio(owned) / Math.max(0.05, refGrowth);
-    const sc = emp?.scores ?? { overall: 30, highEndless: 20, survival: 20, midgame: 40, burst: 25, sustain: 15, control: 10, counter: 10 };
+    const value = values.get(id)!;
+    const share = { ...value.profile };
+    for (const axis of AXES) share[axis] /= Math.max(1, value.total);
+    const sc = emp?.scores ?? estimatedScores(id, share);
 
     let envScore: number;
     if (profile.tier === 'high_endless') {
@@ -1085,9 +1163,10 @@ function buildHeroCache(s: SaveSlotData, profile: StageProfile): Map<string, Her
       envScore = sc.midgame * 0.5 + sc.overall * 0.35 + sc.survival * 0.15;
     }
 
+    const healer = healsTeam(id);
     const baseQuality = (38 + envScore) * Math.pow(Math.min(1.38, Math.max(0.18, relGrowth)), 1.35);
 
-    const tagSet = new Set<HeroMechanicTag>(emp?.tags ?? []);
+    const tagSet = lineupTags(id, owned.awakened);
     let counterAffinity = 0;
     for (const [enemyEl, weight] of Object.entries(profile.enemyElements) as Array<[ElementType, number]>) {
       if (ELEMENT_COUNTER_MAP[enemyEl] === def.element) {
@@ -1123,6 +1202,7 @@ function buildHeroCache(s: SaveSlotData, profile: StageProfile): Map<string, Her
     else if (id === 'baize' || id === 'jiang_ziya' || id === 'shen_gongbao') frontSuitability -= 24;
 
     map.set(id, {
+      share, healer, readiness:value.total/referencePower,
       id,
       owned,
       stats,
@@ -1133,7 +1213,7 @@ function buildHeroCache(s: SaveSlotData, profile: StageProfile): Map<string, Her
       frontSuitability,
       tankiness,
       tags: tagSet,
-      factionIdx: FACTION_INDEX[def.faction] ?? 0,
+      bondBit: memberBit.get(id) ?? 0,
       seedMask,
       elemIdx: ELEM_INDEX[def.element],
       hasBasicAtk: def.basic.power > 0,
@@ -1142,7 +1222,7 @@ function buildHeroCache(s: SaveSlotData, profile: StageProfile): Map<string, Her
       isPureHealer: !!PURE_HEALERS[id],
       isPureDefender: !!PURE_DEFENDERS[id],
       isLowBurst: sc.burst < 16,
-      isHighBurst: sc.burst >= 35 || sc.highEndless >= 42,
+      isHighBurst: sc.burst >= 35 || (!!emp && sc.highEndless >= 42),
       burst: sc.burst,
       control: sc.control,
       survival: sc.survival,
@@ -1182,7 +1262,7 @@ function scoreHeroSetFast(
   let rageDrainers = 0;
   let rageBatteries = 0;
 
-  let f0 = 0, f1 = 0, f2 = 0, f3 = 0;
+  let memberMask = 0;
   let seedMask = 0;
   let hasThunder = false, hasMetal = false, hasWood = false, hasEarth = false;
   let hasWenZhong = false, hasTongtian = false, hasHongHaier = false, hasNuwa = false, nuwaAwakened = false;
@@ -1202,10 +1282,7 @@ function scoreHeroSetFast(
       score += (h.burst * 0.24 + h.highEndless * 0.16) * h.growthRatio;
     }
 
-    if (h.factionIdx === 0) f0++;
-    else if (h.factionIdx === 1) f1++;
-    else if (h.factionIdx === 2) f2++;
-    else f3++;
+    memberMask |= h.bondBit;
 
     seedMask |= h.seedMask;
     if (h.elemIdx === 5) hasThunder = true;
@@ -1255,6 +1332,9 @@ function scoreHeroSetFast(
 
   if (len >= 5) {
     const healerOverlap = pureHealerCount + (hasLaojun ? 1 : 0);
+    // In endurance fights a dedicated recovery slot can prevent a wipe.
+    // Match the existing two-anchor credit, awarded only once.
+    if (profile.endlessFloor > 0 && healerOverlap === 1) score += 18;
     if (pureHealerCount >= 2) score -= (pureHealerCount - 1) * 62;
     else if (healerOverlap >= 2) score -= 46;
     if (pureDefenderCount >= 2) score -= (pureDefenderCount - 1) * 48;
@@ -1272,10 +1352,7 @@ function scoreHeroSetFast(
     if (totalControl >= 55) score += Math.min(22, totalControl * 0.14);
   }
 
-  score += (f0 >= 4 ? 22 : f0 >= 2 ? 11 : 0)
-    + (f1 >= 4 ? 22 : f1 >= 2 ? 11 : 0)
-    + (f2 >= 4 ? 22 : f2 >= 2 ? 11 : 0)
-    + (f3 >= 4 ? 22 : f3 >= 2 ? 11 : 0);
+  for (const bond of bondScores) if ((memberMask & bond.mask) === bond.mask) score += bond.score;
 
   if ((seedMask & 1) && hasThunder) score += hasWenZhong ? 26 : 16;
   if ((seedMask & 2) && hasMetal) score += hasTongtian || hasHongHaier ? 24 : 13;
@@ -1380,6 +1457,8 @@ function optimizeTreasures(
   heroes: string[],
   profile: StageProfile,
   emphasis: SearchEmphasis,
+  locked?: ReadonlySet<string>,
+  missing: readonly string[] = [],
 ): [string | null, string | null, string | null, string | null] {
   const ownedIds = Object.keys(s.treasures).filter((id) => Object.hasOwn(TREASURES, id));
   if (ownedIds.length === 0) return [null, null, null, null];
@@ -1404,7 +1483,9 @@ function optimizeTreasures(
     const def = DEITIES[hid];
     const emp = HERO_EMPIRICAL[hid];
     if (!def) continue;
-    const w = emp && emp.scores.burst >= 35 ? 1.45 : emp && emp.scores.burst < 15 ? 0.65 : 1.0;
+    const live = !emp && s.roster[hid] ? assess(s.roster[hid]) : undefined;
+    const burst = emp?.scores.burst ?? (live ? 100 * live.profile.strike / Math.max(1,live.total) : 0);
+    const w = burst >= 35 ? 1.45 : burst < 15 ? 0.65 : 1.0;
     if (def.path === 'martial') wM += w;
     else if (def.path === 'immortal') wI += w;
     else wY += w;
@@ -1417,6 +1498,12 @@ function optimizeTreasures(
     const def = TREASURES[tid];
     const ready = treasureReadiness(s.treasures[tid]);
     let sc = (18 + (emp?.utilityScore ?? 20)) * ready;
+    if (locked) {
+      sc = treasurePower(s.treasures[tid]).total * .015 + (emp?.utilityScore ?? 20) * .8 * ready;
+      if (def.active.reusable) sc += (profile.endlessFloor>=45 ? 13 : 6) * ready;
+      if (def.active.ignoreShield && profile.hasHeavyShields) sc += 13 * counterScale;
+      if (def.active.cleanseCount && profile.hasHeavyDebuff) sc += 8 * counterScale;
+    }
     if (tid === 'chaos_green_lotus' && reactions.length > 0) sc += 18 + reactions.length * 5;
     if (tid === 'dinghai_pearls' && hasWaterThunder) sc += 18;
     if (tid === 'feng_huo_banner') sc += hasBurn ? 14 : -14;
@@ -1471,16 +1558,26 @@ function optimizeTreasures(
     return sc;
   };
 
-  const bestSeeds: string[][] = [pool.slice(0, MAX_RELICS)];
+  // Protect the original path distribution when a trained substitute of
+  // equal or higher tier exists. Spare slots still compete on whole-set fit.
+  const fixed = new Set(locked);
+  const rank = (id:string)=>TREASURE_TIER_INFO[TREASURES[id].tier].rank;
+  for (const lost of [...missing].sort((a,b)=>rank(b)-rank(a))) {
+    const fit = ranked.find(id=>!fixed.has(id) && TREASURES[id].path===TREASURES[lost].path &&
+      rank(id)>=rank(lost) && treasureReadiness(s.treasures[id])>=.85);
+    if (fit) fixed.add(fit);
+  }
+  const first = [...fixed,...pool.filter(id=>!fixed.has(id))].slice(0,MAX_RELICS);
+  const bestSeeds: string[][] = [first];
   const byPath0 = pool.filter((id) => pathIdxMap.get(id) === 0);
   const byPath1 = pool.filter((id) => pathIdxMap.get(id) === 1);
   const byPath2 = pool.filter((id) => pathIdxMap.get(id) === 2);
-  if (byPath0.length && byPath1.length && byPath2.length) {
+  if (!fixed.size && byPath0.length && byPath1.length && byPath2.length) {
     const tri = [byPath0[0], byPath1[0], byPath2[0]];
     const fourth = pool.find((id) => !tri.includes(id));
     if (fourth) bestSeeds.push([...tri, fourth]);
   }
-  if (byPath1.length >= 3 && byPath2.length >= 1) {
+  if (!fixed.size && byPath1.length >= 3 && byPath2.length >= 1) {
     bestSeeds.push([byPath1[0], byPath1[1], byPath1[2], byPath2[0]]);
   }
 
@@ -1492,7 +1589,7 @@ function optimizeTreasures(
     let curVal = scoreSetFast(cur);
     for (let pass = 0; pass < 2; pass++) {
       let improved = false;
-      for (let slot = 0; slot < cur.length; slot++) {
+      for (let slot = fixed.size; slot < cur.length; slot++) {
         for (const cand of pool) {
           if (cur.includes(cand)) continue;
           const prev = cur[slot];
@@ -1531,6 +1628,7 @@ function optimizeScrolls(
   treasures: Array<string | null>,
   profile: StageProfile,
   emphasis: SearchEmphasis,
+  locked?: ReadonlySet<string>,
 ): string[] {
   const unlocked = s.unlockedScrolls.filter((id) => Object.hasOwn(SECRET_SCROLLS, id));
   if (unlocked.length === 0) return [];
@@ -1547,12 +1645,12 @@ function optimizeScrolls(
 
   for (const hid of heroes) {
     const def = DEITIES[hid];
-    const emp = HERO_EMPIRICAL[hid];
     if (!def) continue;
+    const tags = lineupTags(hid, s.roster[hid]?.awakened);
     pathCounts[def.path]++;
-    if (emp?.tags.includes('array_break')) teamArrayBreakers++;
-    if (PURE_HEALERS[hid] || hid === 'laojun' || hid === 'baize') teamHealers++;
-    if (emp?.tags.includes('cleanse') || emp?.tags.includes('cc_save')) teamCleansers++;
+    if (tags.has('array_break')) teamArrayBreakers++;
+    if (healsTeam(hid)) teamHealers++;
+    if (tags.has('cleanse') || tags.has('cc_save')) teamCleansers++;
   }
   for (const tid of treasures) {
     if (tid && TREASURES[tid]?.active.breakArray) teamArrayBreakers++;
@@ -1567,10 +1665,9 @@ function optimizeScrolls(
   const isStallFloor = profile.hasEnemyHealers || profile.hasHeavyShields;
 
   const baseScrollScore = (id: string): number => {
-    const emp = SCROLL_EMPIRICAL[id];
     const def = SECRET_SCROLLS[id];
-    if (!emp || !def) return 0;
-    let sc = emp.utilityScore;
+    if (!def) return 0;
+    let sc = locked ? cardPower(s,'scroll',id).tactic * .25 - 35 : SCROLL_EMPIRICAL[id]?.utilityScore ?? 0;
 
     if (id === 'array_wuxing') sc += reactions.length > 0 ? 28 + reactions.length * 6 : -14;
     if (id === 'array_zhuxian') sc += pathCounts.immortal >= 2 ? 20 : pathCounts.immortal === 1 ? 6 : -8;
@@ -1578,6 +1675,8 @@ function optimizeScrolls(
     if (id === 'array_liangyi') sc += pathCounts.mystic >= 2 ? 14 : 0;
     if (id === 'array_jiuqu') sc += (pathCounts.immortal >= 1 ? 16 : 4) + (profile.hasBoss ? 14 : 0);
     if (id === 'art_divine_focus') sc += isHighEndless ? 26 : 16;
+    if (id === 'art_battle_drum') sc += heroes.length * 4;
+    if (id === 'art_weak_curse' && isStallFloor) sc += 14;
     if (id === 'art_spirit_breath') sc += 10;
     if (id === 'art_golden_elixir') sc += teamHealers === 0 ? 18 : 2;
     if (id === 'art_aegis_bell') sc += profile.tier === 'early_campaign' ? 12 : 0;
@@ -1630,6 +1729,7 @@ function optimizeScrolls(
       else if (def.category === 'guardian') guardians++;
     }
     if (arrays === 1) sum += 14;
+    else if (locked && arrays >= 2) sum -= (arrays-1)*44;
     else if (arrays === 2) sum += 4;
     else if (arrays > 2) sum -= (arrays - 2) * 42;
 
@@ -1643,12 +1743,12 @@ function optimizeScrolls(
   };
 
   const sorted = [...unlocked].sort((a, b) => (singleScores.get(b) ?? 0) - (singleScores.get(a) ?? 0));
-  const cur = sorted.slice(0, MAX_SCROLLS);
+  const cur = [...(locked ?? []),...sorted.filter(id=>!locked?.has(id))].slice(0,MAX_SCROLLS);
   let curVal = scoreDeck(cur);
 
   for (let pass = 0; pass < 2; pass++) {
     let improved = false;
-    for (let slot = 0; slot < cur.length; slot++) {
+    for (let slot = locked?.size ?? 0; slot < cur.length; slot++) {
       for (const cand of sorted) {
         if (cur.includes(cand)) continue;
         const prev = cur[slot];
@@ -1784,13 +1884,22 @@ function optimizePlacement(
 }
 
 function searchBestHeroTeam(
-  cache: Map<string, HeroCacheEntry>,
+  owned: Map<string, HeroCacheEntry>,
   profile: StageProfile,
   emphasis: SearchEmphasis,
   excludeTeam?: Set<string>,
 ): string[] {
+  // A fresh pull must not replace a trained member just for a bond or a
+  // counter. Use the sixth member as reference so small rosters still fill
+  // every slot. Apply the same floor to greedy and historical seeds.
+  const growth = [...owned.values()].map(h => h.growthRatio).sort((a, b) => b - a);
+  const sixth = growth[MAX_HEROES - 1] ?? 0;
+  const cache = new Map([...owned].filter(([, h]) => h.growthRatio >= sixth / 2));
   const allEntries = [...cache.values()];
   if (allEntries.length <= MAX_HEROES) return allEntries.map((h) => h.id);
+  // When fewer than six are trained, preserve those far ahead of every
+  // possible replacement and let the remaining slots use the full pool.
+  const core = allEntries.filter(h => h.growthRatio > 2 * sixth);
 
   const cScale = emphasis === 'stage_counter' ? 1.5 : 0.5;
   const ranked = [...allEntries].sort(
@@ -1831,8 +1940,8 @@ function searchBestHeroTeam(
   };
 
   const seeds: HeroCacheEntry[][] = [];
-  const greedy: HeroCacheEntry[] = [];
-  for (let k = 0; k < MAX_HEROES; k++) {
+  const greedy: HeroCacheEntry[] = [...core];
+  for (let k = greedy.length; k < MAX_HEROES; k++) {
     let bestH: HeroCacheEntry | null = null;
     let bestSc = -1e9;
     for (let c = 0; c < candPool.length; c++) {
@@ -1876,7 +1985,7 @@ function searchBestHeroTeam(
         used.add(cand.id);
       }
     }
-    if (team.length === MAX_HEROES) seeds.push(team);
+    if (team.length === MAX_HEROES && core.every(h => team.includes(h))) seeds.push(team);
   }
 
   const scoredSeeds = seeds
@@ -1909,6 +2018,7 @@ function searchBestHeroTeam(
     for (let pass = 0; pass < maxPasses; pass++) {
       let improved = false;
       for (let i = 0; i < cur.length; i++) {
+        if (core.includes(cur[i])) continue;
         for (let c = 0; c < candPool.length; c++) {
           const cand = candPool[c];
           if (cur.includes(cand)) continue;
@@ -1934,9 +2044,9 @@ function searchBestHeroTeam(
   return bestTeam.map((h) => h.id);
 }
 
-function getHeroPressureForBadges(s: SaveSlotData, id: string): number {
+function getHeroPressureForBadges(s: SaveSlotData, id: string, bonds: ReturnType<typeof computeSynergies>): number {
   const owned: OwnedDeity = s.roster[id] ?? { id, level: 50, stars: 5, realm: 4, skillLv: 5, awakened: true };
-  const stats = computeDeityStats(owned);
+  const stats = bondStats(bonds, id, computeDeityStats(owned));
   return corePressure(id, stats.atk, stats.crit, stats.critDmg, owned.skillLv);
 }
 
@@ -1947,6 +2057,7 @@ export function extractSynergyBadges(
 ): SynergyBadge[] {
   const badges: SynergyBadge[] = [];
   const heroes = loadout.formation.filter((id): id is string => !!id && !!DEITIES[id]);
+  const bonds = computeSynergies(heroes);
 
   const res = computeResonance(loadout.equippedTreasures);
   if (res.pattern !== 'none') {
@@ -1966,7 +2077,7 @@ export function extractSynergyBadges(
     let bestP = 0;
     for (const id of heroes) {
       if (id === 'nuwa') continue;
-      const p = getHeroPressureForBadges(s, id);
+      const p = getHeroPressureForBadges(s, id, bonds);
       if (p > bestP) {
         bestP = p;
         coreId = id;
@@ -1977,9 +2088,8 @@ export function extractSynergyBadges(
     }
   }
 
-  const factions = computeSynergies(heroes).filter((f) => f.tier >= 1);
-  for (const f of factions.slice(0, 2)) {
-    badges.push({ kind: 'faction', label: `${f.name} ${f.count}人`, tone: f.tier === 2 ? 'gold' : 'jade' });
+  for (const b of bonds) {
+    badges.push({ kind: 'bond', label: `${b.rank} · ${b.name}`, tone: b.rank === 'SSS' ? 'gold' : 'jade' });
   }
 
   const panguSlot = loadout.formation.indexOf('pangu');
@@ -2008,9 +2118,10 @@ export function extractSynergyBadges(
   }
 
   const counterBadges: SynergyBadge[] = [];
+  const tags = heroes.map(id => lineupTags(id, s.roster[id]?.awakened));
   const hasArrayBreak =
     loadout.deckScrolls.includes('art_break_array') ||
-    heroes.some((id) => HERO_EMPIRICAL[id]?.tags.includes('array_break')) ||
+    tags.some(t => t.has('array_break')) ||
     loadout.equippedTreasures.some((tid) => !!tid && !!TREASURES[tid]?.active.breakArray);
   if (profile.hasEnemyArray && hasArrayBreak) {
     counterBadges.push({ kind: 'counter', label: '破阵反制', tone: 'violet' });
@@ -2021,7 +2132,7 @@ export function extractSynergyBadges(
   if (
     profile.hasHeavyDebuff &&
     (loadout.deckScrolls.includes('guard_qingxin') ||
-      heroes.some((id) => HERO_EMPIRICAL[id]?.tags.includes('cleanse') || HERO_EMPIRICAL[id]?.tags.includes('cc_save')))
+      tags.some(t => t.has('cleanse') || t.has('cc_save')))
   ) {
     counterBadges.push({ kind: 'counter', label: '净厄解控', tone: 'jade' });
   }
@@ -2084,11 +2195,13 @@ function buildOwnedRationale(
   badges: SynergyBadge[],
 ): LineupRecommendation['rationale'] {
   const heroes = loadout.formation.filter((id): id is string => !!id);
+  const bonds = computeSynergies(heroes);
   const carries = heroes
-    .filter((id) => (HERO_EMPIRICAL[id]?.scores.burst ?? 0) >= 35)
-    .sort((a, b) => (HERO_EMPIRICAL[b]?.scores.burst ?? 0) - (HERO_EMPIRICAL[a]?.scores.burst ?? 0))
+    .map(id=>({id,pressure:getHeroPressureForBadges(s,id,bonds)}))
+    .filter(h=>h.pressure>0)
+    .sort((a,b)=>b.pressure-a.pressure)
     .slice(0, 2)
-    .map((id) => DEITIES[id].name);
+    .map(h=>DEITIES[h.id].name);
   const frontNames = loadout.formation
     .slice(0, 3)
     .filter((id): id is string => !!id)
@@ -2126,22 +2239,25 @@ function buildOwnedRationale(
   if (res.pattern !== 'none') strengths.push(`${res.title.split(' · ')[0]}（${res.pattern}）`);
   for (const b of badges) {
     if (strengths.length >= 3) break;
-    if (b.kind === 'counter' || b.kind === 'heartlink' || b.kind === 'pangu_cover' || b.kind === 'faction' || b.kind === 'relic') {
+    if (b.kind === 'counter' || b.kind === 'heartlink' || b.kind === 'pangu_cover' || b.kind === 'bond' || b.kind === 'relic') {
       if (!strengths.includes(b.label)) strengths.push(b.label);
     }
   }
   if (strengths.length < 2) {
-    strengths.push(heroes.length >= 6 ? '全套已拥有即刻上阵' : '贴合当前培养进度');
+    strengths.push(heroes.length >= 6 ? '六将齐备' : '按现有练度配队');
   }
 
   let caution: string;
   if (heroes.length < MAX_HEROES) {
-    caution = `当前仅拥 ${heroes.length} 名神将，首通 1-1 可迎孙悟空入册补齐六将满阵。`;
-  } else if (profile.hasEnemyArray && !s.unlockedScrolls.includes('art_break_array')) {
+    caution = `当前可上阵 ${heroes.length} 名神将，还有 ${MAX_HEROES-heroes.length} 个空位。`;
+  } else if (profile.hasEnemyArray && !s.unlockedScrolls.includes('art_break_array') &&
+             !badges.some(b => b.label === '破阵反制')) {
     const unlockTxt = formatScrollUnlockSource(SECRET_SCROLLS.art_break_array.unlockSource);
-    caution = `尚未解锁【破阵玄光锥】（${unlockTxt}），已暂用破阵神将/灵宝替代。`;
+    caution = `破阵玄光锥尚未解锁（${unlockTxt}），可先集火敌方阵眼。`;
   } else if (mode === 'stage_counter' && companyHint) {
-    caution = companyHint.caution;
+    const response = loadout.deckScrolls.find(id=>companyHint.preferScrolls?.includes(id));
+    caution = response ? `本阵带有${SECRET_SCROLLS[response].name}，${SECRET_SCROLLS[response].shortTag}。`
+      : companyHint.caution;
   } else if (profile.hasEnemyArray) {
     caution = st.enemyArrayId
       ? `敌方开场立「${SECRET_SCROLLS[st.enemyArrayId].name}」，优先破阵触发反噬再倾泻绝技。`
@@ -2149,7 +2265,7 @@ function buildOwnedRationale(
   } else if (profile.hasBacklineSnipers && !s.unlockedScrolls.includes('guard_qimen')) {
     caution = `敌方有后排穿袭单位，通关 2-1 解锁【奇门截影阵】后可进一步护住后排。`;
   } else if (profile.hasHeavyDebuff) {
-    caution = '敌方减益或控场密集，注意留住净化牌或清心玉镜诀护住主攻手。';
+    caution = '敌方减益密集，优先保护主攻手，避免连续受控。';
   } else {
     caution = '已结合当前真实等级与灵宝炼阶择优配阵，实战中可按敌方意图灵活留牌。';
   }
@@ -2184,7 +2300,7 @@ function buildOwnedRecommendation(
         : `${stageTag} 针对专案 · ${archLabel}`
       : idSuffix === 'alt'
         ? `替选流派 · ${archLabel}`
-        : `当前最优 · ${archLabel}`;
+        : `推荐阵容 · ${archLabel}`;
 
   const shortTitle =
     mode === 'stage_counter'
@@ -2193,7 +2309,7 @@ function buildOwnedRecommendation(
         : `${stageTag} 针对`
       : idSuffix === 'alt'
         ? archLabel
-        : `最强·${archLabel}`;
+        : `首选·${archLabel}`;
 
   const tierTag =
     mode === 'stage_counter'
@@ -2202,7 +2318,7 @@ function buildOwnedRecommendation(
         : `针对 ${st.id} 关卡机制`
       : idSuffix === 'alt'
         ? '差异化备选体系'
-        : '100% 已拥有 · 实证最优';
+        : '按当前练度与配合推荐';
 
   return {
     id: `${mode}_${idSuffix}`,
@@ -2210,7 +2326,7 @@ function buildOwnedRecommendation(
     title,
     shortTitle,
     tierTag,
-    ownershipNote: heroes.length < MAX_HEROES ? `现有 ${heroes.length} 将可上阵` : '全套已拥有',
+    ownershipNote: heroes.length < MAX_HEROES ? `现有 ${heroes.length} 将可上阵` : '均已拥有',
     ideal: {
       formation: [...loadout.formation],
       equippedTreasures: [...loadout.equippedTreasures],
@@ -2225,142 +2341,53 @@ function buildOwnedRecommendation(
 }
 
 function pickHeroSubstitute(
-  s: SaveSlotData,
   cache: Map<string, HeroCacheEntry>,
   meta: EmpiricalMetaLineup,
   slot: number,
-  idealId: string,
-  usedHeroes: Set<string>,
+  used: Set<string>,
 ): { id: string | null; reason: string } {
-  const idealDef = DEITIES[idealId];
-  const slotSubs = meta.substitutes[slot] ?? [];
-
-  for (const opt of slotSubs) {
-    if (hasCard(s, 'deity', opt.id) && !usedHeroes.has(opt.id)) {
-      const subDef = DEITIES[opt.id];
-      const sameRole = subDef.role === idealDef.role;
-      const sameElem = subDef.element === idealDef.element;
-      const reason = sameRole
-        ? `保留${idealDef.name}的职能`
-        : sameElem
-          ? `保留${idealDef.name}元素联动与爆发`
-          : `补足此阵位`;
-      return { id: opt.id, reason };
-    }
+  const idealId = meta.formation[slot];
+  const ideal = DEITIES[idealId];
+  const role = assess({id:idealId,level:50,stars:5,realm:4,skillLv:5,awakened:true});
+  const remaining = [...used];
+  const healingNeeded = healsTeam(idealId) && !remaining.some(id=>cache.get(id)?.healer);
+  const reactions = detectTeamReactions(remaining).length;
+  let best: HeroCacheEntry | undefined;
+  let bestScore = -Infinity;
+  for (const h of cache.values()) {
+    if (used.has(h.id)) continue;
+    const def = DEITIES[h.id];
+    // Compare actual capabilities. A support who deals damage and another
+    // who restores HP may share a class without covering the same role.
+    let overlap = 0;
+    for (const axis of AXES) overlap += Math.min(h.share[axis],role.profile[axis]/role.total);
+    let fit = overlap * 58;
+    if (healingNeeded && h.healer) fit += 60;
+    if (slot<3 && h.isFrontRole) fit += 10;
+    if (def.role===ideal.role) fit += 6;
+    if (def.element===ideal.element) fit += 5;
+    if (def.path===ideal.path) fit += 4;
+    if (BONDS.some(b=>b.members.includes(h.id)&&b.members.every(id=>id===h.id||used.has(id)))) fit += 20;
+    fit += (detectTeamReactions([...remaining,h.id]).length - reactions) * 6;
+    // Legacy alternatives can break a close tie, never skip ownership,
+    // training and the actual job that has been left vacant.
+    if (meta.substitutes[slot]?.some(opt=>opt.id===h.id)) fit += 3;
+    const score = h.baseQuality*.72 + 32*h.readiness + (fit+h.counterAffinity)*Math.min(1,h.growthRatio);
+    if (score>bestScore) {best=h;bestScore=score;}
   }
-
-  const candidates = [...cache.keys()].filter((id) => !usedHeroes.has(id));
-  if (candidates.length === 0) {
-    return { id: null, reason: '仓库暂无空余神将，可先空置待招募' };
-  }
-
-  let bestId = candidates[0];
-  let bestScore = -1e9;
-  for (const cid of candidates) {
-    const h = cache.get(cid)!;
-    const def = DEITIES[cid];
-    let sc = h.baseQuality;
-    if (def.role === idealDef.role) sc += 26;
-    else if (
-      (idealDef.role === 'tank' && def.role === 'warrior') ||
-      (idealDef.role === 'warrior' && def.role === 'tank') ||
-      (idealDef.role === 'mage' && def.role === 'assassin')
-    ) {
-      sc += 12;
-    }
-    if (def.path === idealDef.path) sc += 14;
-    if (def.element === idealDef.element) sc += 12;
-    if (def.faction === idealDef.faction) sc += 8;
-    for (const mate of usedHeroes) {
-      const lift = getPairLift(cid, mate);
-      sc += lift * (lift < 0 ? 520 : 320);
-    }
-    if (sc > bestScore) {
-      bestScore = sc;
-      bestId = cid;
-    }
-  }
-
-  const pickedDef = DEITIES[bestId];
-  const reason =
-    pickedDef.role === idealDef.role
-      ? `保留${idealDef.role === 'support' ? '辅助续航' : idealDef.role === 'tank' || idealDef.role === 'warrior' ? '前排承伤' : '主力输出'}职能`
-      : pickedDef.path === idealDef.path
-        ? `维持${DEITY_PATH_INFO[pickedDef.path].name}共鸣收益`
-        : '当前仓库高战力顺位补强';
-  return { id: bestId, reason };
-}
-
-function pickTreasureSubstitute(
-  s: SaveSlotData,
-  idealId: string,
-  usedTreasures: Set<string>,
-): { id: string | null; reason: string } {
-  const idealDef = TREASURES[idealId];
-  const candidates = Object.keys(s.treasures).filter((id) => Object.hasOwn(TREASURES, id) && !usedTreasures.has(id));
-  if (candidates.length === 0) {
-    return { id: null, reason: '灵宝匣暂无可替补灵宝' };
-  }
-
-  let bestId = candidates[0];
-  let bestScore = -1e9;
-  for (const cid of candidates) {
-    const def = TREASURES[cid];
-    const emp = TREASURE_EMPIRICAL[cid]?.utilityScore ?? 20;
-    let sc = (18 + emp) * treasureReadiness(s.treasures[cid]);
-    if (def.path === idealDef.path) sc += 32;
-    if (def.active.breakArray && idealDef.active.breakArray) sc += 12;
-    if (sc > bestScore) {
-      bestScore = sc;
-      bestId = cid;
-    }
-  }
-
-  const picked = TREASURES[bestId];
-  const reason =
-    picked.path === idealDef.path
-      ? `维持${DEITY_PATH_INFO[picked.path].name}共鸣结构`
-      : '以当前最高实证效用灵宝平替';
-  return { id: bestId, reason };
-}
-
-function pickScrollSubstitute(
-  s: SaveSlotData,
-  idealId: string,
-  usedScrolls: Set<string>,
-): { id: string | null; reason: string } {
-  const idealDef = SECRET_SCROLLS[idealId];
-  const candidates = s.unlockedScrolls.filter((id) => Object.hasOwn(SECRET_SCROLLS, id) && !usedScrolls.has(id));
-  if (candidates.length === 0) {
-    return { id: null, reason: '暂未解锁更多可替补秘卷' };
-  }
-
-  let bestId = candidates[0];
-  let bestScore = -1e9;
-  for (const cid of candidates) {
-    const def = SECRET_SCROLLS[cid];
-    const emp = SCROLL_EMPIRICAL[cid]?.utilityScore ?? 15;
-    let sc = emp + (def.category === idealDef.category ? 35 : 0);
-    if (sc > bestScore) {
-      bestScore = sc;
-      bestId = cid;
-    }
-  }
-
-  const picked = SECRET_SCROLLS[bestId];
-  const reason =
-    picked.category === idealDef.category
-      ? picked.category === 'array'
-        ? '同为阵法秘卷平替'
-        : picked.category === 'guardian'
-          ? '同为护法保命平替'
-          : '同为战术神通平替'
-      : '以已解锁高胜率秘卷补位';
-  return { id: bestId, reason };
+  if(!best) return {id:null,reason:'暂无其他神将可补位'};
+  const reason = healingNeeded && best.healer ? '接替全队治疗'
+    : best.share.strike>=.42 ? '补足输出'
+    : slot<3 && best.isFrontRole ? '补足前排承伤'
+    : best.healer ? '补充治疗'
+    : best.share.control >= .15 ? '补充控场'
+    : '按现有练度补位';
+  return {id:best.id,reason};
 }
 
 function buildMetaRecommendation(
   s: SaveSlotData,
+  st: StageDef,
   cache: Map<string, HeroCacheEntry>,
   meta: EmpiricalMetaLineup,
   profile: StageProfile,
@@ -2387,7 +2414,7 @@ function buildMetaRecommendation(
   }
   for (const slot of missingHeroSlots) {
     const idealId = ideal.formation[slot]!;
-    const sub = pickHeroSubstitute(s, cache, meta, slot, idealId, usedHeroes);
+    const sub = pickHeroSubstitute(cache, meta, slot, usedHeroes);
     playableForm[slot] = sub.id;
     if (sub.id) usedHeroes.add(sub.id);
     substitutions.push({ kind: 'deity', slot, idealId, substituteId: sub.id, reason: sub.reason });
@@ -2405,12 +2432,19 @@ function buildMetaRecommendation(
       missingRelicSlots.push(i);
     }
   }
+  const heroes = [...usedHeroes];
+  const missingRelicsById = missingRelicSlots.map(i=>ideal.equippedTreasures[i]!);
+  const spareRelics = missingRelicSlots.length ?
+    optimizeTreasures(s,heroes,profile,'balanced',usedRelics,missingRelicsById)
+      .filter((id):id is string=>!!id&&!usedRelics.has(id)) : [];
   for (const slot of missingRelicSlots) {
     const idealId = ideal.equippedTreasures[slot]!;
-    const sub = pickTreasureSubstitute(s, idealId, usedRelics);
-    playableRelics[slot] = sub.id;
-    if (sub.id) usedRelics.add(sub.id);
-    substitutions.push({ kind: 'treasure', slot, idealId, substituteId: sub.id, reason: sub.reason });
+    const match = spareRelics.findIndex(id=>TREASURES[id].path===TREASURES[idealId].path);
+    const [substituteId = null] = spareRelics.splice(Math.max(0,match),1);
+    playableRelics[slot] = substituteId;
+    const reason = !substituteId ? '暂无其他灵宝可补位' :
+      TREASURES[substituteId].path===TREASURES[idealId].path ? '保留原道途' : TREASURES[substituteId].active.summary;
+    substitutions.push({ kind:'treasure',slot,idealId,substituteId,reason });
   }
 
   const resolvedScrollSlots: Array<string | null> = Array(MAX_SCROLLS).fill(null);
@@ -2425,12 +2459,14 @@ function buildMetaRecommendation(
       missingScrollSlots.push(i);
     }
   }
+  const spareScrolls = missingScrollSlots.length ?
+    optimizeScrolls(s,heroes,playableRelics,profile,'balanced',usedScrolls).filter(id=>!usedScrolls.has(id)) : [];
   for (const slot of missingScrollSlots) {
     const idealId = ideal.deckScrolls[slot];
-    const sub = pickScrollSubstitute(s, idealId, usedScrolls);
-    resolvedScrollSlots[slot] = sub.id;
-    if (sub.id) usedScrolls.add(sub.id);
-    substitutions.push({ kind: 'scroll', slot, idealId, substituteId: sub.id, reason: sub.reason });
+    const substituteId = spareScrolls.shift() ?? null;
+    resolvedScrollSlots[slot] = substituteId;
+    const reason = substituteId ? SECRET_SCROLLS[substituteId].shortTag : '暂无其他秘卷可补位';
+    substitutions.push({kind:'scroll',slot,idealId,substituteId,reason});
   }
   const playableScrolls = resolvedScrollSlots.filter((id): id is string => !!id);
 
@@ -2454,32 +2490,31 @@ function buildMetaRecommendation(
           missingScrolls ? `缺 ${missingScrolls} 卷` : '',
         ]
           .filter(Boolean)
-          .join(' · ') + '（已配平替）';
+          .join(' · ') + (substitutions.some(x=>!x.substituteId) ? '（仍有空位）' : '（已补位）');
 
-  const caution =
-    missingDeities >= 4
-      ? `距离此巅峰体系尚缺 ${missingDeities} 名神将，已为您生成同思路过渡版；点击虚线卡可查看获取途径。`
-      : meta.caution;
+  const badges = extractSynergyBadges(s,playable,profile);
+  const rationale = buildOwnedRationale(s,st,playable,profile,'best_owned',badges);
+  const repaired = totalMissing > 0;
+  const actualName = describeArchetypeLabel(heroes,detectTeamReactions(heroes));
 
   return {
     id: `meta_${meta.id}`,
     mode: 'meta_top',
-    title: `${meta.name} · ${meta.tier}`,
+    title: repaired ? `${meta.shortName}替补 · ${actualName}` : meta.name,
     shortTitle: meta.shortName,
-    tierTag: `V6.1 原阵记录 · 胜率 ${(meta.heldOutWr * 100).toFixed(1)}% · 无尽 ${meta.maxFloorGe50Wr} 层`,
+    tierTag: repaired ? '原阵缺卡 · 按现有阵容调整' : `V6.1 原阵记录 · 胜率 ${(meta.heldOutWr * 100).toFixed(1)}% · 无尽 ${meta.maxFloorGe50Wr} 层`,
     ownershipNote,
     ideal,
     playable,
     substitutions,
-    badges: extractSynergyBadges(s, playable, profile),
-    rationale: { core: meta.coreStrategy, strengths: [...meta.strengths], caution },
+    badges,
+    rationale,
     diff: computeLineupDiff(s, playable),
   };
 }
 
 /**
- * Main V6.1 Empirical Lineup Recommender entry point.
- * Fast (<1 ms/call, zero live battle simulation), 100% ownership-safe in `playable`.
+ * Deterministic owned-card search. Battle simulations stay in the offline harness.
  */
 export function recommendLineups(
   s: SaveSlotData,
@@ -2490,7 +2525,7 @@ export function recommendLineups(
   const cache = buildHeroCache(s, profile);
 
   if (mode === 'meta_top') {
-    return EMPIRICAL_META_LINEUPS.map((meta) => buildMetaRecommendation(s, cache, meta, profile));
+    return EMPIRICAL_META_LINEUPS.map((meta) => buildMetaRecommendation(s, st, cache, meta, profile));
   }
 
   const ownedCount = cache.size;
@@ -2514,7 +2549,7 @@ export function recommendLineups(
 
 /**
  * Backward-compatible 6-slot formation recommender.
- * Delegates internally to the V6.1 empirical engine (`best_owned` mode).
+ * Delegates to `best_owned`.
  */
 export function suggestFormation(s: SaveSlotData, st: StageDef): Array<string | null> {
   const best = recommendLineups(s, st, 'best_owned')[0];

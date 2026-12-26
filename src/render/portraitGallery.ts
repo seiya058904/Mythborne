@@ -7,6 +7,7 @@ interface Pane {
   dialog:boolean;
   onScreen:boolean;
   width:number;
+  hand?:HTMLElement|null;
   ctx?:CanvasRenderingContext2D;
 }
 
@@ -65,7 +66,8 @@ export class PortraitGallery {
     for(const canvas of root.querySelectorAll<HTMLCanvasElement>('canvas[data-portrait]')) {
       const artId=canvas.dataset.portrait!;
       if(this.panes.has(canvas)||!portraits[artId])continue;
-      this.panes.set(canvas,{canvas,artId,dialog:!!canvas.closest('dialog'),onScreen:false,width:0});
+      const hand=canvas.closest<HTMLElement>('#hand-fan-stage');
+      this.panes.set(canvas,{canvas,artId,hand,dialog:!!canvas.closest('dialog'),onScreen:false,width:0});
       this.sizes.observe(canvas);
       this.observer.observe(canvas);
     }
@@ -94,7 +96,7 @@ export class PortraitGallery {
     if(!cols||!rows)return;
     const batch=this.batch;
     for(const pane of this.visible) {
-      if(pane.dialog!==dialog||!pane.canvas.isConnected||!frames[pane.artId])continue;
+      if(pane.dialog!==dialog||pane.hand?.inert||!pane.canvas.isConnected||!frames[pane.artId])continue;
       if(!pane.ctx) {
         const ctx=pane.canvas.getContext('2d',{alpha:false});
         if(!ctx)continue;
@@ -109,15 +111,19 @@ export class PortraitGallery {
     gl.disable(gl.BLEND);
     gl.useProgram(this.program);
     gl.bindVertexArray(null);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D,textures.get('cards_atlas')!);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D,textures.get('cards_mask_atlas')!);
+    let boundSheet='';
     for(let first=0;first<batch.length;first+=cols*rows) {
       const n=Math.min(cols*rows,batch.length-first);
       for(let i=0;i<n;i++) {
         const id=batch[first+i].artId;
-        const {x,y}=frames[id];
+        const {x,y,sheet='cards'}=frames[id];
+        if(sheet!==boundSheet){
+          boundSheet=sheet;
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D,textures.get(sheet+'_atlas')!);
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D,textures.get(sheet+'_mask_atlas')!);
+        }
         gl.viewport(i%cols*w,canvas.height-(Math.floor(i/cols)+1)*h,w,h);
         gl.uniform2f(this.corner,x,y);
         gl.uniform4fv(this.joint,poseAt(this.pose,id,time));

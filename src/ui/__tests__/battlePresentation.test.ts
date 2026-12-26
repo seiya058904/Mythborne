@@ -5,7 +5,8 @@ import { BattlePresentation } from '../battlePresentation';
 
 // The presentation layer places numbers without reading browser geometry.
 class Mark {
-  style = { left:'', top:'', setProperty() {} };
+  properties:Record<string,string>={};
+  style = { left:'', top:'', transform:'', setProperty:(key:string,value:string)=>{this.properties[key]=value;} };
   className = '';
   classList = { toggle() {}, contains: (token: string) => this.className.split(/\s+/).includes(token) };
   dataset = {};
@@ -22,6 +23,16 @@ class Mark {
 describe('shield contact callouts',()=>{
   beforeEach(()=>{vi.stubGlobal('document',{createElement:(tag:string)=>new Mark(tag)});});
   afterEach(()=>vi.unstubAllGlobals());
+  it('pins an incoming counter to a live life-steal instead of moving it to the next rank',()=>{
+    const host=new Mark('div'),layer=host as unknown as HTMLElement;
+    const p=new BattlePresentation();
+    const anchor={x:201,y:478},base={...anchor,anchor,unitSlot:anchor,targetUid:'p_1',text:'',emphasis:'major' as const};
+    p.callout(layer,{...base,cls:'ft-heal',value:'+19459'},1440,810);
+    p.callout(layer,{...base,cls:'ft-adv',value:'-4924',label:'扶摇反击',reflected:true},1440,810);
+    expect(host.children).toHaveLength(1);
+    expect(host.children[0].querySelector('em')?.textContent).toBe('扶摇反击 -4924');
+    expect(host.children[0].querySelector('b')?.textContent).toBe('+19459');
+  });
   it('keeps a short back-row boon over its owner on a portrait board',()=>{
     const layer=new Mark('main');
     const p=new BattlePresentation();
@@ -31,6 +42,26 @@ describe('shield contact callouts',()=>{
     },390,844);
     expect(parseFloat(layer.children[0].style.left)).toBe(195);
     expect(parseFloat(layer.children[0].style.top)).toBeGreaterThan(535);
+  });
+  it('keeps the 320px paired receipt between the top seals and the HP number',()=>{
+    const p=new BattlePresentation(),host=new Mark('div'),layer=host as unknown as HTMLElement;
+    const anchor={x:67,y:289};
+    const c={...anchor,anchor,unitSlot:{x:67,y:300,midline:258},targetUid:'p_0',text:'',emphasis:'major' as const};
+    p.callout(layer,{...c,cls:'ft-heal',label:'治疗',value:'+19459'},320,568);
+    p.callout(layer,{...c,cls:'ft-adv',label:'扶摇反击 · 破盾 2000',absorbed:2000,value:'-2924',reflected:true},320,568);
+    const [gain]=host.children;
+    expect(gain.querySelector('em')?.textContent).toBe('破盾2000 -2924');
+    expect(gain.querySelector('span')?.dataset).toMatchObject({repeat:'疗'});
+    expect(parseFloat(gain.style.top)-16).toBeGreaterThan(273);
+    expect(parseFloat(gain.style.top)+16).toBeLessThan(308);
+  });
+  it('keeps a short portrait party summary below the rear status strip',()=>{
+    const p=new BattlePresentation(),host=new Mark('div'),layer=host as unknown as HTMLElement;
+    const anchor={x:160,y:340};
+    p.callout(layer,{...anchor,anchor,captionTeam:'player',cls:'ft-buff',text:'6 人 · 攻击+22%',emphasis:'minor'},320,568);
+    const y=parseFloat(host.children[0].style.top);
+    expect(y).toBeGreaterThan(412);
+    expect(y).toBeLessThan(450);
   });
   it.each([[320,568,187],[390,844,261]])('separates a blocked follow-up on a %i px row', (width,height,y)=>{
     const layer=new Mark('main');
@@ -79,6 +110,34 @@ describe('shield contact callouts',()=>{
     expect(parseFloat(hit.style.top)).toBeLessThan(282);
   });
 
+  it.each([['-9142',32.3],['-12708',30.1]] as const)('fits a 320px critical and its fire follow-up above the recoiling HP strip (%s)', (value,extent)=>{
+    const p=new BattlePresentation();
+    const layer=new Mark('main');
+    const board=layer as unknown as HTMLElement;
+    const anchor={x:160,y:184};
+    const c={...anchor,anchor,targetUid:'enemy',unitSlot:{x:160,y:196,midline:243},text:'',stroke:'ultimate' as const};
+    p.callout(board,{...c,cls:'ft-crit',label:'暴击',value,emphasis:'critical'},320,568);
+    p.callout(board,{...c,cls:'ft-chain',label:'火尖追击',value:'-1667',emphasis:'minor'},320,568);
+    const [stack]=layer.children;
+    expect(stack.querySelector('small')?.textContent).toBe('火尖追击 -1667');
+    // The 320x568 study measures the HP strip at 209. Five-digit criticals
+    // use smaller type, so the two stacks have different half-heights.
+    expect(parseFloat(stack.style.top)+extent).toBeLessThan(208);
+    expect(parseFloat(stack.style.top)).toBeGreaterThan(168);
+  });
+
+  it('lets the ignited damage take over the fire mark within its own card',()=>{
+    const p=new BattlePresentation();
+    const layer=new Mark('main'),board=layer as unknown as HTMLElement;
+    const anchor={x:195,y:241};
+    const c={...anchor,anchor,targetUid:'e_1',unitSlot:anchor,text:'',emphasis:'normal' as const};
+    p.callout(board,{...c,cls:'ft-heavy',value:'-5744'},390,844);
+    p.callout(board,{...c,cls:'ft-status',label:'火引'},390,844);
+    p.callout(board,{...c,cls:'ft-chain',label:'余焰',value:'-1766'},390,844);
+    expect(layer.children).toHaveLength(1);
+    expect(layer.children[0].querySelector('small')?.textContent).toBe('余焰 -1766');
+  });
+
   it('consolidates simultaneous short same-unit status labels into one compact pill (VIS-002)',()=>{
     const p=new BattlePresentation();
     const layer=new Mark('main');
@@ -87,6 +146,66 @@ describe('shield contact callouts',()=>{
     p.callout(board,{ x:195, y:210, targetUid:'foe_0', cls:'ft-status', text:'破甲', emphasis:'minor' },390,844);
     expect(layer.children).toHaveLength(1);
     expect(layer.children[0].querySelector('b')?.textContent).toBe('攻- · 破甲');
+  });
+
+  it('grades actual life lost independently of shield absorption and raw overkill',()=>{
+    const show=(wound:number,cls='ft-dmg',value='-2400',relative=1)=>{
+      const p=new BattlePresentation(),root=new Mark('main');
+      p.callout(root as unknown as HTMLElement,{x:700,y:320,text:'',cls,value,wound,relative,absorbed:58000},1440,810);
+      const el=root.children[0];
+      return {tag:el.dataset,px:parseFloat(el.properties['--number']),text:el.querySelector('b')?.textContent};
+    };
+    const half=show(.5), deep=show(.8), full=show(1);
+    expect(half.tag).toMatchObject({wound:'half'});
+    expect(deep.tag).toMatchObject({wound:'deep'});
+    expect(full.tag).toMatchObject({wound:'full'});
+    expect(full.text).toBe('-2400');
+    expect(half.px).toBeLessThan(deep.px);
+    expect(deep.px).toBeLessThan(full.px);
+    expect(show(.5,'ft-crit').px).toBeGreaterThan(half.px);
+    expect(show(.5,'ft-dmg','-21000').px).toBe(half.px);
+    expect(show(.18,'ft-crit','-750',2.5).tag).toHaveProperty('burst');
+    expect(show(.18,'ft-crit','-50000',1).tag).not.toHaveProperty('burst');
+    expect(show(.5,'ft-dmg','-750',2.5).px).toBeGreaterThan(half.px);
+    expect(show(.14,'ft-shield','-750',5).tag).not.toHaveProperty('burst');
+    expect(show(.09,'ft-dmg','-126071').tag).not.toHaveProperty('wound');
+    for(const cls of ['ft-dot','ft-chain','ft-shield'])expect(show(1,cls).tag).not.toHaveProperty('wound');
+  });
+
+  it('anchors a reactive heal under the correct single hit even without a volley pin',()=>{
+    const p=new BattlePresentation(),root=new Mark('main');
+    const layer=root as unknown as HTMLElement;
+    const base={x:195,y:260,text:'',targetUid:'boss',unitSlot:{x:195,y:300},emphasis:'critical' as const};
+    p.callout(layer,{...base,cls:'ft-crit',label:'暴击',value:'-4068',relative:3},390,844);
+    p.callout(layer,{...base,cls:'ft-heal',value:'+895'},390,844);
+    expect(root.children).toHaveLength(1);
+    expect(root.children[0].querySelector('b')?.textContent).toBe('-4068');
+    expect(root.children[0].querySelector('em')?.textContent).toBe('疗 +895');
+  });
+
+  it('recoils only on the combat clock and gives a deep wound more reading time',()=>{
+    const sample=(wound:number,reducedMotion=false)=>{
+      const p=new BattlePresentation(),root=new Mark('main');
+      p.callout(root as unknown as HTMLElement,{x:720,y:320,text:'',cls:'ft-heavy',value:'-21345',wound},1440,810);
+      const el=root.children[0];
+      const tick=(dt:number)=>{
+        p.sync(null,{width:1440,height:810} as GlEngine,{battleSpeed:1,reducedMotion} as SettingsData,dt);
+        return el.style.transform;
+      };
+      const peak=tick(.115);
+      expect(tick(0)).toBe(peak);
+      const recoil=tick(.112),rest=tick(.23);
+      const [{life}]=Array.from((p as unknown as {numbers:Set<{life:number}>}).numbers);
+      return {peak,recoil,rest,life};
+    };
+    const full=sample(1);
+    expect(full.peak).toContain('scale(1.340)');
+    expect(full.recoil).toMatch(/scale\(0\./);
+    expect(full.rest).not.toContain('scale');
+    expect(full.life).toBeGreaterThan(sample(.12).life);
+    const calm=sample(1,true);
+    expect(calm.peak).toBe(calm.rest);
+    expect(calm.peak).not.toContain('scale');
   });
 
   it('closes retained ImageBitmap studies when clear() runs (MB-AUD-015)',()=>{

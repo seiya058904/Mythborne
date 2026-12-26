@@ -1621,13 +1621,20 @@ export class SoundEngine {
 
   /** A quiet rising jade chime follows each displayed amount. Never
    * schedule across pause or run a second impact sample per victim. */
-  public playReadout(rank:number) {
+  public playReadout(rank:number,id?:string) {
     if(this.settings.battleSpeed===3)return;
     const seal=rank<0;
     const slot=this.claimVoice('readout',85,1,seal?.52:.17);
     if(!slot)return;
     if(seal)this.playBianzhongBell(293.66,.49,.097,0,slot.bus);
-    else this.playJadeQingInto(PENTATONIC_HZ[2+Math.min(5,rank)],.154,.074,0,slot.bus,3900);
+    else if(id==='donghuang'||id==='xifang') {
+      this.playBianzhongBell(id==='donghuang'?[196,146.83,98][rank%3]:[392,523.25][rank%2],.34,.091,0,slot.bus);
+    } else {
+      const i=Math.min(5,rank);
+      const pitch=id==='hongjun'?[293.66,369.99,440,493.88,587.33,739.99][i]:
+        id==='luohou'?[311,277,233,207,184,139][i]:PENTATONIC_HZ[2+(id==='kunpeng'?5-i:i)];
+      this.playJadeQingInto(pitch,.154,id==='hongjun'?.087:.074,0,slot.bus,id==='luohou'?1460:3900);
+    }
   }
 
   /** Group flashes and repeated applications into one quiet answer per side
@@ -2007,7 +2014,7 @@ export class SoundEngine {
       basic ? .29 : early || quickStroke ? .32 : cue === 'impact' ? 1.06 : axe || silk ? .69 : .48);
     if (!voice) return;
     const { bus } = voice;
-    if(this.legends && !basic && !dense)bus.gain.value=cue==='charge'?.46:cue==='impact'?.63:.81;
+    if(this.legends && !basic && !dense)bus.gain.value=cue==='charge'?.35:cue==='impact'?.63:.81;
     const [root, third] = profile.tailNotes;
     const note = PENTATONIC_HZ[root];
     const soft = profile.family === 'jade' || profile.family === 'water';

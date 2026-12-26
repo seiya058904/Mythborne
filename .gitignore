@@ -13,3 +13,5 @@ __pycache__/
 scripts/v61_report/_asset_cache/
 scripts/v61_sim/.bundle/
 scripts/v61_audit/*.mjs
+.agent-team/to-a/
+.agent-team/to-b/

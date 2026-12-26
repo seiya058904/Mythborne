@@ -1,14 +1,18 @@
 import { DEITIES } from '../data/deities';
-import { ROUND_LIMIT } from './limits';
+import { THUNDER_START_ROUND, thunderRatio, enemyAttackBonus } from './limits';
+import { drawableCount, HAND_LIMIT, PLAYS_PER_ROUND } from './handRules';
 import { CREATION_MAX } from '../data/ascendantSkills';
 import { SECRET_SCROLLS } from '../data/scrolls';
 import { TREASURES } from '../data/treasures';
-import { getStatus, getTeamTreasurePassive, isFrontRow } from './battleSummaryHelpers';
+import { canRevive, getStatus, getTeamTreasurePassive, isFrontRow } from './battleSummaryHelpers';
 import { isBuff, isDebuff } from './status';
 import type { BattleState, BattleUnit, CombatCardInstance, StatusEffect } from '../types';
 
 /** The UI consumes the iterator a few candidates at a time. Time never changes the search result. */
 export interface AutoPlan {
+  /** Exchange this card before committing to the current best visible line.
+   * Re-plan with the new hand; the unknown replacement has no speculative UID. */
+  tuckUid?: string;
   sequence: string[];
   explored: number;
   passValue: number;
@@ -41,9 +45,10 @@ function publicPosition(state: BattleState, adverse = false): Projection {
       awakened: u.team === 'player' && u.awakened === true,
       path: u.path, element: u.element, isBoss: u.isBoss, bossPhase: u.bossPhase, bossMaxPhases: u.bossMaxPhases,
       maxHp: u.maxHp, hp: u.hp, atk: u.atk, def: u.def, spd: u.spd, crit: u.crit, critDmg: u.critDmg,
-      rage: u.rage, alive: u.alive, statuses: u.statuses.map((s) => ({ ...s })),
+      rage: u.rage, alive: u.alive, revivals: u.revivals, statuses: u.statuses.map((s) => ({ ...s })),
       passiveUsed: u.passiveUsed, passiveStacks: u.passiveStacks, intent: u.intent,
-      creationStacks: u.creationStacks,
+      creationStacks: u.creationStacks, daoStacks: u.daoStacks, daoVitality: u.daoVitality, demonSouls: u.demonSouls,
+      vitalityBonus: u.vitalityBonus, bastion: u.bastion, swordWill: u.swordWill,
       exclusiveOverride: u.team === 'player' ? u.exclusiveOverride : null,
       plannedAction: u.team === 'player' ? u.plannedAction : 'basic',
       statsDealt: 0, statsTaken: 0, statsHealed: 0, statsShielded: 0, exclusiveCasts: 0,
@@ -52,7 +57,8 @@ function publicPosition(state: BattleState, adverse = false): Projection {
     playerSynergies: state.playerSynergies, enemySynergies: state.enemySynergies,
     equippedTreasureIds: state.equippedTreasureIds, equippedTreasureLevels: state.equippedTreasureLevels,
     resonance: state.resonance, spirit: state.spirit, maxSpirit: state.maxSpirit,
-    hand: state.hand.map((c) => ({ ...c })), drawPile: [], discardPile: [], exhaustPile: [],
+    hand: state.hand.map((c) => ({ ...c })), drawPile: [], discardPile: [], exhaustPile: [], sealedPile: [],
+    pendingDraws: state.pendingDraws,
     tuckUsedThisRound: state.tuckUsedThisRound, cardsPlayedThisRound: state.cardsPlayedThisRound,
     previousExclusivePath: state.previousExclusivePath,
     reusablePlayedUidsThisRound: [...state.reusablePlayedUidsThisRound],
@@ -75,7 +81,7 @@ function burnFraction(u: BattleUnit, burn: StatusEffect) {
 
 // Only marks still present AFTER the actual projected actions need option
 // value. Estimate reach from surviving units and their public rage, never
-// declare a future intent or assume an exclusive will be played.
+// assume a future draw or an exclusive will be played.
 function naturalSkill(u: BattleUnit) {
   if (getStatus(u, 'stun')) return;
   const def = DEITIES[u.deityId];
@@ -116,7 +122,7 @@ function unitValue(state: BattleState, u: BattleUnit, urgency: number): number {
   const support = DEITIES[u.deityId]?.role === 'support';
   let value = player ? 1.35 : 1.12;
   // A wall on a healthy back line is worth less than the same shield on the
-  // ally in danger. The round cap still matters after losing a teammate.
+  // ally in danger. Increasing enemy attack raises the cost of waiting.
   const safe = player ? Math.min(1, Math.max(0, (hp - .45) / .5)) : 0;
   const protection = 1 - safe * (.72 + .24 * urgency);
   value += hp * (boss ? 5.6 + 2.5 * urgency : player ? 1 : 2.4 + urgency);
@@ -135,6 +141,11 @@ function unitValue(state: BattleState, u: BattleUnit, urgency: number): number {
       case 'shield': value += s.value / u.maxHp * (boss ? 4 : player ? .48 * protection : 1.35); break;
       case 'undying': value += hp < 0.45 ? 0.35 : 0.09*protection; break;
       case 'regen': value += Math.min(1 - hp, s.value) * 0.75; break;
+      case 'lifesteal': {
+        const hit = naturalSkill(u)?.power ?? 0;
+        value += Math.min(1 - hp, u.atk * hit * s.value / u.maxHp) * .64;
+        break;
+      }
       case 'stun': value -= 0.4; break;
       case 'seal': value -= u.rage >= 95 ? 0.22 : 0.025; break;
       case 'burn': value -= Math.min(hp, burnFraction(u, s)) * (boss ? 3 : 1); break;
@@ -191,13 +202,8 @@ function enemyRemainder(state: BattleState) {
 }
 
 function boardValue(state: BattleState): number {
-  if (state.round >= ROUND_LIMIT) {
-    // A surviving enemy at the cap is a defeat. If no expected line wins,
-    // leave the smallest possible gap for an above-average hit to close.
-    return -1000 - enemyRemainder(state);
-  }
   let value = state.winner === 'enemy' ? -1000 : 0;
-  const urgency = Math.max(0, 1 - (ROUND_LIMIT - state.round) / 12);
+  const urgency = Math.min(1, Math.max(0, 1 - (THUNDER_START_ROUND - state.round) / 12));
   for (const u of state.units) value += unitValue(state, u, urgency) * (u.team === 'player' ? 1 : -1);
   for (const arr of [state.playerArray, state.enemyArray]) {
     if (!arr) continue;
@@ -214,7 +220,7 @@ function reserveCost(state: BattleState, card: CombatCardInstance) {
   let cost = 0.062 + 0.036 * card.cost;
   const skill = card.category === 'deity' ? DEITIES[card.sourceId].exclusive.skill : null;
   if ((skill?.id === 'nuwa_ex' || skill?.id === 'guanyin_ex') &&
-      !state.units.some((u) => u.team === 'player' && !u.alive)) cost += 1.48;
+      !state.units.some(canRevive)) cost += 1.48;
   const breaksArray = card.sourceId === 'art_break_array' || skill?.breakArray || TREASURES[card.sourceId]?.active.breakArray;
   // A phase change can put up fresh shields or an array. Keep the one-use
   // shield breaker in reserve when the current array is about to expire.
@@ -232,12 +238,10 @@ interface Choice {
   mask: number;
   immediateOrder: number;
   cost: number;
-  draw: number;
   priority: number;
 }
 
-const MAX_PLIES = 5;
-const BEAM_WIDTH = 4;
+const BEAM_WIDTH = 6;
 const MAX_VISITS = 48;
 const WIN = 1000;
 const LIKELY_WIN = 500;
@@ -269,6 +273,86 @@ function pendingChain(state: BattleState) {
   return path === primaryPath && (pattern === '4-0-0' || pattern === '3-1-0' || pattern === '2-2-0') ? 1 : 0;
 }
 
+/** Keeping full rage after an exclusive is valuable, but the postponed
+ * ultimate can miss an entire rank of targets. Apply a small opportunity cost,
+ * not a veto: the projected kills, array break and rescues still count. */
+function deferredUltimate(state: BattleState, caster: BattleUnit) {
+  const special = caster.exclusiveOverride!.skill;
+  const ready = DEITIES[caster.deityId].ultimate;
+  if (ready.target !== 'all_enemies' || special.target !== 'enemy_row' ||
+      !special.power || ready.power <= special.power || special.breakArray && state.enemyArray) return 0;
+  const foes = state.units.filter(u => u.alive && u.team === 'enemy');
+  return foes.some(isFrontRow) && foes.some(u => !isFrontRow(u)) ? .30 : 0;
+}
+
+/** One free exchange can unlock a blocked hand. Protect all planned cards and
+ * emergency reserves. Only compare public options; never inspect the next draw. */
+function chooseExchange(state: BattleState, plan: AutoPlan, singles: Map<string, number>) {
+  if (state.tuckUsedThisRound || !state.spirit || !drawableCount(state) ||
+      plan.value >= LIKELY_WIN / 2 || state.cardsPlayedThisRound + plan.sequence.length >= PLAYS_PER_ROUND) return;
+  const first = state.hand.find(c => c.uid === plan.sequence[0]);
+  if (first && (state.pendingDraws || TREASURES[first.sourceId]?.active.drawCards ||
+      SECRET_SCROLLS[first.sourceId]?.artEffect?.kind === 'spirit_draw')) return;
+  let weakest = Infinity;
+  for (const card of state.hand) {
+    if (plan.sequence.includes(card.uid)) continue;
+    const caster = card.ownerDeityUid && state.units.find(u => u.uid === card.ownerDeityUid);
+    const covered = caster && (caster.plannedAction === 'ultimate' || getStatus(caster, 'stun'));
+    const protect = reserveCost(state, card);
+    if (protect > .7) continue;
+    const value = (singles.get(card.uid) ?? -.12) + protect - (covered ? .14 : 0);
+    if (value < weakest) {
+      weakest = value;
+      plan.tuckUid = card.uid;
+    }
+  }
+}
+
+interface Finalist {
+  arena: BattleState;
+  sequence: string[];
+  value: number;
+}
+
+// A costly second round is useful when the opposing team can threaten a
+// knockout. Only compare distinct card sets. Leave unknown draws empty on
+// both sides and let the normal start-of-round passives and intent rules run.
+function* lookAhead(
+  finalists: Map<number, Finalist>, plan: AutoPlan, advance: (s: BattleState) => void, risk: boolean,
+): Generator<void, void> {
+  if (finalists.size < 2 || !plan.sequence.length || plan.value >= LIKELY_WIN / 2) return;
+  const lines = [...finalists.values()].sort((a, b) => b.value - a.value);
+  if (lines[0].sequence !== plan.sequence) return;
+  const allies = (s: BattleState) => s.units.filter(u => u.team === 'player' && u.alive).length;
+  const teamSize = lines[0].arena.units.filter(u => u.team === 'player').length;
+  const firstSurvival = allies(lines[0].arena);
+  let best = -Infinity;
+  let survivors = -1;
+  // Compare only close alternatives. A projected difference of one unit
+  // can be meaningful, but speculative draws must not justify a casualty.
+  const cutoff = plan.value - 1.6;
+  for (const line of lines.slice(0, 3)) {
+    if (line.value < cutoff || plan.explored >= MAX_VISITS) break;
+    const next = publicPosition(line.arena, risk);
+    advance(next);
+    // This is an estimate without next turn's hand. A projected win or
+    // wipe here should never outweigh a guaranteed win this round.
+    const delta = next.winner === 'player' ? 5 : next.winner === 'enemy' ? -5 :
+      Math.max(-5, Math.min(5, boardValue(next) - boardValue(line.arena)));
+    const value = line.value + .48 * delta;
+    const count = allies(next);
+    plan.explored++;
+    yield;
+    if (line === lines[0] && count === teamSize && firstSurvival === teamSize) return;
+    if (value > best + .25 && allies(line.arena) >= firstSurvival && count > survivors) {
+      best = value;
+      survivors = count;
+      plan.sequence = line.sequence;
+      plan.value = line.value;
+    }
+  }
+}
+
 /**
  * Bounded, deterministic beam search. Every prefix is also a legal "end planning" option.
  * Re-run it after each real play, including any draw or RNG change revealed by that play.
@@ -278,18 +362,35 @@ export function* searchTurn(
   state: BattleState,
   play: (s: BattleState, uid: string) => { ok: boolean },
   resolve: (s: BattleState) => void,
+  advance?: (s: BattleState) => void,
 ): Generator<void, AutoPlan> {
   const empty: AutoPlan = { sequence: [], explored: 0, passValue: 0, value: 0 };
-  if (state.phase !== 'player_planning' || state.cardsPlayedThisRound >= 8) return empty;
+  if (state.phase !== 'player_planning' || state.cardsPlayedThisRound >= PLAYS_PER_ROUND) return empty;
   const cards = state.hand.filter(c => !c.sealed && !(c.reusable && state.reusablePlayedUidsThisRound.includes(c.uid))
     && possibleGuardian(state, c));
-  if (!cards.some(c => c.cost <= state.spirit)) return empty;
-  const available = state.drawPile.length + state.discardPile.length;
-  const ifHeld = Math.min(3, available, 7 - state.hand.length);
+  const singles = new Map<string, number>();
+  if (!cards.some(c => c.cost <= state.spirit)) {
+    chooseExchange(state, empty, singles);
+    return empty;
+  }
+  const available = drawableCount(state);
+  const nextAvailable = state.drawPile.length + state.discardPile.length;
+  const ifHeld = Math.min(nextAvailable, Math.max(0, HAND_LIMIT - state.hand.length));
   // Add a safety margin when a declared ultimate or damaged ally makes a high roll lethal.
   const risk = state.units.some((u) => u.alive && (u.team === 'player' ? u.hp < u.maxHp * 0.35 : u.intent?.actionKind === 'ultimate'));
   const initial = publicPosition(state, risk);
-  const reserve = Math.min(1, Math.max(0, ROUND_LIMIT - state.round) / 5);
+  let threats = 0, pressure = 0;
+  for (const u of initial.units) {
+    if (!u.alive) continue;
+    if (u.team === 'player') pressure -= u.hp - Math.round(u.maxHp * thunderRatio(state.round));
+    else {
+      threats++;
+      pressure += u.atk * (1 + enemyAttackBonus(state.round));
+    }
+  }
+  const finalists = advance && cards.length > 1 && threats > 1 && pressure > 0
+    ? new Map<number, Finalist>() : null;
+  const reserve = 1 - thunderRatio(state.round);
   const marshal = initial.units.find(u => u.team === 'player' && u.alive && u.deityId === 'jiang_ziya');
   const evaluate = (s: BattleState, sequence: string[]) => {
     const arena = s.winner ? s : publicPosition(s, risk);
@@ -302,9 +403,11 @@ export function* searchTurn(
         const u = s.units[i];
         if (!u.exclusiveOverride || initial.units[i].exclusiveOverride) continue;
         if (!arena.units[i].exclusiveCasts) score -= .8;
-        else if (u.rage >= 100 && (!marshal?.awakened || initial.units[i].rage >= 100)) score -= reserve * .22;
+        else if (u.rage >= 100 && (!marshal?.awakened || initial.units[i].rage >= 100)) {
+          score -= reserve * (.22 + deferredUltimate(s, u));
+        }
       }
-      return score;
+      return { score, arena };
     }
     // Expected crit damage can turn a near miss into an apparent kill. Only
     // stop searching when this line also wins without ordinary player crits.
@@ -315,23 +418,27 @@ export function* searchTurn(
       if (floor.winner || !play(floor, uid).ok) break;
     }
     if (!floor.winner) resolve(floor);
-    return floor.winner === 'player' ? WIN : LIKELY_WIN - enemyRemainder(floor);
+    return { score: floor.winner === 'player' ? WIN : LIKELY_WIN - enemyRemainder(floor), arena };
   };
-  const passValue = evaluate(initial, []);
-  const plan = { ...empty, value: passValue, passValue };
+  const passValue = evaluate(initial, []).score;
+  const plan: AutoPlan = { ...empty, value: passValue, passValue };
   if (passValue >= WIN) return plan;
   yield;
   // In the absence of card-play passives, arming a deity only replaces its
   // arena action. The other cards' relative order still matters. Cache the
   // arena score alone, never the cost, refund, draw or legal continuations.
   const ordered = marshal || state.equippedTreasureIds.includes('zhuxian_sword_map');
-  const deferred = cards.map(c => !ordered && (c.category === 'deity' ||
+  // A two-cost exclusive can trigger the bell before a low-cost strike.
+  // With the cauldron that shield changes attack immediately.
+  const bellReady = !state.roundProcs?.['bell:ward'] && state.equippedTreasureIds.includes('chaos_bell') &&
+    cards.some(c => c.cost < 2 && c.category !== 'deity');
+  const deferred = cards.map(c => !ordered && !(bellReady && c.cost >= 2) && (c.category === 'deity' ||
     c.category === 'guardian' && ['on_enemy_ult', 'on_enemy_aoe', 'on_backline_hit']
       .includes(SECRET_SCROLLS[c.sourceId].guardianSpec!.trigger)));
-  const scores = deferred.some(Boolean) ? new Map<number, number>() : null;
+  const scores = deferred.some(Boolean) ? new Map<number, ReturnType<typeof evaluate>>() : null;
   let frontier: Choice[] = [{ state: initial, sequence: [], mask: 0, immediateOrder: 0,
-    cost: 0, draw: 0, priority: passValue }];
-  const maxDepth = Math.min(cards.length, MAX_PLIES, 8 - state.cardsPlayedThisRound);
+    cost: 0, priority: passValue }];
+  const maxDepth = Math.min(cards.length, PLAYS_PER_ROUND - state.cardsPlayedThisRound);
   for (let depth = 0; depth < maxDepth && frontier.length; depth++) {
     const next = new Map<number, Choice>();
     for (const branch of frontier) {
@@ -341,28 +448,31 @@ export function* searchTurn(
         if (!play(position, card.uid).ok) continue;
         const sequence = [...branch.sequence, card.uid];
         const mask = branch.mask | 1 << i;
-        // Only the remaining turns can benefit from holding a non-reusable card.
+        // Once enemy attack starts rising, holding consumables gets riskier.
         const cost = branch.cost + reserveCost(branch.state, card) * reserve;
-        const art = SECRET_SCROLLS[card.sourceId]?.artEffect;
-        const requested = art?.kind === 'spirit_draw' ? art.secondaryValue ?? 1 : TREASURES[card.sourceId]?.active.drawCards ?? 0;
-        const draw = Math.min(available, 7 - position.hand.length, branch.draw + requested);
+        const slots = Math.max(0, HAND_LIMIT - position.hand.length);
+        const draw = Math.min(available, slots, position.pendingDraws);
         // Encode one nonzero digit per immediate play, followed by the card set.
         const immediateOrder = deferred[i] ? branch.immediateOrder : branch.immediateOrder * (cards.length + 1) + i + 1;
         const key = immediateOrder * (1 << cards.length) + mask;
-        let board = scores?.get(key);
-        if (board === undefined) {
-          board = evaluate(position, sequence);
-          scores?.set(key, board);
-        }
+        const result = scores?.get(key) ?? evaluate(position, sequence);
+        scores?.set(key, result);
+        const board = result.score;
         // Holding too many cards can block next round's draws. Only use the visible
         // number of cards and available slots. The identities of draws remain unknown.
-        const nextDraw = Math.min(3, available - draw, 7 - position.hand.length - draw);
-        const drawBonus = draw * (position.spirit ? 0.085 : 0.02) + (nextDraw - ifHeld) * 0.055;
+        const nextDraw = Math.min(nextAvailable - draw, slots - draw);
+        const canExtend = position.cardsPlayedThisRound < PLAYS_PER_ROUND && position.spirit > 0;
+        const drawBonus = draw * (canExtend ? .085 : .055) + (nextDraw - ifHeld) * .055;
         // Equal board results should prefer the order that actually earns the
         // four-relic refund, leaving enough spirit for another legal play.
         const paired = position.roundProcs?.duoRefund && !initial.roundProcs?.duoRefund;
-        const future = state.round < ROUND_LIMIT ? drawBonus + (paired ? .055 : 0) : draw * (position.spirit ? .02 : 0);
+        const future = drawBonus + (paired && canExtend ? .055 : 0);
         const value = board - cost + (board < LIKELY_WIN / 2 ? future : 0);
+        if (finalists && value > passValue && !result.arena.winner &&
+            value > (finalists.get(mask)?.value ?? -Infinity) + 1e-6) {
+          finalists.set(mask, { arena: result.arena, sequence, value });
+        }
+        if (depth === 0) singles.set(card.uid, value - passValue);
         if (value > plan.value + 1e-6) {
           plan.value = value;
           plan.sequence = sequence;
@@ -375,7 +485,7 @@ export function* searchTurn(
           const slot = mask * 3 + chain;
           const priority = value + position.spirit * .09 + (chain ? .04 : 0);
           if (priority > (next.get(slot)?.priority ?? -Infinity)) {
-            next.set(slot, { state: position, sequence, mask, immediateOrder, cost, draw, priority });
+            next.set(slot, { state: position, sequence, mask, immediateOrder, cost, priority });
           }
         }
         plan.explored++;
@@ -386,5 +496,7 @@ export function* searchTurn(
     if (plan.value > LIKELY_WIN) break;
     frontier = [...next.values()].sort((a, b) => b.priority - a.priority || a.mask - b.mask).slice(0, BEAM_WIDTH);
   }
+  if (finalists && advance) yield* lookAhead(finalists, plan, advance, risk);
+  chooseExchange(state, plan, singles);
   return plan;
 }

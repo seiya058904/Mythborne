@@ -23,6 +23,43 @@ export const POWER_AXES = [
   { key: 'cycle', label: '周转', color: '#84cfff', note: '回怒、提速与五行衔接' },
 ] as const;
 
+// One line in the existing five-axis readout. Keep the hint true for the
+// current form, even when the player has only the starter deck.
+const playHints:Record<string,[string,string?]>={
+  hongjun:['每轮叠天道，全队增攻增血，满层回怒','开局全队回怒，满层绝技与专属穿盾'],
+  luohou:['击杀或队友阵亡增伤，队友受疗减弱','首次倒下满血复生，复生后伤害更高'],
+  xifang:['接引护全队，准提攻敌阵','绝技与专属给全队净衣并回复12怒'],
+  donghuang:['站前排，受击反震，绝技封法削怒','反震更强，每次反震还会回怒'],
+  yuhuang:['压低敌方攻势，给队友增攻回怒','绝技与专属给全队蓄势，为下招增威'],
+  kunpeng:['速度越快越能闪避，闪避后反击','闪避后连击两次，盯住同一敌人'],
+  pangu:['前排持盾，替身后队友挡单体攻击','持盾减伤，带开天斧能耗盾增伤'],
+  nuwa:['守住主攻，造化满五层能救命','绝技救全队，满契配蓄势可穿盾'],
+  laojun:['神通接灵宝能净化，反过来回怒'],
+  tongtian:['金系队友能续剑印，绝技来引爆','金系续印，引爆时贯穿同列'],
+  yuanshi:['开局全队回怒，出招拆敌方增益','绝技驱散回怒，没驱散就补破绽'],
+  fuxi:['先立阵，保阵眼，破敌阵可续阵','绝技自动立阵，有阵就保护阵眼'],
+  sun_wukong:['盯住一个敌人，斗痕越多打得越痛','三棒能转火，打完第三棒全队得盾'],
+  yang_jian:['后排有盾也挡不住天眼绝技','优先拦截绝技，还能打到同列另一个'],
+  nezha:['先点火，专属横扫灼烧最多的一排'],
+  xingtian:['放在前排，半血以下受击必反'],
+  hou_yi:['站后排蓄势，用专属收掉后排残敌'],
+  zhu_bajie:['站前排反击破甲，专属帮同列净化'],
+  ao_bing:['站在主攻同列，轮初给盾和蓄势'],
+  sha_wujing:['先净化再披净衣，挡下次减益'],
+  zhao_gongming:['攒财气全队增攻，花两层保护队友'],
+  hong_haier:['给敌人挂火引，队友再打就多烧一次'],
+  tieshan:['借风给火系队友，一招点燃一列'],
+  yunxiao:['绝技削怒铺水，再让雷系接手'],
+  wen_zhong:['水系先挂潮湿，引雷给全队回怒'],
+  leizhenzi:['先挂潮湿或感电，雷击就能传导'],
+  shen_gongbao:['队友先破甲，再出招更容易降攻'],
+  baize:['先打出破绽，让队友接力重击','打出破绽，每轮首次直击必暴'],
+  guanyin:['优先解控，治疗溢出还能加盾'],
+  jiang_ziya:['每轮先出主攻的专属，让他蓄势','每轮首张专属，让出招者满怒保命'],
+  niu_mowang:['专属直冲盾最厚的一列，破盾回怒'],
+  tang_sanzang:['治疗送净衣，挡减益再打戒印夺怒'],
+};
+
 export function deityPowerAxes(s: SaveSlotData, id: string) {
   const { profile, total } = assess(s.roster[id] ?? { id, level: 1, stars: 1, skillLv: 1, realm: 0 });
   const axes=POWER_AXES.map(axis=>{
@@ -33,14 +70,26 @@ export function deityPowerAxes(s: SaveSlotData, id: string) {
       ?'女娲不直接攻击，攻击力增强治疗与护盾。'
       :'招式不造成伤害，治疗与护盾计入援护。';
     if(axis.key==='aid'&&id==='nuwa')note='治疗、护盾、造化、补天契与复活';
+    if(axis.key==='aid'&&id==='hongjun')note='天道增攻增血、治疗、护盾与净化';
+    if(axis.key==='strike'&&id==='luohou')note='穿甲、暴击与击杀或队友阵亡后的增伤';
+    if(axis.key==='guard'&&id==='luohou')note=s.roster[id]?.awakened?'气血、防御、吸血与首次满血复生':'气血、防御与招式吸血';
+    if(axis.key==='guard'&&id==='kunpeng')note='气血、防御与速度带来的闪避';
+    if(axis.key==='strike'&&id==='kunpeng')note='直击后排与闪避后的反击';
+    if(axis.key==='strike'&&id==='donghuang')note='直接伤害与受击后的反震';
+    if(axis.key==='control'&&id==='yuhuang')note='削怒与压低敌方攻击';
+    if(axis.key==='aid'&&id==='xifang')note=s.roster[id]?.awakened?'全队护盾、减伤、净化与净衣':'全队护盾、减伤与净化';
     return {...axis,note,value,pct,share};
   });
-  const active=profile.strike===0?axes[0]:axes.reduce((a,b)=>a.value>=b.value?a:b);
+  const [base,gift]=playHints[id]??[DEITIES[id].passive.name];
+  const hint=s.roster[id]?.awakened&&gift?gift:base;
   return `<div class="contributions" role="group" aria-label="单将五维战力构成">
-    <header>战力构成<small>点按各项查看</small></header>
+    <header>战力构成<small>点数值看占比</small></header>
     <div aria-hidden="true">${axes.map(a=>`<i style="width:${a.pct}%;--pigment:${a.color}"></i>`).join('')}</div>
-    ${axes.map(a=>`<button data-axis="${a.key}" aria-pressed="${a===active}" style="--pigment:${a.color}">${a.label}<b>${fmt(a.value)}</b></button>`).join('')}
-    <div class="axis-notes" aria-live="polite">${axes.map(a=>`<p class="axis-note" data-explain="${a.key}" style="--pigment:${a.color}" ${a===active?'':'hidden'}><strong>${a.label}${a.share}</strong>${a.note}</p>`).join('')}</div>
+    ${axes.map(a=>`<button data-axis="${a.key}" aria-pressed="false" style="--pigment:${a.color}">${a.label}<b>${fmt(a.value)}</b></button>`).join('')}
+    <div class="axis-notes" aria-live="polite">
+      <p class="axis-note" data-explain="play"><strong>打法</strong>${hint}</p>
+      ${axes.map(a=>`<p class="axis-note" data-explain="${a.key}" style="--pigment:${a.color}" hidden><strong>${a.label}${a.share}</strong>${a.note}</p>`).join('')}
+    </div>
   </div>`;
 }
 
@@ -72,7 +121,12 @@ export function powerCompare(before:number,after:number,unchanged='持平',chang
 }
 
 export function partyPreview(current:SaveSlotData,draft:SaveSlotData) {
-  return powerCompare(formationPower(current).total,formationPower(draft).total);
+  const before=computeSynergies(current.formation), after=computeSynergies(draft.formation);
+  const lost=before.filter(b=>!after.some(a=>a.id===b.id));
+  const gained=after.filter(a=>!before.some(b=>b.id===a.id));
+  return powerCompare(formationPower(current).total,formationPower(draft).total) +
+    lost.map(b=>`<p class="negative">换下${b.members.filter(id=>!draft.formation.includes(id)).map(id=>DEITIES[id].name).join('、')}，${b.name}失效</p>`).join('') +
+    gained.map(b=>`<p class="positive">激活${b.name} · ${b.bonusText}</p>`).join('');
 }
 
 export function powerLedger(s:SaveSlotData,gl:GlEngine) {
@@ -81,7 +135,7 @@ export function powerLedger(s:SaveSlotData,gl:GlEngine) {
     ['神将本体',p.deities,'上阵神将的基础属性、被动与普攻/绝技实力（不含专属牌）'],
     ['灵宝被动',p.treasures,'已装备灵宝的常驻被动加成（阵法/护法专精需带对应秘卷）'],
     ['战术牌库',p.deck,'专属牌、宝术牌与秘卷合计的出牌战术价值'],
-    ['羁绊联动',p.bonds,'阵营羁绊、前后排站位配合与五行反应联动'],
+    ['羁绊联动',p.bonds,'人物羁绊、前后排站位配合与五行反应联动'],
     ['道统共鸣',p.resonance,'灵宝道途搭配带来的全队共鸣属性加成'],
   ];
   const deck=[
@@ -96,7 +150,6 @@ export function powerLedger(s:SaveSlotData,gl:GlEngine) {
     return group && !s.deckScrolls.some(sc=>SECRET_SCROLLS[sc].category===group)
       ? [`${def.name} · 未携带${group==='array'?'阵法':'护法'}秘卷，其被动暂未计入（可在出征页调整秘卷）。`]:[];
   });
-  const tags=computeSynergies(s.formation.filter((c):c is string=>!!c)).filter(v=>v.tier);
   const columns=['#eaaa3b','#69dfc3','#c792e8','#fe7864','#66b5fc'];
   const parts=contributions.map(([name,v,tip],i)=>({
     name,v,tip,color:columns[i],share:(100*v/(p.total||1)),
@@ -108,7 +161,7 @@ export function powerLedger(s:SaveSlotData,gl:GlEngine) {
     return `${color} ${previous}% ${start}%`;
   }).join(',');
   const resonance=computeResonance(s.equippedTreasures);
-  const linkRows=[...(p.faction?[{name:'阵营羁绊',score:p.faction}]:[]),...p.links];
+  const linkRows=[...p.characterBonds,...p.links];
   return `<div class="power-ledger">
     <section class="power-source">
       <div class="power-overview">
@@ -123,11 +176,11 @@ export function powerLedger(s:SaveSlotData,gl:GlEngine) {
           <small>${tip}</small>`).join('')}
         <p class="power-axis-note">在神将详情中点按攻势、生存、援护、控场或周转，可查看各项占比。</p>
       </details>
-      ${p.bonds?`<details class="link-ledger"><summary>查看站位与招式联动（${linkRows.length} 项生效）</summary>
+      ${p.bonds?`<details class="link-ledger"><summary>查看羁绊与联动（${linkRows.length} 项生效）</summary>
         ${linkRows.map(link=>
           `<div><span>${escapeHtml(formatLinkName(link.name))}</span><b>+${fmt(link.score)}</b></div>`).join('')}
         <small>${formatSkillText('同类五行联动仅计最强组合，实战效果取决于前后排站位与出手顺序。', { scaled: false })}</small></details>`:''}
-      <div class="graces"><p>${tags.map(v=>`<b>${v.name} · ${v.count} 人</b>`).join('')||'尚未结成阵营羁绊'}</p>
+      <div class="graces"><p>${p.characterBonds.map(v=>`<b>${v.name} · +${fmt(v.score)}</b>`).join('')||'尚未结成人物羁绊'}</p>
         <p>${formatSkillText(resonance.summary, { scaled: false })}</p></div>
       ${idle.map(v=>`<p class="notice">${v}</p>`).join('')}
     </section>

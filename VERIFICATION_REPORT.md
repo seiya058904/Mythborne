@@ -1,5 +1,49 @@
 # 封神录 V7.0 · 2026-12-26
 
+[最终图鉴](Mythborne-V7.0-Research-Report.html) 内有 19 段带声音的实录、27 组画面对照、128 张角色形态图、三个研究专题及逐项验收。82 项中 71 项通过、11 项未通过。可在图鉴中筛选查看。V6.1 的对照版本为 `4227c1a`。
+
+## 32 将终验 · R3
+
+- 取消第 25 轮自动判负。第 31 轮起敌方攻击加成依次为 10%、20%、40%，逐轮翻倍，最高 5120%。轮末雷劫按我方气血上限从 10% 逐轮增加 10 个百分点到 90%，穿盾且不受防御减免。每人每战最多复活三次。替身保命不计复活，局内不显示次数。
+- 七个实验的正式引擎包一致。32 将、24 宝、18 卷共 42,048 条记录，相同阵容、站位、装备、培养、对手和种子去重后为 40,712 场。含重复对照时，超过 30、35、40、50 轮的分别为 6,377、3,662、46、0 场，最长 47 轮。高层抽样占比较大，不能当作全体玩家的频率。
+- 另选 85 个已知长局复验，最长 50 轮。无尽第 433 重种子 1333748874 从旧草案的 154 轮变为第 49 轮败，盘古复活 3 次，通天 2 次。共 2,071 次雷劫，有盾的 1,828 次均未抵挡伤害。该组单独报告。
+- 960 组配对中，原 25 轮规则 736 胜，新规则 777 胜。只换出牌策略胜负不变。另一批 816 组新规则相同种子，换策略由 642 胜至 646 胜，8 场翻胜，4 场翻负。
+- 跨职轮换 14 名候选各打 192 场，鸿钧 97 胜、老君 88 胜。换高配辅助位老君 63/64、鸿钧 56/64。罗睺替换悟空，128 对个人均伤多 32.39 万，其他队员合计少 30.54 万，平均少打 3.59 轮。全榜及换人条件见图鉴。
+- 另选 4,128 场独立检验。25 级三组战力与胜场的秩相关为 0.771、0.543、0.644，50 级为 0.347、0.428、0.302。最后一组只赢 1/648。25 队推荐测试共 552 场，推荐原阵 184/200，去掉一将直接补人 154/200，重荐 161/200，未改变的阵容沿用已有结果。跨职排名、部分秘卷价值、高层成长和极端消耗牌组仍有局限。
+
+## 画面、操作和稳定性
+
+- 本机 `output/v7/reels/index.html` 共有 384 段定向演练，覆盖 32 将、两种形态、三类出招、横竖屏。报告选段及整场实录在长局改版前录制，未把定向样例当成完整通关。R3 的穿盾雷劫单列实机对照。旧包长测为 22 分钟 44 战、6 分钟 12 战，各自计时。
+- 最终网页包从首轮实打无尽第 77 重至第 40 轮获胜。第 30 至 39 轮切换瞬间打开战况 10 次，轮次和加成都与顶栏一致。54 次有盾雷劫均直接扣血。另做 12 组定向演练，覆盖常速、2 倍、极速和减动。证据在本机 `output/v7/independent/e/endurance/pearl7.md` 和 `output/v7/independent/endbolt/report.md`。
+- 盘古落斧窗口横、竖屏最大绘制间隔分别为 20.3、20.4 毫秒。整局录像仍有长帧。移动视口使用隔离 Chrome 模拟触摸。未覆盖实体手机、Safari、数小时运行和显存增长。动态立绘自然度、人体细节和全量易读性保留未通过结论。
+- `npx tsc --noEmit`、`npm test`（65 组、779 项）、生产构建及 281 个发行文件和 25 个声音资源检查通过。模拟辅助测试是 Vitest 用例，已在全套及单独 6 项复验中通过。
+- 本机 `output/v7/pearl7/Mythborne-7.0.0-offline.zip` 共 163,605,063 字节。SHA-256 为 `c5eb81382a0b5f0166d0032d118e5b5c3a94f6ce79a67ca62cbedef351ec8d15`。断网 Chrome 1440×810 和 390×844 分别启动，确认 32 将、默认智能 1 倍、查看图鉴、改极速并完成首战。音频冒烟另查字体、音乐和 24 个采样，未见外部请求或 WebGL 错误。
+
+## 复现
+
+在空的实验输出目录中使用 Node 24 和锁定依赖。已有同名实验时请使用独立工作区，程序会拒绝覆盖同名数据。旧策略基线、影片母片和图鉴缓存为本机证据，常规游戏构建不读取这些内容。
+
+```powershell
+node scripts/v7_sim/zenith.mjs mainR3 main 2 4 celestial all 0
+node scripts/v7_sim/zenith.mjs loadoutR3 loadout 2 5 celestial all 0
+node scripts/v7_sim/zenith.mjs limitR3 limit 2 2 celestial all 0
+node scripts/v7_sim/zenith.mjs probeR3 probe 2 2 celestial all 0
+node scripts/v7_sim/zenith.mjs traceR3 trace 1 2 celestial all 0
+node scripts/v7_sim/zenith.mjs impactR3 impact 1 2 celestial all 0
+node scripts/v7_sim/zenith.mjs mixedR3 mixed 2 4 celestial all 2
+node scripts/v7_sim/celestialMix.mjs mixedR3
+node scripts/v7_sim/zenithReport.mjs R3 reportR3 celestial
+python -B -X utf8 scripts/v7_celestial.py
+node scripts/v7_sim/hitGrades.mjs > output/v7/hitR3.log
+node scripts/v7_sim/teamReview.mjs > output/v7/r3holdout.json
+node scripts/v7_sim/recommend.mjs finalr3 hard
+node scripts/v7_planner/lateGame.mjs recheckR3
+```
+
+在本机保留三组长局基线、各专题、录屏和对照图的条件下，运行 `python -B -X utf8 scripts/v7_report.py` 重建独立图鉴。
+
+## 扩将前的 26 人版本 · 以下为历史快照
+
 [演武图鉴](Mythborne-V7.0-Research-Report.html) 可单独保存到本机。含九段原声录像、十四组拖动对照、二十六位神将两种招式的横竖屏出场图和配对研究。报告从本地实测数据生成，独立于网页游戏的下载。以 `4227c1a` 为 V6.1 对照。
 
 ## 实战与成片

@@ -4,7 +4,7 @@ import { getTreasureActiveMultiplier, getTreasurePassiveValue, TREASURES } from 
 import type { OwnedDeity, OwnedTreasure, SaveSlotData } from '../types';
 import { deityPower, formationPower, treasurePower } from './power';
 import type { Collection } from './loadout';
-import { advanceGrowth, computeDeityStats, growthCap, growthCost, growthRank, type GrowthKind } from './progression';
+import { advanceGrowth, computeDeityStats, growthCap, growthCost, growthRank, growthTotalCost, type GrowthKind } from './progression';
 
 /** Every level on a path has one price. A quote can describe an unattainable
  * destination, but only the live, independently repriced purchase can change it. */
@@ -39,11 +39,11 @@ function availableGold(s: SaveSlotData): number {
   return Number.isSafeInteger(s.gold) && s.gold >= 0 ? s.gold : 0;
 }
 
-function range(s:SaveSlotData,kind:GrowthKind,level:number) {
+function range(s:SaveSlotData,kind:GrowthKind,id:string,level:number) {
   let reachable=level,remaining=availableGold(s);
   const cap=growthCap(kind);
   while(reachable<cap) {
-    const cost=growthCost(kind,reachable);
+    const cost=growthCost(kind,reachable,id);
     if (cost<=0||cost>remaining) break;
     remaining-=cost;
     reachable++;
@@ -58,7 +58,7 @@ export function availableGrowth(s: SaveSlotData, kind: Collection, id: string): 
   if(!item)return [];
   const trial=kind==='deity' && trialStatus(s,id);
   const options=trial && trial.state==='ready'?['证道']:[];
-  const {reachable,milestone}=range(s,kind,item.level);
+  const {reachable,milestone}=range(s,kind,id,item.level);
   if(reachable>item.level) {
     if(reachable>=milestone)options.push(kind==='deity'?'突破':'进阶');
     else options.push(kind==='deity'?'修行':'强化');
@@ -95,10 +95,9 @@ export function forecastGrowth(s:SaveSlotData,kind:Collection,id:string,chosen=0
   const original=(kind==='deity'?s.roster:s.treasures)[id];
   if (!original) return null;
   const {level}=original;
-  const {reachable,cap,milestone}=range(s,kind,level);
+  const {reachable,cap,milestone}=range(s,kind,id,level);
   const target=Math.max(Math.min(cap,level+1),Math.min(cap,Number.isSafeInteger(chosen)?chosen:level+1));
-  let cost=0;
-  for (let i=level;i<target;i++) cost+=growthCost(kind,i);
+  const cost=growthTotalCost(kind,id,level,target);
   const base={kind,id,level,target,cap,reachable,milestone,cost,shortfall:Math.max(0,cost-availableGold(s))};
   const before=formationPower(s).total;
   if(level>=cap) return {...base,party:{before,after:before},title:'圆满',major:false,rewards:[],gains:[]};

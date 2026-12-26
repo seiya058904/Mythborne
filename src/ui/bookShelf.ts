@@ -81,7 +81,7 @@ export class BookShelf {
       return `<section><h4>${title}</h4><div class="facets">${buttons(key,labels)}</div></section>`;
     };
     return `<div class="catalogue-filters">
-      <label class="query">${icon('search')}<input id="book-search" type="search" maxlength="50" aria-label="搜索名称、技能或效果" placeholder="名称、技能或效果" value="${esc(f.query)}"></label>
+      <label class="query">${icon('search')}<input id="book-search" type="search" maxlength="50" aria-label="搜索名称、技能或效果" placeholder="搜名称或技能" value="${esc(f.query)}"></label>
       <select aria-label="排序方式" data-filter="order">${order.map((v,i)=>`<option value="${i?v:''}" ${v===f.order?'selected':''}>${v}</option>`).join('')}</select>
       <button data-book="filters" aria-expanded="${this.expanded}" aria-controls="facet-list">${icon('filters')}筛选<i></i></button>
     </div>

@@ -68,6 +68,12 @@ export function techniqueFor(cast: Cast): Technique {
     case 'nezha': return cast.vfx === 'nezha_silk' ? mode('silk', 'huntian_silk', SCARLET, 'silk') :
       mode(ex ? 'trinity' : 'thrust', 'fire_spear', SCARLET, 'windfire');
     case 'yang_jian': return mode(ex ? 'hound' : strong ? 'eye' : 'sweep', ex ? 'xiaotian_hound' : strong ? 'third_eye' : 'tri_glaive', ICE, ex ? 'hound' : 'eye');
+    case 'xifang': return mode(strong?'seal':'orb','samadhi_lotus',GOLD,'pureland');
+    case 'donghuang': return mode(strong?'fire':'orb','universe_ring',AMBER,'solar');
+    case 'yuhuang': return mode(strong?'bolt':'orb','jade_ruyi',JADE,'throne');
+    case 'kunpeng': return mode(strong?'wind':'water','wind_thunder_wing',AZURE,'soaring');
+    case 'hongjun': return mode(strong?'seal':'orb', 'celestial_book', JADE, ex?'disc':'tao');
+    case 'luohou': return mode(strong&&!ex?'void':'thrust', strong&&!ex?'chaos_lotus':'godslayer', VIOLET, ex?'spear':'eclipse');
     case 'pangu': return mode('cleave', 'pangu_axe', GOLD, 'genesis');
     case 'xingtian': return mode('cleave', 'xingtian_axe', SCARLET, 'bronze');
     case 'hou_yi': return mode('arrow', 'sun_arrow', GOLD, ex ? 'pierce' : 'sun');
@@ -141,6 +147,7 @@ export interface MotionFrame {
   sweepTarget: Point;
   home: Point;
   receivers: Point[];
+  relaySites?: ReadonlyMap<string, { baseX: number; baseY: number }>;
   // Distinct clocks for anticipation, the current strike, and the final recovery.
   windup: number;
   launch: number;
@@ -268,6 +275,7 @@ export class SkillTrack {
   readonly selfBoosts = new Set<Status['kind']>();
   readonly supportEvents?: Set<BattleEvent>;
   readonly supportCues = new Set<string>();
+  relay?: import('./battleRelay').BattleRelay;
   readonly responded = new Set<string>();
   readonly hits: Damage[];
   readonly damagedUids: Set<string>;
@@ -281,13 +289,59 @@ export class SkillTrack {
   private travel = 0;
   waveCenter?: string;
 
-  planWave(slots: {id:string; x:number; y:number}[], boss?: string) {
+  /** Cards use their own hit clock. A radial shock, a thrust down a column,
+   * a transverse cut and individual spells have different travel paths. */
+  get route() {
+    const id=this.cast.deityId;
+    if(id==='kunpeng')return 'feather';
+    if(id==='xifang')return 'vows';
+    if(id==='donghuang')return this.cast.skillKind==='exclusive'?'sun':'bell';
+    if(id==='yuhuang')return 'decree';
+    if(id==='hongjun')return this.cast.skillKind==='exclusive'?'edict':'orbit';
+    if(id==='luohou')return this.cast.skillKind==='exclusive'?'lances':'lotus';
+    if(id==='pangu')return 'fault';
+    if(id==='zhu_bajie')return 'tide';
+    if(id==='ao_bing'||id==='nezha')return 'pierce';
+    if(id==='niu_mowang'||id==='xingtian')return 'sweep';
+    if(this.technique.delivery==='bolt')return 'bolts';
+    if(id==='tieshan')return 'gust';
+    if(id==='fuxi')return 'chord';
+    if(id==='yunxiao')return 'drops';
+    if(id==='baize')return 'seals';
+    return 'shards';
+  }
+
+  planWave(slots: {id:string; x:number; y:number}[], boss?: string, caster?: Point) {
     if (!this.volley || this.waveOrder.length || !slots.length) return;
     const middle = {
       x: slots.reduce((s,p)=>s+p.x,0) / slots.length,
       y: slots.reduce((s,p)=>s+p.y,0) / slots.length,
     };
     const distance = (p:Point,q:Point) => Math.hypot(p.x-q.x,p.y-q.y);
+    const route=this.route;
+    if (route!=='fault' && route!=='tide' && route!=='bolts') {
+      const ordered=slots.slice();
+      const leftToRight=(p:Point,q:Point)=>p.x-q.x || p.y-q.y;
+      if((route==='pierce'||(this.cast.deityId==='niu_mowang'&&this.cast.skillKind==='exclusive')) && caster)ordered.sort((p,q)=>distance(p,caster)-distance(q,caster));
+      else if(route==='bell') {
+        ordered.sort((p,q)=>distance(p,middle)-distance(q,middle)||p.y-q.y);
+      } else if(route==='lotus'||route==='orbit'||route==='vows') {
+        const angle=(p:Point)=>Math.atan2(p.x-middle.x,middle.y-p.y);
+        const direction=route==='lotus'?-1:1;
+        ordered.sort((p,q)=>direction*(angle(p)-angle(q))||distance(p,middle)-distance(q,middle));
+      } else if(route==='chord'||route==='seals'||route==='drops'||route==='edict'||route==='lances'||route==='feather'||route==='decree'){
+        // Read one rank at a time. The next phrase turns at the edge.
+        ordered.sort((p,q)=>Math.abs(p.y-q.y)>1 ? p.y-q.y :
+          p.y<middle.y?p.x-q.x:q.x-p.x);
+      } else ordered.sort(leftToRight);
+      const gap=route==='sun'?.242:route==='bell'?.153:route==='decree'?.192:route==='vows'?.171:route==='feather'?.182:route==='lances'?.31:route==='orbit'?.208:route==='lotus'?.193:route==='edict'?.177:route==='pierce'?.487:route==='sweep'?.286:route==='gust'?.14:route==='chord'?.162:.136;
+      for(const [i,p] of ordered.entries()){
+        this.waveOrder.push(p.id);
+        this.arrivals.push(this.onset+gap*i);
+      }
+      this.waveCenter=this.waveOrder[0];
+      return;
+    }
     const nearest = slots.reduce((best,p)=>distance(p,middle)<distance(best,middle)?p:best);
     // Strike an actual recipient. Never invent a damage target merely
     // because a boss is on the board.
@@ -309,7 +363,6 @@ export class SkillTrack {
   /** Render a target's receipts in engine order when its number opens.
    * The game state and the original event stream stay untouched. */
   readonly pendingPlates = new Map<string, BattleEvent[]>();
-  readonly pendingDeaths = new Map<string, {at:number; final:boolean}>();
   waveAt(rank: number) { return this.arrivals[rank] ?? this.onset; }
   get sweepTime() {
     // Spend more of the beat with all six plates readable together.
@@ -383,7 +436,8 @@ export class SkillTrack {
       this.support || this.groupSupport ? recipients : [];
     const ultimate = cast.skillKind === 'ultimate';
     const titleHold = Math.min(.18, Math.max(0, cast.skillName.length - 6) * .036);
-    this.cutIn = showCut && this.strong ? 1.91 + titleHold : 0;
+    this.cutIn = showCut && this.strong ? 1.91 + titleHold +
+      (awakened && cast.deityId==='hongjun'?.56:awakened && cast.deityId==='kunpeng'?.26:0) : 0;
     this.windupAt = Math.max(0, this.cutIn - .23);
     const heavy = this.technique.delivery === 'cleave' || this.technique.delivery === 'avatar';
     const ritual = this.support || ['void','blade','music','eye'].includes(this.technique.delivery);

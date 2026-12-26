@@ -64,7 +64,37 @@ footer{padding:25px 0 52px;color:var(--low);text-align:center}
 #films button{font-size:13px;justify-content:center}#films button::after{display:none}
 td,th{padding:9px 2px;font-size:13px}.row{gap:7px}.chart>div{grid-template-columns:5em 1fr 4em}.screen{margin-top:15px}#rates{margin:0}
 .brand i{display:none}.compare span{opacity:.8;font-size:11px;padding:0 5px}.barline{padding-bottom:14px}}
+#lens{width:100%;height:clamp(480px,83vh,970px);border:1px solid var(--wire);background:#0c211f}
+body.large{overflow:hidden}body.large #lens{position:fixed;inset:0;height:100dvh;z-index:20;border:0}
+body.large #expandStudy{position:fixed;top:8px;right:12px;z-index:21;background:#103735;color:var(--gold)}
+@media(min-width:871px){#films{max-height:clamp(400px,41vw,538px);overflow-y:auto;scrollbar-color:#ab8750 #0e2220}#films button{min-height:49px}}
+#studies button{padding:5px 10px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.ledger{overflow:auto;position:relative;max-height:min(62vh,620px);scrollbar-color:#836f48 #0a1d1b}
+.ledger table{font-variant-numeric:tabular-nums;white-space:nowrap}
+.ledger th{position:sticky;top:0;background:#13302b;color:#efd49e;z-index:2}
+.ledger td{background:#0d211f}.ledger tr:nth-child(even) td{background:#0f2826}
+.ledger tr:hover td{background:#26413b}
+#powers tr :nth-child(2){text-align:left;position:sticky;left:0;box-shadow:2px 0 0 #e6c58720}
+#powers tr th:nth-child(2){z-index:3}
+#powers td:nth-child(6){font-weight:bold;color:#f5cf87}
+#ranking,.anchor{scroll-margin-top:18px}
+#find{color:#ffefcf;background:#102622;border:1px solid #927b52;border-radius:6px;font:inherit;padding:6px 12px;width:min(100%,21em)}
+#verdicts details{padding:0}
+#verdicts summary{padding:15px 6px}
+#verdicts summary small{float:right;font-weight:400}
+.check-row{display:grid;grid-template-columns:5em minmax(125px,1fr) 2.6fr 3.6em;align-items:baseline;gap:10px;border-block-start:1px solid #ffffff14;padding:13px 6px;font-size:15px}
+.check-row span,.check-row a{font-size:14px;color:var(--mint)}
+.check-row p{margin:0;color:var(--low)}
+#verdicts a:hover{color:white}
+#ranking + p a,.localpath{overflow-wrap:anywhere;color:var(--mint)}
+@media(max-width:600px){
+.ledger table{font-size:13px}.ledger th,.ledger td{padding:9px 5px}
+.check-row{grid-template-columns:3.8em minmax(100px,1fr) 3.5em;gap:5px}
+.check-row p{grid-area:2/1/3/4;font-size:14px}
+#verdicts summary small{font-size:12px}
+}
+@media(max-width:410px){header>div{justify-content:center;gap:0;padding-block:4px}header .brand{display:none}.menu{width:100%;justify-content:space-between}}
 </style></head>
 <body><header><div><a class="brand" href="#watch">封神录 <i>V7.0</i></a>
 <nav class="menu"><a href="#watch">实录</a><a href="#changes">对比</a><a href="#hero">神将</a><a href="#result">实测</a><a href="#checks">验收</a></nav></div></header>
@@ -75,10 +105,10 @@ td,th{padding:9px 2px;font-size:13px}.row{gap:7px}.chart>div{grid-template-colum
 <p>先看罗睺，再看两边。斧刃只落一次，冲击从落点一路传到后排。</p>
 <div class="screen"><video id="stage" playsinline controls preload="metadata" aria-label="战斗实录"></video><div id="films"></div></div>
 <div class="row barline"><p id="filmText"></p><div class="tabs" id="rates"></div></div>
-<small>实战从浏览器连续录制，保留原声。片段按招式截取，报告内压缩为每秒 30 帧。慢放只改变录像播放速度。</small>
+<small>原声由 Chrome 连续录制。整局取段来自正常对战，定向演练指定首招和阵容，由正式引擎处理命中、伤害和治疗。报告内为每秒 30 帧。慢放只改变录像播放速度。</small>
 <details><summary>这六张牌，哪一张先挨打？</summary>
 <p>下面是横版这场的实测时刻，从落斧起算。血条清空后才开始退场。罗睺活了下来。</p>
-<div id="hits"></div><p class="note">单位为秒。数字和受击来自不同的画面采样点，可能相差一帧。相同距离共用一拍。</p></details>
+<div class="ledger" id="hits"></div><p class="note">单位为秒。数字和受击来自不同的画面采样点，可能相差一帧。相同距离共用一拍。</p></details>
 </section>
 <section id="changes"><div class="over">01　细节对照</div><h2>拖动金线，看同一处</h2>
 <div class="tabs" id="pairs"></div><div class="compare" id="compare">
@@ -86,34 +116,72 @@ td,th{padding:9px 2px;font-size:13px}.row{gap:7px}.chart>div{grid-template-colum
 <span id="leftTag"></span><span id="rightTag"></span><input type="range" min="0" max="100" value="50" id="slider" aria-label="改前画面占比"></div>
 <p id="pairText"></p><small>首页用 V6.1 和 V7 实机对照。其他页面保留本轮修整前后的画面，战报使用同一份实战数据重放。</small>
 </section>
-<section id="hero"><div class="over">02　全屏演出</div><h2>二十六将，各有来处</h2>
+<section id="hero"><div class="over">02　全屏演出</div><h2>三十二将，各有来处</h2>
 <p>每人都能切换绝技、专属技和横竖屏。这里收录的是证道形态的出场帧。</p>
 <div class="split"><div><div class="row"><div class="tabs" id="kind"></div><div class="tabs" id="view"></div></div><img id="painting" alt=""><h3 id="title"></h3></div><div id="roster"></div></div>
-<p class="note">这些图由游戏的分镜工具定点截取。初相与证道各检查五个时刻。整招的连贯性请看上面的实战片段。</p></section>
-<section id="result"><div class="over">03　阵容与数值</div><h2>同样的队伍，重新打一遍</h2>
+<p class="note">初相与证道各选五个时刻检查。完整的普攻、专属与绝技收在本机录像库 <span class="localpath">output/v7/reels/index.html</span>，横竖屏共 384 条。此页内嵌其中的代表性片段与整局取段，单独分享报告也能看。</p></section>
+<section id="result"><div class="over">03　换阵、招募与成长</div><h2>把一名神将换成鸿钧，会怎样？</h2>
+<p id="matchup"></p>
+<div class="nums"><div><strong id="uniqueCount"></strong><small>去重后的对局</small></div><div><strong>32</strong><small>神将，含道祖与魔祖</small></div><div><strong>24 / 18</strong><small>灵宝与秘卷</small></div></div>
+<div class="row"><div class="tabs" id="studies"></div><button id="expandStudy">放大阅读</button></div>
+<iframe id="lens" title="可交互的研究专题" loading="lazy" sandbox="allow-scripts"></iframe>
+<p class="note">这一轮共记录 <span id="allCount"></span> 个样本。重复的阵容、站位、养成、关卡和种子只计一次。招募模拟按已通关计算资源，实际需要的时间还取决于胜率。</p>
+<h3 id="ranking">32 位神将的战力与胜场</h3>
+<p>按满培养证道战力从高到低排列。初相指尚未证道的满练状态。实测在相应职责的位置换将，每人各打两组。跨位置比较胜场时，队友也会不同。</p>
+<div id="tier" class="tabs"></div>
+<div id="powers" class="ledger" tabindex="0" aria-label="神将战力排名，可滚动"></div>
+<small>窄屏可左右滑动表格。胜场来自分组对照，位置和队友不同，不能直接当作全员排名。</small>
+<h3 id="endurance">多给几轮，谁能翻盘？</h3>
+<p>前 30 轮照常打。第 31 轮开始，雷劫在轮末直接扣除我方每人气血上限的 10%，之后每轮多扣 10 个百分点，最多扣 90%，无视防御和护盾。敌方攻击加成从 10% 逐轮翻倍，最高 5120%。每名队员一场最多从阵亡中复活 3 次。</p>
+<p class="note" id="durationNote"></p>
+<div id="lateTable" class="ledger" tabindex="0" aria-label="新旧规则和出牌胜场对照"></div>
+<p id="longNote"></p>
+<small>同一批阵容、关卡和种子，后五列均为场数。第一列胜场沿用 25 轮上限。第二、三列胜场都采用雷劫规则。翻赢、翻输只比较新规则下两套出牌策略。另有一组独立复验，见验收表的智能战斗。</small>
+<details><summary>第 77 重为什么一度打不完？</summary>
+<p>旧草案中敌人攻得越狠，唐三藏也治得越多，双方打过 1,000 轮仍未分胜负。取消治疗放大后这局曾在第 54 轮获胜。最新的穿盾雷劫及复活上限下，同一局第 37 轮落败。另一个阵容在第 40 轮获胜。只算真正打完的比赛。</p></details>
+<details><summary>早期高层配队对照 · 旧 25 轮规则</summary>
+<p>独立复验无尽 130–145 重，每层 4 个种子。第一位用女娲或罗睺，后五位依次为盘古、鸿钧、通天、元始、老君。两队各赢 64 场，平均 6.83 和 7.25 轮。在这组敌人面前，女娲带队更快。</p>
+<p>用开天斧、灭世大磨、造化玉碟、混沌钟，带兵主加持、天鼓催征、九曲黄河阵、破阵玄光锥。换回武道宝卷，两队各赢 61 和 58 场。</p>
+<p>同一批满练账号，按练度推荐赢 64 场，针对本关赢 63 场。换成 25 级账号打 13–28 重，按练度赢 25 场，针对本关赢 32 场。推荐效果随库存变化，不能断言某一队始终最强。</p>
+<small>复验种子为 921113、921317、921529、921733。使用构造库存和正式引擎。主试验采用修正四张友方预览及敌方女娲说明前的版本，随后另作战斗序列比对。</small></details></section>
+<section><div class="over">04　早期对照 · 扩充阵容之前</div><h2>同样的队伍，重新打一遍</h2>
 <p>沿用相同的阵容、养成、站位、敌人和随机种子。选一支队伍，看看哪一步改变了结果。</p>
 <div class="row"><select id="group" aria-label="样本组"></select><div id="metric" class="tabs"></div></div>
 <div id="bars" class="chart"></div><p id="balance"></p>
 <div class="nums"><div><strong>14,580</strong><small>每版对照场景</small></div><div><strong id="turns"></strong><small>由负转胜</small></div><div><strong id="losses"></strong><small>由胜转负</small></div></div>
-<p class="note">四轮一共运行 58,320 场，使用正式战斗引擎。上方的场数和翻盘数始终按全样本统计，各子组不能相加。没有重跑 V6.1 全套排行和协同矩阵。</p>
+<p class="note">四轮一共运行 58,320 场，使用当时的 26 将版本。上方的场数和翻盘数始终按全样本统计，各子组不能相加。没有重跑 V6.1 全套排行和协同矩阵。</p>
 <blockquote>太初保留强项。盘古持盾时反击，女娲靠复活和增益带队，直接伤害仍为零。无尽 96–111 重天的随机阵容只赢了 9 / 1,600 场，极高层仍很挑阵容。</blockquote>
 <div class="split"><div><h3>智能出牌</h3><p>智能默认开启。选牌时会考虑剩余灵力、下张牌、队友血线和技能顺序。</p>
 <div id="ai"></div></div>
 <div><h3>谁来接下一招</h3><p>借风、火引让队友接力打出灼烧。净衣、戒印把防守和控怒串起来。下表是另选 384 场，比较加入这四个状态前后。</p>
 <div id="effects"></div><p class="note">表中为胜场。两支代表队是全部样本的子集。智能出牌采用另一份 4,000 组对照。</p></div></div>
 <p class="note">无人倒下就先用复活专属的次数从 178 降至 85。这些技能还可以治疗。总胜场多 11，部分楼层有回落，不能据此认定每次都选到了最优解。</p></section>
-<section id="checks"><div class="over">04　实机复核</div><h2>看得清，也要跟得上</h2>
+<section id="checks"><div class="over">05　逐项复审</div><h2>这次查了哪些地方</h2>
+<p id="totals"></p>
+<div class="row"><div class="tabs" id="verdictFilter"></div><input id="find" type="search" placeholder="查名字或问题，例如罗睺" aria-label="搜索验收项目"></div>
+<p class="note" id="found" aria-live="polite"></p><div id="verdicts"></div>
+<p class="note">“通过”只覆盖列明的环境与用例。出现反例或现有证据不够的项目保留为“未通过”。下列结果还不足以确认全面达到旗舰标准。</p></section>
+<section id="tests"><div class="over">06　实机复核</div><h2>看得清，也要跟得上</h2>
+<h3>什么样的一击会亮起黑色星云？</h3>
+<p>按相近养成的伤害水准、这一击削掉的血量与暴击等信息分档。新手也能打出最高一档，强将也不会因为平时就打得重而被压回普通金字。</p>
+<div class="ledger" id="damages"></div>
+<p class="note">另跑 <span id="gradeBattles"></span> 场，只数指定神将直接打出的有效样本。罗睺这一行来自 50 级样本，不能再加一次。最高档有星云、碎星和移动的电弧，减少动态时收起闪光。</p>
+<h3>落斧的一刻</h3>
 <div class="nums" id="perf"></div>
-<p>上面是落斧前 0.25 秒到落斧后 1.7 秒间，浏览器两次绘制回调的最大间隔。用同一台电脑和同一组敌人，数字越小，停顿越短。早期尖角闪光改用柔光，伤害字保留。</p>
+<p>上面是落斧前 0.25 秒到落斧后 1.7 秒间，浏览器两次绘制回调的最大间隔。用同一台电脑和同一组敌人，数字越小，停顿越短。早期记录和本轮录屏时的并行负载不同，不能单凭两次录屏推断性能提升。</p>
+<h3>第一次命中还有没有卡顿？</h3>
+<p>悟空初相横屏第一棍的彩色伤害字曾出现长帧。简化渐变后保留绕字闪电，三次复录最长回调间隔分别为 16、12 和 22 毫秒，原先为 100–119 毫秒。全库 384 段已在桌面 Chrome 中逐一打开并解码首帧。</p>
+<p>早期排查在同一台电脑分别用新开的 Chrome 回放首招，比较最慢的一次画面更新。撤下总伤背后的光晕后，罗睺从 100 降至 31 毫秒，红孩儿从 131 降至 28 毫秒，元始天尊从 147 降至 34 毫秒。每项为单次前后对照，录制负载和缓存都会影响结果。原片与浏览器回调分开计时。红孩儿和元始的横屏原片仍有个别间隔超过 160 毫秒，独立复录时最长分别为 87 和 91 毫秒。</p>
+<p>老君的增减效果分三页。320 像素宽的触摸模拟中，原速每页约 0.98 秒，2 倍每页约 0.49 秒。切换极速会略过剩余展示。女娲加盾在 30、40、60、120 Hz 四组受控时钟下均等六人收齐才显示总数。</p>
 <h3>横竖屏的完整战斗</h3><div id="stats"></div>
-<p class="note">无尽第 20 重天，同一存档和种子 3201。原片按 60 帧目标录制，表中是整段原片的实际帧率与帧间隔，包含进入战斗的加载。95% 表示每 100 个间隔约有 95 个不超过这个数。录屏和游戏的计时不同。</p>
+<p class="note">无尽第 20 重天，同一存档和种子 3201。整局和演练在调整久战与智能出牌前录制，展示当时的动作与音画。原片按 60 帧目标录制，表中是整段原片的实际帧率与帧间隔，包含进入战斗的加载。95% 表示每 100 个间隔约有 95 个不超过这个数。录屏和游戏的计时不同。</p>
 <details open><summary>这次检查覆盖了什么</summary>
 <p id="coverage"></p>
 <p>默认 1 倍看完整演出，2 倍加快，极速优先结算。单独核对了智能、手动、切换速度、减少动态与跳过特写。实战检查结算、奖励、存档和图形错误。</p>
 <p>战斗和首领曲保留主段循环，删去尾部杂段。演出中不再额外压低音乐，非战斗曲保留。试听可切换上面的新旧悟空片段。原片音量受系统与播放器影响。</p>
 <p>首页和战场保留完整卡牌。全屏使用角色原画和场景，回场后用程序绘制斧光、波纹、雷火等。部分绘画由 AI 辅助制作。特效设计参考自有 FX Rush 项目，素材来源与许可另见游戏清单。</p></details>
 <details open><summary>还没覆盖的地方</summary>
-<p>竖屏是在桌面 Chrome 模拟手机尺寸和触摸，未在实体手机、Safari 和低端移动显卡上验证。首次进场仍可能停顿。悟空首击回扫在横版母片 46.97 秒处有一次约 44 毫秒的间隔。演出图集不等于每位神将都完成整局录像。极端叠加状态、原画手指与武器边缘仍可能出现细节问题。</p></details>
+<p>竖屏是在桌面 Chrome 模拟手机尺寸和触摸，未在实体手机、Safari 和低端移动显卡上验证。首次进场仍可能停顿。不同电脑的帧率和加载时间会有差异。演出图集不等于每位神将都完成整局录像。极端叠加状态、原画手指与武器边缘仍可能出现细节问题。</p></details>
 </section><footer>封神录　·　V7.0　／　此页含本地图片、数据与录像，可离线查看。</footer></main>
 <script>
 'use strict'
@@ -143,7 +211,7 @@ tabs('films',D.clips.map(t=>t[0]),i=>{
  stage.src=clip.clip
  stage.defaultPlaybackRate=stage.playbackRate=rate
  stage.setAttribute('aria-label',name+'实录')
- $('filmText').textContent=caption
+ $('filmText').textContent=(clip.directed?'定向演练　':name==='卡面转光'?'交互实录　':'整局取段　')+caption
  if(navigator.userActivation?.isActive)stage.play().catch(()=>{})
 })
 tabs('rates',['慢放 ½','原速','加快 2×'],i=>{
@@ -154,7 +222,62 @@ function table(id,heads,rows){
  const mk=(l,tag)=>'<tr>'+l.map(t=>'<'+tag+'>'+t+'</'+tag+'>').join('')+'</tr>'
  $(id).innerHTML='<table><thead>'+mk(heads,'th')+'</thead><tbody>'+rows.map(l=>mk(l,'td')).join('')+'</tbody></table>'
 }
-table('hits',['目标','震动','数字','血条归零','退场'],D.health.map(([hero,...t])=>[hero,...t.map(x=>x==null?'—':x.toFixed(3))]))
+const ranking=D.ranking,ev=D.evidence
+const [[openHongjun,openLaojun],[eliteHongjun,eliteLaojun]]=ranking.duel, long=D.long
+$('durationNote').textContent='七组共 '+num(ranking.total)+' 条记录，含重复对照。'+[30,35,40,50].map((v,i)=>'超过 '+v+' 轮的有 '+num(ranking.tails[i])+' 场').join('，')+'。最长 '+ranking.longest+' 轮。'
+$('matchup').textContent='在六组不同的队友中轮换同一位置，鸿钧赢了 '+openHongjun+' 场，老君赢了 '+openLaojun+' 场，各打 192 场。换成固定强队，鸿钧赢了 '+eliteHongjun+' 场，老君赢了 '+eliteLaojun+' 场，各打 64 场。'
+table('lateTable',['对照组','场数','旧轮限胜','改规则胜','再改出牌胜','翻赢','翻输'],long.rows)
+$('longNote').textContent='原来有 '+long.timeouts+' 场因轮限结束。新规则有 '+long.late+' 场打过 30 轮，最长 '+long.longest+' 轮。轮次变化与出牌策略分列比较。'
+$('uniqueCount').textContent=num(ranking.unique)
+$('allCount').textContent=num(ranking.total)
+tabs('tier',['全部','太初','天曜','神品'],i=>{
+ const tier=['','太初','天曜','神品'][i]
+ table('powers',['全榜','神将','招募','初相战力','证道','证道战力','初相胜场','证道胜场'],
+ ranking.rows.filter(a=>!tier||a[4]===tier).map(([k,n,t,p,g,q,a,b,c,d])=>[k,n,t,num(p),g,num(q),a+' / '+b,c+' / '+d]))
+})
+$('gradeBattles').textContent=num(ev.battles)
+table('damages',['样本','命中','金色','紫雷','虹彩','鸿蒙'],ev.rates.map(([name,...xs])=>[name,...xs.map(num)]))
+const labels=['全部','通过','未通过','不适用']
+const all=ev.sections.flatMap(s=>s[2])
+const counts=labels.map((l,i)=>i?all.filter(a=>a[0]===l).length:all.length)
+$('totals').textContent='共 '+counts[0]+' 项。通过 '+counts[1]+' 项，未通过 '+counts[2]+' 项，不适用 '+counts[3]+' 项。'
+let filter=0
+function showChecks(){
+ const term=$('find').value.trim().toLowerCase()
+ const box=$('verdicts')
+ box.replaceChildren()
+ let n=0
+ function part(parent,tag,words){
+   const el=document.createElement(tag)
+   if(words)el.textContent=words
+   parent.append(el)
+   return el
+ }
+ for(const [name,to,items] of ev.sections){
+   const list=items.filter(a=>(!filter||a[0]===labels[filter])&&(name+' '+a[1]+' '+a[2]).toLowerCase().includes(term))
+   if(!list.length)continue
+   const group=part(box,'details')
+   group.open=!!term||filter===2||!n
+   n+=list.length
+   const bad=list.filter(a=>a[0]==='未通过').length
+   const heading=part(group,'summary',name)
+   part(heading,'small',list.length+' 项'+(bad?' · '+bad+' 项未通过':''))
+   for(const [status,label,text,link] of list){
+     const row=part(group,'div')
+     row.className='check-row'
+     part(row,'span',status).className=status==='未通过'?'warn':''
+     part(row,'b',label)
+     part(row,'p',text)
+     const a=part(row,'a','查看 ↗')
+     a.href='#'+((link||to)==='checks'?'tests':(link||to))
+     a.setAttribute('aria-label','查看'+label+'相关章节')
+   }
+ }
+ $('found').textContent=n?'显示 '+n+' 项，点分类可收起或展开。':'没有相符的项目。'
+}
+tabs('verdictFilter',labels.map((l,i)=>l+' '+counts[i]),i=>{filter=i;showChecks()})
+$('find').oninput=showChecks
+table('hits',['目标','震动','数字','主血归零','余血归零','退场'],D.health.map(([hero,...t])=>[hero,...t.map(x=>x==null?'—':x.toFixed(3))]))
 $('slider').oninput=()=>{ $('compare').style.setProperty('--cut',$('slider').value+'%') }
 tabs('pairs',D.pairs.map(t=>t[0]),i=>{
  const [name,tip,b,a,l,r]=D.pairs[i]
@@ -180,6 +303,16 @@ function portrait(){
 tabs('kind',['绝技','专属技'],i=>{kind=i+1;portrait()})
 tabs('view',['横版','竖版'],i=>{view=i+1;portrait()})
 tabs('roster',D.heroes.map(h=>h[0]),i=>{who=i;portrait()},Math.max(0,D.heroes.findIndex(h=>h[0]==='猪八戒')))
+const lens=$('lens'),expand=$('expandStudy')
+tabs('studies',['换人实测','寻仙与证道','界面改动'],i=>{
+ lens.title=['换人实测','寻仙与证道','界面改动'][i]
+ lens.srcdoc=D.studies[i]
+})
+expand.onclick=()=>{
+ document.body.classList.toggle('large')
+ expand.textContent=document.body.classList.contains('large')?'返回图鉴':'放大阅读'
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('large'))expand.click()})
 const r=D.results,group=$('group')
 Object.keys(r.groups).forEach(n=>group.add(new Option(n,n)))
 let metric=0
@@ -189,9 +322,9 @@ function chart(){
  const unit=metric===3?' 轮':' 场'
  const print=x=>(metric===3?x.toFixed(2):num(x))+unit
  const max=metric===3?Math.max(...series,1):vals[0][0]
- $('bars').innerHTML=series.map((v,i)=>'<div><span>'+['V6.1','机制修整','智能出牌','V7.0'][i]+'</span><div class="track"><div style="width:'+100*v/max+'%"></div></div><b>'+print(v)+'</b></div>').join('')
+ $('bars').innerHTML=series.map((v,i)=>'<div><span>'+['V6.1','机制修整','智能出牌','26 将末版'][i]+'</span><div class="track"><div style="width:'+100*v/max+'%"></div></div><b>'+print(v)+'</b></div>').join('')
  const delta=series.at(-1)-series[0]
- $('balance').textContent=group.value+'，每版 '+num(vals[0][0])+' 场。V7 的'+['胜场','超时','团灭','平均轮数'][metric]+(Math.abs(delta)<.005?'没有变化':(delta>0?'多 ':'少 ')+print(Math.abs(delta)))+'。'
+ $('balance').textContent=group.value+'，每版 '+num(vals[0][0])+' 场。扩充前的'+['胜场','超时','团灭','平均轮数'][metric]+(Math.abs(delta)<.005?'没有变化':(delta>0?'多 ':'少 ')+print(Math.abs(delta)))+'。'
 }
 group.onchange=chart
 tabs('metric',['胜场','超时','团灭','平均轮数'],i=>{metric=i;chart()})

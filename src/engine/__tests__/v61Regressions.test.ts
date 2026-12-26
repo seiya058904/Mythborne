@@ -111,7 +111,7 @@ describe('V6.1 Task 2: Audit bug regressions (MB-AUD-001..015)', () => {
     expect(getStatus(ox, 'def_down')?.value).toBe(0.15);
   });
 
-  it('MB-AUD-002: enemy breaking player array_bagua preserves 1-turn stun and weak_spot into next round', () => {
+  it('MB-AUD-002: enemy breaking Bagua drains rage immediately without disabling the next round', () => {
     const { state, allies, foes } = makeFixture(
       ['zhu_bajie', 'baize'],
       [{ deityId: 'niu_mowang', slot: 3, level: 20, hpMult: 100, atkMult: 0.4 }],
@@ -120,6 +120,7 @@ describe('V6.1 Task 2: Audit bug regressions (MB-AUD-001..015)', () => {
     const { res } = drawAndPlay(state, 'array_bagua');
     expect(res.ok).toBe(true);
     const anchor = allies.find((u) => u.uid === state.playerArray!.anchorUid)!;
+    for (const unit of allies) unit.rage = 40;
     const [ox] = foes;
     ox.rage = 100;
     ox.intent = {
@@ -133,13 +134,11 @@ describe('V6.1 Task 2: Audit bug regressions (MB-AUD-001..015)', () => {
 
     const r1 = executeArenaRound(state);
     expect(eventsOf(r1, 'array_broken')).toHaveLength(1);
-    // Entering round 2: anchor MUST still be stunned and player units MUST have weak_spot!
-    expect(getStatus(anchor, 'stun')).toBeDefined();
-    expect(allies.every((u) => !!getStatus(u, 'weak_spot'))).toBe(true);
-
-    // Anchor loses its Round 2 action due to backlash stun, then statuses expire at end of Round 2
+    expect(eventsOf(r1, 'rage').filter(e => e.delta === -25).map(e => e.targetUid)).toEqual(allies.map(u => u.uid));
+    expect(getStatus(anchor, 'stun')).toBeUndefined();
+    expect(allies.every((u) => !getStatus(u, 'weak_spot'))).toBe(true);
     const r2 = executeArenaRound(state);
-    expect(eventsOf(r2, 'action_cancelled').some((e) => e.uid === anchor.uid)).toBe(true);
+    expect(eventsOf(r2, 'action_cancelled').some((e) => e.uid === anchor.uid)).toBe(false);
     expect(getStatus(anchor, 'stun')).toBeUndefined();
     expect(getStatus(anchor, 'weak_spot')).toBeUndefined();
   });
@@ -437,8 +436,8 @@ describe('V6.1 Task 3 & Task 4: Balance mechanics, power calibration & copy accu
     expect(getStatus(tongtian, 'heartlink')).toBeDefined();
     // Awakened Nuwa exclusive card has no contradictory '复活1名队友' text
     const nuwaCard = [...state.hand, ...state.drawPile].find((c) => c.sourceId === 'nuwa')!;
-    expect(nuwaCard.desc).toContain('复活全部阵亡队友至60%气血');
-    expect(nuwaCard.desc).not.toContain('复活1名队友');
+    expect(nuwaCard.desc).toContain('复活1名队友至55%气血');
+    expect(nuwaCard.desc).toContain('额外叠1层补天契');
 
     // Nuwa ultimate grants atk_up 0.22 + crit_up 0.16 and keeps statsDealt === 0
     nuwa.rage = 100;
@@ -477,9 +476,9 @@ describe('V6.1 Task 3 & Task 4: Balance mechanics, power calibration & copy accu
     ]);
     lj.allies[0].rage = 100;
     executeArenaRound(lj.state);
-    expect(getStatus(lj.allies[1], 'atk_up')?.value).toBe(0.26);
-    expect(getStatus(lj.allies[1], 'def_up')?.value).toBe(0.24);
-    expect(getStatus(lj.allies[1], 'crit_up')?.value).toBe(0.16);
+    expect(getStatus(lj.allies[1], 'atk_up')?.value).toBe(0.30);
+    expect(getStatus(lj.allies[1], 'def_up')?.value).toBe(0.25);
+    expect(getStatus(lj.allies[1], 'crit_up')?.value).toBe(0.18);
     for (const foe of lj.foes) {
       expect(getStatus(foe, 'atk_down')?.value).toBe(0.24);
       expect(getStatus(foe, 'def_down')?.value).toBe(0.28);
@@ -746,11 +745,11 @@ describe('V6.1 Task 3 & Task 4: Balance mechanics, power calibration & copy accu
     // Enemy copy fixes
     expect(DEITIES.enemy_fox_spirit.ultimate.desc).not.toContain('敌方友军');
     expect(DEITIES.enemy_thunder_warden.basic.desc).not.toContain('玩家后排');
-    expect(buildEndlessStage(10).tacticalTip).toContain('慈航道人');
-    expect(buildEndlessStage(10).tacticalTip).not.toContain('观音');
+    expect(buildEndlessStage(10).tacticalTip).toContain('观音菩萨');
+    expect(buildEndlessStage(10).tacticalTip).not.toContain('慈航道人');
 
     // Playable roster & treasure integrity
-    expect(PLAYABLE_DEITY_IDS).toHaveLength(26);
+    expect(PLAYABLE_DEITY_IDS).toHaveLength(32);
     expect(TREASURES.merit_golden_lotus.passiveDesc).toContain('降低');
   });
 });

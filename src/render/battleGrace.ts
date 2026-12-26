@@ -1,6 +1,6 @@
 import { Brush, add, bearing, extend, GOLD, IVORY, TAU, WHITE } from './battleBrush';
 import { lerpPoint, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
-import { apparitionPose, familiar, flow, jet, lightMap } from './battleVision';
+import { apparitionPose, familiar, flow, jet, lightMap, revealCast } from './battleVision';
 import type { GlEngine } from './glEngine';
 
 const JADE:RGB=[.33,1,.79], ICE:RGB=[.463,.863,1], ROSE:RGB=[1,.481,.593];
@@ -128,10 +128,14 @@ function elixir(b:Brush,v:Pose,alpha:number) {
     const start=lerpPoint(mouth,extend(disk,theta,d*.643),ready);
     const target=f.receivers[i%Math.max(1,f.receivers.length)];
     const t=target?smooth((k-i*.017)/(1-i*.017)):0;
-    const p=lerpPoint(start,target??disk,t);
-    p.y-=Math.sin(t*Math.PI)*w*(.109+.043*(i%3));
-    if(t>0)b.beam(lerpPoint(start,p,.714),p,GOLD,alpha*t*.871,w*.039,12);
-    gem(b,p,i%2?1:2,w*.076,theta,alpha*ready);
+    const at=(u:number)=>add(lerpPoint(start,target??disk,u),0,-Math.sin(u*Math.PI)*w*(.109+.043*(i%3)));
+    const p=at(t);
+    // Sample the pill's own flight. Its tail dissolves before contact.
+    const tail=Math.max(0,t-.196);
+    const light=alpha*smooth(t*4)*(1-smooth((t-.69)/.31));
+    if(light>.01)b.ribbon(at(tail),at((tail+t)*.5),p,w*.013,GOLD,light*.68);
+    const visible=i<f.receivers.length?1:1-smooth((t-.71)/.29);
+    gem(b,p,i%2?1:2,w*.076,theta,alpha*ready*visible);
   }
 }
 
@@ -253,7 +257,7 @@ const rites:Record<string,(b:Brush,v:Pose,alpha:number)=>void>={
 export function drawGrace(gl:GlEngine,f:MotionFrame) {
   const render=rites[f.action.cast.deityId];
   if(!render)return false;
-  const alpha=f.fade*smooth(f.windup*1.471);
+  const alpha=f.fade*smooth(f.windup*1.471)*revealCast(f);
   if(alpha>.009){
     const b=new Brush(gl,f);
     gl.beginFxBatch();

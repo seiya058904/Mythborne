@@ -140,18 +140,17 @@ export class ScrollCast {
         break;
       }
       case 'art_aegis_bell': {
-        const bell=add(shrine,0,-w*.043);
-        const clang=Math.sin(hold*10)*(1-hold);
-        for(const i of [0,1,2]){
-          const sound=smooth((hold-.187-i*.108)/.611);
-          wave(add(bell,0,w*(.137+.468*sound)),.566+1.61*sound,alpha*(1-sound*.68),amber);
+        const gem=add(shrine,0,-w*.043);
+        lightMap(gl,'scarlet',gem,w*1.26,w*1.06,t*.67,alpha*(1-travel));
+        for(const [i,q] of targets.entries()) {
+          const p=lerpPoint(gem,q,travel);
+          const rise=.18+.064*(i%3);
+          p.y-=w*rise*launch;
+          if(launch>.01)hands('flame',gem,p,.138,rise*travel,alpha*launch*.81);
+          tablet(icon,p,.218,0,alpha*travel);
+          lightMap(gl,'scarlet',p,w*.69,w*.69,0,alpha*arrive);
         }
-        tablet(icon,bell,open,-.311*clang);
-        for(const q of targets) {
-          const p=lerpPoint(bell,q,travel);
-          lightMap(gl,'heaven',add(p,0,-w*.186),w*.557,w*.861,0,alpha*travel);
-          wave(add(p,0,w*.199),.764,alpha*travel,amber);
-        }
+        tablet(icon,gem,open*(.85-.49*travel),-.17*launch,alpha*(1-travel));
         break;
       }
 

@@ -1,3 +1,4 @@
+import { isCelestialArt, drawZenith } from './battleZenith';
 import { drawCastWind } from './battleWind';
 import { lerpPoint, mix, smooth, type MotionFrame, type RGB } from './battleMotion';
 import type { GlEngine } from './glEngine';
@@ -249,6 +250,7 @@ export function drawChargedEdge(gl: GlEngine, f: MotionFrame): void {
  * wind and embers, never target markers. The action clock also stops
  * their drift on a hit stop, pause or mid-cast viewport change. */
 export function drawAction(gl: GlEngine, time: number, f: MotionFrame, quiet = false): void {
+  if (!quiet && !f.reduced && f.action.strong && isCelestialArt(f.action.cast.deityId))return drawZenith(gl,f);
   if (f.windup <= 0 || f.fade <= 0) return;
   const b = new Brush(gl, f, quiet);
   gl.beginFxBatch();
@@ -280,11 +282,11 @@ export function playImpact(fx: FxSystem, f: MotionFrame): void {
   const point = add(p, 0, 22 * scale);
   // An area spell has its own timed local strikes. A generic explosion at
   // the arithmetic centre would hit an empty lane or hide a different card.
-  if (strong && (action.volley || motif==='genesis' || motif==='river') && !fx.reducedMotion && !fx.turbo) {
+  if (strong && (action.volley || isCelestialArt(action.cast.deityId) || motif==='genesis' || motif==='river') && !fx.reducedMotion && !fx.turbo) {
     fx.addShake(motif==='genesis'?9:4.5);
     return;
   }
-  fx.spawnLight(point.x, point.y, 96 * force, [...color, main ? 0.72 : 0.49], 0.44);
+  if (delivery!=='avatar') fx.spawnLight(point.x, point.y, 96 * force, [...color, main ? 0.72 : 0.49], 0.44);
   if (main && !fx.turbo && !fx.reducedMotion) {
     // Sparse, hand-drawn frames add texture at impact. Intermediate hits keep their silhouette.
     const clip = (id: string, w: number, h: number, alpha: number, tint: RGB = WHITE) =>
@@ -341,13 +343,11 @@ export function playImpact(fx: FxSystem, f: MotionFrame): void {
     // Do not obscure the engraved handle with a full-width ink slash.
     const ink = add(p, 38 * side * scale, direction * 15 * scale);
     fx.spawnSlash(ink.x, ink.y, 145 * force, 43 * force, -0.2 * direction * side, [...INK, 0.88], 5, 0.32, false);
-    fx.spawnRing(point.x, point.y, 12, 116 * force, [...GOLD, 0.94], 0.51, 6, false, true, 0.43);
-    fx.spawnRing(point.x, point.y, 34, 121 * force, [...RED, 0.72], 0.4, 4, false, true, 0.4);
+    fx.spawnRing(point.x, point.y, 12, 86 * force, [...GOLD, 0.68], 0.45, 4, false, true, 0.39);
     for (const i of [-1, 0, 1]) {
       const tip = extend(p, angle + direction * side * (0.57 + i * 0.72), (i ? 60 : 84) * force);
-      fx.spawnBeam(p.x, p.y, tip.x, tip.y, (i ? 10 : 18) * scale, [...(i ? GOLD : IVORY), 0.91], 0.19, 14);
+      fx.spawnBeam(p.x, p.y, tip.x, tip.y, (i ? 5 : 8) * scale, [...(i ? GOLD : IVORY), 0.73], 0.19, 14);
     }
-    fx.spawnSlash(p.x, p.y, 56 * force, 135 * force, angle, [...GOLD, 0.92], 6, 0.31);
   } else if (delivery === 'trinity') {
     const { angle, outgoing } = trinityPose(f, 1);
     const cut = angle + side * outgoing * .69;

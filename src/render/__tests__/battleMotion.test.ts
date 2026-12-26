@@ -83,6 +83,133 @@ function timeline(events: BattleEvent[], state?: BattleState) {
 }
 
 describe('Causal battle choreography', () => {
+  const bolt=(targetUid:string):Damage=>({...hit(targetUid),sourceUid:'env',isTrue:true,isReaction:true,
+    bonusLabel:'雷劫',amount:760,effective:437,hpAfter:0,shieldAfter:900});
+
+  it('separates round-end lightning from the last strong attack and its tally',()=>{
+    const events:BattleEvent[]=[cast('wen_zhong'), hit(), bolt('target'), bolt('actor'),
+      {type:'round_start',round:32,spirit:4,maxSpirit:4}];
+    const s=timeline(events);
+    const contacts:string[]=[], sounds:number[]=[];
+    s.callbacks.onEventPresented=e=>{
+      if(e.type==='damage' && e.bonusLabel==='雷劫') {
+        expect(s.director.brief).toBeNull();
+        expect(s.FX.actionFrame).toBeNull();
+        contacts.push(e.targetUid);
+      }
+    };
+    s.callbacks.onAudioCue=(cue,id,_,index,__,sequence)=>{
+      if(cue==='impact' && id==='thunder_judgment' && sequence==='bolt'){
+        expect(s.director.hasEndBolt).toBe(true);
+        sounds.push(index!);
+      }
+    };
+    while(s.director.isBusy() && s.time()<14)s.step(1,true);
+    expect(s.director.isBusy()).toBe(false);
+    expect(s.director.hasEndBolt).toBe(false);
+    expect(s.dispatched).toEqual(events);
+    expect(contacts).toEqual(['target','actor']);
+    expect(sounds).toEqual([0,1]);
+    const notes=s.callouts.filter(c=>c.label==='雷劫');
+    expect(notes).toHaveLength(2);
+    for(const n of notes) {
+      const target=s.visuals.get(n.targetUid!)!;
+      expect(n.cls).toBe('ft-dot');
+      expect(n.value).toBe('-437');
+      expect(n.anchor?.x).toBe(target.baseX);
+      expect(n.anchor!.y).toBeLessThan(target.baseY);
+      expect(n.stroke).toBeUndefined();
+    }
+  });
+
+  it.each([[390,844],[1280,720]])('pins each bolt to its own plate at %ix%i, including lethal hits', (w,h)=>{
+    const arena=battleLayout(w,h,false);
+    const units=Array.from({length:6},(_,slot)=>({team:'player',slot,uid:'u'+slot}));
+    const events=units.map(u=>bolt(u.uid));
+    const s=timeline(events,{units} as BattleState);
+    s.director.arena=arena;
+    for(const u of units) {
+      const {x,y}=arena.coordinates('player',u.slot);
+      s.visuals.set(u.uid,visual(x,y));
+    }
+    const beams:Parameters<FxSystem['spawnBeam']>[]=[];
+    s.FX.spawnBeam=(...args)=>{beams.push(args);};
+    for(let i=0;i<150 && s.director.isBusy();++i) {
+      s.director.update(1/60,1,false,false,w,h,s.state,s.visuals,s.FX,s.callbacks);
+      expect(beams.length).toBe(s.dispatched.length*2);
+      expect(s.callouts.length).toBe(s.dispatched.length);
+    }
+    expect(s.dispatched).toEqual(events);
+    for(const [i,u] of units.entries()){
+      const {x,y}=arena.coordinates('player',u.slot);
+      const [,top,tx,ty]=beams[i*2];
+      expect(top).toBeGreaterThan(arena.top);
+      expect(top).toBeLessThan(y-arena.unitH*.45);
+      expect(Math.abs(tx-x)).toBeLessThan(arena.unitW*.4);
+      expect(Math.abs(ty-y)).toBeLessThan(arena.unitH*.25);
+    }
+  });
+
+  it('does not animate a reduced or skipped storm, or borrow a named reaction',()=>{
+    const s=timeline([bolt('target'),bolt('actor')]);
+    let beams=0;
+    s.FX.spawnBeam=()=>{beams++;};
+    s.step(1,false,true);
+    expect(s.callouts[0].revealAfter).toBe(0);
+    expect(s.visuals.get('target')!.offsetY).toBe(0);
+    s.director.flushRemaining(s.visuals,s.state,s.callbacks);
+    expect(s.dispatched).toHaveLength(2);
+    expect(s.director.isBusy()).toBe(false);
+    expect(s.director.hasEndBolt).toBe(false);
+    expect(beams).toBe(0);
+    const reaction=timeline([{...bolt('target'),sourceUid:'actor'}]);
+    reaction.step();
+    expect(reaction.callouts[0].cls).toBe('ft-chain');
+  });
+
+  it.each([1,2] as const)('starts fracture only after the full gold trail has drained at %ix', speed=>{
+    const s=timeline([{...hit(),amount:9400,effective:800,hpAfter:0,shieldAbsorbed:500},
+      {type:'death',targetUid:'target',killerUid:'actor'}]);
+    s.callbacks.lifeBefore=()=>({hp:800,maxHp:1000});
+    s.step(speed);
+    const trail=s.director.trails.get('target')!;
+    expect(trail.value).toBe(.8);
+    expect(s.callouts[0].wound).toBe(.8);
+    while(s.time()*speed<1.15)s.step(speed);
+    expect(trail.value).toBeGreaterThan(.4);
+    expect(s.visuals.get('target')!.dissolve).toBeLessThan(.01);
+    while(s.director.isBusy() && s.time()*speed<3)s.step(speed);
+    expect(s.log.find(e=>e.name==='sfx:death')!.time*speed).toBeGreaterThan(1.83);
+    expect(trail.value).toBe(0);
+    expect(s.director.trails.size).toBe(0);
+  });
+  it('carries a chain from its moving edge and releases it on healing, skip, or reduced motion',()=>{
+    for(const end of ['heal','skip','calm']){
+      const s=timeline([{...hit(),amount:400,hpAfter:600}]);
+      let hp=1000;
+      s.callbacks.lifeBefore=()=>({hp,maxHp:1000});
+      s.callbacks.onEventPresented=e=>{if(e.type==='damage')hp=e.hpAfter!;};
+      while(s.time()<.9)s.step();
+      const first=s.director.trails.get('target')!;
+      expect(first.value).toBeLessThan(1);
+      expect(first.value).toBeGreaterThan(.6);
+      s.director.enqueue([{...hit(),amount:200,hpAfter:400}]);
+      s.step();
+      expect(s.director.trails.get('target')!.from).toBe(first.value);
+      if(end==='heal')s.director.enqueue([{type:'heal',targetUid:'target',amount:50,sourceUid:'actor'}]);
+      if(end==='skip')s.director.flushRemaining(s.visuals,s.state,s.callbacks);
+      for(let i=0;i<18;i++)s.step(1,false,end==='calm');
+      expect(s.director.trails.size).toBe(0);
+    }
+  });
+  it('never trails pure absorption or a dodge',()=>{
+    for(const extra of [{shieldAbsorbed:900},{dodged:true}]){
+      const s=timeline([{...hit(),...extra,amount:0,hpAfter:340}]);
+      s.callbacks.lifeBefore=()=>({hp:340,maxHp:900});
+      s.step();
+      expect(s.director.trails.size).toBe(0);
+    }
+  });
   it.each([[1,false],[2,false],[2,true],[3,false]] as const)(
     'binds the score to the illustration and actual contacts (%ix, skip %s)', (speed,skip) => {
       const s=timeline([cast('sun_wukong'),hit(),hit(),hit()]);
@@ -1188,6 +1315,34 @@ describe('Causal battle choreography', () => {
     expect(s.dispatched).toEqual(events);
   });
 
+  it.each([1,2] as const)('keeps the last lethal trail after a rescue and a second hit in the same wave at %i×',speed=>{
+    const ids=['boss','saved','rear','far'];
+    const state={units:['actor',...ids].map(uid=>({uid,isBoss:uid==='boss',team:uid==='actor'?'player':'enemy'}))} as BattleState;
+    const s=timeline([{...cast('pangu'),targetUids:ids},hit('boss'),hit('rear'),hit('far'),
+      {...hit('saved'),hpAfter:0,effective:24},
+      {type:'death_intercept',targetUid:'saved',label:'七十二变·毫毛替身',healAmount:380},
+      {...hit('saved'),isReaction:true,hpAfter:0,effective:380},
+      {type:'death',targetUid:'saved',killerUid:'actor'}],state);
+    ids.forEach((id,i)=>s.visuals.set(id,visual(id==='saved'?1180:820+i*40,248)));
+    let hp=24,landed=0,firstFade=0;
+    const plate=s.callbacks.onEventPresented!;
+    s.callbacks.lifeBefore=id=>id==='saved'?{hp,maxHp:1000}:undefined;
+    s.callbacks.onEventPresented=ev=>{
+      plate(ev);
+      if(!('targetUid' in ev)||ev.targetUid!=='saved')return;
+      if(ev.type==='death_intercept')hp=ev.healAmount;
+      if(ev.type==='damage')hp=ev.hpAfter!;
+      if(ev.type==='death')landed=s.time();
+    };
+    while(s.director.isBusy() && s.time()<12){
+      s.step(speed);
+      if(landed && s.visuals.get('saved')!.dissolve>.003 && !firstFade)firstFade=s.time();
+    }
+    expect(landed).toBeGreaterThan(0);
+    expect((firstFade-landed)*speed).toBeGreaterThan(1.44);
+    expect(s.log.filter(e=>e.name==='sfx:death')).toHaveLength(1);
+  });
+
   it.each([1,2] as const)('opens exactly one ring per receiver with its plate, including reactions and saves at %i×', speed=>{
     const ids=['plain','boss','far','saved','right','back'];
     const events:BattleEvent[]=[{...cast('pangu'),targetUids:ids}];
@@ -1224,6 +1379,27 @@ describe('Causal battle choreography', () => {
     b.recordEffect(100000);
     expect(b.recovery-a.recovery).toBeGreaterThan(.6);
     expect(b.recovery).toBeLessThanOrEqual(3);
+  });
+
+  it.each([30,40,60,120])('waits for all six guard receipts before sealing the cast at %i Hz', hz => {
+    const targets=['actor','b','c','d','e','f'];
+    const events:BattleEvent[]=[{...cast('nuwa'),targetUids:targets}];
+    for(const targetUid of targets) {
+      events.push({type:'shield',sourceUid:'actor',targetUid,amount:8103});
+      events.push({type:'status',targetUid,label:'免死',kind:'undying',applied:true});
+    }
+    const s=timeline(events);
+    targets.forEach((id,i)=>s.visuals.set(id,visual(430+i%3*200,i<3?362:469)));
+    let samples=0;
+    while(s.director.isBusy() && s.time()<9) {
+      s.step(1,false,false,1/hz);
+      const b=s.director.brief;
+      if(b?.finalProgress===undefined)continue;
+      if(!samples)expect(b.finalProgress).toBe(0);
+      samples++;
+      expect(b.delivered).toHaveLength(12);
+    }
+    expect(samples).toBeGreaterThan(hz);
   });
 
   it('keeps every heal and shield snapshot while pairing the amounts and summarizing a shared buff once', () => {
@@ -1310,6 +1486,20 @@ describe('Causal battle choreography', () => {
     expect(captions).toContain('3 人 · 减速');
     expect(captions).toContain('3 人 · 攻击降低');
     expect(captions.some(t => t.includes('暴+') || t.includes('攻-') || t.includes('缓速'))).toBe(false);
+  });
+
+  it('presents the child’s bonus fire after the last impact but before the cast closes',()=>{
+    const targets=['left','target','right'];
+    const extra={...hit('left'),isDot:true,bonusLabel:'余焰'};
+    const natural={...hit('left'),isDot:true};
+    const events=[{...cast('hong_haier'),targetUids:targets},...targets.map(hit),extra,natural];
+    const s=timeline(events);
+    targets.forEach((id,i)=>s.visuals.set(id,visual(420+220*i,220)));
+    while(!s.dispatched.includes(extra)&&s.time()<8)s.step();
+    expect(s.director.brief?.revealed).toHaveLength(3);
+    expect(s.director.brief?.delivered).toContain(extra);
+    while(s.director.isBusy()&&s.time()<10)s.step();
+    expect(s.dispatched).toEqual(events);
   });
 
   it('summarizes a row-wide burn, but keeps individual stuns and partial debuffs over each recipient', () => {
@@ -1698,9 +1888,9 @@ describe('Causal battle choreography', () => {
 describe('V5 celestial stage',()=>{
   const castIds=[...PLAYABLE_DEITY_IDS,...Object.keys(DEITIES).filter(id=>id.startsWith('boss_'))];
   it('assigns one distinct landscape per hero and boss',()=>{
-    expect(castIds).toHaveLength(31);
+    expect(castIds).toHaveLength(37);
     expect(Object.keys(landscapes).sort()).toEqual([...castIds].sort());
-    expect(new Set(Object.values(landscapes).map(x=>x.join(':'))).size).toBe(31);
+    expect(new Set(Object.values(landscapes).map(x=>x.join(':'))).size).toBe(castIds.length);
   });
   it('keeps the ground pass finite, bounded and quiet when motion is reduced',()=>{
     for(const id of castIds)for(const tier of ['basic','exclusive','ultimate'] as const){

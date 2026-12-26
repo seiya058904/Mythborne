@@ -61,7 +61,7 @@ export const CHAMPIONS: Record<string, DeityDef> = {
     ultimate: {
       id: 'wen_zhong_ult', name: '九天应元·普化神雷', kind: 'ultimate', target: 'all_enemies',
       desc: '神雷轰击全体，造成{power}雷伤，对已有感电的目标增伤25%。削减16点怒气，施加感电2轮。',
-      rageGain: 0, rageCost: 100, power: 1.87, vfx: 'thunder_judgment', propId: 'prop_thunder_whip',
+      rageGain: 0, rageCost: 100, power: 2.56, vfx: 'thunder_judgment', propId: 'prop_thunder_whip',
       rageDrain: 16, bonusPerStatus: { kind: 'shock', mult: .25 }, statuses: [{ kind: 'shock', turns: 2, value: 1 }],
     },
     exclusive: {
@@ -93,7 +93,7 @@ export const CHAMPIONS: Record<string, DeityDef> = {
     ultimate: {
       id: 'niu_mowang_ult', name: '平天大圣·裂岳', kind: 'ultimate', target: 'enemy_row',
       desc: '混铁棍横断一排，造成{power}土伤，破盾伤害提高120%。击破敌阵，降低目标25%防御2轮。',
-      rageGain: 0, rageCost: 100, power: 2.36, vfx: 'xingtian_cleave', propId: 'prop_iron_staff',
+      rageGain: 0, rageCost: 100, power: 2.72, vfx: 'xingtian_cleave', propId: 'prop_iron_staff',
       shieldBreakerMult: 2.2, breakArray: true, statuses: [{ kind: 'def_down', value: .25, turns: 2 }],
     },
     exclusive: {
@@ -124,9 +124,9 @@ export const CHAMPIONS: Record<string, DeityDef> = {
     },
     ultimate: {
       id: 'tang_sanzang_ult', name: '大乘心经·渡厄', kind: 'ultimate', target: 'all_allies',
-      desc: '经文护佑全队，以唐僧攻击力的{healRatio}治疗，净化2个减益，各蓄势1层并获2轮净衣。此后2轮，每轮末恢复各自气血上限的12%。',
+      desc: '经文护佑全队，以唐僧攻击力的{healRatio}治疗，净化2个减益，各蓄势1层并获2轮净衣与15%减伤。此后2轮，每轮末恢复各自气血上限的12%。',
       rageGain: 0, rageCost: 100, power: 0, vfx: 'golden_bell', propId: 'prop_khakkhara',
-      healRatio: 1.84, cleanseCount: 2, allyStatuses: [{ kind: 'regen', turns: 2, value: .12 }, { kind:'sutra', turns:2, value:1 }],
+      healRatio: 1.84, cleanseCount: 2, allyStatuses: [{ kind:'def_up', turns:2, value:.15 }, { kind: 'regen', turns: 2, value: .12 }, { kind:'sutra', turns:2, value:1 }],
     },
     exclusive: {
       cost: 1, subtitle: '紧箍咒 · 封法破绽',
@@ -145,13 +145,37 @@ export const CHAMPIONS: Record<string, DeityDef> = {
 };
 
 export const AWAKENING_GIFTS: Record<string, { name: string; desc: string }> = {
+  xifang: {
+    name: '莲开净土',
+    desc: '绝技和专属技为全队回复12点怒气并施加2轮净衣，各抵挡1次减益，给施术者留下戒印。',
+  },
+  donghuang: {
+    name: '混沌钟鸣',
+    desc: '反震提升至承伤的80%，每次反震回复12怒。',
+  },
+  yuhuang: {
+    name: '天条',
+    desc: '施放绝技或专属技后，全队各获1层蓄势，下次绝技或专属威力提高8%。',
+  },
+  kunpeng: {
+    name: '逍遥游',
+    desc: '闪避后的普攻反击改为连击2次，第二击不另选目标。',
+  },
+  hongjun: {
+    name: '以身合道',
+    desc: '开战时全队回复15点怒气，额外获得2层天道。满5层后，绝技和专属技的直接伤害无视护盾。',
+  },
+  luohou: {
+    name: '无相重生',
+    desc: '每场首次受到致命伤时满血复生。复生后伤害再提高50%，与以杀证道相加。',
+  },
   pangu: {
     name: '开天清浊',
     desc: '绝技或专属技命中后，对存活目标追加出手护盾值50%的真伤，保留护盾。装备开天斧时改为耗尽出手护盾，追加其150%的穿盾真伤。',
   },
   nuwa: {
     name: '五色还魂',
-    desc: '绝技复活1人至45%气血，专属技复活全员至60%气血，复活各回35怒。造化免死时同列队友得2层造化。\n满契轮初气血≥70%时回22怒，触发补天契救援时回35怒，均得1层蓄势。满契且蓄势时，攻击型绝技或专属技消耗2层契，本招穿盾，契约直伤加成改为100%。',
+    desc: '绝技改为复活全员至60%气血，专属技仍救1人至55%气血并额外叠1层补天契。复活各回35怒。造化免死时同列队友得2层造化。\n满契轮初气血≥70%时回22怒，触发补天契救援时回35怒，均得1层蓄势。满契且蓄势时，攻击型绝技或专属技消耗2层契，本招穿盾，契约直伤加成改为100%。',
   },
   fuxi: {
     name: '河图归位',
@@ -183,7 +207,7 @@ export const AWAKENING_GIFTS: Record<string, { name: string; desc: string }> = {
   },
   sun_wukong: {
     name: '余势追山',
-    desc: '绝技三棒途中击倒敌人，余棒转攻下一名敌人并先为其附加至多2层斗痕（2轮）。打出第三棒后，全队获得孙悟空攻击力90%的护盾，持续2轮。',
+    desc: '绝技三棒途中击倒敌人，余棒转攻下一名敌人并先为其附加至多2层斗痕（5轮）。打出第三棒后，全队获得孙悟空攻击力90%的护盾，持续2轮。',
   },
   nezha: {
     name: '莲火渡厄',
@@ -191,15 +215,15 @@ export const AWAKENING_GIFTS: Record<string, { name: string; desc: string }> = {
   },
   yang_jian: {
     name: '天眼截命',
-    desc: '绝技与专属技优先锁定本轮将施放绝技的敌人（后排优先），命中此类目标或首领时附加25%破绽2轮（拦截绝技时另削减45点怒气并封法1轮，首领转为降攻破甲）；此外，每次施放绝技或专属技命中后，向同列另一名存活敌人追加65%攻击力的雷系真实伤害。',
+    desc: '绝技与专属技优先锁定本轮将施放绝技的敌人（后排优先），命中此类目标或首领时附加25%破绽2轮（拦截绝技时另削减45点怒气并封法1轮，首领转为降攻破甲）；此外，每次施放绝技或专属技命中后，向同列另一名存活敌人追加雷系真实伤害，威力随技能等级提升。',
   },
   jiang_ziya: {
     name: '封神点将',
     desc: '每轮打出首张专属牌时，对应神将立刻回满怒气，获得2轮不屈（抵挡1次致命伤并恢复24%气血）。专属技不消耗怒气。',
   },
   guanyin: {
-    name: '净瓶回春',
-    desc: '慈航成功净化时，为目标恢复已损气血的35%并叠加1层蓄势（同一次净化移除多个减益只触发1次）。',
+    name: '观自在',
+    desc: '观音成功净化时，为目标恢复已损气血的35%并叠加1层蓄势（同一次净化移除多个减益只触发1次）。',
   },
   leizhenzi: {
     name: '风雷成网',

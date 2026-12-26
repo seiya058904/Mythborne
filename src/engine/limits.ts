@@ -2,4 +2,15 @@ export const MAX_HEROES = 6;
 export const MAX_RELICS = 4;
 export const MAX_SCROLLS = 4;
 export const MAX_DECK = MAX_HEROES + MAX_RELICS + MAX_SCROLLS;
-export const ROUND_LIMIT = 25;
+
+/** Round-end lightning bypasses armor and shields. One-time saves still resolve. */
+export const THUNDER_START_ROUND = 31;
+export function enemyAttackBonus(round: number): number {
+  return round < THUNDER_START_ROUND ? 0 : 2 ** Math.min(9, round - THUNDER_START_ROUND) / 10;
+}
+export function thunderRatio(round: number): number {
+  return Math.min(9, Math.max(0, round - THUNDER_START_ROUND + 1)) / 10;
+}
+
+/** Batch simulation watchdog only. Reaching it is not a battle outcome. */
+export const SIMULATION_ROUND_GUARD = 1000;

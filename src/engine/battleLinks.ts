@@ -19,7 +19,7 @@ export function corePressure(id:string, atk:number, crit:number, critDmg:number,
 }
 
 export const LINK = {bonus:.12, max:3, threshold:.35, rescue:.18, healthy:.70, rage:22, release:1, rescueRage:35};
-export const DUEL = {bonus:.10, defPen:.05, max:4, price:.10, burst:.16};
+export const DUEL = {bonus:.20, defPen:.03, max:5, price:.10};
 export const RESERVE = {bonus:.08, max:3};
 
 // Repeatable sources only. One-off guardian shields are too hand-dependent
@@ -36,7 +36,10 @@ export function statusFrame(target: BattleUnit, events: BattleEvent[], kind: Sta
   pulse?: SkillPulse, hpAfter?: number) {
   events.push({
     type:'status', targetUid:target.uid, kind, label, applied, pulse, hpAfter,
-    statusesAfter:target.statuses.map(s=>({...s})), creationStacksAfter:target.creationStacks,
+    statusesAfter:target.statuses.map(s=>({...s})), creationStacksAfter:target.creationStacks, maxHpAfter:target.maxHp,
+    swordWillAfter:target.swordWill, bastionAfter:target.bastion, vitalityBonusAfter:target.vitalityBonus,
+    daoStacksAfter:target.daoStacks, daoVitalityAfter:target.daoVitality,
+    demonSoulsAfter:target.demonSouls?.length, demonRebornAfter:target.deityId==='luohou' ? target.passiveUsed : undefined,
   });
 }
 
@@ -110,7 +113,7 @@ export function absorb(state:BattleState, shield:StatusEffect, amount:number) {
       if(giver)giver.statsGuarded=(giver.statsGuarded??0)+spent;
       left-=spent;
     }
-    if(slice.amount>spent)keep.push({sourceId:slice.sourceId,amount:slice.amount-spent});
+    if(slice.amount>spent)keep.push({...slice,amount:slice.amount-spent});
   }
   shield.shares=keep;
 }

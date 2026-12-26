@@ -23,10 +23,12 @@ describe('Pack guarantees and displayed duplicate rewards', () => {
     expect(relics.pulls[0].tier).toBe('innate');
   });
 
-  it('honors exact fifth and thirty-fifth thresholds and converts duplicates consistently at every rarity', () => {
-    const both = rollPackCards('bronze', 2, 32, new Set(), () => 0);
+  it('honors exact fifth and sixtieth thresholds and converts duplicates consistently at every rarity', () => {
+    const both = rollPackCards('bronze', 2, 57, new Set(), () => 0);
     expect(both.pulls[2].rarity).toBe(4);
     expect([both.nextPityEpic, both.nextPityLegend]).toEqual([0, 0]);
+    expect(rollPackCards('bronze', 2, 56, new Set(), () => 0).nextPityLegend).toBe(59);
+    expect(rollPackCards('bronze', 2, 32, new Set(), () => 0).nextPityLegend).toBe(35);
     expect(rollPackCards('bronze', 2, 0, new Set(), () => 0).pulls[2].rarity).toBeGreaterThanOrEqual(3);
     const heroTiers = new Set<number>();
     const treasureTiers = new Set<string>();

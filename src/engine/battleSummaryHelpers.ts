@@ -1,11 +1,10 @@
-import { DEITIES, FACTION_INFO } from '../data/deities';
+export { computeSynergies, getSynergyTier } from './bonds';
 import { describeFormation, describeGuardian, SECRET_SCROLLS } from '../data/scrolls';
 import { getTreasurePassiveValue, TREASURES } from '../data/treasures';
+import { HAND_LIMIT } from './handRules';
 import type {
-  ActiveSynergy,
   BattleState,
   BattleUnit,
-  FactionId,
   PathType,
   StatusEffect,
   StatusKind,
@@ -14,7 +13,12 @@ import type {
 
 export type TreasureLoadout = Pick<BattleState, 'equippedTreasureIds' | 'equippedTreasureLevels'>;
 
-export function isFrontRow(unit: BattleUnit): boolean {
+/** Death intercepts never leave the field and therefore do not spend a revival. */
+export function canRevive(unit: BattleUnit): boolean {
+  return unit.team === 'player' && !unit.alive && (unit.revivals ?? 0) < 3;
+}
+
+export function isFrontRow(unit: Pick<BattleUnit, 'team' | 'slot'>): boolean {
   return unit.team === 'player' ? unit.slot <= 2 : unit.slot >= 3;
 }
 
@@ -24,34 +28,6 @@ export function getStatus(unit: BattleUnit, kind: StatusKind): StatusEffect | un
 
 export function getShieldTotal(unit: BattleUnit): number {
   return getStatus(unit, 'shield')?.value ?? 0; // Shields always merge into a single capped pool.
-}
-
-export function computeSynergies(deityIds: string[]): ActiveSynergy[] {
-  const counts: Record<FactionId, number> = { primordial: 0, chan: 0, jie: 0, west: 0 };
-  for (const id of deityIds) {
-    const def = DEITIES[id];
-    if (def) counts[def.faction] += 1;
-  }
-  const res: ActiveSynergy[] = [];
-  (Object.keys(FACTION_INFO) as FactionId[]).forEach((fid) => {
-    const info = FACTION_INFO[fid];
-    const count = counts[fid];
-    if (count > 0) {
-      const tier: 0 | 1 | 2 = count >= info.tier2Need ? 2 : count >= info.tier1Need ? 1 : 0;
-      res.push({
-        faction: fid,
-        count,
-        tier,
-        name: info.name,
-        bonusText: tier === 2 ? info.tier2Desc : tier === 1 ? info.tier1Desc : `需${info.tier1Need}人激活`,
-      });
-    }
-  });
-  return res.sort((a, b) => b.tier - a.tier || b.count - a.count);
-}
-
-export function getSynergyTier(syns: ActiveSynergy[], faction: FactionId): 0 | 1 | 2 {
-  return syns.find((s) => s.faction === faction)?.tier ?? 0;
 }
 
 export function getTeamTreasurePassive(
@@ -72,11 +48,14 @@ export function getTeamTreasurePassive(
   return null;
 }
 
+export function formationScale(state: TreasureLoadout, team: BattleUnit['team']) {
+  return team === 'player' ? 1 + (getTeamTreasurePassive(state, 'array_fortify')?.val ?? 0) : 1;
+}
+
 export function getFormationDetails(state: TreasureLoadout, scrollId: string, team: BattleUnit['team'] = 'player') {
   const spec = SECRET_SCROLLS[scrollId]?.arraySpec;
   if (!spec) return null;
-  const fortify = team === 'player' ? getTeamTreasurePassive(state, 'array_fortify')?.val ?? 0 : 0;
-  return describeFormation(spec.effectKey, fortify, team === 'enemy');
+  return describeFormation(spec.effectKey, formationScale(state, team) - 1, team === 'enemy');
 }
 
 export function getGuardianDetails(state: TreasureLoadout, scrollId: string) {
@@ -92,6 +71,12 @@ export function pickBestArrayAnchor(
   preferredPath: PathType | 'any',
 ): BattleUnit | null {
   const allies = state.units.filter((u) => u.alive && u.team === team);
+  return selectAnchor(allies, preferredPath);
+}
+
+export function selectAnchor<T extends Pick<BattleUnit, 'deityId' | 'team' | 'slot' | 'atk' | 'maxHp' | 'path'>>(
+  allies: readonly T[], preferredPath: PathType | 'any',
+): T | null {
   if (allies.length === 0) return null;
   if (preferredPath === 'any') return [...allies].sort((a, b) => b.atk - a.atk || a.slot - b.slot)[0];
   const matching = allies.filter((u) => u.path === preferredPath);
@@ -105,5 +90,5 @@ export function pickBestArrayAnchor(
 }
 
 export function openingHandSize(deckSize: number): number {
-  return deckSize >= 13 ? 5 : 4;
+  return Math.min(HAND_LIMIT, deckSize);
 }

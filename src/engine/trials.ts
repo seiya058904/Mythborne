@@ -2,7 +2,7 @@ import { ASCENSIONS } from '../data/apotheosis';
 import { DEITIES } from '../data/deities';
 import type { SaveSlotData, SceneId, StageDef } from '../types';
 import { deityPower, formationPower } from './power';
-import { computeDeityStats } from './progression';
+import { computeDeityStats, trainingOverride } from './progression';
 
 type Line = [string, string, string];
 type Trial = [SceneId, string, Line, Line, string];
@@ -14,12 +14,18 @@ const sea='east_sea', volcano='flame_mountain', sky='heaven_gate', sword='sword_
 // The first row holds the approaches, the second protects the array. The
 // ordeal reuses real enemies and their public intents, right down to phase two.
 const trials: Record<string, Trial> = {
+  xifang: [sea,'liangyi',[wave,dragon,dark],[bolt,duke,fox],'龙枪布雨，闻仲引雷。趁潮湿未至，先以净衣护住同伴。'],
+  donghuang: [volcano,'zhuxian',[fire,ox,fire],[bolt,fire,dark],'牛魔王踏火破阵。让太一在前排接招，以钟声反震。'],
+  yuhuang: [sky,'jiuqu',[gate,king,gate],[bolt,fox,bolt],'九曲阵压住众将怒气。先破阵，再聚力击穿金塔。'],
+  kunpeng: [sea,'liangyi',[wave,dragon,gate],[fox,fire,bolt],'两仪阵与妖狐轮流疗伤。先断狐妖的救援，再破阵。'],
+  hongjun: [chaos,'jiuqu',[dark,ox,dark],[fox,devil,bolt],'魔祖借九曲阵压住全队怒气。先破阵，再断妖狐的治疗。'],
+  luohou: [sky,'bagua',[gate,king,gate],[bolt,duke,fire],'金塔护住雷部。先破玄甲阵，趁闻仲出手前扫清前排。'],
   sun_wukong: [sky,'liangyi',[fire,king,dark],[bolt,duke,bolt],'金阙双将挡道。先破李靖的重盾，再断闻仲落雷。'],
   yang_jian: [chaos,'jiuqu',[dark,ox,fire],[fox,devil,fox],'双狐藏于魔祖身侧。越过前阵，先断后方生机。'],
   nezha: [sea,'wuxing',[wave,dragon,wave],[bolt,king,bolt],'龙枪布雨，双雷相应。先消去潮湿，莫让雷火借势。'],
   pangu: [chaos,'zhuxian',[dark,devil,dark],[fire,ox,bolt],'黑莲未落，地火先至。以巨盾接下正面的两轮巨浪。'],
   nuwa: [chaos,'jiuqu',[fire,ox,dark],[bolt,devil,fire],'天柱倾颓，群魔纵火。留好净化，再为残阵补天。'],
-  fuxi: [sword,'bagua',[gate,king,dark],[fox,duke,bolt],'八卦封门。择阵眼、破敌阵，抢在雷部之前出手。'],
+  fuxi: [sword,'bagua',[gate,gate,dark],[fox,duke,bolt],'八卦封门。择阵眼、破敌阵，抢在雷部之前出手。'],
   laojun: [volcano,'wuxing',[fire,ox,fire],[fox,devil,fire],'丹炉起火。以水制焰，莫让灼火留到魔祖出手。'],
   yuanshi: [sword,'zhuxian',[gate,king,dark],[bolt,duke,bolt],'雷台前列有金塔护持。聚怒驱散，再以神雷压制后列。'],
   tongtian: [sword,'liangyi',[dark,ox,dark],[bolt,king,fox],'两仪困住万仙。先叠剑印，再斩金塔下的守军。'],
@@ -43,18 +49,23 @@ const trials: Record<string, Trial> = {
 };
 
 const thresholds = {
-  gold: { level:30, hp:1.62, atk:1.24 },
-  prism: { level:40, hp:2.1, atk:1.6 },
-  origin: { level:45, hp:2.46, atk:1.72 },
-  legend: { level:50, hp:2.82, atk:1.9 },
+  gold: { level:30, cost:1, hp:1.62, atk:1.24 },
+  prism: { level:40, cost:4, hp:2.1, atk:1.6 },
+  origin: { level:45, cost:9, hp:2.46, atk:1.72 },
+  legend: { level:50, cost:9, hp:2.82, atk:1.9 },
 };
+
+function requirements(id:string) {
+  const tier=thresholds[ASCENSIONS[id].rank];
+  const override=trainingOverride(id);
+  return override ? {...tier,level:override.level,cost:override.cost} : tier;
+}
 
 export function trialStatus(s:SaveSlotData,id:string) {
   const p=DEITIES[id]?.playable?ASCENSIONS[id]:undefined;
   if(!p)return {level:50,cost:0,state:'missing' as const};
   const o=s.roster[id];
-  const {level}=thresholds[p.rank];
-  const cost={gold:1,origin:4,legend:9,prism:9}[p.rank];
+  const {level,cost}=requirements(id);
   const state=!o?'missing':o.awakened?'complete':o.level<level?'train':
     !Number.isSafeInteger(s.daoSource)||s.daoSource<cost?'source':'ready';
   return {level,cost,state} as const;
@@ -62,7 +73,7 @@ export function trialStatus(s:SaveSlotData,id:string) {
 
 // Historical battle definitions remain available for replay fixtures only.
 export function trialStage(id:string):StageDef {
-  const p=ASCENSIONS[id], t=thresholds[p.rank];
+  const p=ASCENSIONS[id], t=requirements(id);
   const [scene,array,front,back,tacticalTip]=trials[id];
   const enemies=[...back,...front].flatMap((deityId,slot)=>{
     if (!deityId) return [];

@@ -85,6 +85,12 @@ export function paintOmen(gl:GlEngine,f:MotionFrame) {
     }
   };
   switch(id){
+    case 'hongjun': moon(center,1.72,JADE);orbit(center,8,1.22,.17,GOLD);break;
+    case 'luohou': lotus(center,ex?3:6,PURPLE,1.19);break;
+    case 'xifang': lotus(center,5,GOLD,.96);clouds(center,2,JADE);break;
+    case 'donghuang': moon(sky,1.68,RED);clouds(base,2,GOLD);break;
+    case 'yuhuang': clouds(center,4,JADE);break;
+    case 'kunpeng': wave(center,2.26,.74,hand);break;
     case 'hou_yi': {
       const sun=add(sky,hand*r*.61,-r*.32);
       moon(sun,ex?1.82:1.42,GOLD,0,smooth((open-.79)*5));

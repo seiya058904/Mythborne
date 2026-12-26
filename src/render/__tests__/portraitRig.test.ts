@@ -1,11 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import atlas from '../../../public/assets/cards_atlas.json';
+import prime from '../../../public/assets/cards_prime_atlas.json';
+import { deityAspect } from '../../data/apotheosis';
+import { portrait } from '../../ui/catalogue';
+import type { GlEngine } from '../glEngine';
 import { eyes, POSE_FLOATS, portraits, poseAt } from '../portraitRig';
 
 describe('portrait landmarks shared by cards and cameos', () => {
+  it('uses one local frame for the live portrait and static seal, including both new forms',()=>{
+    const gl = {cardFrames:{ ...atlas.frames, ...prime.frames }} as unknown as GlEngine;
+    for(const id of ['hongjun','luohou','xifang','donghuang','yuhuang','kunpeng','guanyin']) for(const asc of [false,true]){
+      const art=deityAspect(id,asc).artId;
+      const f=gl.cardFrames[art];
+      expect(f.sheet).toBe('cards_prime');
+      expect([f.u0*prime.width,f.v0*prime.height,f.u1*prime.width,f.v1*prime.height].map(Math.round))
+        .toEqual([f.x,f.y,f.x+f.w,f.y+f.h]);
+      expect(f.x).toBeGreaterThan(0); // Sign carries the page in the reflection pass.
+      expect(f.x+f.w).toBeLessThan(prime.width);
+      expect(f.y+f.h).toBeLessThan(prime.height);
+      const seal=portrait(gl,'deity',id,'card',asc);
+      expect(seal).toContain('cards_prime_atlas.png');
+      expect(seal).toContain('data-portrait="'+art+'"');
+    }
+    expect(portrait(gl,'deity','boss_luohou')).toContain('cards_atlas.png');
+  });
   it('binds every painting with finite joints and nonzero weapon axes', () => {
-    expect(Object.keys(portraits).sort()).toEqual(Object.keys(atlas.frames).sort());
-    for (const [key, frame] of Object.entries(atlas.frames)) {
+    const frames = {...atlas.frames, ...prime.frames};
+    expect(Object.keys(portraits).sort()).toEqual(Object.keys(frames).sort());
+    for (const [key, frame] of Object.entries(frames)) {
       expect([frame.w, frame.h]).toEqual([192, 224]);
       const { head, plume, train, lamp, brace, cycle } = portraits[key];
       expect(Math.min(head[2], plume[2], plume[3], train[2], train[3], lamp[2], cycle), key).toBeGreaterThan(0);
@@ -41,5 +63,30 @@ describe('portrait landmarks shared by cards and cameos', () => {
     }
     expect(poseAt(pose,'hou_yi_awakened',1)[42]).toBe(0);
     expect(poseAt(pose,'absent',1).every(v=>v===0)).toBe(true);
+  });
+
+  it('covers every playable edition and keeps the two sages on independent rhythms', () => {
+    const closed = new Set(['fuxi','laojun','tang_sanzang','zhu_bajie_awakened',
+      'sun_wukong_awakened','guanyin_awakened','sha_wujing_awakened']);
+    const frames = Object.keys({...atlas.frames, ...prime.frames})
+      .filter(key=>!key.startsWith('boss_')&&!key.startsWith('enemy_'));
+    const pose=new Float32Array(POSE_FLOATS);
+    for(const id of frames){
+      const socket=id==='xingtian'||id==='xingtian_awakened';
+      const pair=id==='xifang'||id==='xifang_awakened';
+      let peak=0,open=0,separation=0;
+      for(let tick=0;tick<14*7;tick++){
+        poseAt(pose,id,tick/14);
+        const closure=socket?pose[59]:pose[3];
+        peak=Math.max(peak,closure);
+        if(closure===0)open++;
+        if(pair)separation=Math.max(separation,Math.abs(pose[59]-pose[5]));
+      }
+      if(closed.has(id))expect(peak,id).toBe(0);
+      else expect(peak,id).toBeGreaterThan(.92);
+      expect(open,id).toBeGreaterThan(70);
+      if(pair)expect(separation,id).toBeGreaterThan(1);
+      if(!pair&&!socket)expect([...pose.slice(56)],id).toEqual([0,0,0,0]);
+    }
   });
 });

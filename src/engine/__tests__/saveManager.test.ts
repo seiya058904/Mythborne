@@ -6,7 +6,7 @@ import {
 } from '../saveManager';
 
 import { CAMPAIGN_STAGES, buildEndlessStage } from '../../data/campaign';
-import { PACK_TIERS } from '../../data/packs';
+import { heroOdds, PACK_TIERS } from '../../data/packs';
 import { TREASURE_PACK_TIERS } from '../../data/treasures';
 
 const key = 'mythborne_save_v1_slot_0';
@@ -256,6 +256,57 @@ describe('V4 存档转换', () => {
 });
 
 describe('寻仙与重复收藏', () => {
+  it('keeps previous card counts, invested heroes and empty slots on the current rules', () => {
+    const old = { ...createFreshSave(0), originProgress: undefined, totalPulls: 5678, pityLegend: 31, pityEpic: 1,
+      daoSource:8, deckScrolls: [], formation: [null,null,null,null,null,null] };
+    old.roster.fuxi = {id:'fuxi',level:45,realm:4,stars:5,skillLv:5,awakened:true};
+    db.set(key, JSON.stringify(old));
+    const s = loadSlot(0)!;
+    expect(heroOdds(s,'bronze')).toMatchObject({redGoal:60, progress:0});
+    expect(openBoosterPack(s,'bronze',()=>0).pulls!.every(p=>p.rarity===2)).toBe(true);
+    const restored = loadSlot(0)!;
+    expect(restored).toMatchObject({pityLegend:34,pityEpic:4,originProgress:3,daoSource:9});
+    expect(heroOdds(restored,'bronze').rates.some(r=>r.chance>0&&r.rarity===3)).toBe(true);
+    const pack = openBoosterPack(restored,'bronze',()=>0);
+    expect(pack.pulls!.map(p=>p.rarity)).toEqual([2,2,3]);
+    const complete = loadSlot(0)!;
+    expect(complete).toMatchObject({originProgress:6,pityLegend:37,pityEpic:2,totalPulls:5684,
+      deckScrolls:[],formation:old.formation,jade:old.jade});
+    expect(complete.roster.fuxi).toEqual(old.roster.fuxi);
+    expect(s.daoSource).toBe(9);
+    expect(heroOdds(complete,'epic').redGoal).toBe(60);
+    expect(complete.roster.hongjun ?? complete.roster.luohou).toBeUndefined();
+  });
+
+  it('records free and paid progress per hero pack without counting relics, failed purchases or other slots', () => {
+    const s=loadOrCreateSlot(0);
+    s.originProgress=884;
+    s.jade=0;
+    openTreasureVault(s,'postnatal',()=>0);
+    expect(s.originProgress).toBe(884);
+    openBoosterPack(s,'primordial',()=>0);
+    const before=structuredClone(s);
+    expect(before.originProgress).toBe(897);
+    expect(openBoosterPack(s,'primordial',()=>0).ok).toBe(false);
+    expect(s).toEqual(before);
+    expect(openBoosterPack(s,'bronze',()=>0).pulls).toContainEqual({
+      deityId:'luohou',isNew:true,growthGained:0,rarity:4,pityTarget:true,
+    });
+    const midway=loadSlot(0)!;
+    expect(midway.originProgress).toBe(900);
+    expect(midway.roster.luohou.level).toBe(1);
+    expect(midway.roster.boss_luohou).toBeUndefined();
+    midway.originProgress=1499;
+    midway.jade=420;
+    expect(openBoosterPack(midway,'primordial',()=>0).pulls!.filter(p=>p.pityTarget).map(p=>p.deityId))
+      .toEqual(['hongjun']);
+    const complete=loadSlot(0)!;
+    expect(complete).toMatchObject({jade:0,originProgress:1500,roster:{hongjun:{level:1},luohou:{level:1}}});
+    expect(openBoosterPack(complete,'bronze',()=>0).pulls!.some(p=>p.pityTarget)).toBe(false);
+    expect(loadSlot(0)!.originProgress).toBe(1500);
+    expect(loadOrCreateSlot(1).originProgress).toBe(0);
+  });
+
   for (const pack of [...Object.values(PACK_TIERS), ...Object.values(TREASURE_PACK_TIERS)]) {
     it(pack.name + ' consumes a gift before jade and deposits each duplicate immediately', () => {
       const s = loadOrCreateSlot(0);

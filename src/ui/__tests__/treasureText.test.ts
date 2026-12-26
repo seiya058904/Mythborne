@@ -6,7 +6,7 @@ import { sheet } from '../catalogue';
 it('prints only fixed conditions in prose and the earned percentage in the detail line',()=>{
   const save = createFreshSave(0);
   const fixed: Record<string,string[]> = {
-    execute_reaper:['40%'], low_hp_surge:['55%'], chaos_domination:['20%'],
+    first_card_refund:['12%'], execute_reaper:['40%'], low_hp_surge:['20%','55%'], chaos_domination:['20%'],
   };
   for(const id of ALL_TREASURE_IDS) {
     const t=TREASURES[id];

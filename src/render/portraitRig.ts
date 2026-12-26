@@ -20,6 +20,18 @@ function bind(head:Head, cycle:number, plume:Joint, train:Joint, lamp:Lamp, brac
   return { head, cycle, plume, train, lamp, brace };
 }
 export const portraits:Record<string,ReturnType<typeof bind>> = {
+  hongjun: bind([92,72,46],5.96,[29,94,39,53,-1.7,3.4],[148,122,55,41,1.8,-3.5],[161,182,38,'sun']),
+  hongjun_awakened: bind([126,56,43],6.31,[42,64,54,54,-3.6,-5.8],[155,124,36,48,3.4,2.1],[117,169,42,'void']),
+  xifang: bind([136,44,34],5.61,[91,102,19,36,1.2,2.3],[171,79,24,60,2.3,-2.7],[55,166,31,'sun']),
+  xifang_awakened: bind([145,52,34],6.14,[25,113,38,44,-2.4,2.6],[171,113,27,51,-1.8,3.4],[84,190,49,'sun']),
+  donghuang: bind([116,91,40],4.64,[30,114,48,45,-3.1,4.2],[167,187,40,40,1.7,-1.8],[68,201,31,'sun']),
+  donghuang_awakened: bind([113,88,42],4.29,[39,109,55,39,-3.7,-4.4],[165,191,41,42,1.4,-1.2],[123,201,40,'sun']),
+  yuhuang: bind([103,74,39],5.89,[21,54,21,43,-1.1,1.1],[118,155,26,43,1.5,-2.2],[155,177,28,'jade'],[135,220,166,143]),
+  yuhuang_awakened: bind([104,58,38],5.24,[24,55,29,38,1.3,1.3],[163,127,50,31,2.1,-3.8],[136,182,36,'jade'],[149,212,132,154]),
+  kunpeng: bind([72,96,40],4.93,[134,75,49,44,2.9,-3.9],[152,135,55,40,1.6,-3.3],[95,172,24,'pearl']),
+  kunpeng_awakened: bind([89,118,39],4.52,[30,92,49,38,-2.7,-5.2],[124,33,54,30,-2.7,3.8],[144,46,15,'sun']),
+  luohou: bind([81,81,45],4.37,[157,88,54,47,-2.6,-4.7],[54,109,32,47,2.8,-1.5],[64,51,25,'void'],[6,156,30,24]),
+  luohou_awakened: bind([96,81,47],4.92,[32,103,46,50,-2.7,4.9],[159,98,49,45,2.5,-4.2],[96,205,39,'ember']),
   pangu: bind([152,62,44],4.9,[99,33,54,52,-2.1,3.5],[165,115,38,31,1.3,1.9],[49,57,41,'jade'],[48,78,143,212]),
   nuwa: bind([103,79,43],5.2,[19,91,32,65,3.7,.5],[156,105,32,38,.8,-2.5],[157,105,32,'pearl']),
   fuxi: bind([102,85,35],5.8,[156,96,41,33,2.4,-3.5],[71,183,48,24,-.6,1.1],[139,147,19,'jade'],[5,194,188,205]),
@@ -32,7 +44,7 @@ export const portraits:Record<string,ReturnType<typeof bind>> = {
   nezha: bind([136,88,42],3.03,[34,39,59,51,2.2,5.4],[171,134,30,31,-1,-4.2],[157,209,39,'ember'],[6,190,183,218]),
   yang_jian: bind([104,76,43],4.2,[155,59,52,51,2.8,-3.9],[58,114,42,44,-2.1,2.6],[104,64,21,'sun'],[30,14,34,221]),
   jiang_ziya: bind([89,66,38],5.13,[144,105,35,50,2.6,-2],[86,137,35,50,-3.6,.7],[14,88,16,'ember'],[12,12,82,222]),
-  guanyin: bind([99,87,37],5.92,[160,68,41,59,3.2,3.9],[52,190,42,41,-2.6,2.8],[96,166,24,'sea']),
+  guanyin: bind([84,92,40],5.92,[161,82,38,61,2.4,3.5],[25,147,32,34,-2.1,2.4],[28,195,25,'pearl']),
   leizhenzi: bind([129,79,42],3.22,[59,36,61,65,2.7,5.4],[23,86,42,46,3.7,-4.3],[141,58,27,'sea'],[23,221,187,128]),
   tongtian: bind([146,76,39],4.71,[42,104,63,70,-1.9,-5.3],[139,135,33,40,2.9,1.5],[90,196,25,'jade'],[53,221,190,136]),
   yunxiao: bind([106,77,41],5.36,[28,86,36,55,3.8,1.4],[157,114,39,27,-.6,-3.7],[157,113,36,'sun']),
@@ -59,7 +71,7 @@ export const portraits:Record<string,ReturnType<typeof bind>> = {
   nezha_awakened: bind([98,82,39],3.35,[30,52,43,58,2.4,5.2],[164,54,39,67,-2.5,-4.6],[97,201,45,'lotus']),
   yang_jian_awakened: bind([121,76,42],4.05,[34,65,68,49,-2.7,4.9],[146,144,51,44,1,-1.8],[134,64,23,'sun']),
   jiang_ziya_awakened: bind([101,61,43],5.44,[42,99,46,44,-2.2,3.7],[118,117,35,52,2.9,1.4],[156,106,40,'sun'],[180,44,109,222]),
-  guanyin_awakened: bind([98,69,43],6.34,[20,110,54,62,-2.9,-3.3],[170,121,58,55,2.6,3.3],[99,171,42,'lotus']),
+  guanyin_awakened: bind([99,72,43],6.34,[31,113,37,55,-2.3,-2.8],[163,126,41,44,2.1,2.9],[101,205,42,'lotus']),
   leizhenzi_awakened: bind([79,73,42],3.3,[141,42,52,58,2.8,-4.5],[26,75,42,65,-2.3,5.6],[95,71,39,'storm'],[183,122,130,223]),
   tongtian_awakened: bind([96,80,42],4.84,[36,58,34,59,-.6,2.9],[155,57,32,58,.6,-2.9],[96,31,29,'void']),
   yunxiao_awakened: bind([110,74,40],5.27,[36,70,58,62,-2.1,4.5],[151,131,39,47,-2.7,-3.6],[129,161,48,'sea'],[82,177,168,177]),
@@ -92,6 +104,27 @@ export const portraits:Record<string,ReturnType<typeof bind>> = {
 // and empty sockets do not receive a simulated eyelid.
 type Eye=[left:number,top:number,right:number,end:number,depth:number];
 export const eyes:Record<string,[number,Eye,Eye?]> = {
+  hongjun:[0xe09062,[77,70,95,69,3.8],[105,73,111,77,3.1]],
+  hongjun_awakened:[0xe99069,[117,55,135,54,4.1]],
+  xifang:[0xeb9062,[125,43,138,44,3.6],[145,44,151,46,2.8]],
+  xifang_awakened:[0xf0956b,[134,50,150,52,3.8],[158,53,165,56,3]],
+  donghuang:[0xea8963,[99,87,115,92,3.6],[128,94,134,96,2.9]],
+  donghuang_awakened:[0xee9065,[97,84,112,88,3.6],[126,91,132,94,2.9]],
+  yuhuang:[0xe19466,[85,70,104,74,3.5],[117,77,123,79,2.9]],
+  yuhuang_awakened:[0xe19466,[87,56,103,59,3.6],[116,61,123,63,3]],
+  kunpeng:[0xe78a7c,[52,97,61,101,3],[74,96,91,90,4.5]],
+  kunpeng_awakened:[0xf19585,[74,113,90,118,4.6],[98,121,104,123,2.8]],
+  luohou:[0xc1745d,[58,88,64,86,3.2],[74,80,90,74,4.1]],
+  luohou_awakened:[0xd58a69,[75,81,92,79,3.7],[100,79,117,81,3.7]],
+  pangu:[0xaa4e2a,[144,58,159,64,4.6]],
+  pangu_awakened:[0x572f45,[120,45,131,47,4.6],[142,48,151,47,4.4]],
+  sun_wukong:[0xda763c,[49,80,55,80,4],[68,72,78,65,4.8]],
+  leizhenzi:[0x344c92,[123,71,139,81,9.8]],
+  leizhenzi_awakened:[0x394e9d,[73,74,86,67,7]],
+  wen_zhong:[0xea986f,[111,71,126,75,5.1],[139,80,147,81,3.1]],
+  wen_zhong_awakened:[0xde7649,[80,70,93,73,3.5],[109,73,121,70,3.5]],
+  niu_mowang:[0x39213d,[101,64,113,70,4.7],[136,77,143,76,3.2]],
+  niu_mowang_awakened:[0xc19191,[102,54,117,61,6],[138,67,146,64,4]],
   nuwa:[0xffb389,[89,72,107,81,7],[114,86,118,80,3]],
   hou_yi:[0xf6946c,[96,85,114,86,3.4],[119,86,126,85,2.7]],
   enemy_fire_demon:[0xe38653,[108,51,122,57,4.1],[135,60,138,61,2]],
@@ -102,10 +135,10 @@ export const eyes:Record<string,[number,Eye,Eye?]> = {
   nezha:[0xf69867,[110,87,136,88,7],[145,87,155,76,5.5]],
   yang_jian:[0xeb976a,[80,74,100,78,6.6],[110,78,129,74,6.6]],
   jiang_ziya:[0xe3996e,[68,65,78,63,3.2],[91,65,104,68,3.6]],
-  guanyin:[0xf9ac8a,[83,90,101,87,5.7],[114,83,125,75,4.4]],
+  guanyin:[0xf9ac8a,[63,98,74,96,4.2],[83,91,104,84,4.4]],
   tongtian:[0xe38c68,[138,71,155,79,5.2]],
   yunxiao:[0xf4ad89,[89,69,108,76,5.3]],
-  zhao_gongming:[0xc56546,[89,53,108,56,4]],
+  zhao_gongming:[0xc56546,[90,54,108,56,4],[117,55,124,54,3.6]],
   shen_gongbao:[0xe68766,[112,83,129,94,6.2],[139,100,144,102,3.9]],
   zhu_bajie:[0xef957e,[72,83,93,80,4.6],[114,74,125,73,3.1]],
   sha_wujing:[0xe68261,[105,78,122,84,6],[133,87,139,88,3.2]],
@@ -123,7 +156,7 @@ export const eyes:Record<string,[number,Eye,Eye?]> = {
   jiang_ziya_awakened:[0xe1966b,[82,61,97,60,3.1]],
   tongtian_awakened:[0xda865f,[80,79,94,81,3.3],[101,81,115,79,3.3]],
   yunxiao_awakened:[0xef9e86,[94,65,112,72,6.6],[122,78,130,81,4.5]],
-  zhao_gongming_awakened:[0xc96447,[114,54,128,56,3.5]],
+  zhao_gongming_awakened:[0xc96447,[104,53,118,56,3.9]],
   shen_gongbao_awakened:[0xe08a73,[94,59,110,62,3.7],[122,64,127,62,3.1]],
   hong_haier_awakened:[0xf09668,[99,70,122,76,9.8],[135,84,147,86,7.8]],
   tieshan_awakened:[0xee8c73,[118,51,143,51,4]],
@@ -137,7 +170,7 @@ export const eyes:Record<string,[number,Eye,Eye?]> = {
 
 // Single packed uniform update per performer. Poses are in local texels,
 // so a cutout and a small cameo use the same joints. No frame history.
-export const POSE_FLOATS = 13*4;
+export const POSE_FLOATS = 15*4;
 // Mark only the paintings with extra light paths in liveInk. The same
 // character can carry a different weapon or hold it at a different angle.
 const accents:Record<string,number> = {
@@ -160,7 +193,7 @@ function ease(x:number) {
   return t*t*(3-2*t);
 }
 function lid(t:number) {
-  return ease(t/.072)*(1-ease((t-.108)/.119));
+  return ease(t/.075)*(1-ease((t-.128)/.135));
 }
 
 export function poseAt(out:Float32Array,id:string,time:number,lookX=0,lookY=0,effort=0,hit=0):Float32Array {
@@ -175,20 +208,23 @@ export function poseAt(out:Float32Array,id:string,time:number,lookX=0,lookY=0,ef
   const nod=Math.sin(.463*phase+.72*s);
   const breath=Math.sin(phase-.4+.17*Math.sin(phase));
   const swing=Math.sin(phase*.71+2*s);
-  const tilt=.016*nod+.009*breath+.022*lookX;
+  const tilt=.019*nod+.011*breath+.022*lookX;
   const wind=phase*(cycle*.294)+s*6;
-  const rush=1+.27*Math.sin(phase*.42)+.46*effort;
+  const rush=1.14+.29*Math.sin(phase*.42)+.46*effort;
   const follow=rush*(.72*Math.sin(wind-.56)+.28*Math.sin(1.84*wind+.83))-.85*effort;
   const fall=rush*(.79*Math.sin(wind*.79-1.16)+.21*Math.cos(1.76*wind))+.36*hit;
   const gaze=eyes[id];
-  // Blink twice across two unequal intervals, leaving a different gap
-  // each time the breathing cycle repeats. No reaction for a painted mask.
-  const period=7.84+s*4.19;
-  const t=(time+period*(.084+s*.827))%period;
-  const blink=gaze ? Math.max((1-effort)*(lid(t)+lid(t-period*(.37+.16*s))),.68*hit):0;
+  // Independent of the breathing loop. A brief second blink follows one
+  // in four cycles. Everything stays deterministic when the clock pauses.
+  const period=6.4+s*3.11;
+  const clock=time+period*(.084+s*.827);
+  const t=clock%period;
+  const repeat=Math.floor(clock/period)%4===2 ? lid((t-.386)*1.23)*.87 : 0;
+  const closure=Math.max((1-effort)*(lid(t)+repeat+lid(t-period*(.41+.13*s))),.68*hit);
+  const blink=gaze?closure:0;
   out[0]=head[0];out[1]=head[1];out[2]=head[2];out[3]=blink;
-  out[4]=1.04*swing+lookX*2.12;
-  out[5]=-1.72*breath+.68*nod+lookY*1.4+2.28*hit-1.36*effort;
+  out[4]=1.32*swing+lookX*2.12;
+  out[5]=-2.03*breath+.76*nod+lookY*1.4+2.28*hit-1.36*effort+.34*blink;
   out[6]=tilt-.014*effort+.023*hit;
   out[7]=inhale+effort*.9-.85*hit;
   for(let i=0;i<4;i++){
@@ -220,5 +256,26 @@ export function poseAt(out:Float32Array,id:string,time:number,lookX=0,lookY=0,ef
   const trainLag=.186*rush*(.79*Math.cos(wind*.79-1.16)-.21*Math.sin(1.76*wind));
   out[48]=plume[4]*plumeLag;out[49]=plume[5]*plumeLag;
   out[50]=train[4]*trainLag;out[51]=train[5]*trainLag;
+  // Eyes settle before the head turns. The brow follows the lid with
+  // less travel, and relaxes independently of the fabric.
+  const focus=Math.sin(phase*.63+2*s);
+  out[52]=(.46*focus+.54*lookX)*(1-blink);
+  out[53]=(.21*nod+.29*lookY)*(1-blink);
+  out[54]=.48*focus-.25*inhale+.58*blink+.7*effort;
+  out[55]=Math.sin(phase*1.19-.83)*.39+.45*blink;
+  // Jieyin smiles with his eyes closed. Give his head and beard their
+  // own breathing rhythm without driving them from Zhunti's blink.
+  const pair=id==='xifang'||id==='xifang_awakened';
+  out[56]=pair?(id==='xifang'?62:50):0;
+  out[57]=pair?(id==='xifang'?73:52):0;
+  out[58]=pair?Math.cos(phase*.56+.9)*1.12:0;
+  out[59]=pair?-Math.sin(phase*.83+1.73)*1.84+.36*nod:0;
+  // A negative centre marks Xingtian's luminous chest sockets. Narrow
+  // the fire itself rather than painting human eyelids across the mask.
+  if(id==='xingtian'||id==='xingtian_awakened'){
+    const blue=id==='xingtian_awakened';
+    out[56]=blue?-103:-96;out[57]=blue?126:104;
+    out[58]=blue?31:27;out[59]=closure;
+  }
   return out;
 }

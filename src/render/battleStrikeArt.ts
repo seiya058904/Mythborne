@@ -22,7 +22,8 @@ function landing(gl:GlEngine,f:MotionFrame,unit:number,age:number) {
   if(a.phase==='approach'||age<0||age>.623)return;
   const heavy=a.cast.skillKind==='ultimate', end=a.last&&heavy;
   const t=smooth(age/(end?.51:.308)),k=1-t;
-  const d=unit*(end?2.48:heavy?1.734:a.strong?1.216:.688);
+  const solid=['sun_wukong','ao_bing','niu_mowang','boss_niumowang','xingtian','nezha'].includes(a.cast.deityId);
+  const d=unit*(end?2.48:heavy?1.734:a.strong?1.216:.688)*(solid?.72:1);
   const foot=add(p,0,unit*.39);
   const {delivery,color}=a.technique;
   const id=a.cast.deityId;
@@ -38,8 +39,8 @@ function landing(gl:GlEngine,f:MotionFrame,unit:number,age:number) {
   if(delivery==='avatar'||delivery==='cleave'||['niu_mowang','boss_niumowang','boss_lijing'].includes(id)){
     const crack=smooth((age+.037)/.152);
     lightMap(gl,'fault',foot,d*(.63+crack),d*(.18+.67*crack),side*.04,k);
-    lightMap(gl,'shock',foot,d*(.692+1.152*t),d*(.29+.628*t),0,k);
-    if(end){
+    if(!solid)lightMap(gl,'shock',foot,d*(.692+1.152*t),d*(.29+.628*t),0,k);
+    if(end&&!solid){
       const upper=add(p,0,-.138*d);
       lightMap(gl,'heaven',upper,d*(.296+.47*t),d*1.83,0,.783*k);
     }
@@ -55,8 +56,8 @@ function landing(gl:GlEngine,f:MotionFrame,unit:number,age:number) {
     lightMap(gl,delivery==='arrow'?'gold':'frost',p,d*.93,d*(.851+.158*t),angle-1.27,k*.91);
   }
   const flash=d*(.49+.49*smooth(age/.144));
-  lightMap(gl,'splinters',p,flash,flash*.843,angle+side*a.index*.73,k*strength,
-    heavy?WHITE:color);
+  lightMap(gl,'splinters',p,flash,flash*.843,angle+side*a.index*.73,k*strength*(solid?.54:1),
+    heavy&&!solid?WHITE:color);
 }
 
 /** Direct the light from the same grip, tip and launch sample that move

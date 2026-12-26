@@ -11,6 +11,8 @@ sheet('realms.png',3,['pangu','yang_jian','niu_mowang','ao_bing','wen_zhong','sh
 sheet('omensEast.webp',3,['boss_aobing','boss_niumowang','boss_lijing','boss_wenzhong','boss_luohou','hou_yi','tieshan','guanyin','jiang_ziya']);
 sheet('omensWest.webp',3,['xingtian','yuanshi','yunxiao','hong_haier','','','leizhenzi','zhao_gongming','laojun']);
 sheet('immortals.webp',2,['zhu_bajie','sha_wujing']);
+sheet('celestial-sky.webp',2,['xifang','donghuang','yuhuang','kunpeng']);
+sheet('zenith-sky.webp',2,['hongjun','','luohou']);
 
 export function vistaStyle(id:string){
   const vision=landscapes[id];

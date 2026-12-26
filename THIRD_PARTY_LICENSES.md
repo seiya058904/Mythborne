@@ -6,7 +6,7 @@ The new battle illustrations, character studies and treasure art are
 original AI-assisted work for Mythborne. They use the project's own
 character and item designs. Source studies and recording masters are
 kept outside the web build. New procedural audio is mixed with the
-licensed banks listed below.
+licensed banks listed below. The second card atlas, portrait masks, the six new heroes, Guanyin’s revised artwork and the North Sea and celestial backgrounds are original project assets. The illustrations are AI-assisted. The game animates them using its own rigs and effects.
 
 The wave, droplets, fault and impact rendering in `battleHeavenfall.ts` and
 `woodcuts.ts` adapts water/wave-crash, water/splash, nature/quake and

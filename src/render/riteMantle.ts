@@ -13,12 +13,12 @@ const chalk:SilkColor=[1,.86,.62];
 const jade:SilkColor=[.16,.82,.55];
 
 // Atlas bounds in painted pixels. Keep a gutter on each side of a feather.
-const icons={
+export const votiveIcons={
   lotus:[6,19,426,386], crane:[430,1,846,377], peach:[853,46,1240,384],
   willow:[21,395,381,774], carp:[391,395,828,770], plume:[856,384,1247,770],
   sun:[7,778,412,1210], chime:[423,772,809,1200], guardian:[812,775,1252,1198],
 } as const;
-type Icon=keyof typeof icons;
+type Icon=keyof typeof votiveIcons;
 
 /** Scaled to the unframed painting, behind the figure but ahead of the wheel.
  * Each procession borrows actual regalia from its combat choreography. */
@@ -53,7 +53,7 @@ export function riteMantle(gl:GlEngine,id:string,finish:DeityFinish,x:number,y:n
       tint:[brightness,brightness,brightness,alpha],flash:.3*shock,flipX:flip});
   };
   const charm=(key:Icon,dx:number,dy:number,w:number,r=0,flip=false)=>{
-    const [a,b,c,e]=icons[key];
+    const [a,b,c,e]=votiveIcons[key];
     const span=w*h*boost;
     const angle=r+d*.29*Math.sign(dx)+.073*Math.sin(1.45*t+9*dx);
     const bob=.019*Math.cos(1.82*t+7*dy+dx*2.2);
@@ -74,6 +74,30 @@ export function riteMantle(gl:GlEngine,id:string,finish:DeityFinish,x:number,y:n
     }
   };
   switch(id) {
+    case 'hongjun':
+      put('array_liangyi',-.492,-.121,.351,clock*.48);
+      charm('crane',.527,.088,.325,-.19,true);
+      break;
+    case 'luohou':
+      put('chaos_lotus',-.49,.062,.419,-.16);
+      put('godslayer',.419,-.084,.775,-1.11);
+      break;
+    case 'xifang':
+      charm('plume',.523,-.137,.383,.19);
+      charm('lotus',-.461,.108,.4,-.14);
+      break;
+    case 'donghuang':
+      charm('sun',-.491,-.098,.42,-.121);
+      charm('chime',.47,.095,.369,.13);
+      break;
+    case 'yuhuang':
+      twins('crane',.517,.013,.349,-.129);
+      put('jade_ruyi',.513,-.171,.302,.142);
+      break;
+    case 'kunpeng':
+      twins('plume',.53,-.044,.446,-.32);
+      charm('carp',-.495,.185,.319,-.17);
+      break;
     case 'sun_wukong':
       // The staff is already in his hand. Lotus thrones emerge in the clouds.
       twins('lotus',.537,.097,.212,-.12);

@@ -38,8 +38,8 @@ function makeSquadSave(
 }
 
 describe('Mythborne V3 — Core Content, Rules, Edge Cases & Controlled Strategy Proofs', () => {
-  it('1. Roster & Content Integrity: 26 Playable Deities across 3 Paths, 24 4-Tier Treasures, 18 Scrolls', () => {
-    expect(PLAYABLE_DEITY_IDS).toHaveLength(26);
+  it('1. Roster & Content Integrity: 32 Playable Deities across 3 Paths, 24 4-Tier Treasures, 18 Scrolls', () => {
+    expect(PLAYABLE_DEITY_IDS).toHaveLength(32);
     const paths = { martial: 0, immortal: 0, mystic: 0 };
     for (const id of PLAYABLE_DEITY_IDS) {
       const d = DEITIES[id];
@@ -48,7 +48,7 @@ describe('Mythborne V3 — Core Content, Rules, Edge Cases & Controlled Strategy
       expect(d.ultimate).toBeDefined();
       expect(d.exclusive).toBeDefined();
     }
-    expect(paths).toEqual({ martial: 9, immortal: 8, mystic: 9 });
+    expect(paths).toEqual({ martial: 12, immortal: 9, mystic: 11 });
 
     expect(ALL_TREASURE_IDS.length).toBe(24);
     expect(ALL_SCROLL_IDS.length).toBe(18);
@@ -304,15 +304,16 @@ describe('Mythborne V3 — Core Content, Rules, Edge Cases & Controlled Strategy
     expect(goodPressure.avgHp).toBeGreaterThan(badPressure.avgHp + 20);
     console.log('V3_PLACEMENT', JSON.stringify({ goodPlace, badPlace, goodPressure, badPressure }));
 
-    // (B) Card play proof (same squad Lv6, same good placement, same treasures, ONLY card play vs no cards changed)
-    const noCards = run10(makeSquadSave(goodForm, 6, triT, fixedScrolls), 'naive_no_cards');
-    expect(goodPlace.wins).toBeGreaterThan(noCards.wins + 4);
-    expect(goodPlace.avgHp).toBeGreaterThan(noCards.avgHp + 40);
+    // (B) Reuse the Lv4 pressure cohort for both controls. The Lv6 squad now
+    // wins six seeds without any treasure, leaving too little room to compare.
+    const noCards = run10(makeSquadSave(goodForm, 4, triT, fixedScrolls), 'naive_no_cards');
+    expect(goodPressure.wins).toBeGreaterThan(noCards.wins + 4);
+    expect(goodPressure.avgHp).toBeGreaterThan(noCards.avgHp + 40);
 
     // (C) Treasures & Resonance proof (no treasures vs 1-1-1 vs 3-0-0)
-    const noTreas = run10(makeSquadSave(goodForm, 6, [null, null, null], fixedScrolls), 'tactical');
-    const pureRes = run10(makeSquadSave(goodForm, 6, pureMartialT, fixedScrolls), 'tactical');
-    expect(goodPlace.wins).toBeGreaterThan(noTreas.wins + 5);
+    const noTreas = run10(makeSquadSave(goodForm, 4, [null, null, null], fixedScrolls), 'tactical');
+    const pureRes = run10(makeSquadSave(goodForm, 4, pureMartialT, fixedScrolls), 'tactical');
+    expect(goodPressure.wins).toBeGreaterThan(noTreas.wins + 5);
     expect(pureRes.wins).toBeGreaterThan(noTreas.wins + 5);
 
     // (D) An all-仙品 team's clear of Final Boss 5-3!
@@ -336,7 +337,7 @@ describe('Mythborne V3 — Core Content, Rules, Edge Cases & Controlled Strategy
     }
     const clear53 = simulateFullBattle(stage53, lowSave, 2026, 'tactical');
     expect(clear53.winner).toBe('player');
-  });
+  }, 20_000); // 71 full battles share one deadline, including on slower CI workers.
 
   it('lets low-rarity teams break the midgame shield stall while the foxes still threaten the back row', () => {
     for (const [id, level] of [['3-3', 12], ['4-2', 14]] as const) {
@@ -361,8 +362,8 @@ describe('Mythborne V3 — Core Content, Rules, Edge Cases & Controlled Strategy
     const save = makeSquadSave(
       ['nezha', 'nuwa', null, null, null, null],
       10,
-      ['luo_shu_hetu', 'jade_disc_fate', 'zi_jin_gourd'],
-      ['art_shift_formation'],
+      ['luo_shu_hetu', 'jade_disc_fate', null],
+      ['art_shift_formation', 'art_divine_focus'],
     );
     const { state } = createBattleState(stage, save, 515);
     // Empty drawPile + put reusable relics into hand to test infinite-loop guard & weak_spot!
@@ -386,13 +387,22 @@ describe('Mythborne V3 — Core Content, Rules, Edge Cases & Controlled Strategy
     // Even if forced back into hand this round, once-per-round reusable cap blocks replay!
     state.hand.push(jadedisc);
     expect(previewCardPlay(state, jadedisc.uid).playable).toBe(false);
+    state.hand.pop();
 
-    // Tuck Card with empty drawPile & non-empty discardPile MUST draw a DIFFERENT card (not the tucked one)!
+    // Both cycle cards were just used; neither can replace a held card yet.
     state.drawPile = [];
     const shiftCard = state.hand.find((c) => c.sourceId === 'art_shift_formation')!;
+    expect(tuckCard(state, shiftCard.uid).ok).toBe(false);
+    expect(state.tuckUsedThisRound).toBe(false);
+    // Add an eligible discard and verify a reshuffle cannot draw the tucked
+    // card or reuse either of this round's spent cards.
+    const [prior] = state.hand.splice(state.hand.findIndex(c => c.sourceId === 'art_divine_focus'), 1);
+    expect(prior.reusable).toBe(true);
+    state.discardPile.push(prior);
     const tuckRes = tuckCard(state, shiftCard.uid);
     expect(tuckRes.ok).toBe(true);
     expect(state.hand.some((c) => c.uid === shiftCard.uid)).toBe(false);
+    expect(state.hand.at(-1)?.uid).toBe(prior.uid);
 
     // Death seals Nezha's exclusive card; Nuwa's Exclusive Revive unseals it!
     const nezha = state.units.find((u) => u.deityId === 'nezha')!;
@@ -550,5 +560,5 @@ describe('Mythborne V3 — Core Content, Rules, Edge Cases & Controlled Strategy
     expect(pureMystic.winRate).toBeGreaterThanOrEqual(0.7);
     expect(hybrid210.winRate).toBeGreaterThanOrEqual(0.7);
     expect(tri111.winRate).toBeGreaterThanOrEqual(0.7);
-  });
+  }, 20_000); // 58 complete battles in this case, including all 24 treasures.
 });

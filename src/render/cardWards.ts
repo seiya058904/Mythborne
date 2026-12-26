@@ -61,10 +61,15 @@ export function cardWard(b:Cards) {
       break;
     }
     case 'sha_wujing': {
-      const river=add(ground,0,-w*.081);
-      b.item(14,altar,w*1.314*side,side*(.146*Math.sin(age*5.31)-.18*t));
-      b.glow('tide',river,side*w*1.83,0,1,w*.834);
-      b.plate('offerings',9,add(river,0,-w*.591),w*.331,-age*.124);
+      // In portrait the caster leans into the space below the keel.
+      const {wide,up}=b.layout;
+      const hull=wide?altar:add(altar,0,d*(up?-.244:.244));
+      const size=wide?w:w*.9;
+      const river=add(hull,0,size*.353);
+      b.glow('tide',river,side*size*1.83,0,.53,size*.591);
+      b.item(14,hull,size*1.314*side,side*(.146*Math.sin(age*5.31)-.18*t));
+      b.plate('offerings',9,add(hull,0,-size*.346),size*.331,-age*.124);
+      source=river;
       trail='sea';
       break;
     }
@@ -85,7 +90,8 @@ export function cardWard(b:Cards) {
   const w0=f.arena?.unitW??d*.421;
   f.receivers.forEach((target,i)=>{
     const delay=(i%3)*.042, travel=smooth((k-delay)/(1-delay));
-    const p=arcPoint(source,target,travel,d*(.235+.067*(i%3)));
+    const landing=id==='sha_wujing'?add(target,0,(f.arena?.unitH??w0*1.25)*.304):target;
+    const p=arcPoint(source,landing,travel,d*(.235+.067*(i%3)));
     const mid=arcPoint(source,p,.51,d*(.046+.122*travel));
     const flare=smooth(travel*4);
     const size=w0*(.248+.472*travel);
@@ -100,10 +106,15 @@ export function cardWard(b:Cards) {
       b.plate('companions',11,add(target,0,w0*.412),size*1.127,0,t,.242);
     }else if(id==='laojun'){
       b.plate('tablets',25,p,size*.608,spin,flare,.412);
+    }else if(id==='sha_wujing'){
+      // The wake curls under each card, leaving the portrait clear.
+      const width=w0*(.64+.47*strike);
+      b.plate('offerings',9,p,size*.407,-.067,flare,.182);
+      b.glow('tide',p,width,0,flare*.61,width*.418);
     }else {
       const scale=(.81+.36*strike)*size;
       b.plate('offerings',9,p,scale,-.067,flare,.182,.874*scale);
-      for(const n of [-1,1]) b.glow(id==='ao_bing'?'frost':'tide',add(p,n*scale*.335,0),
+      for(const n of [-1,1]) b.glow('frost',add(p,n*scale*.335,0),
         n*scale,.4*n,flare*.763,scale*1.195);
     }
   });

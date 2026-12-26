@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import { buildEndlessStage } from '../../data/campaign';
+import { DEITIES, PLAYABLE_DEITY_IDS } from '../../data/deities';
+import { EMPIRICAL_META_LINEUPS, recommendLineups } from '../../data/recommendedLineups';
+import { ALL_SCROLL_IDS } from '../../data/scrolls';
+import { ALL_TREASURE_IDS, computeResonance, TREASURES } from '../../data/treasures';
+import { createBattleState } from '../battleEngine';
+import { applyLineup } from '../loadout';
+import { createFreshSave } from '../saveManager';
+
+const stage = buildEndlessStage(88);
+function owned(missing: string[] = []) {
+  const s = createFreshSave(0);
+  s.roster = {};
+  s.treasures = {};
+  for(const id of PLAYABLE_DEITY_IDS) if(!missing.includes(id))
+    s.roster[id] = {id,level:50,stars:5,realm:4,skillLv:5,awakened:true};
+  for(const id of ALL_TREASURE_IDS) if(!missing.includes(id))
+    s.treasures[id] = {id,level:20,refine:5};
+  s.unlockedScrolls = ALL_SCROLL_IDS.filter(id=>!missing.includes(id));
+  s.formation = s.formation.map(id=>id&&s.roster[id]?id:null);
+  s.equippedTreasures.forEach((id,i)=>{if(id&&!s.treasures[id])s.equippedTreasures[i]=null;});
+  s.deckScrolls = s.deckScrolls.filter(id=>s.unlockedScrolls.includes(id));
+  return s;
+}
+
+describe('recommended lineup repairs',()=>{
+  it('preserves every complete preset, labels historical rates, and never edits the save',()=>{
+    const s = owned();
+    const original = structuredClone(s);
+    for(const rec of recommendLineups(s,stage,'meta_top')) {
+      expect(rec.playable).toEqual(rec.ideal);
+      expect(rec.tierTag).toContain('V6.1 原阵记录');
+    }
+    for(const mode of ['best_owned','stage_counter'] as const)
+      for(const rec of recommendLineups(s,stage,mode))
+        expect(JSON.stringify(rec)).not.toMatch(/实证最优|胜率|100%/);
+    expect(s).toEqual(original);
+  });
+  it('replaces the only team heal with a trained healer, not just a same-class mage',()=>{
+    const s = owned(['laojun']);
+    const rec = recommendLineups(s,stage,'meta_top').find(r=>r.id==='meta_burn_melt')!;
+    const first = rec.substitutions[0].substituteId!;
+    // 白泽 also heals allies while his ultimate targets the enemy team.
+    const capable = (id:string)=>[DEITIES[id].ultimate,DEITIES[id].exclusive.skill]
+      .some(sk=>(sk.target==='all_allies'||sk.target==='all_enemies') && !!sk.healRatio);
+    expect(capable(first)).toBe(true);
+    s.roster[first] = {id:first,level:1,stars:1,realm:0,skillLv:1};
+    const next = recommendLineups(s,stage,'meta_top').find(r=>r.id===rec.id)!;
+    expect(next.substitutions[0].substituteId).not.toBe(first);
+    expect(capable(next.substitutions[0].substituteId!)).toBe(true);
+  });
+  it.each(EMPIRICAL_META_LINEUPS)('repairs only the missing slots of $name, then enters a real battle',meta=>{
+    const missing = [meta.formation[0],meta.treasures[0],meta.scrolls[0]];
+    const s = owned(missing);
+    const rec = recommendLineups(s,stage,'meta_top').find(r=>r.id==='meta_'+meta.id)!;
+    expect(rec.substitutions.map(x=>x.idealId)).toEqual(missing);
+    expect(rec.playable.formation.slice(1)).toEqual(meta.formation.slice(1));
+    expect(rec.playable.equippedTreasures.slice(1)).toEqual(meta.treasures.slice(1));
+    expect(rec.playable.deckScrolls.slice(1)).toEqual(meta.scrolls.slice(1));
+    expect(rec.tierTag).not.toMatch(/胜率|V6/);
+    expect(JSON.stringify(rec.rationale)).not.toContain(DEITIES[missing[0]].name);
+    applyLineup(s,rec.playable);
+    const {state} = createBattleState(stage,s,101);
+    expect(state.hand.length+state.drawPile.length).toBe(14);
+    expect(state.units.filter(u=>u.team==='player').map(u=>u.deityId)).toEqual(rec.playable.formation);
+  });
+  it('reports open slots rather than claiming to have replaced missing cards',()=>{
+    const s = createFreshSave(0);
+    for(const rec of recommendLineups(s,stage,'meta_top')) {
+      expect(rec.substitutions.some(n=>n.substituteId===null)).toBe(true);
+      expect(rec.ownershipNote).toContain('仍有空位');
+    }
+  });
+  it('keeps a trained same-tier path substitute when losing the only relic of its path',()=>{
+    const s = owned(['jade_disc_fate']);
+    for(const rec of recommendLineups(s,stage,'meta_top')) {
+      const idx = rec.ideal.equippedTreasures.indexOf('jade_disc_fate');
+      if(idx<0) continue;
+      const replacement = rec.playable.equippedTreasures[idx]!;
+      expect(TREASURES[replacement].path).toBe(TREASURES.jade_disc_fate.path);
+      expect(computeResonance(rec.playable.equippedTreasures).pattern)
+        .toBe(computeResonance(rec.ideal.equippedTreasures).pattern);
+    }
+  });
+});

@@ -9,6 +9,8 @@ import { SkillTrack, smooth } from './battleMotion';
 import { hasTechnique, hasVision } from './battleVision';
 import { drawCardSkill } from './battleCards';
 import { drawMartial, martialActor } from './battleMartial';
+import { isCelestialArt } from './battleZenith';
+import { drawRelay } from './battleRelay';
 import { drawGrace } from './battleGrace';
 import { drawMystery } from './battleMysteries';
 import { drawStrikeArt } from './battleStrikeArt';
@@ -57,10 +59,16 @@ registerBattleFx({
     const clock = f.action.time * (reducedMotion ? 0.28 : 1);
     const actor = !turbo && martialActor(f);
     const id=f.action.cast.deityId;
+    if (!turbo && !f.reduced && f.action.strong && isCelestialArt(id)) {
+      drawAction(engine,clock,f);
+      drawRelay(engine,f);
+      return;
+    }
     if (!turbo && !f.reduced && f.action.strong && (id === 'pangu' || id === 'zhu_bajie')) {
       if(id==='pangu')drawGenesis(engine,f);
       else drawRiver(engine,f);
       drawWave(engine,f);
+      drawRelay(engine,f);
       return;
     }
     if (!turbo && !f.reduced && !f.action.volley && !f.action.support) drawStrikeArt(engine, f, 1);
@@ -69,7 +77,10 @@ registerBattleFx({
     else if (turbo || !hasVision(f) || !(f.action.support ? drawGrace(engine, f) : drawMystery(engine, f))) {
       drawAction(engine, clock, f, turbo);
     }
-    if (!turbo && !f.reduced) drawWave(engine,f);
+    if (!turbo && !f.reduced) {
+      drawWave(engine,f);
+      drawRelay(engine,f);
+    }
   },
   submitChargedEdge(engine, frame, turbo) {
     if (!turbo && !hasVision(frame) && !hasTechnique(frame)) {

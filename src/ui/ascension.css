@@ -257,6 +257,7 @@
   to { transform:rotate(calc(var(--a) + 13deg)) translateX(calc(var(--r) * 1.8)) rotate(106deg) scale(.45); opacity:0; }
 }
 .destiny.settled * { animation:none!important; }
+.destiny.settled .skip-ascension { display:none; }
 @container ledger (max-width:360px){
   .workbench button.destiny-link { font-size:14px; padding-inline:4px; gap:.43em; }
   .destiny-link .future-face { width:34px; }
@@ -279,6 +280,11 @@
   .destiny.planning { grid-template-columns:100%; grid-template-rows:45% 55%; --center:50%; --rise:18%; }
   .destiny .destiny-back { font-size:14px; min-height:36px; top:2px; }
   .destiny-record { grid-area:2/1; height:100%; width:100%; margin:0; padding:13px 18px 14px; --hinge:78px; }
+  /* Keep scrolled skill text legible where it crosses the fixed gold dragon. */
+  .destiny:not(.pledging) .destiny-record::after {
+    content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
+    background:radial-gradient(ellipse 64px 49px at 46px 37px,#06181afa 30%,#06181ac9 56%,transparent);
+  }
   .destiny-record .destiny-leaf {
     padding-bottom:14px;
     background:

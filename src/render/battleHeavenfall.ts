@@ -1,7 +1,8 @@
 import type { GlEngine } from './glEngine';
-import { add, bearing, Brush, extend, span, TAU, WHITE } from './battleBrush';
-import { lerpPoint, mix, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
-import { invocation, jet, lightMap } from './battleVision';
+import { add, bearing, Brush, extend, forkFrame, span, TAU, WHITE } from './battleBrush';
+import { clamp, lerpPoint, mix, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
+import { drawDischarge } from './battleThunder';
+import { invocation, lightMap, revealCast } from './battleVision';
 import { martialPose } from './battleMartial';
 
 // The cutting edge, the sun medallion and the butt all belong to the same
@@ -62,11 +63,11 @@ export function drawGenesis(gl:GlEngine,f:MotionFrame) {
   const {age:clock,rise}=invocation(f);
   const {size:d,side,angle,center,edge,core,age}=genesisPose(f);
   const tone:RGB=a.awakened?[1,.545,.09]:[.233,.96,.79];
-  const alpha=smooth(clock/.34)*(1-smooth((age-.06)/.31));
+  const alpha=revealCast(f)*smooth(clock/.34)*(1-smooth((age-.06)/.31));
   const b=new Brush(gl,f);
   gl.beginFxBatch();
   if (alpha>.003) {
-    const charge=rise*(1-smooth(k));
+    const charge=rise*revealCast(f)*(1-smooth(k));
     b.star(core,d*.175,tone,charge,clock*.77);
     for(let i=0;i<9;i++) {
       const t=(i/9+clock*.893)%1;
@@ -100,22 +101,9 @@ export function drawGenesis(gl:GlEngine,f:MotionFrame) {
   }
 }
 
-function strikeFront(gl:GlEngine,p:Point,origin:Point,width:number,unit:number,local:number,i:number,tone:RGB,water:boolean) {
-  // A fissure can vanish under the HP bar. Carry its leading edge up
-  // through the lower half of the actual victim before the amount opens.
-  if (local>=-.148 && local<.196) {
-    const side = Math.abs(p.x-origin.x)<width*.31 ? (i%2?1:-1) : Math.sign(p.x-origin.x);
-    const travel=smooth((local+.148)/.162);
-    const mark=add(p,-side*width*.286*(1-travel),unit*(.583-.506*travel));
-    const gain=smooth((local+.148)/.052)*(1-smooth((local-.021)/.175));
-    gl.pushFxQuad(mark.x,mark.y,width*(.81+.53*travel),unit*(water?.51:.68),
-      [...tone,gain],side*(water?.113:.423),70,travel,(water?-1:1)*(i+.57),false);
-  }
-}
-
 // One continuous pressure front. The same radius drives the luminous lip,
 // the cracks, card recoil, damage and the HUD. No per-target axe strokes.
-function pressure(gl:GlEngine,f:MotionFrame,age:number,unit:number,tone:RGB,water:boolean) {
+function pressure(gl:GlEngine,f:MotionFrame,age:number,unit:number,tone:RGB) {
   const a=f.action;
   const reach=a.waveRadius(age);
   if (reach<=0 || reach>1.25 || !f.receivers.length) return;
@@ -123,10 +111,10 @@ function pressure(gl:GlEngine,f:MotionFrame,age:number,unit:number,tone:RGB,wate
   if(extent<2)return;
   const radius=extent*reach;
   const fade=smooth(age/.124)*(1-smooth((reach-.92)/.33));
-  const width=unit*(water?.29:.194);
+  const width=unit*.194;
   const d=2*(radius+width);
-  gl.pushFxQuad(f.target.x,f.target.y,d,d,[...tone,fade*(water?.85:.79)],0,71,
-    radius/(radius+width),water?-1:1,false);
+  gl.pushFxQuad(f.target.x,f.target.y,d,d,[...tone,fade*.79],0,71,
+    radius/(radius+width),1,false);
 }
 
 function groundWave(gl:GlEngine,f:MotionFrame,age:number,unit:number,water:boolean){
@@ -138,11 +126,20 @@ function groundWave(gl:GlEngine,f:MotionFrame,age:number,unit:number,water:boole
   const reach=a.waveRadius(age);
   const radius=reach*Math.max(0,...f.receivers.map(p=>span(origin,p)));
   gl.beginFxBatch();
-  pressure(gl,f,age,unit,tone,water);
+  if(!water)pressure(gl,f,age,unit,tone);
   for(const [i,p] of f.receivers.entries()){
     const local=age-a.waveAt(i);
     const length=span(origin,p);
     if(local>.53) continue;
+    if(water && length>2 && radius>0 && local<.25){
+      // The rake sends a separate curling rush down each occupied channel.
+      const u=clamp(radius/length),tail=clamp((radius-unit*.98)/length);
+      const at=(k:number)=>add(lerpPoint(origin,p,k),0,-unit*.217*Math.sin(Math.PI*k));
+      const head=at(u),gain=smooth(u*4)*(1-smooth(local/.25));
+      b.ribbon(at(tail),at((tail+u)*.5),head,unit*.276,tone,gain*.83);
+      b.wisp(at((tail+u)*.5),head,WHITE,gain*.82,unit*.068);
+      b.quad(head,unit*.641,unit*.43,tone,gain,bearing(origin,p),66,i%2?-1:1,false);
+    }
     if(!water && length>2 && radius>0){
       const at=lerpPoint(origin,p,.5);
       gl.pushFxQuad(at.x,at.y,length,unit*.143,[...tone,.76*(1-smooth(local/.38))],
@@ -161,49 +158,80 @@ function groundWave(gl:GlEngine,f:MotionFrame,age:number,unit:number,water:boole
   flush(b);
 }
 
-/** The impact is local to the currently reading card. Preserve the centre
- * for type and leave the rest of the field undisturbed. */
+/** Evaluate every branch against the same clock as the target's HP.
+ * Spells leave a shared source and bend differently in flight. */
+export function spellPath(route:MotionFrame['action']['route'],origin:Point,p:Point,i:number,size:number,t:number) {
+  const wave=Math.sin(Math.PI*t);
+  const side=i%2?-1:1;
+  if(route==='drops')return add(lerpPoint(origin,p,t*t),side*size*.217*wave,-size*.77*wave);
+  if(route==='gust')return add(lerpPoint(origin,p,t),-size*.68*wave,size*.14*Math.sin(t*TAU));
+  if(route==='seals')return add(lerpPoint(origin,p,t),side*size*.36*wave,-size*.19*Math.sin(t*TAU));
+  return add(lerpPoint(origin,p,t**1.31),side*size*.21*wave,-size*(.38+.144*(i%3))*wave);
+}
+
+function castBranch(b:Brush,source:Point,p:Point,i:number,local:number,size:number,tone:RGB){
+  const a=b.frame.action, route=a.route;
+  const flame=a.cast.deityId==='hong_haier';
+  const flight=.29+.034*Math.min(i,3);
+  if(local< -flight||local>.291)return;
+  const t=clamp(1+local/flight);
+  const tail=clamp(1+(local-.179)/flight);
+  const at=(k:number)=>spellPath(route,source,p,i,size,k);
+  const head=at(t),back=at(tail),mid=at((t+tail)*.5);
+  const angle=bearing(at(Math.max(0,t-.044)),head);
+  const gain=smooth(t*4)*(1-smooth(local/.22));
+  const pulse=1-smooth(local/.268);
+  if(route==='gust'){
+    const dir=i%2?-1:1;
+    b.ribbon(back,add(mid,0,dir*size*.13),head,.105*size,tone,.87*gain);
+    b.ribbon(back,add(mid,0,dir*size*.19),head,.025*size,WHITE,gain);
+    if(local>=0){
+      const u=local/.291;
+      const lip=add(p,size*(u-.32),0);
+      b.ribbon(add(lip,0,-size*.31),add(lip,size*.235,-.065*size),add(lip,0,.27*size),size*.111,tone,pulse);
+    }
+    return;
+  }
+  b.ribbon(back,mid,head,(flame?.177:.114)*size,tone,gain*.91);
+  if(route==='seals'){
+    b.sprite('prop_talisman_seal',head,size*(.206+.111*t),Math.sin(i+t*TAU)*.32,gain);
+    if(local>=0)b.quad(p,size*.747,size*.563,tone,pulse,-.16,70,i+.51,false);
+  } else if(route==='drops'){
+    b.wisp(mid,head,WHITE,gain*.85,size*.079);
+    b.quad(head,size*.223,size*.161,tone,gain,angle,64,i*.193,false);
+    if(local>=0)lightMap(b.gl,'tide',p,size*.62,size*.382,0,pulse*.77);
+  } else if(flame){
+    b.quad(head,size*.44,size*.317,tone,gain,angle,68,t,false);
+    b.star(head,size*.208,[1,.816,.265],gain,angle);
+    if(local>=0)b.gl.pushFxQuad(p.x,p.y,size*.89,size*.828,[...tone,pulse],i*.57,68,local/.291,i,false);
+  } else {
+    b.sprite('prop_stone_violet',head,size*.25,t*3.1,gain);
+    if(local>=0)lightMap(b.gl,'nightLotus',p,size*.681,size*.72,angle,pulse*.77);
+  }
+}
+
 export function drawWave(gl:GlEngine,f:MotionFrame) {
   const {action:a,receivers,launch:k}=f;
   const age=a.time-a.contactAt;
-  if(!a.volley || k<.34 || age>a.sweepTime+.52)return;
+  if(!a.volley || k<.24 || age>a.sweepTime)return;
   const size=f.arena?.unitH??118*f.scale;
-  if(a.cast.deityId==='pangu'||a.cast.deityId==='zhu_bajie')
-    return groundWave(gl,f,age,size,a.cast.deityId==='zhu_bajie');
-  const {delivery,color,motif}=a.technique;
-  const water=delivery==='water'||motif==='river';
-  const tone:RGB=water?[.26,.818,1]:color;
+  const route=a.route;
+  if(route==='fault'||route==='tide')return groundWave(gl,f,age,size,route==='tide');
   const b=new Brush(gl,f);
+  const tone=a.technique.color;
+  const source=forkFrame(f).target;
   gl.beginFxBatch();
-  if(delivery!=='bolt')pressure(gl,f,age,size,tone,water);
   for (const [i,p] of receivers.entries()) {
     const local=age-a.waveAt(i);
-    if(local<-.151||local>.75)continue;
-    const tip=add(p,0,.174*size);
-    const t=local+.032;
-    if(delivery==='bolt' && local<.15){
-      const n=i*TAU/receivers.length;
-      const cloud={x:p.x+size*.264*Math.sin(n*2.61),y:p.y-Math.min(size*1.65,p.y*.713)};
-      const fall=lerpPoint(cloud,p,smooth((local+.15)/.15)**2);
-      jet(gl,'bolt',cloud,fall,size*.58,1-smooth(local/.15),color);
-    }
-    const burst=delivery==='fire'||delivery==='void'||motif==='ember'||motif==='convoy';
-    const cut=!burst && delivery!=='bolt';
-    if(cut)strikeFront(gl,p,f.target,f.arena?.unitW??size*.755,size,local*1.4,i,tone,water);
-    if(t<0)continue;
-    if(t<.38 && burst) {
-      gl.pushFxQuad(tip.x,tip.y,size*1.36,size*1.12,[...tone,.91],i*.371,68,t/.38,i,false);
-    }
-    // A thunder strike ends in a white fork. Blades and waves already
-    // have their own contact silhouette. Keep the same physical timing.
-    if(delivery==='bolt'){
-      const glint=1-smooth(Math.abs(local)/.202);
-      b.star(tip,size*.62,tone,glint,i*.24);
-      b.wisp(add(tip,-.41*size,0),add(tip,.41*size,0),tone,glint,size*.111);
-    }
-    fragments(b,tip,size*.52,local,water,tone,water?8:5);
+    if(local<-.488||local>.74)continue;
+    if(route==='bolts')drawDischarge(b,p,size,i,local);
+    else if(route==='pierce'||route==='sweep'){
+      if(local>=0&&local<.182)b.star(p,size*.32,tone,1-smooth(local/.182),route==='pierce'?.82:.09);
+    } else if(route!=='chord')castBranch(b,source,p,i,local,size,tone);
+    if(local>=0)fragments(b,p,size*.454,local,route==='drops'||a.cast.deityId==='ao_bing',tone,route==='drops'?9:5);
   }
   flush(b);
+  if(b.sprites.length)gl.drawProps(b.sprites);
 }
 
 // In portrait the idle rake otherwise already covers the forward rank.
@@ -231,7 +259,7 @@ export function drawRiver(gl:GlEngine, f:MotionFrame) {
   const side=wide?(home.x<w*.5?1:-1):(target.y<h*.5?1:-1);
   const d=Math.min(w*(wide?.414:.802),h*(wide?.655:.42))*(a.cast.skillKind==='ultimate'?1:.82);
   const unit=f.arena?.unitH??116*f.scale;
-  const alpha=smooth(age/.32)*(1-smooth((t-.048)/.354));
+  const alpha=revealCast(f)*smooth(age/.32)*(1-smooth((t-.048)/.354));
   const blue:RGB=[.251,.796,1];
   const b=new Brush(gl,f);
   gl.beginFxBatch();

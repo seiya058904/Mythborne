@@ -1,0 +1,61 @@
+/* Keep card geometry, hit echoes and the five rage segments in battleHud. */
+.battle-unit-ov {
+  --plate-ink:#072320;
+  --plate-light:#14483c;
+  --life-light:#98f7d3;
+  --life-mid:#32dca0;
+  --life-deep:#078463;
+}
+.battle-unit-ov.enemy {
+  --plate-ink:#291719;
+  --plate-light:#552623;
+  --life-light:#ffc5a1;
+  --life-mid:#ff7059;
+  --life-deep:#b1271b;
+}
+.battle-unit-ov .bu-plate {
+  background:linear-gradient(112deg,var(--plate-light),var(--plate-ink) 70%);
+  border-color:#c9ab70 #8b6d41 #957442 #96794d;
+  box-shadow:0 0 0 1px #06100ef2,0 2px 4px #010e10a3,inset 0 1px #ffe6b114;
+}
+.battle-unit-ov.endangered .bu-plate {
+  border-color:#ff9771;
+  box-shadow:0 0 0 1px #671c12,0 1px 5px #e4351d7a;
+}
+.endangered .bu-hp-num>span { color:#ffd4ad; }
+.bu-plate .bu-hp-num { text-shadow:0 1px 1px #010c0c; }
+.bu-plate .bu-hp-num em { color:#91eaff; }
+.bu-plate .bu-hp-num .sigil-shield { background:#157dad; color:#c5f6ff; }
+.bu-plate .bu-hp-track,.bu-plate .bu-rage-track {
+  border-radius:2px;
+  background:#061515;
+  box-shadow:0 0 0 1px #020b0d,inset 0 -1px #86aca42e;
+}
+.bu-plate .bu-hp-fill {
+  background:linear-gradient(var(--life-light),var(--life-mid) 32%,var(--life-deep));
+  box-shadow:inset 0 1px #fff3,inset -1px 0 #ffffff87;
+}
+.bu-plate .bu-hp-track::after {
+  background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),#07171755 calc(10% - 1px) 10%);
+}
+.bu-plate .bu-hp-track .bu-shield-fill {
+  background:repeating-linear-gradient(120deg,#d3faff 0 2px,transparent 2px 5px),
+    linear-gradient(#5addff,#188ac8);
+  box-shadow:0 1px #09435d,inset -1px 0 #ecffff;
+}
+.bu-plate .bu-rage-track { background:#382a1f; }
+.bu-plate .bu-rage-fill { background:linear-gradient(#ffe0a5,#f4ad42 48%,#bb6817); }
+.full-rage .bu-plate .bu-rage-fill::after { background:linear-gradient(#fffbd2,#ffdf68 53%,#ff9824); }
+.full-rage .bu-plate .bu-rage-track { box-shadow:0 0 0 1px #663506,0 0 4px #ffbe3796; }
+
+/* Echo the opposing notches in the positive and negative effect lists. */
+.bu-band .bu-group.good strong {
+  background:linear-gradient(#bff8d9,#6cddb3); border-color:#daf9e9; color:#062f26;
+  box-shadow:0 1px 2px #031a16,inset 0 1px #ebfff9a6;
+}
+.bu-band .bu-group.bad strong {
+  background:linear-gradient(#ffc1a2,#ff8a73); border-color:#ffe1c8; color:#491610;
+  box-shadow:0 1px 2px #331210,inset 0 -1px #e76952;
+}
+.bu-statuses i.good:where(:not(.charged,.mark)) { background:#07382f; color:#e0ffef; border-color:#78c8a5; }
+.bu-statuses i.bad:where(:not(.bound,.mark)) { background:#491e1a; color:#ffe1ce; border-color:#ef9676; }

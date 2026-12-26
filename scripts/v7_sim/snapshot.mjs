@@ -15,18 +15,39 @@ const dir = resolve(REPO_ROOT, 'output/v7/sim', name);
 const sha = buf => createHash('sha256').update(buf).digest('hex');
 const files = {};
 const result = await build({
-  entryPoints: [resolve(REPO_ROOT, 'scripts/v61_sim/engine_exports.ts')],
+  ...(mode === 'full' ? { stdin: {
+    resolveDir: REPO_ROOT,
+    contents: "export * from './scripts/v61_sim/engine_exports.ts'; export { tuckCard } from './src/engine/battleEngine.ts'; export { PLAYS_PER_ROUND } from './src/engine/handRules.ts';",
+  } } : { entryPoints: [resolve(REPO_ROOT, 'scripts/v61_sim/engine_exports.ts')] }),
   bundle: true, format: 'esm', platform: 'node', target: 'node24', write: false,
   plugins: [{
     name: 'pin-sources',
     setup(b) {
-      b.onLoad({ filter: /\.ts$/ }, ({ path }) => {
+      // The old planner prices reserves against its original 25-round horizon.
+      // Keep that import private to the planner, never the live combat engine.
+      if (mode === 'mechanics') b.onResolve({ filter: /^\.\/limits$/ }, ({ importer, resolveDir }) => {
+        if (importer === resolve(REPO_ROOT, 'src/engine/autoPlanner.ts')) {
+          return { path: resolve(resolveDir, 'limits.ts'), namespace: 'v61-planner' };
+        }
+      });
+      b.onLoad({ filter: /\.ts$/ }, ({ path, namespace }) => {
         const key = relative(REPO_ROOT, path).replaceAll('\\', '/');
-        const pinned = mode === 'baseline' || (mode === 'mechanics' && key === 'src/engine/autoPlanner.ts');
+        const plannerOnly = namespace === 'v61-planner';
+        const oldPlanner = mode === 'mechanics' && key === 'src/engine/autoPlanner.ts';
+        const pinned = mode === 'baseline' || plannerOnly || oldPlanner;
         const contents = pinned
           ? execFileSync('git', ['show', baseline + ':' + key], { cwd: REPO_ROOT })
           : readFileSync(path);
-        files[key] = { sha256: sha(contents), origin: pinned ? baseline : 'workspace' };
+        files[plannerOnly ? key + '#v61-planner' : key] = { sha256: sha(contents), origin: pinned ? baseline : 'workspace' };
+        if (oldPlanner) {
+          // Revival now moves cards out of a separate pile. The old projection
+          // needs an empty pile, just like its empty draw and discard piles.
+          const source = contents.toString('utf8');
+          const adapted = source.replace('exhaustPile: [],', 'exhaustPile: [], sealedPile: [],');
+          if (adapted === source) throw new Error('Missing legacy planner pile initializer');
+          files[key].adaptedSha256 = sha(adapted);
+          return { contents: adapted, loader: 'ts' };
+        }
         return { contents, loader: 'ts' };
       });
     },

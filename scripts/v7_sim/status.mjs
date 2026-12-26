@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildSave, REPO_ROOT } from '../v61_sim/helpers.mjs';
+import { traceCards } from './traceCards.mjs';
 
 const name = process.argv[2];
 assert.match(name || '', /^[a-z0-9_-]+$/);
@@ -46,15 +47,7 @@ for (const [key,spec] of Object.entries(builds)) {
     let rounds = 0;
     while (state.phase !== 'finished') {
       assert(++rounds <= engine.ROUND_LIMIT);
-      const used = new Set();
-      while (state.phase === 'player_planning' && used.size < 8) {
-        const uid = engine.pickAutoCardUid(state);
-        if (!uid) break;
-        assert(!used.has(uid));
-        used.add(uid);
-        assert(engine.playCard(state, uid).ok);
-      }
-      stats.maxCards = Math.max(stats.maxCards, used.size);
+      stats.maxCards = Math.max(stats.maxCards, traceCards(engine, state));
       if (state.phase === 'finished') break;
       const events = engine.executeArenaRound(state);
       const casters = new Set(), paid = new Set();
@@ -80,7 +73,8 @@ for (const [key,spec] of Object.entries(builds)) {
         if (e.kind === 'tailwind') spentWind = true;
         if (e.kind === 'kindling') {
           const tick = events[i+1];
-          assert(tick.type === 'damage' && tick.isDot && tick.bonusLabel === '燎原');
+          assert(tick.type === 'damage' && tick.isDot && tick.targetUid === e.targetUid &&
+            (tick.bonusLabel === '燎原' || tick.bonusLabel === '火焰山·燎原'));
           stats.bursts++;
           stats.mixedHits += Number(spentWind);
           stats.ignitedDamage += tick.effective + tick.shieldAbsorbed;

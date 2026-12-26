@@ -21,7 +21,7 @@ export function mulberry32(seed) {
   };
 }
 
-/** Awakening minimum level per rank (from src/engine/trials.ts) */
+/** Historical V6.1 thresholds for archived engines without trialStatus. */
 export const AWAKEN_MIN_LEVEL = {
   gold: 30,
   prism: 40,
@@ -34,7 +34,7 @@ export const AWAKEN_MIN_LEVEL = {
  * awakenedMode:
  *   - 'all': every hero awakened (for Lv50 endgame parity)
  *   - 'none': no hero awakened
- *   - 'eligible': awakened iff level >= AWAKEN_MIN_LEVEL[ASCENSIONS[id].rank]
+ *   - 'eligible': use the selected engine's level requirement for each hero
  */
 export function buildSave(engine, {
   formation,
@@ -54,7 +54,9 @@ export function buildSave(engine, {
     let awakened = false;
     if (awakenedMode === 'all') awakened = true;
     else if (awakenedMode === 'eligible') {
-      const req = AWAKEN_MIN_LEVEL[ASCENSIONS[id]?.rank ?? 'prism'];
+      // trialStatus reports the required level even before a hero is owned.
+      // An archived engine owns its own rules, never import today's overrides.
+      const req = engine.trialStatus?.({ roster }, id)?.level ?? AWAKEN_MIN_LEVEL[ASCENSIONS[id]?.rank ?? 'prism'];
       awakened = lv >= req;
     }
     roster[id] = {

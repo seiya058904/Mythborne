@@ -53,8 +53,20 @@ def verify(browser, origin, folder, mode, seed):
         record['pauses'].append([label, before, after])
         assert before == after, label
 
+    def check_detached_hud():
+        # A cached illustration must not keep the retired button and arena alive.
+        refs = p.evaluate("""() => ({
+          plates:a.battleUnitDomMap.size, cards:a.handFan.cards.size,
+          dock:!!a.handFan.container, scroll:!!(a.scroll.host || a.scroll.inscription),
+          aim:!!a.handFan.arc.svg.parentNode, animating:a.handFan.arc.rafId!==null,
+          paintings:window.inkRefs.filter(ref=>ref.deref()?.parentElement).length,
+        })""")
+        record.setdefault('retired',[]).append(refs)
+        assert not any(refs.values()),refs
+
     def settled(before, first):
         p.wait_for_function("!!a.battleResult && !!document.querySelector('.settlement')", timeout=80000)
+        check_detached_hud()
         result = p.evaluate('a.battleResult')
         after = p.evaluate(SAVE)
         assert result['winner'] == 'player'
@@ -100,6 +112,15 @@ def verify(browser, origin, folder, mode, seed):
         click('[data-nav=campaign]')
         p.wait_for_selector('#btn-launch-battle:visible')
         p.evaluate("""seed=>{
+          window.inkRefs=[];
+          const seen=new WeakSet();
+          new MutationObserver(()=>{
+            for(const canvas of document.querySelectorAll('.hand-card canvas.hc-illustration')){
+              if(seen.has(canvas))continue;
+              seen.add(canvas);
+              window.inkRefs.push(new WeakRef(canvas));
+            }
+          }).observe(a.uiLayer,{childList:true,subtree:true});
           const start=a.startBattle.bind(a);
           a.startBattle=stage=>start(stage,seed);
         }""", seed)
@@ -148,6 +169,7 @@ def verify(browser, origin, folder, mode, seed):
             paused('retreat')
             click('[data-retreat]')
             p.wait_for_function("a.screen==='campaign'")
+            check_detached_hud()
             expected = {**original, 'battles': original['battles']+1}
             assert p.evaluate(SAVE) == expected
         else:
@@ -157,6 +179,7 @@ def verify(browser, origin, folder, mode, seed):
                 p.wait_for_function("n=>a.save.totalBattles===n && a.battleState?.stageId==='endless-20'",arg=original['battles']+2)
                 record['replay'], expected = settled(expected, False)
                 assert record['result']['report'] == record['replay']['report']
+        assert p.evaluate("inkRefs.length>0"), 'No hand paintings mounted'
         record['after'] = expected
         p.reload(wait_until='domcontentloaded')
         ready()

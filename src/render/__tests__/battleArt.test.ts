@@ -5,7 +5,7 @@ import { battleLayout } from '../../ui/battleLayout';
 import { SkillTrack, type Cast, type Damage, type Point } from '../battleMotion';
 import { incarnationOrder, apparitionPose, manifestation, hasVision } from '../battleVision';
 import { relicPortraits } from '../battleRelic';
-import { archerPose, martialActor, martialPose, volleyPose, strikeFront, eyePose, wheelPose } from '../battleMartial';
+import { archerPose, martialActor, martialPose, volleyPose, eyePose, wheelPose } from '../battleMartial';
 import { avatarJoint } from '../battleTitans';
 import { huntPose } from '../cardHunt';
 import { hasTechnique } from '../battleVision';
@@ -55,7 +55,7 @@ describe('painted battle layers',()=>{
       const {sheet,pose}=manifestation(id,aw);
       return sheet+'/'+pose;
     }));
-    expect(new Set(addresses).size).toBe(57);
+    expect(new Set(addresses).size).toBe(69);
     expect(new Set(incarnationOrder).size).toBe(incarnationOrder.length);
     expect([...incarnationOrder].sort()).toEqual(roster.sort());
     expect(Object.keys(relicPortraits).sort()).toEqual([...ALL_TREASURE_IDS].sort());
@@ -106,22 +106,26 @@ describe('painted battle layers',()=>{
     expect(worst).toBeLessThan(1e-5);
   });
 
-  it('sends the same strike to every member of a row or column on one contact',()=>{
+  it('lands the actual weapon on each area target on its own receipt frame',()=>{
     let miss=0;
     for(const [width,height] of sizes)for(const side of ['player','enemy'] as const){
       const arena=battleLayout(width,height,false);
-      for(const id of ['nezha','xingtian','niu_mowang','zhu_bajie']){
-        const slots=id==='nezha'?[1,4]:[3,4,5];
-        const points=slots.map(slot=>arena.coordinates(side==='player'?'enemy':'player',slot));
-        const center=points.reduce((p,v)=>({x:p.x+v.x/slots.length,y:p.y+v.y/slots.length}),{x:0,y:0});
+      const home=arena.coordinates(side,4);
+      for(const id of ['nezha','ao_bing','xingtian','niu_mowang']){
+        const slots=id==='nezha'||id==='ao_bing'?[1,4]:[3,4,5];
+        const points=slots.map(slot=>({...arena.coordinates(side==='player'?'enemy':'player',slot),id:String(slot)}));
         const t=track(id,true,slots.map(String));
-        expect(t.volley).toBe(true);
+        t.planWave(points,undefined,home);
+        const ordered=t.waveOrder.map(key=>points.find(p=>p.id===key)!);
+        expect(ordered).toHaveLength(points.length);
         t.time=t.contactAt;
-        const f=t.sample(arena.coordinates(side,4),center,width,height,false,arena);
-        f.receivers=points;
-        const strikes=strikeFront(f,martialPose(f));
-        expect(strikes.length).toBe(points.length);
-        for(const [i,tip] of strikes.entries())miss=Math.max(miss,error(tip,points[i]));
+        t.land(ordered[0],t.sample(home,ordered[0],width,height,false,arena).actor);
+        for(const [rank,point] of ordered.entries()){
+          t.time=t.contactAt+t.waveAt(rank);
+          const f=t.sample(home,ordered[0],width,height,false,arena);
+          f.receivers=ordered;
+          miss=Math.max(miss,error(martialPose(f).rod.tip,point));
+        }
       }
     }
     expect(miss).toBeLessThan(1e-5);

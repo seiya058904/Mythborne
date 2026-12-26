@@ -22,7 +22,11 @@ export {
 export { assess, AXES } from '../../src/engine/skillValue';
 export { corePressure, LINK, DUEL, RESERVE } from '../../src/engine/battleLinks';
 export { computeDeityStats, applyGrowthRank, growthRank } from '../../src/engine/progression';
-export { MAX_HEROES, MAX_RELICS, MAX_SCROLLS, ROUND_LIMIT } from '../../src/engine/limits';
+// Archived simulation tools expect a finite loop guard under the old name.
+export {
+  MAX_HEROES, MAX_RELICS, MAX_SCROLLS, THUNDER_START_ROUND, thunderRatio, enemyAttackBonus,
+  SIMULATION_ROUND_GUARD, SIMULATION_ROUND_GUARD as ROUND_LIMIT,
+} from '../../src/engine/limits';
 export { trialStatus } from '../../src/engine/trials';
 
 export {

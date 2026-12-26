@@ -38,18 +38,18 @@ describe('Opposing squads, boss gauge and fan hand share one usable area',()=>{
       expect(at('enemy',2).x+m.unitW*.56).toBeLessThan(w);
     }
   });
-  it('keeps the maximum seven cards inside the screen and in hand order',()=>{
+  it('shows all four complete cards with room for the rotated corners',()=>{
     for(const [w,h] of screens){
       const layout=battleLayout(w,h,true);
       const width=w-layout.sides*2;
-      for(let n=1;n<=7;n++) {
+      for(let n=1;n<=4;n++) {
         let last=-Infinity;
         for (let i=0;i<n;i++) {
           const {deg,offsetX}=fanPose(n,i,layout,width);
           const reach=layout.handW/2+Math.abs(Math.sin(deg*Math.PI/180))*layout.fanHeight;
           expect(Math.abs(offsetX)+reach,`${w}×${h} ${i}/${n}`).toBeLessThan(width/2);
-          expect(offsetX-last).toBeGreaterThan(30);
-          last=offsetX;
+          expect(offsetX-reach).toBeGreaterThan(last);
+          last=offsetX+reach;
         }
       }
     }

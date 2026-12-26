@@ -17,7 +17,7 @@ function duel(heroes:string[], invaders=heroes) {
 }
 
 describe('混沌无尽 · 双方神将',()=>{
-  it('keeps a full cycle deterministic, distinct and legal, including all 26 characters',()=>{
+  it('keeps a full cycle deterministic, distinct and legal, including all 32 characters',()=>{
     const deployed=new Set<string>();
     let prior:string[]=[];
     let overlap=0;
@@ -33,7 +33,7 @@ describe('混沌无尽 · 双方神将',()=>{
         expect(DEITIES[id]).toBeDefined();
         if(DEITIES[id].playable && n<=32)deployed.add(id);
       }
-      for(const [boss,avatar] of [['boss_aobing','ao_bing'],['boss_wenzhong','wen_zhong'],['boss_niumowang','niu_mowang']]){
+      for(const [boss,avatar] of [['boss_aobing','ao_bing'],['boss_wenzhong','wen_zhong'],['boss_niumowang','niu_mowang'],['boss_luohou','luohou']]){
         if(ids.includes(boss))expect(ids).not.toContain(avatar);
       }
       overlap+=ids.filter(id=>prior.includes(id)).length;

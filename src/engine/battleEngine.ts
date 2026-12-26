@@ -1,17 +1,21 @@
 import { absorb, bank, commitStroke, creditBoost, creditControl, DUEL, LINK, nurture, RESERVE,
   statusFrame as emitStatus, type Boost } from './battleLinks';
-import { DEITIES, getElementModifier, getSkillDescription, getSkillMultiplier } from '../data/deities';
+import { DAO_TEAM_RAGE, DEITIES, eyeBeamPercent, eyeBeamPower, getBattleSkillDescription, getElementModifier, getSkillDescription, getSkillMultiplier } from '../data/deities';
 import { AWAKENING_GIFTS, BOSS_DRAIN_LIMIT, CREATION_MAX } from '../data/ascendantSkills';
-import { isBuff, isDebuff } from './status';
+import { additiveStatus, ageStat, grantStat, isBuff, isDebuff, LIMITS } from './status';
 import { deityAspect } from '../data/apotheosis';
-import { SECRET_SCROLLS } from '../data/scrolls';
+import { FORMATION, GUARDIAN, SECRET_SCROLLS } from '../data/scrolls';
 import { computeResonance, getTreasureActiveDescription, getTreasureActiveMultiplier, getTreasurePassiveValue, TREASURES } from '../data/treasures';
 import { computeDeityStats } from './progression';
-import { MAX_HEROES, MAX_RELICS, MAX_SCROLLS, ROUND_LIMIT } from './limits';
+import { BOND, bondStats, hasBond } from './bonds';
+import { MAX_HEROES, MAX_RELICS, MAX_SCROLLS, SIMULATION_ROUND_GUARD, thunderRatio, enemyAttackBonus } from './limits';
 import { forecastCrit, isForecast, searchTurn, type AutoPlan } from './autoPlanner';
+import { BASE_SPIRIT, drawableCount, HAND_LIMIT, PLAYS_PER_ROUND } from './handRules';
 import { slotNames } from './loadout';
 import {
+  canRevive,
   computeSynergies,
+  formationScale,
   getFormationDetails,
   getGuardianDetails,
   getShieldTotal,
@@ -99,6 +103,45 @@ function livingHero(state: BattleState, id: string, awakened = false, side: Side
     (!awakened || u.awakened));
 }
 
+const DAO_LIMIT = 5;
+const DAO_ALLY_ATK = .08;
+
+// Both kinds of permanent life growth use the original battle maximum.
+// Their order must not compound them or change the missing amount.
+function baseVitality(u: BattleUnit) {
+  return u.maxHp - (u.daoVitality ?? 0) - (u.vitalityBonus ?? 0);
+}
+
+function advanceDao(caster: BattleUnit, allies: BattleUnit[], events: BattleEvent[]) {
+  if ((caster.daoStacks ?? 0) >= DAO_LIMIT) return;
+  const opening = hasGift(caster, 'hongjun') ? 2 : 0;
+  const stacks = caster.daoStacks = (caster.daoStacks ?? opening) + 1;
+  for (const u of allies) {
+    const bonus = Math.round(baseVitality(u) * .04 * stacks);
+    const gain = bonus - (u.daoVitality ?? 0);
+    if (gain <= 0) continue;
+    u.daoStacks = stacks;
+    u.daoVitality = bonus;
+    u.maxHp += gain;
+    if (u.alive) u.hp += gain;
+    emitStatus(u, events, 'regen', u === caster ? '天道·' + stacks + '层' : '', false, undefined, u.hp);
+  }
+}
+
+// Keep the original defensive grants intact. Losing or reviving Luohou
+// changes the value of an existing ward immediately, including its expiry.
+function demonAura(state: BattleState, recipient: BattleUnit) {
+  return recipient.deityId !== 'luohou' && livingHero(state, 'luohou', false, recipient.team) ? .70 : 1;
+}
+
+function claimSoul(owner: BattleUnit | undefined, victim: BattleUnit, events: BattleEvent[]) {
+  if (!owner?.alive || owner === victim || owner.deityId !== 'luohou') return;
+  const souls = owner.demonSouls ?? [];
+  if (souls.length >= 5 || souls.includes(victim.uid)) return;
+  owner.demonSouls = [...souls, victim.uid];
+  emitStatus(owner, events, 'atk_up', '魔威·' + owner.demonSouls.length + '层');
+}
+
 function teamProc(state: BattleState, team: Side, key: string, cap = 1) {
   return takeProc(state,team==='enemy'?'enemy:'+key:key,cap);
 }
@@ -123,6 +166,7 @@ function takeProc(state: BattleState, key: string, limit = 1) {
 }
 
 const STATUS_CN: Record<StatusKind, string> = {
+  lifesteal: '吸血', debuff_immunity: '清心',
   tailwind: '借风', kindling: '火引', sutra: '净衣', penance: '戒印',
   heartlink: '补天契', duel: '斗痕', reserve: '蓄势',
   shield: '护盾',
@@ -161,8 +205,7 @@ function activeFormation(state: BattleState, scrollId: string, anchor: BattleUni
   };
 }
 
-/** A formation raised by Fuxi grants the same immediate protections as the
- * actual scroll, including its anchor taunt and thorns. It spends no card. */
+/** A formation raised by Fuxi still protects its anchor, at no card cost. */
 function deployPlayerArray(state: BattleState, scrollId: string, anchor: BattleUnit, events: BattleEvent[], caster?: BattleUnit) {
   const replaced = state.playerArray?.name;
   const array = activeFormation(state, scrollId, anchor);
@@ -170,11 +213,7 @@ function deployPlayerArray(state: BattleState, scrollId: string, anchor: BattleU
   state.playerArray = array;
   state.totalArraysDeployed += 1;
   events.push({ type: 'array_deployed', array: { ...array }, replaced });
-  addStatus(state, anchor, caster?.uid ?? 'array', { kind: 'shield', turns: 2, value: Math.round(anchor.maxHp * 0.14) }, events);
-  if (array.effectKey === 'bagua_iron_array') {
-    addStatus(state, anchor, 'array', { kind: 'taunt', turns: 2, value: 1 }, events);
-    addStatus(state, anchor, 'array', { kind: 'thorns', turns: 2, value: 0.3 }, events);
-  }
+  addStatus(state, anchor, caster?.uid ?? scrollId, { kind: 'shield', turns: 2, value: Math.round(anchor.maxHp * 0.14) }, events);
 }
 
 function getTeamArray(state: BattleState, team: 'player' | 'enemy'): ActiveArrayState | null {
@@ -204,17 +243,11 @@ export function getEffectiveSpd(state: BattleState, unit: BattleUnit): number {
   const up = getStatus(unit, 'spd_up');
   const dn = getStatus(unit, 'spd_down');
   if (up) spd *= 1 + up.value;
-  if (dn) spd *= Math.max(0.55, 1 - dn.value);
+  if (dn) spd *= 1 - Math.min(LIMITS.spd_down, dn.value);
 
   if (unit.team === 'player') {
     const cycleT = getTeamTreasurePassive(state, 'primordial_cycle');
     if (cycleT) spd *= 1 + cycleT.val * 0.6;
-  }
-
-  const oppArr = getTeamArray(state, unit.team === 'player' ? 'enemy' : 'player');
-  if (oppArr?.effectKey === 'jiuqu_yellow_array') {
-    const fort = oppArr.team === 'player' ? 1 + (getTeamTreasurePassive(state, 'array_fortify')?.val ?? 0) : 1;
-    spd *= Math.max(0.7, 1 - 0.14 * fort);
   }
 
   // Jiang Ziya team +8% speed passive
@@ -224,50 +257,48 @@ export function getEffectiveSpd(state: BattleState, unit: BattleUnit): number {
   return Math.max(40, Math.round(spd));
 }
 
-export function getEffectiveAtk(state: BattleState, unit: BattleUnit): number {
+export function getEffectiveAtk(state: BattleState, unit: BattleUnit, support = false): number {
   let atk = unit.atk;
   const up = getStatus(unit, 'atk_up');
   const dn = getStatus(unit, 'atk_down');
-  if (up) atk *= 1 + up.value;
-  if (dn) atk *= Math.max(0.6, 1 - dn.value);
+  let bonus = up?.value ?? 0;
+  if (unit.daoStacks) bonus += (unit.deityId === 'hongjun' ? .10 : DAO_ALLY_ATK) * unit.daoStacks;
+  let penalty = dn?.value ?? 0;
 
   // 3-Path Treasure Resonance (ONLY boosts matching path deities!)
   if (unit.team === 'player') {
     const rb = state.resonance.perPathBonus[unit.path];
-    if (rb && rb.atkPct > 0) atk *= 1 + rb.atkPct;
+    if (rb && rb.atkPct > 0) bonus += rb.atkPct;
     const cycleT = getTeamTreasurePassive(state, 'primordial_cycle');
-    if (cycleT) atk *= 1 + cycleT.val;
+    if (cycleT) bonus += cycleT.val;
     const thornsT = getTeamTreasurePassive(state, 'shield_thorns');
-    if (thornsT && getShieldTotal(unit) > 0) atk *= 1 + thornsT.val * 0.45;
+    if (thornsT && getShieldTotal(unit) > 0) bonus += thornsT.val * 0.45;
   }
   const coins = wealth(state, unit.team);
   if (coins >= 2 && livingHero(state, 'zhao_gongming', false, unit.team))
-    atk *= 1 + Math.min(0.18, Math.floor(coins / 2) * 0.06);
+    bonus += Math.min(0.18, Math.floor(coins / 2) * 0.06);
 
   // Active team array attack buffs (amplified by 河图洛书 array_fortify!)
   const myArr = getTeamArray(state, unit.team);
-  if (myArr) {
-    const fort = myArr.team === 'player' ? 1 + (getTeamTreasurePassive(state, 'array_fortify')?.val ?? 0) : 1;
-    if (myArr.effectKey === 'zhuxian_sword_array') atk *= 1 + (myArr.anchorUid === unit.uid ? 0.24 : 0.14) * fort;
-    else if (myArr.effectKey === 'wuxing_creation_array') atk *= 1 + (myArr.anchorUid === unit.uid ? 0.16 : 0.08) * fort;
-  }
+  if (myArr?.effectKey === 'zhuxian_sword_array') bonus += FORMATION.swordAtk * formationScale(state, myArr.team);
   const oppArr = getTeamArray(state, unit.team === 'player' ? 'enemy' : 'player');
   if (oppArr?.effectKey === 'jiuqu_yellow_array') {
-    const fort = oppArr.team === 'player' ? 1 + (getTeamTreasurePassive(state, 'array_fortify')?.val ?? 0) : 1;
-    atk *= Math.max(0.72, 1 - 0.16 * fort);
+    penalty += FORMATION.yellowDebuff * formationScale(state, oppArr.team);
   }
 
   // Deity-specific passives
   const def = DEITIES[unit.deityId];
+  atk *= (1 + bonus) * (1 - Math.min(penalty, LIMITS.atk_down));
+  if (unit.swordWill) atk *= 1 + unit.swordWill * .12;
+  if (unit.bastion) atk *= 1 + unit.bastion * .08;
+  if(unit.deityId==='nezha' && unit.passiveUsed)atk*=1.35;
   if (def?.passive.key === 'xingtian_fury') {
     const lostPct = Math.max(0, 1 - unit.hp / Math.max(1, unit.maxHp));
     atk *= 1 + lostPct * 0.6;
   }
   if (unit.team === 'player') {
     const lowSurge = getTeamTreasurePassive(state, 'low_hp_surge');
-    if (lowSurge && unit.hp / Math.max(1, unit.maxHp) < 0.55) {
-      atk *= 1 + lowSurge.val;
-    }
+    if (lowSurge) atk *= 1 + lowSurge.val * Math.min(1, (1-unit.hp/unit.maxHp)/.45);
     const killMom = getTeamTreasurePassive(state, 'kill_momentum');
     if (killMom && unit.passiveStacks > 0) {
       atk *= 1 + Math.min(0.36, unit.passiveStacks * killMom.val);
@@ -276,7 +307,8 @@ export function getEffectiveAtk(state: BattleState, unit: BattleUnit): number {
   if (unit.isBoss && unit.bossPhase >= 2) {
     atk *= 1.15;
   }
-  return Math.max(10, Math.round(atk));
+  const power = Math.max(10, Math.round(atk));
+  return unit.team === 'enemy' && !support ? Math.round(power * (1 + enemyAttackBonus(state.round))) : power;
 }
 
 // ==============================================================================
@@ -314,7 +346,7 @@ function suppress(state:BattleState, target:BattleUnit, amount:number, events:Ba
 }
 
 function isCardSource(id: string) {
-  return id === 'treasure' || id === 'art' || id === 'array' || id === 'guardian' || id === 'array_backlash';
+  return id === 'treasure' || id === 'art' || id === 'array' || id === 'guardian' || id === 'array_backlash' || !!SECRET_SCROLLS[id] || !!TREASURES[id];
 }
 
 /** A burn earns up to 5.5% max HP per tick, bounded by the caster's power when applied.
@@ -345,6 +377,10 @@ function addStatus(
 ): boolean {
   if (!target.alive) return false;
   const def = DEITIES[target.deityId];
+
+  // A deployed mirror covers every later hostile status this round,
+  // without consuming another limited ward or a character's own immunity.
+  if (isDebuff(spec.kind) && getStatus(target, 'debuff_immunity')) return false;
 
   // Built-in immunities
   if (spec.kind === 'burn' && def?.passive.key === 'nezha_lotus') return false;
@@ -403,18 +439,17 @@ function addStatus(
         setTeamGuardian(state, target.team, null);
         state.totalGuardiansTriggered += 1;
         const taijiT = target.team === 'player' ? getTeamTreasurePassive(state, 'guardian_empower') : null;
-        const gMult = taijiT ? 1 + taijiT.val : 1;
         events.push({
           type: 'guardian_triggered',
           guardian: { ...g },
           triggerSourceUid: sourceUid,
           cancelledAction: false,
           bossFallback: false,
-          effectText: `清心玉镜免疫减益 · 全队+${Math.round(15 * gMult)}怒！`,
+          effectText: '清心玉镜 · 全队净化，本轮免疫减益',
         });
         for (const ally of state.units.filter((u) => u.alive && u.team === target.team)) {
           cleanseDebuffs(state, ally, Infinity, null, events);
-          addRage(ally, Math.round(15 * gMult), events, state);
+          addStatus(state, ally, g.scrollId, { kind:'debuff_immunity', turns:1, value:1 }, events);
           if (taijiT) healUnit(state, null, ally, Math.round(ally.maxHp * 0.08), events, 'guardian');
         }
         return false;
@@ -441,13 +476,14 @@ function addStatus(
     const src = state.units.find((u) => u.uid === sourceUid);
     const amt = Math.max(1, Math.round(spec.value * trialRecovery(state,src)));
     const existing = target.statuses.find((s) => s.kind === 'shield');
-    const maxShieldCap = Math.round(target.maxHp * 0.48);
+    const maxShieldCap = target.maxHp;
     const before = existing?.value ?? 0;
     const shieldAfter = Math.min(maxShieldCap, before + amt);
     const gained = shieldAfter - before;
     if (existing) {
-      if(gained>0) existing.shares = [
-        ...existing.shares ?? [{sourceId:existing.sourceId,amount:before}], {sourceId:sourceUid,amount:gained}
+      if(gained<=0)return false;
+      existing.shares = [
+        ...existing.shares ?? [{sourceId:existing.sourceId,amount:before,turns:existing.turns}], {sourceId:sourceUid,amount:gained,turns:spec.turns}
       ];
       existing.value = shieldAfter;
       existing.turns = Math.max(existing.turns, spec.turns);
@@ -457,7 +493,7 @@ function addStatus(
         kind: 'shield',
         turns: spec.turns,
         stacks: 1,
-        value: shieldAfter, shares:[{sourceId:sourceUid,amount:gained}],
+        value: shieldAfter, shares:[{sourceId:sourceUid,amount:gained,turns:spec.turns}],
         sourceId: sourceUid,
       });
     }
@@ -479,7 +515,9 @@ function addStatus(
     && state.units.some((u) => u.uid === sourceUid && u.team === 'enemy'));
   const existing = target.statuses.find((s) => s.kind === spec.kind);
   const capped=spec.kind==='duel' && existing?.stacks===DUEL.max;
-  if (existing) {
+  if (existing && additiveStatus(spec.kind)) {
+    grantStat(existing, sourceUid, spec.value, turns);
+  } else if (existing) {
     existing.turns = Math.max(existing.turns, turns);
     if (spec.kind === 'duel') {
       existing.stacks=Math.min(DUEL.max,existing.stacks+1);
@@ -499,6 +537,7 @@ function addStatus(
       sourceId: sourceUid,
     });
   }
+  if (!existing && additiveStatus(spec.kind)) grantStat(target.statuses[target.statuses.length - 1],sourceUid,spec.value,turns);
   if (spec.kind==='duel') {
     const level=getStatus(target,'duel')!.stacks;
     emitStatus(target, events, 'duel', !capped&&level===DUEL.max?'斗痕·满':'',true,capped?undefined:{kind:'pursuit',sourceUid,level});
@@ -528,7 +567,7 @@ function mend(source:BattleUnit|undefined, amount:number) {
 function healUnit(state: BattleState, source: BattleUnit | null, target: BattleUnit, rawAmt: number, events: BattleEvent[], origin = 'passive'): number {
   if (!target.alive || rawAmt <= 0) return 0;
   const recovery = trialRecovery(state,source);
-  const amt = Math.max(1, Math.round(rawAmt * recovery));
+  const amt = Math.max(1, Math.round(rawAmt * recovery * demonAura(state,target)));
   const missing = Math.max(0, target.maxHp - target.hp);
   const actual = Math.min(missing, amt);
   const overflow = amt - actual;
@@ -538,8 +577,15 @@ function healUnit(state: BattleState, source: BattleUnit | null, target: BattleU
   if (actual > 0) {
     events.push({ type: 'heal', sourceUid: source?.uid ?? origin, targetUid: target.uid, amount: actual });
   }
-  // Overflow heal -> shield (Guanyin passive or Yu Jing Bottle treasure passive!)
-  if (overflow > 12) {
+  if (overflow > 0 && source?.deityId === 'nuwa' && source.team === 'player' &&
+      target.team === source.team && hasBond(state.playerSynergies, 'creation')) {
+    const pangu = livingHero(state, 'pangu');
+    if (pangu) addStatus(state, pangu, source.uid, {kind:'shield', turns:2, value:overflow * BOND.overflow / 100}, events);
+  }
+  // A point of surplus healing can only be converted once.
+  if (overflow > 0 && origin === 'array_liangyi') {
+    addStatus(state, target, origin, {kind:'shield', turns:2, value:overflow}, events);
+  } else if (overflow > 12) {
     const hasGuanyin = source?.deityId === 'guanyin';
     const healShieldT = target.team==='player' ? getTeamTreasurePassive(state, 'heal_to_shield') : null;
     if (hasGuanyin || healShieldT) {
@@ -596,7 +642,8 @@ function dispelBuffs(target: BattleUnit, count: number, events: BattleEvent[], w
     const {kind, value} = target.statuses[i];
     if (isBuff(kind)) {
       if (wind && (kind === 'atk_up' || kind === 'def_up' || kind === 'spd_up' || kind === 'crit_up')) {
-        wind[kind] = Math.max(value, wind[kind] ?? 0);
+        const strongest=target.statuses[i].sources?.reduce((v,p)=>Math.max(p.value,v),0)??value;
+        wind[kind] = Math.max(strongest, wind[kind] ?? 0);
       }
       target.statuses.splice(i, 1);
       removed += 1;
@@ -628,7 +675,7 @@ function shareCurse(state: BattleState, actor: BattleUnit, primary: BattleUnit, 
   for (const st of primary.statuses) {
     if (st.turns <= 0 || (st.kind !== 'atk_down' && st.kind !== 'def_down' && st.kind !== 'seal')) continue;
     for (const foe of state.units) if (foe !== primary && foe.alive && foe.team === primary.team) {
-      if (addStatus(state, foe, actor.uid, st, events) || (foe.isBoss && st.kind === 'seal')) {
+      if (addStatus(state, foe, actor.uid, { ...st, value: st.sources?.reduce((v,p)=>Math.max(p.value,v),0)??st.value }, events) || (foe.isBoss && st.kind === 'seal')) {
         shared = true;
       }
     }
@@ -677,12 +724,17 @@ function resolveMarks(state: BattleState, actor: BattleUnit, target: BattleUnit,
     addStatus(state, target, actor.uid, flame, events);
     const mate = otherInColumn(state, target);
     if (mate) addStatus(state, mate, actor.uid, flame, events);
+    if (actor.team === 'player' && hasBond(state.playerSynergies, 'flame')) {
+      const extra = state.units.find(u => u.team === target.team && u.alive && u !== target && u !== mate);
+      if (extra) addStatus(state, extra, actor.uid, flame, events);
+    }
   }
   if (!getStatus(target, 'burn')) return;
   const fuse = getStatus(target, 'kindling');
   if (fuse && fuse.sourceId !== actor.uid) {
     consumeStatus(target, fuse, '火引·燎原', events);
-    tickBurn(state, target, events, 1, '燎原');
+    const family = actor.team === 'player' && hasBond(state.playerSynergies, 'flame');
+    tickBurn(state, target, events, family ? 1 + BOND.ignition / 100 : 1, family ? '火焰山·燎原' : '燎原');
   }
   if (actor.deityId === 'hong_haier' && target.alive && getStatus(target, 'burn')) {
     addStatus(state, target, actor.uid, {kind:'kindling', turns:2, value:1}, events);
@@ -911,57 +963,13 @@ function triggerArrayBacklash(
   arr: ActiveArrayState,
   reason: string,
   events: BattleEvent[],
-  breakerUid?: string,
 ): void {
-  const breakIndex = events.length;
   setTeamArray(state, arr.team, null);
-  const teamUnits = state.units.filter((u) => u.alive && u.team === arr.team);
-  let backlashText = arr.backlashDesc;
-  const isEnemyBreaker = !!breakerUid && state.units.some((u) => u.uid === breakerUid && u.team === 'enemy');
-
-  switch (arr.effectKey) {
-    case 'zhuxian_sword_array':
-      backlashText = '剑阵反噬：全队破甲并灼伤！';
-      for (const u of teamUnits) {
-        addStatus(state, u, 'array_backlash', { kind: 'def_down', turns: 2, value: 0.22 }, events);
-        addStatus(state, u, 'array_backlash', { kind: 'burn', turns: 2, value: 0.2 }, events);
-      }
-      break;
-    case 'liangyi_dust_array':
-      backlashText = '两仪反噬：护盾碎裂并降攻！';
-      for (const u of teamUnits) {
-        u.statuses = u.statuses.filter((s) => s.kind !== 'shield');
-        addStatus(state, u, 'array_backlash', { kind: 'atk_down', turns: 2, value: 0.18 }, events);
-      }
-      break;
-    case 'wuxing_creation_array':
-      backlashText = arr.team === 'player' ? '五行反噬 · 下轮灵力-1，全队减速' : '五行反噬 · 全队减速';
-      if (arr.team === 'player') state.nextRoundSpiritPenalty = Math.min(2, state.nextRoundSpiritPenalty + 1);
-      for (const u of teamUnits) {
-        addStatus(state, u, 'array_backlash', { kind: 'spd_down', turns: 2, value: 0.2 }, events);
-      }
-      break;
-    case 'bagua_iron_array': {
-      const anchor = teamUnits.find((u) => u.uid === arr.anchorUid);
-      backlashText = anchor && !anchor.isBoss ? '玄甲反噬 · 阵眼眩晕，全队陷入破绽' : '玄甲反噬 · 全队陷入破绽';
-      // When enemies shatter the player's array during Step 2, preserve 1-turn backlash past round-end decay.
-      const turns = arr.team === 'player' && isEnemyBreaker ? 2 : 1;
-      if (anchor) addStatus(state, anchor, 'array_backlash', { kind: 'stun', turns, value: 1 }, events);
-      for (const u of teamUnits) {
-        addStatus(state, u, 'array_backlash', { kind: 'weak_spot', turns, value: 0.24 }, events);
-      }
-      break;
-    }
-    case 'jiuqu_yellow_array':
-      backlashText = '黄河反噬：全队流失25怒气！';
-      for (const u of teamUnits) {
-        suppress(state,u,25,events);
-      }
-      break;
+  // Present the break before any loss of rage, after the killing impact.
+  events.push({ type: 'array_broken', array: { ...arr }, reason, backlashText:arr.backlashDesc });
+  for (const u of state.units) {
+    if (u.alive && u.team === arr.team) suppress(state, u, FORMATION.backlash, events);
   }
-
-  // Present the break before its consequences, after any killing impact.
-  events.splice(breakIndex, 0, { type: 'array_broken', array: { ...arr }, reason, backlashText });
   const rival = opposite(arr.team);
   const formation = getTeamArray(state, rival);
   const diviner = formation && livingHero(state, 'fuxi', false, rival);
@@ -976,14 +984,17 @@ function triggerArrayBacklash(
 // ==============================================================================
 
 function setDeityCardsSealed(state: BattleState, deityUid: string, sealed: boolean, events: BattleEvent[]): void {
-  const allPiles = [state.hand, state.drawPile, state.discardPile];
+  // Spent exclusives stay spent even if the owner returns. Restored cards
+  // are next in line for a free slot, never pushed over the hand limit.
+  const allPiles = sealed ? [state.hand, state.drawPile, state.discardPile] : [state.sealedPile];
   for (const pile of allPiles) {
-    for (const card of pile) {
-      if (card.category === 'deity' && card.ownerDeityUid === deityUid && !!card.sealed !== sealed) {
-        card.sealed = sealed;
-        events.push({ type: 'card_sealed', cardUid: card.uid, deityUid, sealed });
-      }
-    }
+    const i = pile.findIndex(card => card.category === 'deity' && card.ownerDeityUid === deityUid);
+    if (i < 0) continue;
+    const [card] = pile.splice(i, 1);
+    card.sealed = sealed;
+    (sealed ? state.sealedPile : state.drawPile).push(card);
+    events.push({ type: 'card_sealed', cardUid: card.uid, deityUid, sealed });
+    return;
   }
 }
 
@@ -1015,6 +1026,29 @@ function checkBossPhaseTransition(state: BattleState, target: BattleUnit, events
   }
 }
 
+// Roll only for the primary strike of a cast, before it could spend a shield,
+// add a mark or trigger a reaction. Counter hits never re-enter this path.
+function evadeStrike(state: BattleState, defender: BattleUnit, attacker: BattleUnit, events: BattleEvent[]) {
+  if (getStatus(defender, 'stun')) return false;
+  const key = 'evade:' + defender.uid;
+  if ((state.roundProcs?.[key] ?? 0) >= 2 ||
+      nextRand(state) >= Math.min(.50, getEffectiveSpd(state, defender) * .002)) return false;
+  takeProc(state, key, 2);
+  events.push({
+    type:'damage', sourceUid:attacker.uid, targetUid:defender.uid, dodged:true, bonusLabel:'闪避',
+    amount:0, effective:0, shieldAbsorbed:0, shieldAfter:getShieldTotal(defender),
+    hpAfter:defender.hp, crit:false, elementMod:'neutral',
+  });
+  const raw = getEffectiveAtk(state, defender) * DEITIES.kunpeng.basic.power * getSkillMultiplier(defender.skillLv);
+  const hits = hasGift(defender, 'kunpeng') ? 2 : 1;
+  for (let i = 0; i < hits && attacker.alive && defender.alive; i++) {
+    state.roundTriggerCounts.counters++;
+    applyDamage(state, defender, attacker, raw,
+      {isCounter:true, element:defender.element, bonusLabel:i ? '逍遥游' : '扶摇反击'}, events);
+  }
+  return true;
+}
+
 function applyDamage(
   state: BattleState,
   source: BattleUnit | null,
@@ -1034,11 +1068,12 @@ function applyDamage(
     executeThreshold?: number;
     columnBonus?: boolean;
     isAoE?: boolean;
+    guardianMultiplier?: number;
     skipGuardianIntercept?: boolean;
     card?: { origin: string; path?: PathType; crit?: number; critDmg?: number };
     reserve?: StatusEffect;
     releasedBond?: string;
-    burnShares?: Array<{ sourceId: string; amount: number }>;
+    damageShares?: Array<{ sourceId: string; amount: number }>;
   },
   events: BattleEvent[],
 ): number {
@@ -1051,6 +1086,11 @@ function applyDamage(
   const share=(sourceId:string|undefined, factor:number)=>{
     if(!direct || !sourceId || factor<=1 || sourceId===source?.uid || isForecast(state))return;
     if(state.units.some(u=>u.uid===sourceId && u.team===source?.team))(boosts??=[]).push({sourceId,factor});
+  };
+  const shareStatus=(status:StatusEffect,factor:number)=>{
+    if(!status.sources?.length)return share(status.sourceId,factor);
+    const total=status.sources.reduce((n,s)=>n+s.value,0);
+    for(const part of status.sources)if(total>0)share(part.sourceId,factor**(part.value/total));
   };
   let crit = false;
   let critFollowWeight = 0;
@@ -1067,18 +1107,29 @@ function applyDamage(
     let defVal = target.def;
     const yangjianPen = !!source && DEITIES[source.deityId]?.passive.key === 'yangjian_pupil';
     if (yangjianPen) defVal *= 0.75;
+    if (direct && source?.deityId === 'luohou') defVal *= .40;
+    if (direct && source?.team==='player' && getTeamTreasurePassive(state,'low_hp_surge')) defVal*=.8;
     const duelMark = source?.deityId === 'sun_wukong' ? getStatus(target, 'duel') : undefined;
     if (duelMark) defVal *= Math.max(0.5, 1 - duelMark.stacks * DUEL.defPen);
     const defDown = getStatus(target, 'def_down');
-    if (defDown) defVal *= Math.max(0.45, 1 - defDown.value);
+    let armorLoss=defDown?.value??0;
+    const enemyFormation = getTeamArray(state, opposite(target.team));
+    if (enemyFormation?.effectKey === 'jiuqu_yellow_array') armorLoss+=FORMATION.yellowDebuff * formationScale(state, enemyFormation.team);
+    const penBase=defVal*(1-Math.min(LIMITS.def_down,armorLoss-(defDown?.value??0)));
+    defVal*=1-Math.min(LIMITS.def_down,armorLoss);
     if (direct && source) {
       const up=getStatus(source,'atk_up');
-      if(up)share(up.sourceId,1+up.value);
+      if(up)shareStatus(up,1+up.value);
+      if (source.daoStacks && source.deityId !== 'hongjun') {
+        // The passive and ordinary attack boon are added in getEffectiveAtk.
+        // Credit the ratio after the boon, never a second multiplicative gain.
+        const factor = 1 + source.daoStacks * DAO_ALLY_ATK / (1 + (up?.value ?? 0));
+        share(state.units.find(u=>u.deityId==='hongjun' && u.team===source.team)?.uid,factor);
+      }
       const coins=wealth(state,source.team);
       if(coins>=2)
         share(livingHero(state,'zhao_gongming',false,source.team)?.uid,1+Math.min(.18,Math.floor(coins/2)*.06));
-      const penBase = target.def * (yangjianPen ? 0.75 : duelMark ? Math.max(0.5, 1 - duelMark.stacks * DUEL.defPen) : 1);
-      if(defDown)share(defDown.sourceId,(260+penBase)/(260+defVal));
+      if(defDown)shareStatus(defDown,(260+penBase)/(260+defVal));
       const bond=getStatus(source,'heartlink');
       if (opts.releasedBond) {
         dmg *= 1 + LINK.release;
@@ -1105,7 +1156,6 @@ function applyDamage(
       if (critUp) critRate += critUp.value;
       if (source.team === 'player') {
         critRate += state.resonance.perPathBonus[source.path]?.critBonus ?? 0;
-        if (getSynergyTier(state.playerSynergies, 'chan') >= 1) critRate += 0.14;
       }
       if (DEITIES[source.deityId]?.passive.key === 'yangjian_pupil' && (target.statuses.some((s) => isDebuff(s.kind)) || getShieldTotal(target) > 0)) {
         critRate += 0.2;
@@ -1115,21 +1165,17 @@ function applyDamage(
         dmg *= 1.14;
       }
       const myArr = getTeamArray(state, source.team);
-      if (myArr && myArr.effectKey === 'zhuxian_sword_array' && myArr.anchorUid === source.uid) {
-        const fort = myArr.team === 'player' ? 1 + (getTeamTreasurePassive(state, 'array_fortify')?.val ?? 0) : 1;
-        critRate += 0.2 * fort;
-      }
       if (myArr && state.units.some((u) => u.alive && u.team === source.team && u.deityId === 'fuxi')) {
         critRate += 0.12;
       }
       const exposed = source.team === 'player' && !opts.isCounter && !opts.isReaction &&
         getStatus(target, 'weak_spot') && livingHero(state, 'baize', true) && takeProc(state, 'baize:' + target.uid);
-      const chance = exposed ? 1 : Math.min(0.95, critRate);
+      const chance = exposed ? 1 : Math.min(1, critRate);
       const predicting = isForecast(state);
       const roll=nextRand(state);
       crit = roll < chance;
-      if(exposed && roll>=Math.min(.95,critRate))share(livingHero(state,'baize',true)?.uid,source.critDmg);
-      else if(crit && critUp && roll>=Math.min(.95,critRate-critUp.value))share(critUp.sourceId,source.critDmg);
+      if(exposed && roll>=Math.min(1,critRate))share(livingHero(state,'baize',true)?.uid,source.critDmg);
+      else if(crit && critUp && roll>=Math.min(1,critRate-critUp.value))shareStatus(critUp,source.critDmg);
       critFollowWeight = predicting && !exposed ? forecastCrit(state, chance, source.team === 'enemy') : Number(crit);
       if (crit || predicting) {
         dmg *= 1 + (source.critDmg - 1) * critFollowWeight;
@@ -1152,15 +1198,11 @@ function applyDamage(
       crit = nextRand(state) < opts.card.crit;
       dmg *= 1 + ((opts.card.critDmg ?? 1.5) - 1) * (isForecast(state) ? forecastCrit(state, opts.card.crit, false) : Number(crit));
     }
-    if (source?.team === 'player' || opts.card) {
+    if (source?.team === 'player' || (!source && opts.card)) {
       const path = source?.path ?? opts.card?.path;
       if (path) dmg *= 1 + state.resonance.perPathBonus[path].dmgBonus;
-      if (source && getSynergyTier(state.playerSynergies, 'primordial') >= 2 && getShieldTotal(source) > 0) dmg *= 1.22;
-      const jieTier = getSynergyTier(state.playerSynergies, 'jie');
-      if (jieTier >= 1) {
-        const debuffCnt = Math.min(4, target.statuses.filter((s) => isDebuff(s.kind)).length);
-        dmg *= 1 + debuffCnt * (jieTier >= 2 ? 0.11 : 0.08);
-      }
+      if (direct && source?.deityId === 'sun_wukong' && target.hp * 2 <= target.maxHp &&
+          hasBond(state.playerSynergies, 'pilgrimage')) dmg *= 1 + BOND.finish / 100;
       const pierceT = getTeamTreasurePassive(state, 'backline_pierce_bonus');
       if (pierceT && !isFrontRow(target)) dmg *= 1 + pierceT.val;
       const execT = getTeamTreasurePassive(state, 'execute_reaper');
@@ -1172,7 +1214,7 @@ function applyDamage(
       const millT = getTeamTreasurePassive(state, 'chaos_domination');
       if (millT && getShieldTotal(target) <= 0) dmg *= 1 + millT.val;
       const meritT = getTeamTreasurePassive(state, 'merit_blessing');
-      if (meritT) dmg *= 1 + (target.isBoss ? meritT.val : meritT.val * 0.4);
+      if (meritT) dmg *= 1 + (target.isBoss ? meritT.val : meritT.val * 0.65);
       const swordMapT = getTeamTreasurePassive(state, 'sword_intent_stack');
       if (swordMapT) {
         const sm = getStatus(target, 'sword_mark');
@@ -1181,16 +1223,26 @@ function applyDamage(
     }
 
     const ws = getStatus(target, 'weak_spot');
-    if (ws) { dmg *= 1 + ws.value; share(ws.sourceId,1+ws.value); }
+    if (ws) { dmg *= 1 + ws.value; shareStatus(ws,1+ws.value); }
     if (opts.executeThreshold && target.hp / target.maxHp < opts.executeThreshold) dmg *= 1.38;
     if (opts.columnBonus) dmg *= 1.12;
 
     // Damage reductions (Back row AoE mitigation, def_up, arrays, Resonance, Passives)
     const defUp = getStatus(target, 'def_up');
-    if (defUp) dmg *= Math.max(0.55, 1 - defUp.value);
+    // Exposure is an incoming damage bonus. All reductions, including
+    // the one-cast guardian, share a floor before shield absorption.
+    const tRole = DEITIES[target.deityId]?.role;
+    if (isFrontRow(target) && tRole !== 'tank' && tRole !== 'warrior') dmg *= 1.55;
+    const beforeProtection=dmg;
+    if (opts.guardianMultiplier != null) dmg *= opts.guardianMultiplier;
+    const defenseArray=getTeamArray(state,target.team);
+    const armor=defenseArray?.effectKey==='bagua_iron_array'?FORMATION.armor*formationScale(state,defenseArray.team):0;
+    const defenseBonus = (defUp?.value ?? 0) + armor;
+    if (defenseBonus) dmg *= 1 - Math.min(LIMITS.def_up,defenseBonus * demonAura(state,target));
     if (target.creationStacks && !opts.isReaction && !opts.isCounter) dmg *= .92;
     if (target.team === 'player') {
       dmg *= Math.max(0.6, 1 - (state.resonance.perPathBonus[target.path]?.dmgReduce ?? 0));
+      if (direct && hasBond(state.playerSynergies, 'pilgrimage', target.deityId)) dmg *= 1 - BOND.guard / 100;
       const cycleT = getTeamTreasurePassive(state, 'primordial_cycle');
       if (cycleT) dmg *= Math.max(0.75, 1 - cycleT.val * 0.45);
       const frontBlockT = getTeamTreasurePassive(state, 'front_block_counter');
@@ -1206,20 +1258,16 @@ function applyDamage(
     }
     const targetArr = getTeamArray(state, target.team);
     if (targetArr) {
-      const fort = targetArr.team === 'player' ? 1 + (getTeamTreasurePassive(state, 'array_fortify')?.val ?? 0) : 1;
-      if (targetArr.effectKey === 'liangyi_dust_array') dmg *= Math.max(0.65, 1 - (targetArr.anchorUid === target.uid ? 0.22 : 0.14) * fort);
-      else if (targetArr.effectKey === 'bagua_iron_array' && isFrontRow(target)) dmg *= Math.max(0.65, 1 - (targetArr.anchorUid === target.uid ? 0.22 : 0.16) * fort);
       if (targetArr.anchorUid === target.uid && state.units.some((u) => u.alive && u.team === target.team && u.deityId === 'fuxi')) {
         dmg *= 0.85;
       }
     }
     if (DEITIES[target.deityId]?.passive.key === 'pangu_bastion' && getShieldTotal(target) > 0) dmg *= 0.76;
-    // Frontline brace vs exposed backliner vulnerability + Backline AoE cover!
-    const tRole = DEITIES[target.deityId]?.role;
+    if(target.bastion)dmg*=1-target.bastion*.04;
+    // Frontline brace and backline AoE cover.
     if (isFrontRow(target)) {
       if (tRole === 'tank') dmg *= 0.72;
       else if (tRole === 'warrior') dmg *= 0.88;
-      else dmg *= 1.55; // Exposing mage/support/assassin on front row is severely punished!
     } else if (opts.isAoE) {
       dmg *= 0.75; // Backline gains 25% AoE cover!
     }
@@ -1227,6 +1275,7 @@ function applyDamage(
     if (target.team === 'enemy' && state.round === 1) {
       dmg *= target.isBoss ? 0.74 : 0.82;
     }
+    dmg=Math.max(dmg,beforeProtection*(1-LIMITS.def_up));
   }
 
   // Shield absorption
@@ -1247,7 +1296,8 @@ function applyDamage(
       shieldStatus.value = 0;
       hpDmg = Math.max(1, Math.round(hpDmg * remRatio));
     }
-    if(!isForecast(state))absorb(state,shieldStatus,shieldAbsorbed);
+    // Forecasts also age their own shield slices at the end of the round.
+    absorb(state, shieldStatus, shieldAbsorbed);
     if (shieldStatus.value <= 0) {
       target.statuses = target.statuses.filter((s) => s !== shieldStatus);
     }
@@ -1258,18 +1308,20 @@ function applyDamage(
   const effective = Math.min(hpDmg, target.hp);
   if(boosts)creditBoost(state,boosts,dmg,target.hp,shieldBefore,breakMult,effective+shieldAbsorbed);
   target.hp -= effective;
-  if (opts.burnShares) {
-    // One visual tick for up to three layers. Split only the effective damage between sources.
+  if (opts.damageShares) {
+    // Keep a single visible hit. Only apportion what actually hit HP or shield.
     let left = effective + shieldAbsorbed;
-    let weight = opts.burnShares.reduce((sum, layer) => sum + layer.amount, 0);
-    for (const layer of opts.burnShares) {
-      const share = Math.min(left, Math.round(left * layer.amount / Math.max(1, weight)));
+    let weight = opts.damageShares.reduce((sum, layer) => sum + layer.amount, 0);
+    for (const layer of opts.damageShares) {
+      const share = Math.min(left, weight > 0 ? Math.round(left * layer.amount / weight) : 0);
       const owner = state.units.find((u) => u.uid === layer.sourceId);
       if (owner) owner.statsDealt += share;
       else if (target.team === 'enemy' && isCardSource(layer.sourceId)) state.cardDamage = (state.cardDamage ?? 0) + share;
       left -= share;
       weight -= layer.amount;
     }
+  } else if (source?.team==='player' && opts.card && target.team==='enemy') {
+    state.cardDamage=(state.cardDamage??0)+effective+shieldAbsorbed;
   } else if (source) source.statsDealt += effective + shieldAbsorbed;
   else if (target.team === 'enemy' && opts.card) state.cardDamage = (state.cardDamage ?? 0) + effective + shieldAbsorbed;
   target.statsTaken += effective + shieldAbsorbed;
@@ -1280,6 +1332,11 @@ function applyDamage(
     isDot: opts.isDot, isReaction: opts.isReaction, columnBonus: opts.columnBonus, bonusLabel: opts.bonusLabel,
   });
   if (critEvents) events.push(...critEvents);
+  if(direct && target.hp>0 && target.deityId==='pangu' && (effective>0||shieldAbsorbed>0)
+      && (target.bastion??0)<4 && takeProc(state,'bastion:'+target.uid)){
+    target.bastion=(target.bastion??0)+1;
+    emitStatus(target,events,'def_up','开天劲·'+target.bastion);
+  }
   let intercepted = false;
   if (target.hp === 0) {
     // 1. Guardian: 替身草人诀 (on_fatal_hit) — saves life, cleanses lethal debuffs, grants shield (+ Taiji empower!)
@@ -1290,7 +1347,7 @@ function applyDamage(
       state.totalGuardiansTriggered += 1;
       const taijiT = target.team === 'player' ? getTeamTreasurePassive(state, 'guardian_empower') : null;
       const gMult = taijiT ? 1 + taijiT.val : 1;
-      const keepHp = Math.max(1, Math.round(target.maxHp * Math.min(0.45, 0.28 * gMult)));
+      const keepHp = Math.max(1, Math.round(target.maxHp * Math.min(GUARDIAN.saveCap, GUARDIAN.saveHp * gMult)));
       target.hp = keepHp;
       target.statuses = target.statuses.filter((s) => !isDebuff(s.kind));
       events.push({
@@ -1304,9 +1361,21 @@ function applyDamage(
         effectText: `替身草人替死净化！${DEITIES[target.deityId]?.name}保留气血并获护盾！`,
       });
       emitStatus(target, events, 'regen');
-      addStatus(state, target, 'guardian', { kind: 'shield', turns: 2, value: Math.round(target.maxHp * 0.22 * gMult) }, events);
+      addStatus(state, target, 'guardian', { kind: 'shield', turns: 2, value: Math.round(target.maxHp * GUARDIAN.saveShield * gMult) }, events);
       if (taijiT) addRage(target, 15, events, state);
       intercepted = true;
+    } else if (hasGift(target, 'luohou') && !target.passiveUsed) {
+      target.passiveUsed = true;
+      target.hp = target.maxHp;
+      events.push({type:'death_intercept', targetUid:target.uid, label:AWAKENING_GIFTS.luohou.name, healAmount:target.hp});
+      emitStatus(target, events, 'atk_up', '', false, undefined, target.hp);
+      intercepted = true;
+    } else if (target.deityId==='nezha' && !target.passiveUsed) {
+      target.passiveUsed=true;
+      target.hp=Math.max(1,Math.round(target.maxHp*.34));
+      events.push({type:'death_intercept',targetUid:target.uid,label:'莲花化身',healAmount:target.hp});
+      addRage(target,35,events,state);
+      intercepted=true;
     } else if (DEITIES[target.deityId]?.passive.key === 'wukong_72' && !target.passiveUsed) {
       // 2. Sun Wukong 72-Transformations pre-death intercept
       target.passiveUsed = true;
@@ -1350,6 +1419,11 @@ function applyDamage(
     addRage(target, 100, events, state);
     addStatus(state, target, target.uid, { kind: 'undying', turns: 2, value: 1 }, events);
   }
+  // Settle direct HP loss once, even when a rescue follows the lethal hit.
+  if (direct && source?.alive && effective > 0) {
+    const ratio = (opts.lifesteal ?? 0) + (getStatus(source, 'lifesteal')?.value ?? 0);
+    if (ratio > 0) healUnit(state, source, source, Math.round(effective * ratio), events);
+  }
   if (intercepted) {
     checkBossPhaseTransition(state, target, events);
     return hpDmg;
@@ -1371,42 +1445,52 @@ function applyDamage(
     }
   }
 
-  // Lifesteal
-  if (opts.lifesteal && source && source.alive && effective > 0) {
-    healUnit(state, source, source, Math.round(effective * opts.lifesteal), events);
-  }
-
   // Victim rage gain on actual HP damage (tanks/warriors gain more grit when holding front line!)
   if (target.hp > 0 && hpDmg > 0 && !opts.isDot) {
     const tRole = DEITIES[target.deityId]?.role;
     const hitRage = isFrontRow(target) && (tRole === 'tank' || tRole === 'warrior') ? 12 : 6;
     addRage(target, hitRage, events, state);
-    if (target.team === 'player' && isFrontRow(target) && getSynergyTier(state.playerSynergies, 'west') >= 1 && takeProc(state, 'west', 2)) {
-      for (const ally of state.units.filter((u) => u.alive && u.team === 'player')) addRage(ally, 8, events, state);
-    }
   }
 
-  // On-Crit Follow-Up Sword-Qi (Xuanyuan Sword passive & Zhuxian Array Anchor!)
-  if (critFollowWeight > 0 && source && source.alive && target.hp > 0 && !opts.isCounter && !opts.isDot && !opts.isReaction && state.roundTriggerCounts.treasureProcs < 6) {
+  // The sword formation and Xuanyuan Sword each have their own budget.
+  if (critFollowWeight > 0 && source && source.alive && target.hp > 0 && !opts.isCounter && !opts.isDot && !opts.isReaction) {
     if (source.team === 'player') {
       const xuanyuanT = getTeamTreasurePassive(state, 'crit_follow_spark');
-      if (xuanyuanT) {
+      if (xuanyuanT && takeProc(state,'relic:'+xuanyuanT.treasureId,6)) {
         state.roundTriggerCounts.treasureProcs += 1;
         events.push({ type: 'treasure_passive', treasureId: xuanyuanT.treasureId, treasureName: xuanyuanT.name, targetUid: target.uid, label: '轩辕功德剑气' });
-        applyDamage(state, source, target, Math.round(getEffectiveAtk(state, source) * xuanyuanT.val * critFollowWeight), { isReaction: true, isTrue: true }, events);
+        applyDamage(state, source, target, Math.round(getEffectiveAtk(state, source) * xuanyuanT.val * critFollowWeight), { isReaction: true, isTrue: true, card:{origin:xuanyuanT.treasureId} }, events);
       }
-      const myArr = getTeamArray(state, 'player');
-      if (target.alive && myArr?.effectKey === 'zhuxian_sword_array' && myArr.anchorUid === source.uid && state.roundTriggerCounts.treasureProcs < 6) {
-        state.roundTriggerCounts.treasureProcs += 1;
-        applyDamage(state, source, target, Math.round(getEffectiveAtk(state, source) * 0.45 * critFollowWeight), { isReaction: true, element: source.element }, events);
-      }
+    }
+    if (target.alive && source.deityId==='nezha' && (crit || isForecast(state)) && takeProc(state,'lotus:chase:'+source.uid))
+      applyDamage(state,source,target,Math.round(getEffectiveAtk(state,source)*.72*critFollowWeight),
+        {isReaction:true,element:'fire',bonusLabel:'火尖追击'},events);
+    if (target.alive && getTeamArray(state, source.team)?.effectKey === 'zhuxian_sword_array' &&
+        teamProc(state, source.team, 'sword_array', FORMATION.swordLimit)) {
+      applyDamage(state, source, target, Math.round(getEffectiveAtk(state, source) * FORMATION.swordStrike * critFollowWeight),
+        { isReaction: true, element: source.element, bonusLabel: '诛仙剑气', card:{origin:'array_zhuxian'} }, events);
     }
   }
 
-  // Counter-attacks & Thorns (strictly capped per round to prevent infinite chains!)
-  if (source && source.alive && target.hp > 0 && !opts.isCounter && !opts.isDot && !opts.isReaction && state.roundTriggerCounts.counters < 4) {
+  // Reflection is a counter. It cannot feed a return strike or lifesteal.
+  if (direct && source?.alive && target.hp > 0 && effective > 0 &&
+      getTeamArray(state, target.team)?.effectKey === 'bagua_iron_array') {
+    const reflected = Math.round(effective * FORMATION.reflect);
+    if (reflected) applyDamage(state, target, source, reflected, {isCounter:true, isTrue:true, bonusLabel:'玄甲反震',card:{origin:'array_bagua'}}, events);
+  }
+
+  // Counter-attacks & Thorns
+  if (source && source.alive && target.hp > 0 && !opts.isCounter && !opts.isDot && !opts.isReaction) {
     const tDef = DEITIES[target.deityId];
-    if (tDef?.passive.key === 'bajie_counter' && isFrontRow(target) && takeProc(state, target.uid + ':counter', 2)) {
+    if (direct && tDef?.passive.key === 'donghuang_bell' && effective + shieldAbsorbed > 0 &&
+        takeProc(state, target.uid + ':bell', 4)) {
+      const empowered = hasGift(target, 'donghuang');
+      const reflected = Math.round((effective + shieldAbsorbed) * (empowered ? .80 : .50));
+      state.roundTriggerCounts.counters++;
+      applyDamage(state, target, source, reflected,
+        {isCounter:true, isTrue:true, bonusLabel:empowered ? '混沌钟鸣' : '太古钟魂'}, events);
+      if (empowered) addRage(target, 12, events, state);
+    } else if (tDef?.passive.key === 'bajie_counter' && isFrontRow(target) && takeProc(state, target.uid + ':counter', 2)) {
       state.roundTriggerCounts.counters += 1;
       applyDamage(state, target, source, Math.round(getEffectiveAtk(state, target) * 0.35), { isCounter: true, element: target.element }, events);
       if (source.alive) addStatus(state, source, target.uid, { kind: 'def_down', turns: 2, value: 0.18 }, events);
@@ -1425,24 +1509,28 @@ function applyDamage(
       applyDamage(state, target, source, Math.round(getEffectiveAtk(state, target) * 0.78), { isCounter: true, element: target.element }, events);
       if (source.alive) addStatus(state, source, target.uid, { kind: 'def_down', turns: 2, value: 0.18 }, events);
     }
-    if (source.alive && target.team === 'player' && isFrontRow(target) && state.roundTriggerCounts.counters < 4) {
+    if (source.alive && target.team === 'player' && isFrontRow(target)) {
       const counterT = getTeamTreasurePassive(state, 'front_block_counter');
-      if (counterT) {
+      if (counterT && takeProc(state,'relic:'+counterT.treasureId,4)) {
         state.roundTriggerCounts.counters += 1;
-        applyDamage(state, target, source, Math.round(getEffectiveAtk(state, target) * counterT.val), { isCounter: true, element: target.element }, events);
+        applyDamage(state, target, source, Math.round(getEffectiveAtk(state, target) * counterT.val), { isCounter: true, element: target.element, card: { origin: counterT.treasureId } }, events);
       }
     }
     const thorns = getStatus(target, 'thorns');
-    if (source.alive && thorns && hpDmg > 0 && state.roundTriggerCounts.counters < 4) {
+    if (source.alive && thorns && hpDmg > 0 && takeProc(state,'thorns:'+target.uid,4)) {
       state.roundTriggerCounts.counters += 1;
-      applyDamage(state, target, source, Math.max(15, Math.round(hpDmg * thorns.value)), { isCounter: true, isTrue: true }, events);
+      applyDamage(state, target, source, Math.max(15, Math.round(hpDmg * thorns.value)), {
+        isCounter: true, isTrue: true,
+        damageShares: thorns.sources?.map(part => ({ sourceId: part.sourceId, amount: part.value })),
+        card: isCardSource(thorns.sourceId) ? { origin: thorns.sourceId } : undefined,
+      }, events);
     }
-    if (source.alive && target.team === 'player' && getShieldTotal(target) > 0 && state.roundTriggerCounts.counters < 4) {
+    if (source.alive && target.team === 'player' && getShieldTotal(target) > 0) {
       const qkT = getTeamTreasurePassive(state, 'shield_thorns');
-      if (qkT && (hpDmg + shieldAbsorbed) > 0) {
+      if (qkT && (hpDmg + shieldAbsorbed) > 0 && takeProc(state,'relic:'+qkT.treasureId,4)) {
         state.roundTriggerCounts.counters += 1;
         const rawReflect = Math.max(18, Math.round((hpDmg + shieldAbsorbed) * qkT.val));
-        applyDamage(state, target, source, Math.min(rawReflect, Math.round(target.maxHp * 0.45)), { isCounter: true, isTrue: true }, events);
+        applyDamage(state, target, source, Math.min(rawReflect, Math.round(target.maxHp * 0.45)), { isCounter: true, isTrue: true, card:{origin:qkT.treasureId} }, events);
         if (shieldAbsorbed > 0 && takeProc(state, 'ding:' + target.uid) && target.rage < 100) {
           events.push({ type: 'treasure_passive', treasureId: qkT.treasureId, treasureName: qkT.name,
             targetUid: target.uid, label: '乾坤鼎·反震回怒' });
@@ -1455,12 +1543,12 @@ function applyDamage(
   // Elemental Reactions (Water+Thunder, Fire+Metal, Water+Wood, Earth+Burn/Shock)
   const comboKey = source && source.uid + ':combo:' + target.uid;
   if (source?.alive && target.hp > 0 && comboKey && !state.roundProcs?.[comboKey] &&
-    !opts.isDot && !opts.isCounter && !opts.isReaction && state.roundTriggerCounts.reactions < 6) {
+    !opts.isDot && !opts.isCounter && !opts.isReaction) {
     const atkElem = opts.element || source.element;
     let reaction: { kind: ElementReactionKind; label: string; bonus: number } | null = null;
     const myArr = getTeamArray(state, source.team);
     const wuxingBonus = myArr?.effectKey === 'wuxing_creation_array'
-      ? (myArr.anchorUid === source.uid ? 0.90 : 0.45) * (myArr.team === 'player' ? 1 + (getTeamTreasurePassive(state, 'array_fortify')?.val ?? 0) : 1)
+      ? FORMATION.reaction * formationScale(state, myArr.team)
       : 0;
     const wtElectroBonus = source.team === 'player' ? (getTeamTreasurePassive(state, 'water_thunder_boost')?.val ?? 0) : 0;
     const reactMult =
@@ -1496,19 +1584,22 @@ function applyDamage(
         const primer=atkElem==='metal'?getStatus(target,'burn'):atkElem==='earth'?
           getStatus(target,'shock')??getStatus(target,'burn'):getStatus(target,'wet');
         const setter=primer && state.units.find(u=>u.uid===primer.sourceId && u.alive && u!==source && u.team===source.team);
-        if(setter && takeProc(state,'relay:'+setter.uid)) {
+        if(setter && !state.roundProcs?.['relay:'+setter.uid]) {
+          let benefited=false;
           let label='';
           if(atkElem==='thunder' && setter.rage<100) {
             addRage(setter,12,events,state);
             label='引雷·回怒';
-          } else if(atkElem==='metal' && primer.stacks>=2) {
+          } else if(atkElem==='metal' && primer.stacks>=2 && (getStatus(source,'reserve')?.stacks??0)<RESERVE.max) {
             bank(setter,source,events);
+            benefited=true;
           } else if(atkElem==='wood' && cleanseDebuffs(state,setter,1,source,events)) {
             label='甘霖·涤尘';
-          } else if(atkElem==='earth' && getShieldTotal(setter)<Math.round(setter.maxHp*.48)) {
+          } else if(atkElem==='earth' && getShieldTotal(setter)<setter.maxHp) {
             addStatus(state,setter,source.uid,{kind:'shield',turns:2,value:setter.maxHp*.08},events);
             label='岩甲·护持';
           }
+          if(label||benefited)takeProc(state,'relay:'+setter.uid);
           if(label)emitStatus(setter,events,atkElem==='earth'?'shield':'regen',label,false,
             {kind:'relay',sourceUid:source.uid,level:1});
         }
@@ -1523,9 +1614,13 @@ function applyDamage(
       }
       if (source.team === 'player' && getTeamTreasurePassive(state, 'element_reaction_mastery')) {
         addRage(source, 8, events, state);
+        if (state.units.some(u=>u.alive && u.team==='player' && u.rage<100) && takeProc(state,'lotus:rage'))
+          grantTeamRage(state,12,events);
       }
-      if (myArr?.effectKey === 'wuxing_creation_array') {
-        for (const ally of state.units.filter((u) => u.alive && u.team === source.team)) addRage(ally, 8, events, state);
+      if (myArr?.effectKey === 'wuxing_creation_array' &&
+          state.units.some(u => u.alive && u.team === source.team && u.rage < 100) &&
+          teamProc(state, source.team, 'wuxing_rage', FORMATION.rageLimit)) {
+        grantTeamRage(state, FORMATION.rage, events, source.team);
       }
       // Only a focused strike can fork. Area lightning already covers its entire footprint.
       if (reaction.kind === 'electro_charge' && !opts.isAoE) {
@@ -1546,6 +1641,11 @@ function applyDamage(
     target.hp = 0;
     target.exclusiveOverride = null;
     events.push({ type: 'death', targetUid: target.uid, killerUid: source?.uid || 'env' });
+    // Only confirmed deaths grant a soul. A treasure echo, shared burn
+    // or reflected blow can borrow the hero's uid without being his kill.
+    claimSoul(livingHero(state,'luohou',false,target.team),target,events);
+    if (source && source.team !== target.team && !opts.card && !opts.damageShares && !opts.isDot && !opts.isCounter)
+      claimSoul(source,target,events);
 
     if (target.deityId==='nuwa') {
       for(const ally of state.units) {
@@ -1559,7 +1659,7 @@ function applyDamage(
       // Shi Shen Spear (kill_momentum): team-wide +20 rage & momentum stack on kill!
       if (source.team === 'player') {
         const killMom = getTeamTreasurePassive(state, 'kill_momentum');
-        if (killMom && state.roundTriggerCounts.treasureProcs < 6) {
+        if (killMom && takeProc(state,'relic:'+killMom.treasureId,6)) {
           state.roundTriggerCounts.treasureProcs += 1;
           for (const ally of state.units.filter((u) => u.alive && u.team === 'player')) addRage(ally, 20, events, state);
           events.push({ type: 'treasure_passive', treasureId: killMom.treasureId, treasureName: killMom.name, targetUid: source.uid, label: '弑神势起·全队+20怒' });
@@ -1575,7 +1675,7 @@ function applyDamage(
     // If dead unit was an Array Anchor -> IMMEDIATE ARRAY BREAK + BACKLASH!
     const teamArr = getTeamArray(state, target.team);
     if (teamArr && teamArr.anchorUid === target.uid) {
-      triggerArrayBacklash(state, teamArr, `阵眼【${DEITIES[target.deityId]?.name}】陨落`, events, source?.uid);
+      triggerArrayBacklash(state, teamArr, `阵眼【${DEITIES[target.deityId]?.name}】陨落`, events);
     }
   }
 
@@ -1662,7 +1762,7 @@ function declareEnemyIntents(state: BattleState, events: BattleEvent[]): void {
       uid: enemy.uid,
       actionKind: willUlt ? 'ultimate' : 'basic',
       skillName: skill.name,
-      desc: skill.desc,
+      desc: getBattleSkillDescription(skill, enemy),
       vfx: skill.vfx,
       lockType,
       targetUids,
@@ -1735,6 +1835,7 @@ export function createBattleState(
 ): { state: BattleState; events: BattleEvent[] } {
   const units: BattleUnit[] = [];
   const playerDeityIds: string[] = [];
+  const playerSynergies = computeSynergies(save.formation.slice(0, MAX_HEROES));
   const equippedTreasureIds = [...new Set((save.equippedTreasures || []).slice(0, MAX_RELICS)
     .filter((id): id is string => !!id && !!TREASURES[id]?.active))];
   const resonance = computeResonance(equippedTreasureIds);
@@ -1763,7 +1864,7 @@ export function createBattleState(
     const def = DEITIES[did];
     const owned: OwnedDeity = save.roster[did] || { id: did, level: 1, stars: 1, realm: 0, skillLv: 1 };
     if (!def?.playable) continue;
-    const st = computeDeityStats(owned);
+    const st = bondStats(playerSynergies, did, computeDeityStats(owned));
     const resHpMult = 1 + (resonance.perPathBonus[def.path]?.hpPct ?? 0);
     const maxHp = Math.round(st.hp * resHpMult * cycleMult);
     const startRage = Math.min(80, resonance.perPathBonus[def.path]?.startRage ?? 0);
@@ -1810,23 +1911,26 @@ export function createBattleState(
   // Create enemies
   stage.enemies.forEach((sp, i) => units.push(makeEnemyUnit(sp, i)));
 
-  const playerSynergies = computeSynergies(playerDeityIds);
-  const enemySynergies = computeSynergies(stage.enemies.map((e) => e.deityId));
-
   // Each deployed hero, relic and selected scroll contributes one card.
   const deck: CombatCardInstance[] = [];
   let cardSeq = 1;
 
   const exclusiveGiftNotes: Partial<Record<string, string>> = {
+    xifang: AWAKENING_GIFTS.xifang.desc,
+    donghuang: AWAKENING_GIFTS.donghuang.desc,
+    yuhuang: AWAKENING_GIFTS.yuhuang.desc,
+    kunpeng: AWAKENING_GIFTS.kunpeng.desc,
+    hongjun: AWAKENING_GIFTS.hongjun.desc,
+    luohou: AWAKENING_GIFTS.luohou.desc,
     pangu: equippedTreasureIds.includes('kaiti_axe')
       ? '装备开天斧，耗尽出手护盾，追加其150%的穿盾真伤。'
       : '持盾出招时，对存活目标追加出手护盾值50%的真实伤害。',
-    nuwa: '专属技已升级为复活全部阵亡队友至60%气血并各回复35点怒气。',
+    nuwa: '绝技可救全队。',
     fuxi: '出招后无主阵则立2轮八卦玄甲阵；已有主阵则阵眼回35怒并获20%气血护盾。',
     hou_yi: '命中后追加目标已损气血25%的穿盾真实伤害（上限175%攻击）。',
     yuanshi: '每驱散1个增益全队+8怒（上限24）；未驱散则全队+12怒并令主目标40%破绽2轮。',
     nezha: '命中已有灼烧目标时，净化全队1减益并为残血队友加25%气血护盾。',
-    yang_jian: '优先拦截本轮绝技目标（削45怒并封法），对拦截/首领加25%破绽，并向同列另一敌追加65%攻雷系真伤。',
+    yang_jian: '优先拦截本轮绝技目标（削45怒并封法），对拦截/首领加25%破绽，并向同列另一敌追加{beam}攻雷系真伤。',
     leizhenzi: '传导命中原目标外全体敌人，各受40%攻雷伤并感电2轮。',
     tongtian: '引爆剑印时，剑气贯穿同列另一敌造成等量真实伤害。',
     yunxiao: '削减敌方怒气的一半转给另一名怒气最高且未满怒的队友。',
@@ -1841,12 +1945,9 @@ export function createBattleState(
     const def = DEITIES[u.deityId];
     if (!def) continue;
     const gift = u.awakened && AWAKENING_GIFTS[u.deityId];
-    let text = getSkillDescription(def.exclusive.skill, u.skillLv);
-    if (gift && u.deityId === 'nuwa') {
-      text = text.replace('复活1名队友至55%气血、回复35点怒气', '复活全部阵亡队友至60%气血、各回复35点怒气');
-    }
+    const text = getSkillDescription(def.exclusive.skill, u.skillLv, u.awakened);
     const giftLine = gift
-      ? `\n【${gift.name}】${exclusiveGiftNotes[u.deityId] ?? '证道神通已激活。'}`
+      ? `\n【${gift.name}】${exclusiveGiftNotes[u.deityId]?.replace('{beam}',eyeBeamPercent(u.skillLv)) ?? '证道神通已激活。'}`
       : '';
     deck.push({
       uid: `c_${cardSeq++}_deity_${u.deityId}`,
@@ -1914,16 +2015,18 @@ export function createBattleState(
     winner: null,
     units,
     playerSynergies,
-    enemySynergies,
+    enemySynergies: [], // Stage enemies have no player formation bonuses.
     equippedTreasureIds,
     equippedTreasureLevels,
     resonance,
-    spirit: 4,
-    maxSpirit: 4,
+    spirit: BASE_SPIRIT,
+    maxSpirit: BASE_SPIRIT,
     drawPile: deck,
     hand: [],
     exhaustPile: [],
     discardPile: [],
+    sealedPile: [],
+    pendingDraws: 0,
     tuckUsedThisRound: false,
     cardsPlayedThisRound: 0,
     reusablePlayedUidsThisRound: [],
@@ -1949,18 +2052,15 @@ export function createBattleState(
   shuffleDeterministic(state, state.drawPile);
   const events: BattleEvent[] = [];
 
-  // Battle-start buffs: Factions, Passives, Treasures
+  // Battle-start buffs: Passives, Treasures
   const pUnits = state.units.filter((u) => u.team === 'player');
-  if (getSynergyTier(playerSynergies, 'primordial') >= 1) {
-    for (const u of pUnits) addStatus(state, u, 'synergy', { kind: 'shield', turns: 3, value: Math.round(u.maxHp * 0.14) }, events);
-  }
-  if (getSynergyTier(playerSynergies, 'chan') >= 1) {
-    for (const u of pUnits) addRage(u, 22, events);
-  }
+  for (const u of pUnits) if (hasBond(playerSynergies, 'zixiao',u.deityId))
+    addRage(u, BOND.zixiaoRage, events);
   for (const team of ['player','enemy'] as const) {
     if (livingHero(state,'yuanshi',false,team))
       for (const u of units) if(u.team===team) addRage(u, 20, events);
   }
+  if (livingHero(state,'hongjun',true)) for (const u of pUnits) addRage(u,15,events);
   for (const u of units) {
     const def = DEITIES[u.deityId];
     if (def?.passive.key === 'pangu_bastion') {
@@ -1969,12 +2069,12 @@ export function createBattleState(
   }
   const startShieldT = getTeamTreasurePassive(state, 'battle_start_shield');
   if (startShieldT) {
-    for (const u of pUnits) addStatus(state, u, 'treasure', { kind: 'shield', turns: 2, value: Math.round(u.maxHp * startShieldT.val) }, events);
+    for (const u of pUnits) addStatus(state, u, startShieldT.treasureId, { kind: 'shield', turns: 2, value: Math.round(u.maxHp * startShieldT.val) }, events);
     events.push({ type: 'treasure_passive', treasureId: startShieldT.treasureId, treasureName: startShieldT.name, label: `${startShieldT.name}开局护盾` });
   }
   const meritBlessT = getTeamTreasurePassive(state, 'merit_blessing');
   if (meritBlessT) {
-    for (const u of pUnits) addStatus(state, u, 'treasure', { kind: 'def_up', turns: 2, value: meritBlessT.val }, events);
+    for (const u of pUnits) addStatus(state, u, meritBlessT.treasureId, { kind: 'def_up', turns: 2, value: meritBlessT.val }, events);
   }
 
   // Optional pre-battle enemy array on tough stages
@@ -1994,11 +2094,14 @@ export function createBattleState(
 function drawCards(state: BattleState, count: number, events: BattleEvent[]): CombatCardInstance[] {
   if (isForecast(state)) return [];
   const drawn: CombatCardInstance[] = [];
-  const HAND_LIMIT = 7;
   for (let i = 0; i < count; i++) {
     if (state.hand.length >= HAND_LIMIT) break;
     if (state.drawPile.length === 0 && state.discardPile.length > 0) {
-      state.drawPile.push(...state.discardPile.splice(0));
+      // Only reshuffle eligible cards. A repeatable card already used now
+      // waits in discard rather than blocking a slot until next round.
+      for (const c of state.discardPile.splice(0)) {
+        (state.reusablePlayedUidsThisRound.includes(c.uid) ? state.discardPile : state.drawPile).push(c);
+      }
       shuffleDeterministic(state, state.drawPile);
     }
     if (state.drawPile.length === 0) break;
@@ -2033,6 +2136,7 @@ function beginRound(state: BattleState, events: BattleEvent[]): void {
   state.roundProcs = {};
   state.tuckUsedThisRound = false;
   state.cardsPlayedThisRound = 0;
+  state.pendingDraws = 0;
   state.previousExclusivePath = undefined;
   state.reusablePlayedUidsThisRound = [];
   state.roundTriggerCounts = { counters: 0, reactions: 0, treasureProcs: 0, spiritRefunded: 0 };
@@ -2044,12 +2148,27 @@ function beginRound(state: BattleState, events: BattleEvent[]): void {
   // Round-start passives, Arrays & Treasures
   const pAlive = state.units.filter((u) => u.alive && u.team === 'player');
   const eAlive = state.units.filter((u) => u.alive && u.team === 'enemy');
+  // Set the new maximum before any slot-specific heal or percentage shield.
+  for (const side of ['player','enemy'] as const) {
+    const caster = livingHero(state,'hongjun',false,side);
+    if (caster) {
+      advanceDao(caster,state.units.filter(u=>u.team===side),events);
+      if (caster.daoStacks === DAO_LIMIT) grantTeamRage(state,DAO_TEAM_RAGE,events,side);
+    }
+  }
   for (const u of state.units) {
     if (!u.alive) continue;
     const friendly=u.team==='player'?pAlive:eAlive;
     const opponents=u.team==='player'?eAlive:pAlive;
     const pkey = DEITIES[u.deityId]?.passive.key;
-    if (pkey === 'nuwa_nurture') {
+    if (pkey === 'xifang_lotus') {
+      const weakest = [...friendly].sort((a,b) => a.hp/a.maxHp - b.hp/b.maxHp || a.slot - b.slot)[0];
+      addStatus(state, weakest, u.uid, {kind:'shield', turns:2, value:getEffectiveAtk(state,u,true)}, events);
+    } else if (pkey === 'yuhuang_edict') {
+      grantTeamRage(state, 8, events, u.team);
+      const strongest = [...opponents].sort((a,b) => getEffectiveAtk(state,b)-getEffectiveAtk(state,a) || a.slot-b.slot)[0];
+      if (strongest) addStatus(state, strongest, u.uid, {kind:'atk_down', turns:1, value:.20}, events);
+    } else if (pkey === 'nuwa_nurture') {
       const contract=nurture(friendly,u,events);
       const core=contract?.core;
       if(core && u.awakened && getStatus(core,'heartlink')?.stacks===LINK.max
@@ -2087,12 +2206,6 @@ function beginRound(state: BattleState, events: BattleEvent[]): void {
     }
   }
 
-  // Liangyi Array round-start 10% team shield
-  if (state.playerArray?.effectKey === 'liangyi_dust_array') {
-    const fort = 1 + (getTeamTreasurePassive(state, 'array_fortify')?.val ?? 0);
-    for (const u of pAlive) addStatus(state, u, 'array', { kind: 'shield', turns: 2, value: Math.round(u.maxHp * 0.1 * fort) }, events);
-  }
-
   // Treasure round-start passives (Ren Shen Branch regen, Huang Jin Rope periodic cleanse, Annihilation Mill strip, Jade Disc cycle!)
   const regenT = getTeamTreasurePassive(state, 'round_start_regen');
   if (regenT && state.round > 1) {
@@ -2114,11 +2227,11 @@ function beginRound(state: BattleState, events: BattleEvent[]): void {
         sh.value = after;
         if (stripped > 0 && sh.shares) {
           let left = stripped;
-          const keep: Array<{ sourceId: string; amount: number }> = [];
+          const keep: Array<{ sourceId: string; amount: number; turns?:number }> = [];
           for (const slice of sh.shares) {
             const cut = Math.min(left, slice.amount);
             left -= cut;
-            if (slice.amount > cut) keep.push({ sourceId: slice.sourceId, amount: slice.amount - cut });
+            if (slice.amount > cut) keep.push({ ...slice, amount: slice.amount - cut });
           }
           sh.shares = keep;
         }
@@ -2140,8 +2253,8 @@ function beginRound(state: BattleState, events: BattleEvent[]): void {
   // 1. Publicly declare all enemy intents BEFORE player draws/plays!
   declareEnemyIntents(state, events);
 
-  // Only a 13- or 14-card deck receives a fifth opening card.
-  drawCards(state, state.round === 1 ? openingHandSize(state.drawPile.length) : 3, events);
+  // Keep every unplayed card in place and refill only the open slots.
+  drawCards(state, state.round === 1 ? openingHandSize(state.drawPile.length) : HAND_LIMIT - state.hand.length, events);
   refreshPlannedActions(state);
 }
 
@@ -2167,9 +2280,9 @@ function pickAutoSwapPair(state: BattleState): [number, number] | null {
       const skill = intent.actionKind === 'ultimate' ? DEITIES[e.deityId].ultimate : DEITIES[e.deityId].basic;
       const area = intent.lockType === 'lock_col' || intent.lockType === 'lock_row' || intent.lockType === 'all_allies';
       const row = slot >= 3 ? (area ? 0.75 : 1) : role === 'tank' ? 0.72 : frontline ? 0.88 : 1.55;
-      incoming += e.atk * skill.power * row * 260 / (260 + u.def) / (intent.lockType==='scatter'?allies.length:1);
+      incoming += e.atk * (1 + enemyAttackBonus(state.round)) * skill.power * row * 260 / (260 + u.def) / (intent.lockType==='scatter'?allies.length:1);
     }
-    const shield = Math.min(0.48 * u.maxHp, getShieldTotal(u) + (protectedByCard ? 0.16 * u.maxHp : 0));
+    const shield = Math.min(u.maxHp, getShieldTotal(u) + (protectedByCard ? SECRET_SCROLLS.art_shift_formation.artEffect!.value * u.maxHp : 0));
     const risk = Math.max(0, incoming - shield) / Math.max(1, u.hp);
     return risk + (risk >= 1 ? 1 : 0) + (slot < 3 && !frontline ? 0.32 : slot >= 3 && frontline ? 0.1 : 0);
   };
@@ -2231,6 +2344,9 @@ export function previewCardPlay(state: BattleState, cardUid: string): CardPlayPr
   if (state.phase !== 'player_planning') {
     return { playable: false, reason: '演武进行中', cardUid, beneficiaryUids: [], targetUids: [], summaryText: '' };
   }
+  if (state.cardsPlayedThisRound >= PLAYS_PER_ROUND) {
+    return { playable: false, reason: `本轮已出 ${PLAYS_PER_ROUND} 张，请开始演武`, cardUid, beneficiaryUids: [], targetUids: [], summaryText: card.desc };
+  }
   if (card.cost > state.spirit) {
     return { playable: false, reason: `灵力不足（需${card.cost}，当前${state.spirit}）`, cardUid, beneficiaryUids: [], targetUids: [], summaryText: card.desc };
   }
@@ -2259,10 +2375,11 @@ export function previewCardPlay(state: BattleState, cardUid: string): CardPlayPr
     const blessed = investiture(state);
     const rescue = owner.deityId === 'zhao_gongming' && wealthRecipient(state, blessed ? owner : undefined);
     const returning = owner.deityId === 'nuwa' || owner.deityId === 'guanyin'
-      ? state.units.filter(u => u.team === 'player' && !u.alive).slice(0, hasGift(owner,'nuwa') ? Infinity : 1) : [];
+      ? state.units.filter(canRevive).slice(0, 1) : [];
     const hint = rescue ? ` · 耗2财气护${DEITIES[rescue.deityId].name}` :
       returning.length ? ` · 复活${returning.length}人` :
       owner.deityId === 'sun_wukong' && owner.passiveUsed ? ' · 分身袭全场' :
+      hasGift(owner,'hongjun') && owner.daoStacks === DAO_LIMIT ? ' · 天道穿盾' :
       owner.deityId === 'nuwa' ? ' · 全队造化+1' :
       hasGift(owner, 'pangu') && state.equippedTreasureIds.includes('kaiti_axe') && getShieldTotal(owner)
         ? ' · 耗盾开天' : '';
@@ -2273,6 +2390,7 @@ export function previewCardPlay(state: BattleState, cardUid: string): CardPlayPr
       playable: true,
       cardUid,
       beneficiaryUids: isAllySkill ? [...targets, ...returning].map((u) => u.uid) :
+        def.exclusive.skill.allyTarget === 'all' ? pAlive.map(u=>u.uid) :
         rescue && owner !== rescue ? [owner.uid, rescue.uid] : [owner.uid],
       targetUids: isAllySkill ? (enemyDebuffs ? eAlive.map((u) => u.uid) : []) : targets.map((u) => u.uid),
       overrideInfo: {
@@ -2391,7 +2509,11 @@ export function previewCardPlay(state: BattleState, cardUid: string): CardPlayPr
     };
   }
   if (eff?.kind === 'focus_buff') {
-    const topDps = [...pAlive].sort((a, b) => b.atk - a.atk)[0];
+    const byAttack = [...pAlive].sort((a,b)=>b.atk-a.atk||a.slot-b.slot);
+    const topDps = byAttack.find(u=> {
+      const d=DEITIES[u.deityId];
+      return d.basic.power>0 || d.ultimate.power>0 || d.exclusive.skill.power>0;
+    }) ?? byAttack[0];
     return { playable: true, cardUid, beneficiaryUids: topDps ? [topDps.uid] : [], targetUids: [], summaryText: (topDps ? `加持【${DEITIES[topDps.deityId]?.name}】高暴增攻` : sdef.shortTag) + rebate };
   }
   return { playable: true, cardUid, beneficiaryUids: pAlive.map((u) => u.uid), targetUids: [], summaryText: sdef.shortTag + rebate };
@@ -2407,18 +2529,14 @@ export function tuckCard(state: BattleState, cardUid: string): { ok: boolean; re
   if (state.tuckUsedThisRound) return { ok: false, reason: '本轮置底换牌已使用（每轮限1次）', events };
   const idx = state.hand.findIndex((c) => c.uid === cardUid);
   if (idx < 0) return { ok: false, reason: '手牌不存在', events };
-  if (state.drawPile.length === 0 && state.discardPile.length === 0) {
-    return { ok: false, reason: '牌库已空，无法换牌', events };
+  if (drawableCount(state) === 0) {
+    return { ok: false, reason: '本轮没有可换入的牌', events };
   }
   const [card] = state.hand.splice(idx, 1);
-  // Reshuffle discard pile BEFORE tucking so an empty drawPile never redraws the exact same tucked card!
-  if (state.drawPile.length === 0 && state.discardPile.length > 0) {
-    state.drawPile.push(...state.discardPile.splice(0));
-    shuffleDeterministic(state, state.drawPile);
-  }
-  state.drawPile.unshift(card); // Put at bottom of draw pile!
-  state.tuckUsedThisRound = true;
+  // Draw from the eligible pool first, so the exchange cannot return itself.
   drawCards(state, 1, events);
+  state.drawPile.unshift(card);
+  state.tuckUsedThisRound = true;
   return { ok: true, events };
 }
 
@@ -2441,15 +2559,21 @@ export function playCard(state: BattleState, cardUid: string): { ok: boolean; re
   state.cardsPlayedThisRound += 1;
   state.totalCardsPlayed += 1;
 
-  // Move non-reusable card to Exhaust Pile immediately; defer reusable card discard until AFTER drawCards so it can never self-draw!
+  // Drawing two after releasing a single slot queues the remainder until
+  // another play makes space. Queued draws expire at the next full refill.
   const consumed = !card.reusable;
   if (consumed) {
     state.exhaustPile.push(card);
   } else {
     state.reusablePlayedUidsThisRound.push(card.uid);
   }
-  const finalizeReusableDiscard = (): void => {
+  const finishCard = (): void => {
     if (!consumed) state.discardPile.push(card);
+    if (state.pendingDraws && !isForecast(state)) {
+      const count = Math.min(state.pendingDraws, drawableCount(state));
+      const drawn = drawCards(state, count, events).length;
+      state.pendingDraws = state.cardsPlayedThisRound < PLAYS_PER_ROUND ? count - drawn : 0;
+    }
   };
 
   // Three paths (111 or 211) and Chaos Bell share the first-card refund.
@@ -2470,6 +2594,11 @@ export function playCard(state: BattleState, cardUid: string): { ok: boolean; re
   };
   if (card.category==='art') played.artTargets=[...preview.targetUids,...preview.beneficiaryUids];
   events.push(played);
+  if(card.cost>=2 && getTeamTreasurePassive(state,'first_card_refund') && takeProc(state,'bell:ward')){
+    grantTeamRage(state,20,events);
+    for(const ally of state.units)if(ally.alive&&ally.team==='player')
+      addStatus(state,ally,'chaos_bell',{kind:'shield',turns:1,value:ally.maxHp*.12},events);
+  }
 
   const pAlive = state.units.filter((u) => u.alive && u.team === 'player');
   const eAlive = state.units.filter((u) => u.alive && u.team === 'enemy');
@@ -2509,7 +2638,7 @@ export function playCard(state: BattleState, cardUid: string): { ok: boolean; re
 
   // Zhuxian Sword Map passive (sword_intent_stack): card plays stack Sword Mark on primary enemy!
   const swordMapT = getTeamTreasurePassive(state, 'sword_intent_stack');
-  if (swordMapT && eAlive.length > 0 && state.roundTriggerCounts.treasureProcs < 6) {
+  if (swordMapT && eAlive.length > 0 && takeProc(state,'relic:'+swordMapT.treasureId,6)) {
     const primaryFoe = pAlive[0] ? pickPrimaryEnemyTarget(state, pAlive[0], 'any_enemy', true) : eAlive[0];
     if (primaryFoe) {
       state.roundTriggerCounts.treasureProcs += 1;
@@ -2547,7 +2676,7 @@ export function playCard(state: BattleState, cardUid: string): { ok: boolean; re
       if (lowest) addRage(lowest, 8, events, state);
     }
     refreshPlannedActions(state);
-    finalizeReusableDiscard();
+    finishCard();
     return { ok: true, events };
   }
 
@@ -2575,7 +2704,7 @@ export function playCard(state: BattleState, cardUid: string): { ok: boolean; re
 
     if (eff.spiritGain) state.spirit = Math.min(state.maxSpirit + 3, state.spirit + eff.spiritGain);
     played.spiritLeft = state.spirit;
-    if (eff.drawCards) drawCards(state, eff.drawCards, events);
+    if (eff.drawCards) state.pendingDraws += eff.drawCards;
 
     const lvInfo = state.equippedTreasureLevels[tdef.id] || { level: 1, refine: 1 };
     const lvMult = getTreasureActiveMultiplier(lvInfo.level, lvInfo.refine) * laojunBoost;
@@ -2603,7 +2732,7 @@ export function playCard(state: BattleState, cardUid: string): { ok: boolean; re
             for (const st of eff.statuses) {
               if (st.onSelf) continue;
               if (st.primaryOnly && ti > 0) continue;
-              if (nextRand(state) <= (st.chance ?? 1)) addStatus(state, tg, 'treasure', st, events);
+              if (nextRand(state) <= (st.chance ?? 1)) addStatus(state, tg, card.sourceId, st, events);
             }
           }
         }
@@ -2616,7 +2745,7 @@ export function playCard(state: BattleState, cardUid: string): { ok: boolean; re
         if (!tg.alive) continue;
         for (const st of eff.statuses) {
           if (st.onSelf) continue;
-          if (nextRand(state) <= (st.chance ?? 1)) addStatus(state, tg, 'treasure', st, events);
+          if (nextRand(state) <= (st.chance ?? 1)) addStatus(state, tg, card.sourceId, st, events);
         }
       }
     }
@@ -2625,15 +2754,15 @@ export function playCard(state: BattleState, cardUid: string): { ok: boolean; re
       const allyTargets = isAlly && targets.length ? targets : pAlive;
       for (const ally of allyTargets) {
         if (eff.healMaxHpRatio) healUnit(state, null, ally, Math.round(ally.maxHp * eff.healMaxHpRatio * lvMult), events, 'treasure');
-        if (eff.shieldMaxHpRatio) addStatus(state, ally, 'treasure', { kind: 'shield', turns: 2, value: Math.round(ally.maxHp * eff.shieldMaxHpRatio * lvMult) }, events);
+        if (eff.shieldMaxHpRatio) addStatus(state, ally, card.sourceId, { kind: 'shield', turns: 2, value: Math.round(ally.maxHp * eff.shieldMaxHpRatio * lvMult) }, events);
         if (eff.cleanseCount) cleanseDebuffs(state, ally, eff.cleanseCount, null, events);
         if (eff.rageGrant) addRage(ally, eff.rageGrant, events, state);
         if (eff.allyStatuses) {
-          for (const st of eff.allyStatuses) addStatus(state, ally, 'treasure', st, events);
+          for (const st of eff.allyStatuses) addStatus(state, ally, card.sourceId, st, events);
         }
       }
     }
-    finalizeReusableDiscard();
+    finishCard();
     checkWinner(state, events);
     refreshPlannedActions(state);
     return { ok: true, events };
@@ -2644,7 +2773,7 @@ export function playCard(state: BattleState, cardUid: string): { ok: boolean; re
   if (card.category === 'array' && sdef.arraySpec) {
     const anchor = state.units.find((u) => u.uid === preview.anchorUid && u.alive) || pickBestArrayAnchor(state, 'player', sdef.arraySpec.preferredPath);
     if (anchor) deployPlayerArray(state, sdef.id, anchor, events);
-    finalizeReusableDiscard();
+    finishCard();
     return { ok: true, events };
   }
 
@@ -2664,7 +2793,7 @@ export function playCard(state: BattleState, cardUid: string): { ok: boolean; re
     };
     state.playerGuardian = g;
     events.push({ type: 'guardian_set', guardian: { ...g } });
-    finalizeReusableDiscard();
+    finishCard();
     return { ok: true, events };
   }
 
@@ -2676,47 +2805,44 @@ export function playCard(state: BattleState, cardUid: string): { ok: boolean; re
         state.spirit = Math.min(state.maxSpirit + 3, state.spirit + eff.value);
         played.spiritGain=state.spirit-played.spiritLeft;
         played.spiritLeft = state.spirit;
-        drawCards(state, eff.secondaryValue ?? 1, events);
+        state.pendingDraws += eff.secondaryValue ?? 1;
         break;
       case 'swap_protect': {
         const pair = preview.swapPair || pickAutoSwapPair(state);
         if (pair) {
           const [sA, sB] = pair;
           const uA = pAlive.find((u) => u.slot === sA);
-          const uB = pAlive.find((u) => u.slot === sB);
+          // A fallen ally still needs a free slot if revived after this move.
+          const uB = state.units.find((u) => u.team === 'player' && u.slot === sB);
           if (uA) {
             uA.slot = sB;
             if (uB) uB.slot = sA;
             events.push({ type: 'reposition', uidA: uA.uid, slotA: sB, uidB: uB?.uid, slotB: sA, reason: '移形换影' });
-            addStatus(state, uA, 'art', { kind: 'shield', turns: 2, value: Math.round(uA.maxHp * eff.value * laojunBoost) }, events);
-            if (uB) addStatus(state, uB, 'art', { kind: 'shield', turns: 2, value: Math.round(uB.maxHp * eff.value * laojunBoost) }, events);
+            addStatus(state, uA, card.sourceId, { kind: 'shield', turns: 2, value: Math.round(uA.maxHp * eff.value * laojunBoost) }, events);
+            if (uB?.alive) addStatus(state, uB, card.sourceId, { kind: 'shield', turns: 2, value: Math.round(uB.maxHp * eff.value * laojunBoost) }, events);
           }
         }
         break;
       }
-      case 'team_shield':
+      case 'team_lifesteal':
         for (const u of pAlive) {
-          addStatus(state, u, 'art', { kind: 'shield', turns: 2, value: Math.round(u.maxHp * eff.value * laojunBoost) }, events);
-          if (isFrontRow(u) && eff.secondaryValue) addStatus(state, u, 'art', { kind: 'def_up', turns: 2, value: eff.secondaryValue }, events);
+          addStatus(state, u, card.sourceId, { kind: 'lifesteal', turns: 2, value: eff.value }, events);
         }
         break;
       case 'heal_cleanse': {
-        const lowest = [...pAlive].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
         for (const u of pAlive) {
-          const ratio = u === lowest ? eff.value : (eff.secondaryValue ?? 0.16);
-          healUnit(state, null, u, Math.round(u.maxHp * ratio * laojunBoost), events, 'art');
-          cleanseDebuffs(state, u, 2, null, events);
+          healUnit(state, null, u, Math.round(u.maxHp * eff.value * laojunBoost), events, card.sourceId);
+          cleanseDebuffs(state, u, Infinity, null, events);
         }
         break;
       }
       case 'break_array_strike': {
-        const primaryTarget = pAlive[0] ? pickPrimaryEnemyTarget(state, pAlive[0], 'any_enemy', true) : eAlive[0];
-        const tg = (state.enemyArray ? eAlive.find((e) => e.uid === state.enemyArray!.anchorUid) : null) || primaryTarget;
+        const tg = eAlive.find(u => u.uid === preview.targetUids[0]);
         played.artTargets=tg?[tg.uid]:[];
         if (tg) {
           applyDamage(state, null, tg, Math.round(teamAvgAtk * eff.value * laojunBoost), {
             card: cardStrike, element: 'metal',
-            shieldBreakerMult: eff.secondaryValue ?? 2.0,
+            ignoreShield: true,
           }, events);
         }
         if (state.enemyArray) {
@@ -2727,27 +2853,27 @@ export function playCard(state: BattleState, cardUid: string): { ok: boolean; re
       case 'rage_surge':
         for (const u of pAlive) {
           addRage(u, Math.round(eff.value * laojunBoost), events, state);
-          addStatus(state, u, 'art', { kind: 'atk_up', turns: 2, value: eff.secondaryValue ?? 0.15 }, events);
+          addStatus(state, u, card.sourceId, { kind: 'atk_up', turns: 2, value: eff.secondaryValue! }, events);
         }
         break;
       case 'weaken_curse':
         for (const e of eAlive) {
-          addStatus(state, e, 'art', { kind: 'atk_down', turns: 2, value: eff.value }, events);
-          addStatus(state, e, 'art', { kind: 'def_down', turns: 2, value: eff.secondaryValue ?? 0.2 }, events);
+          addStatus(state, e, card.sourceId, { kind: 'atk_down', turns: 2, value: eff.value }, events);
+          addStatus(state, e, card.sourceId, { kind: 'def_down', turns: 2, value: eff.secondaryValue! }, events);
         }
         break;
       case 'focus_buff': {
-        const top = [...pAlive].sort((a, b) => b.atk - a.atk)[0];
+        const top = pAlive.find(u => u.uid === preview.beneficiaryUids[0]);
         if (top) {
-          addStatus(state, top, 'art', { kind: 'crit_up', turns: 2, value: eff.value }, events);
-          addStatus(state, top, 'art', { kind: 'atk_up', turns: 2, value: eff.secondaryValue ?? 0.25 }, events);
+          addStatus(state, top, card.sourceId, { kind: 'crit_up', turns: 2, value: eff.value }, events);
+          addStatus(state, top, card.sourceId, { kind: 'atk_up', turns: 2, value: eff.secondaryValue! }, events);
         }
         break;
       }
     }
   }
 
-  finalizeReusableDiscard();
+  finishCard();
   checkWinner(state, events);
   refreshPlannedActions(state);
   return { ok: true, events };
@@ -2877,17 +3003,15 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
         setTeamGuardian(state, 'player', null);
         state.totalGuardiansTriggered += 1;
         if (actor.isBoss) {
-          // Boss is immune to unconditional cancel -> explicit powerful fallback (-38% dmg + 2-round def_down)!
-          bossDamageNerf = Math.max(0.45, 1 - 0.38 * gMult);
+          bossDamageNerf = 1 - Math.min(GUARDIAN.reductionCap, GUARDIAN.bossReduction * gMult);
           events.push({
             type: 'guardian_triggered',
             guardian: { ...g },
             triggerSourceUid: actor.uid,
             cancelledAction: false,
             bossFallback: true,
-            effectText: `定海镇魂·首领绝技减伤${Math.round((1 - bossDamageNerf) * 10000) / 100}%并破甲！`,
+            effectText: `定海镇魂·首领绝技减伤${Math.round((1 - bossDamageNerf) * 10000) / 100}%`,
           });
-          addStatus(state, actor, 'guardian', { kind: 'def_down', turns: 2, value: 0.25 }, events);
         } else {
           events.push({
             type: 'guardian_triggered',
@@ -2915,18 +3039,15 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
           triggerSourceUid: actor.uid,
           cancelledAction: false,
           bossFallback: false,
-          effectText: `金光护体·全队展开${Math.round(2200 * gMult) / 100}%护盾并反震！`,
+          effectText: `金光护体·全队获得${Math.round(GUARDIAN.groupShield * gMult * 10000) / 100}%护盾`,
         });
         for (const ally of state.units.filter((u) => u.alive && u.team === 'player')) {
-          addStatus(state, ally, 'guardian', { kind: 'shield', turns: 2, value: Math.round(ally.maxHp * 0.22 * gMult) }, events);
+          addStatus(state, ally, 'guardian', { kind: 'shield', turns: 2, value: Math.round(ally.maxHp * GUARDIAN.groupShield * gMult) }, events);
           if (taijiT) {
             cleanseDebuffs(state, ally, 1, null, events);
             addRage(ally, 10, events, state);
           }
         }
-        applyDamage(state, null, actor, Math.round(actor.atk * 0.55 * gMult),
-          { card: { origin: 'guardian' }, isCounter: true, isTrue: true }, events);
-        if (!actor.alive) { checkWinner(state, events); return; }
       } else if (g.trigger === 'on_backline_hit' && hitsBackline) {
         g.triggered = true;
         setTeamGuardian(state, 'player', null);
@@ -2943,7 +3064,7 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
             bossFallback: false,
             effectText: `奇门截影：【${DEITIES[tank.deityId]?.name}】拦截援护并反击！`,
           });
-          applyDamage(state, tank, actor, Math.round(getEffectiveAtk(state, tank) * 0.85 * gMult), { isCounter: true, element: tank.element }, events);
+          applyDamage(state, tank, actor, Math.round(getEffectiveAtk(state, tank) * 0.85 * gMult), { isCounter: true, element: tank.element, card: { origin: g.scrollId } }, events);
           if (!actor.alive) { checkWinner(state, events); return; }
         } else {
           // Fallback when all frontliners have fallen: grant 28% emergency shield to backline!
@@ -3018,11 +3139,6 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
   if (skillKind === 'basic' && skill.rageGain > 0) {
     addRage(actor, skill.rageGain, events, state);
   }
-  // Wuxing Creation Array anchor gains +15 rage per action!
-  const myArrNow = getTeamArray(state, actor.team);
-  if (myArrNow?.effectKey === 'wuxing_creation_array' && myArrNow.anchorUid === actor.uid) {
-    addRage(actor, 15, events, state);
-  }
 
   const hpBefore=actor.hp;
   const stroke=commitStroke(actor,skillKind,events);
@@ -3030,19 +3146,25 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
   if(actor.deityId==='nuwa')
     cast.wardUid=state.units.find(u=>u.alive&&getStatus(u,'heartlink')?.sourceId===actor.uid)?.uid;
   const skillScale = getSkillMultiplier(actor.skillLv);
+  if(skill.id==='nuwa_ex' && hasGift(actor,'nuwa')){
+    const pact=nurture(state.units.filter(u=>u.alive&&u.team===actor.team),actor,events);
+    if(pact?.grew)markGift(cast);
+  }
   const enhanced=skillScale*(1+(stroke?.reserve?.stacks??0)*RESERVE.bonus);
   const effAtk = getEffectiveAtk(state, actor);
-  const westUltMult = actor.team === 'player' && skillKind !== 'basic' && getSynergyTier(state.playerSynergies, 'west') >= 2 ? 1.24 : 1.0;
+  // Late attack growth must not multiply enemy healing or shields.
+  const supportAtk = actor.team === 'enemy' && thunderRatio(state.round) ? getEffectiveAtk(state,actor,true) : effAtk;
 
   // Revival precedes the group heal. A returning unit is eligible for this
   // spell's remaining effects, but doesn't gain an extra turn in the queue.
-  const reviveUlt = skillKind === 'ultimate' && hasGift(actor, 'nuwa');
-  const reviveAll = skillKind === 'exclusive' && hasGift(actor, 'nuwa');
+  const reviveUlt = skill.id==='nuwa_ult' && actor.team==='player';
+  const reviveAll = reviveUlt && hasGift(actor,'nuwa');
   if ((skill.id === 'nuwa_ex' || skill.id === 'guanyin_ex' || reviveUlt) && actor.team === 'player') {
-    const ratio = reviveUlt ? .45 : skill.id === 'guanyin_ex' ? .5 : (reviveAll ? .6 : .55);
+    const ratio = reviveAll ? .60 : skill.id === 'guanyin_ex' ? .5 : .55;
     for (const fallen of state.units) {
-      if (fallen.alive || fallen.team !== 'player') continue;
-      if (reviveUlt || reviveAll) markGift(cast);
+      if (!canRevive(fallen)) continue;
+      if (reviveAll) markGift(cast);
+      fallen.revivals = (fallen.revivals ?? 0) + 1;
       fallen.alive = true;
       fallen.hp = Math.max(1, Math.round(fallen.maxHp * ratio));
       fallen.statuses = [];
@@ -3063,6 +3185,12 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
     const hits = isMultiRandom ? 1 : (skill.hits ?? 1);
     const strong = skillKind !== 'basic';
     const awakened = strong && actor.awakened && actor.team === 'player' ? actor.deityId : undefined;
+    const transcend = awakened === 'hongjun' && actor.daoStacks === DAO_LIMIT;
+    if (transcend) markGift(cast);
+    // One attack, one multiplier. The order of enemies in an area spell
+    // cannot decide who suffers the next kill's extra damage.
+    const fury = actor.deityId === 'luohou'
+      ? 1 + (actor.demonSouls?.length ?? 0) * .20 + (actor.passiveUsed ? .50 : 0) : 1;
     const pursue = skillKind === 'ultimate' && awakened === 'sun_wukong';
     const wind = awakened === 'tieshan' ? {} : undefined;
     // Commit once per legal cast, after cancellation. A kill, transfer or rebound
@@ -3082,6 +3210,7 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
     const conductors = def.passive.key === 'leizhenzi_wings'
       ? targets.filter(foe => getStatus(foe, 'wet') || getStatus(foe, 'shock')) : undefined;
     const hitList = pursue ? [...targets] : targets;
+    let missed: Set<BattleUnit> | undefined;
     let remaining = hits;
     let lotusBloom = false;
     let dispelled = 0;
@@ -3093,7 +3222,7 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
       if (!tg.alive) continue;
 
       // Marks applied by this attack can set up a later strike, never this same cast.
-      if (awakened === 'nezha' && getStatus(tg, 'burn')) lotusBloom = true;
+      const burning = awakened === 'nezha' && getStatus(tg, 'burn');
       const thunderTrial = awakened === 'wen_zhong' && getStatus(tg, 'shock');
       const announced = awakened === 'yang_jian' && tg.intent?.actionKind === 'ultimate' && tg.rage >= 100 &&
         !getStatus(tg, 'seal') && !getStatus(tg, 'stun');
@@ -3105,25 +3234,29 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
       }
 
       const power = ti === 0 ? skill.power : skill.secondaryPower ?? skill.power;
-      const perHitRaw = (effAtk * power * enhanced * (stroke?.risk?1+DUEL.burst:1) * westUltMult * statusMult * bossDamageNerf) / (isMultiRandom ? Math.max(1, hitList.length) : hits);
+      const perHitRaw = (effAtk * power * enhanced * (actor.deityId==='sun_wukong'?2-actor.hp/actor.maxHp:1) * statusMult) / (isMultiRandom ? Math.max(1, hitList.length) : hits);
       const colBonus = !isMultiRandom && skill.target === 'front_enemy' && getColIndex(actor) === getColIndex(tg);
 
       const isAoESkill = skill.target === 'all_enemies' || skill.target === 'enemy_row' || skill.target === 'enemy_col';
       const strikes = pursue ? remaining : hits;
+      let landed = false;
       let prevDuelStacks = actor.deityId === 'sun_wukong' ? (getStatus(tg, 'duel')?.stacks ?? 0) : 0;
       for (let h = 0; h < strikes; h++) {
         if (!actor.alive || !tg.alive) break;
         const shielded = getStatus(tg, 'shield');
         const sunArrow = awakened === 'hou_yi' && (h === 2 || skillKind === 'exclusive');
         if (pursue) remaining--;
+        if (tg.deityId === 'kunpeng' && evadeStrike(state,tg,actor,events)) continue;
+        landed = true;
         const pressing=actor.deityId==='sun_wukong';
         const step=pressing ? getStatus(tg,'duel')?.stacks??0 : 0;
         prevDuelStacks = step;
-        applyDamage(state, actor, tg, perHitRaw*(1+step*DUEL.bonus), {
+        applyDamage(state, actor, tg, perHitRaw*(1+step*DUEL.bonus)*fury, {
           reserve:stroke?.reserve,
           releasedBond:contract?.sourceId,
           element: actor.element,
-          ignoreShield: skill.ignoreShield || sunArrow || !!contract,
+          ignoreShield: skill.ignoreShield || sunArrow || transcend || !!contract,
+          guardianMultiplier: bossDamageNerf,
           shieldBreakerMult: skill.shieldBreakerMult,
           lifesteal: skill.lifesteal,
           executeThreshold: skill.executeThreshold,
@@ -3131,7 +3264,7 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
           isAoE: isAoESkill,
         }, events);
         if(pressing && actor.alive && tg.alive) {
-          addStatus(state,tg,actor.uid,{kind:'duel',turns:2,value:DUEL.bonus},events);
+          addStatus(state,tg,actor.uid,{kind:'duel',turns:5,value:DUEL.bonus},events);
           prevDuelStacks = getStatus(tg, 'duel')?.stacks ?? prevDuelStacks;
         }
         if (sunArrow && actor.alive) {
@@ -3170,6 +3303,11 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
       }
 
       if (!actor.alive) break;
+      if (!landed) {
+        (missed ??= new Set()).add(tg);
+        continue;
+      }
+      if (burning) lotusBloom = true;
       if (pursue && !tg.alive && remaining > 0) {
         const next = resolveSkillTargets(state, actor, skill)[0];
         if (next) {
@@ -3178,7 +3316,7 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
           markGift(cast);
           const carryStacks = Math.min(2, prevDuelStacks || 2);
           for (let d = 0; d < carryStacks; d++) {
-            addStatus(state, next, actor.uid, { kind: 'duel', turns: 2, value: DUEL.bonus }, events);
+            addStatus(state, next, actor.uid, { kind: 'duel', turns: 5, value: DUEL.bonus }, events);
           }
         }
       }
@@ -3192,7 +3330,7 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
         if (mate) {
           yangjianBeamUsed = true;
           markGift(cast);
-          applyDamage(state, actor, mate, Math.round(effAtk * 0.65 * skillScale), {
+          applyDamage(state, actor, mate, Math.round(eyeBeamPower(effAtk,actor.skillLv)), {
             element: 'thunder', isTrue: true, isReaction: true, bonusLabel: '天眼贯列',
           }, events);
         }
@@ -3253,10 +3391,6 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
           }
         }
         linkAllies(state, actor, tg, events);
-        // Jie faction tier-2: basic adds def_down
-        if (skillKind === 'basic' && actor.team === 'player' && getSynergyTier(state.playerSynergies, 'jie') >= 2) {
-          addStatus(state, tg, actor.uid, { kind: 'def_down', turns: 2, value: 0.16 }, events);
-        }
         if (def.passive.key === 'tieshan_wind') {
           addStatus(state, tg, actor.uid, { kind: 'spd_down', turns: 2, value: 0.15 }, events);
         }
@@ -3277,12 +3411,6 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
             state.nextSpiritBonus = (state.nextSpiritBonus ?? 0) + 1;
             emitStatus(actor, events, 'regen', '下轮灵力+1');
           }
-        }
-        // Jiuqu Yellow River Array anchor drains 18 rage + atk_down on hit!
-        if (myArrNow?.effectKey === 'jiuqu_yellow_array' && myArrNow.anchorUid === actor.uid && ti === 0) {
-          suppress(state,tg,18,events,actor);
-          addRage(actor, 12, events, state);
-          addStatus(state, tg, actor.uid, { kind: 'atk_down', turns: 1, value: 0.16 }, events);
         }
         // Tongtian Sword Mark detonation on Ultimate / Exclusive!
         if (def.passive.key === 'tongtian_marks' && skillKind !== 'basic') {
@@ -3322,7 +3450,7 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
     if (pursue && remaining === 0) {
       markGift(cast);
       for (const ally of state.units) if (ally.alive && ally.team === 'player') {
-        addStatus(state, ally, actor.uid, { kind: 'shield', turns: 2, value: Math.round(effAtk * .9) }, events);
+        addStatus(state, ally, actor.uid, { kind: 'shield', turns: 2, value: Math.round(supportAtk * .9) }, events);
       }
     }
     if (lotusBloom) {
@@ -3342,25 +3470,25 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
       } else {
         markGift(cast);
         grantTeamRage(state, 12, events);
-        if (targets[0]?.alive) addStatus(state, targets[0], actor.uid, { kind: 'weak_spot', turns: 2, value: .4 }, events);
+        if (targets[0]?.alive && !missed?.has(targets[0])) addStatus(state, targets[0], actor.uid, { kind: 'weak_spot', turns: 2, value: .4 }, events);
       }
     }
-    if (awakened === 'shen_gongbao' && targets[0]?.alive && shareCurse(state, actor, targets[0], events)) markGift(cast);
+    if (awakened === 'shen_gongbao' && targets[0]?.alive && !missed?.has(targets[0]) && shareCurse(state, actor, targets[0], events)) markGift(cast);
     if (awakened === 'hong_haier') {
-      for (const foe of state.units) if (foe.alive && foe.team === 'enemy' && tickBurn(state, foe, events, 0.35)) markGift(cast);
+      for (const foe of state.units) if (foe.alive && foe.team === 'enemy' && tickBurn(state, foe, events, 0.35, '余焰')) markGift(cast);
     }
 
     // Pangu Banner passive (spell_echo): Ultimate / Exclusive triggers 40% chaos sword-qi echo!
-    if (skillKind !== 'basic' && actor.team === 'player' && state.roundTriggerCounts.treasureProcs < 6) {
+    if (skillKind !== 'basic' && actor.team === 'player') {
       const echoT = getTeamTreasurePassive(state, 'spell_echo');
       const echoFoe = state.units.find((e) => e.alive && e.team === 'enemy');
-      if (echoT && echoFoe) {
+      if (echoT && echoFoe && takeProc(state,'relic:'+echoT.treasureId,6)) {
         state.roundTriggerCounts.treasureProcs += 1;
         events.push({ type: 'treasure_passive', treasureId: echoT.treasureId, treasureName: echoT.name, targetUid: echoFoe.uid, label: '盘古幡·混沌回响' });
-        applyDamage(state, actor, echoFoe, Math.round(effAtk * echoT.val), { isReaction: true, element: actor.element }, events);
+        applyDamage(state, actor, echoFoe, Math.round(effAtk * echoT.val), { isReaction: true, element: actor.element,card:{origin:echoT.treasureId} }, events);
       }
       const smT = getTeamTreasurePassive(state, 'sword_intent_stack');
-      if (smT && echoFoe && echoFoe.alive && state.roundTriggerCounts.treasureProcs < 6) {
+      if (smT && echoFoe?.alive && takeProc(state,'relic:'+smT.treasureId,6)) {
         state.roundTriggerCounts.treasureProcs += 1;
         addStatus(state, echoFoe, actor.uid, { kind: 'sword_mark', turns: 3, value: 1, stacks: 1 }, events);
       }
@@ -3372,15 +3500,17 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
       const oppArr = getTeamArray(state, oppTeam);
       if (oppArr) {
         creditControl(actor);
-        triggerArrayBacklash(state, oppArr, `【${def.name}·${skill.name}】强破大阵`, events, actor.uid);
+        triggerArrayBacklash(state, oppArr, `【${def.name}·${skill.name}】强破大阵`, events);
       }
     }
 
-    // Chan faction tier-2: thunder splash after ultimate/exclusive
-    if (skillKind !== 'basic' && actor.team === 'player' && getSynergyTier(state.playerSynergies, 'chan') >= 2) {
-      const splashTarget = state.units.find((e) => e.alive && e.team === 'enemy');
-      if (splashTarget) {
-        applyDamage(state, actor, splashTarget, Math.round(effAtk * 0.4), { element: 'thunder', isReaction: true }, events);
+    // One response per partner and round. A follow-up is never another cast.
+    if (actor.team === 'player' && hasBond(state.playerSynergies, 'rivals', actor.deityId)) {
+      const partner = livingHero(state, actor.deityId === 'sun_wukong' ? 'yang_jian' : 'sun_wukong');
+      const foe = hitList.find(u => u.alive && u.team !== actor.team && !missed?.has(u));
+      if (partner && foe && !getStatus(partner, 'stun') && takeProc(state, 'rivals:' + partner.uid)) {
+        applyDamage(state, partner, foe, Math.round(getEffectiveAtk(state, partner) * BOND.pursuit / 100),
+          { element:partner.element, isReaction:true, bonusLabel:'斗法·追击' }, events);
       }
     }
   }
@@ -3414,21 +3544,38 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
     for (const ally of destAllies) {
       if (!ally.alive) continue;
       if (actor.deityId === 'nuwa') grantCreation(ally, 1, events);
-      if (skill.healRatio) healUnit(state, actor, ally, Math.round(effAtk * skill.healRatio * enhanced), events);
-      if (skill.shieldRatio) addStatus(state, ally, actor.uid, { kind: 'shield', turns: 2, value: Math.round(effAtk * skill.shieldRatio * enhanced) }, events);
+      if(skill.id==='laojun_ult' && !ally.vitalityBonus) {
+        ally.vitalityBonus=Math.round(baseVitality(ally)*.5);
+        ally.maxHp+=ally.vitalityBonus;
+        emitStatus(ally,events,'regen','延寿·气血上限 +50%');
+      }
+      if (skill.healRatio) healUnit(state, actor, ally, Math.round(supportAtk * skill.healRatio * enhanced), events);
+      if (skill.shieldRatio) addStatus(state, ally, actor.uid, { kind: 'shield', turns: 2, value: Math.round(supportAtk * skill.shieldRatio * enhanced) }, events);
       if (skill.cleanseCount) {
-        const injured = ally.hp < ally.maxHp;
+        // A cleanse can grant reserve even when the preceding heal exactly filled HP.
+        const guanyin = hasGift(actor, 'guanyin');
+        const hpBefore = ally.hp;
+        const reserveBefore = guanyin ? getStatus(ally, 'reserve')?.stacks ?? 0 : 0;
         const removed = cleanseDebuffs(state, ally, skill.cleanseCount, actor, events);
         if (removed && actor.deityId === 'sha_wujing') {
           addStatus(state, ally, actor.uid, {kind:'sutra', turns:2, value:1}, events);
         }
-        if (injured && removed && hasGift(actor, 'guanyin')) markGift(cast);
+        if (guanyin && removed && (ally.hp > hpBefore || (getStatus(ally, 'reserve')?.stacks ?? 0) > reserveBefore)) markGift(cast);
       }
       if (skill.rageGrant) addRage(ally, skill.rageGrant, events, state);
       if (skill.allyStatuses) {
         for (const st of skill.allyStatuses) addStatus(state, ally, actor.uid, st, events);
       }
       if (skill.id === 'tang_sanzang_ult') bank(actor, ally, events);
+      if (skillKind !== 'basic' && hasGift(actor, 'xifang')) {
+        addStatus(state, ally, actor.uid, {kind:'sutra',turns:2,value:1}, events);
+        addRage(ally, 12, events, state);
+        markGift(cast);
+      }
+      if (skillKind !== 'basic' && hasGift(actor, 'yuhuang')) {
+        bank(actor, ally, events);
+        markGift(cast);
+      }
     }
   }
 
@@ -3446,6 +3593,19 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
     }
   }
 
+  if(actor.alive && skill.id==='fuxi_ult'){
+    const foe=state.units.filter(u=>u.alive && u.team!==actor.team).sort((a,b)=>b.rage-a.rage||b.atk-a.atk)[0];
+    if(foe)suppress(state,foe,35,events,actor);
+  }
+  if(actor.alive && skill.id==='laojun_ult'){
+    const foe=state.units.filter(u=>u.alive && u.team!==actor.team)
+      .sort((a,b)=>Number(a.isBoss)-Number(b.isBoss)||b.rage-a.rage||b.atk-a.atk)[0];
+    if(foe)addStatus(state,foe,actor.uid,{kind:'stun',turns:1,value:1},events);
+  }
+  if(actor.alive && actor.deityId==='tongtian' && (actor.swordWill??0)<4){
+    actor.swordWill=(actor.swordWill??0)+1;
+    emitStatus(actor,events,'atk_up','剑势·'+actor.swordWill);
+  }
   if (actor.alive && skill.id === 'bajie_ult') {
     const backMate = otherInColumn(state, actor);
     if (backMate && !isFrontRow(backMate)) bank(actor, backMate, events);
@@ -3486,7 +3646,7 @@ function tickBurn(state: BattleState, u: BattleUnit, events: BattleEvent[], scal
     ?? Math.max(1, Math.round(u.maxHp * 0.055 * Math.max(1, burn.stacks) * burnAmp * scale));
   const owner = state.units.find((caster) => caster.uid === burn.sourceId) ?? null;
   applyDamage(state, owner, u, dot, {
-    isDot: true, isTrue: true, burnShares, bonusLabel, card: isCardSource(burn.sourceId) ? { origin: burn.sourceId } : undefined,
+    isDot: true, isTrue: true, damageShares: burnShares, bonusLabel, card: isCardSource(burn.sourceId) ? { origin: burn.sourceId } : undefined,
   }, events);
   return true;
 }
@@ -3528,25 +3688,24 @@ export function executeArenaRound(state: BattleState): BattleEvent[] {
 
       const regen = getStatus(u, 'regen');
       if (regen) {
-        const healer=state.units.find(caster=>caster.uid===regen.sourceId);
-        healUnit(state,healer??null,u,mend(healer,u.maxHp*regen.value),events,regen.sourceId);
+        // Resolve in application order so only a caster's own overflow can become shield.
+        for (const part of regen.sources ?? [regen]) {
+          const healer = state.units.find(caster => caster.uid === part.sourceId);
+          healUnit(state, healer ?? null, u, mend(healer, u.maxHp * part.value), events, part.sourceId);
+        }
       }
       if ((u.creationStacks ?? 0) >= 3) {
         const nuwa = state.units.find(ally => ally.team === u.team && ally.deityId === 'nuwa');
         healUnit(state, nuwa ?? null, u, mend(nuwa,u.maxHp * .06), events);
       }
+    }
 
-      if (u.team === 'player' && getSynergyTier(state.playerSynergies, 'primordial') >= 2) {
-        healUnit(state, null, u, Math.round(u.maxHp * 0.06), events);
-      }
-      if (u.team === 'player' && getSynergyTier(state.playerSynergies, 'west') >= 2) {
-        cleanseDebuffs(state, u, 1, null, events);
-      }
-
-      // Tick status durations
-      if (u.statuses.length) {
+    // A late ally's regeneration can shield an earlier ally. All effects
+    // from these ticks must cross the same boundary, independent of slot.
+    for (const u of state.units) {
+      if (u.alive && u.statuses.length) {
         for (const st of u.statuses) {
-          if(st.kind!=='heartlink')st.turns -= 1;
+          ageStat(st);
           if (st.burnLayers) {
             st.burnLayers = st.burnLayers.filter((layer) => layer.turns > 1).map((layer) => ({ ...layer, turns: layer.turns - 1 }));
             st.stacks = st.burnLayers.length;
@@ -3558,15 +3717,17 @@ export function executeArenaRound(state: BattleState): BattleEvent[] {
       }
     }
 
-    // Active Array round-end effects (Liangyi Anchor 12% heal, Jiuqu enemy -12 rage)
+    // The final tick still pays out before a formation expires.
     for (const team of ['player', 'enemy'] as const) {
       const arr = getTeamArray(state, team);
       if (!arr) continue;
       if (arr.effectKey === 'liangyi_dust_array') {
-        const anc = state.units.find((u) => u.alive && u.uid === arr.anchorUid);
-        if (anc) healUnit(state, null, anc, Math.round(anc.maxHp * 0.12), events, 'array');
+        const ratio = FORMATION.recovery * formationScale(state, team);
+        for (const ally of state.units) {
+          if (ally.alive && ally.team === team) healUnit(state, null, ally, Math.round(ally.maxHp * ratio), events, arr.scrollId);
+        }
       } else if (arr.effectKey === 'jiuqu_yellow_array') {
-        for (const opp of state.units.filter((u) => u.alive && u.team !== team)) suppress(state,opp,12,events);
+        for (const opp of state.units.filter((u) => u.alive && u.team !== team)) suppress(state,opp,FORMATION.drain,events);
       }
     }
 
@@ -3583,16 +3744,20 @@ export function executeArenaRound(state: BattleState): BattleEvent[] {
     }
 
     checkWinner(state, events);
-    if (!state.winner) {
-      if (state.round >= ROUND_LIMIT) {
-        // Hard round limit safety
-        finishBattle(state, 'enemy', events);
-      } else if (!isForecast(state)) {
-        // The search ends at this round boundary. It never declares next round's enemy
-        // intents, draws the next hand or consumes an actual combat RNG sample.
-        beginRound(state, events);
+    // Give the player the entire round, including the last burn tick, to win.
+    // Armor and shields do not absorb lightning. Interception and rebirth still resolve.
+    const thunder = thunderRatio(state.round);
+    if (!state.winner && thunder) {
+      const exposed = state.units.filter(u => u.team === 'player' && u.alive);
+      for (const u of exposed) {
+        applyDamage(state, null, u, Math.round(u.maxHp * thunder),
+          { isTrue: true, ignoreShield: true, isReaction: true, bonusLabel: '雷劫' }, events);
       }
+      checkWinner(state, events);
     }
+    // Live combat continues until one side falls. Forecasts stop here until
+    // the planner explicitly requests another projected round.
+    if (!state.winner && !isForecast(state)) beginRound(state, events);
   }
 
   return events;
@@ -3651,9 +3816,15 @@ function checkWinner(state: BattleState, events: BattleEvent[]): void {
 // TACTICAL AUTO-CARD SEARCH
 // ==============================================================================
 
+function forecastNextRound(state: BattleState): void {
+  if (!isForecast(state) || state.winner) return;
+  beginRound(state, []);
+  executeArenaRound(state);
+}
+
 /** Resume between candidates for frame-budgeted UI work, or drain synchronously for headless play. */
 export function autoPlanSteps(state: BattleState): Generator<void, AutoPlan> {
-  return searchTurn(state, playCard, executeArenaRound);
+  return searchTurn(state, playCard, executeArenaRound, forecastNextRound);
 }
 
 export function planAutoTurn(state: BattleState): AutoPlan {
@@ -3676,15 +3847,13 @@ export function simulateFullBattle(
 ): { winner: 'player' | 'enemy'; rounds: number; avgHpPct: number; state: BattleState } {
   const { state } = createBattleState(stage, save, seed);
   let guard = 0;
-  while (state.phase !== 'finished' && guard < 30) {
-    guard += 1;
+  while (state.phase !== 'finished') {
+    if (++guard > SIMULATION_ROUND_GUARD) throw new Error('Unresolved simulation '+stage.id+' at round '+state.round);
     if (policy === 'tactical') {
-      let cardGuard = 0;
-      while (cardGuard < 8 && state.phase === 'player_planning') {
-        const uid = pickAutoCardUid(state);
-        if (!uid) break;
-        playCard(state, uid);
-        cardGuard += 1;
+      while (state.phase === 'player_planning' && state.cardsPlayedThisRound < PLAYS_PER_ROUND) {
+        const { tuckUid, sequence } = planAutoTurn(state);
+        if (tuckUid && tuckCard(state, tuckUid).ok) continue;
+        if (!sequence[0] || !playCard(state, sequence[0]).ok) break;
       }
     }
     if (state.phase === 'player_planning') {
@@ -3695,5 +3864,6 @@ export function simulateFullBattle(
   const avgHpPct = pUnits.length
     ? Math.round((pUnits.reduce((s, u) => s + (u.alive ? u.hp / u.maxHp : 0), 0) / pUnits.length) * 1000) / 10
     : 0;
-  return { winner: state.winner || 'enemy', rounds: state.round, avgHpPct, state };
+  if (!state.winner) throw new Error('Finished simulation has no winner');
+  return { winner: state.winner, rounds: state.round, avgHpPct, state };
 }

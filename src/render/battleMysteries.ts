@@ -1,6 +1,7 @@
-import { Brush, GOLD, IVORY, TAU, WHITE, add, bearing, extend } from './battleBrush';
+import { stormFront } from './battleThunder';
+import { Brush, GOLD, IVORY, TAU, WHITE, add, bearing, extend, forkFrame } from './battleBrush';
 import { clamp, lerpPoint, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
-import { apparitionPose, familiar, flow, jet, lightMap } from './battleVision';
+import { apparitionPose, familiar, flow, jet, lightMap, revealCast } from './battleVision';
 import { godslayerPose } from './battleSpellFx';
 import type { GlEngine } from './glEngine';
 
@@ -47,40 +48,46 @@ export function executionerBlade(f:MotionFrame,v:Pose,i:number){
   const station=add(formation,-side*offset*.48*(1-assembly),w*(upward?-.086:.086)*(1-lift));
   const attack=i===a.index%4;
   const returning=!!a.index&&i===(a.index-1)%4;
-  const t=attack?k**1.759:returning?1-smooth(k):0;
+  const recall=a.phase==='recovery'?smooth((a.time-a.contactAt-.05)/.39):0;
+  const t=attack?k**(front?1.49:1.16)*(1-recall):returning?1-smooth(k*1.18):0;
   const target=returning?a.previousPoint??f.target:f.target;
-  const orbit=(a.last&&!attack?smooth(k):0);
+  const orbit=a.last&&!attack?.48*smooth(k)*(1-recall):0;
   const rest=(upward?-1:1)*(side*(1.5-i)*.196+Math.PI*.5+sign*.475*(1-lift))+.029*Math.sin(age*7.1+i);
   const angle=bearing(station,target);
   const aim=rest+Math.atan2(Math.sin(angle-rest),Math.cos(angle-rest))*smooth(t*(wide?3.62:1.52)+orbit);
   const converge=extend(target,angle+Math.PI,w*(.216+.077*i));
   const from=lerpPoint(station,converge,orbit);
-  const tip=curve(from,target,t,w*.199*sign);
+  // Carry the ribbon through the same arc as its sword, including portrait
+  // shots where a vertical offset alone would disappear along the blade.
+  const bow=w*(wide?sign*(front?.176:.093):(upward?1:-1)*side*(i-1.5)*.092);
+  const onArc=(p:number)=>extend(lerpPoint(from,target,p),angle+Math.PI*.5,Math.sin(Math.PI*p)*bow);
+  const tip=onArc(t);
   const length=w*(.318+.173*lift+(wide?.129:.051)*t)*(1-.266*orbit);
   const center=extend(tip,aim,-length*45/96);
-  return {tip,center,length,aim,attack,lift,t,from};
+  return {tip,center,length,aim,attack,lift,t,from,through:onArc(t*.5),recall};
 }
 
 function blades(b:Brush,v:Pose,alpha:number) {
   const f=b.frame, a=f.action;
-  for(let i=0;i<4;i++) {
-    const {tip,center,length,aim,attack,lift,t,from}=executionerBlade(f,v,i);
+  for(let layer=3;layer>=0;layer--) {
+    const i=(a.index+layer)%4;
+    const {tip,center,length,aim,attack,lift,t,from,through,recall}=executionerBlade(f,v,i);
     const tint=JEWELS[i];
     const d=length;
-    const shine=alpha*lift;
-    const charge=attack?.937:.714;
+    const shine=alpha*lift*(attack?1-.52*recall:.65-.28*t);
+    const charge=attack?.78:.38;
     const tail=extend(tip,aim,-length*.824);
     const hilt=extend(center,aim,-length*.317);
-    if(a.awakened)b.star(hilt,d*.097,tint,shine*(1-t)*.73,aim);
-    lightMap(b.gl,'blade',center,d*.496,d*1.341,aim-Math.PI/2,shine*charge,tint);
-    if(attack){
-      const point=extend(tail,aim,-t*d*.693);
-      jet(b.gl,'arrow',point,tip,d*.573,shine*t,tint);
-      flow(b.gl,'swords',from,add(lerpPoint(from,tip,.5),0,d*(i%2?-.21:.21)*t),tip,
-        d*.59,shine*t*.836,a.time*9.3,tint);
+    if(a.awakened)b.star(hilt,d*.084,tint,shine*(1-t)*.56,aim);
+    lightMap(b.gl,'blade',center,d*.371,d*1.173,aim-Math.PI/2,shine*charge,tint);
+    if(attack&&t>.01){
+      const sweep=shine*smooth(t*1.62)*(1-smooth((a.time-a.contactAt)/.134));
+      const point=extend(tail,aim,-t*d*.31);
+      jet(b.gl,'arrow',point,tip,d*.316,sweep*.69,tint);
+      flow(b.gl,'swords',from,through,tip,d*.321,sweep*.63,a.time*9.3,tint);
     }
     b.sprite('prop_sword_'+ARMS[i],center,length,aim,shine);
-    lightMap(b.gl,'splinters',tip,d*.333,d*.333,aim,shine*charge,tint);
+    if(attack)lightMap(b.gl,'splinters',tip,d*.267,d*.267,aim,shine*charge,tint);
   }
 }
 
@@ -124,19 +131,19 @@ function extinction(b:Brush,v:Pose,alpha:number){
 export function qinChord(b:Brush,start:Point,diameter:number,power:number) {
   const f=b.frame,{action:a,launch:k}=f;
   const targets=a.volley?f.receivers:[f.sweepTarget];
-  const tail=smooth((k-.39)/.937);
-  const t=smooth(k);
-  const fade=1-smooth((a.time-a.contactAt)/.16);
-  const light=power*fade*smooth(k*4);
-  if(light<.008)return;
   for(const [i,r] of targets.entries()){
+    const local=a.time-a.contactAt-(a.waveOrder.length?a.waveAt(i):0);
+    const t=a.volley?smooth(1+local/.464):smooth(k);
+    const tail=a.volley?smooth(1+(local-.246)/.464):smooth((k-.39)/.937);
+    const light=power*(1-smooth(local/.16))*smooth(t*4);
+    if(light<.008)continue;
     const bow=diameter*(.105+.059*(i%3));
     const at=(u:number)=>curve(start,r,u,bow);
     const head=at(t);
     const tone=i%2?IVORY:ICE;
-    flow(b.gl,'music',at(tail),at((t+tail)*.5),head,diameter*(a.volley?.122:.144),
+    flow(b.gl,'music',at(tail),at((t+tail)*.5),head,diameter*(a.volley?.079:.144),
       light,a.time*7+i,tone);
-    lightMap(b.gl,'rainbow',head,diameter*.188,diameter*.274,bearing(start,r),light*.926,tone);
+    lightMap(b.gl,'rainbow',head,diameter*.138,diameter*.216,bearing(start,r),light*.88,tone);
   }
 }
 
@@ -203,35 +210,56 @@ function flood(b:Brush,v:Pose,alpha:number){
     flow(b.gl,'ice',jaws,curve(jaws,crest,.5,-w*.112*t),crest,w*.476,power,age*9.3);
   }else{
     const spill=add(lerpPoint(lip,crest,.492),-.054*w*side,w*(.046+.203*t));
-    flow(b.gl,'sea',lip,spill,crest,w*(.183+.223*t),power,age*7.13);
+    flow(b.gl,'sea',lip,spill,crest,w*(.116+.102*t),power*.84,age*7.13);
     for(let i=0;i<3;i++){
       const phase=(age*1.186+i/3)%1;
       const q=curve(near,crest,phase,-.106*w);
-      const d=w*(.224+.176*phase);
+      const d=w*(.152+.087*phase);
       lightMap(b.gl,'tide',q,d*side,d,tilt*.176,power*Math.sin(Math.PI*phase));
     }
   }
-  const d=w*(.333+.399*t);
+  const d=w*(.229+.172*t);
   lightMap(b.gl,'tide',crest,d*side,d*.822,-.16,power*.983);
-  lightMap(b.gl,'shock',add(crest,0,d*.244),d*1.295,d*.387,0,power,ICE);
+  if(!a.volley)lightMap(b.gl,'shock',add(crest,0,d*.244),d*1.295,d*.387,0,power,ICE);
 }
 
 function samadhi(b:Brush,v:Pose,alpha:number){
-  const {w,side,age,anchor}=v;
-  const {action:a,sweepTarget:p,launch:k}=b.frame;
-  const origin=a.awakened?anchor(.793,.318):anchor(.96,.287);
+  const {w,side,age}=v;
+  const f=b.frame,{action:a,sweepTarget:p,launch:k}=f;
+  const wide=f.arena?.split;
+  const up=wide||f.home.y>f.height*.5?1:-1;
   const breath=smooth((age-.142)/.546);
   const t=a.index?1:smooth((k-.066)/.934);
-  const d=w*(.467+.341*breath);
-  const center=spellOrigin(b.frame,add(origin,side*d*(.141+.136*t),-d*.018),d*.54);
-  const jaw=add(center,side*d*.36,-d*.099);
-  const head=curve(jaw,p,t,w*.171);
+  const clear=smooth((a.time-a.contactAt)/.32);
+  // Leave room ahead of the muzzle. In portrait the fork is in the gap
+  // between ranks, so the dragon must approach it from the caster's side.
+  const reach=Math.min(w*.78,f.width*(wide?.29:.481))*(wide?1:.9);
+  const d=reach*(.67+.33*breath)*(1-.135*clear);
+  const pull=.112*(1-breath)+.097*clear;
+  const turn=side*up*(.205*(1-breath)-.197*t+.18*clear-(wide?0:.294));
+  const lip=turn+(side>0?-.268:Math.PI+.268);
+  // Hold the muzzle beside the raised card. Measure from the rotated jaw,
+  // so either facing keeps the flame on the outside until it clears the face.
+  const lane=(f.arena?.unitW??f.width*.215)*.51;
+  const center=spellOrigin(f,{
+    x:wide?f.width*.5-side*reach*(.566+pull-.069*t)
+      :f.width*.5-side*(lane+reach*pull)-Math.cos(lip)*d*.373,
+    y:f.height*(wide?.464:up>0?.559:.344)+up*reach*(pull-.043*t),
+  },d*(wide?.512:.45),d*.512);
+  const jaw=extend(center,lip,d*.373);
+  const head=curve(jaw,p,t,up*d*.093);
+  if(!wide)head.x-=side*d*.094*Math.sin(Math.PI*t);
   const power=alpha*breath;
-  familiar(b.gl,'fireDragon',center,d*side,side*.072,power,WHITE,breath);
-  lightMap(b.gl,'fire',jaw,d*.413,d*.359,side*.177,power*.748);
-  flow(b.gl,'flame',jaw,curve(jaw,head,.5,.113*w*t),head,w*(.22+.334*t),power,age*11.2);
-  lightMap(b.gl,'fireLotus',head,d*.855,d*.816,0,power*t);
-  if(a.awakened)lightMap(b.gl,'wheel',jaw,d*.413,d*.413,age*2.84,power*.938);
+  familiar(b.gl,'fireDragon',center,d*side,turn,power,WHITE,breath);
+  const flame=power*(1-clear);
+  if(flame<.01)return;
+  lightMap(b.gl,'fire',jaw,d*(.18+.15*t),d*.25,turn,flame*.71);
+  if(t>.01){
+    const bend=curve(jaw,head,.5,up*d*.071*t);
+    if(!wide)bend.x-=side*d*.094*t;
+    flow(b.gl,'flame',jaw,bend,head,d*(.094+.135*t),flame,age*8.6);
+  }
+  if(a.awakened&&t>.06)lightMap(b.gl,'fireLotus',head,d*.292,d*.269,turn,flame*t*.76);
 }
 
 function typhoon(b:Brush,v:Pose,alpha:number){
@@ -241,16 +269,15 @@ function typhoon(b:Brush,v:Pose,alpha:number){
   const power=alpha*smooth((age-.211)/.548);
   const release=a.index?1:smooth(k);
   const center=curve(fan,p,release,w*.124);
-  const d=w*(.278+.394*release);
+  const d=w*(.236+.218*release);
   const dir=bearing(fan,center);
   for(let i=0;i<4;i++){
     const t=i/3;
     const pos=add(center,side*Math.sin(age*7.8+i)*w*.047,w*(.234-t*.436));
     const width=d*(.442+t*.694);
     lightMap(b.gl,'jade',pos,side*width,width*.406,Math.sin(age*6.83+t)*.218,power*.786);
-    lightMap(b.gl,'shock',pos,width,width*.243,.143,power*.56,JADE);
   }
-  flow(b.gl,'jade',fan,curve(fan,center,.5,-w*.18*release),center,w*.512,power*.924,age*9.42);
+  flow(b.gl,'jade',fan,curve(fan,center,.5,-w*.18*release),center,w*.256,power*.842,age*9.42);
   lightMap(b.gl,'frost',center,d*.674,d*.922,dir,power*.829,JADE);
 }
 
@@ -293,40 +320,6 @@ function curse(b:Brush,v:Pose,alpha:number){
   for(const dir of [-1,1]){
     const rune=extend(eye,age*2.879+dir*Math.PI/2,d*.317);
     b.sprite('prop_stone_violet',rune,d*.134,age*3.12,power);
-  }
-}
-
-// The first discharge follows the occupied columns. Only the uppermost
-// receiver in each column calls a leader. Lower cards share the same
-// channel, without painting a second ray over the first.
-export function stormFront(b:Brush,source:Point,span:number,alpha:number,tint:RGB) {
-  const f=b.frame,{action:a,launch:k}=f;
-  const light=alpha*smooth(k*3.4)*(1-smooth((a.time-a.contactAt)/.14));
-  if(light<.008)return;
-  const wing=a.cast.deityId==='leizhenzi',edict=a.cast.deityId==='yuanshi';
-  const size=f.arena?.unitH??span*.49;
-  const columns=new Map<number,Point[]>();
-  for(const p of f.receivers){
-    const row=columns.get(p.x);
-    if(row)row.push(p);else columns.set(p.x,[p]);
-  }
-  for(const [x,points] of columns){
-    points.sort((p,q)=>p.y-q.y);
-    const slant=wing?Math.max(-size*.31,Math.min(size*.31,(source.x-x)*.38)):0;
-    const cloud={x:x+slant,y:Math.max(f.height*.075,points[0].y-size*.683)};
-    const from=wing?add(source,Math.max(-span*.71,Math.min(span*.71,(x-source.x)*.61)),0):source;
-    const end=lerpPoint(from,cloud,smooth(k/.65));
-    const bow=wing?size*.346:0;
-    flow(b.gl,wing?'storm':'bolt',from,curve(from,end,.5,bow),end,
-      size*(wing?.305:.208),light*(1-.77*smooth((k-.528)/.472)),a.time*6,tint);
-    const fall=smooth((k-.615)/.385);
-    for(const [i,p] of points.entries()){
-      // A short fork branches over the rear card as the leader falls.
-      // Neither row gets a bright contact before the shared combat tick.
-      const start=i?add(p,-slant,-size*.71):cloud;
-      const hit=lerpPoint(start,p,fall);
-      jet(b.gl,edict?'heaven':'bolt',start,hit,size*(edict?.352:.529),light*.89,tint);
-    }
   }
 }
 
@@ -376,7 +369,7 @@ function tempest(b:Brush,v:Pose,alpha:number) {
   }
 
   if(a.volley){
-    stormFront(b,tip,span,light,tint);
+    stormFront(b,tip,span,light);
   }else{
     const contact=lerpPoint(tip,target,k**1.438);
     const strength=light*smooth(k*2.47);
@@ -388,17 +381,29 @@ function tempest(b:Brush,v:Pose,alpha:number) {
 function imperialStorm(b:Brush,v:Pose,alpha:number){
   const {w,side,age,anchor}=v;
   const {action:a,launch:k,target}=b.frame;
-  const tip=spellOrigin(b.frame,a.awakened?anchor(.898,.222):anchor(.66,.102),w*.247);
-  const power=alpha*smooth((age-.271)/.58);
+  const tip=spellOrigin(b.frame,a.awakened?anchor(.795,.268):anchor(.66,.198),w*.247);
+  const raise=smooth((age-.271)/.58);
   const release=a.index?1:smooth((k-.056)/.944);
-  const mast=spellOrigin(b.frame,add(tip,side*.217*w,.317*w),w*.269,w*.336);
-  b.sprite('prop_pangu_banner',mast,w*.383,side*(.19-.31*release),power);
+  const settle=smooth((a.time-a.contactAt)/.38);
+  const power=alpha*raise;
+  // Wind up at the foot of the standard. Keep the discharge pinned to
+  // the painted eyelet as the shaft tips forward and settles.
+  const width=w*(.327+.078*raise-.045*settle);
+  const turn=side*(-.32+.188*raise+.38*release-.166*settle);
+  const mast=spellOrigin(b.frame,add(tip,side*w*(.051+.097*release),
+    w*(.369-.168*raise+.071*release+.097*settle)),w*.271,w*.341);
+  const eye=extend(mast,turn-Math.PI*.5,width*48/72);
+  b.sprite('prop_pangu_banner',mast,width,turn,power);
   for(let i=0;i<3;i++){
-    const pearl=extend(tip,age*1.973+TAU*i/3,w*.182);
-    b.sprite('prop_jade_ruyi',pearl,w*.099,age*1.177,power);
-    jet(b.gl,'bolt',pearl,mast,w*.162,power*.699,IVORY);
+    const gather=smooth((k+.12-i*.117)/.515);
+    if(gather>=1)continue;
+    const angle=side*(age*.93+TAU*i/3);
+    const pearl=extend(eye,angle,w*(.172-.099*gather));
+    const glow=power*(1-gather);
+    b.sprite('prop_jade_ruyi',pearl,w*.094,angle,glow);
+    jet(b.gl,'bolt',pearl,eye,w*.118,glow*.72,IVORY);
   }
-  if(a.volley)return stormFront(b,mast,w*.316,power,IVORY);
+  if(a.volley)return stormFront(b,eye,w*.316,power);
   const top=add(target,side*w*(a.index%2?.121:-.138),-Math.max(w*.422,target.y-b.frame.height*.095));
   const contact=lerpPoint(top,target,k**1.438);
   const strength=power*smooth(k*2.4);
@@ -475,7 +480,10 @@ const spells:Record<string,Spell>={
 export function drawMystery(gl:GlEngine,f:MotionFrame) {
   const render=spells[f.action.cast.deityId];
   if(!render)return false;
-  const alpha=f.fade*smooth(f.windup*1.471);
+  f=forkFrame(f);
+  const a=f.action;
+  const sustain=a.volley && a.route==='chord'?1-smooth((a.time-a.contactAt-a.waveAt(f.receivers.length-1))/.216):f.fade;
+  const alpha=sustain*smooth(f.windup*1.471)*revealCast(f);
   if(alpha>.009){
     const b=new Brush(gl,f);
     gl.beginFxBatch();

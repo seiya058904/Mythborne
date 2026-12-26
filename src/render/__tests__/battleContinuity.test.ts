@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { DEITIES } from '../../data/deities';
 import { battleLayout } from '../../ui/battleLayout';
 import { SkillTrack, type Damage } from '../battleMotion';
-import { drawMartial, martialPose, strikeFront } from '../battleMartial';
+import { drawMartial, martialPose } from '../battleMartial';
 import { drawGrace } from '../battleGrace';
 import { drawMystery, executionerBlade } from '../battleMysteries';
+import { drawWave } from '../battleHeavenfall';
 import { drawStrikeArt } from '../battleStrikeArt';
 import { apparitionPose, lightMaps } from '../battleVision';
 import type { GlEngine, PropDrawItem } from '../glEngine';
@@ -37,24 +38,54 @@ function observer() {
 describe.each([[390,844],[1280,720]])('strong attack continuity at %ix%i',(width,height)=>{
   const arena=battleLayout(width,height,false);
   const home=arena.coordinates('player',3),target=arena.coordinates('enemy',4);
-  it('seats the spear in one victim and its fire or frost in the other',()=>{
+  it('turns the staff without parking the tip, and hits the actual card after a transfer',()=>{
+    for(const form of [false,true]) {
+      const action=sequence('sun_wukong',['b','b','c'],form);
+      let last=target;
+      for(const next of [target,arena.coordinates('enemy',0)]) {
+        action.advance(4);
+        action.land(last,action.sample(home,last,width,height,false,arena).actor);
+        action.nextStroke(next);
+        const sample=(k:number)=>{
+          action.time=action.launchAt+k*(action.contactAt-action.launchAt);
+          return martialPose(action.sample(home,next,width,height,false,arena));
+        };
+        const start=sample(0).rod.tip;
+        expect(start.x).toBeCloseTo(last.x,4);
+        expect(start.y).toBeCloseTo(last.y,4);
+        expect(sample(.55).drive).toBeGreaterThan(.11);
+        expect(sample(.8).drive).toBeGreaterThan(.5);
+        expect(sample(.95).drive).toBeLessThan(.95);
+        const end=sample(1).rod.tip;
+        expect(end.x).toBeCloseTo(next.x,4);
+        expect(end.y).toBeCloseTo(next.y,4);
+        last=next;
+      }
+    }
+  });
+  it('withdraws the spear after the near card before reaching the far card',()=>{
     for(const id of ['ao_bing','nezha'])for(const team of ['player','enemy'] as const){
-      const action=sequence(id,['b','c'],true);
-      action.time=action.contactAt;
       const source=arena.coordinates(team==='player'?'enemy':'player',3);
       for(let slot=0;slot<3;slot++){
-        const cards=[slot,slot+3].map(i=>arena.coordinates(team,i));
-        const center={x:cards[0].x,y:(cards[0].y+cards[1].y)*.5};
-        const f=action.sample(source,center,width,height,false,arena);
-        f.receivers=cards;
-        const p=martialPose(f),tip=p.rod.tip;
-        expect(cards.some(c=>Math.hypot(tip.x-c.x,tip.y-c.y)<1e-5)).toBe(true);
-        const ends=strikeFront(f,p);
-        expect(ends).toHaveLength(2);
-        ends.forEach((end,i)=>{
-          expect(end.x).toBeCloseTo(cards[i].x,6);
-          expect(end.y).toBeCloseTo(cards[i].y,6);
-        });
+        const action=sequence(id,['b','c'],true);
+        const cards=[slot,slot+3].map((n,i)=>({...arena.coordinates(team,n),id:i?'b':'c'}));
+        action.planWave(cards,'b',source);
+        const ordered=action.waveOrder.map(key=>cards.find(p=>p.id===key)!);
+        const distance=(p:typeof source)=>Math.hypot(p.x-source.x,p.y-source.y);
+        expect(distance(ordered[0])).toBeLessThan(distance(ordered[1]));
+        const sample=(k:number)=>{
+          action.time=action.contactAt+action.waveAt(0)+k*(action.waveAt(1)-action.waveAt(0));
+          const f=action.sample(source,ordered[0],width,height,false,arena);
+          f.receivers=ordered;
+          return martialPose(f).rod.tip;
+        };
+        action.time=action.contactAt;
+        action.land(ordered[0],action.sample(source,ordered[0],width,height,false,arena).actor);
+        expect(distance(sample(.25))).toBeLessThan(distance(sample(0)));
+        for(const i of [0,1]){
+          expect(sample(i).x).toBeCloseTo(ordered[i].x,6);
+          expect(sample(i).y).toBeCloseTo(ordered[i].y,6);
+        }
       }
     }
   });
@@ -82,19 +113,34 @@ describe.each([[390,844],[1280,720]])('strong attack continuity at %ix%i',(width
       }
     }
   });
-  it('brings each branch of lightning to its own occupied slot on the hit frame',()=>{
+  it('lands lightning once per card, only as the wave reaches that card',()=>{
     for(const id of ['leizhenzi','wen_zhong','yuanshi']){
-      const action=sequence(id,['b','c','d','e'],true);
-      action.time=action.contactAt;
-      const f=action.sample(home,target,width,height,false,arena);
-      f.receivers=[2,4,5,0].map(i=>arena.coordinates('enemy',i));
-      const {gl,layers}=observer();
-      drawMystery(gl,f);
+      const cards=[0,1,2,3,4,5].map(i=>({...arena.coordinates('enemy',i),id:String(i)}));
+      const action=sequence(id,cards.map(c=>c.id),true);
+      action.planWave(cards,'1');
+      const points=action.waveOrder.map(key=>cards[Number(key)]);
       const texture=id==='yuanshi'?lightMaps.heaven:lightMaps.bolt;
-      const bolts=layers.filter(([key,i])=>key==='brushfire'&&i===texture).slice(-f.receivers.length);
-      for(const p of f.receivers){
-        expect(bolts.some(([,,x,y,,h,turn])=>
-          Math.hypot(x-h*.46*Math.sin(turn)-p.x,y+h*.46*Math.cos(turn)-p.y)<1e-5),id).toBe(true);
+      for(const time of [0,...points.map((_,i)=>action.waveAt(i)),action.sweepTime]){
+        action.time=action.contactAt+time;
+        const f=action.sample(home,points[0],width,height,false,arena);
+        f.receivers=points;
+        const {gl,layers}=observer();
+        drawMystery(gl,f);
+        drawWave(gl,f);
+        const bolts=layers.filter(([key,i])=>key==='brushfire'&&i===texture);
+        points.forEach((point,i)=>{
+          const landed=bolts.filter(([,,x,y,,h,turn])=>
+            Math.hypot(x-h*.46*Math.sin(turn)-point.x,y+h*.46*Math.cos(turn)-point.y)<1e-5);
+          const delta=time-action.waveAt(i);
+          if(delta<0||delta>.29)expect(landed,id).toHaveLength(0);
+          if(delta===0)expect(landed,id).toHaveLength(1);
+          if(landed.length){
+            const [,,x,y,,h,turn]=landed[0];
+            const start={x:x+h*.46*Math.sin(turn),y:y-h*.46*Math.cos(turn)};
+            for(const other of points)if(other!==point)
+              expect(Math.hypot(start.x-other.x,start.y-other.y),id).toBeGreaterThan(arena.unitH*.51);
+          }
+        });
       }
     }
   });
@@ -129,12 +175,12 @@ describe.each([[390,844],[1280,720]])('strong attack continuity at %ix%i',(width
     expect(paint()).toEqual({props:[],plates:[]});
   });
 
-  it('keeps the wings and feather tips inside both margins, with one cloud per column',()=>{
+  it('keeps the wings inside both margins and gathers both trails over the first target',()=>{
     for(const team of ['enemy','player'] as const)for(const awakened of [false,true]){
       const action=sequence('leizhenzi',['u','v','w','x','y','z'],awakened);
       const cards=Array.from({length:6},(_,i)=>arena.coordinates(team,i));
       const source=arena.coordinates(team==='enemy'?'player':'enemy',4);
-      for(const aim of cards)for(const k of [0,.37,.66]){
+      for(const aim of cards)for(const k of [0,.37,.66,.78]){
         action.time=action.launchAt+k*(action.contactAt-action.launchAt);
         const f=action.sample(source,aim,width,height,false,arena);
         f.receivers=cards;
@@ -144,7 +190,11 @@ describe.each([[390,844],[1280,720]])('strong attack continuity at %ix%i',(width
         const xs=[...ends,wing.x-wing.w/2,wing.x+wing.w/2];
         expect(Math.min(...xs)).toBeGreaterThan(width*.04);
         expect(Math.max(...xs)).toBeLessThan(width*.96);
-        if(k>.51)expect(ends).toHaveLength(2+new Set(cards.map(p=>p.x)).size);
+        if(k>.51)expect(ends).toHaveLength(4);
+        if(k>.73){
+          expect(ends[2]).toBeCloseTo(ends[3],5);
+          expect(Math.abs(ends[2]-aim.x)).toBeLessThan(arena.unitW*.5);
+        }
         expect(action.index).toBe(0);
       }
     }

@@ -72,6 +72,8 @@ export type SignatureVfxId =
   | 'basic_spell';
 
 export type StatusKind =
+  | 'lifesteal'    // Heal from effective direct HP damage
+  | 'debuff_immunity' // Block debuffs through the end of this round
   | 'tailwind'     // Ignites a column on the next offensive cast
   | 'kindling'     // Another caster can trigger a bonus burn tick
   | 'sutra'        // Wards one hostile status and marks the caster
@@ -100,7 +102,9 @@ export type StatusKind =
   | 'regen';       // Round-end HoT heal
 
 export interface StatusEffect {
-  shares?: ReadonlyArray<{sourceId:string; amount:number}>;
+  /** Sources are replaced immutably so queued combat frames keep their own clocks. */
+  sources?: ReadonlyArray<{sourceId:string; value:number; turns:number}>;
+  shares?: ReadonlyArray<{sourceId:string; amount:number; turns?:number}>;
   burnLayers?: Array<{ sourceId: string; turns: number; cap: number }>;
   id: string;
   kind: StatusKind;
@@ -328,7 +332,7 @@ export interface SecretScrollDef {
   id: string;
   name: string;
   category: 'art' | 'array' | 'guardian';
-  cost: number;                  // 1..3 spirit
+  cost: number;                  // 0..3 spirit
   reusable?: boolean;            // Only a very small curated subset returns to deck
   unlockSource: string;          // 'starter' | 'stage:1-3' | 'stage:2-3' | 'endless:1' etc.
   artId: string;
@@ -339,7 +343,7 @@ export interface SecretScrollDef {
   artEffect?: {
     kind:
       | 'heal_cleanse'
-      | 'team_shield'
+      | 'team_lifesteal'
       | 'spirit_draw'
       | 'swap_protect'
       | 'focus_buff'
@@ -360,11 +364,11 @@ export interface SecretScrollDef {
     anchorBonusDesc: string;
     backlashDesc: string;
     effectKey:
-      | 'zhuxian_sword_array'    // 诛仙剑阵 (仙法阵眼: 暴击追击剑气; 全队增伤+破甲; 反噬: 全队灼伤破甲)
-      | 'liangyi_dust_array'     // 两仪微尘阵 (玄道阵眼: 护体减伤+回血; 全队护盾与减伤; 反噬: 护盾碎裂+降攻)
-      | 'wuxing_creation_array'  // 五行造化阵 (任意主C阵眼: 连携翻倍; 全队五行反应+充能; 反噬: 灵力停滞+减速)
-      | 'bagua_iron_array'       // 八卦玄甲阵 (武道前排阵眼: 嘲讽反伤+格挡; 全队前排减伤与反击; 反噬: 阵眼晕眩+全队易伤)
-      | 'jiuqu_yellow_array';    // 九曲黄河阵 (仙法/玄道阵眼: 削敌怒与攻; 敌方全队降攻降速; 反噬: 己方失怒25)
+      | 'zhuxian_sword_array'
+      | 'liangyi_dust_array'
+      | 'wuxing_creation_array'
+      | 'bagua_iron_array'
+      | 'jiuqu_yellow_array';
   };
   // For 'guardian' (护法卡)
   guardianSpec?: {
@@ -373,11 +377,11 @@ export interface SecretScrollDef {
     effectDesc: string;
     bossFallbackDesc: string;    // Explicitly tells player how it handles Boss immunity!
     effectKey:
-      | 'jin_guang_shield'       // 金光护体符: 敌方群攻时展开高额全队护盾并反震
-      | 'ding_hai_counter'       // 定海镇魂印: 敌方施放绝技时打断普敌；Boss免疫打断则改为伤害-38%并破甲
-      | 'tishen_straw_doll'      // 替身草人诀: 友方遭致命伤时免死保留28%血量并隐匿加盾
-      | 'qimen_intercept'        // 奇门截影阵: 敌方奇袭/穿透后排时强制转移至前排并反击
-      | 'qingxin_mirror';        // 清心玉镜诀: 敌方施加控场/减益时免疫净化并全队+15怒
+      | 'jin_guang_shield'
+      | 'ding_hai_counter'
+      | 'tishen_straw_doll'
+      | 'qimen_intercept'
+      | 'qingxin_mirror';
   };
 }
 
@@ -435,6 +439,8 @@ export interface PackTierDef {
   subtitle: string;
   costJade: number;
   cardsPerPack: number;
+  /** Progress toward individual first copies, including free packs. */
+  originStep: number;
   artKey: string;
   weights: [number, number, number, number, number];
   guaranteeMinRarity?: Rarity;
@@ -520,6 +526,8 @@ export interface SaveSlotData {
   freeTreasurePacks: Record<'postnatal' | 'innate' | 'chaos_vault', number>;
   pityEpic: number;
   pityLegend: number;
+  /** Shared, non-spendable progress toward the two individual guarantees. */
+  originProgress: number;
   treasurePitySupreme: number;
   treasurePityChaos: number;
   roster: Record<string, OwnedDeity>;
@@ -559,6 +567,15 @@ export interface EnemyIntent {
 }
 
 export interface BattleUnit {
+  /** Actual returns after death, shared by every rescuer for this battle only. */
+  revivals?: number;
+  daoStacks?: number;
+  daoVitality?: number;
+  /** Replaced on gain so projected turns never alter a live kill ledger. */
+  demonSouls?: readonly string[];
+  vitalityBonus?: number;
+  bastion?: number;
+  swordWill?: number;
   uid: string;
   awakened?: boolean;            // Taken from the deployed character. Never inferred for an opponent.
   deityId: string;
@@ -600,10 +617,14 @@ export interface BattleUnit {
   exclusiveCasts: number;
 }
 
+export type BondId = 'sanqing' | 'creation' | 'rivals' | 'flame' | 'pilgrimage' | 'zixiao' | 'daomo';
+
 export interface ActiveSynergy {
-  faction: FactionId;
+  id: BondId;
+  rank: 'SSS' | 'SS' | 'S' | 'A';
+  members: readonly string[];
   count: number;
-  tier: 0 | 1 | 2;
+  tier: 0 | 1;
   name: string;
   bonusText: string;
 }
@@ -741,6 +762,7 @@ export type BattleEvent =
       hpAfter?: number;
       shieldAfter?: number;
       effective?: number;        // Actual HP removed, excluding overkill
+      dodged?: boolean;          // The strike missed before shielding or on-hit effects
       crit: boolean;
       elementMod: 'advantage' | 'resist' | 'neutral';
       isTrue?: boolean;
@@ -760,7 +782,8 @@ export type BattleEvent =
     }
   | { type: 'heal'; sourceUid: string; targetUid: string; amount: number; revive?: boolean }
   | { type: 'shield'; sourceUid: string; targetUid: string; amount: number; shieldAfter?: number }
-  | { type: 'status'; targetUid: string; kind: StatusKind; applied: boolean; label: string; statusesAfter?: StatusEffect[]; creationStacksAfter?: number; pulse?: SkillPulse; hpAfter?: number }
+  | { type: 'status'; targetUid: string; kind: StatusKind; applied: boolean; label: string; statusesAfter?: StatusEffect[]; creationStacksAfter?: number; pulse?: SkillPulse; hpAfter?: number; maxHpAfter?: number; swordWillAfter?: number; bastionAfter?: number; vitalityBonusAfter?: number;
+      daoStacksAfter?: number; daoVitalityAfter?: number; demonSoulsAfter?: number; demonRebornAfter?: boolean }
   | { type: 'rage'; targetUid: string; delta: number; value: number }
   | { type: 'death_intercept'; targetUid: string; label: string; healAmount: number }
   | { type: 'death'; targetUid: string; killerUid: string }
@@ -776,7 +799,7 @@ export interface BattleState extends CardContribution {
   phase: 'player_planning' | 'finished';
   winner: 'player' | 'enemy' | null;
   units: BattleUnit[];
-  // Faction synergies & 3-Path Treasure Resonance
+  // Character bonds & 3-Path Treasure Resonance
   playerSynergies: ActiveSynergy[];
   enemySynergies: ActiveSynergy[];
   equippedTreasureIds: string[];
@@ -789,6 +812,8 @@ export interface BattleState extends CardContribution {
   hand: CombatCardInstance[];
   exhaustPile: CombatCardInstance[];
   discardPile: CombatCardInstance[];   // Only reusable cards go here to reshuffle!
+  sealedPile: CombatCardInstance[];    // Fallen owners' unused exclusives, outside the hand and deck.
+  pendingDraws: number;               // Draws waiting for a hand slot during this planning phase.
   tuckUsedThisRound: boolean;          // Allows 1 free tactical "置底换牌" per round!
   cardsPlayedThisRound: number;
   previousExclusivePath?: PathType; // Only consecutive successful plays can pair.

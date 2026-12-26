@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>界面对照 · 封神录 V7</title>
+<style>
+:root{color-scheme:dark;--ink:#071e1c;--gold:#f1cf86;--jade:#88e2c5;--warm:#f4e9cc;--muted:#aed1c6;--rule:#ac945365;--line:#cee8db2b;--serif:"Songti SC","STSong","SimSun",serif}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:var(--warm);background:radial-gradient(ellipse 74% 290px at 25% -20px,#17483e,transparent),var(--ink);font:15px/1.62 "Microsoft YaHei","PingFang SC",sans-serif}
+h1,h2,h3,p,dl,dd,figure{margin:0}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0;touch-action:manipulation}
+button:hover{color:var(--gold);background-color:#2e635544}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:3px;z-index:1}
+main{max-width:1410px;margin:auto;padding:20px clamp(14px,2.5vw,42px) 24px}
+header,.heading,.tools,.modes,.pair,figcaption,.zoomTitle{display:flex;align-items:center}
+header{justify-content:space-between;gap:16px;margin-bottom:17px}
+.heading{gap:13px}
+header svg{width:43px;flex:none;color:var(--gold)}
+h1{font:700 clamp(24px,3vw,35px)/1.3 var(--serif);letter-spacing:.14em}
+small,.meta,.muted,dt{color:var(--muted);font-size:13px}
+.meta{text-align:right}
+.meta strong{font:600 22px Georgia,serif;color:var(--gold)}
+nav{display:grid;grid-template-columns:repeat(4,1fr);border-block:1px solid var(--rule);margin-bottom:22px}
+nav button{position:relative;min-height:49px;font-weight:600;font-size:17px;color:var(--muted)}
+nav [aria-pressed=true]{background:linear-gradient(#0e3730,#154b40);color:var(--gold);box-shadow:inset 0 -2px}
+nav [aria-pressed=true]:after{content:"";position:absolute;width:8px;height:8px;left:50%;bottom:0;transform:translate(-50%,50%) rotate(45deg);background:var(--gold);border:1px solid #84642c}
+article{display:grid;grid-template-columns:minmax(0,2.15fr) minmax(282px,1fr);grid-template-rows:auto auto;gap:0 clamp(22px,3vw,52px);align-content:start}
+.summary{grid-area:1/2;align-self:end}
+.notes{grid-area:2/2;align-self:start}
+.summary,.notes{max-width:440px}
+.scene{color:var(--gold);letter-spacing:.06em;font-size:14px}
+h2{font:700 clamp(22px,2vw,29px)/1.42 var(--serif);text-wrap:balance;margin:5px 0 14px}
+dl{display:flex;align-items:center;text-align:center;background:linear-gradient(90deg,transparent,#194739a3,transparent);padding:11px 0;border-block:1px solid var(--rule);margin:5px 0 21px}
+dl div{flex:1}
+dl div+div{border-left:1px solid var(--rule)}
+dd{font:600 26px/1.35 Georgia,var(--serif);color:var(--jade)}
+.copy{display:grid;text-wrap:pretty;grid-template-columns:auto 1fr;gap:10px;margin:10px 0}
+.copy b{color:var(--muted)}
+.copy b.after{color:var(--jade)}
+h3{display:flex;align-items:center;gap:8px;margin:20px 0 6px;color:var(--gold);font-size:15px}
+h3:before{content:"";display:block;width:6px;height:6px;transform:rotate(45deg);border:1px solid currentColor;margin:1px}
+h3:after{content:"";height:1px;background:linear-gradient(90deg,var(--rule),transparent);flex:1}
+.muted{margin-top:10px}
+.stage{grid-area:1/1/3;min-width:0;align-self:center}
+.pair{justify-content:center;align-items:start;gap:clamp(10px,1.45vw,24px)}
+figure{flex:1;max-width:calc(clamp(410px,100dvh - 245px,660px) * var(--ratio));min-width:0}
+figcaption{justify-content:space-between;padding-bottom:8px;font-size:14px;color:var(--muted)}
+figcaption b{font-size:16px}
+figcaption svg{width:18px;height:18px;vertical-align:-4px;margin-right:5px}
+figure+figure b{color:var(--jade)}
+.crop{position:relative;display:block;width:100%;aspect-ratio:var(--ratio);background:#081714;overflow:hidden;cursor:zoom-in;box-shadow:0 10px 24px #0003}
+.crop img{position:absolute;max-width:none;height:auto;display:block}
+.crop:after{content:"";inset:0;pointer-events:none;position:absolute;border:1px solid #d0b87970}
+.crop:hover:after{border-color:var(--gold)}
+figure:hover figcaption{color:var(--gold)}
+figcaption button{font-size:13px;min-height:28px}
+.switch{display:none}
+.modes{border:1px solid var(--rule);border-radius:5px;background:#061b19}
+.modes button,.tools>button{padding:6px 15px;min-height:38px;color:var(--muted)}
+.modes [aria-pressed=true]{color:var(--gold);background:#195448;box-shadow:inset 0 0 0 1px #9f9659;border-radius:4px}
+#views{width:max-content;margin:0 auto 10px}
+#views[hidden]{display:none}
+#views button{font-size:14px;min-height:40px}
+#views:not([hidden])~.pair figure{max-width:calc(clamp(390px,100dvh - 300px,620px) * var(--ratio))}
+dialog{width:100%;height:100%;max-width:none;max-height:none;padding:0;border:0;background:#031613fa;color:var(--warm)}
+dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+body:has(dialog[open]){overflow:hidden}
+.tools{flex-wrap:wrap;gap:10px;padding:10px 18px;border-bottom:1px solid var(--rule);background:var(--ink)}
+.zoomTitle{flex:1;gap:15px;white-space:nowrap}
+.tools>button{border:1px solid var(--rule);border-radius:4px}
+.viewer{overflow:auto;overscroll-behavior:contain}
+.viewer img{display:block;margin:auto;width:100%;height:100%;object-fit:contain;cursor:zoom-in}
+.viewer.actual img{width:auto;height:auto;cursor:zoom-out}
+@media(max-width:900px){
+ article{display:flex;flex-direction:column}
+ .summary,.notes{width:100%;max-width:740px;margin:auto}
+ .summary{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+ h2{margin:0}
+ dl{min-width:200px;margin:0;padding:4px 0}
+ dd{font-size:22px}
+ .stage{width:100%}
+ .notes{margin-top:8px}
+ figure,#views:not([hidden])~.pair figure{max-width:370px}
+}
+@media(max-width:650px){
+ main{padding:13px 13px 24px}
+ header{margin-bottom:13px}
+ header svg{width:34px}
+ .heading{gap:9px}
+ .meta strong{font-size:18px}
+ nav{margin-bottom:15px}
+ nav button{font-size:14px;min-height:44px}
+ .summary{display:block}
+ .scene{font-size:13px}
+ h2{font-size:21px;margin:2px 0}
+ dl{display:none}
+ .switch{display:flex;gap:9px;align-items:center;justify-content:space-between;margin:0 auto 10px;max-width:430px}
+ .switch .modes{flex:1}
+ .switch .modes button{flex:1;padding:5px 0;min-height:39px}
+ .switch>button{min-height:40px;color:var(--gold);padding:0 5px}
+ .switch>button svg{width:19px;height:19px;vertical-align:-4px;margin-right:6px}
+ figure{max-width:min(430px,calc(clamp(440px,100dvh - 273px,655px) * var(--ratio)))}
+ #views:not([hidden])~.pair figure{max-width:min(430px,calc(clamp(410px,100dvh - 325px,630px) * var(--ratio)))}
+ #views{width:100%;max-width:430px}
+ #views button{flex:1;padding:4px 0}
+ figcaption,.pair[data-side="0"] figure:last-child,.pair[data-side="1"] figure:first-child{display:none}
+ .notes{max-width:430px}
+ .tools{gap:7px;padding:8px 11px}
+ .zoomTitle{flex-basis:100%;justify-content:space-between}
+ .tools button{font-size:14px;padding:6px 10px}
+ #dismiss{margin-left:auto}
+}
+@media(max-width:350px){
+ main{padding-inline:8px}
+ h1{font-size:21px}
+ .meta,small{font-size:12px}
+ nav button{font-size:13px}
+ h2{font-size:19px}
+ .tools{padding:7px;gap:4px}
+ .tools button{padding:6px 8px}
+}
+</style>
+<body>
+<svg style="display:none" aria-hidden="true"><symbol id="expand" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M4 15v5h5m6 0h5v-5" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol></svg>
+<main>
+<header>
+  <div class="heading">
+    <svg viewBox="0 0 48 52" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <path d="M5 12 24 2l19 10v24L24 50 5 36zM9 15l15-8 15 8v19L24 45 9 34z"/>
+      <path d="M12 30l7-8 5 5 5-8 7 11M12 34l7-8 5 5 5-8 7 11M24 34v7"/>
+      <circle cx="19" cy="17" r="2.5"/>
+    </svg>
+    <div><h1>界面对照</h1><small>封神录 V7</small></div>
+  </div>
+  <div class="meta"><div><strong>4</strong> 组 · <strong>8</strong> 张实录</div><div id="dimension"></div></div>
+</header>
+<nav aria-label="选择界面"></nav>
+<article>
+  <div class="summary" aria-live="polite">
+    <div><div class="scene" id="scene"></div><h2 id="title"></h2></div>
+    <dl><div><dt></dt><dd></dd></div><div><dt></dt><dd></dd></div></dl>
+  </div>
+  <div class="stage">
+    <div class="modes" id="views" role="group" aria-label="选择对照区域" hidden>
+      <button>封面与余额</button><button>概率与保底</button>
+    </div>
+    <div class="switch">
+      <div class="modes" role="group" aria-label="选择对照图"><button>改前</button><button>改后</button></div>
+      <button id="open"><svg aria-hidden="true"><use href="#expand"/></svg>看全图</button>
+    </div>
+    <div class="pair" data-side="1">
+      <figure>
+        <figcaption><b>改前</b><button><svg aria-hidden="true"><use href="#expand"/></svg>看全图</button></figcaption>
+        <button class="crop"><img alt=""></button>
+      </figure>
+      <figure>
+        <figcaption><b>改后</b><button><svg aria-hidden="true"><use href="#expand"/></svg>看全图</button></figcaption>
+        <button class="crop"><img alt=""></button>
+      </figure>
+    </div>
+  </div>
+  <div class="notes">
+    <div class="copy"><b>改前</b><p id="before"></p></div>
+    <div class="copy"><b class="after">改后</b><p id="after"></p></div>
+    <h3>操作实测</h3>
+    <p id="test"></p>
+    <p id="note" class="muted"></p>
+  </div>
+</article>
+</main>
+<dialog aria-labelledby="originalTitle">
+  <div class="tools">
+    <div class="zoomTitle"><b id="originalTitle"></b><small id="resolution"></small></div>
+    <div class="modes" role="group" aria-label="切换原图"><button>改前</button><button>改后</button></div>
+    <button id="scale">原尺寸</button>
+    <button id="dismiss">关闭</button>
+  </div>
+  <div class="viewer" tabindex="0" aria-label="原图"><img alt=""></div>
+</dialog>
+<script type="application/json" id="cases">__V7_INTERFACES__</script>
+<script>
+const $ = selector => document.querySelector(selector);
+const all = selector => Array.from(document.querySelectorAll(selector));
+const cases = JSON.parse($('#cases').textContent);
+const sideNames = ['改前','改后'];
+const pair = $('.pair'), viewer = $('.viewer'), dialog = $('dialog');
+let current = cases[0], side = 1, original = 1;
+function pressed(group, index) {
+  all(group + ' button').forEach((button,i) => button.setAttribute('aria-pressed', String(i === index)));
+}
+function showSide(index) {
+  side = index;
+  pair.dataset.side = side;
+  pressed('.switch .modes',side);
+}
+function showOriginal(index) {
+  original = index;
+  const img = $('.viewer img');
+  img.alt = current.tab + sideNames[index] + '完整截图';
+  img.src = current.images[index];
+  $('#originalTitle').textContent = current.tab + ' · ' + sideNames[index];
+  $('#resolution').textContent = current.size.join(' × ');
+  pressed('dialog .modes',original);
+}
+function setScale(actual) {
+  viewer.classList.toggle('actual',actual);
+  $('#scale').textContent = actual ? '适应窗口' : '原尺寸';
+  if (actual) {
+    const [x,y,w,h] = current.crop;
+    viewer.scrollTo(x+w/2-viewer.clientWidth/2, y+h/2-viewer.clientHeight/2);
+  } else viewer.scrollTo(0,0);
+}
+function openOriginal(index) {
+  showOriginal(index);
+  dialog.showModal();
+  $('#dismiss').focus({preventScroll:true});
+  setScale(false);
+}
+function showCase(index, detail = false, nextSide = 1) {
+  const entry = cases[index];
+  current = detail ? {...entry, ...entry.detail} : entry;
+  $('#views').hidden = !entry.detail;
+  pressed('#views',Number(detail));
+  all('#views button').forEach((button,i) => button.onclick = () => showCase(index, Boolean(i), side));
+  pressed('nav',index);
+  const [x,y,w,h] = current.crop;
+  pair.style.setProperty('--ratio',w/h);
+  $('#dimension').textContent = current.size.join(' × ');
+  for (const key of ['scene','title','before','after','test','note']) $('#'+key).textContent = current[key];
+  all('dl div').forEach((block,i) => {
+    block.children[0].textContent = current.stats[i][0];
+    block.children[1].textContent = current.stats[i][1];
+  });
+  all('figure').forEach((frame,i) => {
+    const img = frame.querySelector('img');
+    img.alt = current.tab + sideNames[i] + '局部';
+    img.src = current.images[i];
+    img.style.width = 100*current.size[0]/w+'%';
+    img.style.left = -100*x/w+'%';
+    img.style.top = -100*y/h+'%';
+    for (const button of frame.querySelectorAll('button')) {
+      button.setAttribute('aria-label','查看'+current.tab+sideNames[i]+'全图');
+      button.onclick = () => openOriginal(i);
+    }
+  });
+  showSide(nextSide);
+}
+cases.forEach((entry,i) => {
+  const button = document.createElement('button');
+  button.textContent = entry.tab;
+  button.onclick = () => showCase(i);
+  $('nav').append(button);
+});
+all('.switch .modes button').forEach((button,i) => button.onclick = () => showSide(i));
+all('dialog .modes button').forEach((button,i) => button.onclick = () => showOriginal(i));
+$('#open').onclick = () => openOriginal(side);
+$('#dismiss').onclick = () => dialog.close();
+$('#scale').onclick = $('.viewer img').onclick = () => setScale(!viewer.classList.contains('actual'));
+dialog.onkeydown = event => {
+  if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !viewer.classList.contains('actual')) {
+    event.preventDefault();
+    showOriginal(1-original);
+  }
+};
+showCase(0);
+</script>
+</body>
+</html>

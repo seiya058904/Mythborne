@@ -14,6 +14,20 @@ export const extend = (p: Point, angle: number, distance: number) => add(p, Math
 export const bearing = (a: Point, b: Point) => Math.atan2(b.y - a.y, b.x - a.x);
 export const span = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
 
+// Hand off from the large invocation to individual, legible projectiles
+// in the space between the ranks. Do not move the camera's real target.
+export function forkFrame(f:MotionFrame):MotionFrame {
+  const route=f.action.route;
+  if(!f.action.volley || !['drops','seals','gust','shards'].includes(route))return f;
+  const wide=f.arena?.split??f.width>f.height;
+  const front=(team:'enemy'|'player',slot:number)=>f.arena!.coordinates(team,slot).y;
+  const target={
+    x:f.width*(wide?.5+(f.home.x<f.width/2?.052:-.052):.5),
+    y:wide||!f.arena?f.height*.446:(front('enemy',4)+front('player',1))*.5,
+  };
+  return {...f,target,sweepTarget:target,launch:clamp(f.launch*1.79)};
+}
+
 /** A weapon is a rigid body. Pivot-to-head distance fixes both sprite scale and centre. */
 export interface WeaponPose {
   pivot: Point;

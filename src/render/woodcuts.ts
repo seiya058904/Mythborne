@@ -354,7 +354,7 @@ export const WOODCUTS = `
     vec3 milk=vec3(1.,.983,.81);
     rgb=radial<.485||ray<.01||chip?milk:radial<1.||wake<1.?rgb:vec3(.135,.056,.088);
     a=v_color.a*(1.-smoothstep(.74,1.,kick));
-  } else {
+  } else if (mode < 71.5) {
     // A single expanding front, broken into etched foam or gold leaf.
     // Keep distance in units of lip width as the underlying quad grows.
     float radius=length(q),band=max(.001,1.-seed);
@@ -372,4 +372,76 @@ export const WOODCUTS = `
     float glint=max(crest,spray);
     rgb=mix(rgb,vec3(1.,.986,.849),glint*.93);
     a=v_color.a*max(glint,max(wash*(pW<0.?.47:.233),ember*(.18+.42*tooth)));
+  } else if (mode < 72.5) {
+    // Inlaid jade. Each of the two fish curls around an eye of the
+    // opposite colour. The openwork brass bezel turns independently.
+    if (r>.994) discard;
+    float aa=min(.09,2.2/max(1.,v_size.y));
+    vec3 gold=mix(vec3(.71,.32,.071),vec3(1.,.96,.64),.5+.5*cos(theta*3.-pW));
+    float swash=sin(13.*q.y+sin(10.*q.x+2.*q.y));
+    vec3 green=mix(vec3(.005,.127,.143),rgb,.49-.31*q.y+.075*swash);
+    vec3 pearl=vec3(.9,1.,.84)+.055*swash;
+    if(r<.58) {
+      float edge=q.x-sign(q.y)*sqrt(max(0.,.0841-pow(abs(abs(q.y)-.29),2.)));
+      float eye=length(vec2(q.x,abs(q.y)-.29));
+      float halfSide=smoothstep(-aa,aa,edge);
+      halfSide=mix(halfSide,1.-halfSide,1.-smoothstep(.065,.065+aa,eye));
+      rgb=mix(pearl,green,halfSide);
+      if(abs(eye-.079)<aa*.58 || r>.552)rgb=gold;
+      a=v_color.a;
+    } else {
+      float phi=theta-pW;
+      float ray=abs(sin(phi*12.));
+      float cusp=abs(sin(phi*4.));
+      float rim=min(abs(r-.639),min(abs(r-.89),abs(r-.953)));
+      float tick=abs(r-.813)+.116*ray;
+      float flower=abs(r-.716-.058*cos(8.*phi));
+      float jewel=length(vec2(r-.901,.268*cusp));
+      float lattice=min(rim, min(flower, min(jewel*.37,tick*.47)));
+      float line=1.-smoothstep(.009,.009+aa,lattice);
+      if(line<.005)discard;
+      rgb=jewel<.041?pearl:gold;
+      a=v_color.a*line;
+    }
+  } else if(mode<73.5) {
+    // Convex polished obsidian and a hand-cut fine gold lip. Local +x
+    // points towards the tip, even when the petal leaves the flower.
+    float v=clamp(.5+.5*q.x,0.,1.);
+    float width=(.95-.34*v)*pow(max(0.,sin(v*3.14159)),.725);
+    float bend=.19*sin(v*3.14159)*pW;
+    float ridge=(q.y-bend)/max(.001,width);
+    if(abs(ridge)>1.)discard;
+    float edge=1.-abs(ridge);
+    float glint=smoothstep(.53,.97,abs(ridge));
+    float seam=1.-smoothstep(.012,.075,abs(ridge+.25*sin(v*3.14)));
+    vec3 shade=mix(vec3(.019,.008,.053),rgb,.09+.49*glint+.28*v*v+.36*seam);
+    if(ridge<0.)shade+=vec3(.127,.018,.083)*sin(3.14*v);
+    if(edge<.074||v>.956)shade=mix(rgb,vec3(1.,.89,.42),.29+.68*v);
+    rgb=shade;
+    a=v_color.a;
+  } else if(mode<74.5) {
+    // Spiral arms attached to the palm, with a bright core and a broken outer rim.
+    if(r>1.)discard;
+    float spin=theta+2.38*log(.136+r)-seed*2.94;
+    float arm=pow(.5+.5*cos(3.*spin),8.);
+    float grain=.65+.35*sin(89.*r+sin(9.*theta)*2.4);
+    float disk=(.14+.54*arm*grain)*(1.-smoothstep(.32,1.,r));
+    float fire=exp(-r*7.)+(.5+.5*cos(spin*2.))*exp(-abs(r-.745)*72.)*.625;
+    rgb=mix(vec3(.625,.287,1.),vec3(1.,.842,.478),smoothstep(.24,.75,fire+arm*.34));
+    a=v_color.a*clamp(disk+fire,0.,1.);
+  } else {
+    // Celestial warrant. A jade tablet cut to an octagon with a square
+    // aperture, chased golden corners and six constellations in the rim.
+    vec2 side=abs(q);
+    float stone=max(max(side.x,side.y),.7071*(side.x+side.y));
+    if(stone>.961||stone<.162)discard;
+    float aa=clamp(1.7/max(1.,v_size.y),.009,.073);
+    float rim=min(abs(stone-.891),min(abs(stone-.729),abs(stone-.23)));
+    float orbit=abs(r-.485+.071*cos(theta*6.));
+    float gems=length(vec2(r-.603,.23*sin(theta*3.)));
+    float gold=1.-smoothstep(.014,.014+aa,min(min(rim,orbit),gems*.49));
+    float vein=.5+.5*sin(dot(q,vec2(15.,7.))+2.*sin(11.*q.y)+seed);
+    vec3 ice=mix(vec3(.021,.103,.218),vec3(.119,.78,.91),.42-.271*q.y+.25*vein);
+    rgb=mix(ice,mix(vec3(.749,.381,.081),vec3(1.,.984,.7),.61+.39*sin(5.*theta+seed)),gold);
+    a=v_color.a;
 `;

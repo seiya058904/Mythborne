@@ -1,3 +1,5 @@
+import { HAND_LIMIT } from '../engine/handRules';
+
 /** One geometry for WebGL, HUD hits and card placement. Never read a DOM box
  * to position a live unit. It may already be moving with the battle camera. */
 const clamp=(x:number, min:number, max:number) => Math.max(min,Math.min(max,x));
@@ -7,7 +9,12 @@ export function battleLayout(w:number, h:number, boss:boolean) {
   const stack=w<=710 && !short && !split;
   const twoTiers=boss && (stack || w<815);
   const top=(short?44:stack?48:clamp(h*.07,55,78))+(twoTiers?29:0);
-  const fanHeight=Math.round(short?clamp(h*.215,60,110):stack?clamp(h*.166,83,167):clamp(h*.214,105,246));
+  const sides=short?clamp(w*.163,68,135):stack?0:clamp(w*.144,108,226);
+  const aspect=short?.91:stack?.731:.742;
+  const preferred=short?clamp(h*.215,60,110):stack?clamp(h*.166,83,167):clamp(h*.214,105,246);
+  // Budget all cards, gutters and both outer margins before laying out the arena.
+  const fit=(w-sides*2-12-(HAND_LIMIT-1)*6)/HAND_LIMIT;
+  const fanHeight=Math.min(Math.round(preferred),Math.floor(fit/aspect));
   const dock=fanHeight+(stack?60:short?10:20);
   const arenaTop=split?Math.max(top+7,h*.266):(w<=1090?top+24:top);
   const remaining=h-arenaTop-dock;
@@ -18,8 +25,7 @@ export function battleLayout(w:number, h:number, boss:boolean) {
   const unitH=split?Math.max(19,Math.min((pitch-(short?17:25))/1.12,lane*1.005,390)):
     Math.min((pitch-(lateral?3:13))/1.12,lane*.88,213);
   const unitW=Math.max(15,unitH*108/136);
-  const handW=Math.round(Math.min(short?104:stack?114:181,fanHeight*(short?.91:stack?.731:.742)));
-  const sides=short?clamp(w*.163,68,135):stack?0:clamp(w*.144,108,226);
+  const handW=Math.round(Math.min(short?104:stack?114:181,fanHeight*aspect));
   const coordinates=(team:'player'|'enemy', slot:number)=>{
     const enemy=team==='enemy', row=(slot<3?0:1)+(enemy?0:2);
     if (split) {
@@ -44,14 +50,14 @@ export function layoutVars(l:BattleLayout) {
   }).map(([k,v])=>`--${k}:${v.toFixed(1)}px`).join(';');
 }
 
-/** Fit overlapping cards even at the hand cap. The cost stone remains visible
- * at the leading edge. Focused cards part their neighbours within these bounds. */
+/** Give every cost, illustration and label its own visible space. A narrow
+ * display flattens the fan first, without hiding a neighbouring card. */
 export function fanPose(count:number, index:number, l:BattleLayout, width:number) {
   const mid=(count-1)/2;
   const u=(index-mid)/Math.max(1,mid);
-  const maxAngle=Math.min(l.short?3.4:l.stack?5.5:9,2.2*count);
-  const room=width-l.handW-2*Math.sin(maxAngle*Math.PI/180)*l.fanHeight-15;
-  const step=Math.min(l.handW*1.015,Math.max(0,room/Math.max(1,count-1)));
-  const arcY=u*u*(l.short?2:l.stack?5:9);
+  const step=Math.max(0,Math.min(l.handW*1.24,(width-10)/count));
+  const slack=Math.max(0,(step-l.handW-3)/2);
+  const maxAngle=Math.min(l.short?3:5,Math.atan(slack/l.fanHeight)*180/Math.PI);
+  const arcY=u*u*Math.min(l.short?2:l.stack?4:8,maxAngle*1.6);
   return { offsetX:(index-mid)*step,arcY,deg:u*maxAngle,step };
 }

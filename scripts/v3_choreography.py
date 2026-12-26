@@ -30,6 +30,8 @@ SERVER = """
 import {createServer} from 'vite';
 const s = await createServer({
   configFile: false, logLevel: 'error',
+  // The standalone field guides contain embedded film. Scan the game only.
+  optimizeDeps: {entries: ['index.html']},
   server: {host: '127.0.0.1', port: 0, watch: null, hmr: false},
 });
 await s.listen();

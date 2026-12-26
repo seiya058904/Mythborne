@@ -178,6 +178,7 @@ function gameAssets(): Plugin {
         'ui/incarnations.webp', 'ui/brushfire.webp', 'ui/sacraments.webp', 'ui/genesis.webp', 'ui/empyrean.webp', 'ui/pilgrimage.webp', 'ui/tutelary.webp', 'ui/realms.webp', 'ui/omens.webp', 'ui/genesis-sky.webp',
         'ui/streaks.webp','ui/brocade.webp',
         'ui/impact-seals.webp', 'ui/fanfare.webp',
+        'ui/moon-terrace.webp', 'ui/preference-scroll.webp',
         'ui/hunters.webp',
         'ui/instruments.webp',
         'ui/leaves.webp',
@@ -186,10 +187,12 @@ function gameAssets(): Plugin {
         'ui/offerings.webp', 'ui/arsenal.png',
         'ui/strikes.webp', 'ui/assault.webp', 'ui/poles.png', 'ui/companions.webp', 'ui/epiphanies.webp',
         'ui/omensEast.webp', 'ui/omensWest.webp', 'ui/immortals.webp', 'ui/daoyuan.webp', 'ui/visions.png', 'ui/realms.png', 'bgm/bgm_menu.m4a', 'bgm/bgm_battle.m4a', 'ui/regalia.png', 'ui/waves.png', 'ui/icons.png', 'ui/scroll.png', 'ui/washes.png', 'ui/dais.png', 'ui/omens.png', 'ui/jewels.png', 'ui/register.png', 'ui/dragoncase.png', 'ui/aureoles.png', 'ui/ascension.png', 'ui/cirrus.png', 'ui/ming.png', 'ui/portal.png', 'ui/lacquer.png', 'ui/medallions.png', 'ui/skyarchive.png', 'ui/invocations.png', 'ui/caskets.png', 'ui/oracle.png', 'ui/clasps.png', 'ui/writ.png', 'ui/votives.png', 'ui/cinnabar.png', 'ui/pillars.png', 'ui/axes.png', 'ui/dawn.png', 'ui/enamel.png', 'ui/glaives.png', 'ui/tempest.png', 'ui/inks.png', 'ui/edicts.png', 'ui/swords.png', 'ui/crest.png', 'ui/decrees.png',
+        'ui/celestials.webp', 'ui/north-sea.webp', 'ui/celestial-sky.webp', 'ui/celestial-dawn.webp',
+        'cards_prime_mask_atlas.png', 'cards_prime_figure_atlas.png', 'ui/zenith.webp', 'ui/zenith-sky.webp',
         'card_back.png', 'card_back_mask.png', 'cards_mask_atlas.png', 'cards_figure_atlas.png', 'treasures_mask_atlas.png',
         'scenes/altar.png', 'scenes/life.png', 'type/ma-shan-zheng.woff2', 'type/ma-shan-zheng-extended.woff2', 'type/OFL.txt',
       ];
-      for (const atlas of ['cards', 'treasures', 'fx', 'props']) {
+      for (const atlas of ['cards', 'cards_prime', 'treasures', 'fx', 'props']) {
         files.push(`${atlas}_atlas.png`, `${atlas}_atlas.json`);
       }
       for (const scene of ['east_sea', 'flame_mountain', 'heaven_gate', 'primordial_chaos', 'sanctum', 'sword_array']) {
@@ -228,12 +231,22 @@ function gameAssets(): Plugin {
 export default defineConfig({
   base: './',
   plugins: [minifyGlsl(), gameAssets()],
+  // Offline field guides include video data. They are not game entry points.
+  optimizeDeps: { entries: ['index.html'] },
   build: {
     target: 'es2022',
     copyPublicDir: false,
     outDir: 'dist',
     assetsInlineLimit: 4096,
     sourcemap: false,
+    // Reuse the same read-only catalogues in the main UI and the lazy battle modules.
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (/\/src\/data\/(deities|ascendantSkills|scaledText|treasures|packs|scrolls)\.ts$/.test(id)) return 'catalogues';
+        },
+      },
+    },
   },
   server: { port: 5173, strictPort: false },
 });

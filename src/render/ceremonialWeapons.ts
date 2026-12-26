@@ -118,8 +118,10 @@ export const tabletKeys = [
 ] as const;
 
 export function tabletIndex(id:string) {
+  // The original bell keeps its save key, but the new art uses the red stone.
+  if(id==='art_aegis_bell')return ceremonialIcons.prop_stone_red![1];
   return (tabletKeys as readonly string[]).indexOf(id);
 }
-tabletKeys.forEach((id,index)=>{
-  if(/^(art_|array_|guard_)/.test(id))ceremonialIcons['prop_scroll_'+id]=['tablets',index];
+tabletKeys.forEach(id=>{
+  if(/^(art_|array_|guard_)/.test(id))ceremonialIcons['prop_scroll_'+id]=['tablets',tabletIndex(id)];
 });

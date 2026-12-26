@@ -1,10 +1,11 @@
 import { ASCENSIONS, deityAspect } from '../data/apotheosis';
 import { AWAKENING_GIFTS } from '../data/ascendantSkills';
 import { CAMPAIGN_STAGES } from '../data/campaign';
-import { DEITIES, getSkillDescription, getSkillMultiplier, DEITY_PATH_INFO, ELEMENT_INFO, FACTION_INFO, PLAYABLE_DEITY_IDS, STAGE_COMPANIONS, REALM_NAMES } from '../data/deities';
+import { awakeningGift, DEITIES, getPassiveDescription, getSkillDescription, getSkillMultiplier, DEITY_PATH_INFO, ELEMENT_INFO, FACTION_INFO, PLAYABLE_DEITY_IDS, STAGE_COMPANIONS, REALM_NAMES } from '../data/deities';
 import { ALL_SCROLL_IDS, formatScrollUnlockSource, SCROLL_CATEGORY_INFO, SECRET_SCROLLS } from '../data/scrolls';
 import { ALL_TREASURE_IDS, computeResonance, getTreasureActiveMultiplier, getTreasureActiveDescription, formatTreasurePassiveValue, TREASURES, TREASURE_TIER_INFO } from '../data/treasures';
-import { computeSynergies, getFormationDetails, getGuardianDetails, getTeamTreasurePassive, type TreasureLoadout } from '../engine/battleSummaryHelpers';
+import { computeSynergies, getFormationDetails, getGuardianDetails, getTeamTreasurePassive, selectAnchor, type TreasureLoadout } from '../engine/battleSummaryHelpers';
+import { bondStats } from '../engine/bonds';
 import { availableGrowth } from '../engine/growth';
 import { MAX_HEROES, MAX_RELICS } from '../engine/limits';
 import { hasCard, slotNames, slotsOf, type Collection } from '../engine/loadout';
@@ -13,7 +14,7 @@ import { computeDeityStats, growthCap } from '../engine/progression';
 import type { GlEngine } from '../render/glEngine';
 import type { PathType, SaveSlotData, SkillSpec } from '../types';
 import { fmt, icon, percent } from './insignia';
-import { sprite } from './ornament';
+import { scrollIcon, sprite } from './ornament';
 
 export const roleName = { tank: '守御', warrior: '战将', assassin: '奇袭', mage: '术士', support: '辅助' };
 export const kindLabel = { deity: '神将', treasure: '灵宝', scroll: '秘卷' };
@@ -31,8 +32,9 @@ export function companionStage(id:string) {
 export function portrait(gl: GlEngine, kind: Collection, id: string, form:'card'|'relic'='card', awakened=false) {
   if (kind === 'scroll') {
     const s = SECRET_SCROLLS[id];
-    const prop = gl.propFrames[`prop_scroll_${id}`] ?? gl.propFrames[s.arraySpec?.propId ?? s.propId ?? ''];
-    return prop ? `<i class="artwork" style="${sprite(prop)}"></i>` :
+    const {frame,rim} = scrollIcon(id, gl.propFrames);
+    const prop = frame ?? gl.propFrames[s.arraySpec?.propId ?? s.propId ?? ''];
+    return prop ? `<i class="artwork" style="${sprite(prop)}">${rim}</i>` :
       `<i class="artwork manuscript" style="color:${SCROLL_CATEGORY_INFO[s.category].color}">${icon('scroll')}<b>${s.name[0]}</b></i>`;
   }
   const style = kind === 'deity' ? sprite(gl.cardFrames[deityAspect(id,awakened).artId], 'cards') :
@@ -54,7 +56,7 @@ export function entry(s: SaveSlotData, kind: Collection, id: string) {
     const role = roleName[d.role], element = ELEMENT_INFO[d.element].name;
     // The draw pool and battle stat curves keep the birth rarity. Only
     // the register orders painted forms above unawakened cards of that rank.
-    const rank=tier.finish==='iridescent'?6:tier.finish==='primordial'?5:tier.finish==='gilt'?3.5:tier.rarity;
+    const rank=tier.finish==='primordial'?6:tier.finish==='iridescent'?5:tier.finish==='gilt'?3.5:tier.rarity;
     return { ...common, tier: tier.tier, rank, color: tier.color, group: path, faction, role,
       tags: [tier.tier,path,element,role,faction], subtitle: tier.title, level: o?.level ?? 0, grade: o?.stars ?? 0,
       power: cardPower(s,'deity',id).total, caption: o ? `${REALM_NAMES[o.realm]} · ${o.level} / ${growthCap('deity')} 级` : '未收录 · 初始属性',
@@ -105,12 +107,13 @@ function treasureLoadout(s: SaveSlotData): TreasureLoadout {
   return { equippedTreasureIds, equippedTreasureLevels };
 }
 
-/** Lightweight equivalent of pickBestArrayAnchor without spinning up createBattleState. */
-function previewArrayAnchor(s: SaveSlotData, loadout: TreasureLoadout, preferredPath: PathType | 'any'): string | null {
+/** Uses the battle's automatic targeting rule with opening stats. */
+function previewArrayAnchor(s: SaveSlotData, loadout: TreasureLoadout, preferredPath: PathType | 'any') {
   const resonance = computeResonance(loadout.equippedTreasureIds);
+  const bonds = computeSynergies(s.formation.slice(0, MAX_HEROES));
   const cycleMult = 1 + (getTeamTreasurePassive(loadout, 'primordial_cycle')?.val ?? 0);
   const seen = new Set<string>();
-  const allies: Array<{ deityId: string; path: PathType; slot: number; maxHp: number; atk: number }> = [];
+  const allies: Array<{ team:'player'; deityId:string; path:PathType; slot:number; maxHp:number; atk:number }> = [];
   for (let slot = 0; slot < MAX_HEROES; slot++) {
     const did = s.formation[slot];
     if (!did || seen.has(did)) continue;
@@ -118,18 +121,11 @@ function previewArrayAnchor(s: SaveSlotData, loadout: TreasureLoadout, preferred
     if (!def?.playable) continue;
     seen.add(did);
     const owned = s.roster[did] || { id: did, level: 1, stars: 1, realm: 0, skillLv: 1 };
-    const st = computeDeityStats(owned);
+    const st = bondStats(bonds, did, computeDeityStats(owned));
     const resHpMult = 1 + (resonance.perPathBonus[def.path]?.hpPct ?? 0);
-    allies.push({ deityId: did, path: def.path, slot, maxHp: Math.round(st.hp * resHpMult * cycleMult), atk: st.atk });
+    allies.push({ team:'player', deityId:did, path:def.path, slot, maxHp:Math.round(st.hp * resHpMult * cycleMult), atk:st.atk });
   }
-  if (!allies.length) return null;
-  if (preferredPath === 'any') return allies.sort((a, b) => b.atk - a.atk || a.slot - b.slot)[0].deityId;
-  const matching = allies.filter(u => u.path === preferredPath);
-  const pool = matching.length ? matching : allies;
-  return [...pool].sort((a, b) => {
-    if (preferredPath === 'martial' && (a.slot < 3) !== (b.slot < 3)) return a.slot < 3 ? -1 : 1;
-    return (b.maxHp + b.atk * 8) - (a.maxHp + a.atk * 8) || a.slot - b.slot;
-  })[0].deityId;
+  return selectAnchor(allies, preferredPath)?.deityId;
 }
 
 const normalizeScrollTerm = (text: string) => text.replace(/元素反应/g, '五行反应');
@@ -142,7 +138,7 @@ export function sheet(s: SaveSlotData, k: Collection, id: string): Sheet {
     const stage=companionStage(id);
     const stageName = stage ? CAMPAIGN_STAGES.find(v=>v.id===stage)?.name : '';
     const skill = (title: string, spec: SkillSpec, extra: string): Capability => ({
-      title, name: spec.name, desc: getSkillDescription(spec,o.skillLv), detail: skillDetail(spec, getSkillMultiplier(o.skillLv)), extra, scaled: true,
+      title, name: spec.name, desc: getSkillDescription(spec,o.skillLv,o.awakened), detail: skillDetail(spec, getSkillMultiplier(o.skillLv)), extra, scaled: true,
     });
     return {
       stats: [['气血',stats.hp],['攻击',stats.atk],['防御',stats.def],['速度',stats.spd],
@@ -151,8 +147,8 @@ export function sheet(s: SaveSlotData, k: Collection, id: string): Sheet {
         skill('普攻', d.basic, `回怒 ${d.basic.rageGain}`),
         skill('绝技', d.ultimate, `${d.ultimate.rageCost} 怒气`),
         skill('专属技', d.exclusive.skill, `${cycle(d.exclusive.cost,d.exclusive.reusable)} · 战力 ${fmt(cardPower(s,k,id).tactic)}`),
-        { title: '被动', name: d.passive.name, desc: d.passive.desc, scaled: false },
-        { title:o.awakened?'证道神通':'证道解锁',...AWAKENING_GIFTS[id], scaled: false },
+        { title: '被动', name: d.passive.name, desc: getPassiveDescription(d.passive,o.awakened), scaled: false },
+        { title:o.awakened?'证道神通':'证道解锁',...awakeningGift(id,o.skillLv), scaled: false },
         { title: '五行', name: ELEMENT_INFO[d.element].name, desc: ELEMENT_INFO[d.element].desc, scaled: false },
       ],
       lore: d.lore,
@@ -186,7 +182,7 @@ export function sheet(s: SaveSlotData, k: Collection, id: string): Sheet {
     skills.push({ title:'全队', name:'阵中增益', desc:normalizeScrollTerm(detail.teamBonusDesc), extra: `${detail.duration} 轮`, scaled: true },
       { title:'阵眼', name: anchorId ? `预计 · ${DEITIES[anchorId].name}` : '暂无人选', desc:normalizeScrollTerm(detail.anchorBonusDesc),
         extra: a.preferredPath === 'any' ? '不限道途（攻击最高优先）' : `优先${DEITY_PATH_INFO[a.preferredPath].name}`,
-        detail: '按出牌时的存活神将选定，阵眼获得自身气血上限 14% 的护盾。', scaled: true },
+        detail: '出牌时从在场神将中选定。', scaled: true },
       { title:'破阵', name:'阵眼倒下或被破阵', desc:normalizeScrollTerm(detail.backlashDesc), scaled: false });
   }
   if (g) skills.push({ title:'伏置', name:'触发条件', desc:normalizeScrollTerm(g.triggerDesc), extra:'', scaled: false },
@@ -211,6 +207,5 @@ export function lineupSummary(s: SaveSlotData, kind: Collection) {
   if (kind === 'scroll') return `${deck.size} 张 · 均耗 ${fmt(deck.average)} 灵力 · 低费 ${deck.cheap} 张`;
 
   if (kind === 'treasure') return computeResonance(s.equippedTreasures).title;
-  const syn = computeSynergies(s.formation.filter((id): id is string => !!id));
-  return `${syn.filter(v => v.tier).map(v => v.name+v.count).join('、') || '尚无羁绊'}`;
+  return computeSynergies(s.formation).map(v => v.name).join('、') || '尚无人物羁绊';
 }

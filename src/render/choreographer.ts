@@ -6,11 +6,25 @@ import { clamp, formationCaption, SkillTrack, smooth, type ArenaProjection, type
 import { playImpact } from './battleActionFx';
 import { playBossPhase } from './battleResponseFx';
 import { RelicCast } from './battleRelic';
+import { BattleRelay } from './battleRelay';
 import type { Beat } from '../audio/battleScore';
 import { changeText } from './battleReadout';
 import { isBuff } from '../engine/status';
+import { LifeTrail } from './lifeTrail';
+import { impactReference, impactWeight } from './impactScale';
 
 type ActionFeedback = Extract<BattleEvent, { type: 'damage' | 'heal' | 'shield' | 'status' | 'rage' }>;
+
+function isEndBolt(ev:BattleEvent) {
+  return ev.type==='damage' && ev.sourceUid==='env' && ev.bonusLabel==='雷劫' && ev.isTrue && ev.isReaction;
+}
+
+function startsNextAction(ev:BattleEvent,next:BattleEvent|undefined,caster:string) {
+  return ev.type==='cast' || ev.type==='round_start' || ev.type==='battle_end' || ev.type==='action_cancelled' ||
+    isEndBolt(ev) || ev.type==='damage' && ev.isDot && !ev.bonusLabel ||
+    ev.type==='guardian_triggered' && !ev.savedUid && ev.triggerSourceUid!==caster ||
+    ev.type==='rage' && ev.delta===-100 && !!next && ['cast','guardian_triggered','action_cancelled'].includes(next.type);
+}
 
 /** Public action ribbon. No queued events, future target list, final HP
  * or planned hit count can leak from a resolved simulation into this view. */
@@ -22,6 +36,10 @@ export interface ActionBrief {
   currentTargetUid: string;
   index: number;
   count: number;
+  /** Seconds on this cast's playback clock. Frozen on pause, scaled by speed. */
+  time: number;
+  /** Defined only once the last receipt and all transfers have landed. */
+  finalProgress?: number;
   phase: 'cut' | 'windup' | 'swing' | 'between' | 'recovery';
   progress: number;
   delivered: readonly ActionFeedback[];
@@ -90,6 +108,9 @@ export interface FloatingCallout {
   closing?: boolean;
   terminal?: boolean;
   absorbed?: number;
+  /** Fraction of a full bar actually removed, excluding shields and overkill. */
+  wound?: number;
+  relative?: number;
   reflected?: boolean;
   revealAfter?: number;
   readUntil?: number;
@@ -104,8 +125,10 @@ const horizontalPan = (width: number) => Math.min(54, width * 0.05);
 const verticalPan = (height: number) => Math.min(36, height * 0.055);
 
 export interface ChoreoCallbacks {
+  lifeBefore?: (uid: string) => { hp: number; maxHp: number } | undefined;
   onScore?: (beat:Beat,track:SkillTrack)=>void;
-  onReadout?: (rank:number)=>void;
+  onReadout?: (rank:number, id:string)=>void;
+  readoutHold?: (events:readonly ActionFeedback[],caster:string)=>number;
   onFloatingText: (callout: FloatingCallout) => void;
   onAudioSkill: (vfx: string, tier: 'basic' | 'ultimate' | 'exclusive' | 'treasure') => void;
   onAudioCue?: (cue: 'charge' | 'swing' | 'impact', vfx: SignatureVfxId, tier: 'basic' | 'ultimate' | 'exclusive',
@@ -131,10 +154,18 @@ const TIER_LABEL: Record<TreasureTier, { name: string; hex: string }> = {
  */
 export class BattleChoreographer {
   private queue: BattleEvent[] = [];
+  // A volley may dispatch a counter between victims. Its physical return
+  // and subsequent health snapshots must still wait for the source's hit.
+  private readonly queuedReturns = new Set<BattleEvent>();
+  private readonly normalHit = new Map<string,number>();
+  readonly trails = new Map<string, LifeTrail>();
+  private readonly falls = new Map<string, {final:boolean; wave:boolean; hold:number}>();
   private action: SkillTrack | null = null;
   private castingId = 0;
   private castHeader?: ActionBrief['cast'];
   private delivered: ActionFeedback[] = [];
+  private sealedAt?:number;
+  private readUntil=0;
   public get brief(): ActionBrief | null {
     const a = this.action;
     if (!a || !this.castHeader) return null;
@@ -148,13 +179,16 @@ export class BattleChoreographer {
       a.waveOrder.filter((_,i)=>a.time-a.contactAt>=a.waveAt(i)) : undefined;
     return {
       id: this.castingId, cast: this.castHeader, strong: a.strong, awakened: a.awakened,
-      phase, progress: clamp(progress), currentTargetUid: revealed?.at(-1) ?? a.targetUid, index: a.index, revealed,
+      finalProgress:this.sealedAt===undefined ? undefined :
+        clamp((a.time-this.sealedAt)/Math.max(.01,this.readUntil-this.sealedAt)),
+      phase, time:a.time, progress: clamp(progress), currentTargetUid: revealed?.at(-1) ?? a.targetUid, index: a.index, revealed,
       count: a.index + (a.phase === 'approach' ? 0 : 1), delivered: this.delivered,
     };
   }
   private relic?: RelicCast;
   private effects: FxSystem | null = null;
   private waitTimer = 0;
+  private boltIndex = 0;
   private settleTimer = 0;
   private frameDt = 0;
   private elapsed = 0;
@@ -165,6 +199,7 @@ export class BattleChoreographer {
   private floatLanes = new Map<string, { idx: number; last: number }>();
   private recentHeal?: Extract<BattleEvent, { type: 'heal' }>;
   public activeBanner: CinematicBanner | null = null;
+  public get hasEndBolt(): boolean { return this.boltIndex>0; }
   public get actingUid(): string | null { return this.action?.cast.casterUid ?? null; }
   public get focusTargetUid(): string | null { return this.action?.targetUid ?? null; }
   public get highlighting(): boolean { return !!this.action?.strong && !this.effects?.turbo; }
@@ -213,6 +248,10 @@ export class BattleChoreographer {
 
   public clear(): void {
     this.queue.length = 0;
+    this.queuedReturns.clear();
+    this.normalHit.clear();
+    this.trails.clear();
+    this.falls.clear();
     this.action = null;
     this.castHeader = undefined;
     this.delivered = [];
@@ -223,6 +262,7 @@ export class BattleChoreographer {
     }
     this.effects = null;
     this.waitTimer = this.settleTimer = this.hitstopTimer = 0;
+    this.boltIndex = 0;
     this.elapsed = this.trailTime = this.frameDt = 0;
     this.activeBanner = null;
     this.spotlightUid = null;
@@ -240,7 +280,7 @@ export class BattleChoreographer {
   }
 
   public isBusy(): boolean {
-    return !!this.action || this.queue.length > 0 || this.waitTimer > 0 || this.hitstopTimer > 0;
+    return !!this.action || this.queue.length > 0 || this.waitTimer > 0 || this.hitstopTimer > 0 || this.falls.size > 0;
   }
 
   /** Rotation can happen during hitstop, an inspection or an interrupted
@@ -282,9 +322,10 @@ export class BattleChoreographer {
   /** An explicit skip applies remaining state events once, without replaying sound or deferred attacks. */
   public flushRemaining(visuals: Map<string, UnitVisualState>, state: BattleState | null, cb: ChoreoCallbacks): void {
     if (this.action) this.presentWave(this.action, cb, true);
+    for (const item of this.action?.relay?.pending ?? []) cb.onEventPresented?.(item.ev);
     while (this.queue.length > 0) {
       const ev = this.queue.shift()!;
-      cb.onEventDispatched?.(ev);
+      if (!this.queuedReturns.delete(ev)) cb.onEventDispatched?.(ev);
       cb.onEventPresented?.(ev);
       if (ev.type === 'battle_end') cb.onBattleEnded(ev.winner, ev.rounds, ev.report);
     }
@@ -344,7 +385,7 @@ export class BattleChoreographer {
       // The plate drains before the card fractures. A fallen card must not
       // count as a standing recipient of another ward during that pause.
       v.dissolve = alive(uid) ? Math.max(0, v.dissolve - dt * 2.5) :
-        this.action?.pendingDeaths.has(uid) ? Math.max(v.dissolve,.001) : Math.min(1, v.dissolve + dissolveDt * 1.65);
+        this.falls.has(uid) ? Math.max(v.dissolve,.001) : Math.min(1, v.dissolve + dissolveDt * 1.65);
       for (let i = v.ghosts.length - 1; i >= 0; i--) {
         v.ghosts[i].alpha -= dt * 2.35;
         if (v.ghosts[i].alpha <= 0.02) v.ghosts.splice(i, 1);
@@ -396,16 +437,24 @@ export class BattleChoreographer {
     const stars = team === 'player' ? Math.max(1, Math.min(5, caster?.stars || 1)) : 1;
     const awakened = !!caster?.awakened;
     const a = this.action = new SkillTrack(ev, this.queue, !fx.turbo && !skip, allies, grade, stars, awakened);
+    this.normalHit.clear();
+    for(const u of state.units) if(u.team!==team)
+      this.normalHit.set(u.uid,impactReference(caster,ev.skillKind,u.def));
     if (a.volley) {
       const boss = state.units.find(u=>u.isBoss && a.damagedUids.has(u.uid));
       a.planWave(Array.from(a.damagedUids, id=>{
         const p=visuals.get(id);
         return {id,x:p?.baseX ?? this.screenW*.5,y:p?.baseY ?? this.screenH*.5};
-      }),boss?.uid);
+      }),boss?.uid,visuals.get(ev.casterUid));
+    }
+    if (!fx.turbo && BattleRelay.needed(a)) {
+      a.relay = new BattleRelay(a, this.queue, allies, state.units.filter(u=>u.team!==team).map(u=>u.uid));
     }
     const { targetUids: _targets, ...header } = ev;
     this.castHeader = header;
     this.castingId++;
+    this.sealedAt=undefined;
+    this.readUntil=0;
     this.delivered = [];
     const v = visuals.get(ev.casterUid);
     const def = DEITIES[ev.deityId];
@@ -443,6 +492,14 @@ export class BattleChoreographer {
     }
     const target = area[0] ?? a.impactPoint ?? (t && t !== v ? { x: t.x, y: t.y } : home);
     fx.actionFrame = a.sample(home, target, this.screenW, this.screenH, reduced, this.arena);
+    if (a.relay && !fx.turbo && !reduced) {
+      fx.actionFrame.relaySites = visuals;
+      if (a.relay.elixir && a.phase === 'recovery') {
+        // Keep the painted furnace in place until it sends the second volley.
+        fx.actionFrame.fade = a.relay.launch === undefined ? 1 :
+          1-smooth((a.time-a.contactAt-a.relay.launch-.12)/.34);
+      }
+    }
     if (a.volley) {
       fx.actionFrame.receivers = area;
       return;
@@ -453,8 +510,52 @@ export class BattleChoreographer {
     }
   }
 
+  private present(ev: BattleEvent, cb: ChoreoCallbacks, laterDeath = false) {
+    if (ev.type === 'damage' && !this.effects?.turbo && !this.effects?.reducedMotion && !ev.dodged) {
+      const life = cb.lifeBefore?.(ev.targetUid);
+      if (life && life.maxHp > 0) {
+        const after = Math.max(0, ev.hpAfter ?? life.hp - ev.amount);
+        if (after < life.hp) {
+          // Subsequent blows pick up where the previous gold edge is now.
+          const from = Math.max(life.hp / life.maxHp, this.trails.get(ev.targetUid)?.value ?? 0);
+          this.trails.set(ev.targetUid, new LifeTrail(clamp(from), clamp(after / life.maxHp)));
+        }
+      }
+    } else if (ev.type === 'heal' && (ev.amount > 0 || ev.revive) || ev.type === 'death_intercept' ||
+        ev.type === 'status' && ev.maxHpAfter != null && ev.maxHpAfter !== cb.lifeBefore?.(ev.targetUid)?.maxHp) {
+      this.trails.delete(ev.targetUid);
+      if (ev.type !== 'status' && !laterDeath) this.falls.delete(ev.targetUid);
+    }
+    cb.onEventPresented?.(ev);
+  }
+
+  private advanceLife(dt:number, visuals:Map<string,UnitVisualState>, fx:FxSystem, cb:ChoreoCallbacks) {
+    const skip = fx.turbo || fx.reducedMotion;
+    for (const [uid,trail] of this.trails) {
+      if (skip || trail.advance(dt)) this.trails.delete(uid);
+    }
+    for (const [uid,fall] of this.falls) {
+      // A volley dispatches ahead of its moving front. The hold begins only
+      // when the wave reaches this particular plate, even on a short cast.
+      if (this.action?.pendingPlates.has(uid)) continue;
+      fall.hold -= dt;
+      if (!skip && (fall.hold > 0 || this.trails.has(uid) || fall.final && this.falls.size > 1)) continue;
+      this.falls.delete(uid);
+      const v = visuals.get(uid);
+      if (v && !fx.turbo) {
+        if (fall.final) {
+          this.settleTimer = Math.max(this.settleTimer, .72);
+          if (!fx.reducedMotion) fx.impacts.finish(v.x,v.y,this.screenW,this.screenH,fx.actionFrame,this.settleTimer);
+        }
+        fx.playDeathShatter(v.x,v.y,fall.wave);
+        cb.onAudioSfx(fall.final ? 'final' : 'death');
+      }
+      cb.onStateVisualDirty();
+    }
+  }
+
   private deliver(ev: BattleEvent, cb: ChoreoCallbacks): void {
-    cb.onEventDispatched?.(ev);
+    if (!this.queuedReturns.delete(ev)) cb.onEventDispatched?.(ev);
     const a=this.action;
     if (a?.volley && !this.effects?.turbo && (a.atContact || a.phase==='recovery')) {
       const uid='targetUid' in ev ? ev.targetUid : ev.type==='guardian_triggered' ? ev.savedUid :
@@ -467,7 +568,7 @@ export class BattleChoreographer {
         return;
       }
     }
-    cb.onEventPresented?.(ev);
+    this.present(ev,cb);
   }
 
   private presentWave(a: SkillTrack, cb: ChoreoCallbacks, flush: boolean, visuals?: Map<string,UnitVisualState>): void {
@@ -477,11 +578,15 @@ export class BattleChoreographer {
       const pending=a.pendingPlates.get(uid);
       if (!pending) continue;
       a.pendingPlates.delete(uid);
-      for (const ev of pending) cb.onEventPresented?.(ev);
+      // Dispatch may already have scheduled this card's final fracture.
+      // A rescue earlier in this same wave cancels only a previous death,
+      // never the next lethal hit (e.g. Wukong's decoy and an earth burst).
+      const lastDeath=pending.map(e=>e.type).lastIndexOf('death');
+      pending.forEach((ev,i)=>this.present(ev,cb,i<lastDeath));
       const victim=visuals?.get(uid);
       if (flush || !visuals || !victim || !this.effects) continue;
       const impact=pending.find(e=>e.type==='damage' && a.hits.includes(e));
-      if (impact?.type==='damage') this.recoil(impact,victim,visuals,this.effects,true,true);
+      if (impact?.type==='damage') this.recoil(impact,victim,visuals,this.effects,true,true,cb);
       // Delayed plates also own their riders. A reaction ring played at
       // dispatch would mark some cards a full second ahead of the wave.
       for (const ev of pending) {
@@ -507,7 +612,8 @@ export class BattleChoreographer {
     }
   }
 
-  private advanceCast(dt: number, visuals: Map<string, UnitVisualState>, fx: FxSystem, cb: ChoreoCallbacks, reduced: boolean, skip: boolean): void {
+  private advanceCast(dt: number, visuals: Map<string, UnitVisualState>, fx: FxSystem, cb: ChoreoCallbacks,
+    reduced: boolean, skip: boolean, speed: 1 | 2 | 3, state: BattleState): void {
     const a = this.action;
     if (!a) return;
     if (skip || fx.turbo) {
@@ -518,25 +624,50 @@ export class BattleChoreographer {
     const previousTime=a.time;
     a.advance(dt);
     this.presentWave(a,cb,fx.turbo,visuals);
-    for (const [uid,death] of a.pendingDeaths) {
-      if (!fx.turbo && !a.done && a.time < death.at) continue;
-      a.pendingDeaths.delete(uid);
-      const v=visuals.get(uid);
-      if (v && !fx.turbo) {
-        if (death.final && !reduced) fx.impacts.finish(v.x,v.y,this.screenW,this.screenH,fx.actionFrame,
-          Math.max(.23,a.contactAt+a.recovery-a.time+.23));
-        fx.playDeathShatter(v.x,v.y,true);
-        cb.onAudioSfx(death.final?'final':'death');
+    if (a.relay) {
+      const age = a.time-a.contactAt;
+      if (fx.turbo || age >= a.waveAt(a.waveOrder.length-1)) {
+        for (const caption of a.relay.captions) {
+          if (this.arena && caption.captionTeam) {
+            caption.anchor = formationCaption(this.arena,caption.captionTeam,!!caption.raiseOverWeapon);
+            Object.assign(caption,caption.anchor);
+          }
+          this.callout(cb,caption);
+        }
+        a.relay.captions.length = 0;
       }
+      const pending = a.relay.pending;
+      if (pending.length && (fx.turbo || age >= pending[0].at)) {
+        const wait = this.waitTimer;
+        while (pending.length && (fx.turbo || age >= pending[0].at)) {
+          const {ev,next} = pending.shift()!;
+          this.present(ev,cb);
+          this.dispatchEvent(ev,speed,reduced,skip,state,visuals,fx,cb,next);
+        }
+        this.waitTimer = wait;
+        cb.onStateVisualDirty();
+      }
+      if (fx.turbo) a.relay = undefined;
     }
     if(a.phase==='recovery' && a.volley && !fx.turbo && !reduced){
-      for(let i=a.waveOrder.length;i>=0;--i) {
-        const mark=a.contactAt+(i===a.waveOrder.length ? a.sweepTime+a.readingTime*.18 : a.waveAt(i));
+      for(let i=a.waveOrder.length-1;i>=0;--i) {
+        const mark=a.contactAt+a.waveAt(i);
         if(previousTime<mark && a.time>=mark) {
-          cb.onReadout?.(i===a.waveOrder.length ? -1 : i);
+          cb.onReadout?.(i,a.cast.deityId);
           break;
         }
       }
+    }
+    // The clock gives a minimum reading beat. The actual end of the cast
+    // depends on the last shield, purge, counter and redirected healing.
+    if (a.strong && a.phase==='recovery' && this.sealedAt===undefined &&
+        a.time>=a.contactAt+a.sweepTime+a.readingTime*.18 &&
+        !a.pendingPlates.size && !a.relay?.pending.length && !this.queuedReturns.size &&
+        (!this.queue.length || startsNextAction(this.queue[0],this.queue[1],a.cast.casterUid))) {
+      this.sealedAt=a.time;
+      const hold=fx.turbo ? 0 : cb.readoutHold?.(this.delivered,a.cast.casterUid)??0;
+      this.readUntil=Math.max(a.contactAt+a.recovery,a.time+hold);
+      if(a.volley && !fx.turbo && !reduced)cb.onReadout?.(-1,a.cast.deityId);
     }
     if (a.cutIn && !fx.turbo && !skip) {
       // These thresholds belong to the actual illustration, not a wall-clock
@@ -546,7 +677,7 @@ export class BattleChoreographer {
     }
     // Slow frames, cleansing and stacked shields can outlive the actor's
     // recovery. Preserve cue deduplication until this spell's last event.
-    if (a.done && !a.supportEvents?.has(this.queue[0])) {
+    if (a.done && (fx.turbo || a.time>=this.readUntil) && !a.supportEvents?.has(this.queue[0]) && !a.relay?.handles(this.queue[0]) && !a.relay?.pending.length) {
       const v = visuals.get(a.cast.casterUid);
       if (v) {
         v.x = v.baseX + v.offsetX;
@@ -618,6 +749,7 @@ export class BattleChoreographer {
     const dt = rawDt * (fx.turbo ? TURBO_ACTION_SPEED : speed);
     this.frameDt = 0;
     this.settleTimer = Math.max(0, this.settleTimer - rawDt * calloutSpeed(speed));
+    this.advanceLife(dt, visuals, fx, cb);
     if (this.hitstopTimer > 0 && !reducedMotion && !fx.turbo) {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
       return;
@@ -633,12 +765,15 @@ export class BattleChoreographer {
     }
     this.advanceCamera(dt, reducedMotion || fx.turbo);
     if (!state) return;
-    this.advanceCast(dt, visuals, fx, cb, reducedMotion, skipUltCutscene);
+    this.advanceCast(dt, visuals, fx, cb, reducedMotion, skipUltCutscene, speed, state);
     let changed = false;
     // Drain zero-time metadata together, but never cross the next physical stroke in this frame.
     for (let count = 0; count < 48 && this.queue.length && !this.waitTimer && !this.hitstopTimer; count++) {
       const ev = this.queue[0];
       const a = this.action;
+      // The round-end storm has no caster. Let the previous weapon, tally
+      // and any returning support leave the board before the first bolt.
+      if (isEndBolt(ev) && (a || !this.boltIndex && !fx.turbo && this.settleTimer > .22)) break;
       if (a) {
         if (a.phase === 'approach' && !a.atContact) break;
         if (a.phase === 'between' && ev === a.hits[a.index + 1]) {
@@ -647,18 +782,36 @@ export class BattleChoreographer {
           break;
         }
         if (a.phase === 'recovery') {
+          // The collapse and its rage penalty belong behind the blow that
+          // shattered the formation, even if its anchor was struck last.
+          if (a.volley && !fx.turbo && ev.type === 'array_broken' &&
+              a.time-a.contactAt < a.waveAt(a.waveOrder.length-1)) break;
+          if (a.volley && !fx.turbo && (this.queuedReturns.has(ev)||ev.type==='damage'&&ev.isCounter) &&
+              a.time-a.contactAt < a.waveAt(a.waveOrder.length-1)+.066) break;
+          if (!this.queuedReturns.has(ev) && a.relay?.isTransfer(ev) && a.relay.hold(ev,this.queue[1],a.time-a.contactAt)) {
+            // Do not block the final victim's own debuff behind a return.
+            this.queue.shift();
+            cb.onEventDispatched?.(ev);
+            changed = true;
+            continue;
+          }
+          if (a.relay?.waitFor(ev,a.time-a.contactAt)) break;
           // Return shields and heals after the attack has read across the
           // enemy formation. Keep the damage and rescue events in order.
-          if (a.volley && !fx.turbo && a.time-a.contactAt<a.sweepTime &&
+          if (a.volley && !fx.turbo && !a.relay?.handles(ev) && a.time-a.contactAt<a.sweepTime &&
               (ev.type==='shield'||ev.type==='heal' && !ev.revive) &&
               ev.sourceUid===a.cast.casterUid && !a.damagedUids.has(ev.targetUid)) break;
-          if (ev.type === 'rage' && ev.delta === -100 && ['cast', 'guardian_triggered', 'action_cancelled'].includes(this.queue[1]?.type)) break;
-          if (ev.type === 'guardian_triggered' && !ev.savedUid && ev.triggerSourceUid !== a.cast.casterUid) break;
-          if (ev.type === 'damage' && ev.isDot) break;
+          if (startsNextAction(ev,this.queue[1],a.cast.casterUid)) break;
+          // Named ignitions are part of the current cast. Natural end-of-round
+          // burns still wait until the stage and its tally have closed.
+          if (ev.type === 'damage' && ev.isDot) {
+            if (!fx.turbo && ev.bonusLabel==='余焰' &&
+                a.time-a.contactAt < (a.volley ? a.waveAt(a.waveOrder.length-1) : 0)+.33) break;
+          }
         }
         if (ev.type === 'cast' || ev.type === 'round_start' || ev.type === 'battle_end' || ev.type === 'action_cancelled') break;
       }
-      if (ev.type === 'battle_end' && this.settleTimer > 0) break;
+      if (ev.type === 'battle_end' && (this.settleTimer > 0 || this.falls.size)) break;
       if (this.relic?.pending.has(ev)) {
         const delay = this.relic.waitFor(ev, fx.turbo || reducedMotion);
         if (delay > .0001) {
@@ -695,11 +848,36 @@ export class BattleChoreographer {
               tail.isReaction && tail.sourceUid===a.cast.casterUid)) break;
           end++;
         }
+        const returns:BattleEvent[]=[];
+        const blocked=new Set<string>();
+        // Keep healing before the counter in engine order, but never
+        // recover blood before the enemy whose blood it was has been hit.
+        if(!fx.turbo)for(let i=0;i<=end;i++){
+          const e=this.queue[i];
+          if(e.type==='damage'&&e.isCounter)blocked.add(e.targetUid);
+          // The last defender's counter can also be *after* the batch.
+          // In that case the relay deliberately opted out of the whole
+          // caster track. Deliver its receipts only after the last impact.
+          if((e.type==='heal'||e.type==='shield') && e.targetUid===a.cast.casterUid &&
+              !a.relay?.handles(e))blocked.add(e.targetUid);
+        }
         for (let i = 0; i <= end; ++i) {
           const next = this.queue.shift()!;
+          if (blocked.size && ('targetUid' in next && next.targetUid && blocked.has(next.targetUid) ||
+              next.type==='guardian_triggered' && next.savedUid && blocked.has(next.savedUid))) {
+            this.queuedReturns.add(next);
+            returns.push(next);
+            cb.onEventDispatched?.(next);
+            continue;
+          }
+          if (a.relay?.hold(next,this.queue[0],a.time-a.contactAt)) {
+            cb.onEventDispatched?.(next);
+            continue;
+          }
           this.deliver(next,cb);
           this.dispatchEvent(next,speed,reducedMotion,skipUltCutscene,state,visuals,fx,cb);
         }
+        if(returns.length)this.queue.unshift(...returns);
         // The blade already eases into a held contact pose. Long full-scene
         // pauses here freeze the fault before it can reach a single card.
         if (!reducedMotion && !fx.turbo) this.hitstopTimer = a.cast.skillKind === 'ultimate' ? .021 : .012;
@@ -741,7 +919,7 @@ export class BattleChoreographer {
 
   private unitCallout(cb: ChoreoCallbacks, v: UnitVisualState, targetUid: string, cls: string,
     label: string, value: string, emphasis: FloatingCallout['emphasis'], pairedWithHeal?: boolean, revive?: boolean,
-    accent?: Pick<FloatingCallout,'stroke'|'beat'|'closing'|'terminal'|'absorbed'|'reflected'>): void {
+    accent?: Pick<FloatingCallout,'stroke'|'beat'|'closing'|'terminal'|'absorbed'|'reflected'|'wound'|'relative'>): void {
     const minor = emphasis === 'minor';
     const chain = cls === 'ft-chain' && !!value;
     const key = targetUid + (minor ? ':status' : chain ? ':chain' : '');
@@ -790,22 +968,58 @@ export class BattleChoreographer {
       text, cls, targetUid, label, value, emphasis, pairedWithHeal, anchor, raiseOverWeapon, revive, ...accent });
   }
 
-  private recoil(ev:Damage, tv:UnitVisualState, visuals:Map<string,UnitVisualState>, fx:FxSystem, direct:boolean, strong:boolean) {
+  private wound(ev:Damage, cb:ChoreoCallbacks) {
+    const maximum=cb.lifeBefore?.(ev.targetUid)?.maxHp;
+    return maximum && maximum>0 ? clamp((ev.effective ?? ev.amount)/maximum) : 0;
+  }
+
+  private relative(ev:Damage) {
+    if(ev.isReaction || ev.isDot || ev.isCounter || ev.sourceUid!==this.action?.cast.casterUid)return 0;
+    return (ev.effective ?? ev.amount)/(this.normalHit.get(ev.targetUid) || Infinity);
+  }
+
+  private recoil(ev:Damage, tv:UnitVisualState, visuals:Map<string,UnitVisualState>, fx:FxSystem, direct:boolean, strong:boolean, cb:ChoreoCallbacks) {
+    if (ev.dodged) {
+      if (!fx.turbo && !fx.reducedMotion) {
+        const side=tv.baseX<this.screenW*.5?1:-1;
+        if(tv.ghosts.length<3)tv.ghosts.push({x:tv.x,y:tv.y,roll:tv.roll,alpha:.42});
+        tv.offsetX=side*Math.min(32,(this.arena?.unitW??99)*.31);
+        tv.offsetY=-13;
+        tv.roll=side*.132;
+        fx.spawnSparks(tv.x,tv.y,6,[.5,.84,1,.87],116,4,.27,-43,'shard');
+      }
+      return;
+    }
     const a = this.action;
     const secondary = ev.isDot || ev.isReaction || ev.isCounter;
     const major = strong || ev.crit;
     const col: RGB = ev.crit ? [1, 0.88, 0.39] : direct ? a!.technique.color : [0.65, 0.85, 1];
     const src = visuals.get(ev.sourceUid);
-    const origin = a?.volley && direct ? fx.actionFrame?.target : undefined;
+    const radial = a?.route==='fault'||a?.route==='tide';
+    const origin = a?.volley && direct ? (radial ? fx.actionFrame?.target : fx.actionFrame?.home) : undefined;
     const center = origin && a?.waveCenter===ev.targetUid;
-    const dx = origin && !center ? tv.baseX - origin.x : src ? tv.x - src.x : 0;
-    const dy = origin && !center ? tv.baseY - origin.y : src ? tv.y - src.y : (tv.y < this.screenH * 0.5 ? -1 : 1);
+    const drop=origin && (a?.route==='drops'||a?.route==='bolts');
+    const sweep=origin && (a?.route==='gust'||a?.route==='sweep') && a.cast.skillKind==='ultimate';
+    const dx = drop ? 0 : sweep ? 1 : origin && !center ? tv.baseX - origin.x : src ? tv.x - src.x : 0;
+    const dy = drop ? 1 : sweep ? -.19 : origin && !center ? tv.baseY - origin.y : src ? tv.y - src.y : (tv.y < this.screenH * 0.5 ? -1 : 1);
     const len = Math.max(1, Math.hypot(dx, dy));
     const stopped=ev.shieldAbsorbed>0 && ev.amount===0;
     // Keep the leading edge on the victim. A small radial kick displaces
     // the card without throwing a distant rank through its neighbour.
-    const impulse = fx.reducedMotion ? 3 : stopped ? 6 : origin ? Math.min(39,(this.arena?.unitH ?? 111)*(center?.271:.193)) : secondary ? 9 :
+    const kick = fx.reducedMotion ? 3 : stopped ? 6 : origin ? Math.min(39,(this.arena?.unitH ?? 111)*(center?.271:.193)) : secondary ? 9 :
       strong && !a?.last ? 14 : major ? 33 : 23;
+    const intensity=impactWeight(this.relative(ev),this.wound(ev,cb));
+    const weight = fx.reducedMotion || fx.turbo || stopped || secondary ? 0 : smooth((intensity-.44)/.56);
+    const impulse = kick * (1 + weight * (origin ? .14 : .22));
+    if (weight > .06) {
+      // Let sparks fly out of the far edge of the struck card. A sweep gets
+      // one camera accent, never six independent full-screen shakes.
+      const size = Math.min(134,this.arena?.unitW ?? 98);
+      const x = tv.x + size * .26 * dx / len, y = tv.y + size * .18 * dy / len;
+      fx.spawnSparks(x,y,Math.round(2+weight*(origin ? 5 : 9)),[1,.72,.26,.96],
+        size*(.96+.86*weight),4+weight*2,.29+.14*weight,123,'shard');
+      if (!origin || center) fx.addShake((strong ? 5 : 2.2) + (strong ? 6 : 4.6)*weight);
+    }
     if (!fx.turbo && !fx.reducedMotion && major && !origin && tv.ghosts.length < 3) {
       tv.ghosts.push({ x: tv.x, y: tv.y, roll: tv.roll, alpha: 0.38 });
     }
@@ -817,8 +1031,8 @@ export class BattleChoreographer {
       tv.tiltY = dy / len * .153;
     }
     tv.hitFlash = fx.reducedMotion ? 0.21 : ev.crit ? 0.78 : ev.isDot ? 0.31 : major ? 0.66 : 0.54;
-    tv.scalePulse = fx.reducedMotion ? 0 : major ? -0.094 : -0.042;
-    if (origin && !fx.turbo && !fx.reducedMotion) {
+    tv.scalePulse = fx.reducedMotion ? 0 : (major ? -.094 : -.042) - .038*weight;
+    if (origin && a?.route==='fault' && !fx.turbo && !fx.reducedMotion) {
       const span=this.arena?.unitW ?? 96;
       const tint=a!.technique.motif==='genesis' ? [1,.78,.32] as const : a!.technique.color;
       fx.spawnRing(tv.baseX,tv.baseY,span*.14,span*.74,[...tint,.87],.317,Math.max(3,span*.036));
@@ -833,7 +1047,46 @@ export class BattleChoreographer {
       fx.impacts.intercept(ev.targetUid, tv, this.arena?.unitH ?? 111, shattered);
   }
 
+  private endBolt(ev: Damage, v: UnitVisualState, fx: FxSystem, cb: ChoreoCallbacks): void {
+    const index=this.boltIndex++, last=!this.queue.some(isEndBolt);
+    const {baseX:x,baseY:y}=v;
+    const w=this.arena?.unitW??84, h=this.arena?.unitH??106;
+    const quiet=fx.reducedMotion || fx.turbo;
+    if (!fx.turbo) {
+      if (cb.onAudioCue) cb.onAudioCue('impact','thunder_judgment','basic',index,last,'bolt');
+      else if (last) cb.onAudioSkill('thunder_judgment','basic');
+      v.hitFlash=quiet ? .12 : .33;
+    }
+    if (!quiet) {
+      // Confine the flash to one shoulder. Only the uppermost row in a
+      // wide arena has open sky above it, the rest have another HP plate.
+      const hand=index%2 ? -1 : 1;
+      const high=this.arena?.split && y<this.arena.coordinates('player',1).y-h*.5;
+      const top=Math.max((this.arena?.top??0)+8,y-h*(high?1.27:.74));
+      const tip=x+w*.21*hand, foot=y+h*.13;
+      const elbow=x+w*.32*hand, bend=y-h*.23;
+      fx.spawnBeam(x+w*.43*hand,top,tip,foot,w*.38,[.64,.32,1,.97],.295,5.4,false);
+      fx.spawnBeam(elbow,bend,x+w*.06*hand,foot,w*.19,[1,.65,.18,.94],.175,3.5);
+      fx.spawnLight(tip,foot,w*.42,[.61,.24,.98,.46],.285);
+      fx.spawnRing(tip,foot,w*.03,w*.29,[1,.74,.29,.9],.315,Math.max(2,w*.031),false,true,.38);
+      v.offsetY=Math.min(9,h*.069);
+      v.scalePulse=-.042;
+    }
+    // Pinned chain labels attach to the preceding attack. Use the independent
+    // periodic-damage lane, with the actual HP removed even on a lethal tick.
+    const anchor={x,y:y-h*.16}, value='-'+(ev.effective??ev.amount);
+    this.callout(cb,{...anchor,anchor,unitSlot:{x,y},targetUid:ev.targetUid,cls:'ft-dot',
+      label:'雷劫',value,text:'雷劫 '+value,emphasis:'normal',revealAfter:quiet?0:.085});
+    this.settleTimer=Math.max(this.settleTimer,calloutLifetime(false,false)*.9);
+    this.waitTimer=fx.turbo ? 0 : last ? .96 : quiet ? .066 : .145;
+  }
+
   private damage(ev: Damage, visuals: Map<string, UnitVisualState>, fx: FxSystem, cb: ChoreoCallbacks): void {
+    if (isEndBolt(ev)) {
+      const target=visuals.get(ev.targetUid);
+      if (target) this.endBolt(ev,target,fx,cb);
+      return;
+    }
     const a = this.action;
     a?.responded.add(ev.targetUid);
     const simultaneous = !!a?.volley && ev !== a.hits[0] && a.hits.includes(ev);
@@ -848,15 +1101,15 @@ export class BattleChoreographer {
     const sequence = strong && a.hits.length > 1 && (delivery === 'cleave' || delivery === 'bolt')
       && !fx.turbo && fx.actionFrame && cb.onAudioCue ? delivery : undefined;
     if (a && direct && fx.actionFrame && !simultaneous) {
-      playImpact(fx, fx.actionFrame);
-      if (!fx.turbo && a.strong) cb.onScore?.('contact',a);
-      if (!fx.turbo && (a.accentedStroke || sequence)) {
+      if(!ev.dodged)playImpact(fx, fx.actionFrame);
+      if (!fx.turbo && a.strong && (!ev.dodged||a.volley)) cb.onScore?.('contact',a);
+      if (!fx.turbo && !ev.dodged && (a.accentedStroke || sequence)) {
         cb.onAudioCue?.('impact', a.cast.vfx, a.cast.skillKind, a.index, a.last, sequence);
       }
       a.land(fx.actionFrame.target, fx.actionFrame.actor);
       this.frameDt = 0;
     }
-    if (!fx.turbo && !fx.reducedMotion && !secondary) {
+    if (!fx.turbo && !fx.reducedMotion && !secondary && !ev.dodged) {
       const heavy = strong && (!a?.index || a.last);
       const heavyPause=a?.technique.delivery==='cleave'?.124:a?.technique.delivery==='arrow'?.078:.097;
       this.hitstopTimer = heavy ? (a?.last ? heavyPause : 0.059) : ev.crit ? 0.051 : strong ? 0.022 : 0.029;
@@ -866,17 +1119,23 @@ export class BattleChoreographer {
     if (ev.isCounter) fx.rebound = null;
     if (!tv) return;
     if (!a?.pendingPlates.get(ev.targetUid)?.includes(ev))
-      this.recoil(ev,tv,visuals,fx,!!direct,!!strong);
+      this.recoil(ev,tv,visuals,fx,!!direct,!!strong,cb);
+    if(ev.dodged) {
+      this.unitCallout(cb,tv,ev.targetUid,'ft-buff','闪避','',strong?'major':'normal');
+      if(!simultaneous)this.waitTimer=fx.turbo?.008:.088;
+      return;
+    }
     const stopped=ev.shieldAbsorbed>0 && ev.amount===0;
     const shattered=ev.shieldAbsorbed>0 && ev.shieldAfter===0;
-    const name = stopped ? shattered ? '破盾' : ev.isCounter ? '反震 · 盾抵' : '护盾吸收' : ev.isCounter ? '反震' : ev.isDot ? '灼烧' : ev.isReaction ? ev.bonusLabel || '连携' :
+    const name = stopped ? shattered ? '破盾' : ev.isCounter ? '反震 · 盾抵' : '护盾吸收' : ev.isCounter ? ev.bonusLabel || '反震' : ev.isDot ? ev.bonusLabel || '灼烧' : ev.isReaction ? ev.bonusLabel || '连携' :
       ev.crit ? '暴击' : ev.elementMod === 'advantage' ? '克制' : '';
     const label = !stopped && ev.shieldAbsorbed ? (name ? name + ' · ' : '') + (shattered?'破盾 ':'吸收 ') + ev.shieldAbsorbed : name;
     const value = stopped ? String(ev.shieldAbsorbed) : '-' + ev.amount;
-    const cls = stopped ? 'ft-shield' : ev.isDot ? 'ft-dot' : ev.isReaction ? 'ft-chain' :
+    const cls = stopped ? 'ft-shield' : ev.isDot && !ev.bonusLabel ? 'ft-dot' : ev.isReaction || ev.isDot ? 'ft-chain' :
       ev.crit ? 'ft-crit' : strong ? 'ft-heavy' : ev.elementMod === 'advantage' || ev.isCounter ? 'ft-adv' : 'ft-dmg';
     this.unitCallout(cb, tv, ev.targetUid, cls, label, value, ev.crit ? 'critical' : major ? 'major' : 'normal',
       undefined,undefined,{ absorbed:ev.shieldAbsorbed, reflected:ev.isCounter,
+        wound:this.wound(ev,cb), relative:this.relative(ev),
         ...(direct && a ? {stroke:a.cast.skillKind,beat:a.index+1,closing:a.strong && a.last} : {}) });
     if (simultaneous) return;
     if (shattered || stopped) cb.onAudioSfx(shattered?'shatter':'block');
@@ -887,7 +1146,8 @@ export class BattleChoreographer {
   }
 
   private dispatchEvent(ev: BattleEvent, speed: 1 | 2 | 3, reducedMotion: boolean, skipUltCutscene: boolean,
-    state: BattleState, visuals: Map<string, UnitVisualState>, fx: FxSystem, cb: ChoreoCallbacks): void {
+    state: BattleState, visuals: Map<string, UnitVisualState>, fx: FxSystem, cb: ChoreoCallbacks,
+    following = this.queue[0]): void {
     const turbo = speed === 3;
     const screenW = this.screenW;
     const screenH = this.screenH;
@@ -898,7 +1158,7 @@ export class BattleChoreographer {
     const action = this.action;
     if (action) {
       if (ev.type === 'damage' || ev.type === 'heal' || ev.type === 'shield') {
-        if (ev.sourceUid === action.cast.casterUid && (ev.type !== 'damage' || !ev.isDot && !ev.isCounter)) {
+        if (ev.sourceUid === action.cast.casterUid && (ev.type !== 'damage' || (!ev.isDot || ev.bonusLabel) && !ev.isCounter)) {
           action.recordEffect(ev.amount + (ev.type === 'damage' ? ev.shieldAbsorbed : 0));
           this.delivered = [...this.delivered, ev];
         }
@@ -919,6 +1179,8 @@ export class BattleChoreographer {
           !action?.pendingPlates.get(ev.targetUid)?.includes(ev))) this.action?.yieldToReaction();
     switch (ev.type) {
       case 'round_start':
+        this.boltIndex=0;
+        return;
       case 'enemy_intents_declared':
       case 'card_drawn':
       case 'card_sealed':
@@ -1040,7 +1302,10 @@ export class BattleChoreographer {
         } else if (anchor) {
           this.callout(cb, { text: '阵眼', x: anchor.x, y: anchor.y - 48, cls: 'ft-buff', emphasis: 'minor' });
         }
-        this.waitTimer = turbo ? 0.26 : broken ? 0.7 : 0.63;
+        // The array and its actual anchor ward are the same entry beat.
+        const ward = !broken && action?.relay?.handles(ev) && following?.type === 'shield' &&
+          following.targetUid === ev.array.anchorUid;
+        this.waitTimer = turbo ? 0.26 : broken ? 0.7 : ward ? 0 : 0.63;
         return;
       }
 
@@ -1173,7 +1438,6 @@ export class BattleChoreographer {
         const key = ev.type + ':' + ev.targetUid;
         const repeat = cues?.has(key);
         const revival = heal && !!ev.revive;
-        if (heal) a?.pendingDeaths.delete(ev.targetUid);
         const major = revival || a?.support && a.strong && !paired && !group;
         if (heal) {
           if (!turbo && !reducedMotion && !repeat && (revival || a?.technique.motif === 'dew' || a?.technique.motif === 'stones')) {
@@ -1197,7 +1461,10 @@ export class BattleChoreographer {
         if (!cues?.has(ev.type)) cb.onAudioSfx(ev.type,a?.support&&a.strong&&!turbo?'ward':undefined);
         cues?.add(ev.type);
         cues?.add(key);
-        const next = this.queue[0];
+        const next = following;
+        // Staggered return flights already own the next beat. A second
+        // timer would accumulate a frame of error per recipient at 2x.
+        if (a?.relay?.handles(ev) && a.relay.handles(next)) return;
         if (!heal || next?.type !== 'shield' || next.targetUid !== ev.targetUid) {
           this.waitTimer = turbo ? 0.012 : repeat ? 0.018 : group ? 0.068 : 0.054;
         }
@@ -1215,7 +1482,7 @@ export class BattleChoreographer {
             // the same attack. Keep all snapshots but show one caption.
             if (a.selfBoosts.has(ev.kind)) return;
             a.selfBoosts.add(ev.kind);
-            const next = this.queue[0];
+            const next = following;
             if (next?.type === 'status' && next.applied && next.targetUid === ev.targetUid &&
                 (next.kind === 'atk_up' || next.kind === 'spd_up') && !a.selfBoosts.has(next.kind)) return;
             const text = a.selfBoosts.size === 2 ? '攻击↑ · 速度↑' : ev.kind === 'atk_up' ? '攻击↑' : '速度↑';
@@ -1255,8 +1522,10 @@ export class BattleChoreographer {
             };
             const detail = changeText(ev);
             const label = detail !== ev.label ? detail : batchStatusLabels[ev.label] ?? ev.label;
-            this.callout(cb, { text: groupSize + ' 人 · ' + label, ...anchor, anchor, captionTeam: team, raiseOverWeapon,
-              cls: buff ? 'ft-buff' : 'ft-status', emphasis: 'minor' });
+            const caption: FloatingCallout = { text: groupSize + ' 人 · ' + label, ...anchor, anchor, captionTeam: team, raiseOverWeapon,
+              cls: buff ? 'ft-buff' : 'ft-status', emphasis: 'minor' };
+            if (a?.volley && a.relay && a.pendingPlates.size && !buff) a.relay.captions.push(caption);
+            else this.callout(cb,caption);
           } else {
             const mark = ev.kind === 'sword_mark' && ev.applied && this.action?.strong &&
               this.action.cast.deityId === 'tongtian';
@@ -1291,9 +1560,8 @@ export class BattleChoreographer {
           if (final && !turbo && !reducedMotion && action?.strong) this.settleTimer = Math.max(this.settleTimer,
             action.contactAt + action.recovery - action.time + .23);
           const rank=action?.volley && !turbo ? action.waveOrder.indexOf(ev.targetUid) : -1;
-          if (action && rank>=0) {
-            const at=Math.max(action.time,action.contactAt+action.waveAt(rank))+.58;
-            action.pendingDeaths.set(ev.targetUid,{at,final});
+          if (!turbo && !reducedMotion && (rank>=0 || this.trails.has(ev.targetUid))) {
+            this.falls.set(ev.targetUid,{final, wave:rank>=0, hold:.58});
           } else {
             if (final && !turbo && !reducedMotion) fx.impacts.finish(tv.x,tv.y,screenW,screenH,fx.actionFrame,this.settleTimer);
             fx.playDeathShatter(tv.x,tv.y);
@@ -1307,6 +1575,7 @@ export class BattleChoreographer {
       }
 
       case 'battle_end':
+        this.boltIndex=0;
         this.activeBanner = null;
         this.spotlightUid = null;
         this.targetCamZoom = 1;

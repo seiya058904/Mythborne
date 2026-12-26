@@ -34,47 +34,38 @@ export const SCROLL_CATEGORY_INFO = {
 
 type ArraySpec = NonNullable<SecretScrollDef['arraySpec']>;
 
-/** Formation bonuses that are active for each side. Enemy formations enter directly,
- * so they do not receive player-only deployment blessings or treasure procs. */
+export const FORMATION = {
+  swordAtk: .25, swordStrike: .45, swordLimit: 6,
+  armor: .20, reflect: .30, recovery: .12,
+  reaction: .60, rage: 8, rageLimit: 3,
+  yellowDebuff: .25, drain: 20, backlash: 25,
+} as const;
+export const GUARDIAN = {
+  groupShield: .25, bossReduction: .60, reductionCap: .80,
+  saveHp: .35, saveCap: .45, saveShield: .25,
+} as const;
+
+/** Enemies deploy directly. Only player formations ward the anchor. */
 export function describeFormation(key: ArraySpec['effectKey'], fortify = 0, enemy = false) {
-  const pct = (base: number, cap = Infinity) => Math.round(Math.min(cap, base * (1 + fortify)) * 100) / 100 + '%';
+  const pct = (ratio: number) => Math.round(ratio * (1 + fortify) * 10000) / 100 + '%';
   const duration = fortify > 0 ? 4 : 3;
+  const anchorBonusDesc = enemy ? '阵眼倒下则破阵。' : '布阵时获得气血上限14%的护盾，持续2轮。';
+  const backlashDesc = `${enemy?'敌方':'我方'}全体各失去至多${FORMATION.backlash}点怒气。`;
+  const detail = (anchor:string, teamBonusDesc:string) => ({
+    duration, teamBonusDesc, anchorBonusDesc, backlashDesc,
+    desc: `${anchor}。${teamBonusDesc}阵法持续${duration}轮。`,
+  });
   switch (key) {
-    case 'zhuxian_sword_array': return {
-      duration,
-      desc: `仙法优先担任阵眼。全队增攻${pct(14)}，阵眼增攻${pct(24)}、暴击率提高${pct(20)}${enemy ? '' : '，暴击时追加剑气'}。持续${duration}轮。`,
-      teamBonusDesc: `全队攻击提高${pct(14)}。`,
-      anchorBonusDesc: `攻击加成升至${pct(24)}，暴击率提高${pct(20)}。${enemy ? '' : '暴击时追加一次45%攻击力的剑气。'}`,
-      backlashDesc: '全队灼烧，防御降低22%，持续2轮。',
-    };
-    case 'bagua_iron_array': return {
-      duration,
-      desc: `优先以武道前排为阵眼。前排减伤${pct(16, 35)}，位于前排的阵眼减伤${pct(22, 35)}。${enemy ? '' : '布阵时阵眼获得嘲讽和荆棘。'}持续${duration}轮。`,
-      teamBonusDesc: `前排减伤${pct(16, 35)}。`,
-      anchorBonusDesc: `位于前排时减伤升至${pct(22, 35)}。${enemy ? '' : '布阵时获得2轮嘲讽和30%荆棘反伤。'}`,
-      backlashDesc: '存活的阵眼眩晕，全队获得24%破绽，持续1轮。首领眩晕转为降攻和破甲。',
-    };
-    case 'liangyi_dust_array': return {
-      duration,
-      desc: `玄道优先担任阵眼。全队减伤${pct(14, 35)}${enemy ? '' : '，自下轮开始叠盾'}。阵眼减伤${pct(22, 35)}，轮末回复12%气血。持续${duration}轮。`,
-      teamBonusDesc: `全队减伤${pct(14, 35)}。` + (enemy ? '' : `自下轮起每轮开始时获得各自气血上限${pct(10)}的护盾。`),
-      anchorBonusDesc: `减伤升至${pct(22, 35)}，轮末回复12%气血。`,
-      backlashDesc: '清空本方护盾，全队攻击降低18%，持续2轮。',
-    };
-    case 'wuxing_creation_array': return {
-      duration,
-      desc: `以面板攻击最高者为阵眼。全队增攻${pct(8)}，五行反应增幅${pct(45)}，触发时全队回怒。阵眼加成翻倍。持续${duration}轮。`,
-      teamBonusDesc: `全队攻击提高${pct(8)}，五行反应增幅${pct(45)}。每次触发时，全队回复8点怒气。`,
-      anchorBonusDesc: `攻击加成升至${pct(16)}，五行反应增幅升至${pct(90)}，每次行动额外回复15点怒气。`,
-      backlashDesc: (enemy ? '' : '下轮少得1点灵力。') + '全队速度降低20%，持续2轮。',
-    };
-    case 'jiuqu_yellow_array': return {
-      duration,
-      desc: `仙法优先担任阵眼。削减对方${pct(16, 28)}攻击和${pct(14, 30)}速度，轮末再削减12点怒气。阵眼命中主目标时额外削怒。持续${duration}轮。`,
-      teamBonusDesc: `对方全体攻击降低${pct(16, 28)}，速度降低${pct(14, 30)}，轮末失去12点怒气。`,
-      anchorBonusDesc: '命中主目标时削减18点怒气，降低其16%攻击至轮末，自身回复12点怒气。',
-      backlashDesc: '本方全队各失去25点怒气。',
-    };
+    case 'zhuxian_sword_array':
+      return detail('仙法优先担任阵眼', `全队增攻${pct(FORMATION.swordAtk)}。神将招式暴击后，若目标仍在阵，追加攻击力${FORMATION.swordStrike*100}%的剑气，全队每轮至多${FORMATION.swordLimit}次。`);
+    case 'bagua_iron_array':
+      return detail('优先以武道前排为阵眼', `全队减伤${pct(FORMATION.armor)}。受敌方招式直接伤害后，若仍在阵，反弹实际扣血的${FORMATION.reflect*100}%。`);
+    case 'liangyi_dust_array':
+      return detail('玄道优先担任阵眼', `每轮末全队各恢复气血上限的${pct(FORMATION.recovery)}，溢出量等额转为2轮护盾。`);
+    case 'wuxing_creation_array':
+      return detail('以面板攻击最高者为阵眼', `五行反应增伤${pct(FORMATION.reaction)}。触发时全队回复${FORMATION.rage}点怒气，每轮至多${FORMATION.rageLimit}次。`);
+    case 'jiuqu_yellow_array':
+      return detail('仙法优先担任阵眼', `敌方全体攻击和防御各降低${pct(FORMATION.yellowDebuff)}，每轮末失去${FORMATION.drain}点怒气。`);
   }
 }
 
@@ -92,16 +83,16 @@ export function describeGuardian(key: GuardianSpec['effectKey'], boost = 0) {
   switch (key) {
     case 'jin_guang_shield': {
       const triggerDesc = '敌方施放整排、纵列或全体范围技时触发。';
-      const effectDesc = `全队各获气血上限${pct(22)}的护盾，反震施法者，造成其面板攻击力${pct(55)}的真实伤害。`
+      const effectDesc = `全队各获气血上限${pct(GUARDIAN.groupShield*100)}的护盾，持续2轮。`
         + (boost ? '全队各净化1个减益并回复10点怒气。' : '');
-      return { triggerDesc, effectDesc, desc: triggerDesc + effectDesc, shortTag: '敌群攻触发 · 金光护盾反震',
+      return { triggerDesc, effectDesc, desc: triggerDesc + effectDesc, shortTag: '敌群攻触发 · 全队护盾',
         bossFallbackDesc: '对首领同样生效。' };
     }
     case 'ding_hai_counter': {
       const triggerDesc = '敌方施放绝技时触发。';
       const effectDesc = '打断普通敌人的本次绝技，已消耗的怒气不返还。'
         + (boost ? '打断成功时，全队各净化1个减益并回复12点怒气。' : '');
-      const bossFallbackDesc = `首领免疫打断，改为降低本次绝技直接伤害${pct(38, 55)}，使其防御降低25%，持续2轮。`;
+      const bossFallbackDesc = `首领免疫打断，改为降低本次绝技直接伤害${pct(GUARDIAN.bossReduction*100, GUARDIAN.reductionCap*100)}。`;
       return { triggerDesc, effectDesc, bossFallbackDesc,
         desc: triggerDesc + effectDesc + bossFallbackDesc, shortTag: '打断绝技 · 削弱首领' };
     }
@@ -115,17 +106,18 @@ export function describeGuardian(key: GuardianSpec['effectKey'], boost = 0) {
     }
     case 'qingxin_mirror': {
       const triggerDesc = '敌方对己方施加减益时触发。';
-      const effectDesc = `抵挡敌方即将施加的1个减益，清除全队已有的减益，全队回复${Math.round(15 * (1 + boost))}点怒气。`
+      const effectDesc = '全队清除全部减益，免疫减益至本轮结束。'
         + (boost ? '全队各恢复自身气血上限的8%。' : '');
       return { triggerDesc, effectDesc, desc: triggerDesc + effectDesc,
-        shortTag: '抵挡减益 · 净化回怒', bossFallbackDesc: '能抵挡首领技能施加的首个减益。后续减益仍会生效，不解除阵法压制。' };
+        shortTag: '全队净化 · 本轮免疫减益', bossFallbackDesc: '对首领同样生效，不解除阵法压制。' };
     }
     case 'tishen_straw_doll': {
       const triggerDesc = '任一己方神将受到致命伤时触发。';
-      const effectDesc = `恢复至${pct(28, 45)}气血，清除减益并获得气血上限${pct(22)}的护盾。`
+      const hp = pct(GUARDIAN.saveHp*100, GUARDIAN.saveCap*100);
+      const effectDesc = `恢复至${hp}气血，清除减益并获得气血上限${pct(GUARDIAN.saveShield*100)}的护盾，持续2轮。`
         + (boost ? '获救者回复15点怒气。' : '');
       return { triggerDesc, effectDesc, desc: triggerDesc + effectDesc,
-        shortTag: `免死 · 保留${pct(28, 45)}气血`, bossFallbackDesc: '能抵挡首领的致命一击。若为连击，后续攻击仍会生效。' };
+        shortTag: `免死 · 保留${hp}气血`, bossFallbackDesc: '能抵挡首领的致命一击。若为连击，后续攻击仍会生效。' };
     }
   }
 }
@@ -167,31 +159,31 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     unlockSource: 'starter',
     artId: 'art_shift_formation',
     shortTag: '换位护盾 · 可循环',
-    desc: '依敌方意图自动换位或移入空位，移动者各获气血上限16%护盾。可避开锁格/锁列攻击，锁将攻击仍会追踪。每轮可用1次。',
+    desc: '依敌方意图换位或移入空位，移动者各获气血上限20%的护盾，持续2轮。可避开锁格或锁列攻击，锁将攻击仍会追踪。每轮可用1次。',
     artEffect: {
       kind: 'swap_protect',
       target: 'ally_single',
-      value: 0.16,
+      value: 0.20,
       vfx: 'jade_wind',
     },
   },
 
+  // Keep the original unlock and deck key in existing saves.
   art_aegis_bell: {
     id: 'art_aegis_bell',
-    name: '玄光护体咒',
+    name: '噬血诀',
     category: 'art',
     cost: 1,
     reusable: false,
     unlockSource: 'stage:1-2',
     artId: 'art_aegis_bell',
-    shortTag: '全队护盾 · 前排减伤',
-    desc: '玄光金钟护佑全队，各获气血上限18%的护盾，前排额外减伤16%，持续2轮。',
+    shortTag: '全队吸血25% · 2轮',
+    desc: '全队吸血25%，持续2轮。仅按招式实际扣血量回血。护盾、过量伤害、反击、反伤、追击和持续伤害不计。',
     artEffect: {
-      kind: 'team_shield',
+      kind: 'team_lifesteal',
       target: 'all_allies',
-      value: 0.18,
-      secondaryValue: 0.16,
-      vfx: 'golden_bell',
+      value: 0.25,
+      vfx: 'crimson_fire',
     },
   },
 
@@ -203,13 +195,12 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     reusable: false,
     unlockSource: 'stage:1-3',
     artId: 'art_golden_elixir',
-    shortTag: '高额疗伤 · 净2减益',
-    desc: '气血比例最低的队友恢复34%气血，其余队友各恢复16%气血。每人净化至多2个减益。',
+    shortTag: '全队回血25% · 净化',
+    desc: '全队各恢复气血上限的25%，清除全部减益。',
     artEffect: {
       kind: 'heal_cleanse',
       target: 'all_allies',
-      value: 0.34,
-      secondaryValue: 0.16,
+      value: 0.25,
       vfx: 'guanyin_dew',
     },
   },
@@ -222,13 +213,12 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     reusable: false,
     unlockSource: 'stage:2-3',
     artId: 'art_break_array',
-    shortTag: '双倍破盾 · 强破敌阵',
-    desc: '破法玄光直击敌方阵眼。若无阵眼，优先攻击辅助或首领。造成全队平均攻击力155%的金伤，破盾伤害翻倍，破阵并触发反噬。',
+    shortTag: '穿盾直击 · 强破敌阵',
+    desc: '无视护盾，造成全队平均攻击力155%的金伤。优先攻击敌方阵眼，破阵并触发反噬。无阵时优先攻击辅助或首领。',
     artEffect: {
       kind: 'break_array_strike',
       target: 'any_enemy',
       value: 1.55,
-      secondaryValue: 2.0,
       vfx: 'yangjian_eye',
     },
   },
@@ -241,13 +231,13 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     reusable: false,
     unlockSource: 'stage:3-2',
     artId: 'art_battle_drum',
-    shortTag: '全队+25怒 · 攻+20%',
-    desc: '擂响夔牛战鼓，全队立即回复25点怒气，攻击提高20%，持续2轮。',
+    shortTag: '全队+30怒 · 攻+25%',
+    desc: '全队立即回复30点怒气，攻击提高25%，持续2轮。',
     artEffect: {
       kind: 'rage_surge',
       target: 'all_allies',
-      value: 25,
-      secondaryValue: 0.2,
+      value: 30,
+      secondaryValue: 0.25,
       vfx: 'thunder_judgment',
     },
   },
@@ -260,13 +250,13 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     reusable: false,
     unlockSource: 'stage:4-2',
     artId: 'art_weak_curse',
-    shortTag: '敌全体降攻 · 破甲2轮',
-    desc: '落魂咒动摇三魂七魄，使全体敌人攻击降低22%、防御降低20%，持续2轮。',
+    shortTag: '敌方攻防各降25%',
+    desc: '敌方全体攻击和防御各降低25%，持续2轮。',
     artEffect: {
       kind: 'weaken_curse',
       target: 'all_enemies',
-      value: 0.22,
-      secondaryValue: 0.2,
+      value: 0.25,
+      secondaryValue: 0.25,
       vfx: 'shiji_petrify',
     },
   },
@@ -279,13 +269,13 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     reusable: true,
     unlockSource: 'stage:5-3',
     artId: 'art_divine_focus',
-    shortTag: '暴击+35% · 攻击+25%',
-    desc: '借兵主真意加持面板攻击最高的神将，暴击率提高35%，攻击提高25%，持续2轮。每轮可用1次。',
+    shortTag: '单体增攻30% · 暴击+35%',
+    desc: '优先加持能主动造成伤害且面板攻击最高的神将，攻击提高30%，暴击率提高35个百分点，持续2轮。每轮可用1次。',
     artEffect: {
       kind: 'focus_buff',
       target: 'ally_single',
       value: 0.35,
-      secondaryValue: 0.25,
+      secondaryValue: 0.30,
       vfx: 'yuanshi_banner',
     },
   },
@@ -301,7 +291,7 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     reusable: false,
     unlockSource: 'starter',
     artId: 'array_zhuxian',
-    shortTag: '仙法阵眼 · 剑气追击',
+    shortTag: '全队增攻 · 暴击追剑',
     ...arrayCard('zhuxian_sword_array', 'immortal', 'prop_array_sword'),
   },
 
@@ -313,7 +303,7 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     reusable: false,
     unlockSource: 'starter',
     artId: 'array_bagua',
-    shortTag: '武道前排阵眼 · 格挡反伤',
+    shortTag: '全队减伤 · 反弹伤害',
     ...arrayCard('bagua_iron_array', 'martial', 'prop_array_bagua'),
   },
 
@@ -325,7 +315,7 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     reusable: false,
     unlockSource: 'stage:3-1',
     artId: 'array_liangyi',
-    shortTag: '玄道阵眼 · 盾御回春',
+    shortTag: '轮末回血 · 溢出转盾',
     ...arrayCard('liangyi_dust_array', 'mystic', 'prop_array_liangyi'),
   },
 
@@ -337,7 +327,7 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     reusable: false,
     unlockSource: 'stage:3-3',
     artId: 'array_wuxing',
-    shortTag: '攻击最高者 · 五行反应',
+    shortTag: '反应增伤 · 全队回怒',
     ...arrayCard('wuxing_creation_array', 'any', 'prop_array_five_elem'),
   },
 
@@ -349,7 +339,7 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     reusable: false,
     unlockSource: 'endless:1',
     artId: 'array_jiuqu',
-    shortTag: '仙法阵眼 · 削怒压制',
+    shortTag: '敌方降攻破甲 · 削怒',
     ...arrayCard('jiuqu_yellow_array', 'immortal', 'prop_array_jiuqu'),
   },
 

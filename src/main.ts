@@ -1,5 +1,6 @@
 import './ui/styles.css';
 import './ui/imperial.css';
+import './ui/silk.css';
 import { assetUrl } from './assets';
 import { astrolabe } from './ui/ornament';
 import { MythborneApp } from './ui/app';
@@ -8,7 +9,7 @@ for (const atlas of ['regalia', 'waves', 'icons', 'scroll', 'washes', 'dais', 'o
   document.documentElement.style.setProperty(`--${atlas}`, `url("${assetUrl(`./assets/ui/${atlas}.png`)}")`);
 }
 
-for (const name of ['daoyuan','immortals','endpapers','vestments','impact-seals','fanfare']) {
+for (const name of ['daoyuan','immortals','endpapers','vestments','impact-seals','fanfare','moon-terrace','preference-scroll']) {
   document.documentElement.style.setProperty(`--${name}`, `url("${assetUrl(`./assets/ui/${name}.webp`)}")`);
 }
 

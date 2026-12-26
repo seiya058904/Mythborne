@@ -1,6 +1,6 @@
 import { applyLineup } from './loadout';
 import { MAX_HEROES, MAX_RELICS, MAX_SCROLLS } from './limits';
-import { duplicateGrowth, PACK_TIERS, rollPackCards, type PullOutcome } from '../data/packs';
+import { duplicateGrowth, HERO_PITY, ORIGIN_LIMIT, PACK_TIERS, rollPackCards, type PullOutcome } from '../data/packs';
 import { DEITIES } from '../data/deities';
 import { SECRET_SCROLLS, STARTER_SCROLL_IDS } from '../data/scrolls';
 import { rollTreasurePack, TREASURE_PACK_TIERS, TREASURES, type TreasurePullOutcome } from '../data/treasures';
@@ -62,6 +62,7 @@ export function createFreshSave(slotIndex: number): SaveSlotData {
     },
     pityEpic: 0,
     pityLegend: 0,
+    originProgress: 0,
     treasurePitySupreme: 0,
     treasurePityChaos: 0,
     roster: {
@@ -160,6 +161,11 @@ export function migrateSaveSlot(raw: ProfileInput): SaveSlotData {
     migrated[k] = count(migrated[k], fresh[k]);
   }
   migrated.endlessFloor = Math.max(1, count(migrated.endlessFloor, 1));
+  // All profiles keep their card counts on the same current thresholds.
+  // Lifetime totals cannot reconstruct a pack-price based guarantee.
+  migrated.originProgress = count(raw.originProgress, 0, ORIGIN_LIMIT);
+  migrated.pityEpic = Math.min(migrated.pityEpic, HERO_PITY.gold - 1);
+  migrated.pityLegend = Math.min(migrated.pityLegend, HERO_PITY.red - 1);
   migrated.freePacks = {
     bronze: count(migrated.freePacks?.bronze), epic: count(migrated.freePacks?.epic),
     primordial: count(migrated.freePacks?.primordial),
@@ -515,11 +521,13 @@ export function openBoosterPack(
     return { ok: false, msg: `灵玉不足（需要 ${tier.costJade}）` };
 
   const ownedSet = new Set(Object.keys(save.roster));
-  const { pulls, nextPityEpic, nextPityLegend } = rollPackCards(tierId, save.pityEpic, save.pityLegend, ownedSet, rng);
+  const { pulls, nextPityEpic, nextPityLegend, nextOriginProgress } =
+    rollPackCards(tierId, save.pityEpic, save.pityLegend, ownedSet, rng, save);
   if (hasFree) save.freePacks[tierId] -= 1;
   else save.jade -= tier.costJade;
   save.pityEpic = nextPityEpic;
   save.pityLegend = nextPityLegend;
+  save.originProgress = nextOriginProgress;
   save.totalPulls += pulls.length;
   const source=Number((rng??Math.random)()<sourceChance[tierId]);
   save.daoSource+=source;

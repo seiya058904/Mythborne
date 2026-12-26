@@ -1,7 +1,7 @@
 import { cardPower } from '../engine/power';
 import { powerMark } from './powerDisplay';
 import { DEITIES, DEITY_PATH_INFO, RARITY_INFO } from '../data/deities';
-import { HERO_PITY, PACK_TIERS } from '../data/packs';
+import { HERO_PITY, ORIGIN_LIMIT, PACK_TIERS, heroOdds } from '../data/packs';
 import { TREASURES, TREASURE_PACK_TIERS, TREASURE_TIER_INFO, TREASURE_TIER_ORDER } from '../data/treasures';
 import { sourceChance, openBoosterPack, openTreasureVault } from '../engine/saveManager';
 import type { SaveSlotData } from '../types';
@@ -12,13 +12,47 @@ import './vault.css';
 type GodPack = keyof typeof PACK_TIERS;
 type RelicPack = keyof typeof TREASURE_PACK_TIERS;
 type Draw = { kind:'treasure'|'deity'; id:string; name:string; subtitle:string; newCard:boolean;
-  rank:number; color:string; growth:number };
+  rank:number; color:string; growth:number; pityTarget?:boolean };
 const gain = (item:Draw) => item.newCard ? '新收录' :
   `修为 +${fmt(item.growth)}`;
 const seals = ['bronze','epic','primordial'] as const;
 const boxSeals = ['postnatal','innate','chaos_vault'] as const;
 export const vaultCover=(id:RelicPack)=>`vault_${seals[boxSeals.indexOf(id)]}` as const;
 const shades = ['#c7e8cd','#dfb3ff','#ffd471'];
+
+type HeroOdds = ReturnType<typeof heroOdds>;
+const chanceDigits=new Intl.NumberFormat('zh-CN',{style:'percent',maximumFractionDigits:4});
+const chanceText=(chance:number)=>chance>0&&chance<.000001?'&lt;0.0001%':chanceDigits.format(chance);
+
+function heroRates({rates,targets}:HeroOdds) {
+  const shares=targets.map(t=>`${DEITIES[t.id].name}占 ${chanceText(t.share)}`).join('，');
+  const special=new Set<string>(targets.map(t=>t.id));
+  return `<details class="hero-odds">
+    <summary>各神将概率 <span>下一张</span></summary>
+    <p>所选卷首张的实际概率，含当前保底。翻牌顺序与抽取顺序可能不同。</p>
+    <p>自然抽到洪荒时，${shares}。普通保底和未收录优先均不提高这两位的概率。</p>
+    <p>其余神将同品内按权重抽取，未收录者权重略高。重复卡转为修为。</p>
+    ${([4,3,2] as const).map(rank=>`<h4>${RARITY_INFO[rank].name}</h4>
+      <dl>${rates.filter(r=>r.rarity===rank).sort((a,b)=>Number(special.has(b.id))-Number(special.has(a.id))).map(r=>
+        `<div data-hero-odds="${r.id}"><dt>${DEITIES[r.id].name}</dt><dd>${chanceText(r.chance)}</dd></div>`
+      ).join('')}</dl>`).join('')}
+    <p>三种卷自更新起共享定向进度。达标时，首张必得未收录目标。概率最多保留四位小数。</p>
+  </details>`;
+}
+
+function targetProgress({progress,gain,targets,rates}:HeroOdds) {
+  const step=Math.min(gain,ORIGIN_LIMIT-progress);
+  return `<section class="target-pity">
+    <h4>定向保底 <span>进度 ${fmt(progress)} · ${step?`本卷 +${step}`:'已满'}</span></h4>
+    ${targets.map(({id,goal,owned})=>{
+      const due=rates.some(r=>r.id===id&&r.chance===1);
+      const left=Math.max(2,Math.ceil((goal-progress)/gain));
+      const note=owned?'已收录':due?'本卷必得':`至多 ${fmt(left)} 卷`;
+      return `<p data-target="${id}"><span>${DEITIES[id].name} · ${fmt(goal)}</span><b class="${owned?'collected':''}">${note}</b></p>`;
+    }).join('')}
+    <small>赠卷同计，未收录时达标必得。</small>
+  </section>`;
+}
 
 export class Vault {
   mode: 'deity'|'treasure'='deity';
@@ -64,7 +98,10 @@ export class Vault {
   }
 
   private open(host: MythborneApp) {
-    if (this.phase!=='idle'||this.rules) return;
+    if (this.phase!=='idle') return;
+    // Widening the phone's rules view restores the desktop controls in place.
+    if (this.rules && !document.getElementById('btn-rip-pack')?.getClientRects().length) return;
+    this.rules=false;
     const { free, missing, currencyName }=this.choice(host.save);
     if (!free && missing) { host.showToast(`还差 ${fmt(missing)} ${currencyName}，通关战役或无尽试炼即可获得。`); this.ripProgress=0; return; }
     if (!free && !this.confirm) {
@@ -78,7 +115,8 @@ export class Vault {
       this.source=r.source??0;
       for (const p of r.pulls) {
         const d=DEITIES[p.deityId], tier=RARITY_INFO[d.rarity];
-        items.push({ kind:'deity',id:d.id,name:d.name,rank:d.rarity,color:tier.color,newCard:p.isNew,growth:p.growthGained,subtitle:`${tier.name} · ${DEITY_PATH_INFO[d.path].name} · ${d.title}` });
+        items.push({ kind:'deity',id:d.id,name:d.name,rank:d.rarity,color:tier.color,newCard:p.isNew,growth:p.growthGained,
+          pityTarget:p.pityTarget,subtitle:`${tier.name} · ${DEITY_PATH_INFO[d.path].name} · ${d.title}` });
       }
     } else {
       const r=openTreasureVault(host.save,this.treasureTierId);
@@ -96,6 +134,7 @@ export class Vault {
     // opening. Rebuilding the display here used to teleport it mid-gesture.
     const scene=document.querySelector<HTMLElement>('.vault');
     if(scene){
+      scene.querySelector<HTMLDialogElement>('.payment')?.close();
       scene.inert=true;
       scene.classList.add('unsealing');
     }
@@ -196,25 +235,34 @@ export class Vault {
     const {hero,pack}=this.choice(s);
     const rates='cardsPerPack' in pack ? pack.weights.map((v,i)=>[Object.values(RARITY_INFO)[i].name,v,Object.values(RARITY_INFO)[i].color] as const):
       TREASURE_TIER_ORDER.map(t=>[TREASURE_TIER_INFO[t].name,pack.weights[t],TREASURE_TIER_INFO[t].accentColor] as const);
-    const pity=hero?[['神品及以上',s.pityEpic,HERO_PITY.gold],['洪荒',s.pityLegend,HERO_PITY.red]] as const:
+    const odds=hero?heroOdds(s,this.deityTierId):null;
+    const pity=odds?[['神品及以上',s.pityEpic,HERO_PITY.gold],['洪荒',s.pityLegend,HERO_PITY.red]] as const:
       [['先天至宝及以上',s.treasurePitySupreme,6],['混沌至宝',s.treasurePityChaos,20]] as const;
-    return `<aside class="vault-odds">
-      <div data-scroll="rates-${this.mode}">
-        ${headline(hero?'召神机缘':'寻宝机缘')}
+    return `<aside class="vault-odds" aria-label="概率与保底">
+      <h2>机缘</h2>
+      <div data-scroll="rates-${this.mode}" tabindex="0">
         <p class="pack-summary"><strong>${pack.name}</strong> ${pack.subtitle}</p>
+        <section class="rate-block">
         <h4>单${hero?'张':'件'}基础概率</h4>
-        ${hero?`<p class="source-chance"><i class="dao-gem"></i>每卷额外有 ${Math.round(sourceChance[this.deityTierId]*100)}% 概率附赠鸿蒙道源 ×1（持有 ${fmt(s.daoSource)}）</p>`:''}
-        ${rates.filter(([,rate])=>rate>0).map(([name,rate,color])=>`<div class="odds-line"><span style="color:${color}">${name}</span>
-          <i style="--amount:${rate}%;--tone:${color}"><em></em></i><b>${rate}%</b></div>`).join('')}
-        <h4>保底进度</h4>
+        ${rates.filter(([,rate])=>rate>0).map(([name,rate,color])=>`<div class="odds-line" style="--tone:${color}"><span>${name}</span>
+          <i style="--amount:${rate}%"><em></em></i><b>${rate}%</b></div>`).join('')}
+        ${hero?`<p class="source-chance"><i class="dao-gem"></i><span>每卷另有 <b>${Math.round(sourceChance[this.deityTierId]*100)}%</b> 概率<span class="dao-reward">赠鸿蒙道源 ×1</span><span class="dao-reward">（持有 ${fmt(s.daoSource)}）</span></span></p>`:''}
+        ${odds?heroRates(odds):''}
+        </section>
+        <section class="pity-block">
+        <h4>${hero?'普通保底':'保底进度'}</h4>
         ${pity.map(([name,n,goal])=>{
           const left=Math.max(1,goal-n);
           return `<div class="pity"><p>${name}<strong>${n} / ${goal}</strong></p>
-          <span>${left===1?`下 1 ${hero?'张':'件'}必触发保底`:`距保底至多还需 <b>${left}</b> ${hero?'张':'件'}`}</span>
+          <span>${hero?left===1?'下张必得':`至多 <b>${left}</b> 张`:
+            left===1?'下 1 件必触发保底':`距保底至多还需 <b>${left}</b> 件`}</span>
           <i style="--filled:${100*n/goal}%;--steps:${goal}"></i></div>`;
         }).join('')}
-        <small>同卡池共享保底计数，获得对应或更高品阶后重置。</small>
-        <p class="caption">未收录卡牌出现概率更高，重复卡牌自动转化为修为。</p>
+        ${odds?`<small>三卷共享，抽到同品及以上重置。</small>
+          ${targetProgress(odds)}`:''}
+        </section>
+        ${hero?'':`<small>同卡池共享保底，抽到该品阶或更高品阶后重置。</small>
+        <p class="caption">未收录卡牌更易获得，重复卡自动转为修为。</p>`}
       </div>
       <button class="plain" data-rules>返回${hero?'启卷':'启匣'}</button>
     </aside>`;
@@ -234,7 +282,7 @@ export class Vault {
         </div>
         <div class="prizes" data-scroll="prizes" tabindex="0">${this.items.map((item,i)=>`<button data-reward="${item.id}"
           style="--tone:${item.color};--delay:${i*.09}s" class="prize-card ${item.rank===4?'keystone':''}">
-          ${item.newCard?seal('新获'):''}
+          ${item.newCard?seal(item.pityTarget?'定向':'新获'):''}
           <i aria-hidden="true" class="prize-slot ${item.kind}"></i>
           <div class="prize-note"><strong>${item.name}</strong>${powerMark(cardPower(s,item.kind,item.id).total)}<small>${item.subtitle}</small></div>
           ${item.newCard?'':`<span class="duplicate">${gain(item)}</span>`}</button>`).join('')}</div>
@@ -248,15 +296,14 @@ export class Vault {
     const next=this.revealIdx===this.items.length-1;
     const turnLabel=current?(next?'查看总览':hero?'下一张':'下一件'):'翻牌';
     const contents=`可得 ${count} ${hero?'张神将':'件灵宝'}`;
-    const gesture=this.confirm?contents:'点击或右滑启封';
+    const blocked=!free && missing>0;
+    const gesture=blocked?`持有 ${fmt(s[currency])} ${currencyName}`:'点击或右滑启封';
     const costText=free?`免费 × ${free}`:`${token(currency)} ${fmt(cost)}`;
-    const idleCaption=!free&&missing
+    const idleCaption=blocked
       ? `还差 ${fmt(missing)} ${currencyName}（出征与无尽可得）`
       : free
         ? `<span class="pack-count">${contents}</span>`
-        : this.confirm
-          ? `确认消耗 ${fmt(cost)} ${currencyName} · 启后余 ${fmt(s[currency]-cost)}`
-          : `持有 ${token(currency)} ${fmt(s[currency])}<span class="pack-count"> · 可得 ${count} ${hero?'张':'件'}</span>`;
+        : `持有 ${token(currency)} ${fmt(s[currency])}<span class="pack-count"> · 可得 ${count} ${hero?'张':'件'}</span>`;
     return `<main data-box="${hero?'scroll':'vault'}" class="workbench vault interactive ${idle?'sealed-vault':'revealing'} ${this.rules?'view-odds':''}"
         style="--tone:${it&&current?it.color:shades[this.tierNum]}">
       ${current&&it.rank===4?`<aside class="reveal-proclamation" aria-hidden="true">
@@ -265,15 +312,15 @@ export class Vault {
       ${idle?this.choices(s):''}
       <section class="vessel" data-revealed="${current?it.rank:-1}">
         <div class="exhibit">
-          <button id="showpiece-slot" class="${idle?'rip-target':''}" aria-label="${idle?gesture:turnLabel}"
-            ${this.phase==='ripping'||this.confirm?'disabled':''}></button>
+          <button id="showpiece-slot" class="${idle&&!blocked?'rip-target':''}" aria-label="${idle?gesture:turnLabel}"
+            ${this.phase==='ripping'||this.confirm||(idle&&blocked)?'disabled':''}></button>
           ${pedestal}
         </div>
         <div class="vessel-caption${it&&current?' face-name':''}">
           ${it ? `<div class="reveal-title ${current?'spirit-born':''}">
             <h2>${current?it.name:'静候显形'}${current&&it.newCard?seal('新获'):''}</h2>
             <p>${current?it.subtitle+(hero?'':' · '+TREASURES[it.id].activeName):'翻开卡牌'}</p>
-            <div class="reveal-gain">${current?powerMark(cardPower(s,it.kind,it.id).total)+(it.newCard?'':`<b>${gain(it)}</b>`):''}</div></div>` :
+            <div class="reveal-gain">${current?powerMark(cardPower(s,it.kind,it.id).total)+(it.pityTarget?'<b>定向保底</b>':it.newCard?'':`<b>${gain(it)}</b>`):''}</div></div>` :
             `<h2>${pack.name}</h2><span class="seal-gesture">${idle?gesture:'封印已开'}</span>`}
         </div>
       </section>
@@ -283,15 +330,24 @@ export class Vault {
           <b><span class="pack-summary">${pack.subtitle}</span>${idleCaption}</b>
           <button class="quiet" data-rules>概率与保底</button></div>
           <div class="open-pair">
-          ${this.confirm?'<button class="plain" data-vault-cancel>取消</button>':''}
-          <button class="summon" id="btn-rip-pack" ${missing&&!free?'disabled':''}>
-            <b>${this.confirm?'确认消耗':hero?'召神启卷':'开匣寻宝'}</b> <span>${costText}</span></button></div>` :
+          <button class="summon" ${this.confirm?'':'id="btn-rip-pack"'} ${blocked?'disabled':''}>
+            <b>${hero?'召神启卷':'开匣寻宝'}</b> <span>${costText}</span></button></div>` :
           it ? `<div class="progress-beads" aria-label="第 ${this.revealIdx+1} ${hero?'张':'件'}，共 ${this.items.length} ${hero?'张':'件'}">
              <b aria-hidden="true">${this.revealIdx+1} / ${this.items.length}</b>
              ${this.items.map((o,i)=>`<i style="--hue:${i<this.revealIdx||i===this.revealIdx&&current?o.color:'#66736b'}" class="${i===this.revealIdx?'now':''}"></i>`).join('')}</div>
             <div class="open-pair"><button class="plain" id="btn-reveal-skip">全部翻开</button>
             <button class="imperial" id="btn-reveal-next">${turnLabel}</button></div>`:''}
       </footer>
+      ${idle&&this.confirm?`<dialog class="payment" aria-labelledby="payment-heading" aria-describedby="payment-terms">
+        <h2 id="payment-heading">${hero?'启卷':'启匣'}</h2>
+        <div id="payment-terms">
+          <h3>${pack.name}</h3><p>${pack.subtitle}</p>
+          <p class="price-due">消耗${token(currency)}<strong>${fmt(cost)}</strong>${currencyName}</p>
+          <p class="price-held">持有 ${fmt(s[currency])} <span aria-hidden="true">→</span> 启后余 ${fmt(s[currency]-cost)}</p>
+        </div>
+        <div class="open-pair"><button data-vault-cancel autofocus>取消</button>
+          <button id="btn-rip-pack">确认消耗</button></div>
+      </dialog>`:''}
     </main>`;
   }
 
@@ -299,6 +355,19 @@ export class Vault {
     const root=document.querySelector<HTMLElement>('.vault, .harvest');
     if (!root) return;
     this.gallery=undefined;
+    const odds=root.querySelector<HTMLDetailsElement>('.hero-odds');
+    if(odds) odds.ontoggle=()=>{
+      if(odds.open) odds.scrollIntoView({block:'start'});
+      else odds.closest<HTMLElement>('[data-scroll]')!.scrollTop=0;
+    };
+    const payment=root.querySelector<HTMLDialogElement>('.payment');
+    if(payment){
+      payment.oncancel=e=>{
+        e.preventDefault();
+        payment.querySelector<HTMLButtonElement>('[data-vault-cancel]')?.click();
+      };
+      payment.showModal();
+    }
     const port=root.querySelector<HTMLElement>('.prizes');
     if(port){
       const gallery=this.gallery={port,places:[...port.querySelectorAll<HTMLElement>('.prize-slot')],focus:-1};

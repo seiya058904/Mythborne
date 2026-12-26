@@ -10,14 +10,14 @@ export const incarnationOrder = [
   'baize','yunxiao','hong_haier','tieshan','zhao_gongming','guanyin',
   'niu_mowang','wen_zhong','tang_sanzang','ao_bing','jiang_ziya','leizhenzi',
   'shen_gongbao','zhu_bajie','sha_wujing','boss_aobing','boss_niumowang','boss_lijing',
-  'boss_wenzhong',
+  'boss_wenzhong','hongjun','luohou','xifang','donghuang','yuhuang','kunpeng',
 ] as const;
 export const retinueOrder=[
   'enemy_yaksha','enemy_fire_demon','enemy_sky_guard',
   'enemy_fox_spirit','enemy_thunder_warden','enemy_chaos_fiend',
 ] as const;
 export const poses = new Map<string,number>(incarnationOrder.map((id,i)=>[id,i]));
-retinueOrder.forEach((id,i)=>poses.set(id,i+32));
+retinueOrder.forEach((id,i)=>poses.set(id,i+40));
 const secondEdition = new Map<string,number>([
   'sun_wukong','nuwa','yang_jian','tongtian','fuxi','laojun','yuanshi','xingtian',
   'baize','yunxiao','hong_haier','tieshan','zhao_gongming','guanyin','niu_mowang',
@@ -25,10 +25,14 @@ const secondEdition = new Map<string,number>([
   'zhu_bajie','sha_wujing','hou_yi',
 ].map((id,i)=>[id,i]));
 
+const celestials=['xifang','donghuang','yuhuang','kunpeng','guanyin'];
 export function manifestation(id:string,awakened:boolean){
+  const pair=celestials.indexOf(id);
+  if(pair>=0)return {sheet:'celestials',pose:2*pair+Number(awakened)} as const;
   // The white bull, frost prince and ice-blue eagle were painted first.
   const reverse=id==='niu_mowang'||id==='ao_bing'||id==='leizhenzi';
-  const retinue=poses.get(id)!-32;
+  if(id==='hongjun'||id==='luohou')return {sheet:'zenith',pose:(id==='hongjun'?0:2)+Number(awakened)} as const;
+  const retinue=poses.get(id)!-40;
   if(retinue>=0)return {sheet:'epiphanies',pose:retinue+24} as const;
   const other=awakened!==reverse?secondEdition.get(id):undefined;
   if(other!==undefined)return {sheet:'epiphanies',pose:other} as const;
@@ -98,6 +102,15 @@ export function hasArmament(f:MotionFrame) {
   return !f.reduced && f.action.cast.skillKind==='exclusive' && armedCards.has(f.action.cast.deityId);
 }
 
+/** The weapon is already moving under the last 230 ms of the portrait.
+ * Keep it translucent during that overlap, fully painted before release.
+ * Never gate a second strike, a skipped title, or reduced-motion playback. */
+export function revealCast(f:MotionFrame) {
+  const a=f.action;
+  if(!a.cutIn || a.index || f.reduced || a.time>=a.launchAt)return 1;
+  return smooth((a.time-a.cutIn+.125)/Math.min(.345,a.launchAt-a.cutIn+.125));
+}
+
 /** Overlap title exit, the painted invocation, and the physical weapon.
  * The same calculation is used by the foreground pass and the card pass. */
 export function invocation(f:MotionFrame) {
@@ -113,6 +126,9 @@ type Blocking = [style:Gesture, lean:number, altitude:number, reach:number, size
 // Staging in fractions of the figure. Set the centre of gravity, then
 // carry the shoulders in the direction of the actual attack.
 const blocking:Record<string,Blocking>={
+  xifang:['pray',-.02,.036,.09,1.06],donghuang:['raise',-.08,.05,.15,1.04],
+  yuhuang:['command',-.04,.06,.12,1.03],kunpeng:['ride',-.16,.092,.17,1.06],
+  hongjun:['command',-.06,.057,.14,1.04],luohou:['coil',-.09,.041,.19,1.08],
   sun_wukong:['raise',-.16,.085,.38,1.03], nezha:['ride',-.105,.071,.414,.984],
   pangu:['raise',-.159,.067,.239,1.12], nuwa:['pray',.041,.096,.018,1.027],
   yang_jian:['aim',-.11,.027,.29,1], tongtian:['command',-.083,.063,.142,1.078],

@@ -132,6 +132,8 @@ in vec2 v_uv;
 in vec2 v_local;
 in vec2 v_screen;
 uniform vec4 u_plate; // material, paint front, glint, clock
+uniform vec4 u_eyes[4]; // inner and outer canthi on the 200px study
+uniform vec4 u_lids; // independent gaze clocks, aperture, breath offset
 uniform vec4 u_spline;
 uniform vec4 u_uvRect;
 uniform sampler2D u_tex;
@@ -139,6 +141,34 @@ uniform vec4 u_tint;
 uniform float u_flash;
 uniform vec2 u_weather;
 out vec4 fragColor;
+
+// The eye follows its own sloping lash line. Bring nearby skin down
+// with the upper lid, keeping the brow, cheek edge and face still.
+vec3 blinkInk(vec3 ink, vec2 uv, vec4 ends, float closed) {
+  vec2 axis=ends.zw-ends.xy;
+  float span=length(axis);
+  if (span<1.7 || closed<.003) return ink;
+  axis/=span;
+  vec2 down=vec2(-axis.y,axis.x);
+  vec2 local=uv*200.-ends.xy;
+  float f=dot(local,axis)/span;
+  if(f<-.055 || f>1.055) return ink;
+  float arc=sqrt(max(0.,4.*f*(1.-f)));
+  float depth=span*.205*u_lids.z;
+  float y=dot(local,down);
+  float border=depth*arc;
+  if(abs(y)>border+.43)return ink;
+  float upper=mix(-border-.3,.28*border,closed);
+  float lower=mix(border+.32,.28*border,closed);
+  float key=1.-smoothstep(0.,.19,abs(y-upper)-.126*depth);
+  float shut=1.-smoothstep(0.,.073,1.-closed);
+  float mask=max(shut,max(1.-smoothstep(upper-.06,upper+.08,y),smoothstep(lower-.11,lower+.12,y)));
+  vec4 swatch=texture(u_tex,uv+down*(border+.52-y)*.005);
+  vec3 tone=swatch.rgb/max(.05,swatch.a);
+  vec3 paint=mix(tone*vec3(.92,.84,.76),vec3(.073,.033,.053),key);
+  float edge=smoothstep(-.02,.113,f)*(1.-smoothstep(.91,1.024,f));
+  return mix(ink,paint,mask*edge*(1.-smoothstep(border+.012,border+.36,abs(y)))*smoothstep(.0,.45,closed));
+}
 
 // Earlier Heaven, south at the top. From the centre to the rim,
 // bit 0 is the inner line. Place the cuts in the rigid medallion's UVs.
@@ -186,7 +216,8 @@ void main() {
       {
         // Hold the face. Breath lifts the shoulders, trailing silk follows
         // the gust later at its tips. Lock the face, grip and page boundary.
-        float lift=sin(t*2.25+eye.y*5.);
+        float lift=sin(t*4.12+eye.y*5.+u_lids.w*2.);
+        float counter=sin(t*3.71+u_lids.w*3.4-.55);
         float shoulder=smoothstep(.09,.34,offset.y)*(1.-smoothstep(.32,.58,offset.y));
         float gust=t*3.2+offset.x*6.9-uv.y*3.1;
         float page=smoothstep(.0,.065,min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y)));
@@ -195,6 +226,9 @@ void main() {
                        vec2(.004*cos(t*2.2+uv.y*5.),.008*sin(gust+.55))*cloth;
         uv+=loose*page*(breeze*hair+clothFold);
         uv+=loose*slip*breeze*.61;
+        float hem=smoothstep(.3,.84,abs(offset.x)*1.6+.28*uv.y);
+        uv+=page*(1.-grip)*vec2(.0035*counter*(uv.y-eye.y),lift*.0036);
+        uv+=page*loose*hem*vec2(.003*cos(gust+uv.y*5.),.0058*sin(gust-.63));
       }
       if(any(lessThan(uv,vec2(0.))) || any(greaterThan(uv,vec2(1.))))discard;
       vec4 c=texture(u_tex,uv);
@@ -211,6 +245,9 @@ void main() {
         sides*=mix(1.,wash,smoothstep(.37,.545,uv.y));
       }
       if(u_flash==2.)ink=trigrams(uv,ink);
+      if(u_lids.x>.003||u_lids.y>.003){
+        for(int i=0;i<4;i++)ink=blinkInk(ink,uv,u_eyes[i],i<2?u_lids.x:u_lids.y);
+      }
       float skirt=1.-smoothstep(mix(.776,.906,gesture),.988,uv.y+fringe*(1.-gesture));
       // A complete free-standing axe and round shield need the painted
       // rim all the way to the edge. Only the loose robe fades at the foot.
@@ -234,7 +271,30 @@ void main() {
       float well=mix(smoothstep(.399,.615,face),smoothstep(.43,.633,p.y),u_spline.y);
       float band=1.-smoothstep(.118,.369,abs(p.y-mix(.5,.677,u_spline.y)));
       float ink=well*mix(.204+.435*band,.31+.485*band,u_spline.y);
-      vec3 tex=texture(u_tex,clamp(uv,.004,.996)).rgb;
+      vec3 spark=vec3(0.);
+      if(u_plate.y>.5) {
+        // The ring belongs to the sky. The hand and its lights are in a separate pass.
+        vec2 xy=(uv-vec2(.514,.238))*vec2(1.6,1.);
+        vec2 dir=vec2(.991,-.134);
+        vec2 disk=vec2(dot(xy,dir),dot(xy,vec2(-dir.y,dir.x))*3.9);
+        float r=length(disk);
+        float theta=atan(disk.y,disk.x+.00001);
+        float lane=1.-smoothstep(.0,.037,abs(r-.514));
+        float dust=pow(max(0.,cos(3.*theta-5.*t)),23.);
+        float pulse=smoothstep(.22,.63,t)*(1.-smoothstep(.69,.98,t));
+        spark+=vec3(1.,.721,.23)*(lane*dust*.58+exp(-length(xy)*11.)*.47*pulse);
+        float skirt=smoothstep(.45,.9,uv.y);
+        float mist=sin(uv.x*31.+sin(uv.y*21.)*2.2-t*1.8);
+        spark+=skirt*(.5+.5*mist)*vec3(.074,.059,.12);
+        ink*=.74;
+      } else if(u_plate.z>.5) {
+        // The storm passes behind the two faces of Kunpeng.
+        float front=smoothstep(.01,.186,t)*(1.-smoothstep(.62,.92,t));
+        float flash=1.-smoothstep(.0,.109,abs(uv.x+uv.y*.19-.15-t*1.18));
+        spark+=vec3(.44,.72,1.)*flash*.18*front;
+        ink*=.78;
+      }
+      vec3 tex=texture(u_tex,clamp(uv,.004,.996)).rgb+spark;
       float rim=1.-.49*smoothstep(.29,.74,length(p-.5));
       float shine=exp(-abs(t-.39)*11.)*smoothstep(.45,.94,max(tex.r,tex.b));
       tex=tex*(1.02-ink)*rim + tex*shine*.27;
@@ -1258,6 +1318,7 @@ in vec2 v_size;
 in vec4 v_color;
 in vec4 v_params;
 uniform sampler2D u_portraits;
+uniform sampler2D u_primePortraits;
 uniform vec2 u_artSize;
 uniform sampler2D u_surface;
 uniform vec4 u_groundRect;
@@ -1288,9 +1349,10 @@ void main() {
   // between the card slab and its first bright reflected pixels.
   fade*=smoothstep(.035,.137,uv.y);
   float y=clamp(1.-uv.y*.88+(grain-.5)*.14,.0,.99);
-  ivec2 origin=ivec2(v_params.zw+.5);
+  ivec2 origin=ivec2(abs(v_params.zw)+.5);
   ivec2 sampleAt=ivec2(floor(vec2(uv.x,y)*u_artSize));
-  vec3 portrait=texelFetch(u_portraits,origin+sampleAt,0).rgb;
+  vec3 portrait=v_params.z<0. ? texelFetch(u_primePortraits,origin+sampleAt,0).rgb
+                              : texelFetch(u_portraits,origin+sampleAt,0).rgb;
   float edge=smoothstep(.415,.475,distance);
   float core=1.-smoothstep(.12,.26,uv.y);
   float fleck=smoothstep(.78,1.,grain)*smoothstep(.66,.85,gloss);

@@ -6,6 +6,8 @@ import { calloutLifetime, calloutSpeed, type BattleChoreographer, type Cinematic
 import { formationCaption, motionScale, smooth, type ArenaProjection, type Point } from '../render/battleMotion';
 import type { FxSystem } from '../render/fxSystem';
 import { battleLayout, type BattleLayout } from './battleLayout';
+import { impactGrade, impactWeight } from '../render/impactScale';
+import { drawArc } from './impactArc';
 import type { GlEngine } from '../render/glEngine';
 import type { SettingsData } from '../types';
 import './battlePresentation.css';
@@ -40,12 +42,20 @@ export function arenaProjection(from: BattleLayout, to: BattleLayout): ArenaProj
 interface FloatingNumber {
   element: HTMLElement;
   response?: HTMLElement;
+  responseAge?: number;
   force?: number;
+  wound?: number;
+  burst?: boolean;
+  charged?: boolean;
+  band?: {top:number;bottom:number};
   follow?: HTMLElement;
   turboSlot?: FloatingCallout['turboSlot'];
   driftX?: number;
   unitSlot?: FloatingCallout['unitSlot'];
   captionTeam?: FloatingCallout['captionTeam'];
+  captions?: { text:string; cls:string }[];
+  pages?: { text:string; cls:string }[][];
+  page?: number;
   compact?: boolean;
   raiseOverWeapon?: FloatingCallout['raiseOverWeapon'];
   rise?: number;
@@ -71,6 +81,26 @@ const project = (p: Point, lens: Lens, width: number, height: number) => ({
 // Cut-in animation progress comes entirely from the combat clock. Switching
 // speed, pausing, and returning from a hidden tab preserve the current pose.
 export class BattlePresentation {
+  /** Exercise the same small SVG, gilt text and particle paths during the
+   * existing HUD warm-up. Do not make the first landed crit pay for them. */
+  warmImpacts(layer:HTMLElement) {
+    const host=document.createElement('div');
+    host.className='battle-primer';
+    host.inert=true;
+    host.setAttribute('aria-hidden','true');
+    for(const [i,grade] of ['violet','prism','storm'].entries()){
+      const item=document.createElement('div');
+      item.className='float-text ft-crit ft-major';
+      item.style.cssText='left:50%;top:'+(27+22*i)+'%;--number:32px';
+      item.dataset.grade=grade;
+      item.innerHTML='<b data-face="-9800">-9800<i class="damage-arc"></i></b>';
+      drawArc(item,.14,false);
+      host.append(item);
+    }
+    layer.append(host);
+    requestAnimationFrame(()=>requestAnimationFrame(()=>host.remove()));
+  }
+
   // CSS rasterizes its own image resources independently of WebGL textures.
   // Keep only the portraits participating in this battle.
   private brushes = new Map<string, HTMLImageElement>();
@@ -228,6 +258,10 @@ export class BattlePresentation {
     for (const n of this.numbers) {
       if(!(n.age<0 && lens?.hitstopTimer)) n.age += dt * calloutSpeed(settings.battleSpeed);
       if (n.age < 0) continue;
+      if (n.pages?.length) {
+        const page=Math.floor(n.age/.97)%n.pages.length;
+        if(n.page!==page)this.paintCaption(n,page);
+      }
       if (n.response?.dataset.extra) {
         const list=[n.response.dataset.base!,...n.response.dataset.extra.split('|')];
         const row=list[Math.floor(n.age / .88)%list.length];
@@ -247,31 +281,59 @@ export class BattlePresentation {
         dx = n.x - n.pin.left;
         dy = n.y - n.pin.top;
       }
-      if (n.driftX && !settings.reducedMotion && !n.compact) {
-        const push = smooth(n.age/.135) * (1-smooth((n.age-.135)/.53));
+      if (n.driftX && !settings.reducedMotion && !n.compact && !n.turboSlot) {
+        // Settle sideways before the eye moves down to a second receipt.
+        const push = smooth(n.age/.106) * (1-smooth((n.age-.106)/.41)) * (n.response ? .38 : .83);
         dx += clamp(n.driftX*push, n.width/2+4-n.x, gl.width-n.width/2-4-n.x);
       }
-      const distance=n.pin ? n.pin.maxLift * (n.follow ? .28 : 1) : n.turboSlot ? gl.height <= 520 ? 8 : 14 :
+      if (n.response && n.responseAge != null) {
+        n.responseAge += dt * calloutSpeed(settings.battleSpeed);
+        const arrival = settings.reducedMotion || n.turboSlot ? 1 : smooth(n.responseAge / .155);
+        n.response.style.setProperty('--entry',arrival.toFixed(2));
+        if (arrival>=1) n.responseAge=undefined;
+      }
+      const distance=n.pin ? n.pin.maxLift * (n.follow ? .28 : 1) : n.compact && n.minor ? 3 : n.turboSlot ? gl.height <= 520 ? 8 : 14 :
         gl.height<=520?(n.major?17:11):(n.major?46:26);
-      const rise = n.rise ? n.rise * (.76 + .24 * smooth(n.age / .15)) : 0;
+      const wound=n.turboSlot?0:n.wound??0;
+      // Drop to the safe rest line and rebound above it. Never displace the
+      // number down into a health plate, even when the camera pauses mid-hit.
+      const landing=.077+.038*wound;
+      const rebound=smooth((n.age-landing)/.097)*(1-smooth((n.age-landing-.097)/.185));
+      const drop=wound>=.5 ? wound*(n.compact?4:n.pin?7:14)*(1-smooth(n.age/landing)+.42*rebound) : 0;
+      const rise = (n.rise ? n.rise * (.76 + .24 * smooth(n.age / .15)) : 0)+drop;
       const lift = n.lift = settings.reducedMotion ? 0 : Math.min(
         Math.max(0,n.y-this.headerBottom-n.height/2-5), rise + distance*(1-(1-t)**2));
       const force=n.force??0;
-      const enter = n.major && !n.pin ? .83 : .69;
-      const peak=1.10+.205*force;
+      if(n.charged)drawArc(n.element,n.age,settings.reducedMotion || settings.battleSpeed===3);
+      const enter = wound>=.5 ? .64 : n.major && !n.pin ? .83 : .69;
+      const peak=n.minor ? 1.034 : 1.08+.176*force+.125*wound;
       // A plate struck first can stay up twice as long as a last hit.
       // Time the attack in seconds so every blow still lands on the beat.
-      const attack = n.major ? .084 + .026 * force : .086;
+      const attack = wound>=.5 ? landing : n.major ? .084 + .026 * force : .086;
       const fall = Math.max(0,n.age-attack);
       const size = settings.reducedMotion ? 1 :
         n.age < attack ? enter + (peak - enter) * smooth(n.age/attack) :
-          1 + (peak-1)*Math.exp(-fall*12)*Math.cos(fall*19);
-      const scale = Math.min(n.compact || n.turboSlot ? 1.065 : n.pin ? 1.15 : 1.274, size);
+          1 + (peak-1)*Math.exp(-fall*13)*Math.cos(fall*(wound>=.5?27:14));
+      const limit=n.compact || n.turboSlot ? 1.065 : n.pin ? 1.15 : 1.274+.066*wound;
+      const center=(n.pin?n.pin.left:n.x)+dx;
+      const rim=n.charged && !n.pin ? n.width*(n.burst?.105:.076) : 0;
+      const space=(Math.min(center,gl.width-center)-3)*2/Math.max(1,n.width+2*rim);
+      const vertical=n.band ? (n.band.bottom-n.band.top)/n.height : Infinity;
+      const scale = n.captionTeam ? 1 : Math.min(limit,Math.max(1,space),Math.max(1,vertical),size);
+      if(n.band){
+        const half=n.height*scale*.5;
+        const at=clamp(n.y-lift,n.band.top+half,n.band.bottom-half);
+        dy+=at-n.y+lift;
+        n.lift=n.y-at;
+      }
       if(force && n.age<.91) {
         const motion = !settings.reducedMotion && !n.turboSlot;
         n.element.style.setProperty('--burnish', motion?(force*(1-smooth(n.age/.42))).toFixed(2):'0');
         n.element.style.setProperty('--strike-ray', motion?(smooth(n.age/.058)*(1-smooth((n.age-.073)/.24))).toFixed(2):'0');
-        n.element.style.setProperty('--follow', motion?smooth((n.age-.121)/.178).toFixed(2):'1');
+        // On short cards the follow-up and the recoiling HP number share
+        // the same few pixels. Let the plate settle before revealing the row.
+        const followAt = n.pin && n.compact && n.follow?.dataset.effect ? .188 : .121;
+        n.element.style.setProperty('--follow', motion?smooth((n.age-followAt)/.178).toFixed(2):'1');
         n.element.style.setProperty('--answer', motion?smooth((n.age-.265)/.184).toFixed(2):'1');
       }
       const dpr = gl.dpr || 1;
@@ -280,8 +342,48 @@ export class BattlePresentation {
       // fractional, scaled composited bitmap on top of each card.
       n.element.style.transform = `translate(calc(-50% + ${snapped(dx)}px),calc(-50% + ${snapped(dy-lift)}px))` +
         (settings.reducedMotion || n.age>.403 ? '' : ` scale(${scale.toFixed(3)})`);
-      n.element.style.opacity = (cinematic ? 0 : Math.min(1, (1 - t) * 5.4)).toFixed(2);
+      n.element.style.opacity = (cinematic ? 0 : 1-smooth((t-.765)/.235)).toFixed(2);
     }
+  }
+
+  private paintCaption(n:FloatingNumber,page:number) {
+    const rows=n.pages![page];
+    const body=n.element.querySelector('b')!;
+    n.page=page;
+    body.textContent='';
+    rows.forEach(({text,cls},i)=>{
+      const item=document.createElement('i');
+      item.className=cls;
+      item.textContent=text;
+      if(i)body.append(' · ');
+      body.append(item);
+    });
+  }
+
+  private paginate(n:FloatingNumber,width:number) {
+    const em=clamp(width*.0115,12,23);
+    const limit=width-18;
+    let used=0,longest=0,head='';
+    const pages:NonNullable<FloatingNumber['pages']>=[[]];
+    for(const part of n.captions!){
+      // Only omit an identical headcount within the same visible row.
+      const prefix=part.text.match(/^\d+ 人 · /)?.[0]??'';
+      let text=head&&head===prefix?part.text.slice(head.length):part.text;
+      const cost=(s:string)=>em*(s.replace(/[ -~]/g,'').length*.42+s.length*.64+1.42);
+      if(used&&used+cost(text)>limit){
+        pages.push([]);
+        text=part.text;
+        used=0;
+      }
+      used+=cost(text);
+      longest=Math.max(longest,used);
+      pages[pages.length-1].push({...part,text});
+      head=prefix;
+    }
+    n.pages=pages;
+    n.width=Math.min(limit,longest);
+    n.life=Math.max(n.life,.97*pages.length+.34);
+    this.paintCaption(n,0);
   }
 
   callout(layer: HTMLElement, c: FloatingCallout, width: number, height: number): void {
@@ -325,14 +427,9 @@ export class BattlePresentation {
     }
     const existing = caption && this.captions.get(caption);
     if (existing && this.numbers.has(existing) && existing.age < .45) {
-      const body = existing.element.querySelector('b')!;
-      const prefix = c.text.split(' · ')[0] + ' · ';
-      const next = body.textContent?.startsWith(prefix) ? c.text.slice(prefix.length) : c.text;
-      if (!body.textContent?.split(' · ').includes(next)) {
-        const item = document.createElement('i');
-        item.className = c.cls;
-        item.textContent = next;
-        body.append(' · ', item);
+      if(existing.captions&&!existing.captions.some(row=>row.text===c.text)){
+        existing.captions.push({text:c.text,cls:c.cls});
+        this.paginate(existing,width);
       }
       existing.age = Math.min(.1, existing.age);
       existing.life = Math.max(existing.life,1.6);
@@ -355,7 +452,9 @@ export class BattlePresentation {
           n.age=Math.min(n.age,.214);
           return;
         }
-        if(!n.pin)break;
+        // A single basic strike can also trigger an ally's reactive heal.
+        // Keep damage and recovery on the same card even without a volley pin.
+        if(!n.pin && (!n.unitSlot || n.turboSlot))break;
         const tag=n.response??document.createElement('em');
         if(!n.response) {
           n.response=tag;
@@ -376,6 +475,7 @@ export class BattlePresentation {
         const {heal,guard}=tag.dataset;
         tag.textContent=(heal?(tag.dataset.relay?'流沙渡厄 +':'疗 +')+heal:'')+(guard?(heal?'  ':'')+'盾 +'+guard:'');
         tag.dataset.base=tag.textContent;
+        n.responseAge=0;
         n.age=Math.min(n.age,.24);
         this.fitFollow(n,width,height);
         return;
@@ -402,7 +502,8 @@ export class BattlePresentation {
         }
         const row = number.follow ?? document.createElement('small');
         if (condition && (row.dataset.effect || (row.textContent?.length ?? 0) + condition.length > 7)) break;
-        if (!condition && row.textContent && !row.dataset.effect && row.textContent!==c.label) {
+        const ignition=c.label==='余焰' && row.textContent==='火引';
+        if (!condition && !ignition && row.textContent && !row.dataset.effect && row.textContent!==c.label) {
           // Never replace a stun or silence with an unrelated bonus.
           c = { ...c, anchor: undefined };
           break;
@@ -469,21 +570,34 @@ export class BattlePresentation {
     }
     const el = document.createElement('div');
     this.lastHealing = c.cls === 'ft-heal' ? el : undefined;
-    const major = c.emphasis === 'major' || c.emphasis === 'critical' || c.cls.includes('ft-heavy');
+    // Only direct life loss drives the impact. A broken guard can carry a
+    // much larger absorbed value, and the displayed amount may include overkill.
+    const damage=c.value?.startsWith('-') && !['ft-dot','ft-chain','ft-shield'].includes(c.cls);
+    const wound=damage ? clamp(c.wound??0,0,1) : 0;
+    const relative=damage ? c.relative??0 : 0;
+    const grade=damage && !c.turboSlot ? impactGrade(relative,wound) : 'gold';
+    const charged=grade!=='gold';
+    const burst=grade==='prism' || grade==='storm';
+    const major = charged || wound>=.5 || c.emphasis === 'major' || c.emphasis === 'critical' || c.cls.includes('ft-heavy');
     const minor = c.emphasis === 'minor' || (!c.value && !/[+-]\d/.test(c.text));
     el.className = `float-text ${c.cls} ${major ? 'ft-major' : minor ? 'ft-minor' : ''}`;
-    const damage=c.value?.startsWith('-') && !['ft-dot','ft-chain'].includes(c.cls);
-    const blow=damage?Math.abs(Number(c.value)):0;
-    const weight=Math.min(1,Math.log2(1+blow/4500)/3.1);
-    const force=damage?Math.min(1,(c.stroke==='ultimate'?.271:c.stroke==='exclusive'?.131:0)
-      +weight*.402+(c.cls==='ft-crit'?.274:0)+Math.min(.186,((c.beat??1)-1)*.064)+(c.closing?.278:0)):0;
+    const weight=impactWeight(relative,0);
+    const accent=(c.stroke==='ultimate'?.16:c.stroke==='exclusive'?.08:0)
+      +(c.cls==='ft-crit'?.21:0)+Math.min(.09,((c.beat??1)-1)*.03)+(c.closing?.12:0);
+    const force=damage?Math.min(1,weight*.38+accent+wound*.63+(burst?.16:charged?.06:0)):0;
+    if(wound>=.5)el.dataset.wound=wound>=1?'full':wound>=.8?'deep':'half';
+    if(charged)el.dataset.grade=grade;
+    if(burst)el.dataset.burst='1';
     if(c.stroke)el.dataset.stroke=c.stroke;
-    if(c.reflected)el.dataset.reflected=wardHit?'震 · 盾抵'+c.value:'反震 '+c.value;
+    if(c.reflected){
+      const name=c.label?.split(' · ')[0]||'反震';
+      el.dataset.reflected=wardHit?'反震 · 盾抵'+c.value:name+' '+c.value;
+    }
     if(c.closing)el.dataset.close='1';
     if(c.label?.includes('破盾'))el.dataset.fracture='1';
     if(c.label==='陨落')el.dataset.loss=c.terminal?'终结':'击破';
     if(c.anchor)el.dataset.pinned='1';
-    if(damage && force>.55)el.dataset.force='1';
+    if(damage && (force>.55 || wound>=.5))el.dataset.force='1';
     if (c.targetUid) el.dataset.target = c.targetUid;
     const aid=(c.cls==='ft-heal'||c.cls==='ft-shield') && c.value?.startsWith('+') && !c.pairedWithHeal;
     const hit = wardHit && !c.reflected ? wardKey : c.targetUid && (aid || c.value?.startsWith('-') && !['ft-chain', 'ft-dot'].includes(c.cls)
@@ -496,6 +610,29 @@ export class BattlePresentation {
     let follow: HTMLElement | undefined;
     let response: HTMLElement | undefined;
     if(c.reflected && c.targetUid) {
+      // When a steal shows first, keep its counter on the same card.
+      // Otherwise the collision solver can lift the damage onto the next rank.
+      for(const n of this.numbers){
+        if(!n.pin||n.element.dataset.target!==c.targetUid||
+           !(n.element.classList.contains('ft-heal')||n.element.classList.contains('ft-shield')&&!n.blocked))continue;
+        const tag=n.response??document.createElement('em');
+        if(!n.response){
+          n.response=tag;
+          tag.className='ft-response';
+          n.element.append(tag);
+        }
+        const compact=width<470||height<440;
+        const kind=wardHit?'guard':'counter';
+        tag.dataset[kind]=String(Number(tag.dataset[kind]||0)+Number(c.value));
+        const label=c.label||'反震';
+        const short=label.includes('破盾')?'破盾'+(c.absorbed||''):label.includes('吸收')?'抵'+(c.absorbed||''):'反击';
+        tag.textContent=wardHit?'反击盾抵 '+tag.dataset.guard:(compact?short:label)+' '+tag.dataset.counter;
+        tag.dataset.return='1';
+        n.responseAge=0;
+        n.age=Math.min(n.age,.14);
+        this.fitFollow(n,width,height);
+        return;
+      }
       // A treasury stack and an enemy counter may land on consecutive
       // pearls. Move the live gain along with the reflected amount.
       for(const n of this.numbers) {
@@ -539,7 +676,7 @@ export class BattlePresentation {
     if (previous) {
       for (const n of this.numbers) {
         if (n.element === previous.element) {
-          if (c.anchor) { follow = n.follow; response=n.response; }
+          if (c.anchor || n.response) { follow = n.follow; response=n.response; }
           n.element.remove();
           this.numbers.delete(n);
           break;
@@ -551,6 +688,9 @@ export class BattlePresentation {
       label.textContent = revived ? '复活归阵' : previous ? wardHit ? `${count}击 · ${c.label==='破盾'?'破盾':'盾抵'}` :
         aid ? `${c.cls==='ft-shield'?'护盾':'治疗'} ×${count}` :
         `${count} 连击 · 共 ${total}${c.label ? ' ' + c.label : ''}` : c.label!;
+      if(aid && (revived || previous || c.label==='治疗' || c.label==='护盾')) {
+        label.dataset.repeat=revived?'复苏':previous?'×'+count:c.cls==='ft-shield'?'盾':'疗';
+      }
       if (previous && !aid && !wardHit) {
         label.dataset.full = label.textContent;
         label.dataset.brief = `${count}击共${total}`;
@@ -561,6 +701,11 @@ export class BattlePresentation {
     const text = document.createElement('b');
     text.textContent = wardHit && previous ? String(total) : aid&&previous?`+${total}`:c.value || c.text;
     if(c.value && !minor)text.dataset.face=text.textContent;
+    if(charged){
+      const arc=document.createElement('i');
+      arc.className='damage-arc';
+      text.append(arc);
+    }
     el.append(text);
     if (follow) el.append(follow);
     if (response) el.append(response);
@@ -569,14 +714,18 @@ export class BattlePresentation {
     const afterContact = c.revealAfter ?? (!previous && !c.turboSlot && (c.stroke==='ultimate' || c.stroke==='exclusive') ? .106 : 0);
     if(afterContact) el.style.opacity = '0';
     const number: FloatingNumber = { element: el, x: previous && !c.anchor ? previous.x : c.x, y: previous && !c.anchor ? previous.y : c.y,
-      captionTeam: c.captionTeam, follow, response, force, driftX:c.driftX, raiseOverWeapon: c.raiseOverWeapon, turboSlot: c.turboSlot, unitSlot: c.unitSlot,
+      captionTeam: c.captionTeam, follow, response, force, wound, burst, charged, driftX:c.driftX, raiseOverWeapon: c.raiseOverWeapon, turboSlot: c.turboSlot, unitSlot: c.unitSlot,
       pin: c.anchor && { world: c.anchor, left: 0, top: 0, offsetX: 0, offsetY: 0, maxLift: 0 },
       width: 0, height: 0, age: -afterContact, major, minor, lift: 0,
-      life: Math.max(c.readUntil??0, !c.turboSlot && c.closing && (c.stroke==='ultimate' || c.stroke==='exclusive') ? 2.65 : calloutLifetime(major, minor)),
+      life: Math.max(c.readUntil??0, !c.turboSlot && c.closing && (c.stroke==='ultimate' || c.stroke==='exclusive') ? 2.65 : calloutLifetime(major, minor))
+        + (grade==='storm' ? .48 : burst ? .28 : !c.turboSlot && wound>=.5 ? .28*wound : 0),
       blocked: c.cls==='ft-shield' && !c.value?.startsWith('+') };
     this.place(number, width, height);
     if (c.targetUid && c.cls === 'ft-chain' && c.value && c.anchor) this.leadingBonus.set(c.targetUid,number);
-    if (caption) this.captions.set(caption, number);
+    if (caption) {
+      this.captions.set(caption, number);
+      number.captions=[{text:c.text,cls:c.cls}];
+    }
     layer.append(el);
     if (hit) this.hits.set(hit, { count, total, x: number.x, y: number.y, element: el });
   }
@@ -607,7 +756,10 @@ export class BattlePresentation {
     // adjacent portrait lanes, even on a six-digit critical.
     const force=number.force??0;
     if(force && !number.turboSlot) {
-      px*=.901+force*(narrow?.225:.291);
+      const wound=number.wound??0;
+      px*=.84+force*(narrow?.236:.305)+wound*(narrow?.165:.245)
+        +(el.dataset.grade==='storm'?.31:number.burst?.16:number.charged?.055:0);
+      if(!number.pin)px=Math.min(px,(width-18)/Math.max(1,text.length*.72));
       el.style.setProperty('--number',px.toFixed(2)+'px');
     }
     const geomSlot = number.turboSlot ?? number.unitSlot;
@@ -634,7 +786,10 @@ export class BattlePresentation {
         else delete digits.dataset.accent;
       }
       const room = lane - (digits.dataset.accent ? 12 : 0);
-      px = Math.min(px, Math.max(17, Math.min(lane * .336, room * 1.365 / text.length)));
+      const roomy=number.charged && !number.follow && !number.response && board.unitH>73;
+      const cap=roomy ? el.dataset.grade==='storm'?.47:number.burst?.39:.349 : number.burst ? .36 : el.classList.contains('ft-crit') ? .335 : force ? .295 : .336;
+      const span=roomy ? el.dataset.grade==='storm'?1.655:number.burst?1.49:1.35 : number.burst ? 1.39 : force && !el.classList.contains('ft-crit') ? 1.24 : 1.365;
+      px = Math.min(px, Math.max(17, Math.min(lane * cap, room * span / text.length)));
       el.style.setProperty('--number', px.toFixed(2) + 'px');
     } else if (isChain && board && (width < 900 || height <= 520)) {
       lane = board.lane;
@@ -645,10 +800,35 @@ export class BattlePresentation {
     }
     const slot = number.turboSlot;
     const cover = board;
+    // A three-line return on the shortest formation would cover the status
+    // seals or the HP readout. Keep the gain and its repeat count side by side.
+    const tight = cover?.stack && cover.unitH < 72 && number.pin && !slot && !number.captionTeam;
+    const inlineGain = !!(tight && el.querySelector('span')?.dataset.repeat != null);
+    el.classList.toggle('ft-inline-gain',inlineGain);
+    if (inlineGain) {
+      px=Math.min(px,17);
+      el.style.setProperty('--number',px+'px');
+    }
     const labelPx = clamp(.0116*width,13,20);
     const caption = el.querySelector('span')?.textContent||'';
     const followLen = number.follow?.textContent?.length ?? 0;
     const responseLen = number.response?.textContent?.length ?? 0;
+    // A high, single-target blow can otherwise straddle the preceding
+    // rank's HP strip. Reserve the whole path, including the rebound.
+    number.band=undefined;
+    if(((number.wound??0)>=.5 || number.burst || force && (cover?.stack || number.response || number.follow)) &&
+        !number.pin && !slot && cover && !cover.lateral && geomSlot){
+      const foot=geomSlot.y+cover.unitH*.5;
+      const top=Math.max(this.headerBottom+4,foot-cover.pitch+9);
+      const bottom=foot-(cover.short?24:cover.stack?25:Math.max(34,cover.unitH*.23));
+      const room=bottom-top;
+      if(room>=42) {
+        number.band={top,bottom};
+        const extra=(number.follow ? 18 : 0)+(number.response ? 19 : 0);
+        px=Math.min(px,Math.max(17,room/1.15-(caption?labelPx*1.2:0)-extra-4));
+        el.style.setProperty('--number',px.toFixed(2)+'px');
+      }
+    }
     const detail = followLen ? followLen * (number.compact ? 11 : labelPx * .92) + 14 : 0;
     const respW = responseLen ? responseLen * (number.compact ? 11 : labelPx * .88) + 14 : 0;
     const maxW = number.pin && !number.captionTeam ? lane : width - 14;
@@ -658,8 +838,8 @@ export class BattlePresentation {
     const minorLines = minor && !number.captionTeam ? Math.max(1, Math.ceil((text.length * labelPx) / Math.max(1, w))) : 1;
     const followH = number.follow ? (slot ? 22 : number.compact ? 16 : width < 700 ? 18 : 22)
       : el.querySelector('small') ? (width <= 470 || height <= 415 ? 3 : width < 700 ? 19 : 26) : 0;
-    const responseH = number.response ? (number.compact ? 17 : width < 700 ? 19 : 22) : 0;
-    const h = minor ? labelPx * 1.35 * minorLines : px + (caption ? labelPx * 1.2 : 0) + 3 + followH + responseH;
+    const responseH = number.response ? (inlineGain?14:number.compact ? 17 : width < 700 ? 19 : 22) : 0;
+    const h = minor ? labelPx * 1.35 * minorLines : px + (caption && !inlineGain ? labelPx * 1.2 : 0) + 3 + followH + responseH;
     const line = geomSlot?.midline;
     const scrollReserve = !slot && height <= 520 ? 66 : 0;
     const floor = Math.max(this.headerBottom+h/2+5, line && geomSlot && geomSlot.y >= line ? line + h/2 + 8 : 0);
@@ -668,8 +848,18 @@ export class BattlePresentation {
     // A back-line boon placed on a shoulder can float across a different
     // hero's HP bar. Keep short tags inside the owner's column instead.
     const ownTag = minor && el.classList.contains('ft-buff') && !slot && !number.pin && geomSlot && cover?.stack && w < cover.lane*.89;
-    const x0 = clamp(ownTag ? geomSlot.x : number.x,w/2+6,width-w/2-6);
-    const y0 = clamp(ownTag ? Math.max(geomSlot.y-cover.unitH*.21,number.y) : number.y,floor,bottom);
+    // Reserve the coronas outside the printed digits on a flank strike.
+    const margin=number.charged && !number.pin ? Math.min((width-w)/2, px*(number.burst?.94:.66)+6) : 6;
+    const x0 = clamp(ownTag ? geomSlot.x : number.x,w/2+margin,width-w/2-margin);
+    // Compact hits grow to 106.5% while their follow-up rises 4px into
+    // place. Keep the stack above the HP strip even during that entrance.
+    // Use board coordinates for both anchors so a zoom cannot lift a stack
+    // by an entire row. The compact plate occupies the last 14px of a card.
+    const followLift = number.follow && number.compact && number.pin && !slot &&
+      !number.captionTeam && cover && !cover.lateral && geomSlot
+      ? clamp(h*.533 + 7.5 - (geomSlot.y + cover.unitH*.5 - 14 - number.pin.world.y), 0, followH)
+      : 0;
+    const y0 = clamp(ownTag ? Math.max(geomSlot.y-cover.unitH*.21,number.y) : number.y-followLift,floor,bottom);
     // A card can simultaneously take a blow, receive a reactive heal and
     // gain a shield. Keep each on its own line and out of the weapon total.
     const target = el.dataset.target;
@@ -705,7 +895,7 @@ export class BattlePresentation {
       if (number.pin && !pinCanShift && (ox || oy)) break;
       if (number.pin && ox) continue;
       if (ownTag && ox) continue;
-      const vx=clamp(x0+ox*dx*sign,w/2+6,width-w/2-6);
+      const vx=clamp(x0+ox*dx*sign,w/2+margin,width-w/2-margin);
       const vy=clamp(y0+oy*dy,floor,bottom);
       let score=Math.hypot(vx-x0,(vy-y0)*(height<520?1.6:1.1));
       if (ownTag && vy < geomSlot.y-cover.unitH*.34) score+=390;
@@ -751,6 +941,25 @@ export class BattlePresentation {
       }
       if(score<best){best=score;x=vx;y=vy;}
       if(best===0)break;
+    }
+    if(number.captionTeam==='player' && number.pin && cover?.stack && cover.unitH<72 && !number.raiseOverWeapon) {
+      // The inter-rank gap belongs to the HP row and the rear status seals.
+      // The compact hand leaves a free strip below both ranks during a cast.
+      y=Math.min(height*.78,number.y+(cover.pitch+cover.unitH)*.5+16);
+    } else if (minor && !number.pin && !slot && geomSlot?.midline && cover?.stack && cover.unitH<72 &&
+        geomSlot.y > geomSlot.midline + cover.pitch && w<=cover.lane && el.classList.contains('ft-status')) {
+      x=geomSlot.x;
+      y=geomSlot.y+cover.unitH*.5+16;
+      number.compact=true;
+    } else if(inlineGain && number.pin && geomSlot && cover && !split) {
+      // Use the slot centre rather than the recoiling card's moving edge.
+      number.pin.maxLift=1;
+      y=geomSlot.y-10;
+    } else if(number.response?.dataset.return&&number.pin&&geomSlot&&cover&&width<370)
+      y=Math.min(y,geomSlot.y+cover.unitH*.5-25-h*.54);
+    if(number.band) {
+      y=clamp(y,number.band.top+h*.5,number.band.bottom-h*.5);
+      if(geomSlot && cover?.stack && !split) x=clamp(geomSlot.x,w/2+margin,width-w/2-margin);
     }
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;

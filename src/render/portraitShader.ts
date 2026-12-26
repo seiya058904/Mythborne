@@ -3,12 +3,27 @@
  * pass do not inherit a joint transform. */
 export const PORTRAIT_GLSL = `
 // head / breath / two joints / secondary travel / lamp / tint / brace /
-// two eyes / apertures & charge / eyelid colour & effort
-uniform vec4 u_pose[13];
+// two eyes / apertures & charge / eyelid colour & effort / trailing
+// motion / focus, brow and cheek / independent second head
+uniform vec4 u_pose[15];
 
 float influence(vec2 p,vec4 joint) {
   vec2 v=(p-joint.xy)/joint.zw;
   return 1.-smoothstep(.015,1.13,dot(v,v));
+}
+
+vec2 expression(vec2 p,vec4 lid,float depth) {
+  if(depth<=0.||p.x<lid.x-5.||p.x>lid.z+5.) return vec2(0.);
+  vec2 axis=lid.zw-lid.xy;
+  float x=(p.x-lid.x)/axis.x;
+  float y=p.y-lid.y-x*axis.y;
+  float border=1.-smoothstep(.34,.78,abs(x-.5));
+  float socket=(1.-smoothstep(.2,.57,abs(x-.5)))*
+               (1.-smoothstep(.08,.75,abs(y/depth-.45)));
+  float brow=(1.-smoothstep(1.,7.,abs(y+5.)))*border;
+  float cheek=(1.-smoothstep(1.,7.,abs(y-depth-5.)))*border;
+  vec4 focus=u_pose[13];
+  return focus.xy*socket+vec2(0.,focus.z*brow-focus.w*cheek);
 }
 
 vec2 posePoint(vec2 p) {
@@ -20,7 +35,7 @@ vec2 posePoint(vec2 p) {
 
   // Pin at the belt, expand the upper ribcage, let cloth settle later.
   float chest=1.-smoothstep(26.,108.,abs(p.y-144.));
-  vec2 torso=vec2(.017*(p.x-96.),-1.58)*chest*breath.w;
+  vec2 torso=vec2(.019*(p.x-96.),-1.86)*chest*breath.w;
   vec2 travel=mix(face,torso,neck);
   float fringe=smoothstep(.14,.68,dot(skull,skull));
   vec4 local=(p.xyxy-u_pose[2].xyxy)/u_pose[2].zwzw;
@@ -29,6 +44,14 @@ vec2 posePoint(vec2 p) {
                   dot(local.zw,vec2(sign(96.-u_pose[3].x)*.45,-.85)));
   vec4 drag=u_pose[4]+u_pose[12]*delay.xxyy;
   travel+=fringe*(drag.xy*influence(p,u_pose[2])+drag.zw*influence(p,u_pose[3]));
+  vec4 other=u_pose[14];
+  if(other.x>0.) {
+    vec2 offset=p-other.xy;
+    vec2 axis=offset/vec2(49.,63.);
+    float partner=1.-smoothstep(.44,1.22,dot(axis,axis));
+    vec2 turn=vec2(offset.y-22.,-offset.x)*(.014*other.z);
+    travel=mix(travel,other.zw+turn,partner);
+  }
   vec4 brace=u_pose[7];
   if(brace.z>0.) {
     vec2 a=p-brace.xy,b=brace.zw-brace.xy;
@@ -42,6 +65,11 @@ vec2 posePoint(vec2 p) {
       free*=smoothstep(1.7,9.,abs(p.x-stringX));
     }
     travel=mix(vec2(.17,-.52)*breath.w,travel,free);
+  }
+  vec2 localFace=p-travel;
+  if(u_pose[10].x>0.&&abs(localFace.y-head.y)<29.) {
+    travel+=expression(localFace,u_pose[8],u_pose[10].x);
+    travel+=expression(localFace,u_pose[9],u_pose[10].y);
   }
   vec2 rim=min(p,vec2(192.,224.)-p);
   travel*=smoothstep(vec2(0.),vec2(11.,15.),rim);
@@ -61,16 +89,22 @@ vec3 eyelid(vec3 ink,vec2 p,vec4 lid,float aperture) {
   float f=(p.x-lid.x)/(lid.z-lid.x);
   float arc=4.*f*(1.-f);
   float y=p.y-mix(lid.y,lid.w,f);
-  float top=-.26*aperture*arc-1.;
-  float depth=aperture*(.43+.57*arc);
+  float top=-.25*aperture*arc-.78;
+  float bottom=aperture*(.43+.57*arc)+.52;
   float k=clamp(u_pose[0].w,0.,1.);
-  float curl=mix(top,depth-.72,k);
-  float cover=smoothstep(top-1.,top+.69,y)*(1.-smoothstep(curl+.3,curl+1.62,y));
-  float lash=(1.-smoothstep(.48,1.46,abs(y-curl)))*(.31+.69*sqrt(max(0.,arc)));
-  vec3 skin=u_pose[11].rgb*(.77+.23*arc);
-  vec3 stroke=mix(skin,vec3(.078,.033,.105),lash);
-  float taper=smoothstep(.0,.095,min(f,1.-f));
-  return mix(ink,stroke,cover*smoothstep(.0,.23,k)*taper);
+  // The top lid travels most of the way. The lower one rises a beat
+  // later to meet it on a shallow curved line, never across the brow.
+  float meet=mix(top,bottom,.734);
+  float upper=mix(top,meet,k);
+  float lower=mix(bottom,meet,k*k);
+  float skinBand=smoothstep(top-1.,top+.42,y)*(1.-smoothstep(bottom,bottom+1.18,y));
+  float cover=max(1.-smoothstep(upper+.08,upper+.99,y),
+                  smoothstep(lower-.71,lower+.18,y));
+  float lash=(1.-smoothstep(.43,1.31,abs(y-upper)))*(.33+.67*sqrt(max(0.,arc)));
+  vec3 skin=u_pose[11].rgb*(.78+.18*arc+.09*smoothstep(upper,upper+1.,y));
+  vec3 stroke=mix(skin,vec3(.074,.031,.093),lash);
+  float taper=smoothstep(.0,.085,min(f,1.-f));
+  return mix(ink,stroke,skinBand*max(cover,lash)*smoothstep(.0,.21,k)*taper);
 }
 
 vec3 liveInk(vec3 ink,vec2 p,vec4 mat) {
@@ -147,6 +181,15 @@ vec3 liveInk(vec3 ink,vec2 p,vec4 mat) {
   } else if(accent==10.) {
     float hot=smoothstep(.22,.59,abs(ink.r-ink.b))*smoothstep(.36,.81,value);
     ink+=(1.-ink)*dye.rgb*hot*energy*max(0.,1.-range*.43)*.44;
+  }
+  vec4 sockets=u_pose[14];
+  if(sockets.x<0.&&sockets.w>0.) {
+    float dx=abs(p.x+sockets.x)-sockets.z;
+    float dy=p.y-sockets.y+dx*.55;
+    float gate=smoothstep(.0,.21,sockets.w)*(1.-smoothstep(10.,18.,abs(dx)));
+    float radius=12.-11.4*sockets.w;
+    float edge=smoothstep(radius,radius+1.2,abs(dy))*(1.-smoothstep(10.,14.,abs(dy)));
+    ink*=1.-.84*gate*edge;
   }
   return ink;
 }

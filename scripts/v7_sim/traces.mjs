@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildSave, REPO_ROOT } from '../v61_sim/helpers.mjs';
+import { traceCards } from './traceCards.mjs';
 
 const name = process.argv[2];
 assert.match(name || '', /^[a-z0-9_-]+$/);
@@ -30,15 +31,7 @@ for (const team of ['shield11','siege11','west10','west11','carry10','carry11','
     let rounds = 0;
     while (state.phase !== 'finished') {
       assert(++rounds <= engine.ROUND_LIMIT, 'No progress in planning');
-      const used = new Set();
-      while (state.phase === 'player_planning' && used.size < 8) {
-        const uid = engine.pickAutoCardUid(state);
-        if (!uid) break;
-        assert(!used.has(uid), 'Card replayed in same round');
-        used.add(uid);
-        assert(engine.playCard(state, uid).ok);
-      }
-      stats.maxCards = Math.max(stats.maxCards, used.size);
+      stats.maxCards = Math.max(stats.maxCards, traceCards(engine, state));
       if (state.phase === 'finished') break;
       const shield = new Map([...party].map(([uid,u]) => [uid,u.statuses.find(s=>s.kind==='shield')?.value || 0]));
       const events = engine.executeArenaRound(state);

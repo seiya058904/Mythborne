@@ -16,6 +16,7 @@ import { POSE_FLOATS, poseAt } from './portraitRig';
 import { CASE_VERTICES, PACK_FS, PACK_VS } from './reliquary';
 import { assetUrl, fetchAsset } from '../assets';
 import type { BattleSky, BattleSkyUniforms } from './battleSky';
+import { eyeMarks, breathAt } from './closeupGaze';
 import type { ElementType, SceneId, SettingsData } from '../types';
 import type { Point, RGB } from './battleMotion';
 type BattleShadersMod = typeof import('./battleShaders');
@@ -28,6 +29,12 @@ const battleSheets = {
   empyrean: [2,2,3],
   pilgrimage: [2,2,3],
   tutelary: [2,2,3],
+  'zenith-sky': [2,2,3],
+  'celestial-sky': [2,2,3],
+  'celestial-dawn': [2,2,3],
+  'north-sea': [1,1,3],
+  celestials: [5,2,2],
+  zenith: [2,2,2],
   incarnations: [6,6,2],
   epiphanies: [5,6,2],
   brushfire: [6,3,4],
@@ -50,6 +57,8 @@ const ELEMENT_SEAL: Record<ElementType, number> = {
 };
 
 export interface AtlasFrame {
+  /** Optional second page. Existing frames inherit their atlas from the caller. */
+  sheet?: 'cards_prime';
   x: number;
   y: number;
   w: number;
@@ -64,7 +73,7 @@ export interface AtlasFrame {
 // Short, complete contours and painted weapons keep their original alpha.
 const clothEdge: Readonly<Record<string,readonly [number,number]>> = {
   boss_aobing:[0,.138], boss_lijing:[.125,0], enemy_fox_spirit:[.143,0], enemy_sky_guard:[.133,.14],
-  guanyin:[.142,.15], guanyin_awakened:[0,.143], laojun:[.156,0], laojun_awakened:[0,.128],
+  laojun:[.156,0], laojun_awakened:[0,.128],
   nuwa:[.133,0], nuwa_awakened:[0,.121], sha_wujing:[0,.054], shen_gongbao:[.168,0],
   shen_gongbao_awakened:[0,.117], tang_sanzang:[.15,0], tieshan:[.144,0], wen_zhong:[.146,0],
   wen_zhong_awakened:[.131,.132], yuanshi:[.153,0], yuanshi_awakened:[.133,.118], yunxiao:[.133,0],
@@ -224,6 +233,8 @@ interface BackdropUniforms extends BattleSkyUniforms {
 interface SpriteUniforms {
   u_plate: WebGLUniformLocation | null;
   u_spline: WebGLUniformLocation | null;
+  u_eyes: WebGLUniformLocation | null;
+  u_lids: WebGLUniformLocation | null;
   u_tex: WebGLUniformLocation | null;
   u_res: WebGLUniformLocation | null;
   u_pos: WebGLUniformLocation | null;
@@ -299,6 +310,7 @@ interface FxBatchUniforms {
 
 interface ReflectionUniforms extends FxBatchUniforms {
   u_portraits: WebGLUniformLocation | null;
+  u_primePortraits: WebGLUniformLocation | null;
   u_artSize: WebGLUniformLocation | null;
   u_surface: WebGLUniformLocation | null;
   u_groundRect: WebGLUniformLocation | null;
@@ -566,6 +578,8 @@ export class GlEngine {
       u_weather: gl.getUniformLocation(this.progSprite, 'u_weather'),
       u_plate: gl.getUniformLocation(this.progSprite, 'u_plate'),
       u_spline: gl.getUniformLocation(this.progSprite, 'u_spline'),
+      u_eyes: gl.getUniformLocation(this.progSprite, 'u_eyes[0]'),
+      u_lids: gl.getUniformLocation(this.progSprite, 'u_lids'),
     };
 
     this.gallery.bind(gl,this.progCameo);
@@ -631,6 +645,7 @@ export class GlEngine {
       u_res: gl.getUniformLocation(this.progReflection, 'u_res'),
       u_time: gl.getUniformLocation(this.progReflection, 'u_time'),
       u_portraits: gl.getUniformLocation(this.progReflection, 'u_portraits'),
+      u_primePortraits: gl.getUniformLocation(this.progReflection, 'u_primePortraits'),
       u_artSize: gl.getUniformLocation(this.progReflection, 'u_artSize'),
       u_surface: gl.getUniformLocation(this.progReflection, 'u_surface'),
       u_groundRect: gl.getUniformLocation(this.progReflection, 'u_groundRect'),
@@ -785,7 +800,7 @@ export class GlEngine {
       this.dpr = 1.0;
     }
     const rect = this.canvas.getBoundingClientRect();
-    this.width = Math.max(320, Math.round(rect.width || window.innerWidth));
+    this.width = Math.max(280, Math.round(rect.width || window.innerWidth));
     this.height = Math.max(240, Math.round(rect.height || window.innerHeight));
     const bw = Math.round(this.width * this.dpr);
     const bh = Math.round(this.height * this.dpr);
@@ -981,7 +996,7 @@ export class GlEngine {
     if (plate || weapon) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
     // The deity shader decides the reconstruction footprint. Magnified
     // colour uses texelFetch. All relief masks remain nearest at any size.
-    const filter = key === 'cards_atlas' || key === 'aureoles' || key === 'ascension' || key === 'portal' || key === 'caskets' || key === 'invocations' || key === 'skyarchive' || key === 'votives' ? gl.LINEAR : gl.NEAREST;
+    const filter = key === 'cards_atlas' || key === 'cards_prime_atlas' || key === 'aureoles' || key === 'ascension' || key === 'portal' || key === 'caskets' || key === 'invocations' || key === 'skyarchive' || key === 'votives' ? gl.LINEAR : gl.NEAREST;
     if (mip) gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : plate ? gl.LINEAR : filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, plate || weapon ? gl.LINEAR : filter);
@@ -1007,20 +1022,21 @@ export class GlEngine {
   }
 
   private async loadAtlases(indexed?: () => void): Promise<void> {
-    const [cardsMeta, fxMeta, treasuresMeta, propsMeta] = await Promise.all([
+    const [cardsMeta, primeMeta, fxMeta, treasuresMeta, propsMeta] = await Promise.all([
       fetchAsset('./assets/cards_atlas.json').then((r) => r.json()),
+      fetchAsset('./assets/cards_prime_atlas.json').then((r) => r.json()),
       fetchAsset('./assets/fx_atlas.json').then((r) => r.json()),
       fetchAsset('./assets/treasures_atlas.json').then((r) => r.json()),
       fetchAsset('./assets/props_atlas.json').then((r) => r.json()),
     ]);
-    for (const [name, meta] of Object.entries({ cards: cardsMeta, fx: fxMeta, treasures: treasuresMeta, props: propsMeta })) {
+    for (const [name, meta] of Object.entries({ cards: cardsMeta, cards_prime: primeMeta, fx: fxMeta, treasures: treasuresMeta, props: propsMeta })) {
       const index = name === 'fx' ? meta?.clips : meta?.frames;
       if (!index || !Object.keys(index).length || !(meta.width > 0 && meta.height > 0)
           || (name === 'cards' && !(index.sun_wukong?.w > 0 && index.sun_wukong.h > 0))) {
         throw new Error(`Invalid atlas ./assets/${name}_atlas.json`);
       }
     }
-    this.cardFrames = cardsMeta.frames;
+    this.cardFrames = { ...cardsMeta.frames, ...primeMeta.frames };
     this.cardAtlasW = cardsMeta.width;
     this.cardAtlasH = cardsMeta.height;
     this.fxClips = fxMeta.clips;
@@ -1034,6 +1050,8 @@ export class GlEngine {
     const texJobs: Promise<void>[] = [
       this.loadTexture('scene_life', './assets/scenes/life.png'),
       this.loadTexture('cards_atlas', './assets/cards_atlas.png'),
+      this.loadTexture('cards_prime_atlas', './assets/cards_prime_atlas.png'),
+      this.loadTexture('cards_prime_mask_atlas', './assets/cards_prime_mask_atlas.png'),
       this.loadTexture('aureoles', './assets/ui/aureoles.png'),
       this.loadTexture('portal', './assets/ui/portal.png'),
       this.loadTexture('votives', './assets/ui/votives.png'),
@@ -1435,9 +1453,9 @@ export class GlEngine {
   }
 
   /** The crown and its light must be behind the moving card even when it is flipped edge-on. */
-  public drawVotive(uv:[number,number,number,number],x:number,y:number,w:number,h:number,turn:number,alpha:number,gleam:number) {
+  public drawVotive(uv:[number,number,number,number],x:number,y:number,w:number,h:number,turn:number,alpha:number,gleam:number,world=false) {
     const tex=this.resident('votives');
-    if(tex)this.drawSpriteTex(tex,x,y,w,h,turn,uv,[1,1,1,alpha],gleam,false);
+    if(tex)this.drawSpriteTex(tex,x,y,w,h,turn,uv,[1,1,1,alpha],gleam,false,world);
   }
 
   public drawAureole(kind:'sky'|'lotus'|'dragon'|'tide',x:number,y:number,diameter:number,angle:number,opacity:number,light=false,worldSpace=false) {
@@ -1482,6 +1500,7 @@ export class GlEngine {
     weatherTime = 0,
     plate?: [number, number, number, number],
     spline?: [number,number,number,number],
+    portrait?: string,
   ): void {
     if (worldSpace) {
       x = x * this.worldScale + this.worldX;
@@ -1510,6 +1529,14 @@ export class GlEngine {
     gl.uniform1f(u.u_flash, flash);
     if (plate) gl.uniform4fv(u.u_plate, plate);
     if (spline) gl.uniform4fv(u.u_spline, spline);
+    if (portrait && plate) {
+      const eyes=eyeMarks.get(portrait);
+      const age=plate[1]<0&&plate[2]===0?0:plate[3];
+      const blink=eyes?breathAt(eyes,age):0;
+      const other=eyes?.pair?breathAt(eyes,age,.207):0;
+      if (eyes && (blink || other)) gl.uniform4fv(u.u_eyes,eyes.points);
+      gl.uniform4f(u.u_lids,blink,other,eyes?.height??1,eyes?.offset??0);
+    }
     if (weatherTime > 0 || weather > 0) gl.uniform2f(u.u_weather, weather, weatherTime);
     if(strip)gl.drawArrays(gl.TRIANGLE_STRIP,0,50);
     else gl.drawArrays(gl.TRIANGLES, 0, 6);
@@ -1527,14 +1554,17 @@ export class GlEngine {
     const ratio=this.width/this.height;
     // The painted horizon is on the dividing line between the portrait
     // and its name. Crop a portrait window about that line on narrow screens.
-    const seam=sheet==='genesis-sky'?.355:sheet==='omens'?.41:.497;
+    const northern=sheet==='north-sea';
+    const cosmos=sheet==='zenith-sky'&&cell===1?1:0;
+    const seam=northern?(tall?.633:.529):sheet==='genesis-sky'?.355:sheet==='omens'?.41:.497;
     const crop=sheet==='genesis-sky'?.739:sheet==='omens'?.846:.967;
-    const du=Math.min(crop,ratio/(16/9)*.974)*(1-travel*.024);
-    const dv=Math.min(.976,du*(16/9)/ratio);
+    const aspect=(northern||sheet.startsWith('celestial-')||sheet==='zenith-sky')?1.6:16/9;
+    const du=Math.min(crop,ratio/aspect*.974)*(1-travel*(northern&&!tall?.067:.024));
+    const dv=Math.min(.976,du*aspect/ratio);
     const u=Math.min(1-du-.006,Math.max(.006,seam-du*(.481+(travel-.5)*.031)));
-    const v=(1-dv)*(.31+.13*travel);
+    const v=(1-dv)*(cosmos?.144:northern?.17:.31+.13*travel);
     this.drawSpriteTex(sky,this.width*.5,this.height*.5,this.width,this.height,0,
-      [west?u:u+du,v,west?u+du:u,v+dv],[1,1,1,opacity],0,false,false,0,0,[9,0,0,travel],
+      [west?u:u+du,v,west?u+du:u,v+dv],[1,1,1,opacity],0,false,false,0,0,[9,cosmos,northern?1:0,travel],
       [west?1:0,tall?1:0,0,0]);
   }
 
@@ -1549,7 +1579,7 @@ export class GlEngine {
     const material = id==='fuxi_awakened' ? 2 : Number(id.startsWith('xingtian'));
     this.drawSpriteTex(tex,at.x,at.y,Math.abs(w),Math.abs(w),roll,
       w<0?[1,0,0,1]:[0,0,1,1],[1,1,1,opacity],material,false,false,
-      edge?.[0],edge?.[1],[8,sheen,light,t],[...pins]);
+      edge?.[0],edge?.[1],[8,sheen,light,t],[...pins],id);
   }
 
   /** A painted strip follows a cubic centreline with two independently
@@ -1710,8 +1740,10 @@ export class GlEngine {
         const reflectionH = card.h * (scene === 'heaven_gate' ? .46 : .54);
         const tint: [number,number,number,number] = side > 0 ? [1,.29,.27,power]
           : side < 0 ? [.13,.91,1,power] : [r,g,b,power];
+        // Both pages have a positive gutter. Carry the page in the sign
+        // of the texel origin so mixed teams keep a single reflection pass.
         this.pushFxQuad(x, y + reflectionH * .5, w*1.05, reflectionH, tint,
-          card.roll*.53, ray, fr.x, fr.y, true);
+          card.roll*.53, ray, fr.sheet ? -fr.x : fr.x, fr.y, true);
       }
     }
   }
@@ -1731,8 +1763,6 @@ export class GlEngine {
     const gl = this.gl;
     const deityAtlas = this.textures.get('cards_atlas');
     const deityMask = this.textures.get('cards_mask_atlas');
-    const treasureAtlas = this.textures.get('treasures_atlas') || deityAtlas;
-    const treasureMask = this.textures.get('treasures_mask_atlas') || deityMask;
     const back = this.textures.get('card_back');
     const backMask = this.textures.get('card_back_mask');
     if (!deityAtlas || !deityMask || !back || !backMask) return;
@@ -1778,6 +1808,9 @@ export class GlEngine {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, deityAtlas);
         gl.uniform1i(u.u_portraits, 0);
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, this.textures.get('cards_prime_atlas') ?? deityAtlas);
+        gl.uniform1i(u.u_primePortraits, 2);
         const art = this.cardFrames.sun_wukong;
         gl.uniform2f(u.u_artSize, art.w, art.h);
         gl.activeTexture(gl.TEXTURE1);
@@ -1812,23 +1845,23 @@ export class GlEngine {
       gl.uniform4f(u.u_stageLight, r, g, b, lightX);
     } else gl.uniform4f(u.u_stageLight, 0, 0, 0, 0);
 
-    let boundSource: 'deity' | 'treasure' | null = null;
+    let boundSource = '';
 
     for (const card of cards) {
       const wantTreasure = card.atlasSource === 'treasure' && !!this.treasureFrames[card.artId];
-      const srcKey: 'deity' | 'treasure' = wantTreasure ? 'treasure' : 'deity';
       const fr = wantTreasure
         ? this.treasureFrames[card.artId]
         : this.cardFrames[card.artId] || this.cardFrames.sun_wukong;
       if (!fr) continue;
 
+      const srcKey = wantTreasure ? 'treasures' : fr.sheet ?? 'cards';
       if (boundSource !== srcKey) {
         boundSource = srcKey;
         gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, srcKey === 'treasure' ? treasureAtlas! : deityAtlas);
+        gl.bindTexture(gl.TEXTURE_2D, this.textures.get(srcKey+'_atlas') ?? deityAtlas);
         gl.uniform1i(u.u_atlasTex, 0);
         gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, srcKey === 'treasure' ? treasureMask! : deityMask);
+        gl.bindTexture(gl.TEXTURE_2D, this.textures.get(srcKey+'_mask_atlas') ?? deityMask);
         gl.uniform1i(u.u_maskTex, 1);
       }
 

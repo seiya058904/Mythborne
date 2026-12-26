@@ -114,7 +114,9 @@ def record(b, origin, out, tall, duration, seed, six=False, home=False, foil=Fal
               const el=a.battleUnitDomMap.get(id);
               const bar=el?.querySelector('.bu-hp-fill');
               const scale=bar?new DOMMatrixReadOnly(getComputedStyle(bar).transform).a:null;
-              return [id,plate?.hp,labels.has(id),a.battleVisuals.get(id)?.dissolve,scale,a.battleVisuals.get(id)?.hitFlash];
+              const echo=el?.querySelector('.bu-echo');
+              const tail=echo?.style.transform?new DOMMatrixReadOnly(getComputedStyle(echo).transform).a:scale;
+              return [id,plate?.hp,labels.has(id),a.battleVisuals.get(id)?.dissolve,scale,a.battleVisuals.get(id)?.hitFlash,tail];
             })]);
         }
         if(now-prev>.04&&a.screen==='battle'){

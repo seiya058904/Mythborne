@@ -35,7 +35,7 @@
 </p>
 
 <p align="center">
-  <sub>V7.0.0 &nbsp;·&nbsp; 26 HEROES &nbsp;·&nbsp; 24 TREASURES &nbsp;·&nbsp; 18 SCROLLS &nbsp;·&nbsp; WEBGL 2 &nbsp;·&nbsp; 简体中文</sub>
+  <sub>V7.0.0 &nbsp;·&nbsp; 32 HEROES &nbsp;·&nbsp; 24 TREASURES &nbsp;·&nbsp; 18 SCROLLS &nbsp;·&nbsp; WEBGL 2 &nbsp;·&nbsp; 简体中文</sub>
 </p>
 
 <p align="center">
@@ -59,13 +59,13 @@
   <tr>
     <td width="50%" valign="top">
       <h3>⚔️ Divine Combat</h3>
-      <p><sub>27 BATTLE SHEETS · 64 CLOSE-UPS · 32 NEW AUDIO CUES</sub></p>
-      <p>Full-bleed manifestations, synced weapon arcs, dynamic portraits and layered impact seals bring every strike, spell and rescue to life across both forms of all 26 gods.</p>
+      <p><sub>32 HEROES · 64 FORMS · 128 SIGNATURE &amp; ULTIMATE OPENINGS</sub></p>
+      <p>Full-bleed manifestations, synced weapon arcs, dynamic portraits and layered impact seals bring every strike, spell and rescue to life across both forms of all 32 gods.</p>
     </td>
     <td width="50%" valign="top">
       <h3>☯️ Ascension</h3>
-      <p><sub>26 HEROES · TWO FORMS · ONE RARE OFFERING</sub></p>
-      <p>Spend one, four or nine pieces of primordial jade to awaken a trained hero. Preview the new portrait, divine gift and effect on your party before you commit.</p>
+      <p><sub>32 HEROES · TWO FORMS · ONE RARE OFFERING</sub></p>
+      <p>Spend 1, 4, 9 or 15 Dao Sources to awaken a trained hero. Preview the new portrait, divine gift and effect on your party before you commit.</p>
     </td>
   </tr>
   <tr>
@@ -77,7 +77,7 @@
     <td width="50%" valign="top">
       <h3>🏯 Journey Through the Realms</h3>
       <p><sub>5 BATTLEFIELDS · 15 ENCOUNTERS · 16 ENDLESS COMPANIES</sub></p>
-      <p>Travel from the East Sea to Primordial Chaos, then face all 26 gods in the Endless Trial — expanding to full six-hero enemy companies from Floor 19 onward.</p>
+      <p>Travel from the East Sea to Primordial Chaos, then face rotating enemy formations in the Endless Trial, with full six-hero teams from Floor 19 onward.</p>
     </td>
   </tr>
 </table>
@@ -85,11 +85,11 @@
 <a id="combat"></a>
 ## ⚔️ A Battlefield of Gods · 神魔演武
 
-V7.0 brings new full-screen openings for all 26 heroes, in both forms, for signature cards and ultimates. After the title clears, the spell lands on the original card battlefield. Area impacts travel outwards from the point of contact. Health, damage, reaction cues and defeat now follow the same timing. The default is automatic card play at 1×. A player can speed up, skip the introduction or select cards manually.
+V7.0 brings new full-screen openings for all 32 heroes, in both forms, for signature cards and ultimates. After the title clears, the spell lands on the original card battlefield. Each attack has a distinct route. The axe strikes at the centre, spears pierce successive targets and lotus petals fan out. Health, damage and reaction cues follow the impacts. The total locks after the last effect lands. The default is automatic card play at 1×. A player can speed up, skip the introduction or select cards manually.
 
-The build pairs a new illustrated collection and pack interface with four linked combat effects. Across 14,580 matched scenarios, wins rose from 8,161 in V6.1 to 8,605 in V7. See the [paired study](docs/v7-mechanics.md), [combat effects](docs/v7-status-study.md), [planner tests](scripts/v7_planner/verification.md) and [previous V6.1 research](docs/v61-research.md).
+[Six new heroes](docs/v7-primordial.md) bring the roster to 32. The final study includes matched trials for all 24 treasures and 18 scrolls. Battles continue until one side falls. Starting on round 31, enemy attack bonuses double from 10% up to 5,120%. Lightning bypasses shields and armor at the end of each round, taking 10% of each surviving ally’s maximum health at first and rising by ten percentage points per round to 90%. Each fallen hero can return up to three times per battle. In the earlier **26-hero** experiment, wins rose from 8,161 in V6.1 to 8,605 across the same 14,580 scenarios. See the [paired study](docs/v7-mechanics.md), [combat effects](docs/v7-status-study.md), [planner tests](scripts/v7_planner/verification.md) and [previous V6.1 research](docs/v61-research.md).
 
-[Download the V7 field guide](https://raw.githubusercontent.com/seiya058904/Mythborne/main/Mythborne-V7.0-Research-Report.html) and open it locally to play nine recordings, compare UI revisions and inspect every hero's signature and ultimate. The self-contained guide is separate from the game download.
+[Download the V7 field guide](https://raw.githubusercontent.com/seiya058904/Mythborne/main/Mythborne-V7.0-Research-Report.html) and open it locally to play 19 recordings, compare UI revisions and inspect every hero's signature and ultimate. The self-contained guide is separate from the game download.
 
 <p align="center">
   <a href="docs/media/v6-monkey.jpg"><img src="docs/media/v6-monkey.jpg" width="100%" alt="Sun Wukong Victorious Fighting Buddha full-frame V6.0 manifestation cut-in" /></a>
@@ -118,7 +118,7 @@ The build pairs a new illustrated collection and pack interface with four linked
 <a id="heroes"></a>
 ## ✦ From Mortal Legend to Divine Form · 神将证道
 
-**26 playable gods and immortals**, each with a personal gift and a second form. Ao Bing, Sun Wukong and Nuwa showcase the transformation from the initial portrait to ascension.
+**32 playable gods and immortals**, each with a personal gift and a second form. Ao Bing, Sun Wukong and Nuwa showcase the transformation from the initial portrait to ascension.
 
 <p align="center">
   <kbd><img width="116" src="docs/media/v4-ao_bing.webp" alt="Ao Bing, initial form" /><img width="116" src="art/deities/ao_bing_awakened.png" alt="Ao Bing, ascended form" /><br /><sub>敖丙 · Ao Bing</sub></kbd>

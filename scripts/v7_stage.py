@@ -42,6 +42,6 @@ if __name__=='__main__':
     a=parser.parse_args()
     studies=json.loads((harness.ROOT/'src/render/studies.json').read_text(encoding='utf8'))
     heroes=[k for k in studies if k+'_awakened' in studies and not k.startswith('boss_')]
-    assert len(heroes)==26
+    assert len(heroes)==32
     sweep(a.out,a.sizes.split(','),a.actors.split(',') if a.actors else heroes,
           list(map(int,a.forms.split(','))),a.cues.split(','))

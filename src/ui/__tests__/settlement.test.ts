@@ -46,6 +46,28 @@ describe('战报',()=>{
     expect(followingStage(s,finale).id).toBe('endless-7');
     expect(followingStage(s,buildEndlessStage(6)).id).toBe('endless-7');
   });
+  it('keeps every first-clear reward actionable alongside the seven measures and one next-stage action',()=>{
+    const s=createFreshSave(0);
+    s.clearedStages.push('5-3');
+    const report:BattleSummaryReport={
+      winner:'player',rounds:3,cardsPlayed:7,exclusivesPlayed:2,treasuresActivated:3,
+      arraysDeployed:1,guardiansTriggered:1,reactionsTriggered:4,cardDamage:32,
+      unitReports:[{uid:'p0',deityId:'nezha',name:'哪吒',path:'martial',alive:true,hpPct:43,
+        dealt:325000,taken:6123,healed:0,shielded:0,exclusiveCasts:2,guarded:0,assist:40,control:3}],
+    };
+    const html=settlement(s,{cardFrames:{},propFrames:{}} as GlEngine,CAMPAIGN_STAGES.at(-1)!,{
+      report,winner:report.winner,rounds:report.rounds,
+      reward:{firstClear:true,gold:4160,jade:1220,source:2,bonusPack:'primordial',
+        bonusTreasurePack:'chaos_vault',unlockedScrollIds:['art_divine_focus']},
+    });
+    for(const marker of ['+4,160','+1,220','data-result-source','data-result-gift="deity"',
+      'data-result-gift="treasure"','data-result-scroll="art_divine_focus"','data-result-jump','325,032']) {
+      expect(html).toContain(marker);
+    }
+    expect(html.match(/data-measure=/g)).toHaveLength(7);
+    expect(html.match(/data-primary/g)).toHaveLength(1);
+    expect(html).toContain('data-primary data-result-next="endless-1"');
+  });
   it('distinguishes tied leaders, card contributions and zeroes and suggests only available reserves',()=>{
     const s=createFreshSave(0);
     const report:BattleSummaryReport={
@@ -64,9 +86,15 @@ describe('战报',()=>{
     expect(html).toContain('id="btn-retry-battle"');
     report.rounds=25;
     expect(render()).toContain('data-result-tab="formation">补充阵容');
-    report.unitReports[0].alive=true;
-    expect(render()).toContain('演武时尽');
-    expect(render()).not.toContain('补充阵容');
+    expect(render()).not.toContain('演武时尽');
+    report.rounds=30;
+    expect(render()).not.toContain('久战不利');
+    report.rounds=31;
+    expect(render()).toContain('敌方攻击已增加 10%');
+    report.rounds=32;
+    expect(render()).toContain('敌方攻击已增加 20%');
+    report.rounds=36;
+    expect(render()).toContain('本轮雷劫为气血上限的 60%');
     report.rounds=3;
     s.roster={nezha:s.roster.nezha};
     expect(render()).not.toContain('补充阵容');
@@ -76,9 +104,9 @@ describe('战报',()=>{
     s.daoSource=9; s.roster.baize.level=50;
     s.clearedStages.push('4-3','5-3','endless-3');
     const report:BattleSummaryReport={
-      winner:'enemy',rounds:25,cardsPlayed:4,exclusivesPlayed:1,treasuresActivated:3,
+      winner:'enemy',rounds:32,cardsPlayed:4,exclusivesPlayed:1,treasuresActivated:3,
       arraysDeployed:0,guardiansTriggered:0,reactionsTriggered:1,
-      unitReports:[{uid:'p0',deityId:'baize',name:'白泽',path:'martial',alive:true,hpPct:82,
+      unitReports:[{uid:'p0',deityId:'baize',name:'白泽',path:'martial',alive:false,hpPct:0,
         dealt:200,taken:24,healed:0,shielded:66,exclusiveCasts:1}],
     };
     const render=()=>settlement(s,{cardFrames:{}} as GlEngine,buildEndlessStage(3),{

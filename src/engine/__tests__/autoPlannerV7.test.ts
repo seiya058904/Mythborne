@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { buildEndlessStage, CAMPAIGN_STAGES } from '../../data/campaign';
 import type { BattleState, BattleUnit, SaveSlotData, StatusKind } from '../../types';
-import { createBattleState, executeArenaRound, planAutoTurn, playCard } from '../battleEngine';
+import { createBattleState, executeArenaRound, planAutoTurn, playCard, tuckCard } from '../battleEngine';
 import { searchTurn } from '../autoPlanner';
-import { ROUND_LIMIT } from '../limits';
+import { THUNDER_START_ROUND } from '../limits';
 import { createFreshSave } from '../saveManager';
 
 function duel(ids: string[], scrolls: string[] = [], seed = 77, relics: string[] = []) {
@@ -170,27 +170,31 @@ describe('V7 turn decisions', () => {
     expect(fallen.alive).toBe(true);
   });
 
-  it('rescues a lethal hit, but plays for damage when surviving the last turn still loses', () => {
+  it('rescues a lethal hit even after enemies start gaining attack', () => {
     const state = duel(['yang_jian'], ['guard_tishen', 'art_break_array']);
     keep(state, 'guard_tishen', 'art_break_array');
     state.spirit = 2;
     state.units[0].hp = 1;
     expect(proposed(state)).toEqual(['guard_tishen']);
-    const last = structuredClone(state);
-    last.round = ROUND_LIMIT;
-    expect(proposed(last)).toEqual(['art_break_array']);
+    // The charm saves a lethal hit through round 31. Later lightning can
+    // exceed the health restored by the charm, so it is no longer a free save.
+    for (const round of [25, THUNDER_START_ROUND - 1, THUNDER_START_ROUND]) {
+      const later = structuredClone(state);
+      later.round = round;
+      expect(proposed(later)).toEqual(['guard_tishen']);
+    }
     expect(playCard(state, state.hand[0].uid).ok).toBe(true);
     expect(executeArenaRound(state)).toContainEqual(expect.objectContaining({ type: 'guardian_triggered' }));
     expect(state.units[0].alive).toBe(true);
   });
 
-  it('does not search a spent cycle card or project a ninth play', () => {
+  it('does not search a spent cycle card or project a fourth play', () => {
     const s = duel(['yang_jian'], ['art_divine_focus']);
     keep(s, 'art_divine_focus');
     s.reusablePlayedUidsThisRound.push(s.hand[0].uid);
     expect(planAutoTurn(s).explored).toBe(0);
     s.reusablePlayedUidsThisRound = [];
-    s.cardsPlayedThisRound = 8;
+    s.cardsPlayedThisRound = 3;
     expect(planAutoTurn(s).explored).toBe(0);
   });
 
@@ -240,6 +244,51 @@ describe('V7 turn decisions', () => {
   });
 });
 
+describe('Full rage and exclusive timing', () => {
+  function charged(id: string) {
+    const save = createFreshSave(0);
+    save.formation = ['zhu_bajie', 'sha_wujing', 'ao_bing', 'hou_yi', id, 'yang_jian'];
+    save.equippedTreasures = ['qian_kun_ding', 'chaos_bell', 'annihilation_mill', 'jade_disc_fate'];
+    save.deckScrolls = ['art_divine_focus', 'array_bagua', 'art_spirit_breath', 'guard_dinghai'];
+    for (const hero of save.formation) if (hero) {
+      save.roster[hero] = { id: hero, level: 50, realm: 4, stars: 5, skillLv: 5, awakened: true };
+    }
+    for (const t of save.equippedTreasures) if (t) save.treasures[t] = { id: t, level: 20, refine: 5 };
+    const { state } = createBattleState(buildEndlessStage(97), save, 1);
+    const unit = state.units[4];
+    unit.rage = 100;
+    unit.plannedAction = 'ultimate';
+    state.hand = [...state.hand, ...state.drawPile].filter(c => c.sourceId === id);
+    state.drawPile = [];
+    expect(state.hand).toHaveLength(1);
+    return state;
+  }
+
+  it('preserves the awakened group revive with several fallen allies', () => {
+    const state = charged('nuwa');
+    for (const u of state.units.slice(0, 4)) { u.hp = 0; u.alive = false; u.statuses = []; }
+    expect(proposed(state)).toEqual([]);
+    const events = executeArenaRound(state);
+    expect(events.filter(e => e.type === 'heal' && e.revive)).toHaveLength(4);
+  });
+
+  it('uses both ranks of the fire ultimate but can switch back to the exclusive on one target', () => {
+    const state = charged('hong_haier');
+    expect(proposed(state)).toEqual([]);
+    const actual = executeArenaRound(structuredClone(state));
+    expect(actual).toContainEqual(expect.objectContaining({
+      type: 'cast', casterUid: state.units[4].uid, skillKind: 'ultimate',
+    }));
+    state.enemyArray = null;
+    for (const u of state.units.filter(u => u.team === 'enemy')) {
+      u.statuses = [];
+      if (u.slot === 3) u.maxHp = u.hp = 170000;
+      else { u.alive = false; u.hp = 0; }
+    }
+    expect(proposed(state)).toEqual(['hong_haier']);
+  });
+});
+
 describe('V7 status timing on seeded endless encounters', () => {
   function trial(floor: number, seed: number, formation: string[], treasures: SaveSlotData['equippedTreasures'], scrolls: string[]) {
     const save = createFreshSave(0);
@@ -252,8 +301,12 @@ describe('V7 status timing on seeded endless encounters', () => {
     return () => {
       const held = state.hand.map(c => c.sourceId);
       const played = [];
-      while (played.length < 8 && !state.winner) {
-        const uid = planAutoTurn(state).sequence[0];
+      while (played.length < 3 && !state.winner) {
+        const { sequence: [uid], tuckUid } = planAutoTurn(state);
+        if (tuckUid) {
+          expect(tuckCard(state, tuckUid).ok).toBe(true);
+          continue;
+        }
         if (!uid) break;
         played.push(state.hand.find(c => c.uid === uid)!.sourceId);
         expect(playCard(state, uid).ok).toBe(true);
@@ -281,14 +334,14 @@ describe('V7 status timing on seeded endless encounters', () => {
   });
 
   it('lets the existing fire relay run before deploying the saved treasure after the array', () => {
-    const round = trial(75, 712389,
+    const round = trial(75, 1563,
       ['niu_mowang', 'nezha', 'zhao_gongming', 'tieshan', 'hong_haier', 'jiang_ziya'],
       ['feng_huo_banner', 'zi_jin_gourd', 'jade_disc_fate', 'annihilation_mill'],
       ['array_wuxing', 'art_battle_drum', 'art_break_array', 'guard_jinguang']);
     round();
     const second = round();
     expect(second.held).toContain('annihilation_mill');
-    expect(second.played).toEqual(['feng_huo_banner']);
+    expect(second.played).toEqual(['nezha', 'hong_haier']);
     for (const kind of ['tailwind', 'kindling']) {
       expect(second.events).toContainEqual(expect.objectContaining({ type: 'status', kind, applied: false }));
     }

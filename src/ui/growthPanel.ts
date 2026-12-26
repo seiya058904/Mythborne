@@ -1,5 +1,5 @@
-import { powerCompare } from './powerDisplay';
 import { forecastGrowth, growthPath, milestoneLabel, type GrowthOption } from '../engine/growth';
+import { deityGrowthMultiplier } from '../engine/progression';
 import type { SaveSlotData } from '../types';
 import { fmt, icon, percent, token } from './insignia';
 import './growthPanel.css';
@@ -22,64 +22,84 @@ export function attributeMark(label:string) {
   return `<svg class="sigil" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="${path}"/></svg>`;
 }
 const displayLabel: Record<string, string> = {
-  战力:'单卡战力',道法倍率:'道法威力',主动倍率:'宝术威力',
+  道法倍率:'道法威力',主动倍率:'宝术威力',
 };
 
 function results(q:GrowthOption,balance:number) {
   if (q.level===q.cap) return '';
-  const attributes=q.gains.map(g=>{
+  const multiplier=q.kind==='deity'?deityGrowthMultiplier(q.id):1;
+  const attributes=q.gains.filter(g=>g.label!=='战力').map(g=>{
     const f=g.percent?percent:fmt;
     return `<li>${attributeMark(g.label)}<span>${displayLabel[g.label]??g.label}</span>
       <del>${f(g.before)}</del><i>→</i><b>${f(g.after)}</b><em>+${f(g.after-g.before)}</em></li>`;
   }).join('');
-  const note=q.rewards.length?q.rewards.join(' · '):`${q.milestone} 级 · ${milestoneLabel(q.kind,q.milestone)}`;
-  return `<p class="becomes ${q.major?'fated':''}">${icon(q.major?'star':'spark')}${note}
-    ${q.shortfall?`<span class="negative">共需 ${fmt(q.cost)} 修为</span>`:`<small>确认后余 ${fmt(balance-q.cost)} 修为</small>`}</p>
+  const next=q.kind==='deity'?'突破':'进阶';
+  const note=q.rewards.length?q.rewards.join(' · '):q.major?`升至 ${q.target} 级`
+    :`${q.milestone} 级${next} · ${milestoneLabel(q.kind,q.milestone)}`;
+  return `<p class="becomes ${q.major?'fated':''}">${icon(q.major?'star':'spark')}${note}</p>
+    ${multiplier>1?`<p class="training-rate">每级消耗 <b>${multiplier} 倍</b>修为，已计入总额。</p>`:''}
+    <p class="growth-cost${balance>=100000||q.cost>=10000?' large':''}" role="status" aria-atomic="true">
+      <span>${token('gold')}修为 <b>${fmt(balance)}</b></span>
+      ${q.shortfall?`<span>共需 ${fmt(q.cost)} 修为</span><span class="short">还差 <b>${fmt(q.shortfall)}</b></span>`
+        :`<span>消耗 <b>${fmt(q.cost)}</b></span><span>升后余 <b>${fmt(balance-q.cost)}</b></span>`}
+    </p>
     <ul class="growth-attributes">${attributes}</ul>`;
+}
+function powerChange(label:string, values?:GrowthOption['party'], note='') {
+  const delta=values?values.after-values.before:0;
+  const change=delta>0?'+'+fmt(delta):delta<0?'−'+fmt(-delta):'不变';
+  return `<div class="growth-power">
+    <span>${label}</span><strong class="${delta>0?'gain':delta<0?'short':'steady'}">${change}</strong>
+    <div>${note || (values?`${fmt(values.before)} <i>→</i> <b>${fmt(values.after)}</b>`:'')}</div>
+  </div>`;
 }
 function preview(q:GrowthOption, s:SaveSlotData) {
   const deployed=(q.kind==='deity'?s.formation:s.equippedTreasures).includes(q.id);
-  const note=!deployed ? q.kind==='deity'?'未上阵':'未装备'
-    : q.party.after>q.party.before?'净增':q.party.after<q.party.before?'净减':'全阵';
-  return powerCompare(q.party.before,q.party.after,'不变',note);
+  const note=deployed?'':q.kind==='deity'?'未上阵':'未装备';
+  return powerChange('单卡战力',q.gains.find(g=>g.label==='战力'))+powerChange('全阵战力',q.party,note);
 }
 function cta(q:GrowthOption) {
   return q.level===q.cap?'已圆满':`<b>${q.shortfall?'修为还差':q.title}</b><span>${token('gold')}${fmt(q.shortfall||q.cost)}</span>`;
 }
+function purchaseLabel(q:GrowthOption) {
+  if(q.level===q.cap)return '已圆满';
+  return q.shortfall?`修为还差 ${fmt(q.shortfall)}`:`${q.title}至 ${q.target} 级，消耗 ${fmt(q.cost)} 修为`;
+}
 export function cultivationButton(q:GrowthOption) {
   return `<button class="imperial invest" data-purchase="${q.target}" data-from="${q.level}" data-cost="${q.cost}"
-    ${q.shortfall||q.level===q.cap?'disabled':''}>${cta(q)}</button>`;
+    aria-label="${purchaseLabel(q)}" ${q.shortfall||q.level===q.cap?'disabled':''}>${cta(q)}</button>`;
 }
-function bridgeFill(q:GrowthOption) {
-  const first=growthPath(q.kind)[0];
-  return Math.max(0,100*(q.target-first)/(q.cap-first))+'%';
+function progress(q:GrowthOption) {
+  return q.cap<=q.level+1?'100%':100*(q.target-q.level-1)/(q.cap-q.level-1)+'%';
 }
 export function growthPanel(q:GrowthOption, s:SaveSlotData, statusNote='') {
   const balance=s.gold;
   const {kind,level,cap,target,reachable}=q;
   const maxed=level===cap;
-  const progress=100*(target-level-1)/(cap-level-1||1);
   const masteredDesc = kind==='deity'
     ? (statusNote || '境界、星级与道法已满，可前往证道。')
     : '炼阶 5 阶，宝术与被动已满。';
   return `<div class="training">
     ${maxed?`<section class="mastered ${kind}"><div class="blessing" aria-hidden="true"></div><h3>${cap} 级 · 圆满</h3><p>${masteredDesc}</p></section>`:`
     <div class="estimate" role="status" aria-atomic="true">${preview(q,s)}</div>
-    <div class="progression">
-      <button data-step="-1" aria-label="减少一级" ${target<=level+1?'disabled':''}>−</button>
-      <div><span>${level}</span><i>→</i><strong data-level>${target}</strong><small>级</small></div>
-      <button data-step="1" aria-label="增加一级" ${target>=cap?'disabled':''}>+</button>
+    <div class="growth-controls">
+      <div class="progression">
+        <button data-step="-1" aria-label="减少一级" ${target<=level+1?'disabled':''}>−</button>
+        <div><span>${level}</span><i>→</i><strong data-level>${target}</strong><small>级</small></div>
+        <button data-step="1" aria-label="增加一级" ${target>=cap?'disabled':''}>+</button>
+      </div>
+      ${level+1===cap?'':`<div class="growth-presets">
+        <button data-step-to="${level+1}" aria-pressed="${target===level+1}">升1级</button>
+        ${reachable>level+1?`<button data-step-to="${reachable}" aria-pressed="${target===reachable}">最多${reachable}级</button>`:''}
+      </div>`}
     </div>
-    <input class="level-range" type="range" aria-label="目标等级" min="${level+1}" max="${cap}" value="${target}" style="--progress:${progress}%">
-    <div class="checkpoints" style="--first:${50/growthPath(kind).length}%;--span:${bridgeFill(q)}">${growthPath(kind).map(n=>`<button data-step-to="${n}" aria-pressed="${target===n}"
-      class="${n<=target?'lit':''}" ${n<=level?'disabled':''}><i>${n<=level?icon('check'):n}</i><span>${milestoneLabel(kind,n)}</span></button>`).join('')}</div>
-    <div class="cultivation-purse"><span>${token('gold')}修为 <b>${fmt(balance)}</b></span>
-      <button data-step-to="${level+1}">升 1 级</button>
-      <button data-step-to="${reachable}" ${reachable===level?'disabled':''}>${reachable===level?'修为不足':`可升至 ${reachable} 级`}</button></div>
+    <input class="level-range" type="range" aria-label="目标等级" min="${level+1}" max="${cap}" value="${target}" style="--progress:${progress(q)}" ${level+1===cap?'disabled':''}>
+    <div class="checkpoints">${growthPath(kind).map(n=>`<button data-step-to="${n}" aria-pressed="${target===n}"
+      ${n<=level?'disabled':''}><i>${n<=level?icon('check'):n+' 级'}</i><span>${milestoneLabel(kind,n)}</span></button>`).join('')}</div>
     <div class="growth-details">${results(q,balance)}</div>`}
     <p class="caption" ${maxed?'hidden':''}>${kind==='deity'
-      ? `每 10 级突破，40 级满星、道法满级，50 级圆满。${statusNote?' '+statusNote:''}`
-      : '每 5 级升 1 阶，20 级满 5 阶。固定条件不变。'}修为来自出征与重复卡牌。</p>
+      ? `每 10 级突破，40 级满星、道法满级，50 级圆满。${statusNote?'<br>'+statusNote:''}`
+      : '每 5 级进阶，20 级满 5 阶。'}修为来自出征与重复卡牌。</p>
   </div>`;
 }
 
@@ -88,13 +108,11 @@ export function adjustGrowth(root:HTMLElement,s:SaveSlotData,base:GrowthOption,r
   const q=forecastGrowth(s,base.kind,base.id,requested);
   if(!q || q.level!==base.level || q.level===q.cap)return base.target;
   const slider=root.querySelector<HTMLInputElement>('.level-range')!;
-  root.querySelector<HTMLElement>('.checkpoints')!.style.setProperty('--span',bridgeFill(q));
   slider.value=String(q.target);
-  slider.style.setProperty('--progress',`${100*(q.target-q.level-1)/(q.cap-q.level-1||1)}%`);
+  slider.style.setProperty('--progress',progress(q));
   root.querySelector('[data-level]')!.textContent=String(q.target);
-  for(const b of root.querySelectorAll<HTMLButtonElement>('.checkpoints button')) {
+  for(const b of root.querySelectorAll<HTMLButtonElement>('.training [data-step-to]')) {
     const n=Number(b.dataset.stepTo);
-    b.classList.toggle('lit',q.target>=n);
     b.setAttribute('aria-pressed',String(q.target===n));
   }
   root.querySelector<HTMLButtonElement>('[data-step="-1"]')!.disabled=q.target===q.level+1;
@@ -103,6 +121,7 @@ export function adjustGrowth(root:HTMLElement,s:SaveSlotData,base:GrowthOption,r
   root.querySelector('.growth-details')!.innerHTML=results(q,s.gold);
   const button=root.querySelector<HTMLButtonElement>('[data-purchase]')!;
   button.innerHTML=cta(q);
+  button.setAttribute('aria-label',purchaseLabel(q));
   button.dataset.purchase=String(q.target);
   button.dataset.cost=String(q.cost);
   button.disabled=q.shortfall>0;

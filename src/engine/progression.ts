@@ -24,10 +24,30 @@ export function growthRank(kind: GrowthKind, level: number): number {
   return 1 + Math.min(4, Math.max(0, Math.floor(level / (kind === 'deity' ? 10 : 5))));
 }
 
-/** Price of the next level. A completed or invalid entry cannot be purchased. */
-export function growthCost(kind: GrowthKind, level: number): number {
+// These two share the usual birth and ascension tiers with other heroes.
+// Their higher requirements belong to the playable IDs, never to the tier.
+const higherTraining = { multiplier: 2, level: 50, cost: 15 } as const;
+
+export function trainingOverride(id: string) {
+  return id === 'hongjun' || id === 'luohou' ? higherTraining : undefined;
+}
+
+export function deityGrowthMultiplier(id: string): number {
+  return trainingOverride(id)?.multiplier ?? 1;
+}
+
+/** A two-argument query gives the standard rate. Price owned cards by ID. */
+export function growthCost(kind: GrowthKind, level: number, id = ''): number {
   if (!Number.isInteger(level) || level < 1 || level >= growthCap(kind)) return 0;
-  return kind === 'deity' ? 35 + 5 * level : kind === 'treasure' ? 70 + 15 * level : 0;
+  return kind === 'deity' ? (35 + 5 * level) * deityGrowthMultiplier(id) : kind === 'treasure' ? 70 + 15 * level : 0;
+}
+
+/** Also supports previews for heroes not yet in the collection. */
+export function growthTotalCost(kind: GrowthKind, id: string, from: number, to: number): number {
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to <= from || to > growthCap(kind)) return 0;
+  let cost = 0;
+  for (let level = from; level < to; level++) cost += growthCost(kind, level, id);
+  return cost;
 }
 
 /** Called by acquisition, save migration and purchases only. A historical build
@@ -55,9 +75,8 @@ export function advanceGrowth(save: SaveSlotData, kind: GrowthKind, id: string, 
       count > growthCap(kind) - item.level || ('refine' in item) !== (kind === 'treasure')) return false;
   const ranks = 'refine' in item ? [item.refine] : [item.stars, item.skillLv, item.realm + 1];
   if (ranks.some(rank => !Number.isInteger(rank) || rank < 1 || rank > 5)) return false;
-  let cost = 0;
-  for (let i = 0; i < count; i++) cost += growthCost(kind, item.level + i);
-  if (cost > save.gold) return false;
+  const cost = growthTotalCost(kind, id, item.level, item.level + count);
+  if (cost <= 0 || cost > save.gold) return false;
   save.gold -= cost;
   item.level += count;
   applyGrowthRank(item);

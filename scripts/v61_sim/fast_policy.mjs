@@ -12,13 +12,14 @@ export function simulateFastBattle(engine, stage, save, seed) {
     DEITIES,
     TREASURES,
     SECRET_SCROLLS,
-    ROUND_LIMIT,
   } = engine;
 
   const { state } = createBattleState(stage, save, seed);
+  // Frozen engines finish at ROUND_LIMIT. Modern engines have only a watchdog.
+  const limit = engine.SIMULATION_ROUND_GUARD ?? engine.ROUND_LIMIT;
   let guard = 0;
 
-  while (state.phase !== 'finished' && guard < ROUND_LIMIT + 5) {
+  while (state.phase !== 'finished' && guard < limit) {
     guard += 1;
     let cardGuard = 0;
     while (cardGuard < 8 && state.phase === 'player_planning') {
@@ -160,9 +161,12 @@ export function simulateFastBattle(engine, stage, save, seed) {
     }
   }
 
+  if (state.phase !== 'finished' || !state.winner) {
+    throw new Error('Unresolved fast simulation ' + stage.id + ' at round ' + state.round + ', seed ' + seed);
+  }
   const pUnits = state.units.filter((u) => u.team === 'player');
   const avgHpPct = pUnits.length
     ? Math.round((pUnits.reduce((s, u) => s + (u.alive ? u.hp / u.maxHp : 0), 0) / pUnits.length) * 1000) / 10
     : 0;
-  return { winner: state.winner || 'enemy', rounds: state.round, avgHpPct, state };
+  return { winner: state.winner, rounds: state.round, avgHpPct, state };
 }

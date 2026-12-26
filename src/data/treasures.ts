@@ -326,7 +326,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'yu_jing_bottle',
     lore: '羊脂白玉琢就，内储三光神水与枯木逢春之甘露，滴水可净百毒，余泽更化清光护体。',
     passiveName: '甘露凝盾',
-    passiveDesc: '治疗溢出超过 12 点时，将部分溢出量转为 2 轮护盾。慈航道人亲自治疗时用其被动比例。',
+    passiveDesc: '治疗溢出超过 12 点时，将部分溢出量转为 2 轮护盾。观音菩萨亲自治疗时用其被动比例。',
     passiveKey: 'heal_to_shield',
     passiveVal: 0.5,
     activeName: '杨枝洒露',
@@ -465,7 +465,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'luo_shu_hetu',
     lore: '伏羲观龙马负图、神龟献书而演先天八卦，内藏周天星斗运转之秘，布阵推演皆洞悉敌方命门。',
     passiveName: '周天衍阵',
-    passiveDesc: '延长己方阵法，增强阵法持续提供的攻防、暴击、速度、轮初护盾和反应加成。',
+    passiveDesc: '延长己方阵法，增强阵法的增攻、减伤、治疗、五行反应增伤与敌方攻防削弱。',
     passiveKey: 'array_fortify',
     passiveVal: 0.3,
     activeName: '推演天机',
@@ -700,15 +700,16 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'chaos_bell',
     lore: '又名东皇钟，开天斧所化至高神钟，钟体刻日月星辰、地水火风，钟声一荡可禁锢时空、镇压鸿蒙气运。',
     passiveName: '鸿蒙钟韵',
-    passiveDesc: '每轮首张消耗至少 2 点灵力的牌返还 1 点灵力（首轮若已触发三才共鸣返灵，则不重复返还）。',
+    passiveDesc: '每轮首张消耗至少 2 点灵力的牌返还 1 点灵力，全队回20怒并获得12%气血护盾1轮。首轮与三才共鸣只返灵1次，回怒与护盾照常生效。',
     passiveKey: 'first_card_refund',
     passiveVal: 1,
     activeName: '东皇镇鸿蒙',
-    activeDesc: '钟声镇压全体，造成{power}土伤，破阵并削减25点怒气，降低24%攻击和防御2轮。有65%概率眩晕主目标1轮。',
+    activeDesc: '全队获得气血上限{shieldMaxHpRatio}的护盾2轮。钟声镇压全体，造成{power}土伤，破阵并削减25点怒气，降低24%攻击和防御2轮。有65%概率眩晕主目标1轮。',
     active: {
       cost: 3,
       target: 'all_enemies',
-      power: 1.85,
+      power: 2.15,
+      shieldMaxHpRatio: .28,
       element: 'earth',
       breakArray: true,
       rageDrain: 25,
@@ -718,7 +719,7 @@ export const TREASURES: Record<string, TreasureDef> = {
         { kind: 'def_down', turns: 2, value: 0.24 },
       ],
       vfx: 'golden_bell',
-      summary: '全体破阵 · 削25怒 · 降攻破甲',
+      summary: '全队护盾 · 破阵降攻 · 削25怒',
     },
   },
 
@@ -731,7 +732,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'kaiti_axe',
     lore: '盘古大神于混沌中执掌的创世第一神斧，一斧划开清浊阴阳，血战愈烈则开天伟力愈盛。',
     passiveName: '盘古血勇',
-    passiveDesc: '神将气血低于 55% 时提高攻击。证道盘古施放绝技或专属技时，耗盾强化斧罡。',
+    passiveDesc: '全队直击无视20%防御。气血越低攻击越高，气血降至55%时达到上限。证道盘古施放绝技或专属技时，耗盾强化斧罡。',
     passiveKey: 'low_hp_surge',
     passiveVal: 0.45,
     activeName: '一斧开鸿蒙',
@@ -739,7 +740,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     active: {
       cost: 3,
       target: 'any_enemy',
-      power: 2.55,
+      power: 3.7,
       element: 'earth',
       pierceFront: true,
       ignoreShield: true,
@@ -762,7 +763,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'chaos_green_lotus',
     lore: '混沌未开时唯一孕育的创世青莲，三十六瓣莲花各演地水火风本源，一念花开即令五行连携发生质变。',
     passiveName: '青莲衍法',
-    passiveDesc: '强化全队五行反应，使触发者额外回怒。',
+    passiveDesc: '强化全队五行反应，触发者回8怒。每轮首次反应再令全队回12怒。',
     passiveKey: 'element_reaction_mastery',
     passiveVal: 0.45,
     activeName: '创世灵潮',
@@ -794,7 +795,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     passiveName: '归墟重压',
     passiveDesc: '从第 2 轮起，轮初剥离敌方当前护盾的 20%，削减未满怒敌人 10 点怒气。对无盾敌人造成额外直接伤害。',
     passiveKey: 'chaos_domination',
-    passiveVal: 0.18,
+    passiveVal: 0.27,
     activeName: '万法归墟碾',
     activeDesc: '灭世大磨碾压全体，造成{power}土伤，驱散2个增益，削减35点怒气。降低30%防御2轮，有70%概率封法1轮。',
     active: {
@@ -853,7 +854,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     passiveName: '玄黄功德赐',
     passiveDesc: '开场为全队减伤 2 轮。全程提高对首领的直接伤害，对普通敌人亦享部分增伤。',
     passiveKey: 'merit_blessing',
-    passiveVal: 0.2,
+    passiveVal: 0.28,
     activeName: '功德量天',
     activeDesc: '鸿蒙尺震慑全体，造成{power}土伤，驱散1个增益，施加28%破绽、降攻22%与破甲22%。全队各恢复{healMaxHpRatio}气血，获得气血上限{shieldMaxHpRatio}的护盾，净化2个减益，增攻16%、减伤22%。攻防与破绽变化持续2轮。',
     active: {
@@ -940,8 +941,8 @@ export function formatTreasurePassiveValue(t: TreasureDef, level = 1, refine = 1
     case 'round_start_regen': return `轮初恢复 ${pct()} 气血`;
     case 'array_fortify': return `阵法增幅 ${pct()} · 时长 +1 轮`;
     case 'guardian_empower': return `护法增幅 ${pct()}`;
-    case 'element_reaction_mastery': return `五行反应 +${pct()} · 触发者 +8 怒`;
-    case 'merit_blessing': return `开场减伤 ${pct()} · 对首领增伤 ${pct()} / 非首领 ${pct(value * 0.4)}`;
+    case 'element_reaction_mastery': return `五行反应 +${pct()} · 触发者 +8 怒 · 每轮首次全队 +12 怒`;
+    case 'merit_blessing': return `开场减伤 ${pct()} · 对首领增伤 ${pct()} / 非首领 ${pct(value * 0.65)}`;
     case 'sword_intent_stack': return `每层增伤 ${pct()} · 最多 3 层`;
     case 'debuff_cleanse_guard': return `减益抵抗 ${pct()}`;
     case 'low_hp_surge': return `低血增攻 ${pct()} · 证道盘古耗盾追加护盾值150%的穿盾真伤`;

@@ -1,0 +1,64 @@
+/* Battle details keep the scroll's reading surface. Tint only the stage and unit headers. */
+.sheet-orders .orders-intro,.sheet-inspect .dossier-top {
+  color:#f4ead0; background:linear-gradient(116deg,#114638,#092a28 62%,#0a3431);
+  border:1px solid #896332; border-radius:9px 2px;
+  box-shadow:inset 0 0 0 1px #e9cb868f,inset 0 0 0 4px #09242166;
+}
+.sheet-orders .orders-intro { padding:8px 12px; line-height:1.48; text-wrap:pretty; }
+.sheet-orders .orders-intro>b { color:#ffe1a1; margin-right:.7em; }
+.sheet-orders .orders-intro>p:first-of-type { display:inline; }
+.paper-card.sheet-orders .orders-intro .caution { color:#ffc1a5; }
+.sheet-orders .reading-orders .order-row { padding:4px 3px; min-height:48px; }
+.sheet-orders .reading-orders .order-row .artwork { width:clamp(37px,9.6vw,42px); }
+.sheet-orders .order-row small { line-height:1.48; font-variant-numeric:tabular-nums; }
+.sheet-orders .orders-intro + .reading-orders>div:first-child { --team-ink:#8c3424; }
+.sheet-orders .orders-intro + .reading-orders>div:last-child { --team-ink:var(--silk-jade); }
+.paper-card.sheet-orders .orders-intro + .reading-orders h3 {
+  color:var(--team-ink); border-color:color-mix(in srgb,var(--team-ink) 28%,transparent);
+}
+.sheet-orders .order-row .artwork {
+  border-radius:6px 2px; box-shadow:0 0 0 1px #a37a43,inset 0 0 0 1px #fff0bb4d;
+}
+.sheet-orders .order-row .order-signs { gap:2px .6em; }
+.sheet-orders .order-signs em { font-weight:600; color:#06563f; }
+.sheet-orders .order-signs em.bad { color:#922d1b; }
+.sheet-orders .order-row:is(:hover,:focus-visible) { background:#06665518; }
+
+.sheet-inspect .dossier-top .artwork { max-width:78px; }
+.sheet-inspect .dossier-top h3 { color:#ffedbe; }
+.sheet-inspect .dossier-top h3 small { color:#efcb8a; }
+.sheet-inspect .dossier-top section p { color:#e1dfcd; text-wrap:balance; }
+.sheet-inspect .dossier-readout { color:#e1dfcd; border-color:#d9bb7659; }
+.sheet-inspect .dossier-readout span:nth-child(n) { border-color:#d9bb7659; }
+.sheet-inspect .dossier-readout b { color:#fff4d6; }
+.sheet-inspect .dossier-readout span:nth-child(-n+3) b {
+  font-family:Arial,var(--font-ui); text-shadow:0 1px 1px #021b18;
+}
+.sheet-inspect .dossier-counts .good { color:#c6ffe0; background:#0c4b3a; }
+.sheet-inspect .dossier-counts .bad { color:#ffd3ba; background:#59251c; border-radius:1px 6px; }
+.sheet-inspect .dossier-readout span:first-child b { color:#a6efc7; }
+.sheet-inspect .dossier-readout span:nth-child(2) b { color:#91eaff; }
+.sheet-inspect .dossier-readout span:nth-child(3) b { color:#ffda83; }
+.sheet-inspect .reading-orders.dossier-skills { margin:10px 0 0; row-gap:9px; }
+.sheet-inspect .dossier-skills section h3 { margin:4px 0; }
+.paper-card:is(.sheet-inspect,.sheet-orders)>footer [role=status] { color:var(--silk-jade); white-space:nowrap; }
+@media(min-width:360px) {
+  .paper-card:is(.sheet-inspect,.sheet-orders)>footer [role=status]::before {
+    content:""; display:inline-block; width:.58em; height:.8em; margin-right:.32em;
+    background:linear-gradient(90deg,currentColor 36%,transparent 36% 64%,currentColor 64%);
+  }
+}
+
+/* Keep a six-digit health ratio and the other five figures separate on narrow sheets. */
+@container(max-width:345px) {
+  .sheet-inspect .dossier-top { padding-inline:9px; }
+  .sheet-inspect .dossier-readout {
+    grid-template-columns:repeat(6,minmax(0,1fr)); gap:2px 0; padding-top:4px;
+  }
+  .sheet-inspect .dossier-readout span { grid-column:span 2; }
+  .sheet-inspect .dossier-readout span:nth-child(-n+3) { grid-column:span 3; }
+  .sheet-inspect .dossier-readout span:first-child { grid-column:1/-1; }
+  .sheet-inspect .dossier-readout span:nth-child(2) { border-left:0; }
+  .sheet-inspect .dossier-readout span:nth-child(-n+3) b { display:inline; font-size:15px; }
+  .sheet-inspect .dossier-readout span:nth-child(n+4) b { display:block; }
+}

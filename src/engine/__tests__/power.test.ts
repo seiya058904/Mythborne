@@ -51,7 +51,7 @@ describe('战力只读估算',()=>{
     const core=state.units.find(u=>u.statuses.some(st=>st.kind==='heartlink'))!;
     expect(linked.links.map(l=>l.name)).toContain('补天契 · '+DEITIES[core.deityId].name);
     expect(linked.links.filter(l=>l.name.startsWith('感电'))).toHaveLength(1);
-    expect(linked.bonds).toBe(linked.faction+linked.links.reduce((n,l)=>n+l.score,0));
+    expect(linked.bonds).toBe([...linked.characterBonds,...linked.links].reduce((n,l)=>n+l.score,0));
     [s.formation[0],s.formation[3]]=[s.formation[3],s.formation[0]];
     const swapped=formationPower(s);
     expect(swapped.deities).toBe(linked.deities);
@@ -94,7 +94,7 @@ describe('战力只读估算',()=>{
     const {state}=createBattleState(CAMPAIGN_STAGES[0],s,42);
     const cards=[...state.drawPile,...state.hand];
     expect(cards).toHaveLength(14);
-    expect(state.hand).toHaveLength(5);
+    expect(state.hand).toHaveLength(4);
     expect(formationPower(s).deck).toBe(cards.reduce((sum,c)=>sum+tacticPower(s,c.category,c.sourceId),0));
     expect(state.resonance.pattern).toBe('2-1-1');
     expect(formationPower(s).total).toBeGreaterThan(formationPower(createFreshSave(0)).total);

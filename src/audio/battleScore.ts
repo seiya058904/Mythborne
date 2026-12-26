@@ -13,6 +13,12 @@ type CastId = (typeof incarnationOrder)[number] | (typeof retinueOrder)[number];
 const scores = {
   sun_wukong: ['drum','staff','inhale','air','slam'],
   nezha: ['fire','silk','chime','silk','fire'],
+  xifang: ['bowl','chime','silk','gliss','qin'],
+  donghuang: ['drum','stone','inhale','fire','bowl'],
+  yuhuang: ['dragon','chime','qin','air','thunder'],
+  kunpeng: ['wave','gale','inhale','air','crack'],
+  hongjun: ['chime','bowl','qin','gliss','bowl'],
+  luohou: ['void','drum','inhale','crack','quake'],
   pangu: ['drum','stone','inhale','air','quake'],
   nuwa: ['qin','gliss','bowl','chime','gliss'],
   yang_jian: ['blade','gliss','inhale','blade','clap'],
@@ -54,6 +60,12 @@ const scores = {
 const cards: Partial<Record<CastId, Line>> = {
   sun_wukong: ['air','silk',null,'air','staff'],
   nezha: ['silk','fire',null,'blade','fire'],
+  xifang: ['chime','silk',null,'qin','dew'],
+  donghuang: ['fire','drum',null,'air','crush'],
+  yuhuang: ['qin','snap',null,'chime','bolt'],
+  kunpeng: ['gale','wave',null,'blade','ice'],
+  hongjun: ['qin','silk',null,'gliss','chime'],
+  luohou: ['crush','void',null,'blade','slam'],
   pangu: ['stone','air',null,'blade','slam'],
   nuwa: ['dew','qin',null,'silk','bowl'],
   yang_jian: ['silk','blade',null,'hound','crack'],
@@ -82,6 +94,8 @@ const cards: Partial<Record<CastId, Line>> = {
 };
 const basic:Partial<Record<CastId, Timbre>> = {
   hou_yi:'snap', fuxi:'qin', tongtian:'blade', wen_zhong:'snap',
+  xifang:'silk', donghuang:'fire', yuhuang:'bolt', kunpeng:'gale',
+  hongjun:'qin', luohou:'blade',
   pangu:'air', sun_wukong:'air', guanyin:'gliss', nezha:'silk',
   leizhenzi:'snap', yuanshi:'chime', tang_sanzang:'bowl',
   yang_jian:'blade', xingtian:'blade', zhu_bajie:'silk', ao_bing:'ice',
@@ -114,7 +128,9 @@ export function partAt(beat:Beat, track:ScoreTrack, speed:number) {
     if (release && index && id==='yang_jian' && card) clip='air';
     if (hit && !last) {
       // Short per-hit details leave the long decay to the actual last stroke.
-      clip= id==='sun_wukong' ? index%2 ? 'crack' : 'staff' :
+      clip= id==='hongjun' ? (index%2?'qin':'chime') :
+        id==='luohou' ? (card?'blade':index%2?'fire':'crush') :
+        id==='sun_wukong' ? index%2 ? 'crack' : 'staff' :
         id==='hou_yi' ? 'crack' : id==='nezha' ? index%2 ? 'silk' : 'snap' :
         id==='tongtian' ? (['blade','silk','blade','snap'] as const)[index%4] :
         id==='yang_jian' ? 'blade' : id==='boss_luohou' ? (index%2?'air':'slam') :
@@ -127,9 +143,10 @@ export function partAt(beat:Beat, track:ScoreTrack, speed:number) {
   }
   if (!clip) return;
   const rhythm = (release || hit) && !last && !(sundering && index===0);
-  const deep = id==='pangu' || id.startsWith('boss_') || id==='niu_mowang';
+  const deep = id==='luohou' || id==='pangu' || id.startsWith('boss_') || id==='niu_mowang';
   const harmonic = clip==='qin'||clip==='bowl'||clip==='chime'||clip==='gliss';
-  const rate = clip==='gale'?.655 : id==='tongtian' && hit ? [.82,1.13,1.27,1.42][index%4] :
+  const rate = id==='hongjun' && hit ? ([.75,.84,1,1.125,1.26,1.48][index%6]) :
+    id==='luohou' && hit ? (last?.74:1.23-.084*(index%6)) : clip==='gale'?.655 : id==='tongtian' && hit ? [.82,1.13,1.27,1.42][index%4] :
     clip==='hound'?.774:harmonic ? (rhythm ? [1,1.125,1.25,1.5][index%4] : 1) :
     quiet ? (deep || id==='xingtian' ? .84 : 1.18) : rhythm ? 1.06+Math.min(4,index)*.079 :
     (deep?.84:1)*(awakened && hit?.91:1)*(card?1.12:1)*(speed===2?1.06:1);

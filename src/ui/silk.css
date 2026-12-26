@@ -1,0 +1,72 @@
+/* Shared paint for the paper screens and their controls on the night landscape. */
+:root {
+  --silk-ink:#102420;
+  --silk-jade:#073e36;
+  --silk-gold:#91662f;
+  --silk-line:linear-gradient(90deg,transparent,#98734579 7%,#97724273 92%,transparent);
+  --silk-rim:inset 0 0 0 1.5px #fff0b8,inset 0 0 0 3px #9b681f,inset 0 4px 4px #fff5c937,0 2px 3px #4e2b0b40;
+  --silk-glaze:linear-gradient(#24665a,#0a5147 42%,#063932 73%,#0a433a);
+  --silk-red:linear-gradient(#c33417,#ab160b 48%,#840e0b 83%,#9d1b0d);
+  --silk-leaf:var(--silk-weave),linear-gradient(111deg,#f6eddc,#fff8ea 47%,#f2e5cc);
+}
+
+/* Keep the same tab order and selection treatment when visiting the other halls. */
+.court.interactive {
+  background:linear-gradient(#061e23,#0c292c);
+  box-shadow:none; border-bottom:1px solid #b9986199;
+}
+.court.interactive nav button.nav-tab {
+  border:0; background:none; box-shadow:none; color:#f8eacb; text-shadow:0 2px 4px #041413;
+}
+.court.interactive nav button.nav-tab.active {
+  color:#ffe5a4; background:radial-gradient(ellipse 50% 50% at bottom,#f3b54849,transparent);
+  text-shadow:0 0 13px #eba13c85;
+}
+.court.interactive nav button.nav-tab:is(:hover,:focus-visible) { color:#fff5cc; }
+.court.interactive nav button.nav-tab .ornate,.court.interactive nav button.nav-tab.active::before { display:none; }
+.court.interactive nav button.nav-tab.active::after {
+  content:""; position:absolute; inset:auto 12% 4% 12%; height:4px; width:auto; transform:none;
+  clip-path:polygon(0 60%,28% 31%,45% 3%,79% 49%,100% 75%,64% 73%,34% 98%);
+  border:none; background:linear-gradient(90deg,transparent,#edb760 30%,#fffbca,#e9af5a 75%,transparent);
+}
+.court.interactive nav button.nav-tab :is(.vermillion,.free-badge) { top:8%; right:14%; }
+@media(min-width:960px) {
+  .court.interactive nav button.nav-tab { padding-inline:clamp(16px,2.8vw,76px); }
+  .court.interactive nav button.nav-tab .vermillion { width:7px; height:7px; top:14%; }
+}
+@media(max-width:959px) {
+  .court.interactive nav button.nav-tab { font-size:clamp(14px,4.05vw,20px); }
+  .court.interactive nav button.nav-tab :is(.vermillion,.free-badge) { top:0; right:2%; }
+}
+.title-stage header button.quiet[data-open-modal=settings],
+.workbench.collection .display-stage .stage-caption button.plain,
+.workbench.collection .dossier .ledger-buttons button:is(.plain,.imperial),
+.workbench.campaign .sortie button[data-plan=mode],
+.workbench.campaign .on-stage .arrange-heading button.plain,
+.workbench.campaign .enemy-scroll h4 button.quiet {
+  color:#fff6dc; border-radius:99em; border:1px solid #815719; background:var(--silk-glaze);
+  box-shadow:var(--silk-rim); text-shadow:0 1px 2px #041e19; font-family:var(--font-display);
+  clip-path:none;
+}
+.workbench.collection .dossier .ledger-buttons button.imperial {
+  background:var(--silk-red); text-shadow:0 1px 2px #501004; font-family:var(--brush);
+}
+.workbench.collection .dossier .ledger-buttons button.imperial::before,
+.workbench.collection .dossier .ledger-buttons button.imperial::after { display:none; }
+.workbench.collection .dossier .ledger-buttons button:disabled { filter:grayscale(.86); opacity:.78; }
+.title-stage .home-links button b {
+  color:#fff6dc; border:1px solid #cfad6b; background:var(--silk-glaze); text-shadow:0 1px 2px #041e19;
+  box-shadow:inset 0 0 0 1px #15372dd1,0 2px 4px #0d2117; border-radius:99px;
+}
+.paper-card:is(.sheet-power,.sheet-inspect,.sheet-orders) {
+  color:var(--silk-ink); --ink:var(--silk-ink); --jade:#075f4a; --moon:#152e29;
+  --gold:#855020; --brass:#805229; --silk:var(--silk-jade); --paper:#182e29; --pale:#495649;
+  --hair:#91652f45; --edge:#91652f77; --cinnabar:#932f22; --rule:#88582838; --foil:#8d5824;
+  text-shadow:none; color-scheme:light;
+}
+/* The same semantic highlights must also work on cream paper. */
+:is(.sheet-power,.sheet-inspect,.sheet-orders) :is(.kw-num,.kw-true,.kw-elem-earth,.kw-elem-metal) { color:#844518; }
+:is(.sheet-power,.sheet-inspect,.sheet-orders) :is(.kw-ctrl,.kw-elem-fire) { color:#992b1c; }
+:is(.sheet-power,.sheet-inspect,.sheet-orders) :is(.kw-aid,.kw-scale,.kw-elem-wood) { color:#076149; }
+:is(.sheet-power,.sheet-inspect,.sheet-orders) :is(.kw-elem-water,.kw-elem-thunder) { color:#264970; }
+:is(.sheet-power,.sheet-inspect,.sheet-orders) :is(.kw-note,.power-axis-note) { color:#596052; }

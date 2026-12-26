@@ -1,7 +1,8 @@
 import type { GlEngine } from './glEngine';
 import { smooth, type Point } from './battleMotion';
-import { WHITE, TAU, extend, bearing, span } from './battleBrush';
+import { WHITE, TAU, extend, bearing, span, add } from './battleBrush';
 import { flow, jet, lightMap, familiar } from './battleVision';
+import { breathAt, eyeMarks } from './closeupGaze';
 
 /** Close-ups have a different lens from the stage. Keep prop and glint
  * coordinates in the same 200 px print space as studies.json until draw. */
@@ -71,6 +72,11 @@ function behind(gl:GlEngine,f:Lens) {
       const hoop=p(118,85),size=w*(.687+.124*smooth(t/.671));
       gl.drawPlate('offerings',0,hoop.x,hoop.y,d*size,size,d*t*.71,a,WHITE,1,.13,t);
     }
+  } else if(id==='hongjun'||id==='luohou') {
+    const axis=p(f.pins[0]*200,80), dao=id==='hongjun';
+    const width=w*(.68+.41*smooth((t-.112)/.49));
+    lightMap(gl,dao?'wheel':'nightLotus',axis,width,width,dao?t*.58:-t*.35,a*(lit?.72:.51));
+    if(lit)lightMap(gl,dao?'heaven':'void',axis,w*1.22,w*1.22,-t*.207,a*.43);
   } else if(id==='pangu') {
     const source=lit?p(125,54):p(55,59);
     const end=p(198+51*t,-7);
@@ -108,6 +114,7 @@ const notes=[[25,154,136,163],[53,159,161,164],[63,163,157,174]];
 // Pairs of materials in leaves.webp. Wind lifts feathers and petals, while
 // heavy fragments are ejected from below and fall back under gravity.
 const trails:Record<string,[number,number]>={
+  hongjun:[18,8],luohou:[20,7],xifang:[0,17],donghuang:[8,21],yuhuang:[18,23],kunpeng:[5,15],
   sun_wukong:[8,7],pangu:[9,8],hou_yi:[4,6],nezha:[0,7],yang_jian:[5,19],
   nuwa:[1,17],tongtian:[19,20],fuxi:[18,2],yuanshi:[23,8],guanyin:[2,0],
   laojun:[18,8],baize:[5,15],xingtian:[9,19],jiang_ziya:[18,23],zhao_gongming:[16,15],
@@ -203,6 +210,42 @@ export function drawSignature(gl:GlEngine,f:Lens,back:boolean){
     const reach=smooth((t-.337)/.311);
     const tip=extend(tian,d<0?Math.PI+.142:-.142,w*.276*reach);
     if(!card)jet(gl,'arrow',tian,tip,w*.079,flare*(1-smooth((t-.543)/.23)));
+  } else if(id==='hongjun'||id==='luohou') {
+    const dao=id==='hongjun';
+    if(dao&&lit&&!card){
+      const focus=p(120,111);
+      gl.beginFxBatch(false);
+      gl.pushFxQuad(focus.x,focus.y,w*.387,w*.152,[1,.9,.78,a],f.roll-d*.24,74,t,0,true);
+      gl.flushFxBatch(t,true);
+      lightMap(gl,'splinters',focus,w*.141,w*.091,-d*.27,shine*.71);
+      return;
+    }
+    const dot=dao?'jade':'scarlet';
+    const r=(lit?.162:.116)*w;
+    lightMap(gl,dot,finger,r,r,-.31*t,shine*.71);
+    if(!card) {
+      for(let i=0;i<(lit?5:3);i++){
+        const phase=i*TAU/(lit?5:3)+d*t*3.68;
+        const h=w*(.032+.057*(1-smooth(t/.76)));
+        const adjust=dao?.41:.82;
+        const from=(k:number)=>add(finger,h*Math.cos(k),h*adjust*Math.sin(k));
+        flow(gl,dao?'jade':'flame',from(phase-.87),from(phase-.44),from(phase),w*.013,shine*.89,t*5);
+      }
+      if(lit&&!dao){
+        const eyes=eyeMarks.get('luohou_awakened')!;
+        const light=shine*.78*(1-breathAt(eyes,t))**2;
+        for(let i=0;i<8;i+=4){
+          const v=eyes.points;
+          const at=p((v[i]+v[i+2])*.5,(v[i+1]+v[i+3])*.5);
+          lightMap(gl,'scarlet',at,w*.071,w*.031,0,light);
+        }
+      }
+    }
+  } else if(id==='xifang'||id==='donghuang'||id==='yuhuang'||id==='kunpeng'){
+    const flare=id==='xifang'?'jade':id==='donghuang'?'fire':id==='kunpeng'?'frost':'gold';
+    const radius=w*(lit?.195:.146);
+    lightMap(gl,flare,finger,radius,radius*.731,-d*t*.37,shine*.681);
+    lightMap(gl,'splinters',finger,radius*.745,radius*.587,d*t*.836,shine*.76);
   } else if(id==='fuxi') {
     if(lit) lightMap(gl,'wheel',finger,w*.264,w*.264,t*.71,shine*.533);
     else if(!card)for(const [i,[x,y,u,v]] of notes.entries()){

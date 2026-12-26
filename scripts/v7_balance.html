@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>演武数册 · 封神录 V7</title>
+<style>
+:root{color-scheme:dark;--ink:#071e1c;--sheet:#0b2a26;--warm:#f4e9cc;--muted:#aed1c6;--gold:#f1cf86;--jade:#88e2c5;--red:#ffab91;--rule:#ac94534d;--line:#cee8db20;--serif:"Songti SC","STSong","SimSun",serif}
+*{box-sizing:border-box}
+body{margin:0;color:var(--warm);background:radial-gradient(ellipse 74% 290px at 25% -20px,#17483e,transparent),var(--ink);font:15px/1.6 "Microsoft YaHei","PingFang SC",sans-serif;min-height:100vh}
+main{max-width:1410px;margin:auto;padding:20px clamp(14px,2.5vw,42px) 30px}
+header,.heading,nav,.bar,.tools,.rowname,.pager{display:flex;align-items:center}
+header{justify-content:space-between;gap:16px;margin-bottom:17px}
+.heading{gap:13px}
+header svg{width:43px;flex:none;color:var(--gold)}
+h1{margin:0;font:700 clamp(24px,3vw,35px)/1.3 var(--serif);letter-spacing:.14em}
+.small,.sub,.count{font-size:13px;color:var(--muted)}
+header strong{color:var(--gold);font:600 22px Georgia,serif}
+header .total{text-align:right}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:none;padding:0}
+input,select,.tools button,.pager button,.empty button,.close{border:1px solid #a5936088;border-radius:5px;background:#0b231f;padding:7px 10px;min-height:38px;max-width:100%}
+input::placeholder{color:#a6c2b7}
+select{cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,tr:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button:hover:not(:disabled),summary:hover{color:#fff4c3}
+button:disabled{opacity:.42;cursor:default}
+nav{border-top:1px solid var(--rule);border-bottom:1px solid #b3975f99;justify-content:space-between;gap:1px}
+nav button{flex:1;position:relative;min-height:50px;font-size:17px;font-weight:600;white-space:nowrap;color:#b7d4cb}
+nav button[aria-pressed=true]{background:linear-gradient(#0d463d26,#17604e9c);color:var(--gold);box-shadow:inset 0 -2px var(--gold)}
+nav button[aria-pressed=true]:after{content:'';position:absolute;bottom:-4px;left:calc(50% - 4px);width:7px;height:7px;transform:rotate(45deg);background:var(--gold);border:1px solid #60431f}
+.insight{display:grid;grid-template-columns:1fr 1fr;gap:1em;margin:18px 0 14px}
+.insight p{margin:0;padding:3px 1.3em 3px 13px;border-left:2px solid var(--jade);line-height:1.65}
+.insight p+p{border-color:var(--gold)}
+.insight b{color:var(--jade);margin-right:.65em}
+.insight p+p b{color:var(--gold)}
+.bar{gap:9px;justify-content:space-between;flex-wrap:wrap;margin:14px 0 11px}
+.tools{gap:7px;flex-wrap:wrap;font-size:14px}
+.tools input{width:185px}
+.tools #filters{display:contents}
+.tools .sorter{display:none}
+.tools button,.empty button{color:var(--gold)}
+.tip{color:#c6ddd3;line-height:1.7;font-size:14px}
+.ledger{margin:9px 0 10px;border-block:1px solid #bfa56e85;background:var(--sheet)}
+table{width:100%;border-collapse:collapse;table-layout:auto;font-variant-numeric:tabular-nums}
+th,td{padding:10px clamp(6px,1vw,15px);text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th{position:sticky;top:0;background:#124038;z-index:1;color:var(--muted);font-weight:500;font-size:14px}
+th button{min-height:26px;width:100%;text-align:inherit}
+th[aria-sort=ascending],th[aria-sort=descending]{color:var(--gold)}
+th button:after{content:'↕';font:12px sans-serif;opacity:.48;margin-left:5px}
+th[aria-sort=ascending] button:after{content:'↑';opacity:1}
+th[aria-sort=descending] button:after{content:'↓';opacity:1}
+td:first-child,th:first-child,td.words,th.words{text-align:left}
+td.words{white-space:normal;overflow-wrap:anywhere}
+td.name{white-space:normal;min-width:9.7em;max-width:15em}
+.rowname{gap:10px;font-size:16px;font-weight:600;line-height:1.45;text-align:left}
+.rowname:after{content:'›';color:var(--gold);opacity:.72;margin-left:auto;align-self:center}
+.rowname[aria-expanded=true]:after{transform:rotate(90deg)}
+.rank{font:500 16px Georgia,serif;color:var(--muted);text-align:center;min-width:1.5em}
+.rank.top{color:var(--gold)}
+.sub{display:block;font-weight:400;margin-top:2px}
+tr.record{cursor:pointer}
+tr.record:hover,tr.record.open{background:#14433b}
+tr.open td{border-color:var(--rule)}
+.plus{color:var(--jade)}.minus{color:var(--red)}.quiet{color:var(--muted)}
+td.em{color:var(--gold);font-weight:700}
+.gauge{display:block;height:3px;background:#617f733f;min-width:64px;margin-top:4px}
+.gauge i{display:block;height:100%;background:#cfb374}
+td.em.plus{color:var(--jade)}td.em.minus{color:var(--red)}
+td.fold,.empty{white-space:normal;text-align:left;padding:15px clamp(15px,3vw,45px) 19px;background:#071f1c}
+td.fold p,.empty p{margin:0 0 8px;max-width:66em}
+.facts{display:flex;gap:4px 24px;flex-wrap:wrap;font-size:14px;color:var(--muted)}
+.facts b{color:var(--warm);font-weight:600;margin-left:5px}
+.pager{justify-content:flex-end;gap:8px;margin-top:8px}
+.pager span{margin-right:auto}
+details{color:var(--muted);font-size:14px;margin:17px 0 0}
+summary{cursor:pointer;color:var(--gold);width:fit-content;padding:5px 0}
+details p{margin:8px 0}
+[hidden]{display:none!important}
+@media(max-width:1110px){.tools .sorter{display:block}th,td{padding-inline:9px}}
+@media(max-width:895px){nav button{min-height:43px;font-size:15px}.insight{gap:.6em}.insight p{font-size:14px;padding-right:5px}.tools{flex:1 1 100%}.bar{gap:6px}th,td{padding-inline:7px}}
+@media(max-width:690px){.insight{grid-template-columns:1fr;gap:8px;margin:15px 0 10px}header{margin-bottom:12px}header svg{width:32px}.heading{gap:7px}h1{letter-spacing:.04em}.small{font-size:12px}header strong{font-size:18px}main{padding-top:14px}nav{flex-wrap:wrap;gap:0}nav button{min-height:38px;flex:1 1 20%}.tools{gap:5px}.tools select,.tools button,.tools input{font-size:14px;padding:6px 7px;min-height:36px}.tools input{width:155px;flex:1 1 140px}.bar{margin:12px 0 6px}.tip{font-size:13px}.rowname{font-size:15px;gap:5px}td.name{min-width:7.8em;max-width:10.5em}.rank{font-size:14px;min-width:1.15em}th,td{padding:9px 5px;font-size:14px}.sub{font-size:12px}.count{line-height:1.35}th{font-size:13px}th button:after{margin-left:2px}.facts{gap:4px 15px}}
+@media(max-width:480px){.tools input{width:100%;flex-basis:100%}header .small{display:none}header .total{font-size:12px}main{padding-inline:11px}.count{font-size:12px}.gauge{min-width:46px}.rowname{font-size:14px}td.name{min-width:6em}.insight p{font-size:13px}.tools select{max-width:49%}th,td{padding-inline:4px}th button:after{font-size:11px}td.words{max-width:9em}.pager{font-size:13px}}
+</style>
+<main>
+<header>
+  <div class="heading">
+    <svg viewBox="0 0 48 52" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round">
+      <path d="M24 2 43 12v23L24 50 5 35V12zM24 7l15 8v18L24 45 9 33V15z"/>
+      <path d="M24 11v25m-9-16 9-5 9 5m-18 5 9-5 9 5m-18 6 9-5 9 5m-15 4 6-4 6 4" stroke-width="2.2"/>
+    </svg>
+    <div><h1>演武数册</h1><div class="small">封神录 V7</div></div>
+  </div>
+  <div class="total">主样本　<strong id="total"></strong> 场<div class="small">手牌、羁绊与补位另计</div></div>
+</header>
+<nav id="tabs" aria-label="数据分册"></nav>
+<div id="insight" class="insight"></div>
+<div class="bar">
+  <div class="tools">
+    <input type="search" id="search" aria-label="在本页搜索" placeholder="搜索当前分册">
+    <div id="filters"></div>
+    <select id="sort" class="sorter" aria-label="排序字段"></select>
+    <button id="dir" class="sorter">降序</button>
+    <button id="clear">重置</button>
+  </div>
+  <div id="count" role="status" class="count"></div>
+</div>
+<div id="tip" class="tip"></div>
+<section class="ledger">
+  <table aria-describedby="tip"><thead id="head"></thead><tbody id="body"></tbody></table>
+</section>
+<div class="pager" id="pager"></div>
+<details id="method"><summary>样本与读法</summary>
+<p id="source"></p>
+<p>神将按职业替换。每个培养阶段都用武道、西行、水雷、混编四套阵容。25 级每人 96 场，取三处主线和三层无尽。两组 50 级各人 256 场，取无尽 16 层。证道组全队一起证道。分队数据已经计入合计。</p>
+<p>伤害、助攻、治疗和挡伤按个人每场平均，助攻指战报中的增伤贡献。负场含超时。前轮差指这轮胜场减去上轮相同配置和种子的胜场。小幅波动可能来自队友或对手，不能据此判定个体增强或削弱。</p>
+<p>灵宝与秘卷各自对照同阵、同关、同种子的空位。净胜等于原本输改赢的场次减去原本赢改输的场次。补第四件时剔除原本已带同件的阵容。两组采用不同楼层和种子，胜场不可直接相减。</p>
+<p>另列四套手牌规则共 3,072 场，共鸣取其中四张补满的 768 场。羁绊取早期困难组的开关对照，补位取 18 个留出阵容的 432 场。所有结果限于所测阵容、关卡和自动出牌策略。</p>
+</details>
+</main>
+<script type="application/json" id="archive">__V7_BALANCE__</script>
+<script>
+'use strict';
+const by=id=>document.getElementById(id);
+const data=JSON.parse(by('archive').textContent);
+const esc=v=>String(v).replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+const fmt=v=>typeof v==='number'?v.toLocaleString('zh-CN',{maximumFractionDigits:3}):String(v);
+const signed=new Set(['diff','net','diff4','fill']);
+const txt=(k,v)=>signed.has(k)&&v>0?'+'+v:k==='full'?v+'%':fmt(v);
+const label={name:'名称',role:'职业',tier:'品阶',band:'培养阶段',team:'阵容',pow:'战力',dmg:'场均伤害',aid:'场均助攻',heal:'场均治疗',cover:'场均挡伤',wins:'胜',losses:'负',time:'超时',n:'场次',rounds:'平均轮数',diff:'前轮差',net:'净胜',fill:'补位净胜',games:'补位场数',win4:'补位胜',flips:'转胜',lost:'转负',up4:'补位转胜',down4:'补位转负',diff4:'补位前轮差',cost:'灵力',type:'类别',reuse:'使用次数',kind:'分组',grade:'档位',members:'成员',off:'关闭',chain:'返灵次数',used:'接续次数',plays:'每轮出牌',slot:'位置',ref:'齐备',missing:'缺少',turns:'总轮数',blocked:'无牌可出',fresh:'当轮打出',full:'打满三张'};
+
+const commonGear='单带净胜与补位净胜分别对照本组空位。补位一栏按净胜 / 场次显示，点开可看转胜、转负和前轮差。';
+const schema={
+hero:{title:'神将',fields:'name pow dmg:0 aid:1 heal:2 wins losses:0 diff:2 rounds:3',facets:'band team role tier',sort:'pow',main:'pow',labels:{name:'神将',pow:'单卡战力'},
+ a:['证道前七','三清领跑，随后是盘古、孙悟空、红孩儿和女娲。悟空比红孩儿高 300 战力。'],
+ b:['前轮对照','50 级证道各 256 场，姜子牙多赢 4 场，红孩儿少赢 3 场。红孩儿在西行队仍有场均 91.5 万伤害。'],
+ tip:'按同职业换将。各职业换掉的人不同，胜场只宜在同档、同职业内比较。证道前七顺序已确认，其余按实测单卡战力排。'},
+relic:{title:'灵宝',fields:'name pow wins:0 losses:2 net fill:0 rounds:2 diff:3',sort:'pow',main:'pow',facets:'tier',labels:{name:'灵宝',pow:'整件战力',net:'单带净胜',wins:'单带胜',losses:'单带负'},
+ a:['造化玉碟','单带 86 胜，较空位多赢 51 场。混沌六宝包揽单带前六，量天尺仅比乾坤鼎多赢 2 场。'],
+ b:['换队有差别','补第四宝时，定海神珠与混沌青莲各打 256 场，分别赢 140 和 139 场。混编队里神珠多赢了 12 场。'],
+ tip:'20 级、5 炼，整件战力已含主动牌。'+commonGear},
+scroll:{title:'秘卷',fields:'name cost:1 pow:0 wins:2 net fill:0 diff:2 diff4:3',facets:'type cost reuse',sort:'net',main:'net',labels:{name:'秘卷',net:'单带净胜',wins:'单带胜'},
+ a:['两组都多赢','兵主加持单带多赢 26 场，补第四卷多赢 21 场。九曲黄河阵在两组分别多赢 22、24 场。'],
+ b:['两组都少赢','调息聚灵、噬血诀、金光护体符、奇门截影阵均落后于空位。需要检查触发时机和出牌顺序。'],
+ tip:'秘卷解锁即用，每卷单带 256 场。'+commonGear},
+bond:{title:'羁绊',fields:'name grade:0 members:2 off:1 wins net rounds:3',sort:'net',main:'net',labels:{name:'人物羁绊',wins:'开启胜',off:'关闭胜'},
+ a:['早期困难组','同样的六队，关闭羁绊赢 219 场，开启后赢 233 场。其中一队没有人物羁绊，两次均为 55 胜。'],
+ b:['边界','三清同道多赢 5 场，开天补天和西行师徒各多赢 1 场。每组只有一套阵容，样本不足以重排羁绊。'],
+ tip:'每组 64 对。表内只算开启人物羁绊和关闭时的差异。点开查看当前生效范围。'},
+res:{title:'共鸣',fields:'name kind:1 chain used plays:0 wins:2 n:3',sort:'used',main:'used',labels:{name:'满编共鸣',kind:'三系件数'},
+ a:['三才归元','首轮首张付费牌返灵，192 场触发 192 次，其中 107 次之后又刚好用完剩余灵力。'],
+ b:['主辅相成','先主系、后辅系的顺序限制更严，共返灵 81 次、接续 25 次。各组阵容不同，不宜按胜场排共鸣。'],
+ tip:'每型两队、各 192 场，取四张补满组。接续指返灵后当轮有一张牌刚好用完余灵，不能断言没有返灵就一定少打一张。'},
+pair:{title:'搭配',fields:'name kind:1 wins rounds losses:0 time:2 pow:3 diff:2',sort:'wins',main:'wins',facets:'kind',labels:{name:'人物搭配',kind:'主题',pow:'全阵战力'},
+ a:['风火同队','红孩儿配铁扇公主或云霄仙子，均 72 战全胜。配铁扇平均 6.06 轮，配云霄 6.83 轮。'],
+ b:['开天斧','盘古搭开天斧赢 51 场，搭番天印赢 32 场。这组偏向耗盾，尚不能认定所有敌阵都更适合斧。'],
+ tip:'每种搭配 72 场。同主题共享队伍框架，跨主题队友与装备不同。点开看完整六人阵容。'},
+seat:{title:'换位',fields:'name kind slot:2 wins:0 net losses:2 rounds:1 diff:3',sort:'net',main:'net',facets:'kind',labels:{name:'交换神将',kind:'队伍'},
+ a:['换位代价','武道队前中与后中互换，西行队前左与前中互换，都比原阵少赢 6 场。'],
+ b:['收益有限','四队各试五种互换，最好也只多赢 1 场。角色和装备相同，前后排站位仍会改变战局。'],
+ tip:'每种位置各打 48 场。净胜与本队原阵比，前轮差与上一轮同一站位比。'},
+repair:{title:'补位',fields:'name missing:1 ref:2 off wins net:0',sort:'net',main:'net',facets:'kind',labels:{name:'无尽',kind:'缺卡类型',ref:'完整阵容胜',off:'旧补位胜',wins:'新补位胜'},
+ a:['合计多赢 21 场','18 套留出的缺卡阵容各 8 场，补位从 58 胜增至 79 胜。第 147 层从 0 胜增至 8 胜。'],
+ b:['两层退步','第 133 层缺赵公明和诛仙剑图，5 胜降到 0 胜。第 136 层缺通天、诛仙剑图和兵主加持，7 胜降到 6 胜。'],
+ tip:'各层分别用完整阵容、缺卡旧补位、缺卡新补位跑相同 8 个种子，共 432 场。净胜只比较两套缺卡方案。'},
+hand:{title:'手牌',fields:'name wins:0 blocked full plays:1 used:2 fresh:3',sort:'full',main:'full',labels:{name:'手牌规则'},
+ a:['为何选四张','留牌后补满四张，比三张少 22 轮无牌可出，打满三张的轮次占比高了 4.69 个百分点。'],
+ b:['也有取舍','四张比三张少赢 3 场。仅 13 场胜负改变，四张独赢 5 场，三张独赢 8 场。'],
+ tip:'每组用相同的 768 场配置。无牌可出指规划结束时没有合法牌的轮数。当轮打出统计效果抽到并当轮打出的牌数。'}
+};
+const split=s=>s?s.split(' '):[];
+const limits=[480,690,895,1110].map(w=>matchMedia('(max-width:'+w+'px)'));
+let page,conf,cols,filters,query,ordering,dir,offset,open,available=[];
+const per=13;
+const textKeys=['name','kind','slot','members','grade','missing','type','tier','role'];
+const title=k=>conf.labels?.[k]||label[k]||k;
+const defaults={band:'50 级证道',team:'四队合计'};
+const options=(choices,value)=>choices.map(([k,v])=>'<option value="'+esc(k)+'"'+(k===value?' selected':'')+'>'+esc(v)+'</option>').join('');
+const signClass=(k,v)=>signed.has(k)?v>0?'plus':v<0?'minus':'quiet':'';
+const cmp=(a,b)=>typeof a==='number'?a-b:String(a).localeCompare(String(b),'zh-CN',{numeric:true});
+function choose(id){
+  page=id;conf=schema[id];cols=split(conf.fields).map(s=>s.split(':'));
+  filters={};query='';ordering=conf.sort;dir=-1;offset=0;open=-1;
+  by('search').value='';
+  by('search').placeholder='搜索'+conf.title+'或关键词';
+  by('insight').innerHTML=[conf.a,conf.b].map(([k,v])=>'<p><b>'+k+'</b>'+v+'</p>').join('');
+  by('tip').textContent=conf.tip;
+  by('filters').innerHTML=split(conf.facets).map(k=>{
+    let values=[...new Set(data[id].map(r=>r[k]))];
+    if(k==='band') values=['50 级证道','50 级初相','25 级初相'];
+    const list=values.map(v=>[String(v),k==='cost'?v+' 灵':v]);
+    if(!defaults[k])list.unshift(['','全部'+title(k)]);
+    filters[k]=defaults[k]||'';
+    return '<select aria-label="'+title(k)+'" data-filter="'+k+'">'+options(list,filters[k])+'</select>';
+  }).join('');
+  by('sort').innerHTML=options(cols.map(([k])=>[k,title(k)]),ordering);
+  by('tabs').querySelectorAll('button').forEach(el=>el.setAttribute('aria-pressed',el.dataset.page===id));
+  render();
+}
+function details(r,span){
+  let prose=r.note||'';
+  if(page==='hero') prose='招式速览（基础倍率，含证道效果）　'+data.descriptions[r.name];
+  if(page==='relic'||page==='scroll') prose='单带 '+r.wins+' 胜，空位 '+(r.wins-r.net)+' 胜。补第四'+(page==='relic'?'宝':'卷')+'时，'+r.games+' 场赢了 '+r.win4+' 场，同组空位赢 '+(r.win4-r.fill)+' 场。';
+  const facts=Object.entries(r).filter(([k])=>k!=='name'&&k!=='note'&&k!=='floor'&&k!=='index'&&k!=='rank').map(([k,v])=>'<span>'+esc(title(k))+'<b>'+esc(txt(k,v))+'</b></span>').join('');
+  return '<tr><td class="fold" colspan="'+span+'"><p>'+esc(prose)+'</p><div class="facts">'+facts+'</div></td></tr>';
+}
+function render(){
+  // When a narrow view sorts by a hidden field, put its values in the table.
+  const fields=cols.filter(([,p])=>p===undefined||!limits[p].matches);
+  if(!fields.some(([k])=>k===ordering)){
+    const last=fields.map(([k])=>k!=='name'&&k!==conf.main).lastIndexOf(true);
+    if(last>=0)fields.splice(last,1,[ordering]);else fields.push([ordering]);
+  }
+  const paired=page==='hero'&&!fields.some(([k])=>k==='losses');
+  const base=data[page].filter(r=>!filters.band||r.band===filters.band&&r.team===filters.team);
+  const ranks=new Map([...base].sort((a,b)=>b.pow-a.pow).map((r,i)=>[r,i+1]));
+  const maximum=Math.max(1,...base.map(r=>r[conf.main]));
+  available=base.filter(r=>Object.keys(filters).every(k=>filters[k]===''||String(r[k])===filters[k])&&(!query||[...Object.values(r),page==='hero'?data.descriptions[r.name]:''].join(' ').toLowerCase().includes(query)));
+  available.sort((a,b)=>dir*cmp(a[ordering],b[ordering])||(b.pow||0)-(a.pow||0));
+  by('dir').textContent=dir<0?'降序':'升序';
+  by('sort').value=ordering;
+  by('count').textContent=available.length+' / '+base.length+' 条　点行展开';
+  by('head').innerHTML='<tr>'+fields.map(([k])=>'<th scope="col" class="'+(textKeys.includes(k)?'words':'')+'" aria-sort="'+(k===ordering?(dir===1?'ascending':'descending'):'none')+'"><button data-sort="'+k+'">'+(paired&&k==='wins'?'胜 / 负':title(k))+'</button></th>').join('')+'</tr>';
+  const body=available.slice(offset,offset+per).map((r,i)=>{
+    const n=offset+i, focused=n===open;
+    const cells=fields.map(([k])=>{
+      if(k==='name'){
+        const rank=page==='hero'?'<span class="rank '+(ranks.get(r)<=7?'top':'')+'">'+ranks.get(r)+'</span>':'';
+        const sub={hero:r.tier+' · '+r.role,relic:r.tier,scroll:r.type+' · '+r.cost+' 灵',res:r.kind,bond:r.grade,repair:r.kind,pair:r.kind}[page];
+        return '<td class="name"><button class="rowname" aria-expanded="'+focused+'">'+rank+'<span>'+esc(r.name)+(sub?'<span class="sub">'+esc(sub)+'</span>':'')+'</span></button></td>';
+      }
+      const v=r[k],bar=k===conf.main&&!signed.has(k)?'<span aria-hidden="true" class="gauge"><i style="width:'+100*v/maximum+'%"></i></span>':'';
+      const value=txt(k,v)+(k==='fill'?' / '+r.games:paired&&k==='wins'?' / '+r.losses:'');
+      return '<td class="'+[textKeys.includes(k)?'words':'',k===conf.main?'em':'',signClass(k,v)].join(' ')+'">'+esc(value)+bar+'</td>';
+    }).join('');
+    return '<tr class="record'+(focused?' open':'')+'" data-row="'+n+'">'+cells+'</tr>'+(focused?details(r,fields.length):'');
+  }).join('');
+  by('body').innerHTML=body||'<tr><td class="empty" colspan="'+fields.length+'"><p>没有符合条件的记录。</p><button data-reset>清空筛选</button></td></tr>';
+  by('pager').hidden=available.length<=per;
+  by('pager').innerHTML='<span>第 '+(offset/per+1)+' / '+Math.ceil(available.length/per)+' 页</span><button data-step="-1" '+(!offset?'disabled':'')+'>上一页</button><button data-step="1" '+(offset+per>=available.length?'disabled':'')+'>下一页</button>';
+}
+function resetList(){offset=0;open=-1;render()}
+function sort(k){dir=ordering===k?-dir:textKeys.includes(k)?1:-1;ordering=k;resetList()}
+limits.forEach(m=>m.addEventListener('change',render));
+by('tabs').innerHTML=Object.entries(schema).map(([k,v])=>'<button data-page="'+k+'">'+v.title+'</button>').join('');
+by('tabs').onclick=e=>{if(e.target.dataset.page)choose(e.target.dataset.page)};
+by('filters').onchange=e=>{filters[e.target.dataset.filter]=e.target.value;resetList()};
+by('search').oninput=e=>{query=e.target.value.trim().toLowerCase();resetList()};
+by('clear').onclick=()=>choose(page);
+by('head').onclick=e=>{const btn=e.target.closest('[data-sort]');if(btn){sort(btn.dataset.sort);by('head').querySelector('[data-sort="'+ordering+'"]').focus({preventScroll:true})}};
+by('sort').onchange=e=>sort(e.target.value);
+by('dir').onclick=()=>sort(ordering);
+by('body').onclick=e=>{
+  if(e.target.hasAttribute('data-reset'))return choose(page);
+  const tr=e.target.closest('[data-row]');if(!tr)return;
+  const i=Number(tr.dataset.row);open=open===i?-1:i;render();
+  by('body').querySelector('[data-row="'+i+'"] button').focus({preventScroll:true});
+};
+by('pager').onclick=e=>{if(e.target.dataset.step){offset+=Number(e.target.dataset.step)*per;open=-1;render();by('tip').scrollIntoView({block:'start'})}};
+by('total').textContent=fmt(data.counts.reduce((a,b)=>a+b,0));
+by('source').textContent=['神将替换','单件与空位','补第四件','双人搭配','站位互换'].map((k,i)=>k+' '+fmt(data.counts[i])+' 场').join('，')+'。同组只算一次，前轮对照另计。';
+choose('hero');
+</script>
+</html>

@@ -1,6 +1,8 @@
 import { DEITIES } from '../data/deities';
+import { scrollIcon, sprite } from './ornament';
 import { TREASURES } from '../data/treasures';
 import { earnsDuoRefund, previewCardPlay } from '../engine/battleEngine';
+import { drawableCount, HAND_LIMIT, PLAYS_PER_ROUND } from '../engine/handRules';
 import type { GlEngine } from '../render/glEngine';
 import type { BattleState, CardPlayPreview, CombatCardInstance } from '../types';
 import { fanPose, type BattleLayout } from './battleLayout';
@@ -27,11 +29,27 @@ type Drag={
   ready:boolean; moved:boolean; sweeping:boolean; rotation:number; origin:number;
 };
 const clamp=(x:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,x));
-// Each small painting is built once at 2x. It travels with the card as a single
-// texture, so a changing tilt never rebuilds gradients, filters or clip paths.
+/** The arena may still report the larger pre-rotation width. Keep four
+ * painted faces and hit targets inside the actual dock, even while arming. */
+export function fitHandToHost(board:BattleLayout,width:number):BattleLayout {
+  if(width<=0)return board;
+  const {step}=fanPose(HAND_LIMIT,0,board,width);
+  const handW=Math.max(1,Math.round(step-5));
+  if(handW>=board.handW)return board;
+  return {...board,handW,fanHeight:Math.round(board.fanHeight*handW/board.handW)};
+}
+// The frame is built once at 2x. Moving portraits sit behind its transparent
+// window, so a changing pose never rebuilds gradients, filters or clip paths.
 const artAtlases = new Map<string,HTMLImageElement>();
+const handAtlases=['cards_atlas','cards_prime_atlas','treasures_atlas','props_atlas','card_back'];
 const MAX_CARD_CACHE = 48;
 const cardCanvasCache = new Map<string,HTMLCanvasElement>();
+
+// A cached painting can outlive its button. Release the parent chain when
+// retiring a face, otherwise a single reused canvas can pin an entire arena.
+function releasePainting(card: HTMLButtonElement) {
+  card.querySelector('canvas.hc-illustration')?.remove();
+}
 
 function atlas(path:string) {
   let image=artAtlases.get(path);
@@ -48,8 +66,7 @@ function atlas(path:string) {
 /** Pre-decode hand-card atlases off the critical battle-entry path so Frame 0
  * never hits a synchronous main-thread PNG decode inside drawImage(). */
 export function warmHandAtlases(): Promise<void> {
-  const names=['cards_atlas','treasures_atlas','props_atlas','card_back'];
-  return Promise.all(names.map(name=>{
+  return Promise.all(handAtlases.map(name=>{
     const img=atlas(name);
     return img.decode ? img.decode().catch(()=>{}) : Promise.resolve();
   })).then(()=>{});
@@ -98,9 +115,10 @@ function gild(p:CanvasRenderingContext2D,w:number,h:number,base:number,c:CombatC
 
 function cardPainting(c:CombatCardInstance,gl:GlEngine,compact:boolean,doubleSlip:boolean) {
   const hero=c.category==='deity';
-  const source=atlas(hero?'cards_atlas':'treasures_atlas');
+  const portrait=hero ? gl.cardFrames[c.artId]??gl.cardFrames[DEITIES[c.sourceId].artId] : undefined;
+  const source=atlas(hero?(portrait?.sheet??'cards')+'_atlas':'treasures_atlas');
   const ground=c.category==='deity'?null:grounds.scenes[c.category==='treasure'?TREASURES[c.sourceId].tier:c.category];
-  const frame=ground??gl.cardFrames[c.artId]??gl.cardFrames[DEITIES[c.sourceId].artId];
+  const frame=ground??portrait;
   const w=160,h=compact?176:216, base=compact?125:151;
   const cacheKey=`${c.category}|${c.sourceId}|${c.artId}|${c.awakened?1:0}|${c.path??''}|${c.treasureTier??''}|${compact?1:0}|${doubleSlip?1:0}`;
   const cached=cardCanvasCache.get(cacheKey);
@@ -140,33 +158,37 @@ function cardPainting(c:CombatCardInstance,gl:GlEngine,compact:boolean,doubleSli
     if(edge){p.strokeStyle=edge;p.stroke();}
   };
   const copper='#744023', bright='#fff1aa', deep='#250e08';
-  const gold=vertical(0,h,'#fff4ae','#c77c29','#ffda72','#8f4316','#ffdf8a','#a45920','#ffec92');
-  const rail=horizontal(2,w-2,'#9a4b18','#ffdc7a','#ba6a22','#fff2a5','#a85216','#ffdd7b','#985121');
+  const gold=vertical(0,h,'#ffeeb9','#a16b32','#e6c075','#9e662d','#ffde93');
+  const rail=horizontal(2,w-2,'#9a612d','#dfb86a','#ffebac','#dfb86a','#9a612d');
   const draw=()=>{
     p.setTransform(2,0,0,2,0,0);
     p.clearRect(0,0,w,h);
     const ready=!!(frame && source.complete && source.naturalWidth);
     p.fillStyle=deep; p.fillRect(0,0,w,h);
     p.fillStyle=ground?.ink??'#091a27'; p.fillRect(4,4,w-8,base);
-    if(ready){
+    if(hero){
+      p.clearRect(5,5,w-10,base-1);
+    }else if(ready){
       p.save();
       p.beginPath(); p.rect(5,5,w-10,base-1); p.clip();
       p.imageSmoothingEnabled=false;
-      // Preserve the existing 150×175 portrait crop. The other seven scenes
-      // fill the recess below the gold rail, behind the independent cutouts.
-      p.drawImage(source,frame.x,frame.y,frame.w,frame.h,5,5,150,hero?175:base);
+      p.drawImage(source,frame.x,frame.y,frame.w,frame.h,5,5,150,base);
       p.restore();
     }
-    // Lacquered nameplate. The rarity hue only tints its lower edge.
+    // A shared jade tablet separates the title from the tier-coloured scene.
     const ink=ground?.ink??'#103236';
     p.fillStyle=vertical(base-18,base+8,ink+'00',ink+'b0',ink);
     p.fillRect(4,base-18,w-8,25);
-    p.fillStyle=vertical(base+2,h-3,ink,ground?'#06070d':'#0a2026',ink);
+    p.fillStyle=vertical(base+2,h-3,'#145246','#083a32','#052824','#031817');
     p.fillRect(4,base+3,w-8,h-base-6);
-    p.fillStyle=getCardAccentHex(c)+(ground?'13':'24');
-    p.fillRect(5,base+3,w-10,compact?41:36);
+    p.fillStyle=horizontal(5,w-5,'#001812a8','#13473300','#ffffd309','#13473300','#001812a8');
+    p.fillRect(5,base+3,w-10,h-base-8);
     p.fillStyle=rail;p.fillRect(5,base+2,w-10,1.5);
-    if(!compact)p.fillRect(12,h-31,w-24,.7);
+    if(!compact) {
+      p.fillStyle='#031c19';p.fillRect(6,h-32,w-12,26);
+      p.fillStyle=horizontal(8,w-8,'#ca965400','#f0d99aaf','#f6e6b8bf','#f0d99aaf','#ca965400');
+      p.fillRect(8,h-32,w-16,1.2);
+    }
     // Bevelled gilt borders and mirrored stepped key patterns.
     p.lineWidth=2.1;p.strokeStyle=gold;p.strokeRect(2.7,2.7,w-5.4,h-5.4);
     p.lineWidth=.9;p.strokeStyle='#ffdd88';p.strokeRect(5,5,w-10,h-10);
@@ -190,7 +212,7 @@ function cardPainting(c:CombatCardInstance,gl:GlEngine,compact:boolean,doubleSli
       const middle=(11+edge)*.5;
       p.beginPath();p.moveTo(11,37);p.lineTo(edge,37);p.lineTo(edge,139);
       p.lineTo(middle,146);p.lineTo(11,139);p.closePath();
-      p.fillStyle=horizontal(11,edge,'#b46629','#ffde8e','#fff1b1','#e3a957','#b55f28');
+      p.fillStyle=horizontal(11,edge,'#8e5728','#e7bb78','#ffebae','#e6ba75','#95602c');
       p.fill();p.strokeStyle=copper;p.lineWidth=1.8;p.stroke();
       p.lineWidth=.7;p.strokeStyle='#a76031';p.strokeRect(13.6,41,edge-16.2,95);
       p.fillStyle='#ae2f20';p.fillRect(middle-2,137,4,4);
@@ -200,7 +222,7 @@ function cardPainting(c:CombatCardInstance,gl:GlEngine,compact:boolean,doubleSli
     circle(23,24,radius+1,deep,copper);
     circle(23,23,radius,vertical(3,43,bright,'#cc721f','#72411a','#ffca59'),bright);
     const jade=p.createRadialGradient(16,10,1,25,24,19);
-    jade.addColorStop(0,'#87feff');jade.addColorStop(.39,'#1b989b');jade.addColorStop(.83,'#03455b');jade.addColorStop(1,'#07182b');
+    jade.addColorStop(0,'#adfef0');jade.addColorStop(.37,'#057c79');jade.addColorStop(.77,'#01393e');jade.addColorStop(1,'#07182b');
     circle(23,23,radius-3,jade,'#3a210e');
     p.strokeStyle='#94f9e4';p.lineWidth=1.5;
     p.beginPath();p.arc(23,23,radius-5,Math.PI*1.09,Math.PI*1.59);p.stroke();
@@ -230,7 +252,7 @@ function cardFace(c:CombatCardInstance,gl:GlEngine,compact:boolean) {
   face.classList.toggle('hc-celestial',!!c.awakened||c.treasureTier==='supreme'||c.treasureTier==='chaos');
   if (kind==='deity') face.dataset.grade=String(DEITIES[c.sourceId].rarity);
   face.style.setProperty('--accent',getCardAccentHex(c));
-  face.style.setProperty('--name-factor',String(Math.min(.154,.89/skill.length)));
+  face.style.setProperty('--name-factor',String(Math.min(.165,.84/skill.length)));
   face.style.setProperty('--letters',String(Math.max(1,skill.length)));
   face.innerHTML=`<b class="hc-cost">${c.cost}</b>
     <span class="hc-owner${doubleSlip?' double':''}">${doubleSlip?owner.slice(0,split)+'<br>'+owner.slice(split):owner}</span>
@@ -238,12 +260,26 @@ function cardFace(c:CombatCardInstance,gl:GlEngine,compact:boolean) {
     <span class="hc-foot"><span>${kind==='treasure'||kind==='deity'?label:'秘卷'}</span><span class="hc-hint"></span></span>
     <span class="hc-seal">封存</span>
     <span class="hc-glare"></span>`;
-  face.prepend(cardPainting(c,gl,compact,doubleSlip));
+  const rail=cardPainting(c,gl,compact,doubleSlip);
+  face.prepend(rail);
+  if(kind==='deity'){
+    // The flight clone copies the first canvas (the frame). The CSS
+    // portrait remains visible on the clone, at rest and before first ink.
+    const art=gl.cardFrames[c.artId]?c.artId:DEITIES[c.sourceId].artId;
+    const window=document.createElement('i');
+    window.className='hc-portrait';
+    window.style.cssText=sprite(gl.cardFrames[art],'cards');
+    window.setAttribute('aria-hidden','true');
+    const canvas=window.appendChild(document.createElement('canvas'));
+    canvas.width=canvas.height=0;
+    canvas.dataset.portrait=art;
+    rail.after(window);
+  }
   // The exposed part of a narrow fan changes on hover and as cards leave
   // the hand. Keep the cutout separate so the entire blade fits in it.
   if(kind!=='deity') {
     const relic=kind==='treasure';
-    const frame=relic?gl.treasureFrames[c.artId+'_icon']:gl.propFrames['prop_scroll_'+c.sourceId];
+    const {frame,rim}=relic?{frame:gl.treasureFrames[c.artId+'_icon'],rim:''}:scrollIcon(c.sourceId,gl.propFrames);
     if(!frame)return face;
     const {u0,u1,v0,v1}=frame;
     const w=u1-u0,h=v1-v0;
@@ -251,6 +287,7 @@ function cardFace(c:CombatCardInstance,gl:GlEngine,compact:boolean) {
     const art=document.createElement('i');
     art.className='hc-relic'+(doubleSlip?' wide-slip':'');
     art.setAttribute('aria-hidden','true');
+    if(rim)art.innerHTML=rim;
     art.style.background=`url("${atlas(relic?'treasures_atlas':'props_atlas').src}") ${100*u0/(1-w)}% ${100*v0/(1-h)}% / ${100/w}% ${100/h}% no-repeat`;
     face.firstElementChild!.after(art);
   }
@@ -278,7 +315,7 @@ export class HandFanController {
   private arcRevision=0;
 
   constructor(private cb:HandFanCallbacks) {
-    for(const name of ['cards_atlas','treasures_atlas','props_atlas','card_back']) atlas(name);
+    for(const name of handAtlases) atlas(name);
     const opts={signal:this.bindings.signal};
     window.addEventListener('pointerdown',e=>{
       if(this.armed && !this.drag && !(e.target as Element)?.closest('.hand-card,.card-preview-callout')) this.cancel();
@@ -332,15 +369,17 @@ export class HandFanController {
   public isArmed(){ return !!this.armed && !this.drag; }
   public canExchange() {
     const s=this.state;
-    return !!(this.active && s&&!s.tuckUsedThisRound&&(s.drawPile.length||s.discardPile.length));
+    return !!(this.active && s && !s.tuckUsedThisRound && drawableCount(s));
   }
   public hideTargetingArc(){ this.cancel(); }
   public reset() {
     this.cancel();
+    this.arc.detach();
     for(const deal of this.deals)deal.cancel();
     this.deals.clear();
     this.paused=false;
     this.shown.clear();
+    for(const el of this.cards.values()) releasePainting(el);
     this.cards.clear();
     this.flight=null;
     this.active=false;
@@ -391,8 +430,10 @@ export class HandFanController {
     for(const [id,el] of gone) {
       this.cards.delete(id);
       this.shown.delete(id);
+      releasePainting(el);
       el.remove();
     }
+    if(gone.length)gl.gallery.prune();
     const hint=host.querySelector<HTMLElement>('.hand-empty-hint');
     if(!hand.length && !auto) {
       const empty=hint??document.createElement('div');
@@ -408,10 +449,15 @@ export class HandFanController {
     hint?.remove();
     if(!hand.length)return;
     const width=host.clientWidth;
+    const fitted=fitHandToHost(board,width);
+    // In the usual case inherit the live arena dimensions, including when
+    // the round is resolving and render() is intentionally paused.
+    host.style.setProperty('--fan-w',fitted===board?'':fitted.handW+'px');
+    host.style.setProperty('--fan-h',fitted===board?'':fitted.fanHeight+'px');
+    board=fitted;
     const entries=hand.map((c,i)=>({c,i,...fanPose(hand.length,i,board,width)}));
     this.step=entries[0].step;
-    // A tall tablet may overlap a four-card opening more than seven cards
-    // on a desktop. Lay out against the exposed spine, not the card count.
+    // Retain the compact fallback if the host is temporarily narrower during rotation.
     host.classList.toggle('dense',hand.length>1 && this.step<Math.max(55,board.handW*.71));
     host.classList.toggle('overlapped',hand.length>1 && this.step<board.handW*.98);
     host.style.setProperty('--fan-step',`${this.step}px`);
@@ -419,6 +465,7 @@ export class HandFanController {
     const origin=document.getElementById('btn-open-draw-pile')?.getBoundingClientRect();
     const from=origin ? {x:origin.left+origin.width/2-window.innerWidth/2,
       y:origin.top+origin.height/2-(window.innerHeight-board.fanHeight/2-(board.stack?54:10))}:null;
+    let refreshPortraits=false;
     for(const {c,i,offsetX,arcY,deg} of entries) {
       const p=previewCardPlay(s,c.uid);
       let el=this.cards.get(c.uid);
@@ -427,8 +474,10 @@ export class HandFanController {
         this.cards.set(c.uid,el);
       }
       if (el.dataset.compact!==String(board.short)) {
+        if (el.firstChild) releasePainting(el);
         el.dataset.compact=String(board.short);
         el.replaceChildren(cardFace(c,gl,board.short));
+        if(c.category==='deity')refreshPortraits=true;
       }
       if (host.children[i]!==el) host.insertBefore(el,host.children[i]||null);
       el.dataset.idx=String(i);
@@ -439,11 +488,12 @@ export class HandFanController {
       el.classList.toggle('unplayable',!p.playable);
       el.classList.toggle('sealed',!!c.sealed);
       el.classList.toggle('playable',p.playable);
+      el.classList.toggle('reusable',!!c.reusable);
       const refund=p.playable && earnsDuoRefund(s,c);
       el.classList.toggle('refund',refund);
       el.classList.toggle('is-flying-out',this.flight===c.uid);
       el.querySelector('.hc-cost')!.classList.toggle('lack',s.spirit<c.cost);
-      el.querySelector('.hc-hint')!.textContent=c.sealed?'封存':!p.playable?(s.spirit<c.cost?'缺灵':'不可用'):refund?'返灵':c.reusable?'循环':'消耗';
+      el.querySelector('.hc-hint')!.textContent=s.cardsPlayedThisRound>=PLAYS_PER_ROUND?'已满':!p.playable?(s.spirit<c.cost?'缺灵':'不可用'):refund?'返灵':c.reusable?'循环':'消耗';
       const source=c.category==='treasure'?TREASURES[c.sourceId].name+' · ':'';
       el.setAttribute('aria-label',`${source}${c.name} · ${c.cost} 灵力 · ${refund?'共鸣返还 1 灵力 · ':''}${p.playable?c.desc:p.reason}`);
       if(this.shown.has(c.uid))continue;
@@ -487,6 +537,7 @@ export class HandFanController {
         };
       }
     }
+    if(refreshPortraits)gl.gallery.register(host);
     if(newcomers.length && speed<3) this.cb.onCardDealSfx(newcomers.length);
     this.arrange();
   }
@@ -556,7 +607,10 @@ export class HandFanController {
   }
   private arrange() {
     const selected=this.drag?.uid||this.armed||this.hover;
-    const at=selected?Number(this.cards.get(selected)?.dataset.idx):-1;
+    // Four complete faces already have gutters. Part the fan only in the
+    // overlapping fallback, e.g. during a change in screen orientation.
+    const at=selected && this.container?.classList.contains('overlapped')
+      ? Number(this.cards.get(selected)?.dataset.idx) : -1;
     this.cards.forEach((el,uid)=>{
       const n=Number(el.dataset.idx)-at;
       const shift=at>=0 && !this.reduced ? Math.sign(n)*Math.max(0,Math.min(28,this.step*.33)-(Math.abs(n)-1)*8) : 0;
@@ -597,7 +651,7 @@ export class HandFanController {
     if(ready&&!g.ready)this.cb.onCastReadySfx();
     g.ready=ready;
     g.velocity=g.velocity*.58+.42*(e.clientX-g.last)/Math.max(8,e.timeStamp-g.time);
-    g.rotation=this.reduced?0:clamp(g.velocity*9+dx*.027,-18,18);
+    g.rotation=this.reduced?0:clamp(g.velocity*6+dx*.018,-11,11);
     g.time=e.timeStamp;
     g.last=e.clientX;
     this.container?.classList.toggle('has-cast-ready',ready);

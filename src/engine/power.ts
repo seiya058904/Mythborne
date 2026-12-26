@@ -3,7 +3,7 @@ import { DEITIES } from '../data/deities';
 import { SECRET_SCROLLS } from '../data/scrolls';
 import { computeResonance, getTreasureActiveMultiplier, getTreasurePassiveValue, TREASURES, TREASURE_TIER_INFO } from '../data/treasures';
 import type { CombatCardCategory, OwnedDeity, OwnedTreasure, SaveSlotData, TargetPattern } from '../types';
-import { computeSynergies } from './battleSummaryHelpers';
+import { bondStats, characterBondPower, computeSynergies } from './bonds';
 import { hasCard, slotsOf, type Collection } from './loadout';
 import { assess } from './skillValue';
 import { corePressure, LINK, suppliesShields } from './battleLinks';
@@ -44,17 +44,22 @@ export function treasurePower(o:OwnedTreasure): PowerParts {
   const statusUtil=(active.statuses?.length??0)+(active.allyStatuses?.length??0);
   const econUtil=(active.drawCards??0)*1.6+(active.spiritGain??0)*1.2+((active.rageGrant??0)/15)*.75+(active.cleanseCount??0)*.6;
   const action=.25+.082*effect*reach(active.target)+statusUtil*.055+econUtil*.05+(active.reusable ? .12 : 0)-.024*active.cost;
-  const bodyFactor=def.passiveKey==='primordial_cycle'?.68:.56;
+  // Persistent contributions remain useful after the active card is spent.
+  const bodyFactor=({primordial_cycle:.72,first_card_refund:.83,element_reaction_mastery:.69,
+    chaos_domination:.68,low_hp_surge:.67,crit_follow_spark:.70,shield_thorns:.66,
+    water_thunder_boost:.67} as Partial<Record<typeof def.passiveKey,number>>)[def.passiveKey]??.56;
   return parts(grade*bodyFactor*passive,grade*action*(effect?scale:1));
 }
 
 // A short tactical reserve for each hand-authored effect, in the same units as
 // basic actives. Includes cost, repeatability and situational trigger restrictions.
 const scrollValue:Record<string,number>={
-  art_spirit_breath:328,art_shift_formation:235,art_aegis_bell:270,art_golden_elixir:344,
-  art_break_array:296,art_battle_drum:364,art_weak_curse:252,art_divine_focus:312,
-  array_zhuxian:420,array_bagua:376,array_liangyi:414,array_wuxing:408,array_jiuqu:432,
-  guard_jinguang:282,guard_dinghai:326,guard_qimen:244,guard_qingxin:264,guard_tishen:338,
+  // First-pass V7 slot replacements (gearC, 192 paired runs per scroll).
+  // Retain some situational value when the relevant threat was absent.
+  art_spirit_breath:314,art_shift_formation:378,art_aegis_bell:332,art_golden_elixir:340,
+  art_break_array:350,art_battle_drum:420,art_weak_curse:374,art_divine_focus:448,
+  array_zhuxian:381,array_bagua:321,array_liangyi:308,array_wuxing:365,array_jiuqu:438,
+  guard_jinguang:283,guard_dinghai:352,guard_qimen:278,guard_qingxin:292,guard_tishen:325,
 };
 
 export function cardPower(s:SaveSlotData,kind:Collection,id:string):PowerParts {
@@ -71,8 +76,9 @@ export function tacticPower(s:SaveSlotData,category:CombatCardCategory,id:string
 // per round, so do not score its Cartesian product with every possible finisher.
 function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>, relics:string[]) {
   const links:{name:string;score:number}[]=[];
+  const bonds=computeSynergies(heroes);
   const members=heroes.map(id=>{
-    const d=DEITIES[id],o=s.roster[id],a=computeDeityStats(o);
+    const d=DEITIES[id],o=s.roster[id],a=bondStats(bonds,id,computeDeityStats(o));
     const skills=[d.basic,d.ultimate,d.exclusive.skill];
     const slot=s.formation.indexOf(id);
     return {id,name:d.name,slot,role:d.role,spd:a.spd,body:bodies.get(id)!,
@@ -108,8 +114,9 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
     const fuel=heroes.includes('nezha') || relics.includes('feng_huo_banner');
     add(fan?'借风引火 · 铁扇与红孩儿':'火引 · 红孩儿',child.body*(.085+Number(fan)*.046+Number(fuel)*.034));
   }
-  const wards=members.filter(m=>m.id==='tang_sanzang'||m.id==='sha_wujing');
-  if (wards.length && members.some(m=>!wards.includes(m) && DEITIES[m.id].basic.power>0)) {
+  const wards=members.filter(m=>(m.id==='tang_sanzang'||m.id==='sha_wujing'||
+    (m.id==='xifang'&&s.roster[m.id].awakened))&&members.some(other=>other!==m&&DEITIES[other.id].basic.power>0));
+  if (wards.length) {
     add('净衣 · 戒印夺气',Math.max(...wards.map(m=>m.body))*.047);
   }
   // An uncovered opponent can grant one crit, not one for each ally.
@@ -181,11 +188,11 @@ export function formationPower(s:SaveSlotData) {
   for(const id of scrolls)manuscripts+=cardPower(s,'scroll',id).tactic;
   if(paths.triSynergyBonus)attunement+=deities*.032;
   const resonance=Math.round(attunement);
-  const faction=Math.round(deities*computeSynergies(heroes).reduce((sum,b)=>sum+[0,.052,.119][b.tier],0));
+  const characterBonds=characterBondPower(heroes,bodies);
   const links=partnerships(s,heroes,bodies,relics);
-  const bonds=links.reduce((sum,b)=>sum+b.score,faction);
+  const bonds=[...characterBonds,...links].reduce((sum,b)=>sum+b.score,0);
   const deck=exclusives+actives+manuscripts;
   const total=deities+treasures+deck+resonance+bonds;
-  return {total,deities,treasures,deck,exclusives,actives,manuscripts,resonance,bonds,links,faction};
+  return {total,deities,treasures,deck,exclusives,actives,manuscripts,resonance,bonds,links,characterBonds};
 }
 export type FormationPower=ReturnType<typeof formationPower>;

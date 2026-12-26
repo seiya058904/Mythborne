@@ -6,9 +6,11 @@ import { portrait } from './catalogue';
 import { fmt } from './insignia';
 import { escapeHtml as esc } from './ornament';
 import { changeText } from '../render/battleReadout';
+import { impactGrade, impactReference, impactWeight } from '../render/impactScale';
+import { drawArc } from './impactArc';
 import './battleScroll.css';
 
-type Identity = Pick<BattleUnit,'uid'|'deityId'|'team'|'awakened'>;
+type Identity = Pick<BattleUnit,'uid'|'deityId'|'team'|'awakened'|'atk'|'skillLv'|'def'|'level'>;
 type Receipts = ActionBrief['delivered'];
 type Hue = 'blood'|'gold'|'jade'|'ice'|'pearl';
 
@@ -23,7 +25,8 @@ export function tally(events: Receipts) {
   for (const e of events) {
     switch (e.type) {
       case 'damage':
-        impacts++;
+        if(e.dodged)continue;
+        if(!e.isDot && !e.isReaction)impacts++;
         blood += e.amount;
         absorb += e.shieldAbsorbed;
         if(e.shieldAbsorbed && e.shieldAfter===0)broken++;
@@ -84,9 +87,9 @@ export function closeOfCast(events:Receipts, caster:string) {
   for (const e of events) {
     switch(e.type){
       case 'damage':
-        if(e.sourceUid!==caster || e.isDot || e.isCounter)break;
+        if(e.dodged || e.sourceUid!==caster || e.isDot && !e.bonusLabel || e.isCounter)break;
         contacts.add(e.targetUid);
-        if(e.isReaction){
+        if(e.isReaction || e.isDot){
           const label=e.bonusLabel||'连携';
           if(e.amount) riders.set(label,(riders.get(label)||0)+e.amount);
         } else hits++;
@@ -140,6 +143,158 @@ export function closeOfCast(events:Receipts, caster:string) {
   return {value,label,hue,focus,notes,people,hits};
 }
 
+type Total = ReturnType<typeof closeOfCast>;
+
+// A new receipt can arrive while the preceding increment is still moving.
+// Pick up the displayed value, never the preceding destination or a future hit.
+export class CastCounter {
+  private from=0;
+  private target=0;
+  private start=0;
+  private label='';
+
+  sample(time:number, finish=false) {
+    const t=finish ? 1 : Math.max(0,Math.min(1,(time-this.start)/.156));
+    return Math.round(this.target-(this.target-this.from)*(1-t)**3);
+  }
+
+  receive(label:string,value:number,time:number) {
+    if(this.label===label && value===this.target)return;
+    // The first hit lands at its true value. Never roll from protection to HP.
+    this.from=this.label===label ? Math.min(value,this.sample(time)) : value;
+    this.target=value;
+    this.label=label;
+    this.start=time;
+  }
+
+  impulse(time:number) {
+    const t=Math.min(1,Math.max(0,(time-this.start)/.209));
+    return 6.75*t*(1-t)**2;
+  }
+}
+
+/** Plan complete lines in the same order as the receipts. 320px cannot hold
+ * three long notes, even if all three are individually short enough. */
+export function notePages(notes:Total['notes'],width:number,height:number) {
+  const row=width<680 && height>=440;
+  const capacity=row ? 3 : height<530 || width<960 ? 2 : 3;
+  const budget=row ? width*.78/Math.max(12,Math.min(16,width*.031)) : Infinity;
+  const starts:number[]=[];
+  let used=0;
+  for(const [i,{name}] of notes.entries()){
+    const em=Array.from(name).reduce((n,c)=>n+(/[\x00-\x7f]/.test(c)?.66:1),0);
+    if(!i || i-starts[starts.length-1]===capacity || used+em>budget){
+      starts.push(i);
+      used=0;
+    }
+    used+=em+1;
+  }
+  return starts;
+}
+
+class CastInscription {
+  private readonly amount:HTMLElement;
+  private readonly caption:HTMLElement;
+  private readonly reach:HTMLElement;
+  private readonly notes:HTMLElement;
+  private readonly counter=new CastCounter();
+  private readonly root=document.createElement('div');
+  private settled=false;
+  private pages:number[]=[];
+  private page=-1;
+  private layout='';
+  private amountShown=-1;
+  private notesKey='';
+  private total?:Total;
+  private lastPulse='';
+  private lastSeal='';
+
+  constructor(host:HTMLElement,name:string,skill:string) {
+    const title=skill.replace(/[【】]/g,'').split('·').at(-1)!.trim();
+    const signature=title.length<=8 ? name+' · '+title : name;
+    this.root.className='cast-total';
+    this.root.innerHTML=`<div class="sum-name"><b>${esc(signature)}</b><span></span></div>
+      <div class="sum-value"><b></b><strong></strong></div>
+      <div class="sum-notes"></div>`;
+    this.amount=this.root.querySelector('strong')!;
+    this.caption=this.root.querySelector('.sum-value b')!;
+    this.reach=this.root.querySelector('.sum-name span')!;
+    this.notes=this.root.querySelector('.sum-notes')!;
+    host.classList.add('has-total');
+    host.querySelector('.action-spool')!.append(this.root);
+  }
+
+  receive(total:Total,time:number,ratio:number) {
+    this.counter.receive(total.label,total.value,time);
+    this.total=total;
+    this.root.dataset.hue=total.hue;
+    const grade=total.label==='总伤害' ? impactGrade(ratio,0) : 'gold';
+    this.root.dataset.grade=grade;
+    this.root.classList.toggle('resonant',grade!=='gold');
+    if(total.label==='总伤害') {
+      // Give above-par attacks a firmer landing. The type stays in
+      // its measured column and the icon and receipts remain stationary.
+      const weight=impactWeight(ratio,0);
+      this.root.style.setProperty('--impact',weight.toFixed(2));
+    } else this.root.style.removeProperty('--impact');
+    this.caption.textContent=this.settled ? total.label : total.label.slice(1);
+    this.reach.textContent=total.focus;
+    const key=total.notes.map(n=>n.hue+n.name).join('|');
+    if(this.notesKey!==key) {
+      this.notesKey=key;
+      this.notes.innerHTML=total.notes.map(({name,hue})=>`<span data-hue="${hue}">${esc(name)}</span>`).join('');
+      this.layout='';
+    }
+  }
+
+  draw(gl:GlEngine,brief:ActionBrief,reduced:boolean) {
+    if(!this.total)return;
+    const {time,finalProgress}=brief;
+    if(!this.settled && finalProgress!==undefined){
+      this.settled=true;
+      this.root.classList.add('action-sum');
+      this.caption.textContent=this.total.label;
+    }
+    const amount=this.counter.sample(time,reduced||this.settled);
+    if(amount!==this.amountShown){
+      const figure=fmt(amount);
+      if(figure.length!==this.amount.textContent?.length)
+        this.root.style.setProperty('--places',String(figure.length));
+      this.amount.textContent=figure;
+      this.amount.dataset.amount=figure;
+      this.amountShown=amount;
+    }
+    if(this.settled && this.root.classList.contains('resonant')){
+      if(!this.amount.firstElementChild){
+        const arc=document.createElement('i');
+        arc.className='damage-arc';
+        this.amount.append(arc);
+      }
+      drawArc(this.amount,(finalProgress??0)*2.36,reduced);
+    }
+    const beat=this.settled && !reduced ? Math.max(0,Math.min(1,(finalProgress??0)/.28)) : 1;
+    const seal=beat.toFixed(3);
+    const pulse=(reduced ? 0 : this.settled ? Math.sin(Math.PI*beat)*(1-beat)*1.7 : this.counter.impulse(time)*.54).toFixed(3);
+    if(this.lastPulse!==pulse){ this.lastPulse=pulse; this.root.style.setProperty('--pulse',pulse); }
+    if(this.lastSeal!==seal){ this.lastSeal=seal; this.root.style.setProperty('--seal',seal); }
+    const layout=gl.width+'x'+gl.height;
+    if(this.layout!==layout){
+      this.pages=notePages(this.total.notes,gl.width,gl.height);
+      this.page=-1;
+      this.layout=layout;
+    }
+    const pages=this.pages.length;
+    if(!pages)return;
+    const page=this.settled ? Math.min(pages-1,Math.max(0,Math.floor((finalProgress??0)*pages))) : 0;
+    if(page===this.page)return;
+    this.page=page;
+    const children=this.notes.children;
+    for(let i=0;i<children.length;i++){
+      (children[i] as HTMLElement).hidden=i<this.pages[page] || i>=(this.pages[page+1]??children.length);
+    }
+  }
+}
+
 export class BattleScroll {
   private host?: HTMLElement;
   private revealed = -1;
@@ -149,13 +304,30 @@ export class BattleScroll {
   private lastReach = '';
   private lastRise = '';
   private lastStrike = '';
-  private shown?: Receipts;
+  private inscription?:CastInscription;
+  private final=false;
+
+  reset() {
+    this.host = undefined;
+    this.current = undefined;
+    this.inscription = undefined;
+    this.accounted = undefined;
+    this.aim = this.lastReach = this.lastRise = this.lastStrike = '';
+    this.revealed = -1;
+    this.final = false;
+  }
+
+  // Let the notes finish on the battle clock. A two-page buff summary needs
+  // more room than one strike, especially after a late party-wide transfer.
+  readingTime(events:Receipts,caster:string,gl:Pick<GlEngine,'width'|'height'>) {
+    const {notes,value}=closeOfCast(events,caster);
+    return value ? Math.min(4.2,Math.max(1.54,notePages(notes,gl.width,gl.height).length*.98)) : 0;
+  }
 
   sync(gl: GlEngine, units: readonly Identity[], brief: ActionBrief | null, visible: boolean, reduced: boolean) {
     if (!this.host?.isConnected) {
+      this.reset();
       this.host = document.getElementById('action-scroll') ?? undefined;
-      this.current = undefined;
-      this.lastReach = this.lastRise = this.lastStrike = '';
     }
     const el = this.host;
     if (!el) return;
@@ -186,20 +358,39 @@ export class BattleScroll {
       </div>`;
       el.hidden = false;
       this.current = brief.id;
-      this.shown = undefined;
+      this.inscription=undefined;
+      this.final=false;
       this.lastReach = this.lastRise = this.lastStrike = '';
     }
     const visibleCount=brief.revealed?.length??-1;
-    if (fresh || this.accounted !== delivered || this.aim !== currentTargetUid || this.revealed!==visibleCount) {
+    const final=brief.finalProgress!==undefined;
+    if (fresh || this.accounted !== delivered || this.aim !== currentTargetUid || this.revealed!==visibleCount || this.final!==final) {
+      this.final=final;
       this.revealed=visibleCount;
       this.aim = currentTargetUid;
       this.accounted = delivered;
-      const read=brief.revealed && !el.classList.contains('has-total')
-        ? delivered.filter(e=>e.type==='damage' && brief.revealed!.includes(e.targetUid)) : delivered;
+      const read=brief.revealed && !final
+        ? delivered.filter(e=>e.type!=='damage'||brief.revealed!.includes(e.targetUid)) : delivered;
+      if(brief.strong && read.length) {
+        const total=closeOfCast(read,cast.casterUid);
+        if(total.value){
+          this.inscription??=new CastInscription(el,DEITIES[cast.deityId].name,cast.skillName);
+          // Compare with the same number of delivered contacts, never a
+          // fixed total. A six-target wave must not win by head count alone.
+          const actor=units.find(u=>u.uid===cast.casterUid);
+          let actual=0,usual=0;
+          for(const e of read)if(e.type==='damage' && !e.dodged && !e.isCounter && (!e.isDot || e.bonusLabel)){
+            actual+=e.effective??e.amount;
+            if(!e.isDot && !e.isReaction)usual+=impactReference(actor,cast.skillKind,
+              units.find(u=>u.uid===e.targetUid)?.def??0);
+          }
+          this.inscription.receive(total,brief.time,usual ? actual/usual : 0);
+        }
+      }
       const stats = tally(read);
       // A strike may also shield the caster's friends. Keep the face and
       // headcount beside damage limited to actual victims of this strike.
-      const victims=stats.impacts ? new Set(read.filter(e=>e.type==='damage').map(e=>e.targetUid)) : null;
+      const victims=stats.impacts ? new Set(read.filter(e=>e.type==='damage'&&!e.dodged).map(e=>e.targetUid)) : null;
       const targets = stats.recipients.filter(id=>!victims||victims.has(id))
         .map(id => units.find(u => u.uid === id)).filter((u):u is Identity => !!u);
       const focus = units.find(u => u.uid === currentTargetUid);
@@ -212,57 +403,24 @@ export class BattleScroll {
       el.dataset.medal=stats.broken?'break':stats.hue==='jade'?'heal':stats.hue==='gold'?'critical':
         stats.impacts>=2?'chain':cast.skillKind==='ultimate'?'dragon':'crane';
       el.style.setProperty('--chain',String(Math.min(1,Math.max(0,stats.impacts-1)*.18)));
-      const badge=el.querySelector<HTMLElement>('.action-path u')!;
-      const blows=read.filter(e=>e.type==='damage' && !e.isReaction).length;
-      const chain=!!victims && blows>victims.size;
-      badge.textContent=chain?String(blows):'';
-      badge.hidden=!chain;
-      const latest = brief.revealed?.length && focus ? focus : undefined;
-      const word=victims && victims.size>1 ? '命中 '+victims.size+'人' : stats.word;
-      mark.innerHTML = stats.word ?
-        `<b>${esc(word)}</b><strong>${esc(stats.figure)}</strong>${stats.extra ? `<small>${stats.broken?'破盾 · ':''}${esc(stats.extra)}</small>` : ''}` : '';
-      const receivers = el.querySelector<HTMLElement>('.action-victims')!;
-      receivers.classList.toggle('wave-contact',!!latest);
-      receivers.innerHTML = latest ?
-        `<div>${cameo(gl,latest)}</div><b>${esc(DEITIES[latest.deityId].name)}</b>` :
-        `<div>${targets.slice(-3).map(u=>cameo(gl,u)).join('')}</div><b>${esc(targetLabel)}</b>`;
-    }
-    if(brief.strong && phase==='recovery' && progress>=.18 && delivered.length){
-      if(this.shown!==delivered){
-        const total=closeOfCast(delivered,cast.casterUid);
-        this.shown=delivered;
-        if(total.value){
-          el.classList.add('has-total');
-          let summary=el.querySelector<HTMLElement>('.action-sum');
-          if(!summary){
-            summary=document.createElement('div');
-            summary.className='action-sum';
-            el.querySelector('.action-spool')!.append(summary);
-          }
-          summary.dataset.hue=total.hue;
-          const signature=DEITIES[cast.deityId].name;
-          summary.innerHTML=`<div class="sum-name"><b>${esc(signature)} ·</b> ${esc(total.focus)}</div>
-            <div class="sum-value"><b>${total.label}</b><strong data-amount="${fmt(total.value)}">${fmt(total.value)}</strong></div>
-            <div class="sum-notes">${total.notes.map(({name,hue})=>`<span data-hue="${hue}">${esc(name)}</span>`).join('')}</div>`;
-          if(total.value>=40000)summary.classList.add('resonant');
-        }
-      }
-      if(el.classList.contains('has-total')){
-        const beat=reduced?1:Math.min(1,(progress-.18)*6);
-        el.style.setProperty('--seal',beat.toFixed(3));
-        // On a crowded phone rotate groups on the cast clock. Pausing or
-        // changing speed freezes or accelerates all of the text together.
-        const capacity=gl.width<560 ? 3 : gl.height<530 || gl.width<960 ? 2 : 4;
-        const notes=el.querySelector('.sum-notes')!.children;
-        const pages=Math.ceil(notes.length/capacity);
-        const page=Math.min(pages-1,Math.floor((progress-.18)/.82*pages));
-        for(let i=0;i<notes.length;i++){
-          const n=notes[i] as HTMLElement;
-          const hidden= Math.floor(i/capacity)!==page;
-          if(hidden!==n.hidden)n.hidden=hidden;
-        }
+      if(!this.inscription){
+        const badge=el.querySelector<HTMLElement>('.action-path u')!;
+        const blows=stats.impacts;
+        const chain=!!victims && blows>victims.size;
+        badge.textContent=chain?String(blows):'';
+        badge.hidden=!chain;
+        const latest = brief.revealed?.length && focus ? focus : undefined;
+        const word=victims && victims.size>1 ? '命中 '+victims.size+'人' : stats.word;
+        mark.innerHTML = stats.word ?
+          `<b>${esc(word)}</b><strong>${esc(stats.figure)}</strong>${stats.extra ? `<small>${stats.broken?'破盾 · ':''}${esc(stats.extra)}</small>` : ''}` : '';
+        const receivers = el.querySelector<HTMLElement>('.action-victims')!;
+        receivers.classList.toggle('wave-contact',!!latest);
+        receivers.innerHTML = latest ?
+          `<div>${cameo(gl,latest)}</div><b>${esc(DEITIES[latest.deityId].name)}</b>` :
+          `<div>${targets.slice(-3).map(u=>cameo(gl,u)).join('')}</div><b>${esc(targetLabel)}</b>`;
       }
     }
+    this.inscription?.draw(gl,brief,reduced);
     const travel = reduced ? 1 : phase === 'windup' ? progress * .27 :
       phase === 'swing' ? .27 + .73 * progress : 1;
     const rise = phase === 'windup' && !reduced ? Math.min(1, .32 + progress * 2) : 1;

@@ -2,9 +2,38 @@ import { describe, expect, it } from 'vitest';
 import { createFreshSave } from '../../engine/saveManager';
 import { allIds, entry, wornLabel } from '../catalogue';
 import { findCards } from '../bookShelf';
+import atlas from '../../../public/assets/props_atlas.json';
+import { scrollIcon } from '../ornament';
+import { deityPowerAxes } from '../powerDisplay';
 
 const empty={status:'', group:'', tier:'', faction:'', element:'', role:'', order:'', query:''};
 describe('The illustrated register',()=>{
+  it('replaces only the legacy bell with red jade in both the hand and the register',()=>{
+    for(const id of allIds.scroll){
+      const {frame,rim}=scrollIcon(id,atlas.frames);
+      const gem=id==='art_aegis_bell';
+      const key=gem?'prop_stone_red':'prop_scroll_'+id;
+      expect(frame,id).toBeDefined();
+      expect(frame,id).toBe(atlas.frames[key as keyof typeof atlas.frames]);
+      expect(!!rim,id).toBe(gem);
+    }
+  });
+  it('gives each form a short opening hint and keeps all five power explanations available',()=>{
+    const s=createFreshSave(0);
+    const hints=new Set<string>();
+    for(const id of allIds.deity)for(const awakened of [false,true]) {
+      s.roster[id]={id,level:50,stars:5,skillLv:5,realm:4,awakened};
+      const html=deityPowerAxes(s,id);
+      const line=html.match(/data-explain="play"><strong>打法<\/strong>([^<]+)/)?.[1];
+      expect(line,id).toBeTruthy();
+      expect(line!.length,id).toBeLessThanOrEqual(20);
+      if(id==='nuwa')expect(line!.includes('救全队')).toBe(awakened);
+      expect(html.match(/data-axis=/g)).toHaveLength(5);
+      expect(html.match(/data-explain=/g)).toHaveLength(6);
+      if(!awakened)hints.add(line!);
+    }
+    expect(hints.size).toBe(allIds.deity.length);
+  });
   for(const kind of ['deity','treasure','scroll'] as const) {
     it(`filters ${kind} by actual unlocks and slots and sorts by card power without changing the collection`,()=>{
       const s=createFreshSave(0);
@@ -32,7 +61,7 @@ describe('The illustrated register',()=>{
       s.roster[id].awakened=true;
       return entry(s,'deity',id);
     });
-    expect(findCards(forms,'deity',{...empty,order:'品阶'}).map(o=>o.tier)).toEqual(['天曜','太初','神品']);
+    expect(findCards(forms,'deity',{...empty,order:'品阶'}).map(o=>o.tier)).toEqual(['太初','天曜','神品']);
   });
   it('combines effect text, element, path, role, affiliation and affordable milestones',()=>{
     const file=createFreshSave(0);

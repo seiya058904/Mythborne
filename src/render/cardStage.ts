@@ -1,6 +1,6 @@
 import { add, bearing, extend, span, WHITE, Brush } from './battleBrush';
 import { lerpPoint, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
-import { flow, jet, lightMap, type LightMap, type Current } from './battleVision';
+import { flow, jet, lightMap, revealCast, type LightMap, type Current } from './battleVision';
 import type { BattleSheet, GlEngine } from './glEngine';
 
 /** A prop may traverse a column during its release. The staging point stays
@@ -30,7 +30,7 @@ export class Cards extends Brush {
   constructor(gl:GlEngine,f:MotionFrame) {
     super(gl,f);
     this.layout=cardLayout(f);
-    this.alpha=this.layout.show*f.fade;
+    this.alpha=this.layout.show*f.fade*revealCast(f);
   }
   // The size of the painter's square is in scene units. Reflect the ink
   // and its glint together. No lighting halo is baked into the alpha edge.

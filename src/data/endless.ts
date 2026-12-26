@@ -25,7 +25,7 @@ const companies: Company[] = [
     ['sha_wujing','shen_gongbao'],['xingtian','baize'],'tieshan',['enemy_chaos_fiend','fuxi']],
   ['摧城破阵','牛魔王破盾追击。优先保护残血前排，别只依靠薄盾。',
     ['niu_mowang','yuanshi'],['nezha','zhao_gongming'],'hong_haier',['sun_wukong','yang_jian']],
-  ['慈航渡厄','慈航道人会将溢出治疗转为护盾。集中火力逐个击破，避免平摊伤害。',
+  ['莲台渡厄','观音菩萨会将溢出治疗转为护盾。集中火力逐个击破，避免平摊伤害。',
     ['zhu_bajie','guanyin'],['enemy_sky_guard','hou_yi'],'yunxiao',['sha_wujing','enemy_thunder_warden']],
   ['八卦天罚','伏羲强化阵眼，元始驱散增益。先破阵，再上护法。',
     ['enemy_chaos_fiend','fuxi'],['sun_wukong','yuanshi'],'wen_zhong',['pangu','leizhenzi']],
@@ -46,6 +46,13 @@ const incarnations:Record<string,string>={
 };
 const substitutes:Record<string,string>={ao_bing:'enemy_yaksha',niu_mowang:'xingtian',wen_zhong:'leizhenzi'};
 
+// Use only the extra seat on one rotation in three. Keep the defining lanes,
+// the opening sixteen fights and the original boss intact.
+const guestReserves:Record<string,string>={
+  沧海引雷:'yuhuang', 穿云猎阵:'kunpeng', 补天灵契:'hongjun',
+  万妖蚀骨:'luohou', 八卦天罚:'xifang', 擎天反戈:'donghuang',
+};
+
 export function endlessCompany(floor:number,boss:string,lv:number,mult:number) {
   const n=floor-1;
   const cycle=Math.floor(n/companies.length);
@@ -63,7 +70,8 @@ export function endlessCompany(floor:number,boss:string,lv:number,mult:number) {
     const choice=relief[alternate%2];
     if(!wings.includes(choice) && (!full||choice!==reserve)) wings[alternate]=choice;
   }
-  if(full)wings.push(reserve);
+  const guest=replace===1?guestReserves[name]:undefined;
+  if(full)wings.push(guest && !(guest==='luohou' && boss==='boss_luohou') ? guest : reserve);
   const mirror=(cycle+n)%2;
   const slots=mirror?[5,2,3,0,1]:[3,0,5,2,1];
   let note=tip;

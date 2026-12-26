@@ -1,7 +1,8 @@
 import { ASCENSIONS, deityAspect } from '../data/apotheosis';
-import { AWAKENING_GIFTS } from '../data/ascendantSkills';
 import { CAMPAIGN_STAGES } from '../data/campaign';
-import { DEITIES, ELEMENT_INFO } from '../data/deities';
+import { awakeningGift, DEITIES, ELEMENT_INFO } from '../data/deities';
+import { ORIGIN_TARGETS } from '../data/packs';
+import { growthTotalCost } from '../engine/progression';
 import { saveSlot } from '../engine/saveManager';
 import { trialPreview, ascend, trialStatus } from '../engine/trials';
 import type { GlEngine, CardRenderItem } from '../render/glEngine';
@@ -26,6 +27,12 @@ const verse: Record<string,[string,string]>={
   laojun:['炉中生紫气','一炁化三清'],
   yuanshi:['混沌初开日','天光入玉虚'],
   tongtian:['碧游悬四剑','一阵聚万仙'],
+  hongjun:['紫霄传一炁','万道合吾身'],
+  luohou:['黑莲生劫火','无相统群魔'],
+  xifang:['莲开双圣座','一念渡恒沙'],
+  donghuang:['金乌巡九野','一钟定洪荒'],
+  yuhuang:['玉阙朝群圣','一敕动三界'],
+  kunpeng:['北冥鱼化羽','扶摇九万里'],
   xingtian:['身首隔山岳','干戚舞不休'],
   hou_yi:['长弓逐九日','大地复清凉'],
   baize:['披图知百怪','万里夜无惊'],
@@ -83,7 +90,7 @@ export class AscensionRite {
     this.hero=DEITIES[id];
     this.promise=deityAspect(id,true);
     this.path=ASCENSIONS[id];
-    this.gift=AWAKENING_GIFTS[id];
+    this.gift=awakeningGift(id,s.roster[id]?.skillLv);
     this.gain=trialPreview(s,id);
     this.gate=trialStatus(s,id);
     this.reduced=calm||matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -112,7 +119,11 @@ export class AscensionRite {
     const stats=([['hp','气血'],['atk','攻击'],['def','防御']] as const).map(([key,label])=>
       `<div><span>${label}</span><b>${fmt(oldStats[key])}</b><i>➜</i><strong>${fmt(newStats[key])}</strong></div>`).join('');
     const missingDao=Math.max(0,cost-s.daoSource);
-    const missingLv=owned?Math.max(0,level-owned.level):level;
+    const training=growthTotalCost('deity',this.id,owned?.level??1,level);
+    const target=ORIGIN_TARGETS.find(t=>t.id===this.id);
+    const obtain=campaignId?`首通 ${campaignId}${stageName?`「${stageName}」`:''}，免费迎${champion}入册。`
+      :target&&s.originProgress<target.goal?`三种神将卷均可收录${champion}，定向进度 ${fmt(s.originProgress)} / ${fmt(target.goal)}，达标必得。`
+      :`寻仙启卷有机会收录${champion}。`;
     const footerNote=ready
       ? `持有道源 ${s.daoSource} 枚 · 证道后余 ${s.daoSource-cost} 枚`
       : done
@@ -120,10 +131,10 @@ export class AscensionRite {
         : state==='source'
           ? `还差 ${missingDao} 枚道源（寻仙或首通 4-3 / 5-3 / 无尽每 3 重可得）`
           : state==='train'
-            ? `当前 ${owned!.level} / ${level} 级，还差 ${missingLv} 级（初相与证道共享修为）`
+            ? `${owned!.level} → ${level} 级需 ${fmt(training)} 修为`
             : campaignId
               ? `首通 ${campaignId} 免费入册 · 需 ${level} 级与 ${cost} 枚道源`
-              : `需先寻仙收录 · 达 ${level} 级并献 ${cost} 枚道源`;
+              : `升至 ${level} 级需 ${fmt(training)} 修为 · 证道需 ${cost} 枚道源`;
     return `<div class="destiny-left">${this.costume(gl)}</div>
       <aside class="destiny-record">
         <div class="destiny-leaf" data-scroll="rite-${this.id}" tabindex="0">
@@ -141,8 +152,8 @@ export class AscensionRite {
               <h2>鸿蒙道源 <small>持有 ${s.daoSource} / 需 ${cost} 枚</small></h2>
               <ul>${!owned?objective(false,campaignId?`首通 ${campaignId} 收录`:'寻仙收录'):''}${objective(!!owned&&owned.level>=level,owned?`修行 ${owned.level}/${level} 级`:`修行至 ${level} 级`)}${objective(s.daoSource>=cost,`道源 ${s.daoSource}/${cost} 枚`)}</ul>
             </div></div>
-            <p>道源来源：首通战役 4-3（1 枚）、5-3（2 枚），无尽试炼每 3 重首通各得 1 枚；寻仙启卷亦有机会附赠。</p>
-            ${state==='missing'?`<p class="obtain">${campaignId?`前往出征首通 ${campaignId}${stageName?`「${stageName}」`:''}，即可免费迎${champion}入册。`:`前往「寻仙 · 寻神将」开启神将卷，即可收录${champion}。`}</p>`:''}
+            ${state==='missing'?`<p class="obtain">${obtain}</p>`:''}
+            <p>首通 4-3 得 1 枚道源，5-3 得 2 枚。无尽每 3 重首通得 1 枚，寻仙启卷也有机会获赠。</p>
           </section>`}
         </div>
         ${ready?`<section class="rite-pledge" aria-live="polite">
@@ -305,7 +316,7 @@ export class AscensionRite {
     const x=w*eyeX+px*size*.012*drift;
     const y=h*eyeY+(py*.008*drift+.115*(1-fade(t,1.03,1.93))*Number(fresh))*size;
     const ringY=y-height*.15, radius=height*(fresh?1.13:1.01);
-    const seal=this.id==='sun_wukong'||this.id==='nezha'||['guanyin','tang_sanzang','nuwa','hong_haier'].includes(this.id)?'lotus':
+    const seal=['sun_wukong','nezha','guanyin','tang_sanzang','nuwa','hong_haier','xifang'].includes(this.id)?'lotus':
       this.hero.element==='water'?'tide':this.hero.path==='martial'?'dragon':'sky';
     gl.drawPanel('ascension',w*.5-px*w*.011*drift,h*.50-py*h*.011*drift,width,width/1.777,
       ceremonial?.4+.6*fade(t,1.05,1.85):1);

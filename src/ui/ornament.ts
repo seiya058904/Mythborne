@@ -4,9 +4,19 @@ import type { AtlasFrame } from '../render/glEngine';
 /** The art atlases carry normalized UVs, including the transparent gutters. */
 export function sprite(frame: AtlasFrame | undefined, atlas = 'props'): string {
   if (!frame) return '';
+  atlas = frame.sheet ?? atlas;
   const width = Math.round(frame.w / (frame.u1 - frame.u0));
   const height = Math.round(frame.h / (frame.v1 - frame.v0));
   return `background-image:url('${assetUrl(`./assets/${atlas}_atlas.png`)}');background-size:${100 * width / frame.w}% ${100 * height / frame.h}%;background-position:${100 * frame.x / Math.max(1, width - frame.w)}% ${100 * frame.y / Math.max(1, height - frame.h)}%;aspect-ratio:${frame.w}/${frame.h};`;
+}
+
+/** Retain the old unlock key, with the same red jade in the hand and collection. */
+export function scrollIcon(id:string, frames:Record<string,AtlasFrame>) {
+  if (id==='art_aegis_bell' && frames.prop_stone_red) {
+    const ring=frames.prop_universe_ring;
+    return {frame:frames.prop_stone_red, rim:ring?`<i aria-hidden="true" style="display:block;width:100%;background-repeat:no-repeat;${sprite(ring)}"></i>`:''};
+  }
+  return {frame:frames['prop_scroll_'+id],rim:''};
 }
 
 export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, c =>

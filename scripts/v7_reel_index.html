@@ -1,0 +1,107 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>封神录 · 逐将观战</title>
+<style>
+@font-face{font-family:brush;src:url(../../../public/assets/type/ma-shan-zheng.woff2)}
+*{box-sizing:border-box}body{margin:0;background:#071919;color:#f6ecd0;font:15px/1.55 "Microsoft YaHei",sans-serif;min-height:100svh}
+body:before{position:fixed;content:"";inset:0;background:linear-gradient(#031718c9,#061b1dcf 58%,#081c1bf5),url(../../../public/assets/ui/moon-terrace.webp) center/cover;z-index:-1}
+main{max-width:1660px;margin:auto;padding:0 3vw 24px}
+header,.row,nav,.tools,footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+header,footer{justify-content:space-between;margin-bottom:14px;padding:13px 0;border-bottom:1px solid #bda67469}
+h1,h2{font:400 clamp(26px,2.4vw,40px)/1.16 brush,serif;margin:0;letter-spacing:.055em;color:#ffe8ab}
+h1 small{font:15px serif;color:#eadabf;letter-spacing:.12em}
+h2{font-size:clamp(23px,2.25vw,34px);margin:6px 0 10px}
+button,a{color:#faedce;border:1px solid #ac946485;background:#0b302fcd;border-radius:36px;font:inherit;text-decoration:none;padding:5px 15px;cursor:pointer;white-space:nowrap}
+button:disabled{color:#9aafaa9e;cursor:default;border-color:#6e8b8045}
+button:enabled:hover,a:hover{border-color:#ffdf99;color:#fff;background:#265549}
+[aria-pressed=true],[aria-pressed=true]:enabled:hover{background:linear-gradient(#fff2ce,#e9c688);border-color:#ffe0a1;color:#352107;box-shadow:inset 0 0 0 2px #a4793d60}
+.cols{display:grid;grid-template-columns:clamp(246px,21vw,332px) minmax(0,1fr);gap:2vw}
+aside{border-right:1px solid #b69d625e;padding-right:1.45vw}
+#who{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#who button{border-radius:8px;padding:0 4px 0 0;display:flex;align-items:center;gap:.36em;overflow:hidden;font-size:clamp(13px,1.07vw,17px)}
+#who img{height:clamp(30px,4.85vh,51px);width:34%;object-fit:cover;object-position:53% 30%;filter:saturate(.85)}
+#who :disabled img{opacity:.4}
+nav{justify-content:space-between;gap:8px;margin-bottom:10px}
+.row{gap:5px}
+.stage{display:grid;place-items:center;border:1px solid #a78d5f91;border-radius:8px;overflow:hidden;background:#021011cf}
+video{display:block;width:100%;max-height:calc(100svh - 290px);min-height:190px;aspect-ratio:16/9}
+.tall video{aspect-ratio:390/844;width:auto;height:calc(100svh - 280px);max-width:100%;min-height:330px}
+.tall{background:radial-gradient(ellipse at 50% 80%,#224a45,#041718bf 74%)}
+.tools{margin:12px 0 8px}.tools button,.tools a{font-size:14px;padding:4px 12px}
+#step{background:linear-gradient(#bd4127,#83180e);border-color:#eebf7d}
+#stats{color:#94dbc1;margin-left:auto}
+p,footer,#count{font-size:14px;color:#c6d7cb;margin:7px 0}
+#help{color:#ffd98d;font-size:14px;min-height:1.55em}
+footer{border:0;border-top:1px solid #bda67469;margin-top:18px}
+@media(max-width:1050px){nav button{padding:4px 10px}.cols{grid-template-columns:216px minmax(0,1fr)}#who button{font-size:13px}#who{gap:4px}}
+@media(max-width:800px){.cols{display:flex;flex-direction:column}aside{order:2;border:0;padding:0}#who{grid-template-columns:repeat(auto-fit,minmax(108px,1fr))}#stats{margin:0}header{margin-bottom:9px;padding:7px 0}#count{margin:0}nav{gap:5px}button,a,.tools button,.tools a{font-size:13px;padding:5px 10px}h1 small{display:none}.tall video{height:56svh}.tools{gap:4px}.tools a{margin-left:auto}p,footer,#help{font-size:13px}}
+</style>
+<main><header><h1>逐将观战　<small>封神录 · V7.0</small></h1><span id="count"></span></header>
+<div class="cols"><aside><div id="who"></div></aside>
+<section>
+<nav><div class="row" id="skill"><button data-k="ultimate">绝技</button><button data-k="exclusive">专属技</button><button data-k="basic">普攻</button></div>
+<div class="row" id="form"><button data-k="1">证道后</button><button data-k="0">证道前</button></div>
+<div class="row" id="screen"><button data-k="wide">横屏</button><button data-k="tall">竖屏</button></div></nav>
+<div class="row"><h2 id="title"></h2><span id="stats"></span></div>
+<div class="stage"><video controls playsinline preload="metadata"></video></div>
+<div class="tools"><button id="step">从头播放</button><button id="field">回战场</button><button id="hit">看落点</button><button id="slow" aria-pressed="false">半速</button><button id="loop" aria-pressed="false">循环</button><button id="next">下一位</button><a id="raw" target="_blank" rel="noopener">原片 ↗</a></div>
+<div id="help" role="status"></div>
+</section></div>
+<footer>无尽第 20 重天 · 1 倍有声演练。指定首位出手者、怒气、血线和起手牌，游戏实时演算。看动作、数字和状态用这里，胜负以完整对战为准。</footer>
+</main>
+<script>
+const $=s=>document.querySelector(s),v=$('video'),who=$('#who');
+let names={},clips={},sel=['pangu','1','ultimate','wide'],key='',slow=false,first=true;
+const options=[['#skill',2],['#screen',3],['#form',1]];
+const idOf=s=>s.join('-'), available=s=>!!clips[idOf(s)];
+function choices(keys){
+  const options=Object.keys(clips).map(k=>k.split('-')).filter(x=>keys.every(([i,v])=>x[i]===v));
+  const score=x=>x.reduce((n,v,i)=>n+(v===sel[i]?[8,1,4,2][i]:0),0);
+  return options.sort((a,b)=>score(b)-score(a))[0];
+}
+function setControls(){
+  for(const [q,i] of [['#who',0],...options])for(const b of $(q).children){
+    const k=b.dataset.k;
+    b.disabled=i===0?!choices([[0,k]]):!available(sel.map((s,j)=>i===j?k:s));
+    b.setAttribute('aria-pressed',String(k===sel[i]));
+  }
+}
+function play(){v.playbackRate=slow?.5:1;v.play().catch(e=>{if(e.name==='NotAllowedError')$('#help').textContent='点播放键，听原声。'})}
+function go(to,auto=true){
+  if(!to||!available(to))return;
+  sel=to;key=idOf(sel);const [id,f,k,m]=sel,[title,dur,field,hit,tags]=clips[key];
+  history.replaceState(null,'','#'+key);
+  setControls();
+  $('#title').textContent=names[id]+' · '+title;
+  const take=Number(/^take(\d+)\//.exec(clips[key][5])?.[1]||0);
+  $('#stats').textContent=[...tags,dur+' 秒',take>=13?'环绕雷光 · 终版混音':take>=12?'四档伤害 · 终版混音':take===11?'四档初调':take===10?'延迟血条':take>=8?'新版底栏':take===7?'底栏初稿':'前期实录'].join('　');
+  $('#field').disabled=!field;$('#hit').disabled=!hit;
+  $('.stage').classList.toggle('tall',m==='tall');
+  const src=clips[key][5]||key,url=src+'.mp4';
+  $('#raw').href=url;v.poster=src+'.jpg';v.src=url;
+  $('#help').textContent=(['pangu','zhu_bajie','nuwa'].includes(id)&&k==='ultimate'?{pangu:'看斧头落下后，首领和周围每张牌的亮圈、掉血与数字有没有对上。',zhu_bajie:'看水势散开，注意两侧的受击。',nuwa:'看绿色回血、护盾和增益。女娲不打伤害。'}[id]:k==='basic'?'看出手、命中和回位。':'先看人物和招式名，再看落点、血条和飘出来的数字。');
+  if(auto)play();
+}
+window.loadReels=([roster,items])=>{
+  names=roster;clips=items;
+  $('#count').textContent='已录 '+Object.keys(clips).length+' 段　·　'+new Set(Object.keys(clips).map(k=>k.split('-')[0])).size+' / '+Object.keys(names).length+' 位神将';
+  if(first){
+    for(const [id,name] of Object.entries(names)){
+      const b=document.createElement('button');b.dataset.k=id;
+      b.innerHTML='<img alt="" src="../../../public/assets/ui/oaths/'+id+'.webp">'+name;
+      b.onclick=()=>go(choices([[0,id]]));who.append(b);
+    }
+    const target=location.hash.slice(1).split('-');first=false;
+    go(available(target)?target:choices([]),false);
+  }else setControls();
+};
+for(const [q,i] of options)$(q).onclick=e=>{if(e.target.dataset.k)go(sel.map((v,j)=>i===j?e.target.dataset.k:v))};
+$('#step').onclick=()=>{v.currentTime=0;play()};
+$('#field').onclick=()=>{v.currentTime=Math.max(0,clips[key][2]-.17);play()};
+$('#hit').onclick=()=>{v.currentTime=Math.max(0,clips[key][3]-.43);play()};
+$('#slow').onclick=e=>{slow=!slow;v.playbackRate=slow?.5:1;e.target.setAttribute('aria-pressed',slow)};
+$('#loop').onclick=e=>{v.loop=!v.loop;e.target.setAttribute('aria-pressed',v.loop)};
+$('#next').onclick=()=>{const list=Object.keys(names).filter(k=>available([k,...sel.slice(1)]));go([list[(list.indexOf(sel[0])+1)%list.length],...sel.slice(1)])};
+v.onerror=()=>{$('#help').textContent='本地影片没有载入，请保留录像文件夹后刷新。'};
+function refresh(){const s=document.createElement('script');s.src='reels.js?'+Date.now();s.onload=()=>s.remove();document.head.append(s)}
+refresh();setInterval(()=>{if(!document.hidden&&v.paused)refresh()},15000);
+</script></html>

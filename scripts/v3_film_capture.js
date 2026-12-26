@@ -2,20 +2,20 @@
  * Only app.startBattle is wrapped: the public launch button supplies the stage.
  * Never advances the game clock, dispatches combat events or changes battle state.
  */
-async ({ seed, stage, width, height, fps, codec, bitrate, probe }) => {
+async ({ seed, stage, width, height, fps, codec, bitrate, probe, directed = false }) => {
   const app = window.__MYTHBORNE__;
   const t0 = performance.now();
   const now = () => Math.round((performance.now() - t0) * 100) / 100;
   const marks = [], frames = [], captured = [], tasks = [], actions = [], contacts = [], banners = [];
   const mark = (name, data = {}) => marks.push({ name, ms: now(), ...data });
   const original = app.startBattle;
-  app.startBattle = function (selected) {
+  if (!directed) app.startBattle = function (selected) {
     if (selected.id !== stage) throw Error('Incorrect stage ' + selected.id);
     mark('launch', { stage: selected.id, seed });
     return original.call(this, selected, seed);
   };
   const cfg = app.settings;
-  if (!cfg.autoPlayCards || cfg.battleSpeed !== 1 || cfg.skipUltCutscene || cfg.reducedMotion || cfg.muted) {
+  if ((!directed && !cfg.autoPlayCards) || cfg.battleSpeed !== 1 || cfg.skipUltCutscene || cfg.reducedMotion || cfg.muted) {
     throw Error('This take requires default smart play and full-speed presentation at 1x.');
   }
   const gl = app.gl.gl;

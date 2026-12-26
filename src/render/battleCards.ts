@@ -1,10 +1,11 @@
-import { add, bearing, extend } from './battleBrush';
+import { add, bearing, extend, forkFrame } from './battleBrush';
 import { lerpPoint, smooth, type MotionFrame } from './battleMotion';
 import type { GlEngine } from './glEngine';
 import { arcPoint, Cards } from './cardStage';
 import { cardWard } from './cardWards';
 import { hunt } from './cardHunt';
-import { qinChord, stormFront } from './battleMysteries';
+import { qinChord } from './battleMysteries';
+import { stormFront } from './battleThunder';
 
 type Direction = (b:Cards)=>void;
 
@@ -33,7 +34,7 @@ function divination(b:Cards){
     flock.y-=d*.306*Math.sin(f.launch*Math.PI);
     b.trail('jade',creature,arcPoint(creature,flock,.434,d*.118),flock,d*.219,.831);
     b.plate('companions',4,flock,w*.523*side,side*(f.launch-.5)*.831,smooth(f.launch*3),.43);
-    b.glow('shock',p,d*.636,0,strike,d*.324);
+    if(!f.action.volley)b.glow('shock',p,d*.636,0,strike,d*.324);
   }
 }
 
@@ -56,9 +57,9 @@ function chariot(b:Cards){
   const tip=lerpPoint(jaw,f.target,smooth(f.launch));
   const towards=bearing(jaw,tip);
   b.glow('fireLotus',jaw,w*(.178+.254*f.launch),age*.393,.81);
-  b.ray('fire',jaw,tip,w*.441,.924);
-  b.trail('flame',jaw,arcPoint(jaw,tip,.5,w*.118,true),tip,w*.351);
-  b.glow('fire',tip,w*.479,towards,f.launch,w*.349);
+  b.ray('fire',jaw,tip,w*.201,.724);
+  b.trail('flame',jaw,arcPoint(jaw,tip,.5,w*.118,true),tip,w*.191);
+  b.glow('fire',tip,w*.263,towards,f.launch,w*.216);
 }
 
 function thunder(b:Cards){
@@ -73,7 +74,7 @@ function thunder(b:Cards){
     const fold=Math.sin(age*11.54);
     const joint=add(source,0,fold*d*.044);
     b.item(6,joint,span*(.923-.102*fold),side*.127*Math.cos(age*5),1,.479,span*(.765+.327*fold));
-    if(a.volley)return stormFront(b,joint,span*.5,b.alpha,a.technique.color);
+    if(a.volley)return stormFront(b,joint,span*.5,b.alpha);
     const cloud=add(target,-side*sign*d*.139,-d*.794);
     const split=lerpPoint(joint,cloud,smooth(f.launch*2));
     b.ray('bolt',joint,split,d*.317,.873);
@@ -97,6 +98,7 @@ function thunder(b:Cards){
   }else{
     const standard=add(source,-side*d*.123,0);
     b.item(9,standard,side*d*.881,side*(.127*Math.sin(age*6)-.198),1,.372);
+    if(a.volley)return stormFront(b,standard,d*.44,b.alpha);
     const overhead=add(target,0,-d*(wide||up?.736:.529));
     const move=smooth(f.launch*1.91);
     const slam=smooth((f.launch-.383)/.617);
@@ -118,34 +120,42 @@ function gale(b:Cards){
   const target=arcPoint(tip,f.target,smooth(f.launch),d*.128,true);
   for(let i=0;i<3;i++){
     const plume=arcPoint(tip,target,.518,d*(.269*Math.sin(i*2.1+age*8)+.041),true);
-    b.trail(i===0?'jade':'storm',tip,plume,target,d*(.286+.062*i),.893);
+    b.trail(i===0?'jade':'storm',tip,plume,target,d*(.134+.026*i),.713);
   }
   b.item(5,leaf,d*1.052*side,turn);
-  b.glow('jade',target,d*.678,-age,f.launch);
+  b.glow('jade',target,d*.389,-age,f.launch);
 }
 
 const swords=['prop_sword_zhuxian','prop_sword_luxian','prop_sword_xianxian','prop_sword_juexian'];
 function swordGate(b:Cards){
-  const {frame:f,layout:{center,d,side,age,flight}}=b;
+  const {frame:f,layout:{center,d,side,age,wide,up}}=b;
   const {action:a,target}=f;
   const i=a.index;
   const gate=add(center,-side*d*.094,-d*.074);
   b.item(13,gate,d*(.671+.211*f.windup),0,1,.24);
   const port=add(gate,0,.071*d);
-  b.glow('void',port,d*.527,-age*2.378,1,d*.478);
-  // Only the point blade reaches the victim. Rank and file remain in the
-  // portal until their own event so every actual parry keeps its timing.
+  b.glow('void',port,d*.527,-age*1.534,.61,d*.478);
+  const recall=a.phase==='recovery'?smooth((a.time-a.contactAt-.05)/.26):0;
+  const normal=wide?side:up?1:-1;
+  // Fan across the gate. The departing sword alone leaves a luminous trail.
   for(let j=3;j>=0;j--){
     const n=(i+j)%4;
-    const t=(n-1.5);
-    const root=add(port,0,t*d*.108);
-    const k=j===0?smooth(f.launch):(.184+.112*Math.sin(7.83*age+n*1.75))*flight;
-    const q=arcPoint(root,target,k,d*t*.127,true);
-    const dir=bearing(root,target)+side*t*.247*(1-k);
-    const w=d*(j===0?.734:.422);
+    const t=n-1.5;
+    const root=add(port,wide?0:t*d*.115,wide?t*d*.115:0);
+    const active=j===0, returning=j===3&&i>0;
+    const aim=returning?a.previousPoint??target:target;
+    const k=active?smooth(f.launch**(Math.abs(t)>1?1.14:.87))*(1-recall):
+      returning?1-smooth(f.launch*1.24):0;
+    const arc=-normal*d*t*.136;
+    const q=arcPoint(root,aim,k,arc,true);
+    const dir=bearing(root,aim)+normal*t*.234*(1-k);
+    const w=d*(.416+.292*k);
     const tip=extend(q,dir,(1-k)*w*.429);
-    b.trail('swords',root,arcPoint(root,tip,.5,d*t*.112,true),tip,w*.437,j===0?1:.46);
-    b.tipOf(swords[n],tip,w,dir,45/96,j===0?1:.819);
+    if(active&&k>.01){
+      const power=.69*smooth(k*2)*(1-smooth((a.time-a.contactAt)/.118));
+      b.trail('swords',root,arcPoint(root,tip,.5,arc*k*k,true),tip,w*.282,power);
+    }
+    b.tipOf(swords[n],tip,w,dir,45/96,active?1-.54*recall:.58-.25*k);
   }
 }
 
@@ -156,12 +166,12 @@ function tide(b:Cards){
   const roll=side*(.18+flight*1.04+Math.sin(age*6.76)*.14);
   const target=arcPoint(cup,f.target,k,d*.211);
   const curl=arcPoint(cup,target,.517,d*.278,true);
-  b.trail('sea',cup,curl,target,d*.547);
+  b.trail('sea',cup,curl,target,d*.289);
   b.plate('offerings',7,cup,d*.669,roll,1,.367);
   for(const sign of [-1,1]){
     const t=age*6.174+(sign>0?0:Math.PI);
     const p=add(target,Math.cos(t)*d*.117,Math.sin(t)*d*.047);
-    b.glow('tide',p,d*sign*(.78+.272*strike),Math.sin(t)*.18,k,d*.581);
+    b.glow('tide',p,d*sign*(.369+.126*strike),Math.sin(t)*.18,k,d*.326);
   }
 }
 
@@ -206,7 +216,10 @@ const directions:Record<string,Direction>={
 };
 
 export function drawCardSkill(gl:GlEngine,f:MotionFrame){
-  const b=new Cards(gl,f);
+  const a=f.action;
+  const b=new Cards(gl,a.volley&&a.route==='chord'
+    ? {...f,fade:1-smooth((a.time-a.contactAt-a.waveAt(f.receivers.length-1))/.216)}
+    : forkFrame(f));
   if(b.alpha<.006)return;
   gl.beginFxBatch();
   directions[b.layout.id](b);

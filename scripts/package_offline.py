@@ -28,6 +28,7 @@ def approved_assets() -> set[str]:
     files.update({'ui/incarnations.webp', 'ui/brushfire.webp', 'ui/sacraments.webp', 'ui/genesis.webp', 'ui/realms.webp', 'ui/omens.webp', 'ui/empyrean.webp', 'ui/pilgrimage.webp', 'ui/tutelary.webp', 'ui/genesis-sky.webp'})
     files.update({'ui/streaks.webp','ui/brocade.webp'})
     files.update({'ui/impact-seals.webp', 'ui/fanfare.webp'})
+    files.update({'ui/moon-terrace.webp', 'ui/preference-scroll.webp'})
     files.update({'ui/hunters.webp'})
     files.update({'ui/instruments.webp'})
     files.update({'ui/leaves.webp'})
@@ -35,7 +36,7 @@ def approved_assets() -> set[str]:
     files.update({'ui/tablets.webp'})
     files.update({'ui/offerings.webp', 'ui/arsenal.png'})
     files.update({'ui/strikes.webp', 'ui/assault.webp', 'ui/poles.png', 'ui/companions.webp', 'ui/epiphanies.webp'})
-    files.update(f'{atlas}_atlas.{suffix}' for atlas in ['cards','treasures','fx','props']
+    files.update(f'{atlas}_atlas.{suffix}' for atlas in ['cards','cards_prime','treasures','fx','props']
                  for suffix in ('png', 'json'))
     files.update(f'scenes/{scene}_{layer}.png' for scene in SCENES for layer in ('far','mid','fg','ink'))
     files.update(f'{cover}_{tier}{mask}.png' for cover in ['pack','vault']
@@ -43,7 +44,10 @@ def approved_assets() -> set[str]:
     files.update(f'sfx/{key}' for key in SOUNDS)
     studies = json.loads((ROOT / 'src/render/studies.json').read_text(encoding='utf8'))
     frames = json.loads((ROOT / 'public/assets/cards_atlas.json').read_text(encoding='utf8'))['frames']
-    if set(studies) != set(frames) | {'boss_luohou_awakened'}:
+    prime = json.loads((ROOT / 'public/assets/cards_prime_atlas.json').read_text(encoding='utf8'))['frames']
+    files.update({'cards_prime_mask_atlas.png','cards_prime_figure_atlas.png','ui/zenith.webp','ui/zenith-sky.webp'})
+    files.update({'ui/celestials.webp','ui/north-sea.webp','ui/celestial-sky.webp','ui/celestial-dawn.webp'})
+    if (set(prime) & set(frames)) - {'guanyin','guanyin_awakened'} or set(studies) != set(frames) | set(prime) | {'boss_luohou_awakened'}:
         raise ValueError('Unexpected or missing character painting')
     files.update(f'ui/oaths/{key}.webp' for key in studies)
     return {'assets/'+item for item in files}
@@ -141,14 +145,15 @@ def _topo_chunks(js_sources: dict[str, str], entry_name: str) -> tuple[list[tupl
         rewritten[name] = code
         deps_map[name] = deps
 
-    if deps_map[entry_name]:
-        raise ValueError(f'Entry chunk {entry_name} unexpectedly has static chunk deps: {deps_map[entry_name]}')
+    if entry_name not in known:
+        raise ValueError(f'Missing entry chunk: {entry_name}')
 
-    # Topological order: entry first so lazy chunks can statically import entry,
-    # followed by remaining chunks in strict dependency order (Kahn's algorithm).
-    order: list[str] = [entry_name]
-    resolved = {entry_name}
-    remaining = sorted(k for k in known if k != entry_name)
+    # Blob URLs must exist before any static importer is rewritten. The
+    # entry can itself import shared data, and lazy chunks can import both.
+    # Only the entry is executed, after all URLs have been registered.
+    order: list[str] = []
+    resolved: set[str] = set()
+    remaining = sorted(known)
     while remaining:
         ready = [k for k in remaining if all(d in resolved for d in deps_map[k])]
         if not ready:
@@ -163,13 +168,18 @@ def _topo_chunks(js_sources: dict[str, str], entry_name: str) -> tuple[list[tupl
     return payload, rank
 
 
+def _ordered_scripts(files: dict[str,bytes]):
+    """Verify the offline dependency graph during the Pages check too."""
+    entry_js = next(path for path in files if re.fullmatch(r'assets/index-[\w-]+\.js', path))
+    js_sources = {Path(path).name: data.decode('utf8') for path, data in sorted(files.items()) if path.endswith('.js')}
+    return entry_js, _topo_chunks(js_sources, Path(entry_js).name)
+
+
 def standalone(files: dict[str,bytes]) -> bytes:
     page = files['index.html'].decode('utf8')
-    entry_js = next(path for path in files if re.fullmatch(r'assets/index-[\w-]+\.js', path))
+    entry_js, (chunks, chunk_rank) = _ordered_scripts(files)
     entry_css = next(path for path in files if re.fullmatch(r'assets/index-[\w-]+\.css', path))
-    js_sources = {Path(path).name: data.decode('utf8') for path, data in sorted(files.items()) if path.endswith('.js')}
     entry_name = Path(entry_js).name
-    chunks, chunk_rank = _topo_chunks(js_sources, entry_name)
 
     def css_sort_key(path: str) -> tuple[int, int, str]:
         if path == entry_css:
@@ -194,7 +204,10 @@ def standalone(files: dict[str,bytes]) -> bytes:
     css = re.sub(r'url\(\.\./(assets/[\w./-]+)\)', lambda m:'url('+uri(m[1])+')', css)
     # Vite quotes inline SVGs that contain spaces. Only embedded data and
     # same-document fragments may remain after replacing bundled assets.
-    if re.search(r"""url\((?!\s*["']?(?:data:|#))""", css, re.I) or '</style' in css.lower():
+    # Vite percent-encodes fragment paints inside embedded gradients, e.g.
+    # fill='url(%23cloud)'. Inspect CSS tokens outside those quoted payloads.
+    outside = re.sub(r'url\("data:image/svg\+xml,[^"]*"\)', '', css, flags=re.I)
+    if re.search(r"""url\((?!\s*["']?(?:data:|#))""", outside, re.I) or '</style' in css.lower():
         raise ValueError('Unresolved CSS dependency')
     page = re.sub(r'\s*<link rel="modulepreload"[^>]*>', '', page)
     replace_once(f'<link rel="stylesheet" crossorigin href="./{entry_css}">', f'<style>{css}</style>')
@@ -271,4 +284,6 @@ if __name__ == '__main__':
     if args.destination:
         package(args.build, args.destination)
     else:
-        print(f'Verified {len(verify(args.build))} public files')
+        files = verify(args.build)
+        _ordered_scripts(files)
+        print(f'Verified {len(files)} public files')

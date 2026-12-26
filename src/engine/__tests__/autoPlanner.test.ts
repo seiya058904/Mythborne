@@ -107,8 +107,11 @@ describe('Public-information turn search', () => {
   it('passes with mana to spare, retaining a heal and an interruption until their effects matter', () => {
     const s = position('5-3', ['art_golden_elixir', 'guard_dinghai']);
     expect(proposed(s)).toEqual([]);
-    s.units[0].hp = 1;
+    // Nezha at the front can now recover from lethal damage on his own.
+    const wound = s.units.find(u => u.deityId === 'baize')!;
+    wound.hp = 1;
     expect(proposed(s)).toContain('art_golden_elixir');
+    wound.hp = wound.maxHp;
     const boss = s.units.find((u) => u.isBoss)!;
     boss.rage = 100;
     boss.intent = {

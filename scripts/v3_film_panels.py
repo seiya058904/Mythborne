@@ -11,7 +11,7 @@ SIZES=[(1280,720),(1920,1080),(1024,576),(844,390),(667,375),(393,852),(320,568)
 
 
 def open_menu(page,tab):
-    page.locator(f'[data-open-modal={tab}]').first.click()
+    page.locator(f'[data-open-modal={tab}]:visible').first.click()
     page.wait_for_selector(f'dialog[open] .sheet-{tab}')
     page.wait_for_timeout(240)
 
@@ -48,7 +48,7 @@ def capture(page,out,tab):
         page.wait_for_timeout(230)
         page.screenshot(path=out/f'{tab}-{w}.png')
         row=page.evaluate("""()=>{
-          const panel=document.querySelector('dialog[open] .paper-card');
+          const panel=document.querySelector('dialog[open] :is(.paper-card,.preference-scroll)');
           const body=panel.querySelector('.paper-content');
           const b=panel.getBoundingClientRect();
           const crop=[...panel.querySelectorAll('button,label,output,article,header,footer')].filter(el=>el.clientWidth>0&&el.scrollWidth-el.clientWidth>3);
@@ -77,31 +77,43 @@ def open_at(page,url):
 
 def settings(page,out,url):
     open_menu(page,'settings')
+    def pane(key):
+        tab=page.locator(f'[data-pref-pane={key}]')
+        if tab.is_visible():
+            tab.click()
+            assert tab.get_attribute('aria-pressed')=='true'
     for speed in [3,1,2]:
         page.locator(f'[data-pref-speed="{speed}"]').click()
         assert page.evaluate('game.settings.battleSpeed===game.sound.settings.battleSpeed')
     for tier in ['low','medium','auto','high']:
+        pane('picture')
         page.locator(f'[data-set-qual={tier}]').click()
         if tier!='auto':
             assert page.evaluate('game.gl.qualityTier')==tier
         else:
             expected={'high':'高','medium':'中','low':'低'}[page.evaluate('game.gl.qualityTier')]
             assert expected+'画质' in page.locator('[data-quality-note]').inner_text()
+            pane('sound')
             page.locator('#set-master').focus()
             page.evaluate('()=>{for(let i=0;i<200;i++)game.gl.recordFrameMs(75)}')
             page.wait_for_function("document.querySelector('[data-quality-note]').textContent.includes('低画质')")
             assert page.evaluate("document.activeElement.id==='set-master'")
+    pane('sound')
     page.locator('#set-muted').check()
     assert page.locator('[data-listen]').is_disabled()
     page.locator('#set-muted').uncheck()
     page.locator('[data-listen]').click()
+    pane('war')
     page.locator('#set-auto').uncheck()
     page.locator('#set-skip-ult').check()
-    page.locator('#set-reduced').check()
     page.locator('#set-fast').check()
-    assert page.evaluate("""()=>[...document.querySelectorAll('.setting-check input')].every(
+    pane('picture')
+    page.locator('#set-reduced').check()
+    assert page.locator('.pref-toggle').count()==6
+    assert page.evaluate("""()=>[...document.querySelectorAll('.pref-toggle')].every(
         node=>getComputedStyle(node,'::after').content.includes(node.checked?'开':'关'))""")
     assert page.evaluate('game.gl.settings.reducedMotion && game.sound.settings.reducedMotion && game.fx.reducedMotion && !game.battleAutoPlay')
+    pane('sound')
     slider=page.locator('#set-sfx')
     box=slider.bounding_box()
     x,y=box['x']+6,box['y']+box['height']/2
@@ -115,8 +127,9 @@ def settings(page,out,url):
     vol=page.evaluate('game.settings.sfxVol')
     assert .56<vol<.71 and page.evaluate('game.settings.sfxVol===game.sound.settings.sfxVol')
     page.keyboard.press('F3')
-    assert page.evaluate("game.showPerfHud && document.activeElement.id==='set-sfx'")
+    assert page.evaluate("game.showPerfHud && document.activeElement.id==='set-sfx' && document.querySelector('#btn-toggle-perf').checked")
     page.keyboard.press('F3')
+    assert not page.locator('#btn-toggle-perf').is_checked()
     page.screenshot(path=out/'settings-adjusted.png')
     page.keyboard.press('Escape')
     persisted=page.evaluate('game.settings')
@@ -238,7 +251,7 @@ def battle_panels(page,out):
             page.set_viewport_size({'width':w,'height':h})
             page.wait_for_timeout(240)
             q=page.evaluate("""()=>{
-             const header=document.querySelector('.paper-card>header'),button=header.querySelector('button');
+             const header=document.querySelector('dialog[open] :is(.paper-card,.preference-scroll)>header'),button=header.querySelector('button');
              const box=button.getBoundingClientRect();
              const title=header.querySelector('h2');
              return [title.scrollWidth-title.clientWidth,

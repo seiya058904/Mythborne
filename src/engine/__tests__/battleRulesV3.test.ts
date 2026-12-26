@@ -85,11 +85,15 @@ describe('Impact order and actual battle contribution', () => {
       ...SECRET_SCROLLS.array_zhuxian.arraySpec!, team: 'enemy', name: '诛仙剑阵',
       anchorUid: foes[0].uid, turnsLeft: 3, scrollId: 'array_zhuxian',
     };
+    foes[0].rage = 55;
+    mark(foes[0], 'shield', foes[0].maxHp);
     const events = arm(state, 'art_break_array');
     const index = events.findIndex((e) => e.type === 'array_broken');
     expect(index).toBeGreaterThan(events.findIndex((e) => e.type === 'damage'));
-    expect(events[index + 1]).toMatchObject({ type: 'status', kind: 'def_down' });
-    expect(events[index + 2]).toMatchObject({ type: 'status', kind: 'burn' });
+    expect(foes[0].hp).toBeLessThan(foes[0].maxHp);
+    expect(getShieldTotal(foes[0])).toBe(foes[0].maxHp);
+    expect(events[index + 1]).toMatchObject({ type: 'rage', targetUid: foes[0].uid, delta: -25 });
+    expect(getStatus(foes[0], 'burn')).toBeUndefined();
   });
 
   it('finishes a lethal first hit without a phase heal, extra hits, status or duplicate death', () => {
@@ -117,12 +121,12 @@ describe('Impact order and actual battle contribution', () => {
       expect(impact).toBeGreaterThan(-1);
       expect(events[impact]).toMatchObject({ effective: 1, hpAfter: 0 });
       expect(events[impact + 1]).toMatchObject(guardian
-        ? { type: 'guardian_triggered', savedUid: hero.uid, savedHp: Math.round(hero.maxHp * 0.28) }
+        ? { type: 'guardian_triggered', savedUid: hero.uid, savedHp: Math.round(hero.maxHp * 0.35) }
         : { type: 'death_intercept', targetUid: hero.uid, healAmount: Math.round(hero.maxHp * 0.38) });
       expect(hero.alive).toBe(true);
       expect(hero.passiveUsed).toBe(!guardian);
       if (guardian) {
-        const shield = Math.round(hero.maxHp * 0.22);
+        const shield = Math.round(hero.maxHp * 0.25);
         expect(events.find((event) => event.type === 'shield')).toMatchObject({ amount: shield, shieldAfter: shield });
         expect(state.cardShielding).toBe(shield);
       }
@@ -157,7 +161,7 @@ describe('Impact order and actual battle contribution', () => {
     const { state, allies: [hero] } = fixture(['pangu'], { relics: ['merit_golden_lotus'] });
     hero.hp -= 12;
     hero.statuses = [];
-    const cap = Math.round(hero.maxHp * 0.48);
+    const cap = hero.maxHp;
     mark(hero, 'shield', cap - 5);
     const events = arm(state, 'merit_golden_lotus');
     expect(events.find((e) => e.type === 'shield')).toMatchObject({ amount: 5, shieldAfter: cap });
@@ -254,7 +258,7 @@ describe('Turn economy, status lifetimes and reactions', () => {
     expect(hits.filter((e) => e.isReaction)).toHaveLength(5);
     const direct = hits.filter((e) => !e.isReaction);
     expect(direct).toHaveLength(5);
-    expect(direct[0].amount / direct[4].amount).toBeCloseTo(2.1 / 1.65, 1);
+    expect(direct[0].amount / direct[4].amount).toBeCloseTo(2.96 / 2.43, 2);
   });
 
   it('allows only one reaction per attacker and target, but a single bolt can arc to another target', () => {
@@ -310,8 +314,8 @@ describe('Displayed values and their combat sources', () => {
 
   it('quotes each empowered guardian consistently on the card and in the armed slot, including caps', () => {
     for (const [id, expected] of [
-      ['guard_dinghai', '51.3%'], ['guard_jinguang', '29.7%'], ['guard_qimen', '114.75%'],
-      ['guard_qingxin', '20点怒气'], ['guard_tishen', '37.8%'],
+      ['guard_dinghai', '80%'], ['guard_jinguang', '33.75%'], ['guard_qimen', '114.75%'],
+      ['guard_qingxin', '8%'], ['guard_tishen', '45%'],
     ]) {
       const { state } = fixture(['nezha'], { relics: ['taiji_scroll'], scrolls: [id] });
       const details = getGuardianDetails(state, id)!;
@@ -322,28 +326,30 @@ describe('Displayed values and their combat sources', () => {
       expect(state.playerGuardian?.bossFallbackDesc).toEqual(details.bossFallbackDesc);
     }
     const { state } = fixture(['nezha'], { relics: ['taiji_scroll'], treasureLevel: 20, refine: 5 });
-    expect(getGuardianDetails(state, 'guard_dinghai')!.desc).toContain('55%');
-    expect(getGuardianDetails(fixture(['nezha']).state, 'guard_dinghai')!.desc).toContain('38%');
+    expect(getGuardianDetails(state, 'guard_dinghai')!.desc).toContain('80%');
+    expect(getGuardianDetails(fixture(['nezha']).state, 'guard_dinghai')!.desc).toContain('60%');
   });
 
   it('shows the equipped Hetu bonus on cards and active formations without gifting it to the opponent', () => {
     const { state, allies: [hero] } = fixture(['yunxiao'], { relics: ['luo_shu_hetu'], scrolls: ['array_zhuxian'] });
     const info = getFormationDetails(state, 'array_zhuxian')!;
-    expect(info.desc).toContain('18.2%');
-    expect(info.anchorBonusDesc).toContain('31.2%');
-    expect(info.anchorBonusDesc).toContain('26%');
+    expect(info.desc).toContain('32.5%');
+    expect(info.anchorBonusDesc).toContain('14%');
+    expect(info.teamBonusDesc).toContain('45%');
+    expect(info.teamBonusDesc).toContain('6次');
     expect(info.duration).toBe(4);
     expect([...state.hand, ...state.drawPile].find((c) => c.sourceId === 'array_zhuxian')?.desc).toEqual(info.desc);
     arm(state, 'array_zhuxian');
     expect(state.playerArray?.anchorBonusDesc).toBe(info.anchorBonusDesc);
-    expect(getEffectiveAtk(state, hero)).toEqual(Math.round(hero.atk * 1.312));
+    expect(getEffectiveAtk(state, hero)).toEqual(Math.round(hero.atk * 1.325));
     const enemy = getFormationDetails(state, 'array_zhuxian', 'enemy')!;
     expect(enemy.duration).toBe(3);
-    expect(enemy.anchorBonusDesc).toContain('24%');
-    expect(enemy.anchorBonusDesc).not.toContain('追加');
-    expect(getFormationDetails(state, 'array_liangyi', 'enemy')!.teamBonusDesc).not.toContain('护盾');
+    expect(enemy.teamBonusDesc).toContain('25%');
+    expect(enemy.anchorBonusDesc).not.toContain('护盾');
+    expect(getFormationDetails(state, 'array_liangyi', 'enemy')!.teamBonusDesc).toContain('护盾');
     expect(getFormationDetails(state, 'array_bagua', 'enemy')!.anchorBonusDesc).not.toContain('嘲讽');
-    expect(getFormationDetails(state, 'array_wuxing', 'enemy')!.backlashDesc).not.toContain('灵力');
+    expect(getFormationDetails(state, 'array_wuxing', 'enemy')!.backlashDesc).toMatch(/^敌方.*至多25点怒气/);
+    expect(getFormationDetails(state, 'array_wuxing', 'player')!.backlashDesc).toMatch(/^我方.*至多25点怒气/);
   });
 
   it('keeps five distinct formation plates from card inspection through battlefield deployment', () => {

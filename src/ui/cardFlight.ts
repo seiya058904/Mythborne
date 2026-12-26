@@ -455,7 +455,11 @@ export class CardTargetingArcOverlay {
   private ensureMounted(): void {
     if (this.disposed) return;
     if (!this.svg.isConnected) {
-      getOverlayHost().appendChild(this.svg);
+      // Draw the aim line over the field but under the armed-card controls.
+      // A front-rank target can otherwise put the arrowhead on the play button.
+      const field = document.getElementById('card-preview-callout-host')?.parentElement;
+      this.svg.style.zIndex = field ? '23' : '36';
+      (field ?? getOverlayHost()).appendChild(this.svg);
     }
   }
 
@@ -507,12 +511,12 @@ export class CardTargetingArcOverlay {
     }
   }
 
-  public hide(): void {
+  public hide(immediate = false): void {
     if (this.disposed) return;
     this.visible = false;
     this.castReady = false;
     this.svg.classList.remove('is-visible', 'is-cast-ready');
-    if (this.reducedMotion) {
+    if (immediate || this.reducedMotion) {
       this.alpha = 0;
       this.readyBlend = 0;
       this.svg.style.opacity = '0';
@@ -524,14 +528,17 @@ export class CardTargetingArcOverlay {
     }
   }
 
+  // The overlay is reused between fights. Do not retain its previous arena.
+  public detach(): void {
+    this.hide(true);
+    this.activeTargets = [];
+    this.svg.remove();
+  }
+
   public dispose(): void {
+    this.detach();
     this.disposed = true;
     window.removeEventListener('resize', this.boundResize);
-    if (this.rafId !== null) {
-      cancelAnimationFrame(this.rafId);
-      this.rafId = null;
-    }
-    this.svg.remove();
   }
 
   private tick(now: number): void {
