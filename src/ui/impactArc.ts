@@ -1,8 +1,20 @@
 /** One local layer per active number. Work in a fixed oval around the type,
  * independent of DOM measurements, with a small raster on formation cards.
  * Both streams run on the combat clock (including pauses and 2x playback). */
-const arcs=new WeakMap<HTMLElement,{ctx:CanvasRenderingContext2D,frame:number}>();
+interface ArcState {
+  host: HTMLElement;
+  ctx: CanvasRenderingContext2D;
+  frame: number;
+  light: string;
+  turn: string;
+  spread: string;
+  drift: string;
+}
+const arcs=new WeakMap<HTMLElement,ArcState>();
 const TAU=Math.PI*2;
+// Reusable polyline scratch buffer avoids per-frame Path2D heap allocations.
+const MAIN_PTS=new Float32Array(32);
+const BRANCH_PTS=new Float32Array(16);
 const colors={
   violet:['#b857ff','#9d77ff','#ffe8ff'],
   prism:['#21edff','#ff3897','#ffbd38'],
@@ -22,6 +34,18 @@ function star(c:CanvasRenderingContext2D,x:number,y:number,r:number,angle:number
   c.closePath();
 }
 
+function traceBolt(c:CanvasRenderingContext2D,branchLen:number) {
+  c.beginPath();
+  c.moveTo(MAIN_PTS[0],MAIN_PTS[1]);
+  for(let i=2;i<32;i+=2) c.lineTo(MAIN_PTS[i],MAIN_PTS[i+1]);
+  for(let b=0;b<branchLen;b+=8) {
+    c.moveTo(BRANCH_PTS[b],BRANCH_PTS[b+1]);
+    c.lineTo(BRANCH_PTS[b+2],BRANCH_PTS[b+3]);
+    c.lineTo(BRANCH_PTS[b+4],BRANCH_PTS[b+5]);
+    c.lineTo(BRANCH_PTS[b+6],BRANCH_PTS[b+7]);
+  }
+}
+
 function lightning(c:CanvasRenderingContext2D,age:number,grade:keyof typeof colors) {
   const storm=grade==='storm', minor=grade==='violet';
   const palette=colors[grade];
@@ -34,28 +58,30 @@ function lightning(c:CanvasRenderingContext2D,age:number,grade:keyof typeof colo
     const a=phase+TAU*n/count-.62;
     const tint=palette[n];
     const x0=Math.cos(a)*101*radii, y0=Math.sin(a)*34*radii-x0*.061;
-    const chain=new Path2D();
-    chain.moveTo(x0,y0);
-    let x=x0,y=y0;
+    MAIN_PTS[0]=x0; MAIN_PTS[1]=y0;
+    let bLen=0;
     for(let i=1;i<=15;i++){
       const p=a-i*(minor?.077:.099);
       const flicker=Math.sin(61*age+i*5.27+n*3.4)*.38+Math.sin(i*7.6+16*age)*.38;
       const d=Math.sin(i*2.65+n*.7)+flicker;
-      x=Math.cos(p)*(101*radii+d*5);
-      y=Math.sin(p)*(34*radii+d*3.4)-x*.061;
-      chain.lineTo(x,y);
+      const x=Math.cos(p)*(101*radii+d*5);
+      const y=Math.sin(p)*(34*radii+d*3.4)-x*.061;
+      MAIN_PTS[i*2]=x; MAIN_PTS[i*2+1]=y;
       if(i===4||i===11){
         const reach=i===4?1:-1;
-        chain.lineTo(x+Math.cos(p)*7,y+Math.sin(p)*6);
-        chain.lineTo(x+Math.cos(p)*6+reach*6,y+Math.sin(p)*5);
-        chain.lineTo(x+Math.cos(p)*15+reach*9,y+Math.sin(p)*12);
-        chain.moveTo(x,y);
+        const cp=Math.cos(p), sp=Math.sin(p);
+        BRANCH_PTS[bLen]=x; BRANCH_PTS[bLen+1]=y;
+        BRANCH_PTS[bLen+2]=x+cp*7; BRANCH_PTS[bLen+3]=y+sp*6;
+        BRANCH_PTS[bLen+4]=x+cp*6+reach*6; BRANCH_PTS[bLen+5]=y+sp*5;
+        BRANCH_PTS[bLen+6]=x+cp*15+reach*9; BRANCH_PTS[bLen+7]=y+sp*12;
+        bLen+=8;
       }
     }
+    traceBolt(c,bLen);
     c.strokeStyle=tint;
-    c.globalAlpha=.28;c.lineWidth=storm?11:9;c.stroke(chain);
-    c.globalAlpha=.94;c.lineWidth=storm?5.8:4.9;c.stroke(chain);
-    c.globalAlpha=1;c.lineWidth=2.1;c.strokeStyle='#fffbe8';c.stroke(chain);
+    c.globalAlpha=.28;c.lineWidth=storm?11:9;c.stroke();
+    c.globalAlpha=.94;c.lineWidth=storm?5.8:4.9;c.stroke();
+    c.globalAlpha=1;c.lineWidth=2.1;c.strokeStyle='#fffbe8';c.stroke();
     c.beginPath();
     star(c,x0,y0,10+3*Math.cos(16*age+n),.19*Math.sin(age*9));
     for(let k=1;k<(minor?5:9);k++) {
@@ -86,19 +112,24 @@ export function drawArc(el:HTMLElement,age:number,quiet:boolean) {
   const grade=(el.dataset.grade||el.parentElement?.parentElement?.dataset.grade) as keyof typeof colors;
   const duration=grade==='storm'?2.08:grade==='prism'?1.75:1.34;
   if(quiet || age<0 || age>=duration || !colors[grade]) {
-    if(arcs.has(el)) {
-      el.style.setProperty('--arc-light','0');
-      arcs.get(el)!.frame=-1;
+    const prev=arcs.get(el);
+    if(prev) {
+      if(prev.light!=='0'){
+        prev.host.style.setProperty('--arc-light','0');
+        prev.light='0';
+      }
+      prev.frame=-1;
     }
     return;
   }
+  const narrow=typeof window!=='undefined' && window.innerWidth<720;
   let arc=arcs.get(el);
   if(!arc) {
     const host=el.querySelector<HTMLElement>('.damage-arc');
     if(!host)return;
     const layer=document.createElement('canvas');
     layer.setAttribute('aria-hidden','true');
-    const scale=el.dataset.pinned?1:2;
+    const scale=el.dataset.pinned || narrow ? 1 : 2;
     layer.width=280*scale;layer.height=130*scale;
     // These tiny, rapidly replaced layers rasterize cheaply on the CPU.
     // Avoid setting up a separate accelerated backing store on each hit.
@@ -107,18 +138,25 @@ export function drawArc(el:HTMLElement,age:number,quiet:boolean) {
     ctx.setTransform(scale,0,0,scale,140*scale,65*scale);
     ctx.lineJoin=ctx.lineCap='round';
     host.append(layer);
-    arc={ctx,frame:-1};
+    arc={host,ctx,frame:-1,light:'',turn:'',spread:'',drift:''};
     arcs.set(el,arc);
   }
-  const frame=Math.floor(age*48);
+  const rate=el.dataset.pinned || narrow ? 30 : 48;
+  const frame=Math.floor(age*rate);
   if(arc.frame===frame)return;
   arc.frame=frame;
   const t=age/duration,phase=Math.sin(18*age);
   const strength=Math.min(1,age/.09,(1-t)*3);
-  el.style.setProperty('--arc-light',(strength*(.94+.06*phase)).toFixed(2));
-  el.style.setProperty('--arc-turn',(phase*6-8*t).toFixed(1)+'deg');
-  el.style.setProperty('--arc-spread',(.72+.28*Math.min(1,age/.138)+.038*t).toFixed(3));
-  el.style.setProperty('--arc-drift',(.4*t).toFixed(3)+'em');
+  const light=(strength*(.94+.06*phase)).toFixed(2);
+  const turn=(phase*6-8*t).toFixed(1)+'deg';
+  const spread=(.72+.28*Math.min(1,age/.138)+.038*t).toFixed(3);
+  const drift=(.4*t).toFixed(3)+'em';
+  // Scope arc CSS variables to .damage-arc so the parent numeral text is never re-styled.
+  const s=arc.host.style;
+  if(arc.light!==light){s.setProperty('--arc-light',light);arc.light=light;}
+  if(arc.turn!==turn){s.setProperty('--arc-turn',turn);arc.turn=turn;}
+  if(arc.spread!==spread){s.setProperty('--arc-spread',spread);arc.spread=spread;}
+  if(arc.drift!==drift){s.setProperty('--arc-drift',drift);arc.drift=drift;}
   arc.ctx.clearRect(-140,-65,280,130);
   lightning(arc.ctx,age,grade);
 }

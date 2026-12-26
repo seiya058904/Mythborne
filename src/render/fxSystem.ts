@@ -129,6 +129,8 @@ const MAX_RINGS = 34;
 const MAX_BEAMS = 26;
 const MAX_SLASHES = 28;
 const MAX_LIGHTS = 26;
+const MAX_FLAMES = 24;
+const MAX_CLIPS = 20;
 const MAX_PROPS = 36;
 
 function resolveColorRgb(color: [number, number, number] | string): [number, number, number] {
@@ -145,6 +147,7 @@ function resolveColorRgb(color: [number, number, number] | string): [number, num
 }
 
 export class FxSystem {
+  public compactViewport = false;
   private _impacts?: BattleImpact;
   public get impacts(): BattleImpact {
     if (!this._impacts) {
@@ -275,7 +278,8 @@ export class FxSystem {
   }
 
   public spawnLight(x: number, y: number, r: number, color: [number, number, number, number], life = 0.45, additive = true): void {
-    if (this.lights.length >= MAX_LIGHTS) this.lights.shift();
+    const cap = this.compactViewport ? 16 : MAX_LIGHTS;
+    if (this.lights.length >= cap) this.lights.shift();
     this.lights.push({ x, y, r, color, t: 0, life, additive });
   }
 
@@ -291,7 +295,8 @@ export class FxSystem {
     additive = true,
     squashY = 1.0,
   ): void {
-    if (this.rings.length >= MAX_RINGS) this.rings.shift();
+    const cap = this.compactViewport ? 20 : MAX_RINGS;
+    if (this.rings.length >= cap) this.rings.shift();
     this.rings.push({ x, y, r0, r1, t: 0, life, thick, color, bagua, additive, squashY });
   }
 
@@ -326,6 +331,8 @@ export class FxSystem {
   }
 
   public spawnFlame(x: number, y: number, r: number, color: [number, number, number, number], life = 0.55): void {
+    const cap = this.compactViewport ? 14 : MAX_FLAMES;
+    if (this.flames.length >= cap) this.flames.shift();
     this.flames.push({ x, y, r, t: 0, life, seed: Math.random() * 40, color });
   }
 
@@ -345,6 +352,8 @@ export class FxSystem {
     rot = 0,
     additive = true,
   ): void {
+    const cap = this.compactViewport ? 12 : MAX_CLIPS;
+    if (this.clips.length >= cap) this.clips.shift();
     this.clips.push({ clipId, x, y, w, h, rot, t: 0, duration, tint, additive });
   }
 
@@ -360,9 +369,13 @@ export class FxSystem {
     kind: 'spark' | 'star' | 'shard' = 'spark',
     additive = true,
   ): void {
-    const cap = this.reducedMotion || this.turbo || this.particles.length > MAX_PARTICLES - 40 ? Math.ceil(count * 0.35) : count;
+    const maxPool = this.compactViewport ? 220 : MAX_PARTICLES;
+    const densityScale = this.reducedMotion || this.turbo || this.particles.length > maxPool - 40
+      ? 0.35
+      : this.compactViewport && this.particles.length > 64 ? 0.68 : 1;
+    const cap = densityScale < 1 ? Math.max(1, Math.ceil(count * densityScale)) : count;
     for (let i = 0; i < cap; i++) {
-      if (this.particles.length >= MAX_PARTICLES) break;
+      if (this.particles.length >= maxPool) break;
       const ang = Math.random() * Math.PI * 2;
       const spd = speed * (0.35 + Math.random() * 0.85);
       this.particles.push({

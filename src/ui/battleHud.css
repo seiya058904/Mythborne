@@ -12,7 +12,7 @@
 }
 /* A boss may change phase between two hits of the same cast. Share the
    vacant hand area, keeping both the running count and the final total. */
-.skirmish > #action-scroll:not([hidden]):has(+ #cinematic-banner-host > .phase-scroll) {
+.skirmish.has-phase-scroll > #action-scroll:not([hidden]) {
   bottom:clamp(1px,calc(.75 * var(--dock-h) - 1.13 * var(--tall)),calc(.18 * var(--dock-h)));
 }
 .skirmish > #action-scroll:not([hidden]) + #cinematic-banner-host > .phase-scroll {
@@ -148,7 +148,8 @@
   contain:layout style;
 }
 /* During the landing the presentation clock supplies the opacity on each frame. */
-.skirmish:has(> .muster-seal) button.battle-unit-ov { transition:none; }
+.skirmish.mustering button.battle-unit-ov { transition:none; }
+.skirmish.resolving button.battle-unit-ov { will-change:transform; }
 .skirmish .battle-unit-ov.enemy { --unit-color:#ff6555; }
 .battle-unit-ov:is(:hover,:focus-visible) { z-index:5; }
 .bu-preview-ring { position:absolute; inset:-5%; border:1px solid transparent; pointer-events:none; }
@@ -373,7 +374,7 @@
 .hand-fan-stage { z-index:1; position:relative; width:100%; height:100%; perspective:980px; }
 .hand-empty-hint { position:absolute; bottom:21%; width:100%; text-align:center; font-size:var(--small); color:var(--paper); }
 #card-preview-callout-host { position:absolute; inset:0; z-index:24; pointer-events:none; }
-.skirmish:has(.has-cast-ready) #card-preview-callout-host { visibility:hidden; }
+.skirmish.has-cast-ready #card-preview-callout-host { visibility:hidden; }
 .card-preview-callout {
   position:absolute; left:50%; transform:translateX(-50%); top:calc(var(--header-h) + 8px);
   display:flex; flex-direction:column; gap:9px; padding:13px 16px;
@@ -811,7 +812,7 @@ body.calm .skirmish * { transition-duration:0s!important; }
 .intent-guide>div b { font:400 clamp(19px,1.9vw,61px)/1.15 var(--brush); color:#ffeed2; }
 @keyframes trace-plan { to { stroke-dashoffset:-7.35; } }
 @media(max-width:1090px),(max-height:520px) {
-  .skirmish:has(.intent-guide) .compact-wing { visibility:hidden; }
+  .skirmish.has-intent .compact-wing { visibility:hidden; }
   .intent-guide>div {
     top:var(--header-h); padding:0 1em; height:22px; display:flex; align-items:center; gap:.62em;
     background:#25130bf7; border:1px solid #b07e42; border-radius:8px 2px;

@@ -203,6 +203,7 @@ export class BattleChoreographer {
   public get actingUid(): string | null { return this.action?.cast.casterUid ?? null; }
   public get focusTargetUid(): string | null { return this.action?.targetUid ?? null; }
   public get highlighting(): boolean { return !!this.action?.strong && !this.effects?.turbo; }
+  public get inContact(): boolean { return !!(this.action?.atContact || this.hitstopTimer > 0); }
   public hasResponded(uid: string): boolean { return this.action?.responded.has(uid) ?? false; }
   /** Keep the attacker's HP and self effects on its own rank for the
    * entire lunge, including the interval before a drain or counter. */

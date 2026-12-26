@@ -27,13 +27,13 @@
 }
 /* All movement is evaluated on the action clock, including the glyphs.
    The two controls for speed and pause stay on screen during an ultimate. */
-.skirmish:has(> #cinematic-banner-host .cinema) :is(#battle-units-layer,#battle-intent-layer,#action-scroll,.war-wing,.battle-hand-dock) {
+.skirmish.has-cinema :is(#battle-units-layer,#battle-intent-layer,#action-scroll,.war-wing,.battle-hand-dock) {
   visibility: hidden;
 }
-.skirmish:has(> #cinematic-banner-host .cinema) .war-court {
+.skirmish.has-cinema .war-court {
   background: linear-gradient(#080614a1,transparent);
 }
-.skirmish:has(> #cinematic-banner-host .cinema) :is(.battle-stage-title,#battle-round-pill,.boss-top-banner) {
+.skirmish.has-cinema :is(.battle-stage-title,#battle-round-pill,.boss-top-banner) {
   visibility: hidden;
 }
 .cinema {
@@ -126,7 +126,7 @@
 }
 .battle-unit-ov.in-action { opacity: .15; }
 @media (max-aspect-ratio: 123/100), (width < 536px) {
-  .skirmish:has(> #cinematic-banner-host.unfolding-relic) .battle-unit-ov:not(.is-gone) { opacity: .15; }
+  .skirmish.unfolding-relic .battle-unit-ov:not(.is-gone) { opacity: .15; }
   /* In a vertical field the approach passes under the victim's HP bar.
      Restore it at the exact event where the amount changes. */
   .skirmish:not(.focusing) .battle-unit-ov.enemy.contact-target:not(.has-responded) .bu-plate {
@@ -148,7 +148,8 @@
   --number: clamp(26px,2.8vw,46px);
   position: absolute; pointer-events: none;
   text-align: center; white-space: nowrap; color: #fff9e4; line-height: 1;
-  transform: translate(-50%,-50%);
+  transform: translate3d(-50%,-50%,0);
+  will-change: transform, opacity;
   text-shadow:0 2px #160708,0 1px 3px #060304,0 0 5px #060406;
 }
 .float-text b {
@@ -367,6 +368,13 @@
   inset:-.095em -.3em -.085em;
   rotate:calc(var(--arc-turn,0deg) * .32 - 5deg);
 }
+/* Raster the SVG at strike size once. The tiny number in the primer alone
+   doesn't exercise the same GPU path as a full-size storm hit. */
+#fx-text-layer .battle-primer::before {
+  content:""; position:absolute; left:15%; top:40%;
+  width:380px; height:105px; will-change:transform;
+}
+#fx-text-layer .battle-primer::before,
 [data-grade="storm"] .damage-arc {
   background:url('./storm.svg') center/100% 100% no-repeat;
   inset:-.23em -.74em -.19em;
@@ -493,13 +501,29 @@
 #fx-text-layer .float-text[data-close][data-force]:not([data-pinned]) b {
   text-shadow:0 .047em var(--tone),0 .084em #2e090c,0 0 .27em #ff8f2344;
 }
+@media(max-width:720px),(pointer:coarse){
+  /* Avoid per-frame offscreen brightness filter passes on mobile floating numerals. */
+  #fx-text-layer .float-text b[data-face]:not([data-accent])::after { filter:none; }
+}
 @media(width<570px),(height<465px){
   #fx-text-layer .float-text[data-pinned]:not(.ft-minor) span:not([data-full]) {
     font-size:clamp(11px,3.06vw,13px); letter-spacing:-.02em;
   }
+  #fx-text-layer .float-text.ft-aoe span {
+    font-size:11px; margin-bottom:0; padding:.02em .22em;
+  }
   #fx-text-layer .float-text:not(.ft-minor) span:not([data-full])::after {
     inset:-.32em -.99em -.21em;
   }
+  #fx-text-layer .ft-crit b {
+    text-shadow:0 2px #fe6c2e,0 0 8px #ff702170;
+  }
+  #fx-text-layer [data-pinned][data-grade="storm"] .damage-arc { inset:-.12em -.26em; }
+  #fx-text-layer [data-pinned][data-grade="prism"] .damage-arc { inset:-.06em -.14em; }
+  #fx-text-layer [data-pinned] .damage-arc::before,
+  #fx-text-layer [data-pinned] .damage-arc::after { width:.72em; height:1.05em; top:-.04em; }
+  #fx-text-layer [data-pinned] .damage-arc::before { left:-.24em; }
+  #fx-text-layer [data-pinned] .damage-arc::after { right:-.26em; }
   #fx-text-layer [data-loss]:not(.ft-minor)::after {
     writing-mode:horizontal-tb; font-size:11px; letter-spacing:0;
     transform:rotate(-5deg); right:-.53em; top:calc(100% + 3px); padding:.14em .3em;

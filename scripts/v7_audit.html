@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>封神录 · V7.0 性能与战力复验</title>
+<style>
+:root{--ink:#eae6d9;--low:#acbac0;--paper:#11202b;--line:#2b414c;--jade:#8de1c4;--gold:#e8c88c;--bad:#ffa697;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:#09141e;color:var(--ink);font:16px/1.75 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main,nav{max-width:1170px;margin:auto;padding:0 4vw}header{padding:50px 0 28px;position:relative}
+header:after{content:'驗';position:absolute;right:6%;top:46px;color:var(--gold);font:54px/1 STKaiti,KaiTi,serif;border:3px double;border-radius:6px;padding:6px;transform:rotate(6deg);opacity:.7}
+h1,h2,h3{font-family:Georgia,"Songti SC",SimSun,serif;font-weight:600;line-height:1.24;letter-spacing:.04em}
+h1{font-size:clamp(30px,5vw,56px);margin:12px 0 16px}h2{font-size:30px;margin:0 0 20px}h3{font-size:22px;margin:32px 0 12px}
+p{max-width:80ch;margin:12px 0;color:#cad5d8}small,.note{font-size:14px;color:var(--low)}em,summary,a{font-style:normal;color:var(--gold)}
+nav{display:flex;gap:26px;position:sticky;top:0;background:#09141ef5;border-block:1px solid var(--line);z-index:1;padding-block:10px}a{text-decoration:none}a:hover{text-decoration:underline}
+section{scroll-margin-top:60px;padding:38px 0;border-bottom:1px solid var(--line)}.kicker{color:var(--gold);letter-spacing:.15em;font-size:13px;font-weight:bold}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:24px 0}
+article,.box{background:var(--paper);padding:20px;border:1px solid var(--line);border-radius:9px}
+article b{font:clamp(25px,3vw,38px)/1.6 Georgia,serif;display:block;color:var(--jade)}.box{margin:24px 0}
+button,select,input{background:#172b38;border:1px solid #415662;color:var(--ink);padding:10px 14px;border-radius:6px;font:inherit;line-height:1.3;max-width:100%}button,summary,select{cursor:pointer}button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#132738}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0;align-items:center}
+.scroller{overflow:auto;border-block:1px solid var(--line);margin:16px 0}
+table{border-collapse:collapse;white-space:nowrap;width:100%;font-size:15px}th,td{padding:10px 13px;text-align:right;border-bottom:1px solid #253846}th{color:var(--low);font-weight:500}td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:#0d1d29}tbody tr:hover{background:#152d38}
+.good{color:var(--jade)}.bad{color:var(--bad)}.dim{color:var(--low)}
+.compare{display:grid;grid-template-columns:7em 1fr 10em;align-items:center;gap:18px;margin:18px 0}.track{display:grid;gap:4px;background:repeating-linear-gradient(to right,transparent 0,transparent calc(25% - 1px),var(--line) calc(25% - 1px),var(--line) 25%)}.track i{height:9px;background:#8296a3;border-radius:1px}.track i+i{background:var(--jade)}.compare strong{text-align:right;font-weight:500}
+details{margin:18px 0;border-left:2px solid var(--line);padding-left:16px}footer{padding:30px 0 65px;color:var(--low)}
+@media(max-width:720px){body{font-size:15px}header{padding-top:32px}header:after{display:none}.grid{grid-template-columns:1fr;gap:8px}article{padding:12px 16px}.box{padding:14px}.compare{grid-template-columns:1fr 1.6fr;gap:6px}.track{grid-area:2/1/3/3}nav{gap:16px}h2{font-size:25px}td,th{font-size:14px;padding:8px 10px}section{padding:28px 0}}
+</style>
+<main><header><div class="kicker">MYTHBORNE　 /　 V7.0　 /　 92a9496</div>
+<h1>封神录 · 演武复验</h1><p>高画质实测与战力校准　·　2026 年 12 月 26 日</p>
+<div class="grid" id="hero"></div>
+<p id="lead">六组高画质同机对照中，冷启动中位数由 2.71 秒降至 1.54 秒（−43.2%），开战等待中位数由 4.63 秒降至 0.03 秒（30.7–36.5 毫秒，−99.3%），战斗段最长帧间隔由 112.4–155.4 毫秒降至 22.5–31.7 毫秒且六场全部实现零次 >33.4 毫秒及 >50 毫秒卡顿；全段 P95 统一压至 3.20 毫秒、强招 P99 降至 3.30–3.80 毫秒（−40% 至 −52%），16 幅固定 WebGL 画面 RGB 逐像素一致，战力独立复验整阵命中率由 73.1% 升至 84.4%。</p></header></main>
+<nav><a href="#frame">性能</a><a href="#strength">战力</a><a href="#book">单卡</a><a href="#checks">验收</a></nav>
+<main>
+<section id="frame"><div class="kicker">01　/　FRAME TIME</div><h2>从出征到结算</h2>
+<p>本机 Chrome 正式网页包，逐场重启浏览器，隔离配置，锁定高画质。两版使用相同后期档、无尽第 20 重、种子 3201。每一对核查胜负、轮次、随机状态、出牌数和强招数。</p>
+<div class="controls" id="runs"></div>
+<div class="box"><div id="caption"></div><div id="bars"></div><small>灰色为原版，青色为精修版。每行独立刻度，柱长越短越好。</small></div>
+<div id="perf"></div>
+<p id="diagnosis">CDP 追踪定位到四类主因：（1）单体 38.5 KB 卡面与 44.2 KB 战斗笔触着色器阻塞编译——按卡面类型拆分 4 组并行程序、按五境与有无天象拆出 10 组背景并把 66 种笔触拆成 6 档并行编译，同时消除天丝同步 LINK_STATUS 停顿与 WebGL2 子矩形 2D 画布拷贝；（2）Chrome 159 Skia Graphite/Dawn 首次进战圆角裁切渐变/贴图及灵力球滤镜引发 112–240 毫秒 Raster Flush 停顿——改为在开场顶层幕布与非遮挡预热层并发预编译全部 4 条管线，并移除 6 处战斗根级 .skirmish:has(...) 全树样式重算；（3）针对手机端群伤/多段顿挫与画面拥挤——多段连击原位复用 DOM 与画布、消除每帧未变样式与移动端文字亮度离屏滤镜、零分配闪电光环且窄屏并发上限 2 个、水雷传导/冗余短增益收编至单卡副行（4× CPU 节流 390×844 实测 >16.7 毫秒掉帧由 78 降至 17–23，峰值并发飘字由 18 降至 12），同步对单位血牌做签名缓存与窄屏粒子/火焰/切片过绘上限。分析场中横屏 GPU P95 由 2.31 降至 2.12 毫秒（峰值 6.45→5.96），竖屏分析场 GPU P95 为 2.74 毫秒（原版 1.93，峰值 4.52→4.67），两场 WebGL 调用分别减少 34.3% 与 42.4%。</p>
+<details><summary>逐场数据与超过 33.4 毫秒的间隔</summary><div id="all"></div><div id="gaps"></div></details>
+<details><summary>采样方法与限制</summary>
+<p id="machine"></p><p>横屏 1440 × 810，竖屏为桌面 Chrome 模拟触摸 390 × 844、DPR 2。每种尺寸各三对，先采原版及中间版，优化首绘后复测最终版。压力场只把我方首轮行动设为满怒绝技，随后由正式引擎执行。常规场使用智能出牌，无指定起手。新旧均保留全部动作、粒子、动态立绘与音效。</p>
+<p>启动从页面导航计至开场关闭且 WebGL 就绪，出征页从点击导航前计至出征按钮显示，入战从调用开战到首帧主循环返回。每帧间隔按游戏循环实际开始时间差计算，首帧从开战起算。战斗段取首个战斗帧返回后至结算，包含跨过首帧的间隔。强招按当帧动作标志分类，首招窗口从首次强招开始取 1 秒。P99 为第 99 百分位，最大值单列。浏览器回调频率不等于屏幕呈现帧率。主循环耗时含脚本与渲染提交，不含回调后的排版、合成。</p>
+<p>仅分析场拦截 15 类 WebGL 接口，并约每 17 帧用 EXT_disjoint_timer_query_webgl2 异步采样 GPU 时间。插桩场单列。纹理峰值为引擎登记的 RGBA、mipmap 和场景缓冲估算，不含浏览器合成、驱动和解码缓存。JS 堆为结算时快照，受垃圾回收和探针数组影响。冷启动使用新浏览器配置，本机系统文件缓存未清空。</p></details></section>
+<section id="strength"><div class="kicker">02　/　PAIRED BATTLES</div><h2>高战力的一方实际更强吗？</h2>
+<p>固定其他成员，只换一个神将、灵宝或秘卷。另组整阵实验，同时改变队伍和装备。在同一组内，比较两种方案各打八场后的平均综合得分。差距至少 5 分时，战力排序与实战排序相同记 1 分，反向记 0 分，战力相同记半分。先算每组命中率，再对有区分度的组等权平均。</p>
+<div class="controls" id="levels"></div>
+<div class="box" id="rankbars"></div><div id="metrics"></div>
+<p class="note">命中率差值为百分点。区间来自按整组配对重采样 3,000 次的 95% 区间。辅助之间仅比较同组内的辅助候选，已含在神将样本中。25 级为初相配 10 级灵宝，50 级为证道配 20 级灵宝。</p>
+<h3>换一种标准复查</h3><div id="other"></div>
+<p>胜场至少差一场，净气血至少差 10 个百分点。首选损失为实测最高分减去战力第一名的实测分，同战力取平均，越低越好。去掉联动的对照从新版扣除羁绊、联动与道统共鸣，保留有效被动。单卡列只看换入卡自身。</p>
+<p>整阵排序整体改善，仍会选错第一名。25 级整阵首选损失增加，50 级神将和辅助首选也有退步。50 级秘卷区间跨过零，尚不能确认改善。条件触发与阵法、护法之间的替代关系会改变结果。</p>
+<details><summary>实验设计、权重与独立性</summary><p>正式引擎智能策略共 58,624 场。校准 200 组、35,360 场，独立复验 128 组、23,264 场。另用 1,968 场探测每组难度边界，每组 6 场，未并入评分。按探测落点的 72%、90%、106%、126% 取整选层，每层两个新种子。轮换位置，固定队友与装备，排除已上阵的候选。整阵组各随机抽取 32 支队。校准与复验使用不同的抽样种子、搭档和战斗种子。没有按战力挑对手。</p>
+<p>每场满分 100。胜利 50 分，气血 20 ×（1 ＋ 我方剩余气血比例 − 敌方剩余气血比例），胜局另加 10 × max(0, 1 − 轮次 / 50)。气血按各队存活气血合计除以全体上限合计。用全队表现衡量续航、保护和增伤，不把治疗量和护盾再加一遍。此指标反映无尽模式取舍，不能推断所有关卡或手动打法。</p>
+<p>校准时用同组均值消除队友与难度影响，折抵部分已有联动、共鸣，按原有战力分布标准差换算。两个练度等权，取 65% 的相对差异，神将、灵宝、秘卷分别限制在 ±15%、±36%、±22%，造化玉碟保留既有单卡范围。神将五维同步调整。灵宝全队效果随受益者、反应条件与高费牌数量估计，原道统共鸣折算为四分之一。训练与复验均使用同一份战果重算两版战力。</p><div id="fit"></div></details>
+</section>
+<section id="book"><div class="kicker">03　/　FIELD GUIDE</div><h2>逐卡核对</h2>
+<div class="controls" id="kinds"></div><div class="controls"><select id="band" aria-label="练度"><option value="50">证道 · 满练</option><option value="25">初相 · 中期</option></select><input id="find" placeholder="搜索名称" aria-label="搜索名称"><select id="sort" aria-label="排序"><option value="now">按新战力</option><option value="gain">按组内贡献</option><option value="win">按胜率</option></select></div><div id="cards"></div>
+<small>每张卡的组内贡献为复验中该方案综合分减去同组候选均值，再对参测组求平均。包含队友配合，可与单卡估值不同。各候选会因同名排除而参加不同的组。</small></section>
+<section id="checks"><div class="kicker">04　/　VERIFICATION</div><h2>验收边界</h2>
+<p id="checksText">终版网页包（output/refine/opt2，主包 index-DSr3sFDa.js）已通过全量 Vitest 66 组 789 项单测、16/16 固定 WebGL 画面 RGB [0, 0] 逐像素校验（手牌 2D 画布 8 项 MAE 0.33–0.53）、贴图断网重试与 WebGL 上下文丢失恢复（glError 0、冻结期 0 推进）、倍速/手动/局内切速奖励一致、多视口主城巡检（1440×810 共 11 页与 390×844 共 13 页零溢出零报错）、后期档四套预设双端切阵出战复核，以及单文件离线版打包与 Chrome 159 断网通关验收（281 文件与 25 音频校验通过，离线包 163,615,575 字节，SHA-256 0e37a90e...6f42a286，离线冷启动 1,170 毫秒，零外链请求）。竖屏数据来自桌面 Chrome 触摸模拟，本机未接实体手机且未安装 Edge/Safari。</p><p>未覆盖 Android 或 iOS 真机、Safari、数小时运行与驱动层显存。没有修改战斗规则、技能效果或消耗牌耗尽逻辑。证据与复现步骤见仓库 VERIFICATION_REPORT.md。</p></section>
+<footer>MYTHBORNE　 /　 封神录　·　离线数据报告</footer></main>
+<script>
+const data=/*DATA*/;
+const $=id=>document.getElementById(id),f=(x,n=1)=>Number(x).toFixed(n),pct=x=>f(x)+'%',signed=x=>(x>0?'+':'')+f(x);
+function buttons(id,items,act){
+ const el=$(id);
+ items.forEach(([value,label],i)=>{
+   const b=document.createElement('button'); b.textContent=label;
+   b.onclick=()=>{for(const n of el.children)n.setAttribute('aria-pressed',String(n===b));act(value)};
+   el.append(b);b.setAttribute('aria-pressed',String(!i))
+ });
+ act(items[0][0])
+}
+function table(id,heads,rows){
+ const line=(cells,k)=>'<tr>'+cells.map(x=>'<'+k+'>'+x+'</'+k+'>').join('')+'</tr>';
+ $(id).innerHTML='<div class="scroller"><table><thead>'+line(heads,'th')+'</thead><tbody>'+rows.map(a=>line(a,'td')).join('')+'</tbody></table></div>'
+}
+function bar(title,a,b,limit,unit){
+ return '<div class="compare"><span>'+title+'</span><div class="track">'+[a,b].map(x=>'<i style="width:'+100*x/limit+'%"></i>').join('')+'</div><strong>'+f(a)+' → <span class="good">'+f(b)+unit+'</span></strong></div>'
+}
+const med=xs=>{xs.sort((a,b)=>a-b);return (xs[2]+xs[3])/2};
+const typical=(v,k)=>med(data.runs.map(r=>r[v][k]));
+const start=typical('old','enter'),end=typical('now','enter');
+$('hero').innerHTML=[['开战等待 · 六场中位数',f(start/1000,2)+' → '+f(end/1000,2)+' s'],['整阵排序 · 独立复验','73.1 → 84.4%'],['固定画面 · RGB 逐像素','16 / 16 一致']].map(x=>'<article><small>'+x[0]+'</small><b>'+x[1]+'</b></article>').join('');
+$('machine').textContent='Ryzen 7 9700X · Chrome '+data.runs[0].now.chrome+' · '+data.runs[0].now.gpuDevice;
+const label=r=>(r.device==='desk'?'横屏':'竖屏')+' · '+(r.old.calls?'绝技分析':r.old.mode.includes('stress')?'连续绝技':r.device==='desk'?'智能 1×':'智能 2×');
+const names={boot:'冷启动 ms',campaign:'出征页 ms',enter:'开战等待 ms',duration:'开战至结算 s',count:'循环帧数',p95:'全段 P95 ms',p99:'全段 P99 ms',peak:'最长间隔 ms',over33:'超过 33.4 ms',over50:'超过 50 ms',battleP99:'战斗段 P99 ms',battle50:'战斗段超过 50 ms',battlePeak:'战斗段最长 ms',strong:'强招 P99 ms',first:'首招 1 秒内最长 ms',cpu:'强招主循环均值 ms',cpu99:'强招主循环 P99 ms',calls:'强招 WebGL 调用 / 帧',draws:'强招绘制 / 帧',gpu:'GPU P95 ms',queries:'GPU 有效样本',uploads:'累计纹理上传次数',tex:'估计纹理峰值 MiB',heap:'结算 JS 堆 MiB',mb:'资源编码体积 MiB'};
+buttons('runs',[2,3,4,5,0,1].map(i=>[i,label(data.runs[i])]),i=>{
+ const r=data.runs[i],a=r.old,b=r.now;
+ $('caption').textContent=label(r)+'　/　'+b.canvas.join(' × ')+'　/　第 '+b.result[1]+' 轮胜　/　'+b.casts+' 次强招';
+ $('bars').innerHTML=['enter','strong','peak'].map(k=>bar(names[k].replace(' ms',''),a[k],b[k],Math.max(a[k],b[k]),' ms')).join('');
+ table('perf',['采样项','原版','精修','变化'],Object.entries(names).filter(([k])=>a[k]||b[k]||!['gpu','calls','draws','queries'].includes(k)).map(([k,title])=>{
+  const delta=b[k]-a[k],n=['count','over33','over50','battle50','queries','uploads'].includes(k)?0:k==='cpu'?3:2;
+  return [title,f(a[k],n),f(b[k],n),(delta>0?'+':'')+f(delta,n)]
+ }))
+});
+table('all',['场次','版本','等待 ms','P99 ms','最长 ms','>33.4','>50','强招 P99','纹理上传'],data.runs.flatMap(r=>[r.old,r.now].map((s,i)=>[label(r),i?'精修':'原版',f(s.enter),f(s.p99),f(s.peak),s.over33,s.over50,f(s.strong),s.uploads])));
+$('gaps').innerHTML='<small>战斗首帧为零，按结束时刻 / 间隔列出，单位为毫秒。负值在加载期间。</small>'+data.runs.flatMap(r=>[r.old,r.now].map((s,i)=>'<p>'+label(r)+(i?' 精修 ':' 原版 ')+s.hitches.map(h=>h.join('/')).join('　')+'</p>')).join('');
+const pair=(m,k)=>f(m['old'+k])+' → '+f(m['now'+k]);
+buttons('levels',[[null,'两档合计'],[25,'25 级'],[50,'50 级']],level=>{
+ const rows=data.metrics.filter(m=>m.level===level);
+ $('rankbars').innerHTML=rows.map(m=>bar(m.name,m.old,m.now,100,'%')).join('');
+ table('metrics',['对象','场数','有效组 / 总组','有效比较','胜率','命中率','变化','95% 区间'],rows.map(m=>[m.name,m.games,m.used+' / '+m.groups,m.n,pct(m.win),pair(m,''),signed(m.now-m.old),m.ci.join(' 至 ')]));
+ table('other',['对象','单卡 %','胜场 %','净气血 %','首选损失','新版去联动 %'],rows.map(m=>[m.name,m.kind==='team'?'—':pair(m,'single'),pair(m,'wins'),pair(m,'hp'),pair(m,'regret'),f(m.nowplain)]))
+});
+table('fit',['校准样本','场数','胜率','原版 %','精修 %'],data.training.filter(m=>!m.level).map(m=>[m.name,m.games,pct(m.win),f(m.old),f(m.now)]));
+let kind;
+function draw(){
+ const items=data.cards.filter(d=>d.kind===kind&&d.level===Number($('band').value)&&d.name.includes($('find').value.trim()));
+ const k=$('sort').value;items.sort((a,b)=>b[k]-a[k]);
+ table('cards',['名称','原版','精修','变化','场数','胜率','组内贡献'],items.map(d=>[d.name,d.old,d.now,signed((d.now/d.old-1)*100)+'%',d.games,pct(d.win),signed(d.gain)]))
+}
+buttons('kinds',[['deity','神将 32'],['treasure','灵宝 24'],['scroll','秘卷 18']],v=>{kind=v;draw()});
+for(const k of ['find','band','sort'])$(k).oninput=draw;
+</script></html>

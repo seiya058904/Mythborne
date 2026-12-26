@@ -1,3 +1,4 @@
+import { scrollAdjustment, treasureAdjustment } from './powerCalibration';
 import { MAX_HEROES, MAX_RELICS, MAX_SCROLLS } from './limits';
 import { DEITIES } from '../data/deities';
 import { SECRET_SCROLLS } from '../data/scrolls';
@@ -36,7 +37,7 @@ function reach(target:TargetPattern) {
 export function treasurePower(o:OwnedTreasure): PowerParts {
   const def=TREASURES[o.id];
   if (!def?.active) return parts(0,0);
-  const grade=[300,460,680,960][TREASURE_TIER_INFO[def.tier].rank];
+  const grade=[300,460,680,960][TREASURE_TIER_INFO[def.tier].rank]*(1+(treasureAdjustment[o.id]??0)/100);
   const active=def.active;
   const scale=getTreasureActiveMultiplier(o.level,o.refine);
   const passive=getTreasurePassiveValue(def,o.level,o.refine)/def.passiveVal;
@@ -65,7 +66,7 @@ const scrollValue:Record<string,number>={
 export function cardPower(s:SaveSlotData,kind:Collection,id:string):PowerParts {
   if(kind==='deity')return deityPower(s.roster[id]??{id,level:1,realm:0,stars:1,skillLv:1});
   if(kind==='treasure')return treasurePower(s.treasures[id]??{id,level:1,refine:1});
-  return parts(0,Object.hasOwn(scrollValue,id)?scrollValue[id]:0);
+  return parts(0,Object.hasOwn(scrollValue,id)?scrollValue[id]*(1+(scrollAdjustment[id]??0)/100):0);
 }
 
 export function tacticPower(s:SaveSlotData,category:CombatCardCategory,id:string) {
@@ -74,7 +75,7 @@ export function tacticPower(s:SaveSlotData,category:CombatCardCategory,id:string
 
 // Count opportunities across different heroes. A catalyst can pay out once
 // per round, so do not score its Cartesian product with every possible finisher.
-function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>, relics:string[]) {
+function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>, relics:string[], scrolls:string[]) {
   const links:{name:string;score:number}[]=[];
   const bonds=computeSynergies(heroes);
   const members=heroes.map(id=>{
@@ -128,7 +129,7 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
       best=Math.max(best,Math.min(m.body,sage.body,m.pressure*2)*m.critRoom);
     add('白泽 · 破绽必暴',best*.092);
   }
-  let cover=0;
+  let cover=0, reactions=0;
   for(const a of members) {
     const other=members.find(b=>b.slot===a.slot+(a.slot<3?3:-3));
     if(other) {
@@ -153,9 +154,36 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
       const score=Math.min(a.body,b.body)*.049*chance;
       if(score>peak){peak=score;description=name+' · '+a.name+'与'+b.name;}
     }
+    if(peak>0)reactions++;
     add(description,peak);
   }
   add('前排坚守',cover);
+  // A solo carrier already has the item rating. Value the additional
+  // beneficiaries of team passives, with one shared trigger per round.
+  if (heroes.length>1) {
+    const peers=members.reduce((sum,m)=>sum+m.body,0)*(1-1/heroes.length);
+    for(const id of relics) {
+      const def=TREASURES[id], o=s.treasures[id];
+      const val=getTreasurePassiveValue(def,o.level,o.refine);
+      let share=0;
+      switch(def.passiveKey){
+        case 'primordial_cycle': share=.36*val; break;
+        case 'rage_accel': share=.12*val; break;
+        case 'low_hp_surge': share=.042*val; break;
+        case 'chaos_domination': share=.058*val; break;
+        case 'merit_blessing': share=.041*val; break;
+        case 'element_reaction_mastery':
+          share=.066*val*Math.min(1,reactions/2); break;
+        case 'first_card_refund': {
+          const costs=[...heroes.map(k=>DEITIES[k].exclusive.cost),
+            ...relics.map(k=>TREASURES[k].active!.cost),...scrolls.map(k=>SECRET_SCROLLS[k].cost)];
+          share=.044*Math.min(1,costs.filter(c=>c>=2).length/5);
+          break;
+        }
+      }
+      add(def.name+' · '+def.passiveName,peers*share);
+    }
+  }
   return links;
 }
 
@@ -176,6 +204,7 @@ export function formationPower(s:SaveSlotData) {
     const b=paths.perPathBonus[DEITIES[id].path];
     attunement+=p.body*(.4*b.atkPct+.33*b.hpPct+.22*b.critBonus+.4*b.dmgBonus+.45*b.dmgReduce+.001*b.startRage);
   }
+  const inactive:{id:string;needs:'array'|'guardian'}[]=[];
   const hasFuxiArray=heroes.includes('fuxi') && !!s.roster.fuxi?.awakened;
   for(const id of relics) {
     const p=treasurePower(s.treasures[id]);
@@ -183,16 +212,19 @@ export function formationPower(s:SaveSlotData) {
     const needs=passive==='guardian_empower'?'guardian':passive==='array_fortify'?'array':null;
     // Only apply a specialist passive when there is an eligible card or awakened Fuxi's auto-array.
     if(!needs||scrolls.some(k=>SECRET_SCROLLS[k].category===needs)||(needs==='array'&&hasFuxiArray))treasures+=p.body;
+    else inactive.push({id,needs});
     actives+=p.tactic;
   }
   for(const id of scrolls)manuscripts+=cardPower(s,'scroll',id).tactic;
   if(paths.triSynergyBonus)attunement+=deities*.032;
-  const resonance=Math.round(attunement);
+  // Marginal path bonuses overlap the team's own buffs. Full credit
+  // swamped the measured difference between same-slot relics.
+  const resonance=Math.round(attunement*.25);
   const characterBonds=characterBondPower(heroes,bodies);
-  const links=partnerships(s,heroes,bodies,relics);
+  const links=partnerships(s,heroes,bodies,relics,scrolls);
   const bonds=[...characterBonds,...links].reduce((sum,b)=>sum+b.score,0);
   const deck=exclusives+actives+manuscripts;
   const total=deities+treasures+deck+resonance+bonds;
-  return {total,deities,treasures,deck,exclusives,actives,manuscripts,resonance,bonds,links,characterBonds};
+  return {total,deities,treasures,deck,exclusives,actives,manuscripts,resonance,bonds,links,characterBonds,inactive};
 }
 export type FormationPower=ReturnType<typeof formationPower>;

@@ -5,11 +5,49 @@ import { CAMPAIGN_STAGES } from '../../data/campaign';
 import { createBattleState } from '../../engine/battleEngine';
 import { assess } from '../../engine/skillValue';
 import { cardPower,formationPower,tacticPower } from '../../engine/power';
-import { deityPowerAxes,partyPreview,squadSeal } from '../powerDisplay';
+import { ALL_TREASURE_IDS } from '../../data/treasures';
+import { ALL_SCROLL_IDS } from '../../data/scrolls';
+import { deityAdjustment, treasureAdjustment, scrollAdjustment } from '../../engine/powerCalibration';
+import type { GlEngine } from '../../render/glEngine';
+import { deityPowerAxes,partyPreview,powerLedger,squadSeal } from '../powerDisplay';
 import { entry } from '../catalogue';
 import { fmt } from '../insignia';
 
 describe('神将五维、图鉴和战术牌库使用同一份估值',()=>{
+  it('校准表覆盖完整图鉴，并保留机制估值的主要权重',()=>{
+    for(const [data,ids,cap] of [
+      [deityAdjustment,PLAYABLE_DEITY_IDS,15],
+      [treasureAdjustment,ALL_TREASURE_IDS,36],
+      [scrollAdjustment,ALL_SCROLL_IDS,22],
+    ] as const){
+      expect(Object.keys(data).sort()).toEqual([...ids].sort());
+      for(const v of Object.values(data))expect(Math.abs(v)).toBeLessThanOrEqual(cap);
+    }
+  });
+  it('伏羲证道后的自带阵法激活河图洛书，明细与战力一致',()=>{
+    const s=createFreshSave(0);
+    const gl={cardFrames:{},treasureFrames:{},propFrames:{}} as GlEngine;
+    s.roster.fuxi={id:'fuxi',level:50,stars:5,realm:4,skillLv:5,awakened:false};
+    s.formation=['fuxi'];
+    s.treasures.luo_shu_hetu={id:'luo_shu_hetu',level:10,refine:3};
+    s.equippedTreasures=['luo_shu_hetu',null,null,null];
+    s.deckScrolls=[];
+    expect(formationPower(s).treasures).toBe(0);
+    expect(powerLedger(s,gl)).toContain('被动暂未计入');
+    s.roster.fuxi.awakened=true;
+    expect(formationPower(s).treasures).toBeGreaterThan(0);
+    expect(powerLedger(s,gl)).not.toContain('被动暂未计入');
+  });
+  it('灵宝助阵按不同受益者计算，不给空位或重复神将加分',()=>{
+    const s=createFreshSave(0);
+    s.treasures.jade_disc_fate={id:'jade_disc_fate',level:20,refine:5};
+    s.equippedTreasures=['jade_disc_fate','jade_disc_fate',null,null];
+    s.formation=['nezha',null,'nezha'];
+    const links=()=>formationPower(s).links.filter(l=>l.name.includes('造化玉碟'));
+    expect(links()).toHaveLength(0);
+    s.formation[2]='yang_jian';
+    expect(links()).toHaveLength(1);
+  });
   it('尚未拥有的神将也能打开五维；初相与证道各有适用提示',()=>{
     const save=createFreshSave(0);
     save.roster={};

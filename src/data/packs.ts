@@ -48,7 +48,7 @@ export const ORIGIN_TARGETS = [
 ] as const;
 export const ORIGIN_LIMIT = ORIGIN_TARGETS[ORIGIN_TARGETS.length - 1].goal;
 
-// Fixed weights follow the fully trained ranking within each rarity. A missing
+// Fixed weights use V7.0 launch ranks, independent of later rating changes. A missing
 // ordinary card gains one point, less than the gap to its next neighbour.
 const WEIGHTS: Record<string, number> = {
   baize:10, hou_yi:12, yunxiao:14, sha_wujing:16, jiang_ziya:18, zhu_bajie:20, leizhenzi:22, shen_gongbao:24,

@@ -35,6 +35,7 @@ export function arrivalPose(u:BattleUnit,l:BattleLayout,time:number) {
 export class BattleArrival {
   private elapsed=musterDuration;
   private stamp:HTMLElement|null=null;
+  private host:HTMLElement|null=null;
   get active() { return this.elapsed<musterDuration; }
   pose(u:BattleUnit,l:BattleLayout) {
     return this.active ? arrivalPose(u,l,this.elapsed) : null;
@@ -43,6 +44,8 @@ export class BattleArrival {
     this.finish();
     if (!enabled) return;
     this.elapsed=0;
+    this.host=host;
+    host.classList.add('mustering');
     this.stamp=document.createElement('div');
     this.stamp.className='muster-seal';
     this.stamp.ariaHidden='true';
@@ -50,6 +53,8 @@ export class BattleArrival {
     host.append(this.stamp);
   }
   finish() {
+    this.host?.classList.remove('mustering');
+    this.host=null;
     this.stamp?.remove();
     this.stamp=null;
     this.elapsed=musterDuration;

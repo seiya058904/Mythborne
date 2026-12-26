@@ -1,12 +1,15 @@
 /** Moon court: R and G on the sky, B and A on the stone quay.
  * Extra atlas rows hold a separate articulated dragon and drifting cloud. */
-export const BATTLE_REALMS_GLSL = `
+export const REALM_HEAD_GLSL = `
 const vec2 COURT_SIZE = vec2(1152.,648.);
 
 ivec2 courtPoint(vec2 uv) {
   return ivec2(clamp(floor(uv*COURT_SIZE),vec2(0),COURT_SIZE-1.));
 }
+`;
 
+export const REALM_DEFS: Record<1 | 2 | 3 | 4 | 5, string> = {
+  1: `
 vec3 tidalSky(vec2 uv) {
   ivec2 pixel = courtPoint(uv);
   pixel.y = min(pixel.y,279);
@@ -102,7 +105,8 @@ vec4 tidalStage(vec2 uv) {
   }
   return stage;
 }
-
+`,
+  2: `
 // Furnace Pass. Liquid metal and the fissures locked in basalt share B,
 // distinguished by the alpha code. The far face and its hanging chains
 // stay rigid. Thermal vibration affects the rising column of ash only.
@@ -191,8 +195,8 @@ vec3 cinders(vec3 col,vec2 uv) {
   float spark=max(0.,1.-(abs(d.x)*.8+abs(d.y)*.32));
   return col+vec3(.76,.42,.101)*spark*rnd.y*reach;
 }
-
-
+`,
+  3: `
 // Southern Gate. The lintel, stairs and balustrade are in the court plane.
 // The distant stair continues through the opening beyond a drifting veil.
 vec3 heavenlySky(vec2 uv) {
@@ -270,8 +274,8 @@ vec3 godbeam(vec3 col,vec2 uv) {
   float ray=smoothstep(.32,1.84,soft+streak*.5);
   return mix(col,vec3(1.,.953,.742),ray*.213*(1.-smoothstep(102.,347.,p.y)));
 }
-
-
+`,
+  4: `
 // Sword pool. Behind the veil of rain, two embedded banks travel in
 // different directions and forks light only their own part of the sky.
 uniform vec4 u_swordLights[4];
@@ -395,8 +399,8 @@ vec3 rainAndSwords(vec3 col,vec2 sky,vec2 ground) {
   }
   return col;
 }
-
-
+`,
+  5: `
 // Primordial Chaos. Rounded angular flow in the corona and a linear
 // countercurrent crossing the aperture. The rotating brass sight below
 // is authored separately from the fixed celestial chart on the floor.
@@ -472,5 +476,7 @@ vec4 observatory(vec2 uv) {
   }
   return stage;
 }
+`,
+};
 
-`;
+export const BATTLE_REALMS_GLSL = `${REALM_HEAD_GLSL}\n${REALM_DEFS[1]}\n${REALM_DEFS[2]}\n${REALM_DEFS[3]}\n${REALM_DEFS[4]}\n${REALM_DEFS[5]}`;

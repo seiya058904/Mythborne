@@ -1,7 +1,7 @@
 {
   "version": 5,
   "slotIndex": 1,
-  "updatedAt": 1798156800000,
+  "updatedAt": 1798243200000,
   "playerName": "九霄 · 万象归一",
   "gold": 888888,
   "daoSource": 99,
@@ -18,6 +18,7 @@
   },
   "pityEpic": 0,
   "pityLegend": 0,
+  "originProgress": 0,
   "treasurePitySupreme": 0,
   "treasurePityChaos": 0,
   "roster": {
@@ -193,6 +194,54 @@
       "realm": 4,
       "stars": 5,
       "skillLv": 5
+    },
+    "xifang": {
+      "id": "xifang",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "donghuang": {
+      "id": "donghuang",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "yuhuang": {
+      "id": "yuhuang",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "kunpeng": {
+      "id": "kunpeng",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "hongjun": {
+      "id": "hongjun",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
+    },
+    "luohou": {
+      "id": "luohou",
+      "level": 50,
+      "realm": 4,
+      "stars": 5,
+      "skillLv": 5,
+      "awakened": true
     },
     "ao_bing": {
       "id": "ao_bing",
@@ -448,6 +497,30 @@
         "hou_yi",
         "tongtian",
         "fuxi"
+      ],
+      "treasures": [
+        "kaiti_axe",
+        "annihilation_mill",
+        "jade_disc_fate",
+        "hongmeng_ruler"
+      ],
+      "deckScrolls": [
+        "art_spirit_breath",
+        "art_battle_drum",
+        "array_bagua",
+        "guard_tishen"
+      ]
+    },
+    {
+      "id": "preset_4",
+      "name": "道魔同阵",
+      "formation": [
+        "donghuang",
+        "luohou",
+        "kunpeng",
+        "yuhuang",
+        "hongjun",
+        "xifang"
       ],
       "treasures": [
         "kaiti_axe",

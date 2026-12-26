@@ -3,7 +3,7 @@ import type { GlEngine } from './glEngine';
 /** Two lit selvages and a rolling bias cut. The spine is a Catmull-Rom
  * spline in portrait-height units. Computing both sides in the vertex
  * shader lets a skein untwist, edge on, and show its darker reverse. */
-const VS=`#version 300 es
+export const SILK_VS=`#version 300 es
 precision highp float;
 uniform vec4 loom;  // portrait center (px), height, signed strip width
 uniform vec2 res;
@@ -78,7 +78,7 @@ void main() {
   n=tangent;
 }`;
 
-const FS=`#version 300 es
+export const SILK_FS=`#version 300 es
 precision highp float;
 uniform vec4 silk;
 uniform vec4 wind;
@@ -149,7 +149,7 @@ export const wisteria:SilkColor=[.63,.43,1.17];
 
 function weave(engine:GlEngine) {
   const gl=engine.gl;
-  const program=engine.linkProgram(VS,FS);
+  const program=engine.getSilkProgram() ?? engine.linkProgram(SILK_VS,SILK_FS);
   const loc=(name:string)=>gl.getUniformLocation(program,name);
   const origin=loc('loom'), res=loc('res'), spine=loc('spine[0]'),
         wind=loc('wind'), silk=loc('silk'), mode=loc('mode');

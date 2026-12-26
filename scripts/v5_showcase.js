@@ -14,7 +14,7 @@ const save=createFreshSave(1);
 const floor=Number(process.env.FLOOR??20);
 const clearedStages=[...CAMPAIGN_STAGES.map(s=>s.id),...Array.from({length:floor-1},(_,i)=>'endless-'+(i+1))];
 Object.assign(save,{
-  playerName:'九霄 · 万象归一',jade:88888,gold:888888,daoSource:99,updatedAt:Date.UTC(2026,11,25),
+  playerName:'九霄 · 万象归一',jade:88888,gold:888888,daoSource:99,updatedAt:Date.UTC(2026,11,26),
   clearedStages,endlessFloor:floor,totalBattles:clearedStages.length,totalWins:clearedStages.length,
   unlockedScrolls:Object.keys(SECRET_SCROLLS),presets:[]
 });
@@ -32,6 +32,7 @@ const thunder=['kaiti_axe','chaos_green_lotus','jade_disc_fate','hongmeng_ruler'
 cast('沧海雷庭',['ao_bing','pangu','sun_wukong','wen_zhong','nuwa','leizhenzi'],thunder,'array_wuxing');
 cast('三昧焚天',['nezha','sun_wukong','xingtian','hong_haier','yang_jian','guanyin'],thunder,'array_zhuxian');
 cast('四剑贯日',['pangu','niu_mowang','yang_jian','hou_yi','tongtian','fuxi'],['kaiti_axe','annihilation_mill','jade_disc_fate','hongmeng_ruler'],'array_bagua');
+cast('道魔同阵',['donghuang','luohou','kunpeng','yuhuang','hongjun','xifang'],['kaiti_axe','annihilation_mill','jade_disc_fate','hongmeng_ruler'],'array_bagua');
 for(const {formation,treasures,deckScrolls,name} of save.presets){
   const s=previewBackup(JSON.stringify({...save,formation,equippedTreasures:treasures,deckScrolls}),1,null);
   if(s.deckScrolls.length!==4||s.equippedTreasures.some(x=>!x)||s.formation.some(x=>!x))throw Error(name);

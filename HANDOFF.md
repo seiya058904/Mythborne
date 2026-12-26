@@ -1,13 +1,33 @@
 # Mythborne V7.0 · 封神录
 
-当前网页入口为 [GitHub Pages](https://seiya058904.github.io/Mythborne/)。版本基线为 `4227c1a`。本轮的 [演武图鉴](Mythborne-V7.0-Research-Report.html) 内嵌录像、卡面、关键帧与数值对照，下载后断网打开即可。此前交接按时间保留在下方。
+## 2026-12-26 V7.0 性能与战力精修 · 已完成验收与收尾发布
+
+本轮基于 V7.0 `92a9496` 完成**旗舰级性能优化 + 移动端群伤/多段流畅度与画面降噪 + 战力校准验收 + 离线包与离线 HTML 报告**，已定向提交并推送至 `main` 触发 GitHub Pages 部署。本机全部终版证据与基线（`output/refine/{base,opt2,release-v2,*.json,*.log}`、`output/playwright/refine/{{base,v2}*,pixels-v2,courts-v2,showcase-v2-*}`）及历史 `output/v3..v7` 完整保留；经授权已将本轮已淘汰的 1.56 GB 中间产物移入 Windows 回收站。仓库内原有的 2 个历史未跟踪文件（`public/assets/ui/river.webp`、`scripts/v61_cleanup_recycle.ps1`）未纳入提交并原样保留。
+
+### 终版产物与核心结果
+
+- **终版网页构建**：`output/refine/opt2`（主包 `index-DSr3sFDa.js`）；基线对比包仍在 `output/refine/base`（`index-BEl5BdEk.js`）。
+- **单文件离线分发包**：`output/refine/release-v2/Mythborne-7.0.0-offline.zip`（`163,615,575` 字节，SHA-256 `0e37a90e78e67fcaa3eb8e0281447bc290602d3884ab8db9029f6c166f42a286`，281 文件 + 25 音频通过校验；解包双击 `output/refine/release-v2/offline/index.html` 可直接断网游玩）。
+- **离线复验报告**：根目录 [Mythborne-V7.0-Performance.html](Mythborne-V7.0-Performance.html)（由 `scripts/v7_audit.py` 基于 `ratings.json`、`base1..3` vs `v21..3`、`pixels-v2` 生成，已在 Chrome 断网核对 1440×810 与 390×844 全部交互与零报错）。
+- **六组静默性能复测（`base` → `v2`，Chrome 159 / RX 7900 XT / 高画质全特效）**：
+  - 冷启动中位数：`2.71 s → 1.54 s`（`1,459–1,596 ms`，−43.2%）
+  - 开战等待中位数：`4.63 s → 0.03 s`（`30.7–36.5 ms`，−99.3%）
+  - 战斗段最长帧：`112.4–155.4 ms → 22.5–31.7 ms`，**全部 6 场战斗段 0 次 >33.4ms、0 次 >50ms 卡顿**
+  - 全段 P95：`3.70–6.20 ms → 3.20 ms`（6/6 场贴齐 320Hz 刷新底线）；全段 P99：`6.40–9.40 ms → 3.50–4.30 ms`；强招 P99：`6.30–6.90 ms → 3.30–3.80 ms`（−40% 至 −52%）
+  - WebGL 调用/帧：`870/883 → 572/509`（−34.3% / −42.4%）；纹理上传：`75/71 → 68/64`；横屏 GPU P95 `2.31 → 2.12 ms`（Max `6.45 → 5.96`），竖屏分析场 GPU P95 `1.93 → 2.74 ms`（Max `4.52 → 4.67`）
+- **移动端专项验证（390×844 DPR 2 + 4× CPU 节流模拟真机，6 连绝技群伤/多段）**：`>16.7 ms` 掉帧 `78 → 17–23`（−70%+），P99 `24.4 → 12.5–14.0 ms`，峰值 `118.0 → 68.3 ms`，并发飘字峰值 `18 → 12`（单卡单簇，水雷传导与重复增益折叠收编）。
+- **全套回归验收**：Vitest **66 组 789 项全过**；`v7_pixels.py` (`pixels-v2`) **16/16 WebGL RGB `[0, 0]`**（手牌 MAE `0.33–0.53`）；`v7_recovery.py` 重试与上下文丢失恢复通过（并修复了快速失败时 `protectCommit` 320 ms 窗口拦截重试的交互缺陷）；`v7_speed.py` (`refine7-v2`) 极速/手动/局内切速奖励一致；`qa_v3_offline.py` Chrome 断网冷启动 `1,170 ms` 通关零外链零报错；`v7_courts.py` (`courts-v2`) 1440×810（11 页）与 390×844（13 页）零溢出；后期档四套预设双端验证通过。
+- **验收边界**：战力 58,624 场独立校准数据保持原样未重跑；本机未接入实体 Android/iOS 手机（禁止云真机），未安装 Edge/Safari，真机体感待用户实机核验。详细数据与复现命令见 [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md)。
+
+当前网页入口为 [GitHub Pages](https://seiya058904.github.io/Mythborne/)。V7.0 性能与战力精修以 `92a9496` 为对照，已并入 `main` 并随工作流发布。见[性能与战力报告](Mythborne-V7.0-Performance.html)。原版的 [演武图鉴](Mythborne-V7.0-Research-Report.html) 内嵌录像、卡面、关键帧与数值对照，下载后断网打开即可。此前交接按时间保留在下方。
 
 - 开场、图鉴和战斗延续像素卡。专属与绝技共用全屏流程，结束后回原战场。1 倍默认完整，2 倍压缩时间，极速快进到结果。智能出牌独立于倍速。
-- 取消第 25 轮判负。第 31 轮起，敌方进攻加成从 10% 逐轮翻倍至 5120%，治疗和护盾不随之增加。轮末雷劫穿盾扣气血上限的 10% 至 90%。每名队友每场最多从阵亡中复活三次。只有模拟器设 1,000 轮排错保护，触发时抛错，不记输赢。最终对照使用 R3 批。V 批和早期 26 将数据仅供历史复现。
+- 取消第 25 轮判负。第 31 轮起，敌方进攻加成从 10% 逐轮翻倍至 5120%，治疗和护盾不随之增加。轮末雷劫穿盾扣气血上限的 10% 至 90%。每名队友每场最多从阵亡中复活三次。只有模拟器设 1,000 轮排错保护，触发时抛错，不记输赢。玩法对照使用 R3 批。战力以本轮独立复验为准。V 批和早期 26 将数据仅供历史复现。
 - 共 32 张神将。证道后为 8 太初、18 天曜、6 神品。罗睺魔祖与首领独立，西方二圣共一张。角色、升阶、定向获取和旧档处理见 [规则表](docs/v7-primordial.md)。择主与绑定自动完成。
 - 盘古以首领或阵心为落点，按距离传播冲击。穿刺、雷落、剑阵、莲瓣按各自轨迹落到实际目标。伤害、血量、反应和退场跟随落点。强技在原位累计，等最后一笔到达再显示总数。反击、护盾抵挡与吸血各自计数。
 - [完整复核](VERIFICATION_REPORT.md) 区分整局录像与指定起手实录。最新的横竖屏分招录像库位于本机 `output/v7/reels/index.html`。全量视频不随游戏分发。
 - 画面用 [角色复核](docs/v7-motion-study.md)、[血条与状态](docs/v7-hud-study.md) 和 [卡面研究](docs/v7-card-study.md) 跟踪。早期建议以最后实录为准。玩法见 [正式引擎对照](docs/v7-mechanics.md) 和 [状态联动](docs/v7-status-study.md)。
+- [后期体验档](docs/Mythborne-V5-Endgame.json) 沿用 V5 格式，含 32 将、29 证道、24 宝、18 卷、四套预设。战力校正由 `scripts/v7_sim/refine_fit.py` 从校准组生成，勿用复验组调参。军师建议可能受估值变化影响。
 - 只用隔离浏览器的空槽导入排练档。保留旧存档、有意的阵位与秘卷空位。不要把 AI 概念图当成游戏截图。音频与美术来源见 [清单](THIRD_PARTY_LICENSES.md)。
 - 验收、构建和复现见 [验证记录](VERIFICATION_REPORT.md)。本地证据跨目录引用，尤其是 `output/playwright/v7/`、`output/v7/` 和 V6 母稿。报告生成依赖本机研究资料，普通构建只需仓库文件。
 

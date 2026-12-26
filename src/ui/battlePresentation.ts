@@ -70,7 +70,21 @@ interface FloatingNumber {
   minor: boolean;
   blocked?: boolean;
   lift: number;
+  gradeRank?: number;
+  total?: number;
+  lastTransform?: string;
+  lastOpacity?: string;
+  lastBurnish?: string;
+  lastStrike?: string;
+  lastFollow?: string;
+  lastAnswer?: string;
+  lastRespEntry?: string;
 }
+
+const CRITICAL_MINOR_TAGS = new Set([
+  '陨落', '闪避', '眩晕', '沉默', '冰封', '封印', '石化', '禁疗', '嘲讽', '绝技受阻',
+]);
+const GRADE_RANK: Record<string, number> = { gold: 0, violet: 1, prism: 2, storm: 3 };
 
 type Lens = Pick<BattleChoreographer, 'camZoom' | 'camOffX' | 'camOffY'> & { hitstopTimer?:number };
 const project = (p: Point, lens: Lens, width: number, height: number) => ({
@@ -98,7 +112,8 @@ export class BattlePresentation {
       host.append(item);
     }
     layer.append(host);
-    requestAnimationFrame(()=>requestAnimationFrame(()=>host.remove()));
+    // Leave time for the external SVG image to be decoded and rasterized.
+    setTimeout(()=>host.remove(),450);
   }
 
   // CSS rasterizes its own image resources independently of WebGL textures.
@@ -157,6 +172,7 @@ export class BattlePresentation {
   headerBottom=58;
   private banner: CinematicBanner | null = null;
   private host?: HTMLElement;
+  private skirmish?: HTMLElement | null;
   private hits = new Map<string, { count: number; total: number; x: number; y: number; element: HTMLElement }>();
   private leadingBonus = new Map<string, FloatingNumber>();
   private lastHealing?: HTMLElement;
@@ -206,7 +222,9 @@ export class BattlePresentation {
     this.hits.clear();
     this.host?.replaceChildren();
     this.host?.classList.remove('unfolding-relic');
+    this.skirmish?.classList.remove('has-cinema', 'has-phase-scroll', 'unfolding-relic');
     this.host = undefined;
+    this.skirmish = undefined;
     this.banner = null;
     this.numbers.forEach(n => n.element.remove());
     this.numbers.clear();
@@ -224,6 +242,16 @@ export class BattlePresentation {
     this.captions.clear();
     this.lastHealing = undefined;
     this.hits.clear();
+    // On narrow mobile screens, smoothly clear older multi-target readouts from
+    // the previous action once they have been legible long enough, so back-to-back
+    // AoE waves stay crisp and never stack 15+ simultaneous floating labels.
+    if (this.numbers.size >= 5 && typeof window !== 'undefined' && window.innerWidth < 720) {
+      for (const n of this.numbers) {
+        if (!n.captionTeam && n.age >= 0.65) {
+          n.life = Math.min(n.life, n.age + 0.32);
+        }
+      }
+    }
   }
 
   prelude(gl:GlEngine,settings:SettingsData) {
@@ -237,13 +265,22 @@ export class BattlePresentation {
     if (this.banner !== b || (b && !this.host?.isConnected)) {
       this.banner = b;
       this.host = document.getElementById('cinematic-banner-host') ?? undefined;
+      this.skirmish = this.host?.closest<HTMLElement>('.skirmish') ?? null;
       this.host?.classList.remove('unfolding-relic');
+      this.skirmish?.classList.remove('unfolding-relic');
       if (this.host) this.host.innerHTML = b ? nameplate(b) : '';
+      const child = this.host?.firstElementChild;
+      this.skirmish?.classList.toggle('has-cinema', !!child?.classList.contains('cinema'));
+      this.skirmish?.classList.toggle('has-phase-scroll', !!child?.classList.contains('phase-scroll'));
     }
     const cinematic = b && (b.tag === 'ultimate' || b.tag === 'exclusive');
     if (b && this.host) {
       const age = clamp(1 - b.timer / b.maxTimer, 0, 1);
-      if (b.tag === 'treasure') this.host.classList.toggle('unfolding-relic', !settings.reducedMotion && age < .456);
+      if (b.tag === 'treasure') {
+        const unfolding = !settings.reducedMotion && age < .456;
+        this.host.classList.toggle('unfolding-relic', unfolding);
+        this.skirmish?.classList.toggle('unfolding-relic', unfolding);
+      }
       const fade = preludeOpacity(age);
       const t = settings.reducedMotion ? 0.5 : age;
       const style = this.host.style;
@@ -267,6 +304,11 @@ export class BattlePresentation {
         const row=list[Math.floor(n.age / .88)%list.length];
         if (n.response.textContent!==row) n.response.textContent=row;
       }
+      if (n.follow?.dataset.extra) {
+        const list=[n.follow.dataset.base!,...n.follow.dataset.extra.split('|')];
+        const row=list[Math.floor(n.age / .75)%list.length];
+        if (n.follow.textContent!==row) n.follow.textContent=row;
+      }
       const t = n.age / n.life;
       if (t >= 1) {
         n.element.remove();
@@ -289,7 +331,11 @@ export class BattlePresentation {
       if (n.response && n.responseAge != null) {
         n.responseAge += dt * calloutSpeed(settings.battleSpeed);
         const arrival = settings.reducedMotion || n.turboSlot ? 1 : smooth(n.responseAge / .155);
-        n.response.style.setProperty('--entry',arrival.toFixed(2));
+        const entry = arrival.toFixed(2);
+        if (n.lastRespEntry !== entry) {
+          n.response.style.setProperty('--entry', entry);
+          n.lastRespEntry = entry;
+        }
         if (arrival>=1) n.responseAge=undefined;
       }
       const distance=n.pin ? n.pin.maxLift * (n.follow ? .28 : 1) : n.compact && n.minor ? 3 : n.turboSlot ? gl.height <= 520 ? 8 : 14 :
@@ -328,21 +374,34 @@ export class BattlePresentation {
       }
       if(force && n.age<.91) {
         const motion = !settings.reducedMotion && !n.turboSlot;
-        n.element.style.setProperty('--burnish', motion?(force*(1-smooth(n.age/.42))).toFixed(2):'0');
-        n.element.style.setProperty('--strike-ray', motion?(smooth(n.age/.058)*(1-smooth((n.age-.073)/.24))).toFixed(2):'0');
+        const burnish = motion?(force*(1-smooth(n.age/.42))).toFixed(2):'0';
+        const strike = motion?(smooth(n.age/.058)*(1-smooth((n.age-.073)/.24))).toFixed(2):'0';
         // On short cards the follow-up and the recoiling HP number share
         // the same few pixels. Let the plate settle before revealing the row.
         const followAt = n.pin && n.compact && n.follow?.dataset.effect ? .188 : .121;
-        n.element.style.setProperty('--follow', motion?smooth((n.age-followAt)/.178).toFixed(2):'1');
-        n.element.style.setProperty('--answer', motion?smooth((n.age-.265)/.184).toFixed(2):'1');
+        const flw = motion?smooth((n.age-followAt)/.178).toFixed(2):'1';
+        const ans = motion?smooth((n.age-.265)/.184).toFixed(2):'1';
+        const es = n.element.style;
+        if (n.lastBurnish !== burnish) { es.setProperty('--burnish', burnish); n.lastBurnish = burnish; }
+        if (n.lastStrike !== strike) { es.setProperty('--strike-ray', strike); n.lastStrike = strike; }
+        if (n.lastFollow !== flw) { es.setProperty('--follow', flw); n.lastFollow = flw; }
+        if (n.lastAnswer !== ans) { es.setProperty('--answer', ans); n.lastAnswer = ans; }
       }
       const dpr = gl.dpr || 1;
       const snapped = (v:number) => Math.round(v*dpr)/dpr;
-      // Re-rasterise resting text at full scale instead of leaving a
-      // fractional, scaled composited bitmap on top of each card.
-      n.element.style.transform = `translate(calc(-50% + ${snapped(dx)}px),calc(-50% + ${snapped(dy-lift)}px))` +
+      // Keep floating text on its GPU compositor layer (translate3d) while
+      // omitting scale() once settled so resting glyphs stay crisp at 1:1.
+      const tf = `translate3d(calc(-50% + ${snapped(dx)}px),calc(-50% + ${snapped(dy-lift)}px),0)` +
         (settings.reducedMotion || n.age>.403 ? '' : ` scale(${scale.toFixed(3)})`);
-      n.element.style.opacity = (cinematic ? 0 : 1-smooth((t-.765)/.235)).toFixed(2);
+      if (n.lastTransform !== tf) {
+        n.element.style.transform = tf;
+        n.lastTransform = tf;
+      }
+      const op = (cinematic ? 0 : 1-smooth((t-.765)/.235)).toFixed(2);
+      if (n.lastOpacity !== op) {
+        n.element.style.opacity = op;
+        n.lastOpacity = op;
+      }
     }
   }
 
@@ -481,14 +540,14 @@ export class BattlePresentation {
         return;
       }
     }
-    if (c.targetUid && (condition || (c.anchor || c.turboSlot) && c.cls === 'ft-chain')) {
+    if (c.targetUid && (condition || (c.anchor || c.turboSlot || width < 720) && c.cls === 'ft-chain')) {
       // A boon on the caster's own heal belongs with that receipt, not
       // at the former screen coordinates of the departing card.
       const aid = condition && c.cls==='ft-buff' ?
         this.hits.get('ft-heal-'+c.targetUid) ?? this.hits.get('ft-shield-'+c.targetUid) : undefined;
       const cluster = this.hits.get('hit-' + c.targetUid) ?? this.hits.get(wardKey) ?? aid;
       if (cluster) for (const number of this.numbers) {
-        if (number.element !== cluster.element || (!number.pin && !c.turboSlot && !condition)) continue;
+        if (number.element !== cluster.element || (!number.pin && !c.turboSlot && !condition && !(width < 720 && c.cls === 'ft-chain'))) continue;
         // A reactive heal can grant multiple boons to the same recipient.
         // Rotate that card's response line instead of spilling into the HP
         // plate of its neighbour. The permanent counters stay on the rim.
@@ -501,7 +560,24 @@ export class BattlePresentation {
           return;
         }
         const row = number.follow ?? document.createElement('small');
-        if (condition && (row.dataset.effect || (row.textContent?.length ?? 0) + condition.length > 7)) break;
+        if (condition && (row.dataset.effect || (row.textContent?.length ?? 0) + condition.length > 7)) {
+          // On narrow mobile screens, keep secondary non-critical status tags
+          // out of the floating crowd once the unit already shows a reaction
+          // subtotal or a full follow line (the unit's status bar still updates).
+          if (width < 720 && number.follow && !c.turboSlot && !CRITICAL_MINOR_TAGS.has(condition) && condition.length <= 7) {
+            if (!row.dataset.effect) {
+              if (!row.dataset.base) row.dataset.base = row.textContent || '';
+              const extra = new Set((row.dataset.extra ? row.dataset.extra.split('|') : []).filter(Boolean));
+              if (condition !== row.dataset.base && !extra.has(condition)) {
+                extra.add(condition);
+                row.dataset.extra = [...extra].join('|');
+                number.life = Math.max(number.life, .75 * (1 + extra.size) + .2);
+              }
+            }
+            return;
+          }
+          break;
+        }
         const ignition=c.label==='余焰' && row.textContent==='火引';
         if (!condition && !ignition && row.textContent && !row.dataset.effect && row.textContent!==c.label) {
           // Never replace a stun or silence with an unrelated bonus.
@@ -554,6 +630,31 @@ export class BattlePresentation {
           this.numbers.delete(n);
           this.place(n, width, height);
           return;
+        }
+      }
+    }
+    // On narrow mobile screens during dense AoE waves, keep stale minor pills
+    // clearing briskly and avoid stacking redundant 9th+ non-critical status tags
+    // over active damage clusters (statuses remain immediately visible on unit bars).
+    if (width < 720 && this.numbers.size >= 6) {
+      for (const n of this.numbers) {
+        if (n.minor && !n.captionTeam && n.age > 0.35) {
+          n.life = Math.min(n.life, n.age + 0.32);
+        }
+      }
+    }
+    if (width < 720 && shortTag && c.targetUid && !caption && this.numbers.size >= 8 && !CRITICAL_MINOR_TAGS.has(shortTag)) {
+      const cluster = this.hits.get('hit-' + c.targetUid);
+      if (cluster) {
+        for (const n of this.numbers) {
+          if (n.element === cluster.element && n.follow) {
+            if (n.response && c.cls === 'ft-buff') {
+              const extra = new Set(n.response.dataset.extra?.split('|').filter(Boolean));
+              extra.add(shortTag);
+              n.response.dataset.extra = [...extra].join('|');
+            }
+            return;
+          }
         }
       }
     }
@@ -663,45 +764,161 @@ export class BattlePresentation {
     // the weapon gets there. Keep the bonus visible immediately and hand
     // it off to the later, larger callout without adding it to the combo.
     const ahead = c.targetUid && this.leadingBonus.get(c.targetUid);
-    if (c.targetUid && ahead && c.anchor && !aid && hit && this.numbers.has(ahead)) {
+    if (c.targetUid && ahead && (c.anchor || width < 720) && !aid && hit && this.numbers.has(ahead)) {
       this.leadingBonus.delete(c.targetUid);
       this.numbers.delete(ahead);
-      ahead.element.remove();
+      ahead.element.remove?.();
       follow = document.createElement('small');
       follow.className = 'ft-follow';
       follow.dataset.effect = ahead.element.querySelector('span')?.textContent || '连携';
       follow.dataset.amount = String(Math.abs(Number(ahead.element.querySelector('b')?.textContent || 0)));
       follow.textContent = follow.dataset.effect + ' -' + follow.dataset.amount;
     }
+    // Absorb a leading non-critical status pill (e.g. 感电) on the same target
+    // when the main hit arrives on narrow mobile screens so cards stay single-cluster.
+    if (width < 720 && c.targetUid && !aid && hit && !wardHit) {
+      for (const n of [...this.numbers]) {
+        if (!n.minor || n.captionTeam || n.element.dataset.target !== c.targetUid || n.age > 0.5) continue;
+        if (!(n.element.className || '').split(/\s+/).includes('ft-status')) continue;
+        const txt = (n.element.querySelector('b')?.textContent || '').trim();
+        if (!txt || txt.length > 7 || CRITICAL_MINOR_TAGS.has(txt)) continue;
+        this.numbers.delete(n);
+        n.element.remove?.();
+        if (!follow) {
+          follow = document.createElement('small');
+          follow.className = 'ft-follow';
+          follow.textContent = txt;
+        }
+      }
+    }
+    let prevNum: FloatingNumber | undefined;
     if (previous) {
       for (const n of this.numbers) {
         if (n.element === previous.element) {
+          prevNum = n;
           if (c.anchor || n.response) { follow = n.follow; response=n.response; }
-          n.element.remove();
-          this.numbers.delete(n);
           break;
         }
       }
     }
-    if ((c.label || previous) && c.value) {
-      const label = document.createElement('span');
-      label.textContent = revived ? '复活归阵' : previous ? wardHit ? `${count}击 · ${c.label==='破盾'?'破盾':'盾抵'}` :
+    const labelText = (c.label || previous) && c.value
+      ? (revived ? '复活归阵' : previous ? wardHit ? `${count}击 · ${c.label==='破盾'?'破盾':'盾抵'}` :
         aid ? `${c.cls==='ft-shield'?'护盾':'治疗'} ×${count}` :
-        `${count} 连击 · 共 ${total}${c.label ? ' ' + c.label : ''}` : c.label!;
+        `${count} 连击 · 共 ${total}${c.label ? ' ' + c.label : ''}` : c.label!)
+      : '';
+    const valueText = wardHit && previous ? String(total) : aid && previous ? `+${total}` : c.value || c.text;
+    const gradeRank = GRADE_RANK[grade] ?? 0;
+    // Cap simultaneous CPU-rastered lightning arcs to 2 on narrow mobile AoEs,
+    // prioritizing highest grade/damage so neighboring columns stay crisp and fast.
+    let showArc = charged;
+    if (showArc && width < 720 && c.anchor) {
+      const activeArcs: FloatingNumber[] = [];
+      for (const n of this.numbers) {
+        if (n !== prevNum && n.charged && n.pin && n.age < n.life * .85) activeArcs.push(n);
+      }
+      if (activeArcs.length >= 2) {
+        activeArcs.sort((a, b) => (a.gradeRank ?? 0) - (b.gradeRank ?? 0) || (a.total ?? 0) - (b.total ?? 0));
+        const weakest = activeArcs[0];
+        if (gradeRank > (weakest.gradeRank ?? 0) || (gradeRank === (weakest.gradeRank ?? 0) && total > (weakest.total ?? 0))) {
+          weakest.charged = false;
+          drawArc(weakest.element, -1, true);
+        } else {
+          showArc = false;
+        }
+      }
+    }
+    const life = Math.max(c.readUntil??0, !c.turboSlot && c.closing && (c.stroke==='ultimate' || c.stroke==='exclusive') ? 2.65 : calloutLifetime(major, minor))
+      + (grade==='storm' ? .48 : burst ? .28 : !c.turboSlot && wound>=.5 ? .28*wound : 0);
+
+    // Multi-hit combos update their existing DOM cluster in-place instead of
+    // destroying and recreating nodes & 2D canvases on every hit.
+    const canReuse = !!(prevNum && !revived && !caption && !!prevNum.pin === !!c.anchor && prevNum.blocked === wardHit);
+    if (canReuse && prevNum) {
+      const reuseEl = prevNum.element;
+      reuseEl.className = `float-text ${c.cls} ${major ? 'ft-major' : minor ? 'ft-minor' : ''}`;
+      if(wound>=.5)reuseEl.dataset.wound=wound>=1?'full':wound>=.8?'deep':'half';
+      if(charged)reuseEl.dataset.grade=grade;
+      if(burst)reuseEl.dataset.burst='1';
+      if(c.stroke)reuseEl.dataset.stroke=c.stroke;
+      if(c.closing)reuseEl.dataset.close='1';
+      if(c.label?.includes('破盾'))reuseEl.dataset.fracture='1';
+      if(damage && (force>.55 || wound>=.5))reuseEl.dataset.force='1';
+      let labelEl = reuseEl.querySelector<HTMLElement>('span');
+      if (labelText) {
+        if (!labelEl) {
+          labelEl = document.createElement('span');
+          if (typeof reuseEl.insertBefore === 'function') reuseEl.insertBefore(labelEl, reuseEl.firstChild);
+          else reuseEl.append(labelEl);
+        }
+        labelEl.textContent = labelText;
+        if(aid && (previous || c.label==='治疗' || c.label==='护盾')) {
+          labelEl.dataset.repeat = previous ? '×'+count : c.cls==='ft-shield' ? '盾' : '疗';
+        }
+        if (previous && !aid && !wardHit) {
+          labelEl.dataset.full = labelText;
+          labelEl.dataset.brief = `${count}击共${total}`;
+          labelEl.dataset.accent = c.cls === 'ft-crit' ? '暴击' : c.label?.slice(0, 2) || '';
+        }
+      }
+      const digitsEl = reuseEl.querySelector<HTMLElement>('b');
+      if (digitsEl) {
+        const existingArc = typeof digitsEl.querySelector === 'function' ? digitsEl.querySelector('.damage-arc') : null;
+        if (digitsEl.firstChild && (digitsEl.firstChild as Node).nodeType === 3) {
+          digitsEl.firstChild.textContent = valueText;
+        } else {
+          digitsEl.textContent = valueText;
+          if (existingArc) digitsEl.append(existingArc);
+        }
+        if (c.value && !minor) digitsEl.dataset.face = valueText;
+        if (showArc && !existingArc) {
+          const arc = document.createElement('i');
+          arc.className = 'damage-arc';
+          digitsEl.append(arc);
+        }
+      }
+      if (follow && follow !== prevNum.follow) { prevNum.follow = follow; reuseEl.append(follow); }
+      if (response && response !== prevNum.response) { prevNum.response = response; reuseEl.append(response); }
+      prevNum.age = 0;
+      prevNum.life = Math.max(prevNum.life, life);
+      prevNum.major = prevNum.major || major;
+      prevNum.force = Math.max(prevNum.force ?? 0, force);
+      prevNum.wound = Math.max(prevNum.wound ?? 0, wound);
+      prevNum.burst = prevNum.burst || burst;
+      prevNum.charged = prevNum.charged || showArc;
+      prevNum.gradeRank = Math.max(prevNum.gradeRank ?? 0, gradeRank);
+      prevNum.total = total;
+      prevNum.lastTransform = prevNum.lastOpacity = prevNum.lastBurnish = prevNum.lastStrike = undefined;
+      if (prevNum.pin && !prevNum.turboSlot) {
+        prevNum.x = prevNum.pin.left - prevNum.pin.offsetX;
+        prevNum.y = prevNum.pin.top - prevNum.pin.offsetY;
+      }
+      this.numbers.delete(prevNum);
+      this.place(prevNum, width, height);
+      if (hit) this.hits.set(hit, { count, total, x: prevNum.x, y: prevNum.y, element: reuseEl });
+      return;
+    }
+
+    if (prevNum) {
+      prevNum.element.remove();
+      this.numbers.delete(prevNum);
+    }
+    if (labelText) {
+      const label = document.createElement('span');
+      label.textContent = labelText;
       if(aid && (revived || previous || c.label==='治疗' || c.label==='护盾')) {
         label.dataset.repeat=revived?'复苏':previous?'×'+count:c.cls==='ft-shield'?'盾':'疗';
       }
       if (previous && !aid && !wardHit) {
-        label.dataset.full = label.textContent;
+        label.dataset.full = labelText;
         label.dataset.brief = `${count}击共${total}`;
         label.dataset.accent = c.cls === 'ft-crit' ? '暴击' : c.label?.slice(0, 2) || '';
       }
       el.append(label);
     }
     const text = document.createElement('b');
-    text.textContent = wardHit && previous ? String(total) : aid&&previous?`+${total}`:c.value || c.text;
-    if(c.value && !minor)text.dataset.face=text.textContent;
-    if(charged){
+    text.textContent = valueText;
+    if(c.value && !minor)text.dataset.face=valueText;
+    if(showArc){
       const arc=document.createElement('i');
       arc.className='damage-arc';
       text.append(arc);
@@ -714,14 +931,13 @@ export class BattlePresentation {
     const afterContact = c.revealAfter ?? (!previous && !c.turboSlot && (c.stroke==='ultimate' || c.stroke==='exclusive') ? .106 : 0);
     if(afterContact) el.style.opacity = '0';
     const number: FloatingNumber = { element: el, x: previous && !c.anchor ? previous.x : c.x, y: previous && !c.anchor ? previous.y : c.y,
-      captionTeam: c.captionTeam, follow, response, force, wound, burst, charged, driftX:c.driftX, raiseOverWeapon: c.raiseOverWeapon, turboSlot: c.turboSlot, unitSlot: c.unitSlot,
+      captionTeam: c.captionTeam, follow, response, force, wound, burst, charged: showArc, gradeRank, total,
+      driftX:c.driftX, raiseOverWeapon: c.raiseOverWeapon, turboSlot: c.turboSlot, unitSlot: c.unitSlot,
       pin: c.anchor && { world: c.anchor, left: 0, top: 0, offsetX: 0, offsetY: 0, maxLift: 0 },
-      width: 0, height: 0, age: -afterContact, major, minor, lift: 0,
-      life: Math.max(c.readUntil??0, !c.turboSlot && c.closing && (c.stroke==='ultimate' || c.stroke==='exclusive') ? 2.65 : calloutLifetime(major, minor))
-        + (grade==='storm' ? .48 : burst ? .28 : !c.turboSlot && wound>=.5 ? .28*wound : 0),
+      width: 0, height: 0, age: -afterContact, major, minor, lift: 0, life,
       blocked: c.cls==='ft-shield' && !c.value?.startsWith('+') };
     this.place(number, width, height);
-    if (c.targetUid && c.cls === 'ft-chain' && c.value && c.anchor) this.leadingBonus.set(c.targetUid,number);
+    if (c.targetUid && c.cls === 'ft-chain' && c.value && (c.anchor || width < 720)) this.leadingBonus.set(c.targetUid,number);
     if (caption) {
       this.captions.set(caption, number);
       number.captions=[{text:c.text,cls:c.cls}];
@@ -786,10 +1002,18 @@ export class BattlePresentation {
         else delete digits.dataset.accent;
       }
       const room = lane - (digits.dataset.accent ? 12 : 0);
-      const roomy=number.charged && !number.follow && !number.response && board.unitH>73;
-      const cap=roomy ? el.dataset.grade==='storm'?.47:number.burst?.39:.349 : number.burst ? .36 : el.classList.contains('ft-crit') ? .335 : force ? .295 : .336;
-      const span=roomy ? el.dataset.grade==='storm'?1.655:number.burst?1.49:1.35 : number.burst ? 1.39 : force && !el.classList.contains('ft-crit') ? 1.24 : 1.365;
-      px = Math.min(px, Math.max(17, Math.min(lane * cap, room * span / text.length)));
+      let activePinned = 0;
+      if (width < 570 && !number.captionTeam) {
+        for (const other of this.numbers) {
+          if (other.pin && !other.captionTeam && other.age < other.life * .85) activePinned++;
+        }
+      }
+      const crowdedAoe = activePinned >= 2;
+      el.classList.toggle('ft-aoe', crowdedAoe);
+      const roomy=number.charged && !number.follow && !number.response && board.unitH>73 && !crowdedAoe;
+      const cap=(roomy ? el.dataset.grade==='storm'?.47:number.burst?.39:.349 : number.burst ? .36 : el.classList.contains('ft-crit') ? .335 : force ? .295 : .336) * (crowdedAoe ? .89 : 1);
+      const span=(roomy ? el.dataset.grade==='storm'?1.655:number.burst?1.49:1.35 : number.burst ? 1.39 : force && !el.classList.contains('ft-crit') ? 1.24 : 1.365) * (crowdedAoe ? .93 : 1);
+      px = Math.min(px, Math.max(16, Math.min(lane * cap, room * span / text.length)));
       el.style.setProperty('--number', px.toFixed(2) + 'px');
     } else if (isChain && board && (width < 900 || height <= 520)) {
       lane = board.lane;

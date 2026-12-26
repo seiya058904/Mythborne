@@ -135,11 +135,11 @@ body {
 }
 
 .battle-primer {
-  position: fixed;
+  position: absolute;
   inset: 0;
-  z-index: -2;
+  z-index: 1;
   pointer-events: none;
-  opacity: 0.004;
+  opacity: 0.002;
   contain: strict;
   overflow: clip;
 }
@@ -165,6 +165,14 @@ body {
 .court-primer .court-glaze .power-rise { position:absolute; inset:35%; }
 .court-primer .court-glaze .setting-check { width:120px; }
 .court-primer .court-glaze .scroll-relic { height:128px; }
+.court-primer .battle-glaze { display:grid; gap:6px; padding:4px; }
+.court-primer .battle-glaze .glaze-track { position:relative; width:144px; height:12px; border-radius:99px; overflow:hidden; background:#0a1315; }
+.court-primer .battle-glaze .glaze-track.msaa { transform:rotate(.02deg); }
+.court-primer .battle-glaze .glaze-track i { position:absolute; inset:0; transform:scaleX(.78); transform-origin:left; }
+.court-primer .battle-glaze .glaze-grad { background:linear-gradient(#a1ffdf,#5be5bb 27%,#16b68f 73%,#188e73); border-radius:99px; }
+.court-primer .battle-glaze .glaze-img { background:var(--regalia) 0 0/100% 100% no-repeat; border-radius:6px; }
+.court-primer .battle-glaze .glaze-solid { background:#3eaefc; width:45%; height:50%; border-radius:6px; }
+.court-primer .battle-glaze .glaze-orb { width:56px; height:56px; background:var(--jade-sign); filter:saturate(.8) brightness(.9) drop-shadow(0 0 6px #28ddff51); }
 .court-primer * { animation:none!important; transition:none!important; }
 #opening[open] { display:flex; flex-direction:column; align-items:center; justify-content:safe center; }
 #opening::backdrop { background:#081c24; }

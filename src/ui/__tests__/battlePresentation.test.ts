@@ -9,7 +9,7 @@ class Mark {
   style = { left:'', top:'', transform:'', setProperty:(key:string,value:string)=>{this.properties[key]=value;} };
   className = '';
   classList = { toggle() {}, contains: (token: string) => this.className.split(/\s+/).includes(token) };
-  dataset = {};
+  dataset: Record<string, string> = {};
   textContent = '';
   children: Mark[] = [];
   constructor(readonly tag:string) {}
@@ -215,5 +215,63 @@ describe('shield contact callouts',()=>{
     p.clear();
     expect(close).toHaveBeenCalledTimes(1);
     expect((p as unknown as { studies: Map<string, unknown> }).studies.size).toBe(0);
+  });
+
+  it('reuses the existing DOM node in-place across multi-hit combos without churn',()=>{
+    const p=new BattlePresentation(),root=new Mark('main');
+    const layer=root as unknown as HTMLElement;
+    const anchor={x:195,y:240};
+    const base={...anchor,anchor,unitSlot:anchor,targetUid:'e_0',text:'',emphasis:'major' as const};
+    p.callout(layer,{...base,cls:'ft-heavy',value:'-3200'},390,844);
+    const firstEl=root.children[0];
+    p.callout(layer,{...base,cls:'ft-crit',label:'暴击',value:'-4800'},390,844);
+    expect(root.children).toHaveLength(1);
+    expect(root.children[0]).toBe(firstEl);
+    expect(firstEl.querySelector('b')?.textContent).toBe('-4800');
+    expect(firstEl.querySelector('span')?.dataset.brief).toBe('2击共8000');
+  });
+
+  it('caps simultaneous mobile AoE lightning arcs to 2 highest-impact hits and adds ft-aoe breathing room',()=>{
+    const p=new BattlePresentation(),root=new Mark('main');
+    const layer=root as unknown as HTMLElement;
+    const targets=[
+      {uid:'e_0',x:65,y:240,val:'-4000',rel:2.2},
+      {uid:'e_1',x:195,y:240,val:'-9500',rel:3.1},
+      {uid:'e_2',x:325,y:240,val:'-5200',rel:2.4},
+      {uid:'e_3',x:65,y:340,val:'-12000',rel:3.5},
+    ];
+    for(const t of targets) {
+      const anchor={x:t.x,y:t.y};
+      p.callout(layer,{...anchor,anchor,unitSlot:anchor,targetUid:t.uid,text:'',cls:'ft-crit',label:'暴击',value:t.val,relative:t.rel,wound:.6,emphasis:'critical'},390,844);
+    }
+    const nums=Array.from((p as unknown as {numbers:Set<{charged?:boolean;total?:number}>}).numbers);
+    const charged=nums.filter(n=>n.charged);
+    expect(charged).toHaveLength(2);
+    expect(charged.map(n=>n.total).sort((a,b)=>(a??0)-(b??0))).toEqual([9500,12000]);
+  });
+
+  it('folds extra short team-wide boons into the unit follow rotation on narrow mobile screens',()=>{
+    const p=new BattlePresentation(),root=new Mark('main');
+    const layer=root as unknown as HTMLElement;
+    const slot={x:82,y:450};
+    p.callout(layer,{x:82,y:418,unitSlot:slot,targetUid:'p_0',text:'护盾 +20992',cls:'ft-shield',label:'护盾',value:'+20992',emphasis:'normal'},390,844);
+    p.callout(layer,{x:82,y:440,unitSlot:slot,targetUid:'p_0',text:'减伤45%',cls:'ft-buff',label:'减伤45%',value:'',emphasis:'minor'},390,844);
+    p.callout(layer,{x:82,y:460,unitSlot:slot,targetUid:'p_0',text:'攻击+16%',cls:'ft-buff',label:'攻击+16%',value:'',emphasis:'minor'},390,844);
+    expect(root.children).toHaveLength(1);
+    const follow=root.children[0].querySelector('small');
+    expect(follow?.textContent).toBe('减伤45%');
+    expect(follow?.dataset.extra).toBe('攻击+16%');
+  });
+
+  it('folds unpinned conduction chain damage and redundant electrocute pills into the target cluster on mobile',()=>{
+    const p=new BattlePresentation(),root=new Mark('main');
+    const layer=root as unknown as HTMLElement;
+    const anchor={x:195,y:240};
+    p.callout(layer,{...anchor,anchor,unitSlot:anchor,targetUid:'e_1',text:'',cls:'ft-heavy',value:'-5262',emphasis:'major'},390,844);
+    p.callout(layer,{...anchor,anchor,unitSlot:anchor,targetUid:'e_1',text:'',cls:'ft-chain',label:'水雷感电',value:'-4125',emphasis:'normal'},390,844);
+    p.callout(layer,{x:210,y:230,unitSlot:anchor,targetUid:'e_1',text:'传导 -823',cls:'ft-chain',label:'传导',value:'-823',emphasis:'normal'},390,844);
+    p.callout(layer,{x:210,y:220,unitSlot:anchor,targetUid:'e_1',text:'感电',cls:'ft-status',label:'感电',value:'',emphasis:'minor'},390,844);
+    expect(root.children).toHaveLength(1);
+    expect(root.children[0].querySelector('small')?.textContent).toBe('水雷感电 -4948');
   });
 });

@@ -375,10 +375,22 @@ export function syncLifeTrail(el:HTMLElement, u:BattleUnit, trail?:LifeTrail) {
   }
 }
 
+const plateMemo=new WeakMap<HTMLElement,string>();
+const bossHpMemo=new WeakMap<HTMLElement,string>();
+
 export function syncUnitPlate(el:HTMLElement,u:BattleUnit,d:VisibleUnit,eff:LiveEffects,draining=false) {
   const max=Math.max(1,d.maxHp);
   const anchor=eff.playerArray?.anchorUid===u.uid||eff.enemyArray?.anchorUid===u.uid;
   const life=d.creationStacks??0;
+  const stage=el.closest<HTMLElement>('.skirmish');
+  const laneVal=stage?.style.getPropertyValue('--lane')||'';
+  const pitchVal=stage?.style.getPropertyValue('--row-h')||'';
+  const stageBits=(stage?.classList.contains('lateral')?1:0)|(stage?.classList.contains('split')?2:0)|(stage?.classList.contains('mini')?4:0);
+  const statusSig=d.statuses.length ? d.statuses.map(s=>`${s.kind}:${s.stacks}:${s.turns}`).join(',') : '';
+  const intentSig=d.intent ? `${d.intent.skillName}:${d.intent.isDanger?1:0}:${d.intent.lockType}:${d.intent.targetSlots.join('.')}` : '';
+  const sig=`${d.hp}/${max}|${d.shield}|${d.rage}|${d.alive?1:0}|${draining?1:0}|${anchor?1:0}|${life}|${d.daoStacks??0}|${d.demonCount??0}|${d.demonReborn?1:0}|${d.plannedAction}|${intentSig}|${statusSig}|${laneVal}|${pitchVal}|${stageBits}`;
+  if(plateMemo.get(el)===sig) return;
+  plateMemo.set(el,sig);
   const groups=statusGroups(d.statuses);
   syncStatusBand(el,u,d,groups,anchor);
   const hpEl=el.querySelector<HTMLElement>('.bu-hp-num');
@@ -408,8 +420,9 @@ export function updateBoss(st:BattleState,visible:VisibleUnit[],trails?:Readonly
     for (let i=0;i<st.units.length;i++) {
       if(!st.units[i].isBoss)continue;
       const u=visible[i],row=el.children[bank++] as HTMLElement;
+      const hpStr=String(clampHp(u.hp,u.maxHp));
+      if(bossHpMemo.get(row)!==hpStr){ row.style.setProperty('--hp',hpStr); bossHpMemo.set(row,hpStr); }
       const pct=clampHp(u.hp,u.maxHp);
-      row.style.setProperty('--hp',String(pct));
       row.classList.toggle('gone',!u.alive && !trails?.has(st.units[i].uid));
       markup(row.querySelector('em'),u.alive?(u.bossPhase===1?'Ⅰ':'Ⅱ'):'');
       markup(row.querySelector('strong'),u.alive?(pct>=1?100:Math.min(99,Math.max(1,Math.round(pct*100))))+'%':'已破');
@@ -421,7 +434,8 @@ export function updateBoss(st:BattleState,visible:VisibleUnit[],trails?:Readonly
   const b=visible[boss],maxPhase=st.units[boss]?.bossMaxPhases??1;
   el.hidden=!b;
   if (!b) return;
-  el.style.setProperty('--hp',String(clampHp(b.hp,b.maxHp)));
+  const hpStr=String(clampHp(b.hp,b.maxHp));
+  if(bossHpMemo.get(el)!==hpStr){ el.style.setProperty('--hp',hpStr); bossHpMemo.set(el,hpStr); }
   markup(document.getElementById('boss-hp-txt'),`${fmt(b.hp)} / ${fmt(b.maxHp)}`);
   markup(document.getElementById('boss-phase-txt'),maxPhase>1?`${b.bossPhase} 阶`:'');
 }

@@ -1,3 +1,10 @@
+let activeRelease: (() => void) | null = null;
+
+/** Release an active double-tap guard immediately when the guarded action fails and asks the user to retry. */
+export function releaseCommitGuard() {
+  activeRelease?.();
+}
+
 /** A committed action can replace its button under the pointer before the second tap.
  * Block only the follow-up press in that spot. Keyboard and adjacent controls stay live. */
 export function protectCommit(first: MouseEvent, replacement: string) {
@@ -10,6 +17,13 @@ export function protectCommit(first: MouseEvent, replacement: string) {
     next.preventDefault();
     next.stopImmediatePropagation();
   }
+  const release = () => {
+    window.removeEventListener('click', intercept, true);
+    clearTimeout(timer);
+    if (activeRelease === release) activeRelease = null;
+  };
+  activeRelease?.();
+  activeRelease = release;
   window.addEventListener('click', intercept, true);
-  window.setTimeout(() => window.removeEventListener('click', intercept, true), 340);
+  const timer = window.setTimeout(release, 340);
 }

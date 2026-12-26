@@ -130,7 +130,7 @@ function cardPainting(c:CombatCardInstance,gl:GlEngine,compact:boolean,doubleSli
     clone.className='hc-illustration';
     clone.width=w*2; clone.height=h*2;
     clone.setAttribute('aria-hidden','true');
-    const cctx=clone.getContext('2d');
+    const cctx=clone.getContext('2d',{willReadFrequently:true});
     if (cctx) cctx.drawImage(cached,0,0);
     return clone;
   }
@@ -139,7 +139,9 @@ function cardPainting(c:CombatCardInstance,gl:GlEngine,compact:boolean,doubleSli
   surface.className='hc-illustration';
   surface.width=w*2; surface.height=h*2;
   surface.setAttribute('aria-hidden','true');
-  const p=surface.getContext('2d');
+  // A small static backing canvas is painted once and copied on card
+  // flights. Keep these gradients off the first WebGL frame's GPU queue.
+  const p=surface.getContext('2d',{willReadFrequently:true});
   if (!p) return surface;
   const horizontal=(left:number,right:number,...colors:string[])=>{
     const g=p.createLinearGradient(left,0,right,0);
@@ -298,6 +300,7 @@ function cardFace(c:CombatCardInstance,gl:GlEngine,compact:boolean) {
  * changing the hit test for the mouse or neighbours. One pointer owns a drag. */
 export class HandFanController {
   private container?:HTMLElement;
+  private skirmish?:HTMLElement|null;
   private state?:BattleState;
   private active=false;
   private reduced=false;
@@ -383,7 +386,9 @@ export class HandFanController {
     this.cards.clear();
     this.flight=null;
     this.active=false;
+    this.skirmish?.classList.remove('has-cast-ready');
     this.container=undefined;
+    this.skirmish=undefined;
     this.state=undefined;
   }
   public cancel() {
@@ -417,6 +422,7 @@ export class HandFanController {
     if(host!==this.container) {
       this.reset();
       this.container=host;
+      this.skirmish=host.closest<HTMLElement>('.skirmish');
     }
     this.state=s;
     this.active=!busy && !auto && s.phase==='player_planning';
@@ -655,6 +661,7 @@ export class HandFanController {
     g.time=e.timeStamp;
     g.last=e.clientX;
     this.container?.classList.toggle('has-cast-ready',ready);
+    this.skirmish?.classList.toggle('has-cast-ready',ready);
     card.classList.add('dragging');
     card.classList.toggle('cast-ready',ready);
     card.style.setProperty('--drag-x',`${dx}px`);
@@ -685,6 +692,7 @@ export class HandFanController {
     if(!this.drag)return;
     this.releaseFace(this.drag.uid);
     this.container?.classList.remove('has-cast-ready');
+    this.skirmish?.classList.remove('has-cast-ready');
     this.drag=undefined;
   }
   private play(uid:string,rect:CardFlightRect) {

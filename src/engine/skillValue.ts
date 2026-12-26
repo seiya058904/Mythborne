@@ -1,3 +1,4 @@
+import { deityAdjustment } from './powerCalibration';
 import { DAO_TEAM_RAGE, DEITIES, getSkillMultiplier, PLAYABLE_DEITY_IDS } from '../data/deities';
 import type { OwnedDeity, SkillSpec, StatusGrantSpec } from '../types';
 import { computeDeityStats } from './progression';
@@ -191,7 +192,7 @@ export function assess(o:OwnedDeity) {
     return budget;
   };
   let sustained=value(native,use,5.38);
-  const tactic=Math.round(value(active,order,2.32));
+  const reserve=value(active,order,2.32);
   // A saved action cannot be replaced by more healing. Credit the fraction of
   // a teammate turn preserved, separately from recovered HP (already in aid).
   const w=Number(!!o.awakened);
@@ -237,11 +238,15 @@ export function assess(o:OwnedDeity) {
   native.strike+=penetrating;
   sustained+=penetrating;
   const guard=a.hp*.395+a.def*2.2;
-  const body=Math.round(guard+sustained);
+  // Scale the five contributions together, keeping zero channels and the
+  // original split between repeatable actions and the exclusive card.
+  const factor=1+(deityAdjustment[o.id]??0)/100;
+  const body=Math.round((guard+sustained)*factor);
+  const tactic=Math.round(reserve*factor);
   const profile=empty();
   let assigned=0;
   for(const k of AXES) {
-    profile[k]=Math.round(native[k]+active[k]+(k==='guard'?guard:0));
+    profile[k]=Math.round((native[k]+active[k]+(k==='guard'?guard:0))*factor);
     assigned+=profile[k];
   }
   profile.guard+=body+tactic-assigned;

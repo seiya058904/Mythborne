@@ -9,7 +9,7 @@
  *   4-channel physical Material Masks + 4-Tier Treasure Material System + Mythic Ink/Blade/Array FX).
  */
 
-import { CARD_MOUNT_GLSL } from './cardMount';
+import { APOTHEOSIS_FILM_GLSL, CARD_MOUNT_GLSL } from './cardMount';
 import { PORTRAIT_GLSL } from './portraitShader';
 
 export const FULLSCREEN_VS = `#version 300 es
@@ -472,56 +472,11 @@ void main() {
 }
 `;
 
-export const CARD_FS = `#version 300 es
-precision highp float;
-flat in vec2 v_extrude;
-in vec2 v_localUv;
-in float v_facing;
-in float v_spinEdge;
-
-uniform sampler2D u_atlasTex;
-uniform sampler2D u_maskTex;
-uniform sampler2D u_backTex;
-uniform sampler2D u_backMaskTex;
-
-uniform vec4 u_uvRect;
-uniform float u_rarity;       // 0..4
-uniform float u_cardMode;     // 0=Deity, 1=Postnatal, 2=Innate, 3=Supreme, 4=Chaos Treasure
-uniform float u_merit;        // >0.5 renders independent 功德 seal corner (#FCEBA6)
-uniform float u_anchorGlow;   // >0.05 renders golden Array Anchor frame flow
-uniform float u_time;
-uniform vec2 u_tilt;
-uniform float u_hover;
-uniform float u_foilLight;
-uniform float u_seed;
-uniform float u_hitFlash;
-uniform float u_activeGlow;
-uniform float u_telegraph;
-uniform float u_dim;
-uniform float u_dissolve;
-uniform float u_reducedMotion;
-uniform vec3 u_frameColor;
-uniform vec3 u_elemColor;
-uniform float u_noLight;
-uniform vec4 u_stageLight;
-uniform float u_engraving;
-uniform bool u_figureOnly;
-uniform float u_alpha;
-uniform float u_danger;
-
-out vec4 fragColor;
-
-${CARD_MOUNT_GLSL}
-${PORTRAIT_GLSL}
-
+const CARD_NOISE_GLSL = `
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
   return fract(p.x * p.y);
-}
-
-vec2 hash22(vec2 p) {
-  return fract(vec2(sin(p.x * 591.32 + p.y * 154.077), cos(p.x * 391.32 + p.y * 49.077)));
 }
 
 float vnoise2(vec2 p) {
@@ -538,6 +493,12 @@ float vnoise2(vec2 p) {
 float fbm2(vec2 p) {
   return vnoise2(p) * 0.65 + vnoise2(p * 2.05 + vec2(4.7, 2.3)) * 0.35;
 }
+`;
+
+const CARD_CRYSTAL_GLSL = `
+vec2 hash22(vec2 p) {
+  return fract(vec2(sin(p.x * 591.32 + p.y * 154.077), cos(p.x * 391.32 + p.y * 49.077)));
+}
 
 // Curated Honghuang Prism (imperial gold -> warm amber -> celestial jade -> dao cyan)
 vec3 mythicPrism(float p) {
@@ -550,29 +511,6 @@ vec3 mythicPrism(float p) {
   if (f < 2.0) return mix(c1, c2, smoothstep(0.0, 1.0, f - 1.0));
   if (f < 3.0) return mix(c2, c3, smoothstep(0.0, 1.0, f - 2.0));
   return mix(c3, c0, smoothstep(0.0, 1.0, f - 3.0));
-}
-
-// Chaos Treasure 1px sharp iridescent cycle (#7CE8FF, #D7AEFF, #FFE394)
-vec3 chaosEdgePrism(float p) {
-  float f = fract(p) * 3.0;
-  vec3 c0 = vec3(0.486, 0.910, 1.000); // #7CE8FF
-  vec3 c1 = vec3(0.843, 0.682, 1.000); // #D7AEFF
-  vec3 c2 = vec3(1.000, 0.890, 0.580); // #FFE394
-  if (f < 1.0) return mix(c0, c1, f);
-  if (f < 2.0) return mix(c1, c2, f - 1.0);
-  return mix(c2, c0, f - 2.0);
-}
-
-vec3 edgeMetalTint(float rarity, float cardMode) {
-  if (cardMode >= 0.5 && cardMode < 1.5) return vec3(0.769, 0.655, 0.490); // #C4A77D bronze sheen
-  if (cardMode >= 1.5 && cardMode < 2.5) return vec3(0.898, 0.820, 1.000); // #E5D1FF violet crystal
-  if (cardMode >= 2.5 && cardMode < 3.5) return vec3(1.000, 0.820, 0.400); // #FFD166 supreme gold
-  if (cardMode >= 3.5) return vec3(0.961, 0.969, 1.000);                   // #F5F7FF star white
-  if (rarity < 0.5) return vec3(0.76, 0.60, 0.44);
-  if (rarity < 1.5) return vec3(0.58, 0.92, 0.82);
-  if (rarity < 2.5) return vec3(0.84, 0.70, 1.00);
-  if (rarity < 3.5) return vec3(0.96, 0.78, 0.38);
-  return vec3(1.00, 0.80, 0.36);
 }
 
 // Adapted from OpenDuelyst CC0-1.0 VoronoiPrismaticFragment.glsl (Chebyshev crystal facets)
@@ -595,94 +533,25 @@ float voronoiCrystal(vec2 x) {
   }
   return res.y - res.x;
 }
+`;
 
-void main() {
-  float cardAlpha = clamp(u_alpha, 0.0, 1.0);
-  if (cardAlpha <= 0.005) discard;
+const CARD_EDGE_METAL_GLSL = `
+vec3 edgeMetalTint(float rarity, float cardMode) {
+  if (cardMode >= 0.5 && cardMode < 1.5) return vec3(0.769, 0.655, 0.490);
+  if (cardMode >= 1.5 && cardMode < 2.5) return vec3(0.898, 0.820, 1.000);
+  if (cardMode >= 2.5 && cardMode < 3.5) return vec3(1.000, 0.820, 0.400);
+  if (cardMode >= 3.5) return vec3(0.961, 0.969, 1.000);
+  if (rarity < 0.5) return vec3(0.76, 0.60, 0.44);
+  if (rarity < 1.5) return vec3(0.58, 0.92, 0.82);
+  if (rarity < 2.5) return vec3(0.84, 0.70, 1.00);
+  if (rarity < 3.5) return vec3(0.96, 0.78, 0.38);
+  return vec3(1.00, 0.80, 0.36);
+}
+`;
 
-  bool unlit = (u_noLight > 0.5);
-  bool isTreasure = (u_cardMode >= 0.5);
-  bool isPostnatal = (u_cardMode >= 0.5 && u_cardMode < 1.5);
-  bool isInnate = (u_cardMode >= 1.5 && u_cardMode < 2.5);
-  bool isSupreme = (u_cardMode >= 2.5 && u_cardMode < 3.5);
-  bool isChaos = (u_cardMode >= 3.5);
-
-  vec2 cardGrid = isTreasure ? vec2(96.0, 112.0) : vec2(108.0, 136.0);
-  vec2 px = floor(v_localUv * cardGrid);
-  vec2 uv = (px + 0.5) / cardGrid;
-  vec2 footprint = fwidth(v_localUv * cardGrid);
-
-  // The portrait material atlas is also a hand-authored silhouette. Read
-  // native texels here, so a narrow strand of hair or a bowstring can never
-  // inherit light from the painted paper. The wheel is drawn independently.
-  bool alive = !unlit && !isTreasure && u_pose[0].z>0.;
-  if (u_figureOnly) {
-    ivec2 atlas = textureSize(u_maskTex,0);
-    ivec2 origin = ivec2(round(u_uvRect.xy*vec2(atlas)));
-    ivec2 size = ivec2(round((u_uvRect.zw-u_uvRect.xy)*vec2(atlas)));
-    vec2 art=v_localUv*vec2(size);
-    vec2 span=footprint*vec2(size)/cardGrid;
-    if(alive)art=posePoint(art);
-    ivec2 cell = ivec2(floor(art));
-    if (any(lessThan(cell,ivec2(0))) || any(greaterThanEqual(cell,size))) discard;
-    ivec2 sampleAt = origin + cell;
-    vec4 material = texelFetch(u_maskTex,sampleAt,0);
-    // Isolate the silhouette before filtering. Sampling the full portrait
-    // first used to mix paper into the hair/weapon for one moving frame.
-    vec2 src=inkSample(art,span);
-    vec2 off=src-vec2(.5);
-    ivec2 start=ivec2(floor(off));
-    vec2 f=fract(off);
-    float coverage=0.;
-    vec3 ink=vec3(0.);
-    vec3 pigment=vec3(0.);
-    for(int j=0;j<4;j++){
-      ivec2 d=ivec2(j&1,j>>1);
-      ivec2 at=origin+clamp(start+d,ivec2(0),size-1);
-      vec4 m=texelFetch(u_maskTex,at,0);
-      vec2 k=mix(1.-f,f,vec2(d));
-      float weight=step(.35,m.a)*k.x*k.y;
-      ink+=texelFetch(u_atlasTex,at,0).rgb*weight;
-      pigment+=m.rgb*weight;
-      coverage+=weight;
-    }
-    if(coverage<.014)discard;
-    ink/=coverage;
-    material.rgb=pigment/coverage;
-    vec2 point=art/vec2(size);
-    if(alive)ink=liveInk(ink,src,material);
-    if (!unlit) {
-      vec2 tilt = clamp(u_tilt/.36,vec2(-1.),vec2(1.));
-      float clock = u_reducedMotion>.5 ? 0. : u_time;
-      if (u_finish!=0) {
-        ink = apotheosisFilm(ink,floor(point*vec2(96.,112.)),point,tilt,clock,
-                            false,material.r,material.g,0,false,false);
-      }
-      float rim = min(texelFetch(u_maskTex,origin+max(cell-ivec2(0,1),ivec2(0)),0).a,
-                      texelFetch(u_maskTex,origin+clamp(cell+ivec2(cell.x<size.x/2 ? -1 : 1,0),ivec2(0),size-1),0).a);
-      float glint = .5+.5*cos(6.28318*dot(point,vec2(.7,-.63))+clock*1.9);
-      if (rim<.35) ink += (1.-ink)*vec3(1.,.67,.22)*(.11+.107*glint)*coverage;
-      ink += (1.-ink)*material.b*(.11+.12*glint);
-      ink += (1.-ink)*material.r*vec3(.28,.19,.08)*pow(glint,7.);
-      // Portrait reveal. Keep eyes and facial contours visible at peak
-      // brightness. The reduction option suppresses this decorative flash.
-      if (u_hitFlash > .01 && u_reducedMotion < .5) {
-        float impulse = clamp(u_hitFlash,0.,1.) * (.53 + material.r*.25 + material.b*.12);
-        ink = mix(ink,vec3(1.,.968,.837),impulse);
-      }
-    }
-    // Dissolve the cut hem into foreground clouds. Side strips taper only
-    // where the original illustration continued beyond the edge of the card.
-    float hem = 1.-smoothstep(.865,1.,point.y);
-    float ends = smoothstep(0.,.048,min(point.x,1.-point.x));
-    fragColor = vec4(ink,cardAlpha*hem*ends*coverage);
-    return;
-  }
-
+const CARD_SLAB_AND_DISSOLVE_GLSL = `
   vec2 corner = min(px, cardGrid - 1.0 - px);
   if (min(corner.x, corner.y) < 0.0) {
-    // Laminated bronze edges. Clip the outer corners independently of the
-    // portrait and leave the last pixel as ink against bright floors.
     vec2 lower = floor((v_localUv - v_extrude) * cardGrid);
     vec2 under = min(lower, cardGrid - 1.0 - lower);
     if (under.x + under.y < 2.0) discard;
@@ -696,7 +565,6 @@ void main() {
   }
   if (!isTreasure && corner.x + corner.y < 2.0) discard;
 
-  // Smooth organic burn-wipe dissolve
   float scorchEdge = 0.0;
   if (u_dissolve > 0.005) {
     float n = fbm2(uv * vec2(3.2, 3.8) + vec2(u_seed * 1.73, u_seed * 0.91));
@@ -715,427 +583,9 @@ void main() {
     }
     if (burnField < thresh + 0.138) scorchEdge = 1.0;
   }
+`;
 
-  vec2 L = unlit ? vec2(0.0) : clamp(u_tilt / 0.36, vec2(-1.4), vec2(1.4));
-  float t = unlit ? 0.0 : u_time * (u_reducedMotion > 0.5 ? 0.35 : 1.0);
-  float phase = u_seed + t * 0.22 + L.x * 1.45 - L.y * 0.95;
-
-  bool isOuterInk = (corner.x < 1.0 || corner.y < 1.0);
-  float edgeHi = 0.0;
-  float edgeLo = 0.0;
-  if (!unlit && !isPostnatal) {
-    float spin = v_spinEdge;
-    float tL = clamp(-L.x, 0.0, 1.25);
-    float tR = clamp( L.x, 0.0, 1.25);
-    float tT = clamp(-L.y, 0.0, 1.25);
-    float tB = clamp( L.y, 0.0, 1.25);
-    if (px.x < 2.5) { edgeHi = max(edgeHi, tR * 0.65 + spin * 0.90); edgeLo = max(edgeLo, tL * 0.26); }
-    if (px.x >= cardGrid.x - 2.5) { edgeHi = max(edgeHi, tL * 0.65 + spin * 0.90); edgeLo = max(edgeLo, tR * 0.26); }
-    if (px.y < 2.5) { edgeHi = max(edgeHi, tB * 0.58 + spin * 0.35); edgeLo = max(edgeLo, tT * 0.22); }
-    if (px.y >= cardGrid.y - 2.5) { edgeHi = max(edgeHi, tT * 0.58 + spin * 0.35); edgeLo = max(edgeLo, tB * 0.22); }
-  }
-  vec3 slabMetal = edgeMetalTint(u_rarity, u_cardMode);
-
-  // ================= RARITY-REACTIVE CARD BACK =================
-  if (v_facing < 0.0) {
-    vec2 buv = vec2(1.0 - uv.x, uv.y);
-    vec4 bc = texture(u_backTex, buv);
-    vec4 bm = texture(u_backMaskTex, buv);
-    float lumB = dot(bc.rgb, vec3(0.299, 0.587, 0.114));
-
-    vec3 backPrimary = vec3(0.76, 0.56, 0.36);
-    vec3 backAccent  = vec3(0.92, 0.78, 0.56);
-    vec3 backBgTint  = vec3(0.08, 0.09, 0.12);
-    if (isPostnatal) {
-      backPrimary = vec3(0.549, 0.451, 0.333); // #8C7355
-      backAccent  = vec3(0.620, 0.796, 0.765); // #9ECBC3
-      backBgTint  = vec3(0.118, 0.180, 0.176); // #1E2E2D
-    } else if (isInnate || (!isTreasure && u_rarity >= 1.5 && u_rarity < 2.5)) {
-      backPrimary = vec3(0.612, 0.361, 0.910); // #9C5CE8
-      backAccent  = vec3(0.953, 0.910, 1.000); // #F3E8FF
-      backBgTint  = vec3(0.153, 0.067, 0.243); // #27113E
-    } else if (isSupreme || (!isTreasure && u_rarity >= 2.5 && u_rarity < 3.5)) {
-      backPrimary = vec3(0.851, 0.627, 0.180); // #D9A02E
-      backAccent  = vec3(1.000, 0.953, 0.690); // #FFF3B0
-      backBgTint  = vec3(0.278, 0.055, 0.055); // #470E0E
-    } else if (isChaos || (!isTreasure && u_rarity >= 3.5)) {
-      backPrimary = vec3(0.961, 0.969, 1.000); // #F5F7FF
-      backAccent  = vec3(0.486, 0.910, 1.000); // #7CE8FF
-      backBgTint  = vec3(0.035, 0.027, 0.055); // #09070E
-    } else if (!isTreasure && u_rarity >= 0.5 && u_rarity < 1.5) {
-      backPrimary = vec3(0.32, 0.86, 0.72);
-      backAccent  = vec3(0.72, 0.98, 0.92);
-      backBgTint  = vec3(0.04, 0.12, 0.14);
-    }
-
-    vec3 col = bc.rgb;
-    if (isOuterInk) {
-      col = mix(vec3(0.05, 0.06, 0.10), slabMetal, clamp(edgeHi * 0.82, 0.0, 0.92));
-    } else {
-      float isBg = (1.0 - smoothstep(0.15, 0.4, bm.r)) * (1.0 - smoothstep(0.15, 0.4, bm.g)) * (1.0 - smoothstep(0.15, 0.4, bm.b));
-      col = mix(col, mix(col, backBgTint * (0.75 + lumB * 1.4), 0.58), isBg);
-      if (bm.r > 0.32) {
-        vec3 tintedMetal = backPrimary * (0.36 + lumB * 1.24);
-        col = mix(col, tintedMetal, 0.84);
-        if (corner.x < 22.0 && corner.y < 22.0) col = mix(col, backAccent * (0.45 + lumB * 0.95), 0.38);
-      }
-      vec2 bd = (buv - 0.5) * vec2(1.0, 1.18);
-      float br = length(bd);
-      float bang = atan(bd.y, bd.x) + (unlit ? 0.0 : t * (0.28 + u_rarity * 0.12));
-      if (abs(br - 0.325) < 0.022 && !isPostnatal) {
-        float seg = step(0.24, cos(bang * 8.0));
-        float runeGlow = seg * (0.16 + u_rarity * 0.12) * (unlit ? 0.55 : (0.78 + 0.22 * sin(t * 3.2 + bang * 2.0)));
-        col += mix(backPrimary, backAccent, 0.5) * runeGlow;
-      }
-      if (!unlit && !isPostnatal) {
-        float sheen = 1.0 - smoothstep(0.0, 0.12, abs(dot(buv - 0.5, vec2(0.65, 0.76)) - L.x * 0.42 + L.y * 0.35));
-        sheen = floor(sheen * 3.0 + 0.5) / 3.0;
-        col += mix(backAccent, vec3(1.0, 0.95, 0.80), 0.5) * sheen * (0.09 + 0.40 * bm.r);
-      }
-    }
-    if (u_finish!=0 && !isTreasure) {
-      col = apotheosisFilm(col,px,uv,L,t,unlit,bm.r,bm.g,0,min(corner.x,corner.y)<6.,true);
-    }
-    if (scorchEdge > 0.5) col *= 0.45;
-    if (u_hitFlash > 0.01) col = mix(col, vec3(1.0, 0.96, 0.86), u_hitFlash * (u_reducedMotion > 0.5 ? 0.45 : 0.85));
-    if (u_dim > 0.01) col *= (1.0 - vec3(.72,.691,.608) * u_dim);
-    fragColor = vec4(min(col, vec3(1.0)), cardAlpha);
-    return;
-  }
-
-  // ================= CARD FRONT: TREASURE NATIVE 96x112 ART vs DEITY FRAME =================
-  float borderPx = 6.0;
-  bool isFrame = isTreasure
-    ? (px.x < 7.0 || px.x >= cardGrid.x - 7.0 || px.y < 7.0 || px.y >= cardGrid.y - 7.0)
-    : (px.x < borderPx || px.x >= cardGrid.x - borderPx || px.y < borderPx || px.y >= cardGrid.y - borderPx);
-  bool isFooter = (!isTreasure && !isFrame && px.y >= 118.0);
-  bool isInnerTrim = (!isTreasure && !isFrame && (px.x == borderPx || px.x == cardGrid.x - borderPx - 1.0 || px.y == borderPx || px.y == 117.0));
-  vec2 clampCorner = corner;
-  if (u_stageLight.r > 0. && px.y >= 68.) {
-    float base = clamp(floor(136. - 3240./max(1.,u_size.y)), 99., 110.);
-    clampCorner.y = base - px.y;
-  }
-  int mount = isTreasure ? 0 : cornerEnamel(clampCorner);
-
-  vec3 baseCol = vec3(0.07, 0.08, 0.12);
-  float mMetal = 0.0;
-  float mHolo = 0.0;
-  float mEmissive = 0.0;
-
-  if (isTreasure) {
-    // Treasures already carry bespoke handcrafted museum pixel frames + Merit seal in treasures_atlas.png!
-    // Sample frame & Merit seal 1:1 with zero distortion, and apply clean interior depth-only parallax!
-    bool isMeritCorner = (u_merit > 0.5 && px.x >= 72.0 && px.y <= 22.0);
-    vec2 sampleUv = uv;
-    if (!isFrame && !isMeritCorner && !unlit) {
-      vec2 rawAtlasUv = mix(u_uvRect.xy, u_uvRect.zw, clamp(uv, 0.002, 0.998));
-      vec4 rawMask = texture(u_maskTex, rawAtlasUv);
-      float relDepth = (rawMask.a - 0.52);
-      vec2 parOff = vec2(-L.x, L.y) * relDepth * (0.028 + 0.014 * u_hover);
-      vec2 minInner = vec2(8.0 / 96.0, 8.0 / 112.0);
-      vec2 maxInner = vec2(88.0 / 96.0, 104.0 / 112.0);
-      vec2 shifted = clamp(uv + parOff, minInner, maxInner);
-      vec2 candUv = (floor(shifted * cardGrid) + 0.5) / cardGrid;
-      vec4 candMask = texture(u_maskTex, mix(u_uvRect.xy, u_uvRect.zw, clamp(candUv, 0.002, 0.998)));
-      // Guard sharp silhouette depth jumps so thin foreground edges never bleed 1px stray stripes
-      if (abs(candMask.a - rawMask.a) < 0.36) {
-        sampleUv = candUv;
-      }
-    }
-    vec2 atlasUv = mix(u_uvRect.xy, u_uvRect.zw, clamp(sampleUv, 0.002, 0.998));
-    vec4 colSample = texture(u_atlasTex, atlasUv);
-    vec4 maskSample = texture(u_maskTex, atlasUv);
-    if (colSample.a < 0.04) discard;
-
-    baseCol = colSample.rgb;
-    mMetal = maskSample.r;
-    mHolo = maskSample.g;
-    mEmissive = isPostnatal ? 0.0 : maskSample.b;
-
-    // Subtle specular bevel on outer 1px edge when tilting non-postnatal treasures
-    if (isOuterInk && !unlit && !isPostnatal && edgeHi > 0.01) {
-      baseCol = mix(baseCol, slabMetal, clamp(edgeHi * 0.45, 0.0, 0.55));
-    }
-  } else if (mount != 0 || isFrame) {
-    isFrame = true;
-    baseCol = mount != 0 ? inlayColor(mount,px,phase,unlit) : deityRail(px,corner,phase,unlit);
-    mMetal = (mount == 1 || mount == 2 || isOuterInk) ? 0.0 : .28;
-    if (!unlit && isOuterInk && edgeHi > 0.01) {
-      baseCol = mix(baseCol, bronze, min(.7,edgeHi*.58));
-    }
-    if (!unlit && isOuterInk && u_activeGlow > 0.05) {
-      baseCol = mix(baseCol, gold, u_activeGlow*.7);
-    }
-  } else if (isInnerTrim) {
-    baseCol = deepInk;
-  } else if (isFooter) {
-    baseCol = deityPredella(px);
-    mMetal = .08;
-  } else {
-    // ================= PORTRAIT INTERIOR WITH 3-LAYER PIXEL RELIEF PARALLAX =================
-    const vec2 imageGrid = vec2(96.0, 112.0);
-    vec2 atlasSize = vec2(textureSize(u_atlasTex, 0));
-    vec2 size = round((u_uvRect.zw-u_uvRect.xy)*atlasSize);
-    vec2 density = size/imageGrid;
-    vec2 position = (v_localUv*cardGrid-borderPx)*density;
-    if(alive) position=posePoint(position);
-    vec2 p = floor(position);
-    vec2 atlasUv = mix(u_uvRect.xy, u_uvRect.zw, (p + 0.5) / size);
-    // Inverse-map the three authored depth bands from nearest to farthest.
-    // The old per-pixel displacement split a thin shaft when the same shaft
-    // passed in front of a shoulder and the sky. The body stays registered.
-    vec2 delta = floor(vec2(-L.x, L.y) * size * (0.022 + 0.010 * u_hover) + 0.5);
-    if (!unlit && any(notEqual(delta, vec2(0.0)))) {
-      vec2 nearPixel = clamp(p + delta, vec2(0.0), size - 1.0);
-      vec2 nearUv = mix(u_uvRect.xy, u_uvRect.zw, (nearPixel + 0.5) / size);
-      float front = texture(u_maskTex, nearUv).a;
-      float body = texture(u_maskTex, atlasUv).a;
-      if (front >= 0.80 || body >= 0.80) {
-        // A newly uncovered sliver uses the adjacent non-weapon pixel.
-        atlasUv = nearUv;
-      } else if (body < 0.35) {
-        vec2 farPixel = clamp(p - delta, vec2(0.0), size - 1.0);
-        vec2 farUv = mix(u_uvRect.xy, u_uvRect.zw, (farPixel + 0.5) / size);
-        if (texture(u_maskTex, farUv).a < 0.35) atlasUv = farUv;
-      }
-    }
-    vec4 maskSample = texture(u_maskTex, atlasUv);
-    // Native samples stay perfectly square and unfiltered at 1:1 and
-    // above. In battle a screen pixel can span 2–4 ink pixels. Integrate
-    // over the footprint to keep the eyes, fingers and gilding stable.
-    vec2 span = footprint*density;
-    float detail = max(span.x, span.y);
-    if (alive && detail <= 1.78) {
-      vec2 sub=inkSample(position,span)-p-.5;
-      baseCol=textureLod(u_atlasTex,atlasUv+sub/atlasSize,0.).rgb;
-    } else if (detail < 1.02) {
-      baseCol = texelFetch(u_atlasTex, ivec2(atlasUv*atlasSize), 0).rgb;
-    } else {
-      vec2 sub = (fract(position)-0.5)*smoothstep(1.0, 1.53, span);
-      vec2 sampleUv = atlasUv + sub/atlasSize;
-      if (detail > 1.78) {
-        vec2 r = clamp((span-1.78)*0.51, vec2(0.0), vec2(1.20))/atlasSize;
-        vec2 d = vec2(r.x, -r.y);
-        baseCol = 0.25*(textureLod(u_atlasTex,sampleUv+r,0.0).rgb+
-                        textureLod(u_atlasTex,sampleUv-r,0.0).rgb+
-                        textureLod(u_atlasTex,sampleUv+d,0.0).rgb+
-                        textureLod(u_atlasTex,sampleUv-d,0.0).rgb);
-      } else {
-        baseCol = textureLod(u_atlasTex,sampleUv,0.0).rgb;
-      }
-    }
-    mMetal = maskSample.r;
-    mHolo = maskSample.g;
-    mEmissive = isPostnatal ? 0.0 : maskSample.b;
-
-    if(alive)baseCol=liveInk(baseCol,atlasUv*atlasSize-round(u_uvRect.xy*atlasSize)+fract(position)-.5,maskSample);
-    if (!unlit && (px.y < borderPx + 3.0 || px.x < borderPx + 2.0)) {
-      baseCol *= 0.86;
-    }
-
-    // Independent 功德 (Merit) corner seal badge (#FCEBA6 warm gold-white + vermilion seal stamp)
-    // Clearly visible even when lighting/effects are OFF!
-    if (u_merit > 0.5 && px.x >= 87.0 && px.x <= 100.0 && px.y >= 8.0 && px.y <= 21.0) {
-      vec2 mp = px - vec2(87.0, 8.0);
-      bool sealBorder = (mp.x <= 1.0 || mp.x >= 12.0 || mp.y <= 1.0 || mp.y >= 12.0);
-      bool innerStamp = (mp.x == 4.0 || mp.x == 9.0) && (mp.y >= 4.0 && mp.y <= 9.0)
-                     || (mp.y == 4.0 || mp.y == 9.0) && (mp.x >= 4.0 && mp.x <= 9.0)
-                     || (mp.x == 6.0 && mp.y >= 3.0 && mp.y <= 10.0)
-                     || (mp.y == 6.0 && mp.x >= 3.0 && mp.x <= 10.0);
-      if (sealBorder) {
-        baseCol = vec3(0.988, 0.922, 0.651); // #FCEBA6玄黄瑞气外框
-        mEmissive = unlit ? 0.0 : 0.45;
-      } else if (innerStamp) {
-        baseCol = vec3(0.988, 0.922, 0.651); // #FCEBA6 篆印纹
-        mEmissive = unlit ? 0.0 : 0.35;
-      } else {
-        baseCol = vec3(0.68, 0.14, 0.14); // 朱砂印底
-        mEmissive = 0.0;
-      }
-      mMetal = 0.25; mHolo = 0.0;
-    }
-  }
-
-  // ================= PHYSICAL MULTI-CHANNEL DYNAMIC LIGHTING =================
-  float lum = dot(baseCol, vec3(0.299, 0.587, 0.114));
-  vec3 col = baseCol;
-
-  if (!unlit) {
-    if (isPostnatal) {
-      // 后天灵宝: Matte antique patina, NO ambient glow; crisp brief cold-jade flash ONLY on hover/select!
-      float tiltShade = 1.0 + clamp(dot(uv - 0.5, vec2(-L.x, -L.y)) * 0.16, -0.10, 0.10);
-      col *= tiltShade;
-      if (u_hover > 0.05) {
-        float coldPos = mod(t * 1.45, 2.2) * 1.15 - 0.85;
-        float coldBand = 1.0 - smoothstep(0.0, 0.065, abs(dot(uv - 0.5, vec2(0.75, 0.66)) - coldPos));
-        coldBand = floor(coldBand * 2.0 + 0.5) / 2.0;
-        col += vec3(0.620, 0.796, 0.765) * coldBand * u_hover * (0.20 + 0.24 * mMetal);
-      }
-    } else if (isInnate) {
-      // 先天灵宝: Breathing silver-violet cloud aura + brushed metallic micro-grain + warm jade diffuse + sparse 1-2px mystic dust
-      float tiltShade = 1.0 + clamp(dot(uv - 0.5, vec2(-L.x, -L.y)) * 0.20, -0.12, 0.13);
-      col *= mix(tiltShade, 1.0, mEmissive);
-      float breath = 0.5 + 0.5 * sin(t * 2.0 + u_seed);
-      // Warm translucent jade-amethyst subsurface wrap diffuse on holo/jade zones
-      if (mHolo > 0.22 && mMetal < 0.35) {
-        float jadeWrap = clamp(0.55 + dot(uv - 0.5, vec2(-L.x * 0.85, -L.y * 0.85)), 0.0, 1.0);
-        col += vec3(0.86, 0.78, 0.98) * jadeWrap * mHolo * (0.09 + 0.06 * breath);
-      }
-      if (mMetal > 0.18 || mHolo > 0.25) {
-        float glareD = dot(uv - 0.5, vec2(0.68, 0.73)) + L.x * 0.42 + L.y * 0.30;
-        float gb = floor((1.0 - smoothstep(0.0, 0.09, abs(glareD))) * 3.0 + 0.5) / 3.0;
-        float brushGrain = 0.5 + 0.5 * sin(dot(px, vec2(0.85, -0.52)) * 1.45 + L.x * 7.5 + u_seed * 6.0);
-        col += vec3(0.898, 0.820, 1.000) * gb * (0.14 + 0.18 * mMetal + 0.16 * mHolo);
-        col += vec3(0.92, 0.86, 1.00) * brushGrain * mMetal * (0.045 + 0.045 * u_hover);
-      }
-      // Sparse 1-2px silver-violet dust motes drifting upward
-      float dustCell = hash21(floor(px * 0.5) + vec2(0.0, floor(t * 1.5)));
-      if (dustCell > 0.992 && (isFrame || mHolo > 0.35)) {
-        col = mix(col, vec3(0.953, 0.910, 1.000), 0.55 * breath);
-      }
-      if (mEmissive > 0.10) col += baseCol * mEmissive * (0.18 + 0.10 * breath);
-    } else if (isSupreme) {
-      // 先天至宝: Sculpted relief + brushed gold micro-grain + warm jade diffuse + ~3.5s periodic platinum sweep + gold embers!
-      float tiltShade = 1.0 + clamp(dot(uv - 0.5, vec2(-L.x, -L.y)) * 0.22, -0.13, 0.14);
-      col *= mix(tiltShade, 1.0, mEmissive);
-      if (mHolo > 0.22 && mMetal < 0.35) {
-        float jadeWrap = clamp(0.55 + dot(uv - 0.5, vec2(-L.x * 0.85, -L.y * 0.85)), 0.0, 1.0);
-        col += vec3(0.98, 0.92, 0.76) * jadeWrap * mHolo * 0.11;
-      }
-      if (mMetal > 0.24) {
-        float brushGrain = floor((0.5 + 0.5 * sin(dot(px, vec2(0.82, -0.57)) * 1.55 + L.x * 8.5 + u_seed * 5.0)) * 3.0) / 3.0;
-        col += vec3(1.000, 0.880, 0.520) * brushGrain * mMetal * (0.055 + 0.055 * u_hover);
-      }
-      // 3.5-second rhythmic platinum-white diagonal sheen sweep
-      float cyc = fract(t / 3.5 + u_seed * 0.31);
-      float sweepX = -0.85 + cyc * 2.6;
-      float sweepBand = 1.0 - smoothstep(0.0, 0.075, abs(dot(uv - 0.5, vec2(0.72, 0.69)) - sweepX + L.x * 0.25));
-      sweepBand = floor(sweepBand * 3.0 + 0.5) / 3.0;
-      float swW = (isFrame ? 0.34 : (0.06 + 0.36 * mMetal));
-      col += vec3(1.000, 0.965, 0.820) * sweepBand * swW;
-      // Sparse gold embers on metal/frame
-      float emb = hash21(px + vec2(floor(u_seed * 13.0), floor(t * 2.5)));
-      if (emb > 0.992 && (isFrame || mMetal > 0.65)) {
-        col += vec3(1.000, 0.820, 0.400) * 0.72;
-      }
-      if (mEmissive > 0.12) col += baseCol * mEmissive * 0.26;
-    } else if (isChaos) {
-      // 混沌至宝: Crisp abyssal contrast + star-white brushed glint + selective 1px prism + 4-corner breathing star flares!
-      float tiltShade = 1.0 + clamp(dot(uv - 0.5, vec2(-L.x, -L.y)) * 0.18, -0.11, 0.12);
-      col *= mix(tiltShade, 1.0, mEmissive);
-      if (mHolo > 0.24 && mMetal < 0.35) {
-        float jadeWrap = clamp(0.55 + dot(uv - 0.5, vec2(-L.x * 0.8, -L.y * 0.8)), 0.0, 1.0);
-        col += vec3(0.78, 0.92, 1.00) * jadeWrap * mHolo * 0.10;
-      }
-      float holoMask = smoothstep(0.45, 0.78, mHolo);
-      if (holoMask > 0.01) {
-        vec3 pCol = chaosEdgePrism(dot(uv - 0.5, vec2(0.7, 0.5)) + L.x * 0.55 + t * 0.14 + u_seed);
-        float vc = voronoiCrystal(uv * 3.8 + L * 0.45 + vec2(t * 0.04, -t * 0.03));
-        float spark = pow(1.0 - smoothstep(0.0, 0.14, vc), 3.4) * 0.55;
-        col += pCol * (0.14 + spark) * holoMask;
-      }
-      if (mMetal > 0.22) {
-        float glD = dot(uv - 0.5, vec2(0.65, 0.76)) + L.x * 0.45;
-        float gb = floor((1.0 - smoothstep(0.0, 0.06, abs(glD))) * 3.0 + 0.5) / 3.0;
-        float brushGrain = 0.5 + 0.5 * sin(dot(px, vec2(0.88, -0.48)) * 1.6 + L.x * 9.0 + u_seed * 4.0);
-        col += vec3(0.961, 0.969, 1.000) * (gb * 0.35 + brushGrain * (0.05 + 0.04 * u_hover)) * mMetal;
-      }
-      // Four-corner breaking-frame breathing 4-point star flares (混沌至宝四角破框星芒呼吸星闪)
-      if (corner.x < 11.0 && corner.y < 11.0) {
-        vec2 sc = abs(corner - vec2(4.0, 4.0));
-        float starArm = min(max(sc.x, sc.y * 2.8), max(sc.y, sc.x * 2.8));
-        if (starArm <= 4.5) {
-          float cornerId = (px.x > cardGrid.x * 0.5 ? 1.7 : 0.0) + (px.y > cardGrid.y * 0.5 ? 3.1 : 0.0);
-          float s0 = 0.5 + 0.5 * sin(t * 2.5 + u_seed * 3.0 + cornerId);
-          float pulseStar = 0.42 + 0.58 * (s0 * s0);
-          float starCore = clamp(1.0 - starArm / 4.5, 0.0, 1.0);
-          vec3 starCol = mix(chaosEdgePrism(t * 0.22 + cornerId * 0.19 + u_seed), vec3(0.97, 0.98, 1.00), smoothstep(0.25, 0.85, starCore));
-          col += starCol * starCore * pulseStar * 0.62;
-        }
-      }
-      // Sparse sharp star-white micro-twinkles
-      float hs = hash21(px + floor(u_seed * 19.0));
-      if (hs > 0.986 && (isFrame || mHolo > 0.45 || mEmissive > 0.45)) {
-        float tw = pow(max(0.0, sin(t * 3.4 + hs * 50.0)), 8.0);
-        col += vec3(0.961, 0.969, 1.000) * tw * 0.92;
-      }
-      if (mEmissive > 0.12) col += baseCol * mEmissive * 0.30;
-    } else {
-      // Deity Cards (Refined metallic micro-grain + warm jade diffuse + holo crystal)
-      float tiltShade = 1.0 + clamp(dot(uv - 0.5, vec2(-L.x, -L.y)) * 0.22, -0.14, 0.15);
-      col *= mix(tiltShade, 1.0, mEmissive);
-
-      // Warm translucent jade diffuse wrap on jade/pearl/dharma regions (skin/cloth stays 0!)
-      if (mHolo > 0.25 && mMetal < 0.35 && u_rarity >= 1.0) {
-        float jadeWrap = clamp(0.52 + dot(uv - 0.5, vec2(-L.x * 0.85, -L.y * 0.85)), 0.0, 1.0);
-        col += mix(vec3(0.84, 0.96, 0.92), u_elemColor, 0.28) * jadeWrap * mHolo * (0.07 + 0.02 * u_rarity);
-      }
-
-      float glareDist = dot(uv - 0.5, vec2(0.64, 0.77)) + L.x * 0.44 + L.y * 0.34 - sin(t * 0.55 + u_seed) * 0.08;
-      float glareBand = 1.0 - smoothstep(0.0, 0.082 + 0.032 * u_hover, abs(glareDist));
-      glareBand = floor(glareBand * 3.0 + 0.5) / 3.0;
-      float glareWeight = isFrame ? .023 + mMetal*.12 : 0.025 + mMetal * 0.24;
-      col += vec3(1.0, 0.95, 0.82) * glareBand * glareWeight;
-
-      if (mMetal > 0.12 && u_rarity >= 1.0) {
-        vec2 mq = (uv - 0.5 + L * 0.22) * vec2(0.8, 1.0);
-        float rings = floor(smoothstep(0.64, 1.0, sin(length(mq) * 42.0 - phase * 4.4) * 0.5 + 0.5) * 3.0) / 3.0;
-        float brush = floor(smoothstep(0.68, 1.0, sin(dot(mq, vec2(11.0, -15.0)) + phase * 3.0) * 0.5 + 0.5) * 2.0) / 2.0;
-        float microBrush = u_rarity >= 2.0 ? (0.5 + 0.5 * sin(dot(px, vec2(0.84, -0.54)) * 1.5 + L.x * 8.0 + u_seed * 4.0)) * 0.16 : 0.0;
-        vec3 foilTint = mix(vec3(0.75, 0.88, 1.0), vec3(0.98, 0.80, 0.38), clamp((u_rarity - 1.0) / 2.0, 0.0, 1.0));
-        float metalStr = mMetal * (0.16 + 0.055 * u_rarity + 0.12 * u_hover) * (isFrame ? 0.62 : 1.0);
-        col += foilTint * (rings * 0.30 + brush * 0.18 + microBrush) * metalStr;
-      }
-
-      float holoMask = smoothstep(0.38, 0.72, mHolo);
-      if (holoMask > 0.01 && u_rarity >= 2.0) {
-        float lumGuard = isFrame ? 1.0 : smoothstep(0.10, 0.42, lum);
-        float prismAngle = dot(uv - 0.5, vec2(0.68, 0.52)) + L.x * 0.48 - L.y * 0.34 + t * 0.09 + u_seed * 0.17;
-        vec3 prismCol = mythicPrism(prismAngle);
-        if (u_rarity < 2.5) prismCol = mix(prismCol, vec3(0.76, 0.54, 1.0), 0.38);
-        float lattice = (mod(px.x + px.y, 7.0) < 1.0 || mod(px.x - px.y, 7.0) < 1.0) ? 1.0 : 0.0;
-        float vSpark = 0.0;
-        if (u_rarity >= 3.0) {
-          float vc = voronoiCrystal(uv * 3.6 + L * 0.45 + vec2(t * 0.035, -t * 0.025));
-          vSpark = pow(1.0 - smoothstep(0.0, 0.15, vc), 3.2) * (u_rarity >= 4.0 ? 0.52 : 0.28);
-        }
-        float holoStr = holoMask * lumGuard * (0.18 + (u_rarity - 2.0) * 0.11 + 0.14 * u_hover);
-        col = mix(col, col * 0.76 + prismCol * (0.42 + lum * 0.42), holoStr * 0.52);
-        col += prismCol * (lattice * 0.12 + vSpark) * holoStr;
-      }
-
-      if (mEmissive > 0.12) {
-        float pulse = 0.72 + 0.28 * sin(t * 3.6 + uv.y * 7.5 + u_seed);
-        col += baseCol * mEmissive * 0.24 * pulse + vec3(0.12, 0.10, 0.05) * mEmissive * pulse;
-      }
-
-      if (isFrame && !isOuterInk) {
-        if (edgeHi > 0.01) {
-          float rimSweep = 0.56 + 0.44 * sin((uv.x + uv.y) * 5.0 + L.x * 3.0 - L.y * 2.5);
-          col += brightInlay * edgeHi * rimSweep * 0.094;
-        }
-        if (edgeLo > 0.01) col *= (1.0 - edgeLo * 0.24);
-      }
-
-      if (isFrame && u_rarity >= 2.5 && u_rarity < 3.5) {
-        vec3 knee = vec3(0.84, 0.70, 0.40);
-        vec3 over = max(col - knee, vec3(0.0));
-        col = min(col, knee) + over / (1.0 + over * 2.6);
-      }
-
-      if (u_rarity >= 3.0 && ((isFrame && mMetal > 0.0) || holoMask > 0.45 || mMetal > 0.72)) {
-        float hs = hash21(px + floor(u_seed * 17.0));
-        float thresh = u_rarity >= 4.0 ? 0.974 : 0.988;
-        if (hs > thresh) {
-          float tw = pow(max(0.0, sin(t * 3.0 + hs * 64.0 + L.x * 3.2)), 8.0);
-          col += vec3(1.0, 0.94, 0.74) * tw * (isFrame ? .18 : .85);
-        }
-      }
-    }
-  }
-
-  // The collector's foil is fixed to the artwork. Only the incidence
-  // changes with the pointer, so the facets never swim over a face.
+const CARD_FOIL_AND_ENGRAVE_GLSL = `
   if (u_foilLight > .005 && !unlit && !isOuterInk && !isFooter && u_reducedMotion < .5) {
     float grade = isTreasure ? u_cardMode : u_rarity;
     vec2 q = uv - .5;
@@ -1159,7 +609,6 @@ void main() {
         reflectance += mix(tint,vec3(.81,.96,1.),.58) * (facet*grain*.21 + edge*.22);
       }
       if (grade >= 4.) {
-        // Fine concentric cuts refract a second, colder highlight.
         float ring = 1.-smoothstep(.0,.058,abs(arc-.315));
         float facets = .5+.5*cos(arc*114.+dot(lamp,vec2(4.,-2.)));
         vec3 blue = mix(vec3(.26,.68,1.),vec3(.8,.61,1.),facets);
@@ -1173,31 +622,10 @@ void main() {
     }
     col += reflectance * mask * u_foilLight * max(vec3(.0),1.-.78*col);
   }
-  if (u_stageLight.r > 0.0 && !unlit && !isTreasure && !isOuterInk) {
-    vec3 light = u_stageLight.rgb;
-    float side = clamp(-v_extrude.x * 26.3, -1.0, 1.0);
-    float facing = (uv.x * 2.0 - 1.0) * side;
-    float top = 1.0 - uv.y;
-    float foot = smoothstep(0.72, 1.0, uv.y);
-    if (isFrame) {
-      float bevel = min(corner.x, corner.y);
-      float key = corner.y <= corner.x ? top : 0.38 + 0.62 * facing;
-      float ridge = bevel <= 2.0 ? 0.13 : (bevel == 5.0 ? 0.08 : 0.02);
-      col *= 1.0 - 0.29 * max(-key, 0.0) - 0.18 * foot;
-      col += light * (ridge * max(key, 0.0) + foot * (bevel == 2.0 ? 0.19 : 0.04));
-    } else if (!isFooter) {
-      // Sparse sky and floor bounce on engraved metal. Cloth, skin and the
-      // portrait background retain their authored colour.
-      float spec = max(mMetal, mHolo * 0.45) * (1.0 - mEmissive);
-      col += light * spec * (0.065 * top * (1.0 + facing) + foot * 0.16);
-    }
-  }
-  if (u_finish!=0 && !isTreasure) {
-    col = apotheosisFilm(col,px,uv,L,t,unlit,mMetal,mHolo,mount,isFrame,false);
-  }
+`;
+
+const CARD_FINISH_OVERLAYS_GLSL = `
   if (!unlit && u_reducedMotion < 0.5 && u_engraving > 0.0 && u_engraving < 1.0 && !isOuterInk) {
-    // The crest is measured in portrait texels. A jade reflection follows
-    // the gold edge. Dark ink and skin receive almost no added light.
     float x = uv.x - 0.5;
     float arc = 1.17 - 1.40 * u_engraving + x * (0.22 * x + 0.055);
     float d = (uv.y - arc) * cardGrid.y;
@@ -1209,14 +637,12 @@ void main() {
     float glint = 1.0 - smoothstep(0.0, 6.5, abs(d - 1.2));
     float tail = 1.0 - smoothstep(0.0, 11.0, abs(d - 6.0));
     float rim = 1.0 - smoothstep(0.0, 1.1, abs(d - 4.5));
-    vec3 gold = vec3(1.0, 0.63, 0.16);
+    vec3 goldE = vec3(1.0, 0.63, 0.16);
     vec3 jade = vec3(0.23, 0.94, 0.83);
-    vec3 foil = mix(gold, jade, clamp(jewel - 0.35 * metal, 0.0, 1.0));
+    vec3 foil = mix(goldE, jade, clamp(jewel - 0.35 * metal, 0.0, 1.0));
     vec3 reflection = foil * (0.69 * line + 0.34 * glint) + jade * (0.18 * rim + 0.12 * tail);
     reflection += vec3(1.0, 0.93, 0.67) * line * polish * 0.37;
     col += reflection * response * max(vec3(0.0), vec3(1.0) - col * 0.67);
-    // A fixed sparse star lattice follows the leading edge, without
-    // frame-dependent flicker or particles over the rest of the portrait.
     vec2 cell = floor(px / 10.0);
     float seed = hash21(cell + u_seed);
     vec2 star = cell * 10.0 + floor(vec2(seed, hash21(cell.yx + 2.3)) * 6.0) + 2.0;
@@ -1230,7 +656,6 @@ void main() {
   col = min(col, vec3(1.0));
   if (scorchEdge > 0.5) col *= 0.46;
 
-  // Array Anchor golden celestial rune border flow!
   if (u_anchorGlow > 0.05 && isFrame) {
     float flowA = 0.5 + 0.5 * sin((px.x - px.y) * 0.24 - u_time * 4.5);
     col = mix(col, vec3(1.0, 0.86, 0.42), u_anchorGlow * (0.28 + 0.35 * flowA));
@@ -1260,6 +685,712 @@ void main() {
   if (u_dim > 0.01) col *= (1.0 - vec3(.72,.691,.608) * u_dim);
 
   fragColor = vec4(min(col, vec3(1.0)), cardAlpha);
+`;
+
+// Split the former 38.5 KB CARD_FS into four lean programs compiled in parallel:
+// deity front, treasure front, card back, and figure-only showpiece.
+export const CARD_FIGURE_FS = `#version 300 es
+precision highp float;
+flat in vec2 v_extrude;
+in vec2 v_localUv;
+in float v_facing;
+in float v_spinEdge;
+
+uniform sampler2D u_atlasTex;
+uniform sampler2D u_maskTex;
+uniform vec4 u_uvRect;
+uniform float u_time;
+uniform vec2 u_tilt;
+uniform float u_hitFlash;
+uniform float u_reducedMotion;
+uniform float u_noLight;
+uniform float u_alpha;
+
+out vec4 fragColor;
+
+${APOTHEOSIS_FILM_GLSL}
+${PORTRAIT_GLSL}
+
+void main() {
+  float cardAlpha = clamp(u_alpha, 0.0, 1.0);
+  if (cardAlpha <= 0.005) discard;
+  bool unlit = (u_noLight > 0.5);
+  vec2 cardGrid = vec2(108.0, 136.0);
+  vec2 footprint = fwidth(v_localUv * cardGrid);
+  bool alive = !unlit && u_pose[0].z > 0.;
+
+  ivec2 atlas = textureSize(u_maskTex,0);
+  ivec2 origin = ivec2(round(u_uvRect.xy*vec2(atlas)));
+  ivec2 size = ivec2(round((u_uvRect.zw-u_uvRect.xy)*vec2(atlas)));
+  vec2 art=v_localUv*vec2(size);
+  vec2 span=footprint*vec2(size)/cardGrid;
+  if(alive)art=posePoint(art);
+  ivec2 cell = ivec2(floor(art));
+  if (any(lessThan(cell,ivec2(0))) || any(greaterThanEqual(cell,size))) discard;
+  ivec2 sampleAt = origin + cell;
+  vec4 material = texelFetch(u_maskTex,sampleAt,0);
+  vec2 src=inkSample(art,span);
+  vec2 off=src-vec2(.5);
+  ivec2 start=ivec2(floor(off));
+  vec2 f=fract(off);
+  float coverage=0.;
+  vec3 ink=vec3(0.);
+  vec3 pigment=vec3(0.);
+  for(int j=0;j<4;j++){
+    ivec2 d=ivec2(j&1,j>>1);
+    ivec2 at=origin+clamp(start+d,ivec2(0),size-1);
+    vec4 m=texelFetch(u_maskTex,at,0);
+    vec2 k=mix(1.-f,f,vec2(d));
+    float weight=step(.35,m.a)*k.x*k.y;
+    ink+=texelFetch(u_atlasTex,at,0).rgb*weight;
+    pigment+=m.rgb*weight;
+    coverage+=weight;
+  }
+  if(coverage<.014)discard;
+  ink/=coverage;
+  material.rgb=pigment/coverage;
+  vec2 point=art/vec2(size);
+  if(alive)ink=liveInk(ink,src,material);
+  if (!unlit) {
+    vec2 tilt = clamp(u_tilt/.36,vec2(-1.),vec2(1.));
+    float clock = u_reducedMotion>.5 ? 0. : u_time;
+    if (u_finish!=0) {
+      ink = apotheosisFilm(ink,floor(point*vec2(96.,112.)),point,tilt,clock,
+                          false,material.r,material.g,0,false,false);
+    }
+    float rim = min(texelFetch(u_maskTex,origin+max(cell-ivec2(0,1),ivec2(0)),0).a,
+                    texelFetch(u_maskTex,origin+clamp(cell+ivec2(cell.x<size.x/2 ? -1 : 1,0),ivec2(0),size-1),0).a);
+    float glint = .5+.5*cos(6.28318*dot(point,vec2(.7,-.63))+clock*1.9);
+    if (rim<.35) ink += (1.-ink)*vec3(1.,.67,.22)*(.11+.107*glint)*coverage;
+    ink += (1.-ink)*material.b*(.11+.12*glint);
+    ink += (1.-ink)*material.r*vec3(.28,.19,.08)*pow(glint,7.);
+    if (u_hitFlash > .01 && u_reducedMotion < .5) {
+      float impulse = clamp(u_hitFlash,0.,1.) * (.53 + material.r*.25 + material.b*.12);
+      ink = mix(ink,vec3(1.,.968,.837),impulse);
+    }
+  }
+  float hem = 1.-smoothstep(.865,1.,point.y);
+  float ends = smoothstep(0.,.048,min(point.x,1.-point.x));
+  fragColor = vec4(ink,cardAlpha*hem*ends*coverage);
+}
+`;
+
+export const CARD_BACK_FS = `#version 300 es
+precision highp float;
+flat in vec2 v_extrude;
+in vec2 v_localUv;
+in float v_facing;
+in float v_spinEdge;
+
+uniform sampler2D u_backTex;
+uniform sampler2D u_backMaskTex;
+uniform float u_rarity;
+uniform float u_cardMode;
+uniform float u_time;
+uniform vec2 u_tilt;
+uniform float u_seed;
+uniform float u_hitFlash;
+uniform float u_dim;
+uniform float u_dissolve;
+uniform float u_reducedMotion;
+uniform vec3 u_frameColor;
+uniform float u_noLight;
+uniform vec4 u_stageLight;
+uniform float u_alpha;
+
+out vec4 fragColor;
+
+const vec3 bronze = vec3(.57, .285, .092);
+${APOTHEOSIS_FILM_GLSL}
+${CARD_NOISE_GLSL}
+${CARD_EDGE_METAL_GLSL}
+
+void main() {
+  float cardAlpha = clamp(u_alpha, 0.0, 1.0);
+  if (cardAlpha <= 0.005) discard;
+  bool unlit = (u_noLight > 0.5);
+  bool isTreasure = (u_cardMode >= 0.5);
+  bool isPostnatal = (u_cardMode >= 0.5 && u_cardMode < 1.5);
+  bool isInnate = (u_cardMode >= 1.5 && u_cardMode < 2.5);
+  bool isSupreme = (u_cardMode >= 2.5 && u_cardMode < 3.5);
+  bool isChaos = (u_cardMode >= 3.5);
+
+  vec2 cardGrid = isTreasure ? vec2(96.0, 112.0) : vec2(108.0, 136.0);
+  vec2 px = floor(v_localUv * cardGrid);
+  vec2 uv = (px + 0.5) / cardGrid;
+${CARD_SLAB_AND_DISSOLVE_GLSL}
+
+  vec2 L = unlit ? vec2(0.0) : clamp(u_tilt / 0.36, vec2(-1.4), vec2(1.4));
+  float t = unlit ? 0.0 : u_time * (u_reducedMotion > 0.5 ? 0.35 : 1.0);
+  bool isOuterInk = (corner.x < 1.0 || corner.y < 1.0);
+  float edgeHi = 0.0;
+  if (!unlit && !isPostnatal) {
+    float spin = v_spinEdge;
+    float tL = clamp(-L.x, 0.0, 1.25);
+    float tR = clamp( L.x, 0.0, 1.25);
+    float tT = clamp(-L.y, 0.0, 1.25);
+    float tB = clamp( L.y, 0.0, 1.25);
+    if (px.x < 2.5) edgeHi = max(edgeHi, tR * 0.65 + spin * 0.90);
+    if (px.x >= cardGrid.x - 2.5) edgeHi = max(edgeHi, tL * 0.65 + spin * 0.90);
+    if (px.y < 2.5) edgeHi = max(edgeHi, tB * 0.58 + spin * 0.35);
+    if (px.y >= cardGrid.y - 2.5) edgeHi = max(edgeHi, tT * 0.58 + spin * 0.35);
+  }
+  vec3 slabMetal = edgeMetalTint(u_rarity, u_cardMode);
+
+  vec2 buv = vec2(1.0 - uv.x, uv.y);
+  vec4 bc = texture(u_backTex, buv);
+  vec4 bm = texture(u_backMaskTex, buv);
+  float lumB = dot(bc.rgb, vec3(0.299, 0.587, 0.114));
+
+  vec3 backPrimary = vec3(0.76, 0.56, 0.36);
+  vec3 backAccent  = vec3(0.92, 0.78, 0.56);
+  vec3 backBgTint  = vec3(0.08, 0.09, 0.12);
+  if (isPostnatal) {
+    backPrimary = vec3(0.549, 0.451, 0.333);
+    backAccent  = vec3(0.620, 0.796, 0.765);
+    backBgTint  = vec3(0.118, 0.180, 0.176);
+  } else if (isInnate || (!isTreasure && u_rarity >= 1.5 && u_rarity < 2.5)) {
+    backPrimary = vec3(0.612, 0.361, 0.910);
+    backAccent  = vec3(0.953, 0.910, 1.000);
+    backBgTint  = vec3(0.153, 0.067, 0.243);
+  } else if (isSupreme || (!isTreasure && u_rarity >= 2.5 && u_rarity < 3.5)) {
+    backPrimary = vec3(0.851, 0.627, 0.180);
+    backAccent  = vec3(1.000, 0.953, 0.690);
+    backBgTint  = vec3(0.278, 0.055, 0.055);
+  } else if (isChaos || (!isTreasure && u_rarity >= 3.5)) {
+    backPrimary = vec3(0.961, 0.969, 1.000);
+    backAccent  = vec3(0.486, 0.910, 1.000);
+    backBgTint  = vec3(0.035, 0.027, 0.055);
+  } else if (!isTreasure && u_rarity >= 0.5 && u_rarity < 1.5) {
+    backPrimary = vec3(0.32, 0.86, 0.72);
+    backAccent  = vec3(0.72, 0.98, 0.92);
+    backBgTint  = vec3(0.04, 0.12, 0.14);
+  }
+
+  vec3 col = bc.rgb;
+  if (isOuterInk) {
+    col = mix(vec3(0.05, 0.06, 0.10), slabMetal, clamp(edgeHi * 0.82, 0.0, 0.92));
+  } else {
+    float isBg = (1.0 - smoothstep(0.15, 0.4, bm.r)) * (1.0 - smoothstep(0.15, 0.4, bm.g)) * (1.0 - smoothstep(0.15, 0.4, bm.b));
+    col = mix(col, mix(col, backBgTint * (0.75 + lumB * 1.4), 0.58), isBg);
+    if (bm.r > 0.32) {
+      vec3 tintedMetal = backPrimary * (0.36 + lumB * 1.24);
+      col = mix(col, tintedMetal, 0.84);
+      if (corner.x < 22.0 && corner.y < 22.0) col = mix(col, backAccent * (0.45 + lumB * 0.95), 0.38);
+    }
+    vec2 bd = (buv - 0.5) * vec2(1.0, 1.18);
+    float br = length(bd);
+    float bang = atan(bd.y, bd.x) + (unlit ? 0.0 : t * (0.28 + u_rarity * 0.12));
+    if (abs(br - 0.325) < 0.022 && !isPostnatal) {
+      float seg = step(0.24, cos(bang * 8.0));
+      float runeGlow = seg * (0.16 + u_rarity * 0.12) * (unlit ? 0.55 : (0.78 + 0.22 * sin(t * 3.2 + bang * 2.0)));
+      col += mix(backPrimary, backAccent, 0.5) * runeGlow;
+    }
+    if (!unlit && !isPostnatal) {
+      float sheen = 1.0 - smoothstep(0.0, 0.12, abs(dot(buv - 0.5, vec2(0.65, 0.76)) - L.x * 0.42 + L.y * 0.35));
+      sheen = floor(sheen * 3.0 + 0.5) / 3.0;
+      col += mix(backAccent, vec3(1.0, 0.95, 0.80), 0.5) * sheen * (0.09 + 0.40 * bm.r);
+    }
+  }
+  if (u_finish!=0 && !isTreasure) {
+    col = apotheosisFilm(col,px,uv,L,t,unlit,bm.r,bm.g,0,min(corner.x,corner.y)<6.,true);
+  }
+  if (scorchEdge > 0.5) col *= 0.45;
+  if (u_hitFlash > 0.01) col = mix(col, vec3(1.0, 0.96, 0.86), u_hitFlash * (u_reducedMotion > 0.5 ? 0.45 : 0.85));
+  if (u_dim > 0.01) col *= (1.0 - vec3(.72,.691,.608) * u_dim);
+  fragColor = vec4(min(col, vec3(1.0)), cardAlpha);
+}
+`;
+
+export const CARD_TREASURE_FS = `#version 300 es
+precision highp float;
+flat in vec2 v_extrude;
+in vec2 v_localUv;
+in float v_facing;
+in float v_spinEdge;
+
+uniform sampler2D u_atlasTex;
+uniform sampler2D u_maskTex;
+uniform vec4 u_uvRect;
+uniform float u_rarity;
+uniform float u_cardMode;
+uniform float u_merit;
+uniform float u_anchorGlow;
+uniform float u_time;
+uniform vec2 u_tilt;
+uniform float u_hover;
+uniform float u_foilLight;
+uniform float u_seed;
+uniform float u_hitFlash;
+uniform float u_activeGlow;
+uniform float u_telegraph;
+uniform float u_dim;
+uniform float u_dissolve;
+uniform float u_reducedMotion;
+uniform vec3 u_frameColor;
+uniform float u_noLight;
+uniform vec4 u_stageLight;
+uniform float u_engraving;
+uniform float u_alpha;
+uniform float u_danger;
+
+out vec4 fragColor;
+
+const vec3 bronze = vec3(.57, .285, .092);
+${CARD_NOISE_GLSL}
+${CARD_CRYSTAL_GLSL}
+${CARD_EDGE_METAL_GLSL}
+
+vec3 chaosEdgePrism(float p) {
+  float f = fract(p) * 3.0;
+  vec3 c0 = vec3(0.486, 0.910, 1.000);
+  vec3 c1 = vec3(0.843, 0.682, 1.000);
+  vec3 c2 = vec3(1.000, 0.890, 0.580);
+  if (f < 1.0) return mix(c0, c1, f);
+  if (f < 2.0) return mix(c1, c2, f - 1.0);
+  return mix(c2, c0, f - 2.0);
+}
+
+void main() {
+  float cardAlpha = clamp(u_alpha, 0.0, 1.0);
+  if (cardAlpha <= 0.005) discard;
+  bool unlit = (u_noLight > 0.5);
+  const bool isTreasure = true;
+  bool isPostnatal = (u_cardMode < 1.5);
+  bool isInnate = (u_cardMode >= 1.5 && u_cardMode < 2.5);
+  bool isSupreme = (u_cardMode >= 2.5 && u_cardMode < 3.5);
+  bool isChaos = (u_cardMode >= 3.5);
+
+  vec2 cardGrid = vec2(96.0, 112.0);
+  vec2 px = floor(v_localUv * cardGrid);
+  vec2 uv = (px + 0.5) / cardGrid;
+${CARD_SLAB_AND_DISSOLVE_GLSL}
+
+  vec2 L = unlit ? vec2(0.0) : clamp(u_tilt / 0.36, vec2(-1.4), vec2(1.4));
+  float t = unlit ? 0.0 : u_time * (u_reducedMotion > 0.5 ? 0.35 : 1.0);
+  bool isOuterInk = (corner.x < 1.0 || corner.y < 1.0);
+  float edgeHi = 0.0;
+  if (!unlit && !isPostnatal) {
+    float spin = v_spinEdge;
+    float tL = clamp(-L.x, 0.0, 1.25);
+    float tR = clamp( L.x, 0.0, 1.25);
+    float tT = clamp(-L.y, 0.0, 1.25);
+    float tB = clamp( L.y, 0.0, 1.25);
+    if (px.x < 2.5) edgeHi = max(edgeHi, tR * 0.65 + spin * 0.90);
+    if (px.x >= cardGrid.x - 2.5) edgeHi = max(edgeHi, tL * 0.65 + spin * 0.90);
+    if (px.y < 2.5) edgeHi = max(edgeHi, tB * 0.58 + spin * 0.35);
+    if (px.y >= cardGrid.y - 2.5) edgeHi = max(edgeHi, tT * 0.58 + spin * 0.35);
+  }
+  vec3 slabMetal = edgeMetalTint(u_rarity, u_cardMode);
+
+  bool isFrame = (px.x < 7.0 || px.x >= cardGrid.x - 7.0 || px.y < 7.0 || px.y >= cardGrid.y - 7.0);
+  const bool isFooter = false;
+  const bool isInnerTrim = false;
+  bool isMeritCorner = (u_merit > 0.5 && px.x >= 72.0 && px.y <= 22.0);
+  vec2 sampleUv = uv;
+  if (!isFrame && !isMeritCorner && !unlit) {
+    vec2 rawAtlasUv = mix(u_uvRect.xy, u_uvRect.zw, clamp(uv, 0.002, 0.998));
+    vec4 rawMask = texture(u_maskTex, rawAtlasUv);
+    float relDepth = (rawMask.a - 0.52);
+    vec2 parOff = vec2(-L.x, L.y) * relDepth * (0.028 + 0.014 * u_hover);
+    vec2 minInner = vec2(8.0 / 96.0, 8.0 / 112.0);
+    vec2 maxInner = vec2(88.0 / 96.0, 104.0 / 112.0);
+    vec2 shifted = clamp(uv + parOff, minInner, maxInner);
+    vec2 candUv = (floor(shifted * cardGrid) + 0.5) / cardGrid;
+    vec4 candMask = texture(u_maskTex, mix(u_uvRect.xy, u_uvRect.zw, clamp(candUv, 0.002, 0.998)));
+    if (abs(candMask.a - rawMask.a) < 0.36) {
+      sampleUv = candUv;
+    }
+  }
+  vec2 atlasUv = mix(u_uvRect.xy, u_uvRect.zw, clamp(sampleUv, 0.002, 0.998));
+  vec4 colSample = texture(u_atlasTex, atlasUv);
+  vec4 maskSample = texture(u_maskTex, atlasUv);
+  if (colSample.a < 0.04) discard;
+
+  vec3 baseCol = colSample.rgb;
+  float mMetal = maskSample.r;
+  float mHolo = maskSample.g;
+  float mEmissive = isPostnatal ? 0.0 : maskSample.b;
+
+  if (isOuterInk && !unlit && !isPostnatal && edgeHi > 0.01) {
+    baseCol = mix(baseCol, slabMetal, clamp(edgeHi * 0.45, 0.0, 0.55));
+  }
+
+  float lum = dot(baseCol, vec3(0.299, 0.587, 0.114));
+  vec3 col = baseCol;
+
+  if (!unlit) {
+    if (isPostnatal) {
+      float tiltShade = 1.0 + clamp(dot(uv - 0.5, vec2(-L.x, -L.y)) * 0.16, -0.10, 0.10);
+      col *= tiltShade;
+      if (u_hover > 0.05) {
+        float coldPos = mod(t * 1.45, 2.2) * 1.15 - 0.85;
+        float coldBand = 1.0 - smoothstep(0.0, 0.065, abs(dot(uv - 0.5, vec2(0.75, 0.66)) - coldPos));
+        coldBand = floor(coldBand * 2.0 + 0.5) / 2.0;
+        col += vec3(0.620, 0.796, 0.765) * coldBand * u_hover * (0.20 + 0.24 * mMetal);
+      }
+    } else if (isInnate) {
+      float tiltShade = 1.0 + clamp(dot(uv - 0.5, vec2(-L.x, -L.y)) * 0.20, -0.12, 0.13);
+      col *= mix(tiltShade, 1.0, mEmissive);
+      float breath = 0.5 + 0.5 * sin(t * 2.0 + u_seed);
+      if (mHolo > 0.22 && mMetal < 0.35) {
+        float jadeWrap = clamp(0.55 + dot(uv - 0.5, vec2(-L.x * 0.85, -L.y * 0.85)), 0.0, 1.0);
+        col += vec3(0.86, 0.78, 0.98) * jadeWrap * mHolo * (0.09 + 0.06 * breath);
+      }
+      if (mMetal > 0.18 || mHolo > 0.25) {
+        float glareD = dot(uv - 0.5, vec2(0.68, 0.73)) + L.x * 0.42 + L.y * 0.30;
+        float gb = floor((1.0 - smoothstep(0.0, 0.09, abs(glareD))) * 3.0 + 0.5) / 3.0;
+        float brushGrain = 0.5 + 0.5 * sin(dot(px, vec2(0.85, -0.52)) * 1.45 + L.x * 7.5 + u_seed * 6.0);
+        col += vec3(0.898, 0.820, 1.000) * gb * (0.14 + 0.18 * mMetal + 0.16 * mHolo);
+        col += vec3(0.92, 0.86, 1.00) * brushGrain * mMetal * (0.045 + 0.045 * u_hover);
+      }
+      float dustCell = hash21(floor(px * 0.5) + vec2(0.0, floor(t * 1.5)));
+      if (dustCell > 0.992 && (isFrame || mHolo > 0.35)) {
+        col = mix(col, vec3(0.953, 0.910, 1.000), 0.55 * breath);
+      }
+      if (mEmissive > 0.10) col += baseCol * mEmissive * (0.18 + 0.10 * breath);
+    } else if (isSupreme) {
+      float tiltShade = 1.0 + clamp(dot(uv - 0.5, vec2(-L.x, -L.y)) * 0.22, -0.13, 0.14);
+      col *= mix(tiltShade, 1.0, mEmissive);
+      if (mHolo > 0.22 && mMetal < 0.35) {
+        float jadeWrap = clamp(0.55 + dot(uv - 0.5, vec2(-L.x * 0.85, -L.y * 0.85)), 0.0, 1.0);
+        col += vec3(0.98, 0.92, 0.76) * jadeWrap * mHolo * 0.11;
+      }
+      if (mMetal > 0.24) {
+        float brushGrain = floor((0.5 + 0.5 * sin(dot(px, vec2(0.82, -0.57)) * 1.55 + L.x * 8.5 + u_seed * 5.0)) * 3.0) / 3.0;
+        col += vec3(1.000, 0.880, 0.520) * brushGrain * mMetal * (0.055 + 0.055 * u_hover);
+      }
+      float cyc = fract(t / 3.5 + u_seed * 0.31);
+      float sweepX = -0.85 + cyc * 2.6;
+      float sweepBand = 1.0 - smoothstep(0.0, 0.075, abs(dot(uv - 0.5, vec2(0.72, 0.69)) - sweepX + L.x * 0.25));
+      sweepBand = floor(sweepBand * 3.0 + 0.5) / 3.0;
+      float swW = (isFrame ? 0.34 : (0.06 + 0.36 * mMetal));
+      col += vec3(1.000, 0.965, 0.820) * sweepBand * swW;
+      float emb = hash21(px + vec2(floor(u_seed * 13.0), floor(t * 2.5)));
+      if (emb > 0.992 && (isFrame || mMetal > 0.65)) {
+        col += vec3(1.000, 0.820, 0.400) * 0.72;
+      }
+      if (mEmissive > 0.12) col += baseCol * mEmissive * 0.26;
+    } else if (isChaos) {
+      float tiltShade = 1.0 + clamp(dot(uv - 0.5, vec2(-L.x, -L.y)) * 0.18, -0.11, 0.12);
+      col *= mix(tiltShade, 1.0, mEmissive);
+      if (mHolo > 0.24 && mMetal < 0.35) {
+        float jadeWrap = clamp(0.55 + dot(uv - 0.5, vec2(-L.x * 0.8, -L.y * 0.8)), 0.0, 1.0);
+        col += vec3(0.78, 0.92, 1.00) * jadeWrap * mHolo * 0.10;
+      }
+      float holoMask = smoothstep(0.45, 0.78, mHolo);
+      if (holoMask > 0.01) {
+        vec3 pCol = chaosEdgePrism(dot(uv - 0.5, vec2(0.7, 0.5)) + L.x * 0.55 + t * 0.14 + u_seed);
+        float vc = voronoiCrystal(uv * 3.8 + L * 0.45 + vec2(t * 0.04, -t * 0.03));
+        float spark = pow(1.0 - smoothstep(0.0, 0.14, vc), 3.4) * 0.55;
+        col += pCol * (0.14 + spark) * holoMask;
+      }
+      if (mMetal > 0.22) {
+        float glD = dot(uv - 0.5, vec2(0.65, 0.76)) + L.x * 0.45;
+        float gb = floor((1.0 - smoothstep(0.0, 0.06, abs(glD))) * 3.0 + 0.5) / 3.0;
+        float brushGrain = 0.5 + 0.5 * sin(dot(px, vec2(0.88, -0.48)) * 1.6 + L.x * 9.0 + u_seed * 4.0);
+        col += vec3(0.961, 0.969, 1.000) * (gb * 0.35 + brushGrain * (0.05 + 0.04 * u_hover)) * mMetal;
+      }
+      if (corner.x < 11.0 && corner.y < 11.0) {
+        vec2 sc = abs(corner - vec2(4.0, 4.0));
+        float starArm = min(max(sc.x, sc.y * 2.8), max(sc.y, sc.x * 2.8));
+        if (starArm <= 4.5) {
+          float cornerId = (px.x > cardGrid.x * 0.5 ? 1.7 : 0.0) + (px.y > cardGrid.y * 0.5 ? 3.1 : 0.0);
+          float s0 = 0.5 + 0.5 * sin(t * 2.5 + u_seed * 3.0 + cornerId);
+          float pulseStar = 0.42 + 0.58 * (s0 * s0);
+          float starCore = clamp(1.0 - starArm / 4.5, 0.0, 1.0);
+          vec3 starCol = mix(chaosEdgePrism(t * 0.22 + cornerId * 0.19 + u_seed), vec3(0.97, 0.98, 1.00), smoothstep(0.25, 0.85, starCore));
+          col += starCol * starCore * pulseStar * 0.62;
+        }
+      }
+      float hs = hash21(px + floor(u_seed * 19.0));
+      if (hs > 0.986 && (isFrame || mHolo > 0.45 || mEmissive > 0.45)) {
+        float tw = pow(max(0.0, sin(t * 3.4 + hs * 50.0)), 8.0);
+        col += vec3(0.961, 0.969, 1.000) * tw * 0.92;
+      }
+      if (mEmissive > 0.12) col += baseCol * mEmissive * 0.30;
+    }
+  }
+${CARD_FOIL_AND_ENGRAVE_GLSL}
+${CARD_FINISH_OVERLAYS_GLSL}
+}
+`;
+
+export const CARD_DEITY_FS = `#version 300 es
+precision highp float;
+flat in vec2 v_extrude;
+in vec2 v_localUv;
+in float v_facing;
+in float v_spinEdge;
+
+uniform sampler2D u_atlasTex;
+uniform sampler2D u_maskTex;
+uniform vec4 u_uvRect;
+uniform float u_rarity;
+uniform float u_cardMode;
+uniform float u_merit;
+uniform float u_anchorGlow;
+uniform float u_time;
+uniform vec2 u_tilt;
+uniform float u_hover;
+uniform float u_foilLight;
+uniform float u_seed;
+uniform float u_hitFlash;
+uniform float u_activeGlow;
+uniform float u_telegraph;
+uniform float u_dim;
+uniform float u_dissolve;
+uniform float u_reducedMotion;
+uniform vec3 u_frameColor;
+uniform vec3 u_elemColor;
+uniform float u_noLight;
+uniform vec4 u_stageLight;
+uniform float u_engraving;
+uniform float u_alpha;
+uniform float u_danger;
+
+out vec4 fragColor;
+
+${CARD_MOUNT_GLSL}
+${PORTRAIT_GLSL}
+${CARD_NOISE_GLSL}
+${CARD_CRYSTAL_GLSL}
+
+void main() {
+  float cardAlpha = clamp(u_alpha, 0.0, 1.0);
+  if (cardAlpha <= 0.005) discard;
+  bool unlit = (u_noLight > 0.5);
+  bool isTreasure = (u_cardMode >= 0.5);
+  vec2 cardGrid = isTreasure ? vec2(96.0, 112.0) : vec2(108.0, 136.0);
+  vec2 px = floor(v_localUv * cardGrid);
+  vec2 uv = (px + 0.5) / cardGrid;
+  vec2 footprint = fwidth(v_localUv * cardGrid);
+  // Keep fwidth() in uniform control flow before per-pixel frame/interior branching
+  // so ANGLE/FXC cannot sink it into the portrait else-branch (2x2 helper-lane edge).
+  if (u_size.x < 0.0) { fragColor = vec4(footprint, 0.0, 1.0); return; }
+  bool alive = !unlit && u_pose[0].z > 0.;
+${CARD_SLAB_AND_DISSOLVE_GLSL}
+
+  vec2 L = unlit ? vec2(0.0) : clamp(u_tilt / 0.36, vec2(-1.4), vec2(1.4));
+  float t = unlit ? 0.0 : u_time * (u_reducedMotion > 0.5 ? 0.35 : 1.0);
+  float phase = u_seed + t * 0.22 + L.x * 1.45 - L.y * 0.95;
+
+  bool isOuterInk = (corner.x < 1.0 || corner.y < 1.0);
+  float edgeHi = 0.0;
+  float edgeLo = 0.0;
+  if (!unlit) {
+    float spin = v_spinEdge;
+    float tL = clamp(-L.x, 0.0, 1.25);
+    float tR = clamp( L.x, 0.0, 1.25);
+    float tT = clamp(-L.y, 0.0, 1.25);
+    float tB = clamp( L.y, 0.0, 1.25);
+    if (px.x < 2.5) { edgeHi = max(edgeHi, tR * 0.65 + spin * 0.90); edgeLo = max(edgeLo, tL * 0.26); }
+    if (px.x >= cardGrid.x - 2.5) { edgeHi = max(edgeHi, tL * 0.65 + spin * 0.90); edgeLo = max(edgeLo, tR * 0.26); }
+    if (px.y < 2.5) { edgeHi = max(edgeHi, tB * 0.58 + spin * 0.35); edgeLo = max(edgeLo, tT * 0.22); }
+    if (px.y >= cardGrid.y - 2.5) { edgeHi = max(edgeHi, tT * 0.58 + spin * 0.35); edgeLo = max(edgeLo, tB * 0.22); }
+  }
+
+  float borderPx = 6.0;
+  bool isFrame = (px.x < borderPx || px.x >= cardGrid.x - borderPx || px.y < borderPx || px.y >= cardGrid.y - borderPx);
+  bool isFooter = (!isFrame && px.y >= 118.0);
+  bool isInnerTrim = (!isFrame && (px.x == borderPx || px.x == cardGrid.x - borderPx - 1.0 || px.y == borderPx || px.y == 117.0));
+  vec2 clampCorner = corner;
+  if (u_stageLight.r > 0. && px.y >= 68.) {
+    float base = clamp(floor(136. - 3240./max(1.,u_size.y)), 99., 110.);
+    clampCorner.y = base - px.y;
+  }
+  int mount = cornerEnamel(clampCorner);
+
+  vec3 baseCol = vec3(0.07, 0.08, 0.12);
+  float mMetal = 0.0;
+  float mHolo = 0.0;
+  float mEmissive = 0.0;
+
+  if (mount != 0 || isFrame) {
+    isFrame = true;
+    baseCol = mount != 0 ? inlayColor(mount,px,phase,unlit) : deityRail(px,corner,phase,unlit);
+    mMetal = (mount == 1 || mount == 2 || isOuterInk) ? 0.0 : .28;
+    if (!unlit && isOuterInk && edgeHi > 0.01) {
+      baseCol = mix(baseCol, bronze, min(.7,edgeHi*.58));
+    }
+    if (!unlit && isOuterInk && u_activeGlow > 0.05) {
+      baseCol = mix(baseCol, gold, u_activeGlow*.7);
+    }
+  } else if (isInnerTrim) {
+    baseCol = deepInk;
+  } else if (isFooter) {
+    baseCol = deityPredella(px);
+    mMetal = .08;
+  } else {
+    const vec2 imageGrid = vec2(96.0, 112.0);
+    vec2 atlasSize = vec2(textureSize(u_atlasTex, 0));
+    vec2 size = round((u_uvRect.zw-u_uvRect.xy)*atlasSize);
+    vec2 density = size/imageGrid;
+    vec2 position = (v_localUv*cardGrid-borderPx)*density;
+    if(alive) position=posePoint(position);
+    vec2 p = floor(position);
+    vec2 atlasUv = mix(u_uvRect.xy, u_uvRect.zw, (p + 0.5) / size);
+    vec2 delta = floor(vec2(-L.x, L.y) * size * (0.022 + 0.010 * u_hover) + 0.5);
+    if (!unlit && any(notEqual(delta, vec2(0.0)))) {
+      vec2 nearPixel = clamp(p + delta, vec2(0.0), size - 1.0);
+      vec2 nearUv = mix(u_uvRect.xy, u_uvRect.zw, (nearPixel + 0.5) / size);
+      float front = texture(u_maskTex, nearUv).a;
+      float body = texture(u_maskTex, atlasUv).a;
+      if (front >= 0.80 || body >= 0.80) {
+        atlasUv = nearUv;
+      } else if (body < 0.35) {
+        vec2 farPixel = clamp(p - delta, vec2(0.0), size - 1.0);
+        vec2 farUv = mix(u_uvRect.xy, u_uvRect.zw, (farPixel + 0.5) / size);
+        if (texture(u_maskTex, farUv).a < 0.35) atlasUv = farUv;
+      }
+    }
+    vec4 maskSample = texture(u_maskTex, atlasUv);
+    vec2 span = footprint*density;
+    float detail = max(span.x, span.y);
+    if (alive && detail <= 1.78) {
+      vec2 sub=inkSample(position,span)-p-.5;
+      baseCol=textureLod(u_atlasTex,atlasUv+sub/atlasSize,0.).rgb;
+    } else if (detail < 1.02) {
+      baseCol = texelFetch(u_atlasTex, ivec2(atlasUv*atlasSize), 0).rgb;
+    } else {
+      vec2 sub = (fract(position)-0.5)*smoothstep(1.0, 1.53, span);
+      vec2 sampleUv = atlasUv + sub/atlasSize;
+      if (detail > 1.78) {
+        vec2 r = clamp((span-1.78)*0.51, vec2(0.0), vec2(1.20))/atlasSize;
+        vec2 d = vec2(r.x, -r.y);
+        baseCol = 0.25*(textureLod(u_atlasTex,sampleUv+r,0.0).rgb+
+                        textureLod(u_atlasTex,sampleUv-r,0.0).rgb+
+                        textureLod(u_atlasTex,sampleUv+d,0.0).rgb+
+                        textureLod(u_atlasTex,sampleUv-d,0.0).rgb);
+      } else {
+        baseCol = textureLod(u_atlasTex,sampleUv,0.0).rgb;
+      }
+    }
+    mMetal = maskSample.r;
+    mHolo = maskSample.g;
+    mEmissive = maskSample.b;
+
+    if(alive)baseCol=liveInk(baseCol,atlasUv*atlasSize-round(u_uvRect.xy*atlasSize)+fract(position)-.5,maskSample);
+    if (!unlit && (px.y < borderPx + 3.0 || px.x < borderPx + 2.0)) {
+      baseCol *= 0.86;
+    }
+
+    if (u_merit > 0.5 && px.x >= 87.0 && px.x <= 100.0 && px.y >= 8.0 && px.y <= 21.0) {
+      vec2 mp = px - vec2(87.0, 8.0);
+      bool sealBorder = (mp.x <= 1.0 || mp.x >= 12.0 || mp.y <= 1.0 || mp.y >= 12.0);
+      bool innerStamp = (mp.x == 4.0 || mp.x == 9.0) && (mp.y >= 4.0 && mp.y <= 9.0)
+                     || (mp.y == 4.0 || mp.y == 9.0) && (mp.x >= 4.0 && mp.x <= 9.0)
+                     || (mp.x == 6.0 && mp.y >= 3.0 && mp.y <= 10.0)
+                     || (mp.y == 6.0 && mp.x >= 3.0 && mp.x <= 10.0);
+      if (sealBorder) {
+        baseCol = vec3(0.988, 0.922, 0.651);
+        mEmissive = unlit ? 0.0 : 0.45;
+      } else if (innerStamp) {
+        baseCol = vec3(0.988, 0.922, 0.651);
+        mEmissive = unlit ? 0.0 : 0.35;
+      } else {
+        baseCol = vec3(0.68, 0.14, 0.14);
+        mEmissive = 0.0;
+      }
+      mMetal = 0.25; mHolo = 0.0;
+    }
+  }
+
+  float lum = dot(baseCol, vec3(0.299, 0.587, 0.114));
+  vec3 col = baseCol;
+
+  if (!unlit) {
+    float tiltShade = 1.0 + clamp(dot(uv - 0.5, vec2(-L.x, -L.y)) * 0.22, -0.14, 0.15);
+    col *= mix(tiltShade, 1.0, mEmissive);
+
+    if (mHolo > 0.25 && mMetal < 0.35 && u_rarity >= 1.0) {
+      float jadeWrap = clamp(0.52 + dot(uv - 0.5, vec2(-L.x * 0.85, -L.y * 0.85)), 0.0, 1.0);
+      col += mix(vec3(0.84, 0.96, 0.92), u_elemColor, 0.28) * jadeWrap * mHolo * (0.07 + 0.02 * u_rarity);
+    }
+
+    float glareDist = dot(uv - 0.5, vec2(0.64, 0.77)) + L.x * 0.44 + L.y * 0.34 - sin(t * 0.55 + u_seed) * 0.08;
+    float glareBand = 1.0 - smoothstep(0.0, 0.082 + 0.032 * u_hover, abs(glareDist));
+    glareBand = floor(glareBand * 3.0 + 0.5) / 3.0;
+    float glareWeight = isFrame ? .023 + mMetal*.12 : 0.025 + mMetal * 0.24;
+    col += vec3(1.0, 0.95, 0.82) * glareBand * glareWeight;
+
+    if (mMetal > 0.12 && u_rarity >= 1.0) {
+      vec2 mq = (uv - 0.5 + L * 0.22) * vec2(0.8, 1.0);
+      float rings = floor(smoothstep(0.64, 1.0, sin(length(mq) * 42.0 - phase * 4.4) * 0.5 + 0.5) * 3.0) / 3.0;
+      float brush = floor(smoothstep(0.68, 1.0, sin(dot(mq, vec2(11.0, -15.0)) + phase * 3.0) * 0.5 + 0.5) * 2.0) / 2.0;
+      float microBrush = u_rarity >= 2.0 ? (0.5 + 0.5 * sin(dot(px, vec2(0.84, -0.54)) * 1.5 + L.x * 8.0 + u_seed * 4.0)) * 0.16 : 0.0;
+      vec3 foilTint = mix(vec3(0.75, 0.88, 1.0), vec3(0.98, 0.80, 0.38), clamp((u_rarity - 1.0) / 2.0, 0.0, 1.0));
+      float metalStr = mMetal * (0.16 + 0.055 * u_rarity + 0.12 * u_hover) * (isFrame ? 0.62 : 1.0);
+      col += foilTint * (rings * 0.30 + brush * 0.18 + microBrush) * metalStr;
+    }
+
+    float holoMask = smoothstep(0.38, 0.72, mHolo);
+    if (holoMask > 0.01 && u_rarity >= 2.0) {
+      float lumGuard = isFrame ? 1.0 : smoothstep(0.10, 0.42, lum);
+      float prismAngle = dot(uv - 0.5, vec2(0.68, 0.52)) + L.x * 0.48 - L.y * 0.34 + t * 0.09 + u_seed * 0.17;
+      vec3 prismCol = mythicPrism(prismAngle);
+      if (u_rarity < 2.5) prismCol = mix(prismCol, vec3(0.76, 0.54, 1.0), 0.38);
+      float lattice = (mod(px.x + px.y, 7.0) < 1.0 || mod(px.x - px.y, 7.0) < 1.0) ? 1.0 : 0.0;
+      float vSpark = 0.0;
+      if (u_rarity >= 3.0) {
+        float vc = voronoiCrystal(uv * 3.6 + L * 0.45 + vec2(t * 0.035, -t * 0.025));
+        vSpark = pow(1.0 - smoothstep(0.0, 0.15, vc), 3.2) * (u_rarity >= 4.0 ? 0.52 : 0.28);
+      }
+      float holoStr = holoMask * lumGuard * (0.18 + (u_rarity - 2.0) * 0.11 + 0.14 * u_hover);
+      col = mix(col, col * 0.76 + prismCol * (0.42 + lum * 0.42), holoStr * 0.52);
+      col += prismCol * (lattice * 0.12 + vSpark) * holoStr;
+    }
+
+    if (mEmissive > 0.12) {
+      float pulse = 0.72 + 0.28 * sin(t * 3.6 + uv.y * 7.5 + u_seed);
+      col += baseCol * mEmissive * 0.24 * pulse + vec3(0.12, 0.10, 0.05) * mEmissive * pulse;
+    }
+
+    if (isFrame && !isOuterInk) {
+      if (edgeHi > 0.01) {
+        float rimSweep = 0.56 + 0.44 * sin((uv.x + uv.y) * 5.0 + L.x * 3.0 - L.y * 2.5);
+        col += brightInlay * edgeHi * rimSweep * 0.094;
+      }
+      if (edgeLo > 0.01) col *= (1.0 - edgeLo * 0.24);
+    }
+
+    if (isFrame && u_rarity >= 2.5 && u_rarity < 3.5) {
+      vec3 knee = vec3(0.84, 0.70, 0.40);
+      vec3 over = max(col - knee, vec3(0.0));
+      col = min(col, knee) + over / (1.0 + over * 2.6);
+    }
+
+    if (u_rarity >= 3.0 && ((isFrame && mMetal > 0.0) || holoMask > 0.45 || mMetal > 0.72)) {
+      float hs = hash21(px + floor(u_seed * 17.0));
+      float thresh = u_rarity >= 4.0 ? 0.974 : 0.988;
+      if (hs > thresh) {
+        float tw = pow(max(0.0, sin(t * 3.0 + hs * 64.0 + L.x * 3.2)), 8.0);
+        col += vec3(1.0, 0.94, 0.74) * tw * (isFrame ? .18 : .85);
+      }
+    }
+  }
+${CARD_FOIL_AND_ENGRAVE_GLSL}
+  if (u_stageLight.r > 0.0 && !unlit && !isTreasure && !isOuterInk) {
+    vec3 light = u_stageLight.rgb;
+    float side = clamp(-v_extrude.x * 26.3, -1.0, 1.0);
+    float facing = (uv.x * 2.0 - 1.0) * side;
+    float top = 1.0 - uv.y;
+    float foot = smoothstep(0.72, 1.0, uv.y);
+    if (isFrame) {
+      float bevel = min(corner.x, corner.y);
+      float key = corner.y <= corner.x ? top : 0.38 + 0.62 * facing;
+      float ridge = bevel <= 2.0 ? 0.13 : (bevel == 5.0 ? 0.08 : 0.02);
+      col *= 1.0 - 0.29 * max(-key, 0.0) - 0.18 * foot;
+      col += light * (ridge * max(key, 0.0) + foot * (bevel == 2.0 ? 0.19 : 0.04));
+    } else if (!isFooter) {
+      float spec = max(mMetal, mHolo * 0.45) * (1.0 - mEmissive);
+      col += light * spec * (0.065 * top * (1.0 + facing) + foot * 0.16);
+    }
+  }
+  if (u_finish != 0 && !isTreasure) {
+    col = apotheosisFilm(col,px,uv,L,t,unlit,mMetal,mHolo,mount,isFrame,false);
+  }
+${CARD_FINISH_OVERLAYS_GLSL}
 }
 `;
 

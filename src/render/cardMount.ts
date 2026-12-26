@@ -60,9 +60,8 @@ function rowCode(row: string) {
   return Array.from(row).reduce((bits, c, i) => bits | (c === 'x' || c === '#' ? 1 << i : 0), 0) + 'u';
 }
 
-export const CARD_MOUNT_GLSL = `
+export const CARD_MOUNT_BASE_GLSL = `
 uniform int u_elementSeal;
-uniform int u_finish;
 uniform vec2 u_size;
 const highp uvec2 clasp[20] = uvec2[20](${keyFret.map(wireCode).join(',')});
 const highp uint seal[49] = uint[49](${seals.flat().map(rowCode).join(',')});
@@ -76,7 +75,6 @@ int cornerEnamel(vec2 p) {
 }
 
 const vec3 deepInk = vec3(.063, .037, .074);
-const vec3 brightInlay = vec3(1., .868, .459);
 const vec3 bronze = vec3(.57, .285, .092);
 const vec3 gold = vec3(.885, .56, .145);
 
@@ -100,14 +98,13 @@ vec3 deityRail(vec2 px, vec2 edge, float phase, bool unlit) {
   float g = max(edge.x,edge.y);
   bool litSide = edge.x<edge.y ? px.x<54. : px.y<68.;
   if (v < 1.) return deepInk;
-  if (v < 2.) return inlayColor(litSide ? 5 : 3, px, phase, unlit);
-  if (v < 3.) return inlayColor(litSide ? 4 : 5, px, phase, unlit);
-  if (v < 4.) return mix(inlayColor(3,px,phase,unlit), u_frameColor*.76, .73);
-  if (v < 5.) {
+  if (v >= 4. && v < 5.) {
     if (g == 20. || g == 23.) return bronze;
     return u_frameColor * (litSide ? .99 : .89);
   }
-  return inlayColor(2,px,phase,unlit);
+  int ink = v < 2. ? (litSide ? 5 : 3) : v < 3. ? (litSide ? 4 : 5) : v < 4. ? 3 : 2;
+  vec3 c = inlayColor(ink, px, phase, unlit);
+  return v >= 3. && v < 4. ? mix(c, u_frameColor*.76, .73) : c;
 }
 
 vec3 deityPredella(vec2 px) {
@@ -149,6 +146,11 @@ vec3 deityPredella(vec2 px) {
   }
   return bed;
 }
+`;
+
+export const APOTHEOSIS_FILM_GLSL = `
+uniform int u_finish;
+const vec3 brightInlay = vec3(1., .868, .459);
 
 // Two independent foils, a scalloped interference film and cinnabar-over-
 // gold lacquer. Their registration is authored in each portrait's material
@@ -217,3 +219,5 @@ vec3 apotheosisFilm(vec3 c, vec2 px, vec2 uv, vec2 tilt, float clock, bool unlit
   return c;
 }
 `;
+
+export const CARD_MOUNT_GLSL = `${APOTHEOSIS_FILM_GLSL}\n${CARD_MOUNT_BASE_GLSL}`;

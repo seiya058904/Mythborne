@@ -89,6 +89,8 @@ V7.0 brings new full-screen openings for all 32 heroes, in both forms, for signa
 
 [Six new heroes](docs/v7-primordial.md) bring the roster to 32. The final study includes matched trials for all 24 treasures and 18 scrolls. Battles continue until one side falls. Starting on round 31, enemy attack bonuses double from 10% up to 5,120%. Lightning bypasses shields and armor at the end of each round, taking 10% of each surviving ally’s maximum health at first and rising by ten percentage points per round to 90%. Each fallen hero can return up to three times per battle. In the earlier **26-hero** experiment, wins rose from 8,161 in V6.1 to 8,605 across the same 14,580 scenarios. See the [paired study](docs/v7-mechanics.md), [combat effects](docs/v7-status-study.md), [planner tests](scripts/v7_planner/verification.md) and [previous V6.1 research](docs/v61-research.md).
 
+[Performance and rating report](Mythborne-V7.0-Performance.html) · Open the HTML locally for paired Chrome traces, held-out team comparisons and per-card results at two progression levels. The recalibration changes displayed estimates and may affect suggestions. Combat rules and skill strengths are unchanged.
+
 [Download the V7 field guide](https://raw.githubusercontent.com/seiya058904/Mythborne/main/Mythborne-V7.0-Research-Report.html) and open it locally to play 19 recordings, compare UI revisions and inspect every hero's signature and ultimate. The self-contained guide is separate from the game download.
 
 <p align="center">
@@ -162,7 +164,7 @@ The first clear of **4-3** awards one Dao Source and **5-3** awards two. Every t
 <a id="showcase"></a>
 ### Try the endgame · 九霄万象
 
-[Download the V5 endgame save](https://raw.githubusercontent.com/seiya058904/Mythborne/main/docs/Mythborne-V5-Endgame.json) · [Inspect the JSON](docs/Mythborne-V5-Endgame.json)
+[V7 endgame save](docs/Mythborne-V5-Endgame.json) · The filename retains the V5 save format.
 
 1. Save the linked JSON file to your device. Open **设置 → 存档管理 · 导入 / 导出**. Choose **导入** on an **空白存档** and select the file.
 2. Check the name **九霄 · 万象归一** and choose **确认导入**. Leave your usual playthrough in its own slot.
@@ -173,10 +175,10 @@ The first clear of **4-3** awards one Dao Source and **5-3** awards two. Every t
   <a href="docs/media/v51-profile.jpg"><img width="26%" src="docs/media/v51-profile.jpg" alt="Nuwa’s power breakdown with zero offense and 47,740 aid" /></a>
   &nbsp;
   <a href="docs/media/v51-report.jpg"><img width="26%" src="docs/media/v51-report.jpg" alt="A four-round victory with all six heroes surviving and the seven combat metrics visible" /></a>
-  <br /><sub>Nuwa’s contribution · From the hero book to the battle report</sub>
+  <br /><sub>V5.1 screenshots · Nuwa’s contribution from the hero book to the battle report</sub>
 </p>
 
-The file includes all 26 heroes at level 50, 23 ascensions, all 24 treasures at level 20, all 18 scrolls and three formations. Keep the water and thunder team or load **三昧焚天** or **四剑贯日** from **阵容 → 预设**. Sha Wujing, Laozi and Yunxiao are ready to demonstrate each price tier using the 99 Dao Sources in the save.
+The file includes all 32 heroes at level 50, 29 ascensions, all 24 treasures at level 20, all 18 scrolls and four formations. Keep the water and thunder team or load **三昧焚天**, **四剑贯日** or **道魔同阵** (six V7 heroes) from **阵容 → 预设**. Sha Wujing, Laozi and Yunxiao are available for ascension using the 99 Dao Sources in the save.
 
 <a id="formation"></a>
 ## 🃏 Build Your Own Pantheon · 布阵与神通

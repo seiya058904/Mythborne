@@ -973,8 +973,7 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
       float ray = pow(abs(cos((x+.18*dy)*61. + t*.65)),10.);
       if (dy > breadth) shade += glass * ray * fall * (.08+.21*join);
     }
-  }
-  if (mode == 1) {
+  } else if (mode == 1) {
     float ramp = smoothstep(.14,.97,throwK);
     float heightK = max(-local.y,0.);
     float path = .67 * local.y * sign(hit.x - start.x);
@@ -983,8 +982,7 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
     float opacity = min(1.,h) * ramp * (.24 + .74 * pulse);
     shade *= 1. - battleLine(delta,.089) * opacity * .82;
     shade += (tone * battleLine(delta,.036) * .61 + vec3(.96,.85,.71) * battleLine(delta,.006)) * opacity;
-  }
-  if (mode == 2 || mode == 14) {
+  } else if (mode == 2 || mode == 14) {
     // The storm gathers on the horizon. Lightning descending onto a unit
     // belongs to the physical spell, not the sky behind the other rank.
     float leader = floor(max(0.,t)*5.);
@@ -1009,8 +1007,7 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
       float ring = length(local*vec2(.65,2.164));
       shade += tone * battleLine(ring-.153,.027) * .62 * pulse * groundAlpha;
     }
-  }
-  if (mode == 15) {
+  } else if (mode == 15) {
     // A second pair of crossed blades lights only the ground, leaving
     // the existing moon and four suspended swords visible in the sky.
     float axis = abs(abs(local.x) - abs(local.y)*1.017);
@@ -1019,19 +1016,16 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
     vec3 hard = local.x*local.y > .0 ? vec3(.289,.793,1.) : vec3(.961,.321,.144);
     shade *= .694 + .19 * crown;
     shade += hard * steel * pulse * groundAlpha * reach;
-  }
-  if (mode == 3 || mode == 4) {
+  } else if (mode == 3 || mode == 4) {
     float lane = length((p-start*ratio)*vec2(1.,2.2));
     float ripple = lane * 20. - t * 6. + .35 * sin(lane*17. - t);
     float shine = smoothstep(.73,.97,sin(ripple));
     shade += tone * shine * (.14 + grade*.09) * groundAlpha * (1. - smoothstep(.4,1.85,lane));
-  }
-  if (mode == 6) {
+  } else if (mode == 6) {
     float phase = dot(floor(ground * vec2(768.,432.)), vec2(.12,-.043));
     float lava = abs(sin(phase + t * 1.81 + sin(phase * 1.6 - t)));
     shade += vec3(1.,.31,.035) * smoothstep(.79,1.,lava) * light * (.36 + .41 * grade);
-  }
-  if (mode == 7) {
+  } else if (mode == 7) {
     // Keep the gold points of the hero and spear brighter than the moon,
     // banners and fire. The red light only catches the floor near the hit.
     float far = smoothstep(.088,.72, length(local * vec2(.66,1.)));
@@ -1040,16 +1034,14 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
     float ray = local.y - local.x * .168;
     float dash = battleLine(ray, .028) + battleLine(ray, .092) * .43;
     shade += tone * dash * pulse * .4 * (1. - smoothstep(.046,.53,abs(local.x)));
-  }
-  if (mode == 8) {
+  } else if (mode == 8) {
     vec3 ink = mix(vec3(.089,.076,.178), vec3(.356,.103,.037), crown);
     float dawn = smoothstep(.08,.76,light) * crown;
     shade = shade * (.41 + .11 * pulse) + ink * (.23 + .48 * light);
     shade += dawn * vec3(.68,.218,.047) * (.47 + .38 * up);
     float wake = battleLine(local.y + .053 * local.x,.043);
     shade += tone * wake * .41 * pulse * (1. - smoothstep(.03,.37,abs(local.x)));
-  }
-  if (mode == 9 || mode == 10 || mode == 11) {
+  } else if (mode == 9 || mode == 10 || mode == 11) {
     vec2 dome = (floor(screen * ratio * 432. + .5) / 432.) - vec2(.5 * ratio.x, .18);
     vec3 top = mode == 9 ? vec3(1.,.586,.165) : mode == 10 ? vec3(.61,1.,.83) : vec3(.647,.748,1.);
     float axis = dome.x / (.18 + max(.0,dome.y));
@@ -1061,8 +1053,7 @@ vec3 battleSky(vec3 col, vec2 screen, vec2 sky, vec2 ground, float groundAlpha) 
     float under = length(local * vec2(1.,2.49));
     float wave = battleLine(under - .085 - (1. - pulse) * .267,.019);
     shade += top * wave * pulse * (.393 + .186 * up) * groundAlpha;
-  }
-  if (mode == 12 || mode == 13) {
+  } else if (mode == 12 || mode == 13) {
     // Split the sky behind the performer. The seam meets this strike's
     // actual contact; secondary impacts drag it across the existing sky.
     bool genesis = mode == 12;

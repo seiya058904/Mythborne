@@ -15,7 +15,7 @@ const marks=new Map<string,Pin>(Object.entries(studies).map(([id,v])=>[id,v.map(
 export function closeUpPath(id:string) {
   return marks.has(id)?'ui/oaths/'+id+'.webp':'';
 }
-export function closeUpId(b:CinematicBanner){
+export function closeUpId(b:Pick<CinematicBanner,'deityId'|'awakened'|'bossPhase'>){
   const id=b.deityId!;
   return b.awakened || id==='boss_luohou' && (b.bossPhase??1)>1 ? id+'_awakened' : id;
 }

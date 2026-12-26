@@ -2,23 +2,31 @@ import { describe, expect, it } from 'vitest';
 import { DEITIES, SUMMON_DEITY_IDS } from '../../data/deities';
 import { HERO_PITY, ORIGIN_TARGETS, PACK_TIERS, heroOdds, rollPackCards } from '../../data/packs';
 import { createFreshSave } from '../saveManager';
-import { deityPower } from '../power';
 
 const packs = Object.values(PACK_TIERS);
 const primary = (id:string) => ORIGIN_TARGETS.some(t => t.id === id);
-const fullPower = (id:string) => deityPower({ id, level:50, stars:5, realm:4, skillLv:5, awakened:true }).total;
+// 92a9496 fully trained order. Repricing a card must never change its odds.
+const launchOrder = {
+  2: ['baize','hou_yi','yunxiao','sha_wujing','jiang_ziya','zhu_bajie','leizhenzi','shen_gongbao'],
+  3: ['donghuang','sun_wukong','hong_haier','kunpeng','fuxi','yuhuang','yang_jian','nezha','xingtian','tieshan','zhao_gongming','guanyin'],
+  4: ['tongtian','yuanshi','laojun','xifang','pangu','nuwa'],
+};
 
 describe('寻仙 · 单张概率与定向保底', () => {
-  it('keeps every ordinary weight in full-strength order even with a missing copy bonus', () => {
+  it('preserves launch odds and order even with a missing copy bonus', () => {
     const save = createFreshSave(0);
-    for (const rarity of [2,3,4]) {
-      const ids = SUMMON_DEITY_IDS.filter(id => !primary(id) && DEITIES[id].rarity === rarity)
-        .sort((a,b) => fullPower(b)-fullPower(a));
+    for (const rarity of [2,3,4] as const) {
+      const ids = launchOrder[rarity];
+      expect(new Set(SUMMON_DEITY_IDS.filter(id => !primary(id) && DEITIES[id].rarity === rarity))).toEqual(new Set(ids));
       for (const missing of ids) {
         save.roster = {};
         for (const id of ids) if (id !== missing) save.roster[id] = {id,level:1,realm:0,stars:1,skillLv:1};
         const {rates} = heroOdds(save, 'bronze');
         const byId = (id:string) => rates.find(r => r.id === id)!.chance;
+        const mass = ids.reduce((s,id)=>s+byId(id),0);
+        const weights = ids.map((id,i)=>10+2*i+Number(id===missing));
+        const sum = weights.reduce((s,n)=>s+n,0);
+        ids.forEach((id,i)=>expect(byId(id)/mass,id).toBeCloseTo(weights[i]/sum,12));
         for (let i=1; i<ids.length; i++) {
           expect(byId(ids[i-1]), ids[i-1]+' vs '+ids[i]).toBeLessThan(byId(ids[i]));
         }

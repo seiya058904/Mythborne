@@ -20,6 +20,7 @@ import { availableGrowth } from '../engine/growth';
 import { accessibleStages, nextStage, stagePrizes } from '../engine/campaignPlan';
 import { getShieldTotal } from '../engine/battleSummaryHelpers';
 import { drawableCount, PLAYS_PER_ROUND } from '../engine/handRules';
+import { releaseCommitGuard } from './confirmPress';
 import { touchSeal } from './sealRipple';
 import { astrolabe } from './ornament';
 import { SoundEngine, type SkillSfxTier } from '../audio/soundEngine';
@@ -160,6 +161,8 @@ export class MythborneApp {
   private ascensionMod: AscensionChunk | null = null;
   private ascensionModPromise: Promise<AscensionChunk> | null = null;
   private battlePrimed = false;
+  private battlePrimerEl: HTMLElement | null = null;
+  private battlePrimerTimer = 0;
 
   // Pointer tracking for 3D card tilt
   private normPtrX = 0;
@@ -285,7 +288,7 @@ export class MythborneApp {
   private cardSearch: ReturnType<BattleChunk['engine']['autoPlanSteps']> | null = null;
   private choreoCbNormal: ChoreoCallbacks | null = null;
   private choreoCbSkip: ChoreoCallbacks | null = null;
-  private battleWarmQueue: Array<{ run: () => boolean; retries: number }> = [];
+  private battleWarmQueue: Array<{cast: BattleEvent; steps: Array<() => void>}> = [];
   private readonly frameActiveArrays: Array<{
     cx: number; cy: number; anchorX: number; anchorY: number;
     scrollId: string; propId: string; color: [number, number, number]; isEnemy: boolean;
@@ -347,6 +350,9 @@ export class MythborneApp {
       this.settlementModPromise = import('./settlement').then((m) => {
         this.settlementMod = m;
         return m;
+      }, error => {
+        this.settlementModPromise = null;
+        throw error;
       });
     }
     return this.settlementModPromise;
@@ -398,14 +404,26 @@ export class MythborneApp {
         void handFan.warmHandAtlases();
         this.primeBattleSurfaces();
         return mod;
+      }, error => {
+        this.battleModPromise = null;
+        throw error;
       });
     }
     return this.battleModPromise;
   }
 
-  /** P0-3: Give Chrome's Skia GPU rasterizer a 2-frame inert paint pass over
-   * battle HUD, unit plates, hand dock, edicts, cut-ins, and phase scrolls
-   * BEFORE the player launches battle so Frame 0 never hits a 54ms flush stall. */
+  private clearBattlePrimer(): void {
+    if (this.battlePrimerTimer) {
+      clearTimeout(this.battlePrimerTimer);
+      this.battlePrimerTimer = 0;
+    }
+    this.battlePrimerEl?.remove();
+    this.battlePrimerEl = null;
+  }
+
+  /** Give Chrome's Skia Graphite/Dawn rasterizer an unoccluded inert paint pass over
+   * battle HUD, wide/narrow unit plates, hand dock, lotus filter, edicts, cut-ins, and
+   * phase scrolls BEFORE the player launches battle so Frame 0 and first-card never stall. */
   private primeBattleSurfaces(): void {
     if (this.battlePrimed || typeof document === 'undefined') return;
     this.battlePrimed = true;
@@ -415,7 +433,7 @@ export class MythborneApp {
     primer.className = 'battle-primer';
     primer.inert = true;
     primer.setAttribute('aria-hidden', 'true');
-    primer.innerHTML = `<div class="skirmish battle-hud" style="--header-h:62px;--dock-h:140px;--deck-wing:120px;--card-w:90px;--card-h:112px;--lane:120px;--row-h:120px;--arena-top:80px">
+    primer.innerHTML = `<div class="skirmish battle-hud" style="--header-h:62px;--dock-h:140px;--deck-wing:120px;--card-w:140px;--card-h:112px;--lane:180px;--row-h:120px;--arena-top:80px">
       <header class="war-court">
         <div class="battle-heading"><button>‹</button><div class="battle-stage-title"><span class="seal">1-1</span><span>演武</span></div><b>第 1 轮</b></div>
         <div class="boss-top-banner"><span><b>首领</b><em>1 阶</em><strong>100</strong></span><i class="boss-hp-track"><i class="echo"></i><i class="life"></i><i class="phase-mark"></i></i></div>
@@ -423,7 +441,7 @@ export class MythborneApp {
       </header>
       <div class="war-wing own"><span class="wing-rank"><i class="wing-seal"></i><span>共鸣<small>3 件</small></span></span></div>
       <div class="war-wing theirs"><span class="wing-rank warning"><i class="wing-seal"></i><span>绝技<small>前中</small></span></span></div>
-      <button class="battle-unit-ov player has-shield full-rage" style="--hp:0.8;--guard:0.3;--rage:1">
+      <button class="battle-unit-ov player has-shield full-rage" style="transform:translate3d(24px,110px,0);--hp:0.8;--guard:0.3;--rage:1">
         <span class="bu-creation"><i class="whole">造5</i></span>
         <span class="bu-signs"><span class="bu-anchor-pin">阵<i>眼</i></span><span class="bu-plan exclusive">专属</span></span>
         <span class="bu-statuses"><i class="good">护体</i><i class="bad bound">眩晕</i></span>
@@ -431,8 +449,13 @@ export class MythborneApp {
           <i class="bu-hp-track"><i class="bu-echo"></i><i class="bu-hp-fill"></i><i class="bu-shield-fill"></i></i>
           <i class="bu-rage-track"><i class="bu-rage-fill"></i></i></span>
       </button>
+      <button class="battle-unit-ov enemy endangered" style="width:88px;--lane:96px;transform:translate3d(210px,110px,0) rotate(.02deg);--hp:0.45;--guard:0.2;--rage:0.7">
+        <span class="bu-plate"><span class="bu-legend"><b>首领</b><span class="bu-hp-num"><span>8800</span></span></span>
+          <i class="bu-hp-track"><i class="bu-echo deep-cut"></i><i class="bu-hp-fill"></i><i class="bu-shield-fill"></i></i>
+          <i class="bu-rage-track"><i class="bu-rage-fill"></i></i></span>
+      </button>
       <div class="battle-hand-dock">
-        <div class="hand-orb-col"><div class="spirit-orb" style="--spirit:1"><i class="lotus-jewel"></i><strong>4/6</strong><small>灵力</small></div><button class="pile-pill">牌库 <b>8</b></button></div>
+        <div class="hand-orb-col"><div class="spirit-orb" style="--spirit:0.6"><i class="lotus-jewel"></i><strong>4/6</strong><small>灵力</small></div><button class="pile-pill">牌库 <b>8</b></button></div>
         <div class="hand-fan-stage"><button class="hand-card cat-deity playable"><span class="hc-paint"><b class="hc-cost">2</b><strong class="hc-name">专属</strong></span></button></div>
         <div class="hand-action-col"><button class="imperial">开始演武</button><button class="pile-pill">耗 <b>0</b> · 弃 <b>0</b></button></div>
       </div>
@@ -442,10 +465,12 @@ export class MythborneApp {
       </div>
       <div class="phase-scroll" style="--phase:#ffd66b;--intro:0;--outro:0;--progress:0.5"><div class="phase-print"></div><div class="phase-portrait"></div><div><small>第二相</small><strong>变相</strong></div></div>
       <div class="float-text ft-crit ft-major"><span>暴击</span><b data-face="-9999">-9999</b><small class="ft-follow">连携</small><em class="ft-response">盾 +1000</em></div>
+      <div style="position:absolute;left:16px;top:90px;width:96px;height:14px;border-radius:99px;overflow:hidden;transform:rotate(.02deg)"><i style="position:absolute;inset:0;border-radius:6px;background:var(--enamel) 0 0/100% 100% no-repeat"></i></div>
     </div>`;
     shell.append(primer);
+    this.battlePrimerEl = primer;
     if(this.fxTextLayer && !this.settings.reducedMotion)this.presentation.warmImpacts(this.fxTextLayer);
-    requestAnimationFrame(() => requestAnimationFrame(() => primer.remove()));
+    this.battlePrimerTimer = window.setTimeout(() => this.clearBattlePrimer(), 450);
   }
 
   /** Silently preload lazy chunks & deferred battle textures right after Title Ready
@@ -525,6 +550,11 @@ export class MythborneApp {
         <div class="sound-slider"><input type="range" style="--filled:70%"></div>
         <div class="power-wheel" style="--segments:#b83 0 18%,#e52 18% 53%,#a52 53% 70%,#da4 70% 96%,#5f2 96% 100%"></div>
         <div class="realm-gate">${astrolabe}</div>
+        <div class="battle-glaze">
+          <div class="glaze-track"><i class="glaze-grad"></i><i class="glaze-solid"></i></div>
+          <div class="glaze-track msaa"><i class="glaze-grad"></i><i class="glaze-img"></i></div>
+          <div class="glaze-orb"></div>
+        </div>
       </div>`;
     for (const el of preview.querySelectorAll('[id]')) el.removeAttribute('id');
     document.getElementById('opening')!.append(preview);
@@ -806,14 +836,14 @@ export class MythborneApp {
     this.screen = next;
     if (next === 'title') this.arrangeShowcase();
     if (next === 'campaign') {
-      void this.gl.loadBattleAssets();
+      void this.gl.loadBattleAssets().catch(() => {});
       void this.loadBattle().then((mod) => {
         if (this.screen !== 'campaign') return;
         const stage = this.campaign!.current(this.save);
         const portraits = this.save.formation.map(id => id ? deityAspect(id, !!this.save.roster[id]?.awakened).artId : '');
         this.presentation.prepare([...portraits, ...stage.enemies.map(e => e.deityId)], this.settings);
         void mod.handFan.warmHandAtlases();
-      });
+      }, () => {}); // Speculative load. Surface failures on explicit launch.
     }
     this.modal = 'none';
     this.inspectedBattleUid = null;
@@ -827,6 +857,7 @@ export class MythborneApp {
       this.battleResult = null;
       this.battleSessionSeq += 1;
       this.battleState = null;
+      this.battleWarmQueue.length = 0;
       this.actors.clear();
       this.presentationSnap = null;
       this.choreo?.clear();
@@ -866,6 +897,11 @@ export class MythborneApp {
       void Promise.all([this.loadBattle(), this.loadSettlement(), this.gl.loadBattleAssets()]).then(() => {
         if (seq !== this.navSeq) return;
         this.beginBattle(stage, seed);
+      }, () => {
+        if (seq === this.navSeq) {
+          releaseCommitGuard();
+          this.showToast('战场载入失败，请重试');
+        }
       });
       return;
     }
@@ -874,6 +910,7 @@ export class MythborneApp {
 
   private beginBattle(stage: StageDef, seed: number): void {
     const mod = this.battleMod!;
+    this.clearBattlePrimer();
     this.presentation.clear(true);
     this.battleWarmQueue.length = 0;
     this.cardSearch = null;
@@ -904,7 +941,6 @@ export class MythborneApp {
     this.actors.clear();
     for (const unit of state.units) this.actors.set(unit.uid, unit);
     this.presentation.prepare(state.units.map(u => deityAspect(u.deityId, !!u.awakened).artId), this.settings);
-    this.queueBattleCastWarmup(state);
     this.save.totalBattles += 1;
     saveSlot(this.save);
 
@@ -923,17 +959,9 @@ export class MythborneApp {
     this.syncBattleHud();
   }
 
-  /** P0-4: Build a staggered idle-frame GPU pre-upload queue for the current battle's
-   * portraits and weapon sheets so texImage2D never stalls strike impact frames. */
-  private queueBattleCastWarmup(_state: BattleState): void {
-    // Evicting dead screen panels + isolating battle scenes from the 40 MiB
-    // recent pool eliminates mid-battle thrash without triggering a Frame-1
-    // pre-upload spike on 1x/2x playback.
-    this.battleWarmQueue.length = 0;
-  }
-
   private measureBattle() {
     this.clearIntent();
+    this.fx.compactViewport = this.gl.width < 700 || this.gl.height < 520;
     this.board = battleLayout(this.gl.width, this.gl.height, !!this.battleState?.units.some(u => u.isBoss));
     this.choreo.arena = this.board;
     this.presentation.headerBottom = this.board.top;
@@ -1330,6 +1358,25 @@ export class MythborneApp {
     this.handFan.hideTargetingArc();
     this.presentationSnap = presentationSnapshot(this.battleState);
     const events = this.battleMod.engine.executeArenaRound(this.battleState);
+    // Only the resolved round knows which cut-ins will play. Warming
+    // every participant at entry would evict useful art before its turn.
+    this.battleWarmQueue.length = 0;
+    if (this.settings.battleSpeed !== 3 && !this.settings.skipUltCutscene) {
+      const { realmFor, closeUpId } = this.battleMod.prelude;
+      for (const ev of events) {
+        if (ev.type !== 'cast' || ev.skillKind === 'basic') continue;
+        const lit = !!this.actors.get(ev.casterUid)?.awakened;
+        const [sheet, cell] = realmFor(ev.deityId, lit);
+        const id = closeUpId({deityId:ev.deityId, awakened:lit, bossPhase:ev.bossPhase});
+        this.battleWarmQueue.push({cast:ev, steps:[
+          () => this.gl.warmBattleCell(sheet, cell),
+          () => {
+            const img = this.presentation.getStudy(id);
+            if (img) this.gl.warmOath(id, img);
+          },
+        ]});
+      }
+    }
     this.choreo.enqueue(events);
     this.syncBattleHud();
   }
@@ -1388,6 +1435,7 @@ export class MythborneApp {
         this.hudDirty = true;
       },
       onEventDispatched: (ev: BattleEvent) => {
+        if (this.battleWarmQueue[0]?.cast === ev) this.battleWarmQueue.shift();
         if (ev.type === 'cast' || ev.type === 'card_played') this.presentation.beginAction();
       },
       onEventPresented: (ev: BattleEvent) => {
@@ -1518,27 +1566,13 @@ export class MythborneApp {
       this.choreo.advanceUnits(this.battleVisuals, uid => live.get(uid)?.alive ?? false);
       if (this.hudDirty) this.syncBattleHud();
 
-      // P0-4: Staggered 1-texture/frame GPU pre-upload during idle player_planning frames
-      if (
-        this.battleWarmQueue.length > 0 &&
-        this.battleState.phase === 'player_planning' &&
-        !this.choreo.isBusy() &&
-        !this.handFan.isCardInFlight() &&
-        !this.arrival.active &&
-        !this.battleResult &&
-        performance.now() - frameStart < 4
-      ) {
-        let uploaded = false;
-        let attempts = this.battleWarmQueue.length;
-        while (!uploaded && attempts-- > 0 && this.battleWarmQueue.length > 0) {
-          const item = this.battleWarmQueue.shift()!;
-          if (item.run()) {
-            uploaded = true;
-          } else if (item.retries > 0) {
-            item.retries--;
-            this.battleWarmQueue.push(item);
-          }
-        }
+      // One upload in a light frame, never while a strong hit is landing.
+      // Missing artwork keeps its normal on-demand path.
+      const warm = this.battleWarmQueue[0];
+      if (warm?.steps.length && !this.battleResult && this.modal === 'none' &&
+          playback.battleSpeed !== 3 && !playback.skipUltCutscene && !this.choreo.inContact &&
+          (!this.choreo.highlighting || this.choreo.activeBanner?.casterUid) && performance.now() - frameStart < 3) {
+        warm.steps.shift()!();
       }
 
       // Keep all card decisions on the same planning and flight path.
@@ -2037,6 +2071,7 @@ export class MythborneApp {
 
   private clearIntent() {
     document.getElementById('battle-intent-layer')?.replaceChildren();
+    this.skirmishEl?.classList.remove('has-intent');
   }
 
   private showIntent(u: BattleUnit) {
@@ -2044,7 +2079,10 @@ export class MythborneApp {
     if (!layer || !this.battleMod || this.modal !== 'none' || this.arrival.active || this.choreo.isBusy() || this.handFan.isCardInFlight()
       || this.hoveredCardPreview || this.battleState?.phase !== 'player_planning') return;
     const unit = this.getDisplayUnit(u);
-    if (unit.alive && unit.intent) layer.innerHTML = this.battleMod.intent.intentDiagram(unit.intent, unit.slot, this.board);
+    if (unit.alive && unit.intent) {
+      layer.innerHTML = this.battleMod.intent.intentDiagram(unit.intent, unit.slot, this.board);
+      this.skirmishEl?.classList.add('has-intent');
+    }
   }
 
   private mountBattleUnitOverlays(): void {
@@ -2141,11 +2179,21 @@ export class MythborneApp {
       if (still) {
         px = Math.round(px * dpr) / dpr;
         py = Math.round(py * dpr) / dpr;
-      }
-      if (plate.x !== px || plate.y !== py || plate.scale !== scale) {
-        plate.x = px; plate.y = py; plate.scale = scale;
-        el.style.transform = scale === 1 ? `translate(${px}px,${py}px)`
-          : `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0) scale(${scale.toFixed(3)})`;
+        if (plate.x !== px || plate.y !== py || plate.scale !== scale) {
+          plate.x = px; plate.y = py; plate.scale = scale;
+          el.style.transform = scale === 1 ? `translate(${px}px,${py}px)`
+            : `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0) scale(${scale.toFixed(3)})`;
+        }
+      } else {
+        const qx = Math.round(px * 10) / 10;
+        const qy = Math.round(py * 10) / 10;
+        const qs = Math.round(scale * 1000) / 1000;
+        if (plate.x !== qx || plate.y !== qy || plate.scale !== qs) {
+          plate.x = qx; plate.y = qy; plate.scale = qs;
+          el.style.transform = Math.abs(qs - 1) <= 0.0005
+            ? `translate3d(${qx}px,${qy}px,0)`
+            : `translate3d(${qx}px,${qy}px,0) scale(${qs})`;
+        }
       }
     }
   }

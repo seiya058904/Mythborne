@@ -133,9 +133,9 @@ export function powerLedger(s:SaveSlotData,gl:GlEngine) {
   const p=formationPower(s);
   const contributions:[string,number,string][]=[
     ['神将本体',p.deities,'上阵神将的基础属性、被动与普攻/绝技实力（不含专属牌）'],
-    ['灵宝被动',p.treasures,'已装备灵宝的常驻被动加成（阵法/护法专精需带对应秘卷）'],
+    ['灵宝被动',p.treasures,'已生效的灵宝被动，阵法与护法专精需有对应战术'],
     ['战术牌库',p.deck,'专属牌、宝术牌与秘卷合计的出牌战术价值'],
-    ['羁绊联动',p.bonds,'人物羁绊、前后排站位配合与五行反应联动'],
+    ['羁绊联动',p.bonds,'人物羁绊、站位、五行反应与灵宝助阵'],
     ['道统共鸣',p.resonance,'灵宝道途搭配带来的全队共鸣属性加成'],
   ];
   const deck=[
@@ -143,13 +143,8 @@ export function powerLedger(s:SaveSlotData,gl:GlEngine) {
     ...s.equippedTreasures.flatMap(id=>id?[{id,name:TREASURES[id].activeName,category:'treasure' as const}]:[]),
     ...s.deckScrolls.map(id=>({id,name:SECRET_SCROLLS[id].name,category:'scroll' as const})),
   ];
-  const idle=s.equippedTreasures.flatMap(id=>{
-    if(!id)return [];
-    const def=TREASURES[id];
-    const group=def.passiveKey==='array_fortify'?'array':def.passiveKey==='guardian_empower'?'guardian':null;
-    return group && !s.deckScrolls.some(sc=>SECRET_SCROLLS[sc].category===group)
-      ? [`${def.name} · 未携带${group==='array'?'阵法':'护法'}秘卷，其被动暂未计入（可在出征页调整秘卷）。`]:[];
-  });
+  const idle=p.inactive.map(({id,needs})=>
+    `${TREASURES[id].name} · 缺少${needs==='array'?'阵法':'护法'}，被动暂未计入。`);
   const columns=['#eaaa3b','#69dfc3','#c792e8','#fe7864','#66b5fc'];
   const parts=contributions.map(([name,v,tip],i)=>({
     name,v,tip,color:columns[i],share:(100*v/(p.total||1)),
