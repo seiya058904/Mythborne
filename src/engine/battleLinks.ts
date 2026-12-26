@@ -1,17 +1,25 @@
 import { DEITIES, getSkillMultiplier } from '../data/deities';
 import type { BattleEvent, BattleState, BattleUnit, SkillPulse, StatusEffect, StatusKind } from '../types';
 
+function targetReachWeight(target: string): number {
+  if (target === 'all_enemies') return 1.42;
+  if (target === 'enemy_row') return 1.24;
+  if (target === 'enemy_col') return 1.14;
+  return 1.0;
+}
+
 // A shared valuation of actual focused pressure for choosing a beneficiary.
 // No displayed power, random rolls, temporary buffs or enemy information.
 export function corePressure(id:string, atk:number, crit:number, critDmg:number, skillLv:number) {
   const {basic,ultimate,exclusive}=DEITIES[id];
   const peak=Math.max(ultimate.power,exclusive.skill.power);
+  const reach=.55*targetReachWeight(ultimate.target)+.45*targetReachWeight(exclusive.skill.target);
   return atk * getSkillMultiplier(skillLv) * (1+crit*(critDmg-1)) *
-    (.45*basic.power+.55*peak) * (1+Number(!!ultimate.ignoreShield)*.07);
+    (.45*basic.power+.55*peak) * reach * (1+Number(!!ultimate.ignoreShield)*.07);
 }
 
-export const LINK = {bonus:.06, max:3, threshold:.35, rescue:.18, healthy:.8, rage:18};
-export const DUEL = {bonus:.10, max:4, price:.10, burst:.16};
+export const LINK = {bonus:.09, max:3, threshold:.35, rescue:.18, healthy:.75, rage:18};
+export const DUEL = {bonus:.10, defPen:.05, max:4, price:.10, burst:.16};
 export const RESERVE = {bonus:.08, max:3};
 
 export function statusFrame(target: BattleUnit, events: BattleEvent[], kind: StatusKind, label = '', applied = false,

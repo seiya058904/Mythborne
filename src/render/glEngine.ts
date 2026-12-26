@@ -13,12 +13,12 @@ import {
 import { PortraitGallery } from './portraitGallery';
 import { CAMEO_FS } from './portraitShader';
 import { POSE_FLOATS, poseAt } from './portraitRig';
-import { armourySheets, ceremonialIcons, weaponMount } from './ceremonialWeapons';
 import { CASE_VERTICES, PACK_FS, PACK_VS } from './reliquary';
 import { assetUrl, fetchAsset } from '../assets';
-import { bindBattleSky, type BattleSky, type BattleSkyUniforms } from './battleSky';
+import type { BattleSky, BattleSkyUniforms } from './battleSky';
 import type { ElementType, SceneId, SettingsData } from '../types';
 import type { Point, RGB } from './battleMotion';
+type BattleShadersMod = typeof import('./battleShaders');
 
 const battleSheets = {
   incarnations: [6,6,2],
@@ -318,6 +318,8 @@ export class GlEngine {
   private progCard!: WebGLProgram;
   private progPack!: WebGLProgram;
   private progFxBatch!: WebGLProgram;
+  private battleShaders: BattleShadersMod | null = null;
+  private battleProgramsReady = false;
   private progReflection!: WebGLProgram;
   private readonly swordLights = new Float32Array(16);
   private progPost!: WebGLProgram;
@@ -369,11 +371,15 @@ export class GlEngine {
   private textures = new Map<string, WebGLTexture>();
   private readonly sources = new Map<string,HTMLImageElement|ImageBitmap>();
   private readonly recent = new Map<string,number>();
+  private readonly sceneTextures = new Map<string,number>();
+  private activeSceneKey: string | null = null;
   private readonly tile = document.createElement('canvas');
   private artworkBytes = 0;
   private residentBytes = 0;
   private highWater = 0;
   private uploads = 0;
+  public battleAssetsLoaded = false;
+  private battleAssetsPromise: Promise<void> | null = null;
   public cardFrames: Record<string, AtlasFrame> = {};
   public cardAtlasW = 590;
   public cardAtlasH = 572;
@@ -433,6 +439,11 @@ export class GlEngine {
       this.sceneFbo = null;
       this.textures.clear();
       this.recent.clear();
+      this.sceneTextures.clear();
+      this.activeSceneKey = null;
+      this.battleAssetsLoaded = false;
+      this.battleAssetsPromise = null;
+      this.battleProgramsReady = false;
       for (const source of this.sources.values()) {
         if ('close' in source) source.close();
       }
@@ -442,6 +453,7 @@ export class GlEngine {
         this.initGeometry();
         this.resize();
         await this.loadAllAssets();
+        void this.loadBattleAssets();
         if (this.isReady()) onRecovery?.('ready');
       })().catch(error => onRecovery?.('failed', error));
     });
@@ -528,23 +540,7 @@ export class GlEngine {
     [this.progBackdrop,this.progSprite,this.progCard,this.progPack,this.progFxBatch,this.progReflection,this.progPost,this.progCameo]
       = programs.map(p=>this.checked(p));
 
-    this.uBackdrop = {
-      u_farTex: gl.getUniformLocation(this.progBackdrop, 'u_farTex'),
-      u_midTex: gl.getUniformLocation(this.progBackdrop, 'u_midTex'),
-      u_inkTex: gl.getUniformLocation(this.progBackdrop, 'u_inkTex'),
-      u_farRect: gl.getUniformLocation(this.progBackdrop, 'u_farRect'),
-      u_midRect: gl.getUniformLocation(this.progBackdrop, 'u_midRect'),
-      u_time: gl.getUniformLocation(this.progBackdrop, 'u_time'),
-      u_exposure: gl.getUniformLocation(this.progBackdrop, 'u_exposure'),
-      u_dynamic: gl.getUniformLocation(this.progBackdrop, 'u_dynamic'),
-      u_realm: gl.getUniformLocation(this.progBackdrop, 'u_realm'),
-      u_swordLights: gl.getUniformLocation(this.progBackdrop, 'u_swordLights[0]'),
-      u_battleTone: gl.getUniformLocation(this.progBackdrop, 'u_battleTone'),
-      u_battleCue: gl.getUniformLocation(this.progBackdrop, 'u_battleCue'),
-      u_battleStrike: gl.getUniformLocation(this.progBackdrop, 'u_battleStrike'),
-      u_reflection: gl.getUniformLocation(this.progBackdrop,'u_reflection'),
-      u_battleSigil: gl.getUniformLocation(this.progBackdrop, 'u_battleSigil'),
-    };
+    this.bindBackdropUniforms(this.progBackdrop);
 
     this.uSprite = {
       u_tex: gl.getUniformLocation(this.progSprite, 'u_tex'),
@@ -617,10 +613,7 @@ export class GlEngine {
       u_glowCol: gl.getUniformLocation(this.progPack, 'u_glowCol'),
     };
 
-    this.uFxBatch = {
-      u_res: gl.getUniformLocation(this.progFxBatch, 'u_res'),
-      u_time: gl.getUniformLocation(this.progFxBatch, 'u_time'),
-    };
+    this.bindFxBatchUniforms(this.progFxBatch);
     this.uReflection = {
       u_res: gl.getUniformLocation(this.progReflection, 'u_res'),
       u_time: gl.getUniformLocation(this.progReflection, 'u_time'),
@@ -642,6 +635,76 @@ export class GlEngine {
       u_reducedMotion: gl.getUniformLocation(this.progPost, 'u_reducedMotion'),
       u_noPost: gl.getUniformLocation(this.progPost, 'u_noPost'),
     };
+  }
+
+  private bindBackdropUniforms(prog: WebGLProgram): void {
+    const gl = this.gl;
+    this.uBackdrop = {
+      u_farTex: gl.getUniformLocation(prog, 'u_farTex'),
+      u_midTex: gl.getUniformLocation(prog, 'u_midTex'),
+      u_inkTex: gl.getUniformLocation(prog, 'u_inkTex'),
+      u_farRect: gl.getUniformLocation(prog, 'u_farRect'),
+      u_midRect: gl.getUniformLocation(prog, 'u_midRect'),
+      u_time: gl.getUniformLocation(prog, 'u_time'),
+      u_exposure: gl.getUniformLocation(prog, 'u_exposure'),
+      u_dynamic: gl.getUniformLocation(prog, 'u_dynamic'),
+      u_realm: gl.getUniformLocation(prog, 'u_realm'),
+      u_swordLights: gl.getUniformLocation(prog, 'u_swordLights[0]'),
+      u_battleTone: gl.getUniformLocation(prog, 'u_battleTone'),
+      u_battleCue: gl.getUniformLocation(prog, 'u_battleCue'),
+      u_battleStrike: gl.getUniformLocation(prog, 'u_battleStrike'),
+      u_reflection: gl.getUniformLocation(prog, 'u_reflection'),
+      u_battleSigil: gl.getUniformLocation(prog, 'u_battleSigil'),
+    };
+  }
+
+  private bindFxBatchUniforms(prog: WebGLProgram): void {
+    const gl = this.gl;
+    this.uFxBatch = {
+      u_res: gl.getUniformLocation(prog, 'u_res'),
+      u_time: gl.getUniformLocation(prog, 'u_time'),
+    };
+  }
+
+  private async upgradeBattlePrograms(mod: BattleShadersMod): Promise<void> {
+    if (this.battleProgramsReady || this.contextLost) return;
+    const gl = this.gl;
+    const parallel = gl.getExtension('KHR_parallel_shader_compile');
+    const programs = [
+      this.submit(FULLSCREEN_VS, mod.BATTLE_BACKDROP_FS),
+      this.submit(FX_BATCH_VS, mod.BATTLE_FX_BATCH_FS),
+    ];
+    if (parallel) {
+      gl.flush();
+      const until = performance.now() + 8000;
+      while (performance.now() < until && programs.some(p => !gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR))) {
+        if (gl.isContextLost()) return;
+        await new Promise<void>(resolve => setTimeout(resolve, 15));
+      }
+    }
+    if (gl.isContextLost()) return;
+    const [nextBackdrop, nextFxBatch] = programs.map(p => this.checked(p));
+    const oldBackdrop = this.progBackdrop;
+    const oldFxBatch = this.progFxBatch;
+    this.progBackdrop = nextBackdrop;
+    this.progFxBatch = nextFxBatch;
+    this.bindBackdropUniforms(nextBackdrop);
+    this.bindFxBatchUniforms(nextFxBatch);
+    this.battleProgramsReady = true;
+    if (oldBackdrop) gl.deleteProgram(oldBackdrop);
+    if (oldFxBatch) gl.deleteProgram(oldFxBatch);
+    if (this.ready && !this.contextLost && this.sceneFbo) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneFbo);
+      gl.viewport(0, 0, this.fboW, this.fboH);
+      this.drawLandscape('sanctum', 0, 0, 0, 1, 0, 0, 1);
+      this.beginFxBatch();
+      for (let m = 0; m <= 8; m++) {
+        this.pushFxQuad(-999, -999, 16, 16, [1, 1, 1, 0.01], 0, m, 0, m === 3 ? 12 : 1, m % 2 === 0);
+      }
+      this.flushFxBatch(0, false);
+      this.flushFxBatch(0, true);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
   }
 
   private initGeometry(): void {
@@ -775,7 +838,7 @@ export class GlEngine {
       this.sources.set(key,img);
       return;
     }
-    const weapon=armourySheets.some(sheet=>sheet===key);
+    const weapon=this.battleShaders?.armourySheets.some(sheet=>sheet===key) ?? false;
     if(weapon){
       // Portrait cuts still use full resolution. A pole in battle normally
       // spans 200-550 CSS px. Keep enough texels for the large finishing blow.
@@ -816,17 +879,75 @@ export class GlEngine {
     return this.upload(key,name,this.raster(img,col*w,row*h,w,h),true);
   }
 
+  private evictSceneTextures(): void {
+    const gl = this.gl;
+    for (const [old, size] of this.sceneTextures) {
+      const tex = this.textures.get(old);
+      if (tex) gl.deleteTexture(tex);
+      this.textures.delete(old);
+      this.artworkBytes -= size;
+    }
+    this.sceneTextures.clear();
+    this.activeSceneKey = null;
+  }
+
+  /** P0-4: Drop inactive Title/Vault/Sanctum GPU textures when entering battle
+   * so battle-cast oaths and incarnations never thrash the recent LRU pool. */
+  public evictPanelsForBattle(): void {
+    const gl = this.gl;
+    const panels = ['portal', 'votives', 'skyarchive', 'caskets', 'invocations', 'ascension'];
+    for (const name of panels) {
+      const size = this.recent.get(name);
+      if (size === undefined) continue;
+      const tex = this.textures.get(name);
+      if (tex) gl.deleteTexture(tex);
+      this.textures.delete(name);
+      this.recent.delete(name);
+      this.residentBytes -= size;
+      this.artworkBytes -= size;
+    }
+    if (this.activeSceneKey === 'scene_sanctum') {
+      this.evictSceneTextures();
+    }
+  }
+
+  /** P0-4: Staggered idle pre-upload of a battle sheet cell during player planning. */
+  public warmBattleCell(sheet: BattleSheet, cell: number): boolean {
+    if (!this.ready || this.contextLost) return false;
+    const name = sheet + '/' + cell;
+    if (this.textures.has(name) || !this.sources.has(sheet)) return false;
+    this.resident(sheet, cell);
+    return true;
+  }
+
+  /** P0-4: Staggered idle pre-upload of an oath cut-in study during player planning. */
+  public warmOath(id: string, img: HTMLImageElement | ImageBitmap): boolean {
+    if (!this.ready || this.contextLost || !img.width) return false;
+    const key = 'oath/' + id;
+    if (this.textures.has(key)) return false;
+    this.upload(key, key, img, true);
+    return true;
+  }
+
   private upload(key:string,name:string,img:HTMLImageElement|HTMLCanvasElement|ImageBitmap,evictable:boolean){
     const gl = this.gl;
     const plate=key in battleSheets;
-    const weapon=key.startsWith('oath/')||armourySheets.some(sheet=>sheet===key);
+    const weapon=key.startsWith('oath/')||(this.battleShaders?.armourySheets.some(sheet=>sheet===key) ?? false);
     const mip = weapon || (plate && battleSheets[key as BattleSheet][2]<=2) || key==='brocade';
     let bytes=0;
     for(let w=img.width,h=img.height;;w=Math.max(1,w>>1),h=Math.max(1,h>>1)){
       bytes+=w*h*4;
       if(!mip || w===1 && h===1)break;
     }
-    if(evictable){
+    const isSceneLayer = evictable && key.startsWith('scene_') && key !== 'scene_life';
+    if (isSceneLayer) {
+      const prefix = key.replace(/_(far|mid|fg|ink)$/, '');
+      if (this.activeSceneKey && this.activeSceneKey !== prefix) {
+        this.evictSceneTextures();
+      }
+      this.activeSceneKey = prefix;
+      this.sceneTextures.set(name, bytes);
+    } else if(evictable){
       const limit=(this.initialTier==='high'?34:26)*1048576;
       for(const [old,size] of this.recent){
         if(this.residentBytes+bytes<=limit)break;
@@ -901,8 +1022,8 @@ export class GlEngine {
       this.loadTexture('scene_life', './assets/scenes/life.png'),
       this.loadTexture('cards_atlas', './assets/cards_atlas.png'),
       this.loadTexture('aureoles', './assets/ui/aureoles.png'),
-      this.loadTexture('ascension', './assets/ui/ascension.png'),
       this.loadTexture('portal', './assets/ui/portal.png'),
+      this.loadTexture('votives', './assets/ui/votives.png'),
       this.loadTexture('cards_mask_atlas', './assets/cards_mask_atlas.png'),
       this.loadTexture('fx_atlas', './assets/fx_atlas.png'),
       this.loadTexture('card_back', './assets/card_back.png'),
@@ -911,20 +1032,58 @@ export class GlEngine {
       this.loadTexture('treasures_mask_atlas', './assets/treasures_mask_atlas.png'),
       this.loadTexture('props_atlas', './assets/props_atlas.png'),
     ];
-    for (const key of Object.keys(battleSheets)) {
-      texJobs.push(this.loadTexture(key, `./assets/ui/${key}.webp`));
-    }
-    for(const key of ['skyarchive','caskets','invocations','votives', ...armourySheets]){
-      texJobs.push(this.loadTexture(key, `./assets/ui/${key}.png`));
-    }
-    for (const realm of Object.keys(REALM)) {
-      for (const layer of ['far', 'mid', 'fg', 'ink']) {
-        const key = `${realm}_${layer}`;
-        texJobs.push(this.loadTexture(`scene_${key}`, `./assets/scenes/${key}.png`));
-      }
+    for (const layer of ['far', 'mid', 'fg', 'ink']) {
+      texJobs.push(this.loadTexture(`scene_sanctum_${layer}`, `./assets/scenes/sanctum_${layer}.png`));
     }
     indexed?.();
     await Promise.all(texJobs);
+  }
+
+  public get battleAssetsReady(): Promise<void> {
+    return this.loadBattleAssets();
+  }
+
+  /** P1-4: Load battle-only WebP sheets, armoury sheets, secondary panels, and
+   * non-sanctum battle realms after #opening closes so Title boot stays fast. */
+  public loadBattleAssets(): Promise<void> {
+    if (this.battleAssetsLoaded) return Promise.resolve();
+    if (this.battleAssetsPromise) return this.battleAssetsPromise;
+    this.battleAssetsPromise = (async () => {
+      const bs = this.battleShaders ??= await import('./battleShaders');
+      const progJob = this.upgradeBattlePrograms(bs);
+      const panelJobs: Promise<void>[] = [];
+      for (const key of ['ascension', 'skyarchive', 'caskets', 'invocations']) {
+        if (!this.sources.has(key) && !this.textures.has(key)) {
+          panelJobs.push(this.loadTexture(key, `./assets/ui/${key}.png`));
+        }
+      }
+      for (const realm of Object.keys(REALM)) {
+        if (realm === 'sanctum') continue;
+        for (const layer of ['far', 'mid', 'fg', 'ink']) {
+          const key = `scene_${realm}_${layer}`;
+          if (!this.sources.has(key) && !this.textures.has(key)) {
+            panelJobs.push(this.loadTexture(key, `./assets/scenes/${realm}_${layer}.png`));
+          }
+        }
+      }
+      const battleJobs: Promise<void>[] = [];
+      for (const key of Object.keys(battleSheets)) {
+        if (!this.sources.has(key) && !this.textures.has(key)) {
+          battleJobs.push(this.loadTexture(key, `./assets/ui/${key}.webp`));
+        }
+      }
+      for (const key of bs.armourySheets) {
+        if (!this.sources.has(key) && !this.textures.has(key)) {
+          battleJobs.push(this.loadTexture(key, `./assets/ui/${key}.png`));
+        }
+      }
+      await Promise.all([progJob, ...panelJobs, ...battleJobs]);
+      if (!this.contextLost) this.battleAssetsLoaded = true;
+    })().catch((err) => {
+      this.battleAssetsPromise = null;
+      throw err;
+    });
+    return this.battleAssetsPromise;
   }
 
   public warmUpShaders(): void {
@@ -962,7 +1121,7 @@ export class GlEngine {
         elemColor: [1, 0.5, 0.2],
       }));
       this.drawCards(dummyCards, 0.1);
-      this.drawCards([dummyCards[0]], 0.1, 'east_sea');
+      this.drawCards([dummyCards[0]], 0.1, 'sanctum');
     }
     this.drawPacks(
       [
@@ -1089,9 +1248,11 @@ export class GlEngine {
         this.swordLights[4*i+2] = size*1152/sw;
         this.swordLights[4*i+3] = bob*.009;
       }
-      gl.uniform4fv(u.u_swordLights,this.swordLights);
+      if (u.u_swordLights) gl.uniform4fv(u.u_swordLights, this.swordLights);
     }
-    bindBattleSky(gl, u, this.settings.reducedMotion ? undefined : sky);
+    if (this.battleProgramsReady && this.battleShaders) {
+      this.battleShaders.bindBattleSky(gl, u, this.settings.reducedMotion ? undefined : sky);
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     if (scene === 'sword_array') {
@@ -1410,8 +1571,8 @@ export class GlEngine {
     for (const p of items) {
       const fr = this.propFrames[p.propId];
       if (!fr) continue;
-      const skin = weaponMount(p.mount ?? p.propId);
-      const icon = ceremonialIcons[p.propId];
+      const skin = this.battleShaders?.weaponMount(p.mount ?? p.propId);
+      const icon = this.battleShaders?.ceremonialIcons[p.propId];
       if(icon){
         const [sheet,index,size=1,dx=0,dy=0]=icon;
         const tex=this.resident(sheet,index);
@@ -1556,7 +1717,7 @@ export class GlEngine {
     finally { gl.disable(gl.SCISSOR_TEST); }
   }
 
-  public drawCards(cards: CardRenderItem[], time: number, scene?: SceneId, poseTime=time): void {
+  public drawCards(cards: CardRenderItem[], time: number, scene?: SceneId | 'sanctum', poseTime=time): void {
     if (!this.ready || cards.length === 0) return;
     const gl = this.gl;
     const deityAtlas = this.textures.get('cards_atlas');
@@ -1572,8 +1733,12 @@ export class GlEngine {
     for (const card of cards) {
       const cardAlpha = card.alpha ?? 1.0;
       if (card.figureOnly || card.dissolve >= 0.92 || cardAlpha < 0.8) continue;
-      if (scene) {
+      if (scene && scene !== 'sanctum') {
         this.castBattleShadow(card, scene, lightX);
+        continue;
+      }
+      if (scene === 'sanctum') {
+        this.castBattleShadow(card, 'east_sea', lightX);
         continue;
       }
       const sizeRef = Math.max(0.65, Math.min(card.w, card.h) / 140);
@@ -1634,7 +1799,7 @@ export class GlEngine {
     gl.uniform1f(u.u_time, time);
     gl.uniform1f(u.u_reducedMotion, this.settings.reducedMotion ? 1.0 : 0.0);
     if (scene) {
-      const [r, g, b] = STAGE_LIGHT[scene];
+      const [r, g, b] = STAGE_LIGHT[scene === 'sanctum' ? 'east_sea' : scene];
       gl.uniform4f(u.u_stageLight, r, g, b, lightX);
     } else gl.uniform4f(u.u_stageLight, 0, 0, 0, 0);
 
@@ -1706,7 +1871,7 @@ export class GlEngine {
 
     for (const p of packs) {
       const vault=p.tierKey.startsWith('vault_');
-      const tex=this.resident(vault?'caskets':'invocations');
+      const tex=this.resident(vault?'caskets':'invocations') ?? (p.x < -200 ? this.textures.get('card_back') : undefined);
       if(!tex) continue;
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D,tex);
@@ -1872,6 +2037,7 @@ export class GlEngine {
     gl.uniform1f(u.u_reducedMotion, this.settings.reducedMotion ? 1.0 : 0.0);
     gl.uniform1f(u.u_noPost, noPostActive ? 1.0 : 0.0);
 
+    gl.bindVertexArray(null);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 

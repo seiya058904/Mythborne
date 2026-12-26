@@ -9,9 +9,6 @@
  *   4-channel physical Material Masks + 4-Tier Treasure Material System + Mythic Ink/Blade/Array FX).
  */
 
-import { BATTLE_SKY_GLSL, BATTLE_STROKE_GLSL } from './battleSky';
-
-import { BATTLE_REALMS_GLSL } from './realmShaders';
 import { CARD_MOUNT_GLSL } from './cardMount';
 import { PORTRAIT_GLSL } from './portraitShader';
 
@@ -26,28 +23,7 @@ void main() {
 }
 `;
 
-/**
- * 1. Native pixel landscape. The far and stage paintings have independent
- * cameras. Ink channels are authored in the coordinate system of the painting,
- * so falling water, glowing windows and light rays cannot slide off the art.
- */
-export const BACKDROP_FS = `#version 300 es
-precision highp float;
-in vec2 v_uv;
-uniform sampler2D u_farTex;
-uniform sampler2D u_midTex;
-uniform sampler2D u_inkTex;
-uniform vec4 u_farRect;
-uniform vec4 u_midRect;
-uniform float u_time;
-uniform float u_exposure;
-uniform bool u_dynamic;
-uniform int u_realm;
-out vec4 fragColor;
-
-${BATTLE_SKY_GLSL}
-${BATTLE_REALMS_GLSL}
-
+export const BACKDROP_ILLUMINATE_GLSL = `
 vec3 illuminate(vec3 col, vec2 uv) {
   vec3 ink = texture(u_inkTex, uv).rgb;
   vec2 p = floor(uv * vec2(textureSize(u_farTex, 0)));
@@ -69,59 +45,39 @@ vec3 illuminate(vec3 col, vec2 uv) {
   }
   return col;
 }
+`;
+
+/**
+ * 1. Native pixel landscape (Title/Sanctum boot shader). Battle realm and sky
+ * shaders live in battleShaders.ts and swap in once battle assets load.
+ */
+export const BACKDROP_FS = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D u_farTex;
+uniform sampler2D u_midTex;
+uniform sampler2D u_inkTex;
+uniform vec4 u_farRect;
+uniform vec4 u_midRect;
+uniform float u_time;
+uniform float u_exposure;
+uniform bool u_dynamic;
+uniform int u_realm;
+out vec4 fragColor;
+
+${BACKDROP_ILLUMINATE_GLSL}
 
 void main() {
   vec2 screen = vec2(v_uv.x, 1.0 - v_uv.y);
   vec2 sky = u_farRect.xy + u_farRect.zw * screen;
   vec2 ground = u_midRect.xy + u_midRect.zw * screen;
-  if (u_realm == 1) {
-    vec4 quay=tidalStage(ground);
-    vec3 ocean=vec3(0.);
-    if (quay.a<1.) ocean=tidalSky(sky);
-    vec3 lit=battleSky(mix(ocean,quay.rgb,quay.a),screen,sky,ground,quay.a);
-    fragColor=vec4(lit*u_exposure,1.);
-    return;
-  }
-  if (u_realm == 2) {
-    vec4 rim=furnaceStage(ground);
-    vec3 ash=vec3(0.);
-    if (rim.a<1.) ash=furnaceSky(sky);
-    vec3 base=cinders(mix(ash,rim.rgb,rim.a),ground);
-    fragColor=vec4(battleSky(base,screen,sky,ground,rim.a)*u_exposure,1.);
-    return;
-  }
-  if (u_realm == 3) {
-    vec4 stage=heavenlyStage(ground);
-    vec3 cloud=vec3(0.);
-    if (stage.a<1.) cloud=heavenlySky(sky);
-    vec3 base=godbeam(mix(cloud,stage.rgb,stage.a),ground);
-    fragColor=vec4(battleSky(base,screen,sky,ground,stage.a)*u_exposure,1.);
-    return;
-  }
-  if (u_realm == 4) {
-    vec4 stage=swordStone(ground);
-    vec3 skyColor=vec3(0.);
-    if (stage.a<1.) skyColor=eclipseSky(sky);
-    vec3 base=rainAndSwords(mix(skyColor,stage.rgb,stage.a),sky,ground);
-    fragColor=vec4(battleSky(base,screen,sky,ground,stage.a)*u_exposure,1.);
-    return;
-  }
-  if (u_realm == 5) {
-    vec4 stage=observatory(ground);
-    vec3 universe=vec3(0.);
-    if (stage.a<1.) universe=cosmosSky(sky);
-    vec3 base=mix(universe,stage.rgb,stage.a);
-    fragColor=vec4(battleSky(base,screen,sky,ground,stage.a)*u_exposure,1.);
-    return;
-  }
   vec4 stage = texture(u_midTex, ground);
   vec3 col = vec3(0.);
   if (stage.a < 1.) {
     col = texture(u_farTex, sky).rgb;
     if (u_dynamic) col = illuminate(col, sky);
   }
-  vec3 lit = battleSky(mix(col, stage.rgb, stage.a), screen, sky, ground, stage.a);
-  fragColor = vec4(lit * u_exposure, 1.0);
+  fragColor = vec4(mix(col, stage.rgb, stage.a) * u_exposure, 1.0);
 }
 `;
 
@@ -1264,7 +1220,7 @@ void main() {
 }
 `;
 
-export const FX_BATCH_FS = `#version 300 es
+export const FX_BATCH_HEAD = `#version 300 es
 precision highp float;
 in vec2 v_local;
 in vec2 v_size;
@@ -1289,10 +1245,9 @@ void main() {
   float a = 0.0;
 
   vec2 p = floor((v_local + 0.5) * v_size / 3.0) * 3.0 + 1.5 - v_size * 0.5;
+`;
 
-  if (mode >= 8.5) {
-    ${BATTLE_STROKE_GLSL}
-  } else if (mode < 0.5) {
+export const FX_BATCH_TAIL = `if (mode < 0.5) {
     if (pW >= 1.5) {
       vec2 ap = abs(v_local * 2.0);
       float star = min(max(ap.x, ap.y * 3.4), max(ap.y, ap.x * 3.4));
@@ -1504,6 +1459,8 @@ void main() {
   fragColor = vec4(rgb * a, a);
 }
 `;
+
+export const FX_BATCH_FS = `${FX_BATCH_HEAD}if(mode>=8.5){a=0.;}else ${FX_BATCH_TAIL}`;
 
 /** 6. Post-Process Screen-Space Spatial Refraction Shockwave + Radial Zoom Blur + Vignette */
 export const POST_PROCESS_FS = `#version 300 es

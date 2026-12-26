@@ -16,7 +16,7 @@
 .destiny-link b { font:normal 1.43em/1.05 var(--brush); letter-spacing:.05em; color:var(--silk); }
 .destiny-link.iridescent b,.destiny.iridescent .destiny-record h1>span:first-child,.destiny.iridescent .glory-title h1>span:first-child,.specimen.天曜>b {
   background:linear-gradient(105deg,#9bf9ee 3%,#fff9c9 26%,#ffc2dd 52%,#c1bcff 77%,#99fff5);
-  background-clip:text; color:transparent; text-shadow:none;
+  -webkit-background-clip:text; background-clip:text; color:transparent; text-shadow:none;
 }
 .destiny-link strong { color:var(--tint); font-weight:500; white-space:nowrap; }
 .destiny-link em { font:1.55em/.7 serif; }
@@ -276,16 +276,28 @@
   .ascension-plate button.imperial { min-width:106px; font-size:18px; padding-inline:8px; }
 }
 @media(max-aspect-ratio:25/26) {
-  .destiny.planning { grid-template-columns:100%; grid-template-rows:51% 49%; --center:50%; --rise:20%; }
+  .destiny.planning { grid-template-columns:100%; grid-template-rows:45% 55%; --center:50%; --rise:18%; }
   .destiny .destiny-back { font-size:14px; min-height:36px; top:2px; }
-  .destiny-record { grid-area:2/1; height:100%; width:100%; margin:0; padding:17px 21px 21px; --hinge:84px; }
-  .destiny-record h1 { font-size:28px; }
-  .destiny-record header { margin-bottom:3px; }
+  .destiny-record { grid-area:2/1; height:100%; width:100%; margin:0; padding:13px 18px 14px; --hinge:78px; }
+  .destiny-record .destiny-leaf {
+    padding-bottom:14px;
+    background:
+      linear-gradient(#06181a00, #06181a) center bottom / 100% 24px no-repeat local,
+      linear-gradient(#06181a00, #020c0ee0) center bottom / 100% 20px no-repeat scroll;
+  }
+  .destiny-record h1 { font-size:27px; }
+  .destiny-record header { margin-bottom:2px; }
   .destiny-record header>div { display:none; }
+  .destiny-count { padding:4px 0; }
+  .destiny-stats { margin-top:5px; }
+  .destiny-record h2 { margin:8px 0 2px; padding-top:4px; font-size:1.38em; }
+  .destiny-record p { line-height:1.48; }
+  .source-offer { padding:.36em .5em; gap:.7em; }
+  .source-offer .dao-gem { width:3.2em; height:3.2em; }
   .destiny-record footer { padding-top:6px; }
   .destiny .form-switch { bottom:1vh; }
   .form-switch button[data-form] { padding:5px 0; }
-  .destiny.planning .sky-bank { inset:5% -5% 49%; mask:none; }
+  .destiny.planning .sky-bank { inset:5% -5% 55%; mask:none; }
   .unveiling .zenith-words { inset:3.5% 1.5% auto; font-size:clamp(17px,5.1vw,25px); }
   .unveiling .sky-bank { inset:13% -6% 22%; }
   .ascension-plate { flex-direction:column; padding:2vh 4vw 2.8vh; min-height:31%; gap:1.25vh; }
@@ -299,15 +311,16 @@
   .ascension-plate button.imperial { min-height:40px; width:min(63%,230px); }
 }
 @media(min-width:651px) and (max-aspect-ratio:25/26) {
-  .destiny-leaf { font-size:clamp(16px,2vw,21px); padding-inline:22px; }
-  .destiny-record h1 { font-size:42px; }
-  .destiny-record { padding:3.2vh 5vw 2.8vh; --hinge:17vw; }
-  .destiny-record h2 { font-size:1.35em; margin-top:10px; }
+  .destiny-leaf { font-size:clamp(15px,1.88vw,19px); padding-inline:20px; }
+  .destiny-record h1 { font-size:38px; }
+  .destiny-record { padding:2.2vh 4.5vw 2vh; --hinge:15vw; }
+  .destiny-record h2 { font-size:1.3em; margin-top:8px; }
   .destiny-record .seal { font-size:16px; }
-  .destiny-record header { margin-bottom:.8vh; }
-  .destiny-count strong { font-size:1.86em; }
-  .destiny-stats { font-size:1em; }
-  .destiny-record footer { padding-top:11px; }
+  .destiny-record header { margin-bottom:.5vh; }
+  .destiny-count strong { font-size:1.78em; }
+  .destiny-stats { font-size:.96em; margin-top:6px; }
+  .source-offer .dao-gem { width:3.6em; height:3.6em; }
+  .destiny-record footer { padding-top:9px; }
   .destiny-record footer,.destiny-record footer button.imperial { font-size:18px; }
   .destiny .form-switch { width:70vw; }
   .form-switch button[data-form] { font-size:1.1em; }

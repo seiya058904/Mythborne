@@ -35,8 +35,12 @@ export function growthPath(kind: GrowthKind) {
   return kind==='deity' ? [10,20,30,40,50] : [5,10,15,20];
 }
 
+function availableGold(s: SaveSlotData): number {
+  return Number.isSafeInteger(s.gold) && s.gold >= 0 ? s.gold : 0;
+}
+
 function range(s:SaveSlotData,kind:GrowthKind,level:number) {
-  let reachable=level,remaining=s.gold;
+  let reachable=level,remaining=availableGold(s);
   const cap=growthCap(kind);
   while(reachable<cap) {
     const cost=growthCost(kind,reachable);
@@ -95,7 +99,7 @@ export function forecastGrowth(s:SaveSlotData,kind:Collection,id:string,chosen=0
   const target=Math.max(Math.min(cap,level+1),Math.min(cap,Number.isSafeInteger(chosen)?chosen:level+1));
   let cost=0;
   for (let i=level;i<target;i++) cost+=growthCost(kind,i);
-  const base={kind,id,level,target,cap,reachable,milestone,cost,shortfall:Math.max(0,cost-s.gold)};
+  const base={kind,id,level,target,cap,reachable,milestone,cost,shortfall:Math.max(0,cost-availableGold(s))};
   const before=formationPower(s).total;
   if(level>=cap) return {...base,party:{before,after:before},title:'圆满',major:false,rewards:[],gains:[]};
   const draft={...s,gold:cost};

@@ -71,7 +71,7 @@ export class BookShelf {
       return `<section><h4>${title}</h4><div class="facets">${buttons(key,labels)}</div></section>`;
     };
     return `<div class="catalogue-filters">
-      <label class="query">${icon('search')}<input id="book-search" type="search" maxlength="50" aria-label="搜索名称或技能" placeholder="名称或效果" value="${esc(f.query)}"></label>
+      <label class="query">${icon('search')}<input id="book-search" type="search" maxlength="50" aria-label="搜索名称、技能或效果" placeholder="名称、技能或效果" value="${esc(f.query)}"></label>
       <select aria-label="排序方式" data-filter="order">${order.map((v,i)=>`<option value="${i?v:''}" ${v===f.order?'selected':''}>${v}</option>`).join('')}</select>
       <button data-book="filters" aria-expanded="${this.expanded}" aria-controls="facet-list">${icon('filters')}筛选<i></i></button>
     </div>
@@ -86,13 +86,13 @@ export class BookShelf {
     const list=findCards(this.items,k,this.filters);
     const active = Object.values(this.filters).some(Boolean);
     const canGrow = this.items.filter(i=>i.upgrades.length).length;
-    const summary = this.expanded||active ? `匹配 ${list.length} / ${this.items.length}` :
-      k==='scroll' ? '至多入库 4 张' : canGrow ? alertDot('可成长')+` 可成长 ${canGrow}` : '暂无可成长';
+    const summary = this.expanded||active ? `筛选结果 ${list.length} / ${this.items.length}` :
+      k==='scroll' ? '至多入库 4 张秘卷' : canGrow ? alertDot('可成长')+` 可成长 ${canGrow} ${k==='deity'?'名':'件'}` : '暂无可成长';
     const action=editing?'<button class="quiet" data-book="cancel">取消调整</button>':
       `<button class="quiet" data-book="selected">${icon('target')} 定位已选</button>`;
-    return `<div class="shelf" aria-label="${kindLabel[k]}候选" ${this.expanded?'hidden':''}>
+    return `<div class="shelf" aria-label="${kindLabel[k]}列表" ${this.expanded?'hidden':''}>
       ${list.map(o => specimen(o,gl,id,pin)).join('')}
-      ${list.length?'':'<p class="empty-state">未找到符合条件的候选<br><button class="plain" data-book="reset">清空筛选</button></p>'}
+      ${list.length?'':`<p class="empty-state">未找到符合条件的${kindLabel[k]}<br><button class="plain" data-book="reset">清空筛选</button></p>`}
     </div><footer>
       <span aria-live="polite">${summary}</span>
       ${active?'<button class="quiet" data-book="reset">重置</button>':''}
@@ -106,7 +106,7 @@ export class BookShelf {
       <div class="shelf-head">
         <h2>${position?'选择'+kindLabel[k]:kindLabel[k]+'图鉴'}</h2>
         ${position?`<button class="editing-now" data-book="selected">${position} · 查看已选 ›</button>`:
-          `<span>已获 ${items.filter(i=>i.owned).length} / ${items.length}${k==='deity'?`<b class="dao-stock" title="鸿蒙道源 · 用于神将证道"><i class="dao-gem"></i>道源 ${daoSource}</b>`:''}</span>`}
+          `<span>已收录 ${items.filter(i=>i.owned).length} / ${items.length}${k==='deity'?`<b class="dao-stock" title="鸿蒙道源 · 用于神将证道（寻仙或首通 4-3 / 5-3 / 无尽每 3 重可得）"><i class="dao-gem"></i>道源 ${daoSource}</b>`:''}</span>`}
       </div>
       <div class="book-leaf">${this.controls(k)}${this.results(gl,k,id,pin,!!position)}</div>
     </section>`;

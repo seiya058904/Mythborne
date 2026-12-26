@@ -44,6 +44,7 @@ body {
   position: relative;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   overflow: clip;
   background: var(--bg-ink-0);
 }
@@ -109,6 +110,42 @@ body {
 @keyframes toastIn {
   from { opacity: 0; transform: translateY(-8px) scale(0.96); }
   to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* VIS-011: Keep mobile toasts neatly below the top header bar so they never
+   cover bottom navigation links, card actions, or hero comparison controls. */
+@media (max-width: 959px), (max-height: 500px) {
+  #game-shell #toast-layer {
+    top: calc(var(--court-h, 58px) + 6px);
+    bottom: auto;
+    width: max-content;
+    max-width: 94vw;
+  }
+  #game-shell #ui-layer[data-screen="title"] ~ #toast-layer {
+    top: max(54px, calc(env(safe-area-inset-top) + 48px));
+  }
+  #game-shell #ui-layer:is([data-screen="campaign"], [data-screen="battle"]) ~ #toast-layer {
+    top: max(4px, env(safe-area-inset-top));
+  }
+  #game-shell #toast-layer .toast-item {
+    min-width: 0;
+    padding: 5px 14px;
+    font-size: clamp(13px, 3.2vw, 15px);
+  }
+}
+
+.battle-primer {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  opacity: 0.004;
+  contain: strict;
+  overflow: clip;
+}
+.battle-primer * {
+  animation: none !important;
+  transition: none !important;
 }
 
 /* An unhurried sunrise, including on machines without an accelerated renderer. */

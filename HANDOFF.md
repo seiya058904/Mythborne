@@ -1,4 +1,10 @@
-# Mythborne V6.0 · 诸神临世
+# Mythborne V6.1 · 诸神临世（全面平衡性研究与品质精修）
+
+本轮交付基于 V6.0 正式提交 `37835fd`。完整研究数据、三阶段收敛结论、Top 20 阵容、推荐器 A/B 与复现命令见 [V6.1 研究与精修文档](docs/v61-research.md)、[V6.1 实机验收报告](VERIFICATION_REPORT.md) 及独立离线交互式观测台 `Mythborne-V6.1-Research-Report.html`（项目根目录，零外部 CDN 依赖，双击可离线浏览）。
+
+本机 V6.1 正式网页构建在 `output/v61/release/v61-web/`，离线单文件直接打开 `output/v61/release/v61-gold/offline/index.html`，分发包为 `output/v61/release/v61-gold/Mythborne-6.1.0-offline.zip`（154,288,520 字节，SHA-256 `b9205458d1b7d4e97d84889e05ee057b4618e7a64079c77c6bc4310291b37913`）。保持 V5 三槽存档与空位语义，用独立浏览器空槽导入 [后期体验档](docs/Mythborne-V5-Endgame.json)。`scripts/package_offline.py` 已升级支持多分块 Vite 构建校验与 Blob-URL 离线动态加载（Chrome 159 / Chromium 1254 / Firefox 1572 全链路通过），`.github/workflows/pages.yml` 无需更改即可同源部署至 [GitHub Pages](https://seiya058904.github.io/Mythborne/)。
+
+## 历史版本 · 6.0.0
 
 本机交付基于 `aa72f7a`。先读 [V6 战斗与复验](docs/v6-battle.md)。可直接打开 `output/v6/v60/offline/index.html`，分发包在 `output/v6/v60/Mythborne-6.0.0-offline.zip`，正式网页构建在 `output/v6/v60-web/`。保持 V5 三槽存档与空位。用独立浏览器的空槽导入 [后期体验档](docs/Mythborne-V5-Endgame.json)，避免覆盖实际进度。
 

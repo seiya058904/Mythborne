@@ -1,5 +1,6 @@
 import { ASCENSIONS, deityAspect } from '../data/apotheosis';
 import { AWAKENING_GIFTS } from '../data/ascendantSkills';
+import { CAMPAIGN_STAGES } from '../data/campaign';
 import { DEITIES, ELEMENT_INFO } from '../data/deities';
 import { saveSlot } from '../engine/saveManager';
 import { trialPreview, ascend, trialStatus } from '../engine/trials';
@@ -11,6 +12,7 @@ import { fmt, icon, seal } from './insignia';
 import { cloud } from './ornament';
 import { riteMantle } from '../render/riteMantle';
 import { PowerDigits } from './powerDigits';
+import { formatSkillText } from './richText';
 import './ascension.css';
 
 type Scene = 'preview'|'earned'|'replay';
@@ -105,9 +107,23 @@ export class AscensionRite {
     const champion=this.hero.name;
     const objective=(checked:boolean,goal:string)=>`<li class="${checked?'met':''}">${icon(checked?'check':'lock')}${goal}</li>`;
     const campaignId=companionStage(this.id);
-    const button={missing:campaignId?'前往 '+campaignId:'前往寻仙',train:'去修行',source:'去寻仙',ready:'消耗 '+cost+' 枚证道',complete:'重温证道'}[state];
+    const stageName=campaignId?CAMPAIGN_STAGES.find(v=>v.id===campaignId)?.name:'';
+    const button={missing:campaignId?'前往 '+campaignId:'前往启卷',train:'去修行',source:'去寻仙',ready:'消耗 '+cost+' 枚证道',complete:'重温证道'}[state];
     const stats=([['hp','气血'],['atk','攻击'],['def','防御']] as const).map(([key,label])=>
       `<div><span>${label}</span><b>${fmt(oldStats[key])}</b><i>➜</i><strong>${fmt(newStats[key])}</strong></div>`).join('');
+    const missingDao=Math.max(0,cost-s.daoSource);
+    const missingLv=owned?Math.max(0,level-owned.level):level;
+    const footerNote=ready
+      ? `持有道源 ${s.daoSource} 枚 · 证道后余 ${s.daoSource-cost} 枚`
+      : done
+        ? '证道神通常驻生效 · 随时可重温'
+        : state==='source'
+          ? `还差 ${missingDao} 枚道源（寻仙或首通 4-3 / 5-3 / 无尽每 3 重可得）`
+          : state==='train'
+            ? `当前 ${owned!.level} / ${level} 级，还差 ${missingLv} 级（初相与证道共享修为）`
+            : campaignId
+              ? `首通 ${campaignId} 免费入册 · 需 ${level} 级与 ${cost} 枚道源`
+              : `需先寻仙收录 · 达 ${level} 级并献 ${cost} 枚道源`;
     return `<div class="destiny-left">${this.costume(gl)}</div>
       <aside class="destiny-record">
         <div class="destiny-leaf" data-scroll="rite-${this.id}" tabindex="0">
@@ -118,15 +134,15 @@ export class AscensionRite {
             <em>+${fmt(newPower-oldPower)}</em></div>
           <div class="destiny-stats">${stats}</div>
           <article><h2>${icon('spark')}${this.gift.name}<small>${done?'已掌握':'证道神通'}</small></h2>
-            <p>${this.gift.desc}</p></article>
-          ${done?`<p class="achieved">${seal('成')}道成「${this.path.ordeal}」 · 神通已生效</p>`:`
+            <p>${formatSkillText(this.gift.desc)}</p></article>
+          ${done?`<p class="achieved">${seal('成')}道成「${this.path.ordeal}」 · 证道神通已生效</p>`:`
           <section class="trial-plan">
             <div class="source-offer"><i class="dao-gem"></i><div>
-              <h2>鸿蒙道源 <small>持有 ${s.daoSource} / 需 ${cost}</small></h2>
-              <ul>${objective(!!owned&&owned.level>=level,level+' 级')}${objective(s.daoSource>=cost,'道源 ×'+cost)}</ul>
+              <h2>鸿蒙道源 <small>持有 ${s.daoSource} / 需 ${cost} 枚</small></h2>
+              <ul>${!owned?objective(false,campaignId?`首通 ${campaignId} 收录`:'寻仙收录'):''}${objective(!!owned&&owned.level>=level,owned?`修行 ${owned.level}/${level} 级`:`修行至 ${level} 级`)}${objective(s.daoSource>=cost,`道源 ${s.daoSource}/${cost} 枚`)}</ul>
             </div></div>
-            <p>寻仙启卷有机会获得。首通 4-3、5-3 分别得 1、2 枚，无尽每三重首通再得 1 枚。</p>
-            ${state==='missing'?`<p class="obtain">${campaignId?'首通 '+campaignId+' 后，'+champion+' 将加入神将册。':'寻仙开启神将卷，可得'+champion+'。'}</p>`:''}
+            <p>道源来源：首通战役 4-3（1 枚）、5-3（2 枚），无尽试炼每 3 重首通各得 1 枚；寻仙启卷亦有机会附赠。</p>
+            ${state==='missing'?`<p class="obtain">${campaignId?`前往出征首通 ${campaignId}${stageName?`「${stageName}」`:''}，即可免费迎${champion}入册。`:`前往「寻仙 · 寻神将」开启神将卷，即可收录${champion}。`}</p>`:''}
           </section>`}
         </div>
         ${ready?`<section class="rite-pledge" aria-live="polite">
@@ -135,9 +151,9 @@ export class AscensionRite {
           <div class="pledge-gem"><i class="dao-gem"></i></div>
           <p id="pledge-cost">献上鸿蒙道源 <strong>× ${cost}</strong></p>
           <p>持有 ${s.daoSource} 枚　→　剩余 ${s.daoSource-cost} 枚</p>
-          <small>习得${this.gift.name} · 战力 +${fmt(newPower-oldPower)}</small>
+          <small>习得证道神通「${this.gift.name}」 · 单卡战力 +${fmt(newPower-oldPower)}</small>
         </section>`:''}
-        <footer><span>${ready?'道源 '+s.daoSource+' 枚':done?'神通常驻 · 随时重温':state==='source'?'还差 '+(cost-s.daoSource)+' 枚':'初相与证道共享修为'}</span>
+        <footer><span>${footerNote}</span>
           <button data-rite-act="next" class="imperial"><span>${button} ${icon(ready?'campaign':'star')}</span>${ready?`<span class="pledge-label">确认消耗 ${cost} 枚</span>`:''}</button>
           ${ready?'<button class="plain" data-rite-act="cancel" aria-describedby="pledge-cost">再想想</button>':''}</footer>
       </aside>`;
@@ -156,7 +172,7 @@ export class AscensionRite {
       <footer class="ascension-plate">
         <div class="glory-title"><small>${this.promise.tier} <i></i> ${this.hero.name}</small><h1><span>${this.promise.title}</span>${seal(stamp)}</h1></div>
         <div class="heaven-power"><div><small>单卡战力</small><strong data-drums>${fmt(oldPower)}</strong><em>+${fmt(newPower-oldPower)}</em></div>
-          <div><b>${this.gift.name}</b>${team?`<span>全阵 ${fmt(newTeam)} <b>+${fmt(newTeam-oldTeam)}</b></span>`:''}</div></div>
+          <div><b>${this.gift.name}</b>${team?`<span>全阵战力 ${fmt(newTeam)} <b>+${fmt(newTeam-oldTeam)}</b></span>`:''}</div></div>
         <button data-rite-act="accept" class="imperial">${this.mode==='replay'?'返回':'收录神相'}</button>
       </footer>
       <button class="quiet skip-ascension" data-rite-act="skip">跳过演出 ›</button>`;

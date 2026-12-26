@@ -56,16 +56,16 @@ export function describeFormation(key: ArraySpec['effectKey'], fortify = 0, enem
     };
     case 'liangyi_dust_array': return {
       duration,
-      desc: `玄道优先担任阵眼。全队减伤${pct(14, 35)}${enemy ? '' : '，自下轮开始叠盾'}。阵眼减伤${pct(22, 35)}，轮末回复12%生命。持续${duration}轮。`,
-      teamBonusDesc: `全队减伤${pct(14, 35)}。` + (enemy ? '' : `自下轮起每轮开始时获得各自生命上限${pct(10)}的护盾。`),
-      anchorBonusDesc: `减伤升至${pct(22, 35)}，轮末回复12%生命。`,
+      desc: `玄道优先担任阵眼。全队减伤${pct(14, 35)}${enemy ? '' : '，自下轮开始叠盾'}。阵眼减伤${pct(22, 35)}，轮末回复12%气血。持续${duration}轮。`,
+      teamBonusDesc: `全队减伤${pct(14, 35)}。` + (enemy ? '' : `自下轮起每轮开始时获得各自气血上限${pct(10)}的护盾。`),
+      anchorBonusDesc: `减伤升至${pct(22, 35)}，轮末回复12%气血。`,
       backlashDesc: '清空本方护盾，全队攻击降低18%，持续2轮。',
     };
     case 'wuxing_creation_array': return {
       duration,
-      desc: `以面板攻击最高者为阵眼。全队增攻${pct(8)}，元素反应增幅${pct(45)}，触发时全队回怒。阵眼加成翻倍。持续${duration}轮。`,
-      teamBonusDesc: `全队攻击提高${pct(8)}，元素反应增幅${pct(45)}。每次触发时，全队回复8点怒气。`,
-      anchorBonusDesc: `攻击加成升至${pct(16)}，元素反应增幅升至${pct(90)}，每次行动额外回复15点怒气。`,
+      desc: `以面板攻击最高者为阵眼。全队增攻${pct(8)}，五行反应增幅${pct(45)}，触发时全队回怒。阵眼加成翻倍。持续${duration}轮。`,
+      teamBonusDesc: `全队攻击提高${pct(8)}，五行反应增幅${pct(45)}。每次触发时，全队回复8点怒气。`,
+      anchorBonusDesc: `攻击加成升至${pct(16)}，五行反应增幅升至${pct(90)}，每次行动额外回复15点怒气。`,
       backlashDesc: (enemy ? '' : '下轮少得1点灵力。') + '全队速度降低20%，持续2轮。',
     };
     case 'jiuqu_yellow_array': return {
@@ -92,38 +92,40 @@ export function describeGuardian(key: GuardianSpec['effectKey'], boost = 0) {
   switch (key) {
     case 'jin_guang_shield': {
       const triggerDesc = '敌方施放整排、纵列或全体范围技时触发。';
-      const effectDesc = `全队各获生命上限${pct(22)}的护盾，反震施法者，造成其面板攻击力${pct(55)}的真实伤害。`
+      const effectDesc = `全队各获气血上限${pct(22)}的护盾，反震施法者，造成其面板攻击力${pct(55)}的真实伤害。`
         + (boost ? '全队各净化1个减益并回复10点怒气。' : '');
       return { triggerDesc, effectDesc, desc: triggerDesc + effectDesc, shortTag: '敌群攻触发 · 金光护盾反震',
         bossFallbackDesc: '对首领同样生效。' };
     }
     case 'ding_hai_counter': {
+      const triggerDesc = '敌方施放绝技时触发。';
       const effectDesc = '打断普通敌人的本次绝技，已消耗的怒气不返还。'
         + (boost ? '打断成功时，全队各净化1个减益并回复12点怒气。' : '');
       const bossFallbackDesc = `首领免疫打断，改为降低本次绝技直接伤害${pct(38, 55)}，使其防御降低25%，持续2轮。`;
-      return { triggerDesc: '敌方施放绝技时触发。', effectDesc, bossFallbackDesc,
-        desc: effectDesc + bossFallbackDesc, shortTag: '打断绝技 · 削弱首领' };
+      return { triggerDesc, effectDesc, bossFallbackDesc,
+        desc: triggerDesc + effectDesc + bossFallbackDesc, shortTag: '打断绝技 · 削弱首领' };
     }
     case 'qimen_intercept': {
       const triggerDesc = '敌方单体攻击瞄准后排时触发。';
-      const effectDesc = `当前生命值最高的前排神将承受攻击，本次减伤25%，并以自身${pct(85)}攻击力反击。`
+      const effectDesc = `当前气血最高的前排神将承受攻击，本次减伤25%，并以自身${pct(85)}攻击力反击。`
         + (boost ? '若敌人仍可行动，全队各回复10点怒气。' : '');
-      const bossFallbackDesc = `对首领同样生效。前排无人时，后排各获生命上限${pct(28)}的护盾。`;
+      const bossFallbackDesc = `对首领同样生效。前排无人时，后排各获气血上限${pct(28)}的护盾。`;
       return { triggerDesc, effectDesc, bossFallbackDesc, shortTag: '敌切后触发 · 强转前排反击',
         desc: triggerDesc + effectDesc + bossFallbackDesc };
     }
     case 'qingxin_mirror': {
+      const triggerDesc = '敌方对己方施加减益时触发。';
       const effectDesc = `抵挡敌方即将施加的1个减益，清除全队已有的减益，全队回复${Math.round(15 * (1 + boost))}点怒气。`
-        + (boost ? '全队各恢复自身生命上限的8%。' : '');
-      return { triggerDesc: '敌方对己方施加减益时触发。', effectDesc, desc: effectDesc,
+        + (boost ? '全队各恢复自身气血上限的8%。' : '');
+      return { triggerDesc, effectDesc, desc: triggerDesc + effectDesc,
         shortTag: '抵挡减益 · 净化回怒', bossFallbackDesc: '能抵挡首领技能施加的首个减益。后续减益仍会生效，不解除阵法压制。' };
     }
     case 'tishen_straw_doll': {
       const triggerDesc = '任一己方神将受到致命伤时触发。';
-      const effectDesc = `恢复至${pct(28, 45)}生命，清除减益并获得生命上限${pct(22)}的护盾。`
+      const effectDesc = `恢复至${pct(28, 45)}气血，清除减益并获得气血上限${pct(22)}的护盾。`
         + (boost ? '获救者回复15点怒气。' : '');
       return { triggerDesc, effectDesc, desc: triggerDesc + effectDesc,
-        shortTag: `免死 · 保留${pct(28, 45)}生命`, bossFallbackDesc: '能抵挡首领的致命一击。若为连击，后续攻击仍会生效。' };
+        shortTag: `免死 · 保留${pct(28, 45)}气血`, bossFallbackDesc: '能抵挡首领的致命一击。若为连击，后续攻击仍会生效。' };
     }
   }
 }
@@ -165,7 +167,7 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     unlockSource: 'starter',
     artId: 'art_shift_formation',
     shortTag: '换位护盾 · 可循环',
-    desc: '根据敌方意图自动选两格换位或移入空位。移动者各获生命上限16%的护盾。锁定位置的攻击可避开，锁定神将的攻击仍会追踪。每轮可用1次。',
+    desc: '依敌方意图自动换位或移入空位，移动者各获气血上限16%护盾。可避开锁格/锁列攻击，锁将攻击仍会追踪。每轮可用1次。',
     artEffect: {
       kind: 'swap_protect',
       target: 'ally_single',
@@ -183,7 +185,7 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     unlockSource: 'stage:1-2',
     artId: 'art_aegis_bell',
     shortTag: '全队护盾 · 前排减伤',
-    desc: '玄光金钟护佑全队，各获生命上限18%的护盾，前排额外减伤16%，持续2轮。',
+    desc: '玄光金钟护佑全队，各获气血上限18%的护盾，前排额外减伤16%，持续2轮。',
     artEffect: {
       kind: 'team_shield',
       target: 'all_allies',
@@ -202,7 +204,7 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     unlockSource: 'stage:1-3',
     artId: 'art_golden_elixir',
     shortTag: '高额疗伤 · 净2减益',
-    desc: '生命比例最低的队友恢复34%生命，其余队友各恢复16%。每人净化至多2个减益。',
+    desc: '气血比例最低的队友恢复34%气血，其余队友各恢复16%气血。每人净化至多2个减益。',
     artEffect: {
       kind: 'heal_cleanse',
       target: 'all_allies',
@@ -335,7 +337,7 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     reusable: false,
     unlockSource: 'stage:3-3',
     artId: 'array_wuxing',
-    shortTag: '攻击最高者 · 五行连携',
+    shortTag: '攻击最高者 · 五行反应',
     ...arrayCard('wuxing_creation_array', 'any', 'prop_array_five_elem'),
   },
 
@@ -433,7 +435,7 @@ export function formatScrollUnlockSource(source: string): string {
   }
   if (source.startsWith('endless:')) {
     const floor = source.slice('endless:'.length);
-    return `无尽试炼第 ${floor} 层首通解锁`;
+    return `无尽试炼第 ${floor} 重首通解锁`;
   }
   return source;
 }

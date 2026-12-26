@@ -1,8 +1,8 @@
 import { SECRET_SCROLLS } from '../data/scrolls';
 import { scrollPairs } from './scrollPairs';
 import { formationPower } from '../engine/power';
-import { assess, AXES } from '../engine/skillValue';
-import { partyPreview, powerMark, type PowerDisplay } from './powerDisplay';
+import { trialStatus } from '../engine/trials';
+import { deityPowerAxes, partyPreview, powerMark, type PowerDisplay } from './powerDisplay';
 import { computeResonance } from '../data/treasures';
 import { forecastGrowth, purchaseGrowth } from '../engine/growth';
 import { applyLineup, propose, slotNames, slotsOf, type Collection } from '../engine/loadout';
@@ -17,17 +17,8 @@ import { astrolabe, cloud } from './ornament';
 import { BookShelf } from './bookShelf';
 import { destinyLink } from './ascension';
 import { ArtRoom } from './artRoom';
+import { formatSkillText } from './richText';
 import './collection.css';
-
-function contribution(s:SaveSlotData,id:string) {
-  const {profile,total}=assess(s.roster[id]??{id,level:1,stars:1,skillLv:1,realm:0});
-  const labels=['攻势','生存','援护','控场','周转'];
-  const colors=['#ff9462','#dcb363','#66e3c3','#c9a5ff','#70bffb'];
-  return `<div class="contributions" aria-label="单将战力构成">
-    <div aria-hidden="true">${AXES.map((k,i)=>`<i style="width:${100*profile[k]/total}%;--pigment:${colors[i]}"></i>`).join('')}</div>
-    ${AXES.map((k,i)=>`<span style="--pigment:${colors[i]}">${labels[i]}<b>${fmt(profile[k])}</b></span>`).join('')}
-  </div>`;
-}
 
 interface Host {
   gl: GlEngine;
@@ -50,7 +41,7 @@ const removal = { deity:'下阵', treasure:'卸下', scroll:'移出' };
 const actions = { add:'选用', replace:'替换', swap:'互换', move:'移位', remove:'卸下' };
 function ability(a: Capability) {
   return `<section class="capability"><h4><em>${a.title}</em>${a.name}<small>${a.extra || ''}</small></h4>
-    <p>${a.desc}</p>${a.detail ? `<strong>${a.detail}</strong>` : ''}</section>`;
+    <p>${formatSkillText(a.desc, { scaled: a.scaled !== false })}</p>${a.detail ? `<strong>${a.detail}</strong>` : ''}</section>`;
 }
 
 export class CollectionView {
@@ -142,7 +133,7 @@ export class CollectionView {
       <div class="item-title ${o.name.length>5?'long-name':o.name.length>3?'mid-name':''}"><h2>${o.name}</h2>${seal(o.owned ? (o.slot >= 0 ? wornLabel[this.kind] : '已获') : '未得')}
         </div>
       <span class="card-rating"><span>${o.owned?'单卡':'初始'}战力</span><b data-power>${fmt(o.power)}</b></span>
-      <div class="rank-line"><span>${o.caption}</span>${o.grade ? `<span class="stars" aria-label="${o.grade}${this.kind==='deity'?'星':'阶'}">${[1,2,3,4,5].map(n=>`<i class="${n<=o.grade?'lit':''}">${icon('star')}</i>`).join('')}</span>` : ''}</div>
+      <div class="rank-line"><span>${o.caption}</span>${o.grade ? `<span class="stars" aria-label="${this.kind==='deity'?`${o.grade}星`:`炼阶${o.grade}阶`}">${[1,2,3,4,5].map(n=>`<i class="${n<=o.grade?'lit':''}">${icon('star')}</i>`).join('')}</span>` : ''}</div>
     </div>`;
   }
 
@@ -152,8 +143,8 @@ export class CollectionView {
         const partner = entry(s, 'scroll', id);
         return `<button data-scroll-pair="${id}" aria-label="查看${partner.name}">
           <i style="color:${partner.color}">${portrait(gl,'scroll',id)}</i>
-          <b>${partner.name}<small>${partner.tier}</small><em>${partner.where || (partner.owned ? '已得' : '未解锁')}</em></b>
-          <span>${note}</span>
+          <b>${partner.name}<small>${partner.tier}</small><em>${partner.where || (partner.owned ? '已收录' : '未解锁')}</em></b>
+          <span>${formatSkillText(note, { scaled: false })}</span>
         </button>`;
       }).join('')}
     </section>`;
@@ -166,23 +157,25 @@ export class CollectionView {
       const sc = SECRET_SCROLLS[o.id];
       return `<header class="incantation"><b>${sc.cost}</b> 灵力 <strong style="color:${o.color}">${o.tags[0]}</strong>
           <span>${sc.reusable?'每轮限用一次':'本场限用一次'}</span></header>
-        ${rules.length ? rules.map(ability).join('') + `<p class="caption">${lead.desc}</p>` :
-          `<p class="verse">${lead.desc.replace(/(?:本场只能使用1次|每轮可用1次)。$/, '')}</p>`}
+        ${o.owned ? '' : `<div class="notice">未解锁 · ${d.source}</div>`}
+        ${rules.length ? rules.map(ability).join('') + `<p class="caption">${formatSkillText(lead.desc, { scaled: false })}</p>` :
+          `<p class="verse">${formatSkillText(lead.desc.replace(/(?:本场只能使用1次|每轮可用1次)。$/, ''))}</p>`}
         ${this.companions(o,s,gl)}`;
     }
     const skills = d.skills.map(ability).join('');
     const lv = k==='deity' ? s.roster[o.id]?.skillLv : o.level;
     return `<div class="tokens"><strong style="color:${o.color}">${o.tags[0]}</strong>${o.tags.slice(1).map(v=>`<span>${v}</span>`).join('')}</div>
       <div class="stat-line">${d.stats.map(([name,v,formatted])=>`<span>${name}<b>${formatted || fmt(v)}</b></span>`).join('')}</div>
-      ${k==='deity'?contribution(s,o.id):''}
+      ${k==='deity'?deityPowerAxes(s,o.id):''}
       ${o.owned ? '' : `<div class="notice">未解锁 · ${d.source}</div>`}
-      <p class="caption">${k==='deity'?`道法 ${lv || 1} 级`:'宝术'} · 青字为当前数值</p>
+      <p class="caption">${k==='deity'?`道法 ${lv || 1} 级（随修行 10/20/30/40 级自动提升） · 青字为当前数值`:'宝术 · 青字为当前炼阶与等级数值'}</p>
       ${skills}${d.lore?`<blockquote>${d.lore}</blockquote>`:''}`;
   }
 
   private comparison(s: SaveSlotData, a: string, b: string, gl: GlEngine) {
     const k = this.kind;
-    if (!a || a===b) return `<div class="notice">已固定「${cardName(k,b)}」。选择另一件以对比。</div>`;
+    const unit = k==='deity'?'名神将':k==='treasure'?'件灵宝':'卷秘卷';
+    if (!a || a===b) return `<div class="notice">已固定「${cardName(k,b)}」。从左侧再选一${unit}即可并排对比。</div>`;
     const leftCard=entry(s,k,a),rightCard=entry(s,k,b);
     const powerDelta=(v:number)=>v===0?'持平':`<b class="${v>0?'positive':'negative'}">${v>0?'+':''}${fmt(v)}</b>`;
     const left = sheet(s,k,a), right = sheet(s,k,b);
@@ -244,6 +237,14 @@ export class CollectionView {
     const tab = (key: Page, name: string, more = '') => `<button data-book-tab="${key}" aria-pressed="${key===this.page}">${name}${more}</button>`;
     const growth = this.page === 'grow' && o.owned && !p && k!=='scroll';
     const active=growth?forecastGrowth(s,k,o.id,this.targetLevel):null;
+    let growNote = '';
+    if (active && k === 'deity') {
+      const gate = trialStatus(s, o.id);
+      if (gate.state === 'complete') growNote = '已证道圆满，证道神通常驻生效。';
+      else if (gate.state === 'ready') growNote = '已满足证道条件，可前往证道解锁终极神相！';
+      else if (gate.state === 'source' && active.level >= gate.level) growNote = `已达 ${gate.level} 级证道门槛，还差 ${gate.cost - s.daoSource} 枚鸿蒙道源即可证道。`;
+      else if (gate.state === 'train') growNote = `修行至 ${gate.level} 级后可开启证道（需 ${gate.cost} 枚鸿蒙道源）。`;
+    }
     const comparison = this.page==='compare' && canCompare;
     const assign = o.slot>=0 ? '调整位置' : k==='deity' ? '上阵' : k==='scroll'?'加入牌库':'装备';
     return `<main class="workbench collection interactive ${this.compactDetail?'view-detail':''} ${p?'picking':''} ${growth?'growing':''} ${comparison?'comparing':''}">
@@ -251,7 +252,7 @@ export class CollectionView {
       ${comparison?'':this.gallery(o,gl)}
       <section class="dossier ${p||comparison?'':'unbound'}">
         <div class="folio" data-scroll="folio-${k}-${o.id}-${this.page}-${p?.slot}${p?.remove?'x':''}">
-        <div class="book-back"><button class="quiet" data-book="back">${icon('back')} 候选</button>
+        <div class="book-back"><button class="quiet" data-book="back">${icon('back')} 返回</button>
           <b>${p ? `调整${slotNames[k][p.slot]}` : `${kindLabel[k]}详情`}</b>
           ${p?'<button data-book="cancel" class="quiet">取消</button>':'<span></span>'}</div>
         ${this.destinations(s,gl)}${p||comparison?'':this.identity(o)}
@@ -265,7 +266,7 @@ export class CollectionView {
           ${edit?.info || ''}
           ${k==='deity' && !p && !comparison?destinyLink(s,gl,o.id):''}
           ${comparison?this.comparison(s,current!,o.id,gl):
-            (p?this.identity(o):'')+(active?growthPanel(active,s.gold):this.details(o,s,gl))}
+            (p?this.identity(o):'')+(active?growthPanel(active,s.gold,growNote):this.details(o,s,gl))}
         </div>
         </div>
         <footer class="ledger-buttons">
@@ -275,7 +276,7 @@ export class CollectionView {
               '<button class="imperial invest" data-book-tab="detail"><b>查看宝术</b></button>':cultivationButton(active)}` :
             k==='scroll' ? `<button class="plain" data-nav="campaign">返回出征</button><button class="imperial" data-book="${o.owned?'equip':'seek'}">${o.owned?assign:'前往解锁'}</button>` :
             o.owned ? `<button class="plain" data-book="equip">${assign}</button><button class="imperial" data-book-tab="grow">${k==='deity'?'修行':'强化'}</button>` :
-            `<button class="imperial" data-book="seek">${k==='deity'?(companionStage(o.id)?'前往首通':'前往寻仙'):'前往启匣'}</button>`}
+            `<button class="imperial" data-book="seek">${k==='deity'?(companionStage(o.id)?'前往首通':'前往启卷'):'前往启匣'}</button>`}
         </footer>
       </section>
     </main>`;
@@ -412,7 +413,11 @@ export class CollectionView {
         case 'pin':
           this.pin=this.pin?'':this.id;
           this.page='detail';
-          if (this.pin) { this.compactDetail=false; host.showToast(`已固定${cardName(k,this.id)}，再选一件对比`); }
+          if (this.pin) {
+            this.compactDetail=false;
+            const unit=k==='deity'?'名神将':k==='treasure'?'件灵宝':'卷秘卷';
+            host.showToast(`已固定「${cardName(k,this.id)}」，再选一${unit}即可对比`);
+          }
           break;
         case 'seek':
           if(k==='scroll') host.seekScroll(this.id);

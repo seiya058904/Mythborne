@@ -62,10 +62,11 @@ def verify(src: Path) -> dict[str, bytes]:
             files[disk.relative_to(src).as_posix()] = disk
     expected = approved_assets() | {'index.html'}
     for ext in ('js','css'):
-        matching = [key for key in files if re.fullmatch(r'assets/index-[\w-]+\.'+ext, key)]
-        if len(matching) != 1:
-            raise ValueError(f'Expected one bundled {ext} file, found {len(matching)}')
-        expected.add(matching[0])
+        entry = [key for key in files if re.fullmatch(r'assets/index-[\w-]+\.'+ext, key)]
+        if len(entry) != 1:
+            raise ValueError(f'Expected one entry {ext} file, found {len(entry)}')
+        chunks = [key for key in files if re.fullmatch(r'assets/[A-Za-z0-9_.-]+-[A-Za-z0-9_-]+\.'+ext, key)]
+        expected.update(chunks)
     if set(files) != expected:
         raise ValueError(f'Unexpected or missing files: {sorted(set(files) ^ expected)}')
     payload = {name:disk.read_bytes() for name,disk in files.items()}
@@ -80,28 +81,103 @@ def verify(src: Path) -> dict[str, bytes]:
     return payload
 
 
-# Use standard Blob URLs for fetch and HTML image loaders, without replacing
-# fetch(), patching browser security or requiring local HTTP server permissions.
+# Use standard Blob URLs for fetch, HTML image loaders and code-split ES module
+# chunks without replacing fetch(), patching browser security or needing HTTP.
 LOADER = """
 {
-  const urls=Object.create(null);
-  for (const [name, type, data] of __ASSETS__) {
-    const raw=atob(data);
+  const dec=(b64)=>{
+    const raw=atob(b64);
     const bytes=new Uint8Array(raw.length);
     for(let i=0;i<raw.length;i++) bytes[i]=raw.charCodeAt(i);
-    urls['./'+name]=URL.createObjectURL(new Blob([bytes],{type}));
+    return bytes;
+  };
+  const urls=Object.create(null);
+  for (const [name, type, data] of __ASSETS__) {
+    urls['./'+name]=URL.createObjectURL(new Blob([dec(data)],{type}));
   }
   window.__MYTHBORNE_ASSETS__=Object.freeze(urls);
+  const td=new TextDecoder();
+  const chunks=Object.create(null);
+  window.__MYTHBORNE_CHUNKS__=chunks;
+  for (const [name, deps, data] of __CHUNKS__) {
+    let src=td.decode(dec(data));
+    for (const dep of deps) {
+      const q=JSON.stringify(chunks[dep]);
+      src=src.split('"./'+dep+'"').join(q).split("'./"+dep+"'").join(q);
+    }
+    chunks[name]=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));
+  }
+  Object.freeze(chunks);
+  import(chunks[__ENTRY__]);
 }
 """
 
 
+def _topo_chunks(js_sources: dict[str, str], entry_name: str) -> tuple[list[tuple[str, list[str], str]], dict[str, int]]:
+    known = set(js_sources)
+    rewritten: dict[str, str] = {}
+    deps_map: dict[str, list[str]] = {}
+    map_deps_re = re.compile(r'const __vite__mapDeps=\([^;]*?\)=>i\.map\(i=>d\[i\]\);')
+    dyn_import_re = re.compile(r'import\(\s*["\']\./([^"\']+\.js)["\']\s*\)')
+    static_ref_re = re.compile(r'(?:from|import)\s*["\']\./([^"\']+\.js)["\']')
+
+    for name, raw in js_sources.items():
+        code = map_deps_re.sub('const __vite__mapDeps=()=>[];', raw)
+        if '__vite__mapDeps' in code and 'const __vite__mapDeps=()=>[];' not in code and 'const __vite__mapDeps=' in code:
+            raise ValueError(f'Failed to neutralize __vite__mapDeps in {name}')
+
+        def replace_dyn(m: re.Match[str]) -> str:
+            target = m.group(1)
+            if target not in known:
+                raise ValueError(f'Unknown dynamic chunk {target} referenced by {name}')
+            return f'import(window.__MYTHBORNE_CHUNKS__[{json.dumps(target)}])'
+
+        code = dyn_import_re.sub(replace_dyn, code)
+        deps = sorted(set(static_ref_re.findall(code)))
+        unknown = [d for d in deps if d not in known]
+        if unknown:
+            raise ValueError(f'Unknown static chunk(s) {unknown} referenced by {name}')
+        rewritten[name] = code
+        deps_map[name] = deps
+
+    if deps_map[entry_name]:
+        raise ValueError(f'Entry chunk {entry_name} unexpectedly has static chunk deps: {deps_map[entry_name]}')
+
+    # Topological order: entry first so lazy chunks can statically import entry,
+    # followed by remaining chunks in strict dependency order (Kahn's algorithm).
+    order: list[str] = [entry_name]
+    resolved = {entry_name}
+    remaining = sorted(k for k in known if k != entry_name)
+    while remaining:
+        ready = [k for k in remaining if all(d in resolved for d in deps_map[k])]
+        if not ready:
+            raise ValueError(f'Cyclic static chunk dependency among: {remaining}')
+        for k in ready:
+            order.append(k)
+            resolved.add(k)
+        remaining = [k for k in remaining if k not in resolved]
+
+    rank = {name.rsplit('-', 1)[0]: idx for idx, name in enumerate(order)}
+    payload = [(name, deps_map[name], b64encode(rewritten[name].encode('utf8')).decode('ascii')) for name in order]
+    return payload, rank
+
+
 def standalone(files: dict[str,bytes]) -> bytes:
     page = files['index.html'].decode('utf8')
-    script = next(path for path in files if path.endswith('.js'))
-    style = next(path for path in files if path.endswith('.css'))
-    code = files[script].decode('utf8')
-    css = files[style].decode('utf8')
+    entry_js = next(path for path in files if re.fullmatch(r'assets/index-[\w-]+\.js', path))
+    entry_css = next(path for path in files if re.fullmatch(r'assets/index-[\w-]+\.css', path))
+    js_sources = {Path(path).name: data.decode('utf8') for path, data in sorted(files.items()) if path.endswith('.js')}
+    entry_name = Path(entry_js).name
+    chunks, chunk_rank = _topo_chunks(js_sources, entry_name)
+
+    def css_sort_key(path: str) -> tuple[int, int, str]:
+        if path == entry_css:
+            return (0, 0, path)
+        stem = Path(path).name.rsplit('-', 1)[0]
+        return (1, chunk_rank.get(stem, 10_000), path)
+
+    css_paths = sorted((p for p in files if p.endswith('.css')), key=css_sort_key)
+    css = '\n'.join(files[p].decode('utf8') for p in css_paths)
 
     def uri(name: str) -> str:
         return f'data:{MIME[Path(name).suffix]};base64,'+b64encode(files[name]).decode('ascii')
@@ -117,14 +193,19 @@ def standalone(files: dict[str,bytes]) -> bytes:
     css = re.sub(r'url\(\.\./(assets/[\w./-]+)\)', lambda m:'url('+uri(m[1])+')', css)
     if re.search(r'url\((?!data:|#)', css) or '</style' in css.lower():
         raise ValueError('Unresolved CSS dependency')
-    replace_once(f'<link rel="stylesheet" crossorigin href="./{style}">', f'<style>{css}</style>')
-    assets = [(k, MIME[Path(k).suffix], b64encode(data).decode('ascii')) for k,data in files.items()
+    page = re.sub(r'\s*<link rel="modulepreload"[^>]*>', '', page)
+    replace_once(f'<link rel="stylesheet" crossorigin href="./{entry_css}">', f'<style>{css}</style>')
+    assets = [(k, MIME[Path(k).suffix], b64encode(data).decode('ascii')) for k,data in sorted(files.items())
               if Path(k).suffix in ('.png','.webp','.json','.m4a') and k!='assets/scenes/altar.png']
-    loader = LOADER.replace('__ASSETS__', json.dumps(assets, separators=(',',':')))
-    code = re.sub('</script', lambda _:r'<\/script', code, flags=re.I)
-    replace_once(f'<script type="module" crossorigin src="./{script}"></script>',
-                 '<script type="module">'+loader+code+'</script>')
-    policy = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+    loader = (
+        LOADER
+        .replace('__ASSETS__', json.dumps(assets, separators=(',',':')))
+        .replace('__CHUNKS__', json.dumps(chunks, separators=(',',':')))
+        .replace('__ENTRY__', json.dumps(entry_name))
+    )
+    replace_once(f'<script type="module" crossorigin src="./{entry_js}"></script>',
+                 '<script type="module">'+loader+'</script>')
+    policy = ("default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; "
               "connect-src blob:; img-src blob: data:; media-src blob:; font-src data:; base-uri 'none'")
     replace_once('<head>', f'<head>\n    <meta http-equiv="Content-Security-Policy" content="{policy}">')
     return page.encode('utf8')

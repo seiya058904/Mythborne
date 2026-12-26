@@ -109,6 +109,7 @@
   --unit-color:#35d8a1; position:absolute; left:0; top:0; width:var(--card-w); height:var(--card-h); padding:0;
   font-size:var(--hud-text); line-height:1.12; white-space:nowrap; color:#fff;
   transform-origin:center; transition:opacity .16s; touch-action:manipulation;
+  contain:layout style; will-change:transform;
 }
 /* During the landing the presentation clock supplies the opacity on each frame. */
 .skirmish:has(> .muster-seal) button.battle-unit-ov { transition:none; }
@@ -137,6 +138,8 @@
 .bu-legend { gap:.34em; line-height:1; }
 .bu-legend b { font-size:clamp(11px,9.4cqw,17px); font-weight:500; color:#ffecbe; }
 .bu-plate .bu-hp-num { flex-wrap:wrap; font:700 clamp(12px,10.5cqw,19px)/1.02 Arial,var(--font-ui); color:#fff; font-variant-numeric:tabular-nums; }
+.bu-plate .bu-hp-num.dense { flex-wrap:nowrap; font-size:clamp(10.5px,9.1cqw,16px); letter-spacing:-.04em; }
+.bu-plate .bu-hp-num.ultra-dense { flex-wrap:nowrap; font-size:clamp(10px,8.1cqw,14px); letter-spacing:-.055em; }
 .bu-hp-num em { color:#92eaff; font-style:normal; }
 .bu-hp-track,.bu-rage-track {
   min-width:0; position:relative; overflow:hidden; height:clamp(5px,.78vh,11px); background:#542a28;
@@ -227,6 +230,7 @@
   background:var(--jewels) .3% 0/302% 314% no-repeat;
   filter:saturate(calc(.2 + var(--spirit))) brightness(calc(.62 + var(--spirit)*.46)) drop-shadow(0 0 6px #28ddff51);
   transition:filter .27s ease-out; animation:breathing 3.25s ease-in-out alternate infinite;
+  will-change:transform;
 }
 @keyframes breathing { to { transform:translateY(-4%); } }
 .spirit-orb .astrolabe { position:absolute; inset:-10% 1% auto; width:98%; height:98%; color:#ffd898; opacity:.64; z-index:-2; }
@@ -262,10 +266,12 @@
 }
 #card-preview-callout-host { position:absolute; inset:0; z-index:24; pointer-events:none; }
 .skirmish:has(.has-cast-ready) #card-preview-callout-host { visibility:hidden; }
+/* VIS-004: Center desktop hover preview in the open center arena lane above
+   the hand dock so it never covers player units on the left. */
 .card-preview-callout {
-  position:absolute; left:clamp(9px,1.3vw,42px); bottom:calc(var(--dock-h) + 1.2vh);
+  position:absolute; left:50%; transform:translateX(-50%); bottom:calc(var(--dock-h) + 1.4vh);
   display:flex; flex-direction:column; gap:9px; padding:14px;
-  width:min(24vw,410px); max-height:51%; color:var(--paper); background:var(--panel-src);
+  width:min(30vw,410px); max-height:51%; color:var(--paper); background:var(--panel-src);
   border:1px solid var(--gold); box-shadow:0 7px 24px #0009; font-size:var(--reading); text-align:left;
 }
 .card-preview-callout.armed { pointer-events:auto; }
@@ -306,6 +312,22 @@
 .bond-note p { color:#f5edd3; font-size:var(--small); text-wrap:pretty; }
 .battle-alert { padding:10px 14px; border-left:2px solid var(--gold); background:#142c28; margin-bottom:14px; }
 .battle-alert.danger { background:#401b19b5; border-color:#f09977; }
+.skirmish .compact-wing {
+  display:none; align-items:center; gap:5px; position:absolute;
+  left:auto; right:6px; top:calc(var(--header-h) + 2px); transform:none; z-index:20;
+  padding:2px 8px; max-width:94vw; min-height:22px; border-radius:999px;
+  background:#07191cd9; border:1px solid #d5ab6478; box-shadow:0 2px 6px #0008;
+  font-size:11px; line-height:1.15; font-weight:600; color:var(--moon); white-space:nowrap;
+  transition:opacity .2s;
+}
+.skirmish .compact-wing:empty { display:none !important; }
+.skirmish .compact-wing span { display:inline-flex; align-items:center; gap:3px; }
+.skirmish .compact-wing .cw-own { color:#9ef6d8; }
+.skirmish .compact-wing .cw-foe { color:#ffba9c; }
+.skirmish .compact-wing .cw-guard { color:#d9c0ff; }
+.skirmish .compact-wing .cw-danger { color:#ffd980; background:#7f1d1f; padding:0 5px; border-radius:999px; border:1px solid #ff9d7e99; }
+.skirmish.resolving .compact-wing { opacity:.35; }
+.skirmish.focusing .compact-wing { opacity:0; pointer-events:none; }
 @media(max-width:1230px) {
   .battle-stage-title { font-size:19px; }
   .skirmish .war-wing { font-size:14px; }
@@ -313,12 +335,13 @@
   .wing-rank small { font-size:12px; }
   .skirmish #btn-war-room span { display:none; }
   .skirmish #btn-toggle-auto { min-width:72px; }
-  .card-preview-callout { width:30vw; bottom:30%; font-size:14px; }
+  .card-preview-callout { width:min(34vw,390px); bottom:calc(var(--dock-h) + 1.2vh); font-size:14px; }
   .skirmish .prepare-card button { padding-inline:9px; }
 }
 @media(max-width:1090px),(max-height:520px) {
   .battle-stage-title { display:none; }
   .skirmish .war-wing { display:none; }
+  .skirmish .compact-wing { display:inline-flex; }
   .skirmish .war-court .boss-top-banner:not([hidden]) { width:min(32vw,342px); }
   .skirmish #btn-execute-arena { min-width:0; font-size:15px; padding-inline:10px; letter-spacing:0; }
   .card-preview-callout { width:min(450px,92vw); left:50%; bottom:auto; transform:translateX(-50%); top:calc(var(--header-h) + 8px); max-height:41%; }
@@ -335,18 +358,28 @@
   .reading-orders { gap:5px 13px; }
   .reading-orders .order-row { gap:7px; }
 }
+/* VIS-005: Separate tablet (600px-814px) from phone (<=599px) boss banner sizing. */
 @media(max-width:814px) {
-  .war-court:has(#boss-banner) { padding-bottom:30px; }
+  .war-court:has(#boss-banner) { padding-bottom:40px; }
   .skirmish .war-court .boss-top-banner:not([hidden]) {
-    position:absolute; bottom:0; left:50%; transform:translateX(-50%); width:min(440px,83vw); min-height:29px;
-    font-size:12px; line-height:1.15;
+    position:absolute; bottom:2px; left:50%; transform:translateX(-50%); width:min(500px,78vw); min-height:36px;
+    font-size:15px; line-height:1.22;
   }
-  .boss-top-banner b { font-size:16px; }
-  .boss-hp-track { height:7px; margin-top:2px; }
+  .boss-top-banner b { font-size:21px; }
+  .boss-hp-track { height:10px; margin-top:3px; }
   .skirmish .war-court .boss-top-banner:active { transform:translateX(-50%); }
   .bu-statuses { left:95%; top:15%; gap:1px; }
   .bu-statuses i { padding:2px 1px; }
   .bu-signs span { padding:1px 4px; line-height:1.05; }
+}
+@media(max-width:599px) {
+  .war-court:has(#boss-banner) { padding-bottom:30px; }
+  .skirmish .war-court .boss-top-banner:not([hidden]) {
+    bottom:0; width:min(440px,83vw); min-height:29px;
+    font-size:12px; line-height:1.15;
+  }
+  .boss-top-banner b { font-size:16px; }
+  .boss-hp-track { height:7px; margin-top:2px; }
 }
 @media(max-width:650px) {
   .reading-orders { grid-template-columns:1fr; }
@@ -430,7 +463,13 @@
 .mini .bu-signs span { padding:1px 2px; }
 .mini .bu-plate .bu-hp-num { font-size:11px; }
 /* The five-digit life and guard values share the baseline, including
-   when a shield crosses 10,000 during the opening array. */
+   when a shield crosses 10,000 during the opening array or on high Endless bosses. */
+@container plate (min-width:53px) and (max-width:111px) {
+  .skirmish .has-shield .bu-hp-num.ultra-dense {
+    flex-wrap:nowrap; font-size:clamp(10px,13cqw,12px);
+    transform:scaleX(.86); letter-spacing:-.045em;
+  }
+}
 @container plate (min-width:53px) and (max-width:78px) {
   .skirmish .has-shield .bu-hp-num {
     flex-wrap:nowrap; font-size:clamp(11px,17cqw,12px);

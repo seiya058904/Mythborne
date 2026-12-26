@@ -1,7 +1,43 @@
 import { describe, expect, it } from 'vitest';
 import { buildEndlessStage, CAMPAIGN_STAGES } from '../../data/campaign';
-import { accessibleStages, nextStage, stagePrizes, suggestFormation } from '../campaignPlan';
+import { PLAYABLE_DEITY_IDS } from '../../data/deities';
+import { EMPIRICAL_META_LINEUPS } from '../../data/recommendedLineups';
+import { ALL_SCROLL_IDS } from '../../data/scrolls';
+import { ALL_TREASURE_IDS } from '../../data/treasures';
+import {
+  accessibleStages,
+  analyzeStage,
+  nextStage,
+  recommendLineups,
+  stagePrizes,
+  suggestFormation,
+  type RecommendationMode,
+} from '../campaignPlan';
+import { MAX_HEROES, MAX_RELICS, MAX_SCROLLS } from '../limits';
+import { applyLineup, hasCard, undoLineup } from '../loadout';
+import { applyGrowthRank } from '../progression';
 import { applyPreset, claimBattleVictory, createFreshSave, saveCurrentAsPreset } from '../saveManager';
+import type { SaveSlotData } from '../../types';
+
+function createFullEndgameSave(): SaveSlotData {
+  const s = createFreshSave(0);
+  s.roster = {};
+  for (const id of PLAYABLE_DEITY_IDS) {
+    const owned = { id, level: 50, stars: 5, realm: 4, skillLv: 5, awakened: true };
+    applyGrowthRank(owned);
+    s.roster[id] = owned;
+  }
+  s.treasures = {};
+  for (const tid of ALL_TREASURE_IDS) {
+    const owned = { id: tid, level: 20, refine: 5 };
+    applyGrowthRank(owned);
+    s.treasures[tid] = owned;
+  }
+  s.unlockedScrolls = [...ALL_SCROLL_IDS];
+  s.clearedStages = CAMPAIGN_STAGES.map((st) => st.id);
+  s.endlessFloor = 60;
+  return s;
+}
 
 describe('出征 → 奖励 → 养成', () => {
   it('keeps V2 chapter access, with the latest and previous endless floors', () => {
@@ -70,5 +106,138 @@ describe('出征 → 奖励 → 养成', () => {
       }
       delete s.roster[id];
     }
+  });
+});
+
+describe('V6.1 实证军师荐阵（Lineup Recommender）', () => {
+  const allTestStages = [
+    ...CAMPAIGN_STAGES,
+    ...Array.from({ length: 16 }, (_, i) => buildEndlessStage(i + 1)),
+  ];
+
+  it('enforces strict ownership, uniqueness, and length invariants across all 3 modes and 31 stages', () => {
+    const saves = [createFreshSave(0), createFullEndgameSave()];
+    const modes: RecommendationMode[] = ['best_owned', 'stage_counter', 'meta_top'];
+
+    for (const save of saves) {
+      for (const stage of allTestStages) {
+        for (const mode of modes) {
+          const recs = recommendLineups(save, stage, mode);
+          expect(recs.length).toBeGreaterThanOrEqual(1);
+          if (mode === 'meta_top') {
+            expect(recs).toHaveLength(EMPIRICAL_META_LINEUPS.length);
+          }
+
+          for (const rec of recs) {
+            const { formation, equippedTreasures, deckScrolls } = rec.playable;
+            expect(formation).toHaveLength(MAX_HEROES);
+            expect(equippedTreasures).toHaveLength(MAX_RELICS);
+            expect(deckScrolls.length).toBeLessThanOrEqual(MAX_SCROLLS);
+
+            const heroes = formation.filter((id): id is string => !!id);
+            expect(new Set(heroes).size).toBe(heroes.length);
+            for (const id of heroes) expect(hasCard(save, 'deity', id)).toBe(true);
+
+            const relics = equippedTreasures.filter((id): id is string => !!id);
+            expect(new Set(relics).size).toBe(relics.length);
+            for (const id of relics) expect(hasCard(save, 'treasure', id)).toBe(true);
+
+            expect(new Set(deckScrolls).size).toBe(deckScrolls.length);
+            for (const id of deckScrolls) expect(hasCard(save, 'scroll', id)).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  it('produces exact non-colliding substitutions for every missing card in meta_top on fresh/partial saves', () => {
+    const fresh = createFreshSave(0);
+    const stage = CAMPAIGN_STAGES[8]; // 3-3
+    const metas = recommendLineups(fresh, stage, 'meta_top');
+    expect(metas).toHaveLength(6);
+
+    for (const rec of metas) {
+      const missingDeities = rec.ideal.formation.filter((id) => id && !hasCard(fresh, 'deity', id)).length;
+      const missingRelics = rec.ideal.equippedTreasures.filter((id) => id && !hasCard(fresh, 'treasure', id)).length;
+      const missingScrolls = rec.ideal.deckScrolls.filter((id) => !hasCard(fresh, 'scroll', id)).length;
+      expect(rec.substitutions).toHaveLength(missingDeities + missingRelics + missingScrolls);
+
+      for (const sub of rec.substitutions) {
+        expect(hasCard(fresh, sub.kind, sub.idealId)).toBe(false);
+        if (sub.substituteId !== null) {
+          expect(hasCard(fresh, sub.kind, sub.substituteId)).toBe(true);
+        }
+      }
+
+      // Playable lineup remains 100% unique & owned
+      const heroes = rec.playable.formation.filter((id): id is string => !!id);
+      const relics = rec.playable.equippedTreasures.filter((id): id is string => !!id);
+      expect(new Set(heroes).size).toBe(heroes.length);
+      expect(new Set(relics).size).toBe(relics.length);
+      expect(new Set(rec.playable.deckScrolls).size).toBe(rec.playable.deckScrolls.length);
+    }
+  });
+
+  it('supports atomic 14-slot applyLineup and undoLineup round-trip without losing state', () => {
+    const save = createFullEndgameSave();
+    const before = {
+      formation: [...save.formation],
+      equippedTreasures: [...save.equippedTreasures],
+      deckScrolls: [...save.deckScrolls],
+    };
+    const rec = recommendLineups(save, buildEndlessStage(50), 'best_owned')[0];
+    expect(rec.diff.identical).toBe(false);
+
+    applyLineup(save, {
+      formation: [...rec.playable.formation],
+      equippedTreasures: [...rec.playable.equippedTreasures],
+      deckScrolls: [...rec.playable.deckScrolls],
+    });
+    expect(save.formation).toEqual(rec.playable.formation);
+    expect(save.equippedTreasures).toEqual(rec.playable.equippedTreasures);
+    expect(save.deckScrolls).toEqual(rec.playable.deckScrolls);
+
+    expect(undoLineup(save)).toBe(true);
+    expect(save.formation).toEqual(before.formation);
+    expect(save.equippedTreasures).toEqual(before.equippedTreasures);
+    expect(save.deckScrolls).toEqual(before.deckScrolls);
+  });
+
+  it('recommends accurate stage counters for array bosses, backline snipers, and avoids double-healer traps', () => {
+    const endgame = createFullEndgameSave();
+
+    // 3-3, 4-3, 5-3 array stages -> array break counter & badge
+    for (const sid of ['3-3', '4-3', '5-3']) {
+      const st = CAMPAIGN_STAGES.find((v) => v.id === sid)!;
+      expect(analyzeStage(st).hasEnemyArray).toBe(true);
+      const rec = recommendLineups(endgame, st, 'stage_counter')[0];
+      expect(rec.badges.some((b) => b.label === '破阵反制')).toBe(true);
+    }
+
+    // 4-1 & Endless floor 4 (穿云猎阵) -> backline protection counter
+    const sniperStage = buildEndlessStage(4);
+    expect(analyzeStage(sniperStage).hasBacklineSnipers).toBe(true);
+    const sniperRec = recommendLineups(endgame, sniperStage, 'stage_counter')[0];
+    expect(sniperRec.badges.some((b) => b.label === '护后防切')).toBe(true);
+
+    // Anti-trap: never pairs two pure healers (e.g. nuwa + guanyin) on endgame high endless
+    const bestHigh = recommendLineups(endgame, buildEndlessStage(60), 'best_owned')[0];
+    const pureHealers = bestHigh.playable.formation.filter((id) =>
+      id && ['nuwa', 'guanyin', 'tang_sanzang'].includes(id),
+    );
+    expect(pureHealers.length).toBeLessThanOrEqual(1);
+  });
+
+  it('completes all 3 modes fast (< 15 ms) with zero live battle simulation', () => {
+    const endgame = createFullEndgameSave();
+    const stage = buildEndlessStage(55);
+    // Warmup JIT
+    recommendLineups(endgame, stage, 'best_owned');
+    const t0 = performance.now();
+    recommendLineups(endgame, stage, 'best_owned');
+    recommendLineups(endgame, stage, 'stage_counter');
+    recommendLineups(endgame, stage, 'meta_top');
+    const elapsed = performance.now() - t0;
+    expect(elapsed).toBeLessThan(15);
   });
 });

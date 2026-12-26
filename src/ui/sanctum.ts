@@ -48,11 +48,11 @@ export function sanctum(gl:GlEngine,s: SaveSlotData, stage: StageDef, show: Show
           <small class="next-stage">${stage.chapter===6?`无尽 · 第 ${stage.stageNum} 重`:`${stage.id} · ${stage.name.split(' · ')[0]}`}</small>
         </button>
         <div class="home-links">
-          <button data-nav="packs">${jewel('packs')}<b>寻仙</b><small>${free?`赠 ${free} 次`:'开卷启匣'}</small>${free ?alertDot('有赠礼'):''}</button>
+          <button data-nav="packs">${jewel('packs')}<b>寻仙</b><small>${free?`赠 ${free} 次`:'启卷启匣'}</small>${free ?alertDot('有赠礼'):''}</button>
           <button data-nav="roster">${jewel('roster')}<b>神将</b><small>${gods.length} / ${PLAYABLE_DEITY_IDS.length}</small>${canGrow?alertDot('可成长'):''}</button>
           <button data-nav="treasures">${jewel('treasures')}<b>灵宝</b><small>${treasures.length} / ${ALL_TREASURE_IDS.length}</small>${canForge?alertDot('可成长'):''}</button>
         </div>
-        <p>${first?'首战告捷，迎齐天大圣。':`已破关 ${s.clearedStages.filter(id=>!id.startsWith('endless')).length} / 15　·　演武 ${s.totalBattles} 场`}</p>
+        <p>${first?'布阵演武，初入东海龙宫即可迎齐天大圣入册。':`已破关 ${s.clearedStages.filter(id=>!id.startsWith('endless')).length} / 15　·　已演武 ${s.totalBattles} 场`}</p>
       </div>
     </section>
     <section class="home-relic" data-kind="${show.kind}">

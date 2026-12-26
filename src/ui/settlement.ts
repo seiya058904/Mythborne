@@ -26,9 +26,9 @@ const keys=Object.keys(headings) as Metric[];
 const notes:Record<Metric,string>={
   dealt:'计入打破的护盾，扣除溢出伤害。',taken:'包含护盾代为承受的伤害。',
   healed:'只统计实际恢复的气血。',shielded:'累计施加的护盾，扣除超出上限的部分。',
-  assist:'队友额外伤害估算，已计入总伤害。',
+  assist:'使队友额外打出的估算伤害（已计入队友总伤害）。',
   guarded:'神将施加的护盾实际吸收的伤害。',
-  control:'神将成功净化、驱散和压制的次数。',
+  control:'成功净化、驱散、控场与削怒的生效次数。',
 };
 type Figure=Pick<BattleSummaryReport['unitReports'][number],Metric>;
 export function contributions(report:BattleSummaryReport) {
@@ -63,16 +63,21 @@ export function followingStage(s:SaveSlotData,stage:StageDef) {
 }
 
 /** The shortcut and each ledger row must name the action actually available. */
-function heroLink(s:SaveSlotData,id:string) {
+type HeroLink = { action: string | undefined; label: string; dot: string; attrs: string };
+function heroLink(s:SaveSlotData,id:string,cache?:Map<string,HeroLink>):HeroLink {
+  const cached=cache?.get(id);
+  if(cached) return cached;
   const action=availableGrowth(s,'deity',id)[0];
   const label=action?'可'+action:'查看成长';
-  return {
+  const entry={
     action,label,dot:action?alertDot(label):'',
     attrs:`data-result-hero="${id}"${action==='证道'?' data-result-rite':''}`,
   };
+  cache?.set(id,entry);
+  return entry;
 }
 
-function advice(s:SaveSlotData,stage:StageDef,r:BattleSummaryReport) {
+function advice(s:SaveSlotData,stage:StageDef,r:BattleSummaryReport,links:Map<string,HeroLink>) {
   const dead=r.unitReports.filter(u=>!u.alive);
   const timeout=r.rounds>=25&&r.unitReports.some(u=>u.alive);
   let hint=stage.tacticalTip;
@@ -84,10 +89,10 @@ function advice(s:SaveSlotData,stage:StageDef,r:BattleSummaryReport) {
     } else if(tower && combo.every(id=>s.deckScrolls.includes(id))) {
       hint='五行造化阵与兵主加持已在牌库，可减少守御神将，让强攻和五行连携破盾。';
     }
-    hint='战至回合上限。'+hint;
+    hint='已达 25 轮演武上限。'+hint;
   } else if(r.unitReports.length<MAX_HEROES) hint='阵中还有空位，可上阵更多神将再战。';
   const growth=[...dead,...r.unitReports.filter(u=>u.alive)]
-    .map(u=>({name:u.name,...heroLink(s,u.deityId)})).find(g=>g.action);
+    .map(u=>({name:u.name,...heroLink(s,u.deityId,links)})).find(g=>g.action);
   return `<h3>整军再战</h3><p>${hint}</p>
     <div class="regroup">${growth?`<button ${growth.attrs}>
       ${growth.dot}${growth.action} · ${growth.name} <b>›</b></button>`:''}
@@ -122,13 +127,20 @@ function prizeSummary(s:SaveSlotData,gl:GlEngine,r:ClaimedRewardSummary) {
     </div>`;
 }
 
-function ledger(s:SaveSlotData,gl:GlEngine,r:BattleSummaryReport) {
+function ledger(s:SaveSlotData,gl:GlEngine,r:BattleSummaryReport,links:Map<string,HeroLink>) {
   const {rows,totals,peaks,metrics}=contributions(r);
+  const party=formationPower(s);
+  const heroPowers=new Map<string,number>();
+  const getHeroPower=(id:string)=>{
+    let v=heroPowers.get(id);
+    if(v===undefined){ v=cardPower(s,'deity',id).total; heroPowers.set(id,v); }
+    return v;
+  };
   const counts=[['出牌',r.cardsPlayed],['专属',r.exclusivesPlayed],['灵宝',r.treasuresActivated],['立阵',r.arraysDeployed],
     ['护法',r.guardiansTriggered],['连携',r.reactionsTriggered]];
   return `<section class="war-ledger" aria-label="演武战报">
     <i class="war-binding" aria-hidden="true"><i></i></i>
-    <header><h2>演武战报</h2><span>全阵战力 ${powerMark(formationPower(s).total)}</span></header>
+    <header><h2>演武战报</h2><span>全阵战力 ${powerMark(party.total)}</span></header>
     <div class="war-sheet">
       <div class="round-facts">${counts.map(([k,n])=>`<span>${k} <b>${n}</b></span>`).join('')}</div>
       <div class="metric-selector" role="group" aria-label="切换统计" style="--metrics:${metrics.length}">${metrics.map(k=>{
@@ -150,10 +162,10 @@ function ledger(s:SaveSlotData,gl:GlEngine,r:BattleSummaryReport) {
         if(!u)return `<div class="war-row card-outcome">
           <span class="ledger-art">${jewel('scroll')}</span><span class="unit-outcome"><b>战术牌</b><small>灵宝与秘卷</small></span>${bars}</div>`;
         const health=u.alive?`余血 ${u.hpPct?u.hpPct+'%':'&lt;1%'}`:'离场';
-        const link=heroLink(s,id);
+        const link=heroLink(s,id,links);
         return `<button class="war-row" ${link.attrs} title="${u.name} · ${link.label}">
           <span class="ledger-art">${portrait(gl,'deity',id,'card',s.roster[id]?.awakened)}${link.dot}</span>
-          <span class="unit-outcome"><b>${u.name}</b><small>${health}</small>${powerMark(cardPower(s,'deity',id).total)}</span>
+          <span class="unit-outcome"><b>${u.name}</b><small>${health}</small>${powerMark(getHeroPower(id))}</span>
           ${bars}<span class="row-chevron" aria-hidden="true">›</span></button>`;
       }).join('')}</div>
     </div>
@@ -168,6 +180,7 @@ export function settlement(s:SaveSlotData,gl:GlEngine,stage:StageDef,result:Resu
   const journey=next.chapter===6?`无尽 ${next.stageNum} 重`:next.id;
   const survived=r.unitReports.filter(u=>u.alive).length;
   const verdict=won?'大捷':'惜败';
+  const links=new Map<string,HeroLink>();
   return `<main class="settlement interactive ${won?'won':'lost'}" data-score="dealt">
     <div class="outcome-frame" tabindex="-1" aria-label="${stage.name} · ${verdict} · 本局战报">
       <section class="outcome-intro">
@@ -179,10 +192,10 @@ export function settlement(s:SaveSlotData,gl:GlEngine,stage:StageDef,result:Resu
           <button data-result-jump="ledger" aria-label="查看演武战报">看战报 ↓</button>
         </div>
         <section class="outcome-rewards" style="--land-x:${((stage.chapter-1)%3)*50}%;--land-y:${stage.chapter>3?100:0}%">
-          ${won&&reward?prizeSummary(s,gl,reward):advice(s,stage,r)}
+          ${won&&reward?prizeSummary(s,gl,reward):advice(s,stage,r,links)}
         </section>
       </section>
-      ${ledger(s,gl,r)}
+      ${ledger(s,gl,r,links)}
     </div>
     <footer>
       <button class="plain" data-result-tab="formation">${icon('roster')}返回布阵</button>

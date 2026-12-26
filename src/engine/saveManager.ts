@@ -144,7 +144,7 @@ function slots(input: unknown, length: number, inventory: object): Array<string 
 export function migrateSaveSlot(raw: ProfileInput): SaveSlotData {
   const version = raw.version ?? 1;
   if (!SUPPORTED_VERSIONS.includes(version)) throw new Error('无法读取此版本的存档');
-  const slotIdx = typeof raw.slotIndex === 'number' ? raw.slotIndex : 0;
+  const slotIdx = raw.slotIndex === 1 || raw.slotIndex === 2 ? raw.slotIndex : 0;
   const fresh = createFreshSave(slotIdx);
   const { elixir, spiritStone, scroll, essence, ...base } = raw;
   const migrated: SaveSlotData = {
@@ -464,7 +464,7 @@ export function saveSlot(data: SaveSlotData): boolean {
 
 export function deleteSlot(slotIndex: number, expected?: SaveSlotData): boolean {
   try {
-    if (expected && (expected.slotIndex!==slotIndex || localStorage.getItem(`${SAVE_PREFIX}${slotIndex}`)!==revisions.get(expected))) {
+    if (expected && (expected.slotIndex!==slotIndex || localStorage.getItem(`${SAVE_PREFIX}${slotIndex}`)!==(revisions.get(expected)??null))) {
       issues.set(slotIndex,'changed');
       return false;
     }

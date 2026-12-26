@@ -25,7 +25,7 @@ const companies: Company[] = [
     ['sha_wujing','shen_gongbao'],['xingtian','baize'],'tieshan',['enemy_chaos_fiend','fuxi']],
   ['摧城破阵','牛魔王破盾追击。优先保护残血前排，别只依靠薄盾。',
     ['niu_mowang','yuanshi'],['nezha','zhao_gongming'],'hong_haier',['sun_wukong','yang_jian']],
-  ['慈航渡厄','观音会将溢出治疗转为护盾。集中攻击，避免平摊伤害。',
+  ['慈航渡厄','慈航道人会将溢出治疗转为护盾。集中火力逐个击破，避免平摊伤害。',
     ['zhu_bajie','guanyin'],['enemy_sky_guard','hou_yi'],'yunxiao',['sha_wujing','enemy_thunder_warden']],
   ['八卦天罚','伏羲强化阵眼，元始驱散增益。先破阵，再上护法。',
     ['enemy_chaos_fiend','fuxi'],['sun_wukong','yuanshi'],'wen_zhong',['pangu','leizhenzi']],

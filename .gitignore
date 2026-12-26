@@ -10,3 +10,4 @@ public/assets/bgm/*
 Thumbs.db
 __pycache__/
 *.pyc
+scripts/v61_report/_asset_cache/

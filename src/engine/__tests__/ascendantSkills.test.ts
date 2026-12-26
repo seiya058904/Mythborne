@@ -133,8 +133,11 @@ describe('契约、斗痕与战场贡献',()=>{
     expect(cast.fuel).toBe(price);
     expect(status.find(e=>e.pulse?.kind==='vow')?.hpAfter).toBe(hero.maxHp-price);
     expect(status.filter(e=>e.kind==='duel'&&e.applied).map(e=>e.pulse?.level)).toEqual([1,2,3]);
-    expect(direct[1].amount/direct[0].amount).toBeCloseTo(1.1,2);
-    expect(direct[2].amount/direct[0].amount).toBeCloseTo(1.2,2);
+    expect(direct[1].amount/direct[0].amount).toBeGreaterThan(1.1);
+    expect(direct[2].amount/direct[0].amount).toBeGreaterThan(1.2);
+    const foeDef = foes[0].def;
+    expect(direct[1].amount/direct[0].amount).toBeCloseTo(1.1*(260+foeDef)/(260+foeDef*0.95), 2);
+    expect(direct[2].amount/direct[0].amount).toBeCloseTo(1.2*(260+foeDef)/(260+foeDef*0.90), 2);
     hero.hp=price;
     const second=action(state,hero);
     expect(second.cast.fuel).toBeUndefined();
@@ -391,19 +394,23 @@ describe('Protection, cleansing and return to the field', () => {
     expect(eventsOf(events.slice(cleanse),'rage').some(e=>e.delta===30)).toBe(true);
   });
 
-  it('protects the other column member, then returns two of three broken shields', () => {
-    const {state, hero, allies, foes, entry} = stage(['ao_bing','zhao_gongming','shen_gongbao','yuanshi'], [3,4,5]);
+  it('protects the other column member, then returns three of four broken shields with def_down', () => {
+    const {state, hero, allies, foes, entry} = stage(['ao_bing','zhao_gongming','shen_gongbao','yuanshi'], [3,4,5,0]);
     expect(eventsOf(entry,'shield').find(e => e.sourceUid===hero.uid)?.targetUid).toBe(allies[3].uid);
-    for (const u of allies.slice(0,3)) add(u,'shield',1);
+    // Give 4th foe a backline-piercing attack + fresh 1-HP shields on all 4 allies so all 4 shields break in one round
+    foes[3].deityId = 'enemy_thunder_warden';
+    foes[3].intent = { ...foes[3].intent!, lockType: 'lock_slot', targetSlots: [allies[3].slot], targetUids: [allies[3].uid] };
+    for (const u of allies) { u.statuses = []; add(u,'shield',1); }
     for (const f of foes) f.atk = 500;
     const {events} = action(state, hero, 'basic');
     const ripostes = eventsOf(events,'damage').filter(d=>d.sourceUid===hero.uid && d.isReaction);
-    expect(ripostes).toHaveLength(2);
-    expect(eventsOf(events,'damage').filter(d=>d.shieldAbsorbed===1)).toHaveLength(3);
+    expect(ripostes).toHaveLength(3);
+    expect(eventsOf(events,'damage').filter(d=>d.shieldAbsorbed===1)).toHaveLength(4);
     for (const hit of ripostes) {
       const index = events.indexOf(hit);
       expect(events.slice(0,index).some(e=>e.type==='damage' && e.sourceUid===hit.targetUid && e.shieldAbsorbed===1)).toBe(true);
       expect(events.slice(index+1).some(e=>e.type==='status' && e.targetUid===hit.targetUid && e.kind==='wet')).toBe(true);
+      expect(events.slice(index+1).some(e=>e.type==='status' && e.targetUid===hit.targetUid && e.kind==='def_down')).toBe(true);
     }
   });
 
@@ -562,7 +569,7 @@ describe('Additional hits, projected elements and public marks', () => {
     const {direct, bonus} = action(state, hero, kind);
     const n = kind === 'ultimate' ? 2 : 1;
     expect(bonus).toHaveLength(n);
-    expect(bonus.every(e=>e.isTrue && e.shieldAbsorbed===0 && e.amount===Math.round(atk*1.2))).toBe(true);
+    expect(bonus.every(e=>e.isTrue && e.shieldAbsorbed===0 && e.amount===Math.round(atk*1.75))).toBe(true);
     if (kind === 'ultimate') expect(direct.map(e=>e.shieldAbsorbed>0)).toEqual([true,true,false,true,true,false]);
     else expect(direct[0].shieldAbsorbed).toBe(0);
   });
@@ -631,7 +638,7 @@ describe('Additional hits, projected elements and public marks', () => {
     expect(cast.awakening).toBe('薪火不灭');
     const ticks = eventsOf(events,'damage').filter(d=>d.isDot);
     expect(ticks).toHaveLength(2);
-    expect(ticks[0].amount).toBe(ticks[1].amount);
+    expect(ticks[0].amount).toBe(Math.round(ticks[1].amount * 0.35));
     expect(slice).toContain(ticks[0]);
     expect(slice).not.toContain(ticks[1]);
     expect(getStatus(foe,'burn')?.turns).toBe(1);

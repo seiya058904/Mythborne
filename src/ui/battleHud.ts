@@ -10,6 +10,7 @@ import { fmt, icon, jewel, seal } from './insignia';
 import { astrolabe, cloud } from './ornament';
 import { layoutVars, type BattleLayout } from './battleLayout';
 import { lockLabels } from './battleIntent';
+import { formatSkillText } from './richText';
 import './battleHud.css';
 
 export type VisibleUnit = Pick<BattleUnit,'slot'|'alive'|'hp'|'maxHp'|'rage'|'bossPhase'|'creationStacks'|'statuses'|'intent'|'plannedAction'> & {shield:number};
@@ -19,8 +20,8 @@ export interface LiveEffects {
   playerGuardian:ActiveGuardianState|null;
 }
 const names:Record<StatusKind,string>={
-  shield:'护盾',burn:'灼烧',shock:'感电',wet:'潮湿',stun:'眩晕',seal:'封法',taunt:'嘲讽',atk_up:'强攻',atk_down:'弱攻',
-  def_up:'护体',def_down:'破甲',spd_up:'加速',spd_down:'迟缓',crit_up:'会心',sword_mark:'剑印',weak_spot:'破绽',
+  shield:'护盾',burn:'灼烧',shock:'感电',wet:'潮湿',stun:'眩晕',seal:'封法',taunt:'嘲讽',atk_up:'增攻',atk_down:'降攻',
+  def_up:'护体',def_down:'破甲',spd_up:'加速',spd_down:'减速',crit_up:'会心',sword_mark:'剑印',weak_spot:'破绽',
   undying:'不屈',thorns:'荆棘',regen:'再生',heartlink:'补天契',duel:'斗痕',reserve:'蓄势',
 };
 const debuffs = new Set<StatusKind>(['burn','shock','wet','stun','seal','atk_down','def_down','spd_down','sword_mark','weak_spot','duel']);
@@ -50,18 +51,37 @@ function statusDetail(s:StatusEffect) {
   const tone=debuffs.has(kind)?'bad':'good';
   const term=kind==='heartlink'?'女娲在阵时生效':`余 ${turns} 轮`;
   if(mark) {
-    const effect=kind==='heartlink'?`直伤 +${percent(stacks*LINK.bonus)}%。每轮加 1 层。满层受伤后若存活且气血不高于 ${percent(LINK.threshold)}%，降至 1 层，净化并回复 ${percent(LINK.rescue)}% 气血。女娲证道后，轮初满层且气血至少 ${percent(LINK.healthy)}% 时回怒 ${LINK.rage}。`
-      :kind==='duel'?`孙悟空后续直击此目标时伤害 +${percent(stacks*DUEL.bonus)}%。可净化。`
-      :`下次绝技或专属技的直伤、按攻击计算的治疗与护盾 +${percent(stacks*RESERVE.bonus)}%。出招后清空，可驱散。`;
+    const effect=kind==='heartlink'?`直伤 +${percent(stacks*LINK.bonus)}%。每轮加 1 层。满层受击存活且气血≤${percent(LINK.threshold)}% 时，消耗 2 层净化 1 个减益并恢复 ${percent(LINK.rescue)}% 气血。女娲证道后，轮初满层且气血≥${percent(LINK.healthy)}% 时回怒 ${LINK.rage}。`
+      :kind==='duel'?`孙悟空后续直击此目标增伤 +${percent(stacks*DUEL.bonus)}%（可净化）。`
+      :`下次绝技或专属技的直伤、按攻击计算的治疗与护盾 +${percent(stacks*RESERVE.bonus)}%（出招消耗，可驱散）。`;
     return `<section class="bond-note ${tone}"><h4>${names[kind]} · ${stacks}/${mark.max} 层 <small>${term}</small></h4><p>${effect}</p></section>`;
   }
-  const detail=kind==='stun'?' · 无法出手':kind==='seal'?' · 禁用绝技与专属技'
-    :kind==='undying'?' · 可抵挡一次致命伤':kind==='weak_spot'?` · 受到直伤 +${percent(value)}%`
-    :kind==='shield'?` ${fmt(value)}`:/^(atk|def|crit|spd)_|^(regen|thorns)$/.test(kind)?` ${percent(value)}%`:'';
+  let detail='';
+  switch (kind) {
+    case 'stun': detail=' · 无法行动'; break;
+    case 'seal': detail=' · 无法施放绝技与专属技'; break;
+    case 'taunt': detail=' · 迫使敌方非穿透单体攻击自身'; break;
+    case 'burn': detail=` · 每轮末受 ${Math.round(5.5*Math.max(1,stacks))}% 气血真伤（可触发熔甲/崩岩）`; break;
+    case 'shock': detail=' · 水雷连携引子，易受雷系连锁及土系「震岳崩岩」'; break;
+    case 'wet': detail=' · 可触发雷系「水雷感电」与木系「灵木滋养」'; break;
+    case 'sword_mark': detail=' · 可被通天绝技/专属引爆，每层造成穿防真伤'; break;
+    case 'weak_spot': detail=` · 受到的直接伤害 +${percent(value)}%`; break;
+    case 'atk_up': detail=` · 攻击力 +${percent(value)}%`; break;
+    case 'atk_down': detail=` · 攻击力 -${percent(value)}%`; break;
+    case 'def_up': detail=` · 受到伤害降低 ${percent(value)}%`; break;
+    case 'def_down': detail=` · 防御力 -${percent(value)}%`; break;
+    case 'spd_up': detail=` · 速度 +${percent(value)}%`; break;
+    case 'spd_down': detail=` · 速度 -${percent(value)}%`; break;
+    case 'crit_up': detail=` · 暴击率 +${percent(value)}%`; break;
+    case 'undying': detail=' · 抵挡 1 次致命伤并恢复 24% 气血'; break;
+    case 'thorns': detail=` · 受直接伤害时反弹 ${percent(value)}% 真伤`; break;
+    case 'regen': detail=` · 每轮末恢复 ${percent(value)}% 气血上限`; break;
+    case 'shield': detail=` ${fmt(value)} · 优先吸收伤害（上限为气血上限 48%）`; break;
+  }
   return `<span class="${tone}">${statusLabel(s)}${detail} · ${term}</span>`;
 }
 const kinds = {deity:'专属',treasure:'灵宝',art:'神通',array:'阵法',guardian:'护法'};
-const acts = {exclusive:'专属',ultimate:'绝技',basic:'常规'};
+const acts = {exclusive:'专属',ultimate:'绝技',basic:'普攻'};
 function targetTag(i:EnemyIntent) {
   const cols=['左','中','右'];
   if (i.lockType==='all_allies') return i.targetSlots.length?'全体':'辅助';
@@ -117,6 +137,7 @@ export function battleScreen(stage:StageDef,st:BattleState,l:BattleLayout) {
     </header>
     <button class="war-wing own" id="battle-flank-left" data-open-modal="orders" title="查看共鸣与阵法"></button>
     <button class="war-wing theirs" id="battle-flank-right" data-open-modal="orders" title="查看敌方行动"></button>
+    <button class="compact-wing" id="battle-compact-wing" data-open-modal="orders" title="查看阵法与敌情"></button>
     <div id="battle-units-layer"></div>
     <div id="battle-intent-layer" aria-hidden="true"></div>
     <div id="action-scroll" aria-hidden="true" hidden></div>
@@ -130,7 +151,7 @@ export function battleScreen(stage:StageDef,st:BattleState,l:BattleLayout) {
       <div class="hand-fan-stage" id="hand-fan-stage"></div>
       <div class="hand-action-col">
         <button class="imperial" id="btn-execute-arena">开始演武</button>
-        <button class="pile-pill" id="btn-open-exhaust-pile">耗 <b id="exhaust-pile-cnt"></b> · 弃 <b id="discard-pile-cnt"></b></button>
+        <button class="pile-pill" id="btn-open-exhaust-pile" title="消耗堆（本场移出）与弃牌堆（抽空洗回）">耗 <b id="exhaust-pile-cnt"></b> · 弃 <b id="discard-pile-cnt"></b></button>
       </div>
     </div>
   </main>`;
@@ -149,7 +170,13 @@ export function syncWings(s:BattleState,eff:LiveEffects,gl:GlEngine,units:Visibl
     ${g?`<span class="wing-rank" title="${g.name} · 护法待命">${portrait(gl,'scroll',g.scrollId)}<span>${g.name}<small>护法待命</small></span></span>`:''}`);
   markup(document.getElementById('battle-flank-right'),`${e?arrayText(s,e,gl):''}
     ${alerts.slice(0,1).map(i=>`<span class="wing-rank warning"><i class="wing-seal" aria-hidden="true"></i>
-      <span>${alerts.length>1?`${alerts.length} 道强技`:i.skillName}<small>${alerts.length>1?'查看敌情':unitName(s,i.uid)+' · '+targetTag(i)}</small></span></span>`).join('')}`);
+      <span>${alerts.length>1?`${alerts.length} 道敌方绝技`:i.skillName}<small>${alerts.length>1?'查看敌情':unitName(s,i.uid)+' · '+targetTag(i)}</small></span></span>`).join('')}`);
+  const compactItems:string[]=[];
+  if(p) compactItems.push(`<span class="cw-own">己阵·${p.name.slice(0,4)} 余${p.turnsLeft}</span>`);
+  if(g) compactItems.push(`<span class="cw-guard">护法·${g.name.slice(0,4)}</span>`);
+  if(e) compactItems.push(`<span class="cw-foe">敌阵·${e.name.slice(0,4)} 余${e.turnsLeft}</span>`);
+  if(alerts.length) compactItems.push(`<span class="cw-danger">危 ${alerts.length}</span>`);
+  markup(document.getElementById('battle-compact-wing'),compactItems.join(''));
 }
 
 // Keep the health and shield tracks mounted across hits, so their delayed
@@ -175,7 +202,11 @@ export function syncUnitPlate(el:HTMLElement,u:BattleUnit,d:VisibleUnit,eff:Live
   const stat=flags.slice(0,2).map(statusBadge).join('');
   markup(el.querySelector('.bu-signs'),`${anchor?'<span class="bu-anchor-pin" aria-label="阵眼">阵<i>眼</i></span>':''}${glyph}`);
   markup(el.querySelector('.bu-statuses'),stat+(flags.length>2?`<i>+${flags.length-2}</i>`:''));
-  markup(el.querySelector('.bu-hp-num'),`<span>${d.hp}</span>${d.shield?`<em>+${d.shield}</em>`:''}`);
+  const hpEl=el.querySelector<HTMLElement>('.bu-hp-num');
+  const hpLen=String(d.hp).length+(d.shield?1+String(d.shield).length:0);
+  markup(hpEl,`<span>${d.hp}</span>${d.shield?`<em>+${d.shield}</em>`:''}`);
+  hpEl?.classList.toggle('dense',hpLen>=10);
+  hpEl?.classList.toggle('ultra-dense',hpLen>=12);
   el.classList.toggle('has-shield',!!d.shield);
   el.classList.toggle('full-rage',d.rage>=100);
   el.classList.toggle('endangered',d.alive && d.hp<=max*.23);
@@ -219,7 +250,7 @@ export function currentCardDetail(c:CombatCardInstance,p:CardPlayPreview,armed:b
   const prefix=source&&!c.name.includes(source)?source+' · ':'';
   return `<section class="card-preview-callout ${p.playable?'':'locked'} ${armed?'armed':''}">
     <header>${seal(kinds[c.category])}<b>${c.name}</b><span>${c.cost} 灵力 · ${c.reusable?'循环':'消耗'}</span></header>
-    <div class="preview-copy" tabindex="0"><p><b class="preview-rating">${prefix}战力 ${fmt(power)}</b> ${c.desc}</p>
+    <div class="preview-copy" tabindex="0"><p><b class="preview-rating">${prefix}战力 ${fmt(power)}</b> ${formatSkillText(c.desc)}</p>
     <strong>${p.playable?p.summaryText:p.reason || '暂时无法出牌'}</strong></div>
     ${armed?`<div class="prepare-card"><button class="quiet" data-card-order="cancel">取消</button>
       ${canTuck?'<button class="plain" data-card-order="tuck" title="每轮可免费换一张">免费换牌</button>':`<button class="plain" disabled>${used?'已换牌':'无牌可换'}</button>`}
@@ -234,7 +265,14 @@ function formation(s:BattleState,a:ActiveArrayState) {
 }
 export function battleOrders(s:BattleState,eff:LiveEffects,units:VisibleUnit[],stage:StageDef,gl:GlEngine) {
   const g=eff.playerGuardian;
-  return `<div class="orders-intro"><b>${stage.chapter===6?'':stage.id+' · '}${stage.name}</b><p>${stage.tacticalTip}</p></div>
+  const endlessDecay=s.stageId.startsWith('endless-') && s.round>5
+    ? Math.round((1-Math.max(.34,1-(s.round-5)*.11))*100) : 0;
+  const zhaoPlayer=s.units.some(u=>u.team==='player'&&u.deityId==='zhao_gongming'&&u.alive);
+  const zhaoEnemy=s.units.some(u=>u.team==='enemy'&&u.deityId==='zhao_gongming'&&u.alive);
+  return `<div class="orders-intro"><b>${stage.chapter===6?'':stage.id+' · '}${stage.name}</b><p>${stage.tacticalTip}</p>
+    ${endlessDecay?`<p class="caution">无尽压制（第 ${s.round} 轮）：敌方随从治疗与护盾已衰减 ${endlessDecay}%</p>`:''}
+    ${zhaoPlayer?`<p>我方赵公明财气：${s.zhaoWealthStacks}/6 层（全队增攻 +${Math.min(18,Math.floor(s.zhaoWealthStacks/2)*6)}%，满 2 层可供专属技赐予不屈）</p>`:''}
+    ${zhaoEnemy?`<p class="caution">敌方赵公明财气：${s.enemyWealthStacks??0}/6 层（敌阵增攻 +${Math.min(18,Math.floor((s.enemyWealthStacks??0)/2)*6)}%）</p>`:''}</div>
     <div class="reading-orders">
       ${(['enemy','player'] as const).map(team=>`<div><h3>${team==='enemy'?'敌方意图':'我方行动'}</h3>${s.units.map((u,j)=>{
         const d=units[j];
@@ -265,18 +303,23 @@ export function battleOrders(s:BattleState,eff:LiveEffects,units:VisibleUnit[],s
     <p class="hint">智能出牌会根据局势安排手牌。切换手动后，点选再打出，或直接向上拖动。每轮可免费换一张，未用的手牌留在手中。点击战场上的神将可以查看详情。</p>`;
 }
 
-export function battleDossier(u:BattleUnit,d:VisibleUnit,gl:GlEngine) {
+export function battleDossier(u:BattleUnit,d:VisibleUnit,gl:GlEngine,st?:BattleState) {
   const v=DEITIES[u.deityId];
   const chips=d.statuses.slice().sort(byPriority).map(statusDetail).join('');
+  const wealth=st && (u.deityId==='zhao_gongming' || st.units.some(x=>x.team===u.team&&x.deityId==='zhao_gongming'&&x.alive))
+    ? (u.team==='player' ? st.zhaoWealthStacks : st.enemyWealthStacks??0) : null;
+  const wealthTag=wealth!==null?`<span class="good">财气 ${wealth}/6 层 · 全队增攻 +${Math.min(18,Math.floor(wealth/2)*6)}%（满 2 层可供专属技赐予不屈）</span>`:'';
+  const bossRule=u.isBoss?`<div class="battle-alert"><b>首领霸体</b><p>① 眩晕/封法转为降攻 20% + 破甲 15%（2 轮） · ② 每轮至多削怒 ${BOSS_DRAIN_LIMIT} 点 · ③ 半血进入第二阶段获得 16% 护盾并永久增攻 15%</p></div>`:'';
   return `<div class="dossier-top">${portrait(gl,'deity',u.deityId,'card',u.awakened)}
     <section><h3>${v.name} · ${u.level} 级${d.alive?'':' · 已离场'}</h3>
       <p>${deityAspect(u.deityId,u.awakened).title} · ${DEITY_PATH_INFO[u.path].name} · ${ELEMENT_INFO[u.element].name}系</p>
       <p class="dossier-readout"><span>气血 ${fmt(d.hp)}/${fmt(d.maxHp)}</span><span>护盾 ${fmt(d.shield)}</span><span>怒气 ${d.rage}</span></p>
       <small class="dossier-readout"><span>基础攻击 ${u.atk}</span><span>防御 ${u.def}</span><span>速度 ${u.spd}</span></small>
-    </section></div><div class="war-status">${d.creationStacks?`<span class="good">造化 ${d.creationStacks}/${CREATION_MAX} · 直伤减 8%${d.creationStacks>=3?' · 轮末回血 6%':' · 3 层回春'}${d.creationStacks===CREATION_MAX?' · 可抵挡致命伤并回血 30%':' · 满层免死'}</span>`:''}${chips}</div>
+    </section></div><div class="war-status">${d.creationStacks?`<span class="good">造化 ${d.creationStacks}/${CREATION_MAX} · 直伤减 8%${d.creationStacks>=3?' · 轮末回血 6%':' · 3 层回春'}${d.creationStacks===CREATION_MAX?' · 可抵挡致命伤并回血 30%':' · 满层免死'}</span>`:''}${wealthTag}${chips}</div>
+    ${bossRule}
     ${d.intent&&d.alive?liveIntent(d.intent):''}
     <div class="reading-orders">${[v.passive,v.basic,v.ultimate,...(u.team==='player'?[v.exclusive.skill]:[])].map((skill,i)=>
-      `<section><h3>${['被动','常规技','绝技','专属技'][i]} · ${skill.name}</h3>
-        <p>${'vfx' in skill?getSkillDescription(skill,u.skillLv):skill.desc}</p></section>`).join('')}
-      ${u.awakened?`<section><h3>证道 · ${AWAKENING_GIFTS[u.deityId].name}</h3><p>${AWAKENING_GIFTS[u.deityId].desc}</p></section>`:''}</div>`;
+      `<section><h3>${['被动','普攻','绝技','专属技'][i]} · ${skill.name}</h3>
+        <p>${formatSkillText('vfx' in skill?getSkillDescription(skill,u.skillLv):skill.desc)}</p></section>`).join('')}
+      ${u.awakened?`<section><h3>证道 · ${AWAKENING_GIFTS[u.deityId].name}</h3><p>${formatSkillText(AWAKENING_GIFTS[u.deityId].desc)}</p></section>`:''}</div>`;
 }

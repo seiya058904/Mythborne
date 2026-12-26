@@ -1,3 +1,4 @@
+import './battleFxRuntime';
 import { DEITIES, ELEMENT_INFO } from '../data/deities';
 import type { BattleEvent, BattleState, BattleSummaryReport, SignatureVfxId, TreasureTier } from '../types';
 import type { FxSystem } from './fxSystem';
@@ -74,6 +75,7 @@ export interface FloatingCallout {
   /** At maximum playback speed the last attack may still be visible.
    * The card centre gives other text a way around its attached badges. */
   turboSlot?: { x: number; y: number; midline?: number };
+  unitSlot?: { x: number; y: number; midline?: number };
   captionTeam?: 'player' | 'enemy';
   raiseOverWeapon?: 'trinity' | 'arrow' | 'cleave';
   pairedWithHeal?: boolean;
@@ -629,12 +631,17 @@ export class BattleChoreographer {
     // Returning melee actors can still be standing over the victim. Leave
     // personal gains on their own rank, where the new stack will be spent.
     const selfGain = minor && cls === 'ft-buff' && this.action?.cast.casterUid === targetUid;
+    const slotBox = {
+      x: v.baseX,
+      y: v.baseY,
+      midline: this.arena && !this.arena.split
+        ? 0.5 * (this.arena.coordinates('enemy', 4).y + this.arena.coordinates('player', 1).y)
+        : undefined,
+    };
     this.callout(cb, { x: anchor?.x ?? (selfGain ? v.baseX : v.x + dx),
       y: anchor?.y ?? (selfGain ? v.baseY : v.y) - dy,
-      turboSlot: this.effects?.turbo && !anchor ? {
-        x:v.baseX, y:v.baseY, midline:this.arena && !this.arena.split ?
-          .5*(this.arena.coordinates('enemy',4).y+this.arena.coordinates('player',1).y) : undefined,
-      } : undefined,
+      turboSlot: this.effects?.turbo && !anchor ? slotBox : undefined,
+      unitSlot: slotBox,
       text, cls, targetUid, label, value, emphasis, pairedWithHeal, anchor, raiseOverWeapon, revive, ...accent });
   }
 
@@ -1045,10 +1052,29 @@ export class BattleChoreographer {
             const delivery = a?.technique.delivery;
             const raiseOverWeapon = delivery === 'trinity' || delivery === 'cleave' ? delivery : undefined;
             const anchor = this.arena ? formationCaption(this.arena, team, !!raiseOverWeapon) : { x: cx, y: tv.baseY + 51 };
-            const label = ev.label.startsWith('造化·') ? '造化 +1' :
-              ev.label === '攻+' ? '攻击提升' : ev.label === '防+' ? '防御提升' :
-              ev.label === '速+' ? '速度提升' : ev.label === '攻-' ? '攻击降低' :
-                ev.label === '速-' ? '速度降低' : ev.label;
+            const batchStatusLabels: Record<string, string> = {
+              '攻+': '攻击提升',
+              '攻-': '攻击降低',
+              '防+': '护体',
+              '护体': '护体',
+              '速+': '速度提升',
+              '速-': '减速',
+              '缓速': '减速',
+              '暴+': '暴击提升',
+              '破甲': '破甲',
+              '破绽': '破绽',
+              '不屈': '不屈',
+              '免死': '免死',
+              '灼烧': '灼烧',
+              '潮湿': '潮湿',
+              '感电': '感电',
+              '眩晕': '眩晕',
+              '封法': '封法',
+              '嘲讽': '嘲讽',
+              '再生': '再生',
+              '荆棘': '荆棘',
+            };
+            const label = ev.label.startsWith('造化·') ? '造化 +1' : (batchStatusLabels[ev.label] ?? ev.label);
             this.callout(cb, { text: groupSize + ' 人 · ' + label, ...anchor, anchor, captionTeam: team, raiseOverWeapon,
               cls: buff ? 'ft-buff' : 'ft-status', emphasis: 'minor' });
           } else {

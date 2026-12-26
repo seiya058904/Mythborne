@@ -6,24 +6,27 @@ import './growthPanel.css';
 
 const signs: Record<string, Parameters<typeof icon>[0]> = {
   战力:'roster',气血:'heart',攻击:'campaign',防御:'shield',速度:'speed',暴击:'spark',暴伤:'spark',
-  道法倍率:'scroll',被动:'treasures',主动倍率:'campaign',
+  道法倍率:'scroll',道法威力:'scroll',技能倍率:'scroll',被动:'treasures',主动倍率:'campaign',宝术威力:'campaign',
+};
+const displayLabel: Record<string, string> = {
+  战力:'单卡战力',道法倍率:'道法威力',主动倍率:'宝术威力',
 };
 
 function results(q:GrowthOption,balance:number) {
   if (q.level===q.cap) return '';
   const attributes=q.gains.map(g=>{
     const f=g.percent?percent:fmt;
-    return `<li>${icon(signs[g.label]??'star')}<span>${g.label==='战力'?'单卡战力':g.label}</span>
+    return `<li>${icon(signs[g.label]??'star')}<span>${displayLabel[g.label]??g.label}</span>
       <del>${f(g.before)}</del><i>→</i><b>${f(g.after)}</b><em>+${f(g.after-g.before)}</em></li>`;
   }).join('');
   const note=q.rewards.length?q.rewards.join(' · '):`${q.milestone} 级 · ${milestoneLabel(q.kind,q.milestone)}`;
   return `<p class="becomes ${q.major?'fated':''}">${icon(q.major?'star':'spark')}${note}
-    ${q.shortfall?`<span class="negative">还差 ${fmt(q.shortfall)} 修为</span>`:`<small>余 ${fmt(balance-q.cost)}</small>`}</p>
+    ${q.shortfall?`<span class="negative">还差 ${fmt(q.shortfall)} 修为（出征或寻仙可得）</span>`:`<small>确认后余 ${fmt(balance-q.cost)} 修为</small>`}</p>
     ${powerCompare(q.party.before,q.party.after,'不变')}
     <ul class="growth-attributes">${attributes}</ul>`;
 }
 function cta(q:GrowthOption) {
-  return q.level===q.cap?'已圆满':`<b>${q.shortfall?'不足':q.title}</b><span>${token('gold')}${fmt(q.cost)}</span>`;
+  return q.level===q.cap?'已圆满':`<b>${q.shortfall?'修为不足':q.title}</b><span>${token('gold')}${fmt(q.cost)}</span>`;
 }
 export function cultivationButton(q:GrowthOption) {
   return `<button class="imperial invest" data-purchase="${q.target}" data-from="${q.level}" data-cost="${q.cost}"
@@ -33,12 +36,15 @@ function bridgeFill(q:GrowthOption) {
   const first=growthPath(q.kind)[0];
   return Math.max(0,100*(q.target-first)/(q.cap-first))+'%';
 }
-export function growthPanel(q:GrowthOption, balance:number) {
+export function growthPanel(q:GrowthOption, balance:number, statusNote='') {
   const {kind,level,cap,target,reachable}=q;
   const maxed=level===cap;
   const progress=100*(target-level-1)/(cap-level-1||1);
+  const masteredDesc = kind==='deity'
+    ? (statusNote || '境界、星级与道法皆至圆满，可前往证道开启终极神相。')
+    : '灵宝已臻 20 级 · 炼阶 5 阶圆满，宝术与被动皆达巅峰。';
   return `<div class="training">
-    ${maxed?`<section class="mastered ${kind}"><div class="blessing" aria-hidden="true"></div><h3>${cap} 级 · 圆满</h3><p>${kind==='deity'?'境界、星级与道法皆至化境。':'灵宝已臻五阶。'}</p></section>`:`
+    ${maxed?`<section class="mastered ${kind}"><div class="blessing" aria-hidden="true"></div><h3>${cap} 级 · 圆满</h3><p>${masteredDesc}</p></section>`:`
     <div class="progression">
       <button data-step="-1" aria-label="减少一级" ${target<=level+1?'disabled':''}>−</button>
       <div><span>${level}</span><i>→</i><strong data-level>${target}</strong><small>级</small></div>
@@ -48,10 +54,12 @@ export function growthPanel(q:GrowthOption, balance:number) {
     <div class="checkpoints" style="--first:${50/growthPath(kind).length}%;--span:${bridgeFill(q)}">${growthPath(kind).map(n=>`<button data-step-to="${n}" aria-pressed="${target===n}"
       class="${n<=target?'lit':''}" ${n<=level?'disabled':''}><i>${n<=level?icon('check'):n}</i><span>${milestoneLabel(kind,n)}</span></button>`).join('')}</div>
     <div class="cultivation-purse"><span>${token('gold')}修为 <b>${fmt(balance)}</b></span>
-      <button data-step-to="${level+1}">单级</button>
-      <button data-step-to="${reachable}" ${reachable===level?'disabled':''}>可升至 ${reachable} 级</button></div>
+      <button data-step-to="${level+1}">升 1 级</button>
+      <button data-step-to="${reachable}" ${reachable===level?'disabled':''}>${reachable===level?'修为不足':`可升至 ${reachable} 级`}</button></div>
     <div class="estimate">${results(q,balance)}</div>`}
-    <p class="caption" ${maxed?'hidden':''}>${kind==='deity'?'每 10 级突破，40 级满星、道法满级，50 级圆满。':'每 5 级进阶，20 级圆满。固定效果不随等级提升。'}修为来自出征与重复卡牌。</p>
+    <p class="caption" ${maxed?'hidden':''}>${kind==='deity'
+      ? `每 10 级突破（40 级满星、道法满级，50 级圆满）。修为来自出征与重复卡牌。${statusNote?' '+statusNote:''}`
+      : '每 5 级提升 1 阶炼阶，20 级臻至 5 阶圆满（固定条件不随等级变化）。修为来自出征与重复卡牌。'}</p>
   </div>`;
 }
 

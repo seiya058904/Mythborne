@@ -7,20 +7,22 @@ import { PACK_TIERS } from '../data/packs';
 import { SCROLL_CATEGORY_INFO, SECRET_SCROLLS } from '../data/scrolls';
 import { computeResonance, TREASURES, TREASURE_PACK_TIERS } from '../data/treasures';
 import { firstSource } from '../engine/saveManager';
-import { accessibleStages, nextStage, stagePrizes, suggestFormation } from '../engine/campaignPlan';
+import { accessibleStages, nextStage, stagePrizes } from '../engine/campaignPlan';
+import { analyzeStage, extractSynergyBadges, recommendLineups, type AdoptScope, type LineupLoadout, type LineupRecommendation, type RecommendationMode } from '../data/recommendedLineups';
 import { MAX_DECK, MAX_HEROES, MAX_RELICS, MAX_SCROLLS } from '../engine/limits';
-import { computeSynergies, openingHandSize } from '../engine/battleEngine';
-import { applyLineup, canUndoLineup, propose, undoLineup, slotNames, slotsOf, type Collection } from '../engine/loadout';
+import { computeSynergies, openingHandSize } from '../engine/battleSummaryHelpers';
+import { applyLineup, canUndoLineup, hasCard, propose, undoLineup, slotNames, slotsOf, type Collection } from '../engine/loadout';
 import { partyPreview, powerMark, squadSeal } from './powerDisplay';
 import { cardPower, formationPower } from '../engine/power';
 import { applyPreset, saveCurrentAsPreset, saveSlot } from '../engine/saveManager';
 import type { GlEngine } from '../render/glEngine';
 import type { SaveSlotData, StageDef } from '../types';
 import type { MythborneApp } from './app';
-import { kindLabel, cardName, deckCost, entry, lineupSummary, portrait, roleName } from './catalogue';
+import { kindLabel, cardName, deckCost, entry, portrait, roleName } from './catalogue';
 import { scrollPairs } from './scrollPairs';
 import { alertDot, corners, fmt, headline, icon, jewel, seal, token } from './insignia';
 import { astrolabe, escapeHtml as esc } from './ornament';
+import { formatSkillText } from './richText';
 import './campaign.css';
 import './pavilion.css';
 
@@ -53,7 +55,12 @@ export class CampaignView {
   private pane: Pane = 'squad';
   private scout = -1;
   private pending: { id:string; overwrite:boolean }|null = null;
-  private proposal: Array<string|null>|null = null;
+  private recommender: {
+    mode: RecommendationMode;
+    index: number;
+    scope: AdoptScope;
+    viewIdeal: boolean;
+  } | null = null;
   private presetName = '';
   private reserveOpen = false;
   private reserveId = '';
@@ -78,7 +85,7 @@ export class CampaignView {
     this.pane='squad';
     this.pending=null;
     this.presetName='';
-    this.proposal=null;
+    this.recommender=null;
     this.scout=-1;
   }
   select(id: string) {
@@ -87,10 +94,16 @@ export class CampaignView {
     this.selection=id;
     this.scout=-1;
     this.pending=null;
-    this.proposal=null;
+    // Desktop stage-switching keeps the recommender open and refreshes for the newly selected stage.
+    if (this.recommender && typeof window !== 'undefined' && window.innerWidth >= 960) {
+      this.recommender = { ...this.recommender, index: 0, viewIdeal: false };
+    } else {
+      this.recommender = null;
+    }
   }
   prepare(id:string,tab:Section) {
     this.select(id);
+    this.recommender=null;
     this.tab=tab;
     this.pane='squad';
   }
@@ -130,7 +143,7 @@ export class CampaignView {
             </button>`;
           }).join('')}</div>
         </div>
-        <div class="waymark"><h4>${jewel('scroll')} 行军要诀</h4><p>${stage.tacticalTip}</p>
+        <div class="waymark"><h4>${jewel('scroll')} 行军要诀</h4><p>${formatSkillText(stage.tacticalTip, { scaled: false })}</p>
           ${stages.length===15?'<small>通关 5-3 开启无尽</small>':''}</div>
       </div>
     </aside>`;
@@ -175,14 +188,200 @@ export class CampaignView {
         </button>`).join('')}</div></section>`;
   }
 
-  private formation(s: SaveSlotData, gl: GlEngine) {
-    if (this.proposal) {
-      const draft = {...s,formation:this.proposal};
-      return `<div class="arrange-heading"><h3>推荐站位</h3><span>仅调整神将</span></div>
-        ${this.field(draft,gl,true)}
-        <div class="proposal">${partyPreview(s,draft)}<p>原 · ${lineupSummary(s,'deity')}</p><strong>新 · ${lineupSummary(draft,'deity')}</strong>
-          <p>前排优先抵挡敌方主力，后排保留辅助与输出。</p></div>
-        <div class="pair"><button class="plain" data-plan="cancel">取消</button><button class="imperial" data-plan="adopt">采用阵容</button></div>`;
+  private activeRecommendation(s: SaveSlotData, stage: StageDef): { recs: LineupRecommendation[]; rec: LineupRecommendation; index: number } | null {
+    if (!this.recommender) return null;
+    const recs = recommendLineups(s, stage, this.recommender.mode);
+    if (!recs.length) return null;
+    const index = Math.min(this.recommender.index, recs.length - 1);
+    return { recs, rec: recs[index], index };
+  }
+
+  private renderRecommender(s: SaveSlotData, gl: GlEngine, stage: StageDef) {
+    const state = this.recommender!;
+    const resolved = this.activeRecommendation(s, stage);
+    if (!resolved) return '';
+    const { recs, rec, index } = resolved;
+    const hasMissing = rec.substitutions.length > 0;
+    const viewingIdeal = state.mode === 'meta_top' && hasMissing && state.viewIdeal;
+    const shown: LineupLoadout = viewingIdeal ? rec.ideal : rec.playable;
+    const adoptDraft: SaveSlotData = state.scope === 'formation_only'
+      ? { ...s, formation: [...rec.playable.formation] }
+      : { ...s, formation: [...rec.playable.formation], equippedTreasures: [...rec.playable.equippedTreasures], deckScrolls: [...rec.playable.deckScrolls] };
+
+    const badges = viewingIdeal ? extractSynergyBadges(s, rec.ideal, analyzeStage(stage)) : rec.badges;
+    const stageTag = stage.chapter === 6 ? `无尽第${stage.stageNum}重` : `${stage.id} · ${stage.name.split(' · ')[0]}`;
+    const curForm = slotsOf(s, 'deity');
+    const curFormSet = new Set(curForm.filter((id): id is string => !!id));
+    const curRelicSet = new Set(slotsOf(s, 'treasure').filter((id): id is string => !!id));
+    const curScrollSet = new Set(s.deckScrolls);
+    const subByKey = new Map(rec.substitutions.map(sub => [`${sub.kind}:${sub.slot}`, sub]));
+
+    const res = computeResonance(shown.equippedTreasures);
+    const deckInfo = deckCost({ ...s, formation: shown.formation, equippedTreasures: shown.equippedTreasures, deckScrolls: shown.deckScrolls });
+
+    const adoptIdentical = state.scope === 'formation_only' ? rec.diff.heroesChanged === 0 : rec.diff.identical;
+    const changeParts = [
+      rec.diff.heroesChanged ? `${rec.diff.heroesChanged} 将` : '',
+      state.scope === 'full' && rec.diff.treasuresChanged ? `${rec.diff.treasuresChanged} 宝` : '',
+      state.scope === 'full' && rec.diff.scrollsChanged ? `${rec.diff.scrollsChanged} 卷` : '',
+    ].filter(Boolean).join(' · ');
+    const adoptLabel = adoptIdentical
+      ? (state.scope === 'formation_only' ? '当前站位已一致' : '当前已是此方案')
+      : state.scope === 'formation_only'
+        ? `采用推荐站位（调 ${rec.diff.heroesChanged} 将）`
+        : hasMissing
+          ? `采用平替方案（调 ${changeParts}）`
+          : `确认采用（调 ${changeParts}）`;
+
+    const modes: Array<[RecommendationMode, string]> = [
+      ['best_owned', '当前最优'],
+      ['stage_counter', '关卡针对'],
+      ['meta_top', '巅峰榜'],
+    ];
+
+    return `<div class="rec-panel">
+      <div class="arrange-heading rec-header">
+        <h3>军师荐阵 <small>${esc(stageTag)}</small></h3>
+        <button class="plain" data-plan="cancel">返回布阵</button>
+      </div>
+      <div class="rec-modes" role="tablist" aria-label="荐阵模式">${modes.map(([k, label]) =>
+        `<button role="tab" data-rec-mode="${k}" aria-pressed="${state.mode === k}">${label}</button>`).join('')}
+      </div>
+      ${recs.length > 1 ? `<div class="rec-archetypes" aria-label="可选方案">${recs.map((item, i) =>
+        `<button data-rec-idx="${i}" aria-pressed="${i === index}">${esc(item.shortTitle)}</button>`).join('')}</div>` : ''}
+      <div class="rec-overview">
+        ${partyPreview(s, adoptDraft)}
+        <div class="rec-meta-row">
+          ${rec.tierTag ? `<span class="rec-tier">${esc(rec.tierTag)}</span>` : ''}
+          ${rec.ownershipNote ? `<span class="rec-own ${hasMissing ? 'has-gap' : 'is-complete'}">${esc(rec.ownershipNote)}</span>` : ''}
+        </div>
+        ${state.mode === 'meta_top' && hasMissing ? `<div class="rec-view-toggle" aria-label="方案视角">
+          <button data-rec-view="playable" aria-pressed="${!viewingIdeal}">平替可上阵</button>
+          <button data-rec-view="ideal" aria-pressed="${viewingIdeal}">理论满配原阵</button>
+        </div>` : ''}
+        ${badges.length ? `<div class="rec-badges">${badges.map(b =>
+          `<span class="rec-badge tone-${b.tone}">${esc(b.label)}</span>`).join('')}</div>` : ''}
+      </div>
+
+      <section class="rec-section">
+        <div class="rec-sec-head">
+          <h4>六将站位 <small>前排承伤 · 后排输出</small></h4>
+          <div class="rec-scope" aria-label="采用范围">
+            <button data-rec-scope="full" aria-pressed="${state.scope === 'full'}">全套将宝卷</button>
+            <button data-rec-scope="formation_only" aria-pressed="${state.scope === 'formation_only'}">仅调神将</button>
+          </div>
+        </div>
+        <div class="squad-field draft rec-field">
+          ${shown.formation.map((id, i) => {
+            const pos = slotNames.deity[i];
+            const sub = subByKey.get(`deity:${i}`);
+            const owned = !!id && hasCard(s, 'deity', id);
+            const missingIdeal = viewingIdeal && !!id && !owned;
+            const d = id ? DEITIES[id] : null;
+            const o = id ? entry(s, 'deity', id) : null;
+            const changedTag = !viewingIdeal && id
+              ? (!curFormSet.has(id) ? '新' : curForm[i] !== id ? '移' : '')
+              : '';
+            const inspectAttr = missingIdeal
+              ? `data-inspect-missing="deity:${id}"`
+              : (!id && sub ? `data-inspect-missing="deity:${sub.idealId}"` : 'disabled');
+            const subLabel = missingIdeal
+              ? (sub?.substituteId ? `未得 → 替:${cardName('deity', sub.substituteId)}` : '未得 · 暂空')
+              : (!viewingIdeal && sub && id ? `替·${cardName('deity', sub.idealId)}` : '');
+            return `<button class="fighter ${o ? '' : 'vacant'} ${missingIdeal ? 'is-missing' : ''} ${changedTag ? 'is-changed' : ''}"
+                ${inspectAttr} style="--tier:${o?.color || '#c4a165'}" aria-label="${pos} ${d?.name || '空位'}${missingIdeal ? ' 未获得，点击查看图鉴' : ''}">
+              ${changedTag ? `<span class="rec-change-tag ${changedTag === '新' ? 'is-new' : 'is-move'}">${changedTag}</span>` : ''}
+              ${o && d ? `<div class="commander"><div class="war-portrait">${o.awakened ? `<i class="fief" style="${vistaStyle(o.id)}"></i>` : ''}${portrait(gl, 'deity', o.id, 'card', o.awakened)}</div>
+                <span class="level-mark">${owned ? `${o.level}级` : '未得'}</span>
+                <span class="element-mark" style="--element:${ELEMENT_INFO[d.element].color}">${ELEMENT_INFO[d.element].name}</span></div>
+                <div class="hero-name"><b>${o.name}</b><small>${pos}·${o.role}</small></div>
+                ${subLabel ? `<span class="sub-pill">${esc(subLabel)}</span>` : ''}` :
+                `<div class="commander">${astrolabe}${icon('plus')}</div><b>${sub ? `缺·${cardName('deity', sub.idealId)}` : '空位'}</b><small>${pos}</small>`}
+            </button>`;
+          }).join('')}
+        </div>
+      </section>
+
+      <section class="rec-section ${state.scope === 'formation_only' ? 'is-muted' : ''}">
+        <div class="rec-sec-head">
+          <h4>灵宝 4 件 <small>${esc(res.title.replace(/ \([0-4]-[0-4]-[0-4]\)$/, ''))}</small></h4>
+          ${state.scope === 'formation_only' ? '<small class="rec-skip-tag">本次保留原灵宝</small>' : ''}
+        </div>
+        <div class="rec-gear-grid relics">
+          ${shown.equippedTreasures.map((tid, i) => {
+            const sub = subByKey.get(`treasure:${i}`);
+            const owned = !!tid && hasCard(s, 'treasure', tid);
+            const missingIdeal = viewingIdeal && !!tid && !owned;
+            const t = tid ? TREASURES[tid] : null;
+            const isNew = !viewingIdeal && !!tid && !curRelicSet.has(tid);
+            const inspectAttr = missingIdeal ? `data-inspect-missing="treasure:${tid}"` : 'disabled';
+            return `<button class="rec-gear-card ${missingIdeal ? 'is-missing' : ''} ${isNew ? 'is-changed' : ''}" ${inspectAttr}
+                style="--tint:${t ? DEITY_PATH_INFO[t.path].color : '#9c8357'}">
+              ${tid && t ? `<span class="rec-gear-art">${portrait(gl, 'treasure', tid, 'relic')}</span>
+                <span class="rec-gear-info"><b>${esc(t.name)}</b><small>${missingIdeal
+                  ? (sub?.substituteId ? `未得→${cardName('treasure', sub.substituteId)}` : '未得')
+                  : `${DEITY_PATH_INFO[t.path].short}·${s.treasures[tid]?.level ?? 1}级${sub ? ' · 平替' : isNew ? ' · 新' : ''}`}</small></span>` :
+                `<span class="rec-gear-info"><b>空位</b><small>灵宝${i + 1}</small></span>`}
+            </button>`;
+          }).join('')}
+        </div>
+      </section>
+
+      <section class="rec-section ${state.scope === 'formation_only' ? 'is-muted' : ''}">
+        <div class="rec-sec-head">
+          <h4>秘卷 ${shown.deckScrolls.length} 张 <small>均耗 ${deckInfo.average} 灵力 · 低费 ${deckInfo.cheap} 张</small></h4>
+          ${state.scope === 'formation_only' ? '<small class="rec-skip-tag">本次保留原秘卷</small>' : ''}
+        </div>
+        <div class="rec-gear-grid scrolls">
+          ${Array.from({ length: MAX_SCROLLS }, (_, i) => {
+            const sid = shown.deckScrolls[i] ?? null;
+            const sub = viewingIdeal
+              ? subByKey.get(`scroll:${i}`)
+              : (sid ? rec.substitutions.find(x => x.kind === 'scroll' && x.substituteId === sid) : undefined);
+            const owned = !!sid && hasCard(s, 'scroll', sid);
+            const missingIdeal = viewingIdeal && !!sid && !owned;
+            const sc = sid ? SECRET_SCROLLS[sid] : null;
+            const isNew = !viewingIdeal && !!sid && !curScrollSet.has(sid);
+            const inspectAttr = missingIdeal ? `data-inspect-missing="scroll:${sid}"` : 'disabled';
+            return `<button class="rec-gear-card ${missingIdeal ? 'is-missing' : ''} ${isNew ? 'is-changed' : ''}" ${inspectAttr}
+                style="--tint:${sc ? SCROLL_CATEGORY_INFO[sc.category].color : '#7c8b8d'}">
+              ${sid && sc ? `<span class="rec-gear-art">${portrait(gl, 'scroll', sid)}</span>
+                <span class="rec-gear-info"><b>${esc(sc.name)}</b><small>${missingIdeal
+                  ? (sub?.substituteId ? `未得→${cardName('scroll', sub.substituteId)}` : '未解锁')
+                  : `${SCROLL_CATEGORY_INFO[sc.category].shortName}·${sc.cost}灵${sub ? ' · 平替' : isNew ? ' · 新' : ''}`}</small></span>` :
+                `<span class="rec-gear-info"><b>空位</b><small>秘卷${i + 1}</small></span>`}
+            </button>`;
+          }).join('')}
+        </div>
+      </section>
+
+      ${hasMissing ? `<details class="rec-subs" ${rec.substitutions.length <= 4 ? 'open' : ''}>
+        <summary>缺卡平替说明（${rec.substitutions.length} 项 · 点缺卡查获取）</summary>
+        <ul>${rec.substitutions.map(sub => `<li>
+          <button class="quiet rec-missing-link" data-inspect-missing="${sub.kind}:${sub.idealId}">${esc(cardName(sub.kind, sub.idealId))}</button>
+          <span>→ <b>${esc(sub.substituteId ? cardName(sub.kind, sub.substituteId) : '暂空')}</b> · ${esc(sub.reason)}</span>
+        </li>`).join('')}</ul>
+      </details>` : ''}
+
+      <section class="rec-rationale">
+        <p><strong>核心思路</strong>${formatSkillText(rec.rationale.core, { scaled: false })}</p>
+        <div class="rec-strengths"><strong>优势克制</strong>${rec.rationale.strengths.map(v => `<span>${esc(v)}</span>`).join('')}</div>
+        <p class="rec-caution"><strong>注意</strong>${formatSkillText(rec.rationale.caution, { scaled: false })}</p>
+      </section>
+
+      <div class="rec-footer">
+        ${viewingIdeal ? `<p class="rec-ideal-hint">当前预览理论满配（缺 ${rec.substitutions.length} 项），确认将按平替方案上阵 <button class="quiet" data-rec-view="playable">核对平替 ›</button></p>` : ''}
+        <div class="pair">
+          <button class="plain" data-plan="cancel">取消</button>
+          <button class="imperial" data-plan="adopt" ${adoptIdentical ? 'disabled' : ''}>${esc(adoptLabel)}</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  private formation(s: SaveSlotData, gl: GlEngine, stage: StageDef) {
+    if (this.recommender) {
+      return this.renderRecommender(s, gl, stage);
     }
     if(this.reserveId && s.formation.includes(this.reserveId)) this.reserveId='';
     const count=s.formation.filter(Boolean).length;
@@ -355,9 +554,10 @@ export class CampaignView {
         }).join('')}</div>
         ${detail?`<section class="enemy-detail">
           <h4>${detail.name} · ${roleName[detail.role]}<button class="quiet" data-scout="-1">收起</button></h4>
-          ${[detail.passive,detail.basic,detail.ultimate].map(a=>`<p><b>${a.name}</b> · ${a.desc}</p>`).join('')}</section>`:
-          `<p>${stage.bossMechanicSummary || stage.tacticalTip}</p>`}
+          ${[detail.passive,detail.basic,detail.ultimate].map(a=>`<p><b>${a.name}</b> · ${formatSkillText(a.desc, { scaled: false })}</p>`).join('')}</section>`:
+          `<p>${formatSkillText(stage.bossMechanicSummary || stage.tacticalTip, { scaled: false })}</p>`}
         ${stage.enemyArrayId?`<p class="negative">敌方阵法 · ${SECRET_SCROLLS[stage.enemyArrayId].name}</p>`:''}
+        <div class="scout-counter-bar"><button class="plain" data-plan="suggest-counter">针对此关荐阵 ›</button></div>
         <h4>${prizes.firstClear?'首通所得':'重挑战利品'} <small>胜利后自动领取</small></h4>
         ${prizeList(prizes)}${extra?`<div class="first-prizes">
           ${companion?portrait(gl,'deity',companion):''}
@@ -376,11 +576,11 @@ export class CampaignView {
     return `<main class="workbench campaign interactive" data-pane="${this.pane}">
       <div class="campaign-mobile">${compact.map(([k,v])=>`<button data-pane-to="${k}" aria-pressed="${this.pane===k}">${v}</button>`).join('')}</div>
       ${this.route(s,stage)}
-      <section class="strategy-board ${this.tab==='formation'&&!this.proposal?'on-stage':'lacquer'}">${this.tab==='formation'&&!this.proposal?'':corners}
+      <section class="strategy-board ${this.tab==='formation'&&!this.recommender?'on-stage':'lacquer'}">${this.tab==='formation'&&!this.recommender?'':corners}
         <nav class="book-tabs">${(Object.keys(sectionName) as Section[]).map(k=>
           `<button data-camp-tab="${k}" aria-pressed="${this.tab===k}">${sectionName[k]}${k==='deck'?` ${deck.size}/${MAX_DECK}`:''}</button>`).join('')}</nav>
-        <div class="squad-content" data-tab="${this.tab}" data-scroll="board-${this.tab}${this.scrollSlot>=0?'-edit':''}${this.pending?.id??''}${!!this.proposal}" tabindex="0">
-          ${this.tab==='formation'?this.formation(s,gl):this.tab==='deck'?this.deck(s,gl):this.tab==='synergy'?this.synergy(s,gl):this.presets(s,gl)}
+        <div class="squad-content" data-tab="${this.tab}" data-scroll="board-${this.tab}${this.scrollSlot>=0?'-edit':''}${this.pending?.id??''}${this.recommender?'-rec-'+this.recommender.mode:''}" tabindex="0">
+          ${this.tab==='formation'?this.formation(s,gl,stage):this.tab==='deck'?this.deck(s,gl):this.tab==='synergy'?this.synergy(s,gl):this.presets(s,gl)}
         </div>
       </section>
       ${this.enemy(gl,s,stage)}
@@ -388,7 +588,7 @@ export class CampaignView {
         <div class="sortie-summary"><b>${stage.chapter===6?`无尽 ${stage.stageNum}`:stage.id+' · '+stage.name.split(' · ')[0]}</b>
           <small>${d?`${d} 名神将 · ${deck.size} 张牌`:'请先上阵神将'}</small></div>
         <button class="plain" data-plan="mode" aria-pressed="${settings.autoPlayCards}" aria-label="智能出牌"><span>${settings.autoPlayCards?'智能出牌':'手动出牌'}</span><i aria-hidden="true"></i></button>
-        <button class="imperial" id="btn-launch-battle" data-plan="launch" ${d && !this.pending && !this.proposal && this.scrollSlot<0?'':'disabled'}>出征</button>
+        <button class="imperial" id="btn-launch-battle" data-plan="launch" ${d && !this.pending && !this.recommender && this.scrollSlot<0?'':'disabled'}>出征</button>
       </div>
     </main>`;
   }
@@ -404,6 +604,10 @@ export class CampaignView {
         this.closeScrollPicker();
         host.renderUi();
         document.querySelector<HTMLButtonElement>('.card-row [data-edit-scroll]')?.focus({preventScroll:true});
+      } else if(e.key==='Escape' && this.recommender) {
+        this.recommender=null;
+        host.renderUi();
+        document.querySelector<HTMLButtonElement>('#btn-auto-form')?.focus({preventScroll:true});
       }
     };
     page.onclick=e=>{
@@ -437,12 +641,26 @@ export class CampaignView {
         this.reserveId='';
         this.closeScrollPicker();
         this.tab=b.campTab as Section;
-        this.pending=null; this.proposal=null;
+        this.pending=null; this.recommender=null;
       } else if (b.paneTo) {
         this.reserveId='';
         this.closeScrollPicker();
         this.pane=b.paneTo as Pane;
-        this.pending=null; this.proposal=null;
+        this.pending=null; this.recommender=null;
+      } else if (b.recMode && this.recommender) {
+        this.recommender={ ...this.recommender, mode:b.recMode as RecommendationMode, index:0, viewIdeal:false };
+      } else if (b.recIdx!==undefined && this.recommender) {
+        this.recommender={ ...this.recommender, index:Number(b.recIdx), viewIdeal:false };
+      } else if (b.recScope && this.recommender) {
+        this.recommender={ ...this.recommender, scope:b.recScope as AdoptScope };
+      } else if (b.recView && this.recommender) {
+        this.recommender={ ...this.recommender, viewIdeal:b.recView==='ideal' };
+      } else if (b.inspectMissing) {
+        const [kind, id] = b.inspectMissing.split(':') as [Collection, string];
+        if (kind && id && screens[kind]) {
+          host.navigate(screens[kind], { focus: id });
+          return;
+        }
       } else if (b.pick==='deity' && this.reserveId && this.tab==='formation') {
         const plan=propose(s,'deity',Number(b.pickSlot),this.reserveId);
         if (!plan.ok) { host.showToast(plan.reason); return; }
@@ -484,12 +702,32 @@ export class CampaignView {
         case 'mode':
           host.setAutoPlay(!host.settings.autoPlayCards);
           host.showToast(host.settings.autoPlayCards?'自动组合出牌，布阵后可直接观战。':'每轮由你先出牌，再开始演武。'); break;
-        case 'suggest': this.reserveId=''; this.proposal=suggestFormation(s,this.current(s)); break;
-        case 'cancel': this.pending=null; this.proposal=null; break;
-        case 'adopt':
-          if (!this.proposal) return;
-          applyLineup(s,{...s,formation:this.proposal}); this.proposal=null; saveSlot(s);
-          update='已采用推荐阵容'; break;
+        case 'suggest':
+          this.reserveId=''; this.closeScrollPicker(); this.pending=null;
+          this.recommender={ mode:'best_owned', index:0, scope:'full', viewIdeal:false }; break;
+        case 'suggest-counter':
+          this.reserveId=''; this.closeScrollPicker(); this.pending=null;
+          this.tab='formation'; this.pane='squad';
+          this.recommender={ mode:'stage_counter', index:0, scope:'full', viewIdeal:false }; break;
+        case 'cancel': this.pending=null; this.recommender=null; break;
+        case 'adopt': {
+          const resolved=this.activeRecommendation(s,this.current(s));
+          if (!resolved || !this.recommender) return;
+          const { rec } = resolved;
+          const draft = this.recommender.scope==='formation_only'
+            ? { formation:[...rec.playable.formation], equippedTreasures:s.equippedTreasures.slice() as SaveSlotData['equippedTreasures'], deckScrolls:[...s.deckScrolls] }
+            : { formation:[...rec.playable.formation], equippedTreasures:[...rec.playable.equippedTreasures] as [string|null,string|null,string|null,string|null], deckScrolls:[...rec.playable.deckScrolls] };
+          applyLineup(s,draft);
+          this.recommender=null;
+          saveSlot(s);
+          const after=formationPower(s).total;
+          if (after===before) {
+            host.showToast(`已采用「${rec.title}」，可随时点击「撤销」还原。`);
+          } else {
+            update=`已采用 · ${rec.title}`;
+          }
+          break;
+        }
         case 'store': {
           const preset=saveCurrentAsPreset(s,this.presetName);
           if (preset) { this.presetName=''; host.showToast(`已保存「${preset.name}」`); }

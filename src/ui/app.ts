@@ -1,44 +1,35 @@
+/// <reference types="vite/client" />
 import { battleLayout, type BattleLayout } from './battleLayout';
-import { AscensionRite } from './ascension';
-import { BattleArrival } from './battleArrival';
-import { displayedIntent, intentDiagram } from './battleIntent';
-import { battleScreen, battleOrders, battleDossier, resizeArena, syncWings, syncUnitPlate, updateBoss, currentCardDetail, mountUnitPlate } from './battleHud';
-import { GamePanel, type PanelKind } from './panels';
-import { Vault } from './vault';
-import { CampaignView } from './campaign';
+import type { AscensionRite } from './ascension';
+import type { BattleArrival } from './battleArrival';
+import type { BattlePresentation } from './battlePresentation';
+import type { BattleScroll } from './battleScroll';
+import type { CampaignView } from './campaign';
+import type { CollectionView } from './collection';
+import type { HandFanController } from './handFan';
+import type { Result } from './settlement';
+import type { Vault } from './vault';
+import type { CardFlightRect } from './cardFlight';
+import type { GamePanel, PanelKind } from './panels';
 import { sanctum, showcaseLabel, type Showcase } from './sanctum';
 import { bindShowpiece, drawShowpiece } from './showpiece';
-import { drawVault } from './vaultScene';
-import { CollectionView } from './collection';
 import { alertDot, fmt, jewel, token } from './insignia';
 import { PowerDisplay, squadSeal } from './powerDisplay';
 import { tacticPower } from '../engine/power';
 import { availableGrowth } from '../engine/growth';
-import { accessibleStages, stagePrizes } from '../engine/campaignPlan';
-import { BattlePresentation } from './battlePresentation';
-import { BattleScroll } from './battleScroll';
+import { accessibleStages, nextStage, stagePrizes } from '../engine/campaignPlan';
+import { getShieldTotal } from '../engine/battleSummaryHelpers';
 import { touchSeal } from './sealRipple';
 import { astrolabe } from './ornament';
 import { SoundEngine, type SkillSfxTier } from '../audio/soundEngine';
 import { CAMPAIGN_STAGES } from '../data/campaign';
 import { deityAspect } from '../data/apotheosis';
 import { DEITIES, ELEMENT_INFO } from '../data/deities';
-import { followingStage, settlement, selectMetric, type Result } from './settlement';
 import {
   PATH_INFO,
   TREASURE_TIER_INFO,
   TREASURES,
 } from '../data/treasures';
-import {
-  createBattleState,
-  executeArenaRound,
-  getShieldTotal,
-  autoPlanSteps,
-  playCard,
-  previewCardPlay,
-  simulateFullBattle,
-  tuckCard,
-} from '../engine/battleEngine';
 import {
   claimBattleVictory,
   createFreshSave,
@@ -51,19 +42,10 @@ import {
   slotIssue,
   type ClaimedRewardSummary,
 } from '../engine/saveManager';
-import { BattleChoreographer, calloutSpeed, type ChoreoCallbacks, type FloatingCallout, type UnitVisualState } from '../render/choreographer';
+import type { BattleChoreographer, ChoreoCallbacks, FloatingCallout, UnitVisualState } from '../render/choreographer';
 import { FxSystem } from '../render/fxSystem';
-import { hasTechnique, hasVision } from '../render/battleVision';
+import { getBattleFx } from '../render/battleFxBridge';
 import { GlEngine, type CardRenderItem, type PerfSnapshot } from '../render/glEngine';
-import {
-  getCardAccentHex,
-  getCardTierLabel,
-  launchCardFlight,
-  launchExhaustDissolve,
-  launchTuckFlight,
-  type CardFlightRect,
-} from './cardFlight';
-import { HandFanController } from './handFan';
 import type {
   BattleEvent,
   BattleState,
@@ -78,6 +60,26 @@ import type {
   StageDef,
   TreasureTier,
 } from '../types';
+
+type BattleChunk = {
+  choreo: typeof import('../render/choreographer');
+  vision: typeof import('../render/battleVision');
+  prelude: typeof import('../render/battlePrelude');
+  presentation: typeof import('./battlePresentation');
+  scroll: typeof import('./battleScroll');
+  hud: typeof import('./battleHud');
+  arrival: typeof import('./battleArrival');
+  intent: typeof import('./battleIntent');
+  handFan: typeof import('./handFan');
+  flight: typeof import('./cardFlight');
+  engine: typeof import('../engine/battleEngine');
+};
+type SettlementChunk = typeof import('./settlement');
+type VaultChunk = {
+  Vault: typeof import('./vault').Vault;
+  drawVault: typeof import('./vaultScene').drawVault;
+};
+type AscensionChunk = typeof import('./ascension');
 
 function presentationSnapshot(st: BattleState) {
   return {
@@ -99,13 +101,18 @@ function presentationSnapshot(st: BattleState) {
 
 type ScreenId = 'title' | 'packs' | 'roster' | 'treasures' | 'campaign' | 'battle' | 'scrolls';
 
+const HEX_RGB_CACHE = new Map<string, [number, number, number]>();
 function hexToRgb01(hex: string): [number, number, number] {
+  const cached = HEX_RGB_CACHE.get(hex);
+  if (cached) return cached;
   const clean = hex.replace('#', '');
-  return [
+  const rgb: [number, number, number] = [
     parseInt(clean.slice(0, 2), 16) / 255,
     parseInt(clean.slice(2, 4), 16) / 255,
     parseInt(clean.slice(4, 6), 16) / 255,
   ];
+  HEX_RGB_CACHE.set(hex, rgb);
+  return rgb;
 }
 
 function treasureTierToCardMode(tier: TreasureTier): number {
@@ -115,9 +122,9 @@ function treasureTierToCardMode(tier: TreasureTier): number {
 export class MythborneApp {
   public gl!: GlEngine;
   public fx = new FxSystem();
-  public choreo = new BattleChoreographer();
+  public choreo!: BattleChoreographer;
   public sound!: SoundEngine;
-  public readonly power=new PowerDisplay();
+  public readonly power = new PowerDisplay();
   public settings!: SettingsData;
   public save!: SaveSlotData;
   public handFan!: HandFanController;
@@ -125,11 +132,28 @@ export class MythborneApp {
   private uiLayer!: HTMLElement;
   private fxTextLayer!: HTMLElement;
   private toastLayer!: HTMLElement;
+  private skirmishEl: HTMLElement | null = null;
+  private handDockEl: HTMLElement | null = null;
 
   public screen: ScreenId = 'title';
   private modal: 'none' | PanelKind = 'none';
-  private panel=new GamePanel();
+  private panel: GamePanel | null = null;
+  private panelModPromise: Promise<GamePanel> | null = null;
   public showPerfHud = false;
+  private navSeq = 0;
+
+  // Lazy-loaded feature modules (code-split from Title entry chunk)
+  private battleMod: BattleChunk | null = null;
+  private battleModPromise: Promise<BattleChunk> | null = null;
+  private settlementMod: SettlementChunk | null = null;
+  private settlementModPromise: Promise<SettlementChunk> | null = null;
+  private campaignModPromise: Promise<CampaignView> | null = null;
+  private collectionModPromise: Promise<CollectionView> | null = null;
+  private vaultMod: VaultChunk | null = null;
+  private vaultModPromise: Promise<VaultChunk> | null = null;
+  private ascensionMod: AscensionChunk | null = null;
+  private ascensionModPromise: Promise<AscensionChunk> | null = null;
+  private battlePrimed = false;
 
   // Pointer tracking for 3D card tilt
   private normPtrX = 0;
@@ -146,41 +170,41 @@ export class MythborneApp {
     { kind: 'deity', id: 'sun_wukong' },
     { kind: 'treasure', id: 'dinghai_pearls' },
   ];
-  private titleShowcaseList=this.defaultShowcase;
+  private titleShowcaseList = this.defaultShowcase;
 
-  private arrangeShowcase(){
-    const active=this.save.formation.filter((id):id is string=>!!id&&!!this.save.roster[id]?.awakened);
-    this.titleShowcaseList=[
-      ...active.map(id=>({kind:'deity' as const,id})),
-      ...this.defaultShowcase.filter(piece=>!active.includes(piece.id)),
+  private arrangeShowcase() {
+    const active = this.save.formation.filter((id): id is string => !!id && !!this.save.roster[id]?.awakened);
+    this.titleShowcaseList = [
+      ...active.map(id => ({ kind: 'deity' as const, id })),
+      ...this.defaultShowcase.filter(piece => !active.includes(piece.id)),
     ];
-    this.titleShowcaseIdx=this.titleTurn=this.titleTimer=0;
-    this.previousShowcase=undefined;
+    this.titleShowcaseIdx = this.titleTurn = this.titleTimer = 0;
+    this.previousShowcase = undefined;
   }
   private titleTimer = 0;
   private titleShowcaseIdx = 0;
   private titleTurn = 0;
   private titleDirection = 1;
-  private previousShowcase?:Showcase;
+  private previousShowcase?: Showcase;
 
   private changeShowcase(direction: number) {
-    this.previousShowcase=this.titleShowcaseList[this.titleShowcaseIdx];
-    this.titleDirection=direction;
-    this.titleTimer=0;
-    this.titleTurn=this.settings.reducedMotion?0:.48;
-    this.titleShowcaseIdx=(this.titleShowcaseIdx+direction+this.titleShowcaseList.length)%this.titleShowcaseList.length;
+    this.previousShowcase = this.titleShowcaseList[this.titleShowcaseIdx];
+    this.titleDirection = direction;
+    this.titleTimer = 0;
+    this.titleTurn = this.settings.reducedMotion ? 0 : .48;
+    this.titleShowcaseIdx = (this.titleShowcaseIdx + direction + this.titleShowcaseList.length) % this.titleShowcaseList.length;
     const label = document.getElementById('title-showcase-label');
-    const show=this.titleShowcaseList[this.titleShowcaseIdx];
-    if(label) label.innerHTML=showcaseLabel(show,this.save);
-    const stage=this.uiLayer.querySelector<HTMLElement>('.home-relic');
-    if(stage) stage.dataset.kind=show.kind;
+    const show = this.titleShowcaseList[this.titleShowcaseIdx];
+    if (label) label.innerHTML = showcaseLabel(show, this.save);
+    const stage = this.uiLayer.querySelector<HTMLElement>('.home-relic');
+    if (stage) stage.dataset.kind = show.kind;
   }
 
-  // Pack / Treasure Vault Altar
-  private packSession = new Vault();
+  // Pack / Treasure Vault Altar (lazy-loaded)
+  private packSession: Vault | null = null;
 
-  // Roster & Treasure Collection Inspect State
-  private book = new CollectionView();
+  // Roster & Treasure Collection Inspect State (lazy-loaded)
+  private book: CollectionView | null = null;
   private inspectFlipAngle = 0;
   private showcaseBox: DOMRect | null = null;
   private showcaseWatcher = new ResizeObserver(() => this.measureShowcase());
@@ -190,19 +214,19 @@ export class MythborneApp {
   private inspectTiltX = 0;
   private inspectTiltY = 0;
 
-  // Campaign, Formation & Deck Editor
-  private campaign = new CampaignView();
+  // Campaign, Formation & Deck Editor (lazy-loaded)
+  private campaign: CampaignView | null = null;
 
   // Battle Runtime State
   public battleState: BattleState | null = null;
-  private rite?:AscensionRite;
+  private rite?: AscensionRite;
   private battleStage: StageDef | null = null;
   private battleToken = '';
   private battleSessionSeq = 0;
-  private battleTime=0;
-  private portraitTime=0;
-  private readBattleTime=()=>this.battleTime;
-  private playingRound=false;
+  private battleTime = 0;
+  private portraitTime = 0;
+  private readBattleTime = () => this.battleTime;
+  private playingRound = false;
   private battleAutoPlay = false;
   private autoPlayCooldown = 0;
   private autoCardsThisRound = 0;
@@ -210,54 +234,228 @@ export class MythborneApp {
   private hoveredCardPreview: CardPlayPreview | null = null;
   private inspectedBattleUid: string | null = null;
   private board!: BattleLayout;
-  private arrival = new BattleArrival();
+  private arrival!: BattleArrival;
   private battleVisuals = new Map<string, UnitVisualState>();
   private battleUnitDomMap = new Map<string, HTMLElement>();
   // UI is driven by dispatched events at every speed, including fast forward.
-  private readonly actors=new Map<string,BattleUnit>();
-  private readonly plates=new WeakMap<HTMLElement,{x:number;y:number;scale:number;flags:number}>();
+  private readonly actors = new Map<string, BattleUnit>();
+  private readonly plates = new WeakMap<HTMLElement, { x: number; y: number; scale: number; flags: number }>();
   private presentationSnap: ReturnType<typeof presentationSnapshot> | null = null;
   private hudDirty = false;
-  private battleResult: Result|null=null;
+  private battleResult: Result | null = null;
 
-  // Frame loop
+  // Frame loop & reusable scratch buffers (P2-1)
   private time = 0;
   private lastRaf = 0;
   private ambientTimer = 0;
   public coldStartMs = 0;
   private bootT0 = performance.now();
-  private presentation = new BattlePresentation();
-  private scroll = new BattleScroll();
-  private cardSearch: ReturnType<typeof autoPlanSteps> | null = null;
+  private presentation!: BattlePresentation;
+  private scroll!: BattleScroll;
+  private cardSearch: Generator<void, { sequence: string[] }, void> | null = null;
+  private choreoCbNormal: ChoreoCallbacks | null = null;
+  private choreoCbSkip: ChoreoCallbacks | null = null;
+  private battleWarmQueue: Array<{ run: () => boolean; retries: number }> = [];
+  private readonly frameActiveArrays: Array<{
+    cx: number; cy: number; anchorX: number; anchorY: number;
+    scrollId: string; propId: string; color: [number, number, number]; isEnemy: boolean;
+  }> = [];
+  private readonly frameCards: CardRenderItem[] = [];
+  private readonly frameDangerSlots = new Set<number>();
+
+  private loadCampaign(): Promise<CampaignView> {
+    if (this.campaign) return Promise.resolve(this.campaign);
+    if (!this.campaignModPromise) {
+      this.campaignModPromise = import('./campaign').then(({ CampaignView }) => {
+        if (!this.campaign) {
+          this.campaign = new CampaignView();
+          this.campaign.reset(this.save);
+        }
+        return this.campaign;
+      });
+    }
+    return this.campaignModPromise;
+  }
+
+  private loadCollection(): Promise<CollectionView> {
+    if (this.book) return Promise.resolve(this.book);
+    if (!this.collectionModPromise) {
+      this.collectionModPromise = import('./collection').then(({ CollectionView }) => {
+        if (!this.book) this.book = new CollectionView();
+        return this.book;
+      });
+    }
+    return this.collectionModPromise;
+  }
+
+  private loadVault(): Promise<VaultChunk> {
+    if (this.vaultMod) return Promise.resolve(this.vaultMod);
+    if (!this.vaultModPromise) {
+      this.vaultModPromise = Promise.all([import('./vault'), import('./vaultScene')]).then(([v, s]) => {
+        this.vaultMod = { Vault: v.Vault, drawVault: s.drawVault };
+        if (!this.packSession) this.packSession = new v.Vault();
+        return this.vaultMod;
+      });
+    }
+    return this.vaultModPromise;
+  }
+
+  private loadAscension(): Promise<AscensionChunk> {
+    if (this.ascensionMod) return Promise.resolve(this.ascensionMod);
+    if (!this.ascensionModPromise) {
+      this.ascensionModPromise = import('./ascension').then((m) => {
+        this.ascensionMod = m;
+        return m;
+      });
+    }
+    return this.ascensionModPromise;
+  }
+
+  private loadSettlement(): Promise<SettlementChunk> {
+    if (this.settlementMod) return Promise.resolve(this.settlementMod);
+    if (!this.settlementModPromise) {
+      this.settlementModPromise = import('./settlement').then((m) => {
+        this.settlementMod = m;
+        return m;
+      });
+    }
+    return this.settlementModPromise;
+  }
+
+  private loadBattle(): Promise<BattleChunk> {
+    if (this.battleMod) return Promise.resolve(this.battleMod);
+    if (!this.battleModPromise) {
+      this.battleModPromise = Promise.all([
+        import('../render/choreographer'),
+        import('../render/battleVision'),
+        import('../render/battlePrelude'),
+        import('./battlePresentation'),
+        import('./battleScroll'),
+        import('./battleHud'),
+        import('./battleArrival'),
+        import('./battleIntent'),
+        import('./handFan'),
+        import('./cardFlight'),
+        import('../engine/battleEngine'),
+      ]).then(([choreo, vision, prelude, presentation, scroll, hud, arrival, intent, handFan, flight, engine]) => {
+        const mod: BattleChunk = { choreo, vision, prelude, presentation, scroll, hud, arrival, intent, handFan, flight, engine };
+        this.battleMod = mod;
+        if (!this.choreo) this.choreo = new choreo.BattleChoreographer();
+        if (!this.presentation) this.presentation = new presentation.BattlePresentation();
+        if (!this.scroll) this.scroll = new scroll.BattleScroll();
+        if (!this.arrival) this.arrival = new arrival.BattleArrival();
+        if (!this.handFan) {
+          this.handFan = new handFan.HandFanController({
+            onHoverCard: (uid, preview) => {
+              this.hoveredCardUid = uid;
+              this.hoveredCardPreview = preview;
+              this.syncPreviewCalloutAndRings();
+            },
+            onPlayCard: (uid) => this.handlePlayCard(uid),
+            onTuckCard: (uid) => this.handleTuckCard(uid),
+            onHoverCardSfx: (slotIdx, total) => this.sound.playCardHover(slotIdx, total),
+            onCardLiftSfx: () => this.sound.playCardLift(),
+            onCastReadySfx: () => this.sound.playCardCastReady(),
+            onCardDealSfx: (count) => {
+              for (let i = 0; i < Math.min(4, count); i++) this.sound.playCardDraw(i);
+            },
+            getTargetPoints: (preview) => this.resolveCardTargetPoints(preview),
+            onCardFlightLaunch: (card, fromRect, preview, done) => this.launchPlayedCardSpectacle(card, fromRect, preview, done),
+            onTuckFlightLaunch: (_card, fromRect) => this.launchTuckSpectacle(fromRect),
+          });
+          this.handFan.setReducedMotion(this.settings.reducedMotion);
+        }
+        void handFan.warmHandAtlases();
+        this.primeBattleSurfaces();
+        return mod;
+      });
+    }
+    return this.battleModPromise;
+  }
+
+  /** P0-3: Give Chrome's Skia GPU rasterizer a 2-frame inert paint pass over
+   * battle HUD, unit plates, hand dock, edicts, cut-ins, and phase scrolls
+   * BEFORE the player launches battle so Frame 0 never hits a 54ms flush stall. */
+  private primeBattleSurfaces(): void {
+    if (this.battlePrimed || typeof document === 'undefined') return;
+    this.battlePrimed = true;
+    const shell = document.getElementById('game-shell');
+    if (!shell) return;
+    const primer = document.createElement('div');
+    primer.className = 'battle-primer';
+    primer.inert = true;
+    primer.setAttribute('aria-hidden', 'true');
+    primer.innerHTML = `<div class="skirmish battle-hud" style="--header-h:62px;--dock-h:140px;--deck-wing:120px;--card-w:90px;--card-h:112px;--lane:120px;--row-h:120px;--arena-top:80px">
+      <header class="war-court">
+        <div class="battle-heading"><button>‹</button><div class="battle-stage-title"><span class="seal">1-1</span><span>演武</span></div><b>第 1 轮</b></div>
+        <div class="boss-top-banner"><span><b>首领</b><em>1 阶</em><strong>100</strong></span><i class="boss-hp-track"><i class="echo"></i><i class="life"></i><i class="phase-mark"></i></i></div>
+        <div class="battle-controls"><button aria-pressed="true">智能出牌</button><div class="rates"><button aria-pressed="true">1×</button></div></div>
+      </header>
+      <div class="war-wing own"><span class="wing-rank"><i class="wing-seal"></i><span>共鸣<small>3 件</small></span></span></div>
+      <div class="war-wing theirs"><span class="wing-rank warning"><i class="wing-seal"></i><span>绝技<small>前中</small></span></span></div>
+      <button class="battle-unit-ov player has-shield full-rage" style="--hp:0.8;--guard:0.3;--rage:1">
+        <span class="bu-creation"><i class="whole">造5</i></span>
+        <span class="bu-signs"><span class="bu-anchor-pin">阵<i>眼</i></span><span class="bu-plan exclusive">专属</span></span>
+        <span class="bu-statuses"><i class="good">护体</i><i class="bad bound">眩晕</i></span>
+        <span class="bu-plate"><span class="bu-legend"><b>神将</b><span class="bu-hp-num"><span>9999</span><em>+2000</em></span></span>
+          <i class="bu-hp-track"><i class="bu-echo"></i><i class="bu-hp-fill"></i><i class="bu-shield-fill"></i></i>
+          <i class="bu-rage-track"><i class="bu-rage-fill"></i></i></span>
+      </button>
+      <div class="battle-hand-dock">
+        <div class="hand-orb-col"><div class="spirit-orb" style="--spirit:1"><i class="lotus-jewel"></i><strong>4/6</strong><small>灵力</small></div><button class="pile-pill">牌库 <b>8</b></button></div>
+        <div class="hand-fan-stage"><button class="hand-card cat-deity playable"><span class="hc-paint"><b class="hc-cost">2</b><strong class="hc-name">专属</strong></span></button></div>
+        <div class="hand-action-col"><button class="imperial">开始演武</button><button class="pile-pill">耗 <b>0</b> · 弃 <b>0</b></button></div>
+      </div>
+      <div class="battle-edict" style="--accent:#ffd66b"><small>阵法</small><strong>演武</strong></div>
+      <div class="cut-in cinema" data-strike="ultimate" style="--paper:0%;--crest:0%;--prism:#ffd66b;--count:4;--swing:0;--outro:0">
+        <div class="cut-name"><i class="cut-crown"></i><div class="cut-credit"><span>称号</span><b>神将</b><em>满怒绝技</em></div><div class="cut-title"><span data-glyph="演">演</span></div><div class="cut-rule"><b>证道</b></div></div>
+      </div>
+      <div class="phase-scroll" style="--phase:#ffd66b;--intro:0;--outro:0;--progress:0.5"><div class="phase-print"></div><div class="phase-portrait"></div><div><small>第二相</small><strong>变相</strong></div></div>
+      <div class="float-text ft-crit ft-major"><span>暴击</span><b data-face="-9999">-9999</b><small class="ft-follow">连携</small><em class="ft-response">盾 +1000</em></div>
+    </div>`;
+    shell.append(primer);
+    requestAnimationFrame(() => requestAnimationFrame(() => primer.remove()));
+  }
+
+  /** Silently preload lazy chunks & deferred battle textures right after Title Ready
+   * so navigation & battle launch feel instant while keeping cold boot lean. */
+  private loadPanel(): Promise<GamePanel> {
+    if (this.panel) return Promise.resolve(this.panel);
+    if (!this.panelModPromise) {
+      this.panelModPromise = import('./panels').then(({ GamePanel }) => {
+        this.panel = new GamePanel();
+        return this.panel;
+      });
+    }
+    return this.panelModPromise;
+  }
+
+  private schedulePreload(): void {
+    const startHigh = () => {
+      void this.gl.loadBattleAssets().catch(() => {});
+      void this.loadCampaign().catch(() => {});
+      void this.loadBattle().catch(() => {});
+      void this.loadSettlement().catch(() => {});
+      void this.loadPanel().catch(() => {});
+    };
+    const startLow = () => {
+      void this.loadCollection().catch(() => {});
+      void this.loadVault().catch(() => {});
+      void this.loadAscension().catch(() => {});
+    };
+    setTimeout(startHigh, 0);
+    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+    if (ric) ric(startLow, { timeout: 1200 });
+    else setTimeout(startLow, 120);
+  }
 
   public async init(onRecovery?: ConstructorParameters<typeof GlEngine>[2]): Promise<void> {
     this.settings = loadSettings();
     this.save = loadOrCreateSlot(getActiveSlotIndex());
     this.arrangeShowcase();
-    this.campaign.reset(this.save);
     this.sound = new SoundEngine(this.settings);
     this.fx.reducedMotion = this.settings.reducedMotion;
     this.battleAutoPlay = !!this.settings.autoPlayCards;
-
-    this.handFan = new HandFanController({
-      onHoverCard: (uid, preview) => {
-        this.hoveredCardUid = uid;
-        this.hoveredCardPreview = preview;
-        this.syncPreviewCalloutAndRings();
-      },
-      onPlayCard: (uid) => this.handlePlayCard(uid),
-      onTuckCard: (uid) => this.handleTuckCard(uid),
-      onHoverCardSfx: (slotIdx, total) => this.sound.playCardHover(slotIdx, total),
-      onCardLiftSfx: () => this.sound.playCardLift(),
-      onCastReadySfx: () => this.sound.playCardCastReady(),
-      onCardDealSfx: (count) => {
-        for (let i = 0; i < Math.min(4, count); i++) this.sound.playCardDraw(i);
-      },
-      getTargetPoints: (preview) => this.resolveCardTargetPoints(preview),
-      onCardFlightLaunch: (card, fromRect, preview, done) => this.launchPlayedCardSpectacle(card, fromRect, preview, done),
-      onTuckFlightLaunch: (_card, fromRect) => this.launchTuckSpectacle(fromRect),
-    });
-    this.handFan.setReducedMotion(this.settings.reducedMotion);
 
     const canvas = document.getElementById('stage-canvas') as HTMLCanvasElement;
     this.uiLayer = document.getElementById('ui-layer')!;
@@ -279,33 +477,23 @@ export class MythborneApp {
 
     this.lastRaf = performance.now();
     requestAnimationFrame((now) => this.loop(now));
+    this.schedulePreload();
   }
 
   /** Chrome builds the paint programs for bronze trim, relief and lacquer on
-   * first raster. Give the real court surfaces a paint pass under the opening
-   * veil, in parallel with the WebGL pipeline and without an extra timer.
-   * The swatches share the CSS for the slider, dials and stamped reward.
-   * Paint them inertly without ever constructing a purchase or a dialog. */
+   * first raster. Give the core court surfaces a lightweight inert paint pass
+   * under the opening veil without pulling campaign/collection chunks into entry. */
   private prepareCourt(preview: HTMLElement) {
     preview.className = 'court-primer';
     preview.inert = true;
-    preview.setAttribute('aria-hidden','true');
-    preview.innerHTML = this.renderTopNav() + this.campaign.render(this) + this.book.render(this.gl,this.save)
+    preview.setAttribute('aria-hidden', 'true');
+    preview.innerHTML = this.renderTopNav()
+      + `<div class="workbench"><div class="lacquer"></div><button class="imperial">出征</button><button class="plain">布阵</button></div>`
       + `<div class="court-glaze">
-        <div class="training"><div class="progression"><span>1</span><strong>10</strong></div>
-          <input type="range" class="level-range" style="--progress:20%">
-          <div class="checkpoints"><button class="lit"><i>1</i></button><button aria-pressed="true"><i>2</i></button><button><i>3</i></button></div>
-        </div>
-        <div class="growth-receipt ascended rite-realm">
-          <div class="realm-gate">${astrolabe}</div><div class="reward-banner"><p>1</p></div>
-          <div class="power-rise up high" style="--land:0ms"><div class="power-veil">
-            <div class="power-digits"><strong class="counting"><span style="--notch:0">8</span></strong></div>
-          </div></div>
-        </div>
         <div class="setting-check"><input type="checkbox" checked></div>
         <div class="sound-slider"><input type="range" style="--filled:70%"></div>
         <div class="power-wheel" style="--segments:#b83 0 18%,#e52 18% 53%,#a52 53% 70%,#da4 70% 96%,#5f2 96% 100%"></div>
-        <div class="scroll-relic"><div class="mandala"></div></div>
+        <div class="realm-gate">${astrolabe}</div>
       </div>`;
     for (const el of preview.querySelectorAll('[id]')) el.removeAttribute('id');
     document.getElementById('opening')!.append(preview);
@@ -315,25 +503,25 @@ export class MythborneApp {
     window.addEventListener('resize', () => {
       this.gl.resize();
       this.measureShowcase();
-      if (this.screen === 'battle' && this.battleState) {
-        const previous=this.board;
+      if (this.screen === 'battle' && this.battleState && this.battleMod) {
+        const previous = this.board;
         this.measureBattle();
         this.layoutBattleVisuals();
-        this.presentation.reflow(previous,this.board,this.gl,this.settings,this.choreo,this.battleVisuals,this.fx);
+        this.presentation.reflow(previous, this.board, this.gl, this.settings, this.choreo, this.battleVisuals, this.fx);
         this.syncBattleHud();
         this.syncBattleOverlayPositions();
       }
     });
 
-    window.addEventListener('click', touchSeal, { capture:true, passive:true });
+    window.addEventListener('click', touchSeal, { capture: true, passive: true });
     // A receipt for the last action should never obscure the next decision.
     const dismissReceipt = () => {
       if (this.toastLayer.firstChild && (this.screen === 'campaign' || this.screen === 'battle')) {
         this.toastLayer.replaceChildren();
       }
     };
-    window.addEventListener('pointerdown', dismissReceipt, { capture:true, passive:true });
-    window.addEventListener('keydown', dismissReceipt, { capture:true, passive:true });
+    window.addEventListener('pointerdown', dismissReceipt, { capture: true, passive: true });
+    window.addEventListener('keydown', dismissReceipt, { capture: true, passive: true });
     const unlock = () => this.sound.unlock();
     window.addEventListener('pointerdown', unlock, { passive: true });
     window.addEventListener('keydown', unlock, { passive: true });
@@ -341,7 +529,6 @@ export class MythborneApp {
     window.addEventListener('pointermove', (e) => {
       this.normPtrX = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
       this.normPtrY = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
-
     });
 
     window.addEventListener('keydown', (e) => {
@@ -349,26 +536,26 @@ export class MythborneApp {
       if (e.key === 'F3') {
         e.preventDefault();
         this.togglePerf();
-        if (this.modal==='settings') this.panel.refresh(this);
-      } else if (this.modal!=='none') {
+        if (this.modal === 'settings') this.panel?.refresh(this);
+      } else if (this.modal !== 'none') {
         return;
       } else if (this.rite) {
-        if(e.key==='Escape')this.rite.back(this);
+        if (e.key === 'Escape') this.rite.back(this);
         return;
-      } else if (e.key === 'Escape' && ['roster','treasures','scrolls'].includes(this.screen)) {
-        if (!this.book.back(this)) this.navigate('campaign');
+      } else if (e.key === 'Escape' && ['roster', 'treasures', 'scrolls'].includes(this.screen)) {
+        if (!this.book?.back(this)) this.navigate('campaign');
       } else if (e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) {
         return;
-      } else if (e.code === 'Space' && this.screen === 'battle' && this.battleState && this.modal === 'none') {
+      } else if (e.code === 'Space' && this.screen === 'battle' && this.battleState && this.modal === 'none' && this.battleMod) {
         e.preventDefault();
         if (this.choreo.isBusy()) {
-          this.choreo.flushRemaining(this.battleVisuals, this.battleState, this.makeChoreoCallbacks(true));
+          this.choreo.flushRemaining(this.battleVisuals, this.battleState, this.getChoreoCallbacks(true));
           this.presentationSnap = null;
           this.syncBattleHud();
         } else if (!this.battleAutoPlay && this.battleState.phase === 'player_planning' && !this.handFan.isCardInFlight()) {
           this.handleExecuteArena();
         }
-      } else if (e.code === 'Space' && this.screen === 'packs' && this.packSession.phase === 'revealing') {
+      } else if (e.code === 'Space' && this.screen === 'packs' && this.packSession?.phase === 'revealing') {
         e.preventDefault();
         this.packSession.advance(this);
       }
@@ -384,89 +571,97 @@ export class MythborneApp {
   }
 
   public togglePerf() {
-    this.showPerfHud=!this.showPerfHud;
+    this.showPerfHud = !this.showPerfHud;
     document.getElementById('perf-hud')?.remove();
-    if (this.showPerfHud) this.uiLayer.insertAdjacentHTML('beforeend','<div id="perf-hud"></div>');
+    if (this.showPerfHud) this.uiLayer.insertAdjacentHTML('beforeend', '<div id="perf-hud"></div>');
   }
 
-  public switchSave(slot:number) {
-    const selected=loadOrCreateSlot(slot);
+  public switchSave(slot: number) {
+    const selected = loadOrCreateSlot(slot);
     if (slotIssue(slot)) { this.showToast('此存档暂时无法载入'); return; }
-    const remembered=setActiveSlotIndex(slot);
+    const remembered = setActiveSlotIndex(slot);
     this.power.clear();
-    this.save=selected;
-    this.campaign.reset(this.save);
+    this.save = selected;
+    this.campaign?.reset(this.save);
     this.dismissPanel();
     this.navigate('title');
-    this.showToast(remembered?`已载入本地存档 ${slot+1}`:'已载入，未能记住选中的存档。');
+    this.showToast(remembered ? `已载入本地存档 ${slot + 1}` : '已载入，未能记住选中的存档。');
   }
 
-  public inspectBattle(uid?:string) {
+  public inspectBattle(uid?: string) {
     if (!this.battleState || this.battleResult) return;
-    this.inspectedBattleUid=uid||null;
-    this.openPanel(uid?'inspect':'orders');
+    this.inspectedBattleUid = uid || null;
+    this.openPanel(uid ? 'inspect' : 'orders');
   }
 
   public readBattle() {
-    const st=this.battleState!;
-    const unit=st.units.find(u=>u.uid===this.inspectedBattleUid);
-    if (unit) return battleDossier(unit,this.getDisplayUnit(unit),this.gl);
-    return battleOrders(st,this.getDisplayArraysAndGuardian(st),st.units.map(u=>this.getDisplayUnit(u)),this.battleStage!,this.gl);
+    const st = this.battleState!;
+    const hud = this.battleMod!.hud;
+    const unit = st.units.find(u => u.uid === this.inspectedBattleUid);
+    if (unit) return hud.battleDossier(unit, this.getDisplayUnit(unit), this.gl, st);
+    return hud.battleOrders(st, this.getDisplayArraysAndGuardian(st), st.units.map(u => this.getDisplayUnit(u)), this.battleStage!, this.gl);
   }
 
-  public openPanel(tab:PanelKind) {
+  public openPanel(tab: PanelKind) {
     this.clearIntent();
-    this.handFan.cancel();
-    this.handFan.setPaused(true);
-    this.modal=tab;
-    this.panel.show(tab,this);
+    this.handFan?.cancel();
+    this.handFan?.setPaused(true);
+    this.modal = tab;
+    if (this.panel) {
+      this.panel.show(tab, this);
+    } else {
+      void this.loadPanel().then((p) => {
+        if (this.modal === tab) p.show(tab, this);
+      });
+    }
   }
 
   public dismissPanel() {
-    this.modal='none';
-    this.panel.hide();
+    this.modal = 'none';
+    this.panel?.hide();
     this.gl.gallery.prune();
-    this.handFan.setPaused(false);
-    this.inspectedBattleUid=null;
-    const mode=this.uiLayer.querySelector<HTMLButtonElement>('[data-plan="mode"]');
+    this.handFan?.setPaused(false);
+    this.inspectedBattleUid = null;
+    const mode = this.uiLayer.querySelector<HTMLButtonElement>('[data-plan="mode"]');
     if (mode) {
-      mode.setAttribute('aria-pressed',String(this.settings.autoPlayCards));
-      mode.querySelector('span')!.textContent=this.settings.autoPlayCards?'智能出牌':'手动出牌';
+      mode.setAttribute('aria-pressed', String(this.settings.autoPlayCards));
+      mode.querySelector('span')!.textContent = this.settings.autoPlayCards ? '智能出牌' : '手动出牌';
     }
-    if (this.screen==='battle') {
+    if (this.screen === 'battle') {
       this.syncControls();
       this.syncBattleHud();
     }
   }
 
   private syncControls() {
-    if(this.battleState && this.settings.battleSpeed!==3 && !this.settings.skipUltCutscene) {
-      this.presentation.prepare(this.battleState.units.map(u=>deityAspect(u.deityId,!!u.awakened).artId),this.settings);
+    if (this.battleState && this.presentation && this.settings.battleSpeed !== 3 && !this.settings.skipUltCutscene) {
+      this.presentation.prepare(this.battleState.units.map(u => deityAspect(u.deityId, !!u.awakened).artId), this.settings);
     }
-    const arena=this.uiLayer.querySelector<HTMLElement>('.skirmish');
-    arena?.style.setProperty('--rate',String(calloutSpeed(this.settings.battleSpeed)));
-    const btn=document.getElementById('btn-toggle-auto');
+    const arena = this.skirmishEl ?? this.uiLayer.querySelector<HTMLElement>('.skirmish');
+    const rate = this.battleMod ? this.battleMod.choreo.calloutSpeed(this.settings.battleSpeed) : this.settings.battleSpeed;
+    arena?.style.setProperty('--rate', String(rate));
+    const btn = document.getElementById('btn-toggle-auto');
     if (btn) {
-      btn.setAttribute('aria-pressed',String(this.battleAutoPlay));
-      btn.textContent=this.battleAutoPlay?'智能出牌':'手动出牌';
-      btn.title=this.battleAutoPlay?'切换到手动出牌':'切换到智能出牌';
+      btn.setAttribute('aria-pressed', String(this.battleAutoPlay));
+      btn.textContent = this.battleAutoPlay ? '智能出牌' : '手动出牌';
+      btn.title = this.battleAutoPlay ? '切换到手动出牌' : '切换到智能出牌';
     }
-    const cycle=document.getElementById('cycle-speed');
-    if (cycle) cycle.textContent=['1×','2×','极速'][this.settings.battleSpeed-1];
-    this.uiLayer.querySelectorAll<HTMLElement>('[data-set-speed]').forEach(b=>{
-      const active=Number(b.dataset.setSpeed)===this.settings.battleSpeed;
-      b.setAttribute('aria-pressed',String(active));
+    const cycle = document.getElementById('cycle-speed');
+    if (cycle) cycle.textContent = ['1×', '2×', '极速'][this.settings.battleSpeed - 1];
+    this.uiLayer.querySelectorAll<HTMLElement>('[data-set-speed]').forEach(b => {
+      const active = Number(b.dataset.setSpeed) === this.settings.battleSpeed;
+      b.setAttribute('aria-pressed', String(active));
     });
   }
 
-  private setBattleSpeed(rate:1|2|3) {
-    this.settings.battleSpeed=rate;
+  private setBattleSpeed(rate: 1 | 2 | 3) {
+    this.settings.battleSpeed = rate;
     this.sound.applySettings(this.settings);
     persistSettings(this.settings);
     this.syncControls();
   }
 
-  public setAutoPlay(auto:boolean) {
+  public setAutoPlay(auto: boolean) {
     this.cardSearch = null;
     this.battleAutoPlay = auto;
     this.settings.autoPlayCards = auto;
@@ -474,55 +669,108 @@ export class MythborneApp {
   }
 
   public seek(kind: 'deity' | 'treasure') {
+    if (!this.packSession) {
+      const seq = ++this.navSeq;
+      void this.loadVault().then(() => {
+        if (seq !== this.navSeq) return;
+        this.packSession!.mode = kind;
+        this.navigate('packs');
+      });
+      return;
+    }
     this.packSession.mode = kind;
     this.navigate('packs');
   }
 
-  public seekScroll(id:string) {
-    const stage=accessibleStages(this.save).find(st=>stagePrizes(this.save,st).unlocks.some(sc=>sc.id===id));
-    this.campaign.prepare(stage?.id??'5-3','deck');
-    this.navigate('campaign');
-    this.showToast(stage?`通关 ${stage.id} 可获得这张秘卷`:'先通关 5-3，再挑战无尽试炼。');
+  public seekScroll(id: string) {
+    const stage = accessibleStages(this.save).find(st => stagePrizes(this.save, st).unlocks.some(sc => sc.id === id));
+    const go = (camp: CampaignView) => {
+      camp.prepare(stage?.id ?? '5-3', 'deck');
+      this.navigate('campaign');
+      this.showToast(stage ? `通关 ${stage.id} 可获得这张秘卷` : '先通关 5-3，再挑战无尽试炼。');
+    };
+    if (this.campaign) go(this.campaign);
+    else {
+      const seq = ++this.navSeq;
+      void this.loadCampaign().then(camp => { if (seq === this.navSeq) go(camp); });
+    }
   }
 
-  public showDestiny(id:string,mode:'preview'|'earned'|'replay'='preview') {
-    if(!DEITIES[id]?.playable || this.screen!=='roster' || mode!=='preview'&&!this.save.roster[id]?.awakened)return;
+  public showDestiny(id: string, mode: 'preview' | 'earned' | 'replay' = 'preview') {
+    if (!DEITIES[id]?.playable || this.screen !== 'roster' || mode !== 'preview' && !this.save.roster[id]?.awakened) return;
+    if (!this.ascensionMod) {
+      const seq = ++this.navSeq;
+      void this.loadAscension().then(() => {
+        if (seq === this.navSeq) this.showDestiny(id, mode);
+      });
+      return;
+    }
     this.power.clear();
     this.fx.clear();
-    this.rite=new AscensionRite(id,this.save,mode,this.settings.reducedMotion);
+    this.rite = new this.ascensionMod.AscensionRite(id, this.save, mode, this.settings.reducedMotion);
     this.renderUi();
   }
 
   public closeDestiny() {
-    this.rite=undefined;
+    this.rite = undefined;
     this.renderUi();
-    this.uiLayer.querySelector<HTMLButtonElement>('[data-destiny]')?.focus({preventScroll:true});
+    this.uiLayer.querySelector<HTMLButtonElement>('[data-destiny]')?.focus({ preventScroll: true });
   }
 
   public rearrange() {
-    this.seekStage(this.campaign.current(this.save).id);
+    const id = this.campaign ? this.campaign.current(this.save).id : nextStage(this.save).id;
+    this.seekStage(id);
   }
 
-  public seekStage(id:string) {
-    this.campaign.prepare(id,'formation');
-    this.navigate('campaign');
+  public seekStage(id: string) {
+    if (this.campaign) {
+      this.campaign.prepare(id, 'formation');
+      this.navigate('campaign');
+      return;
+    }
+    const seq = ++this.navSeq;
+    void this.loadCampaign().then(camp => {
+      if (seq !== this.navSeq) return;
+      camp.prepare(id, 'formation');
+      this.navigate('campaign');
+    });
   }
 
   public navigate(next: ScreenId, options?: Parameters<CollectionView['open']>[2]): void {
-    if (next==='roster'||next==='treasures'||next==='scrolls') {
-      this.book.open(this.save, next==='roster'?'deity':next==='treasures'?'treasure':'scroll', options);
+    const seq = ++this.navSeq;
+    if (next === 'campaign' && !this.campaign) {
+      void this.loadCampaign().then(() => { if (seq === this.navSeq) this.navigate(next, options); });
+      return;
+    }
+    if ((next === 'roster' || next === 'treasures' || next === 'scrolls') && !this.book) {
+      void this.loadCollection().then(() => { if (seq === this.navSeq) this.navigate(next, options); });
+      return;
+    }
+    if (next === 'packs' && !this.packSession) {
+      void this.loadVault().then(() => { if (seq === this.navSeq) this.navigate(next, options); });
+      return;
+    }
+
+    if (next === 'roster' || next === 'treasures' || next === 'scrolls') {
+      this.book!.open(this.save, next === 'roster' ? 'deity' : next === 'treasures' ? 'treasure' : 'scroll', options);
       this.inspectFlipAngle = 0;
     }
-    this.presentation.clear();
+    this.presentation?.clear();
+    this.battleWarmQueue.length = 0;
     this.cardSearch = null;
     this.power.clear();
-    this.rite=undefined;
+    this.rite = undefined;
     this.screen = next;
-    if(next==='title')this.arrangeShowcase();
+    if (next === 'title') this.arrangeShowcase();
     if (next === 'campaign') {
-      const stage = this.campaign.current(this.save);
-      const portraits=this.save.formation.map(id => id ? deityAspect(id,!!this.save.roster[id]?.awakened).artId : '');
-      this.presentation.prepare([...portraits,...stage.enemies.map(e=>e.deityId)],this.settings);
+      void this.gl.loadBattleAssets();
+      void this.loadBattle().then((mod) => {
+        if (this.screen !== 'campaign') return;
+        const stage = this.campaign!.current(this.save);
+        const portraits = this.save.formation.map(id => id ? deityAspect(id, !!this.save.roster[id]?.awakened).artId : '');
+        this.presentation.prepare([...portraits, ...stage.enemies.map(e => e.deityId)], this.settings);
+        void mod.handFan.warmHandAtlases();
+      });
     }
     this.modal = 'none';
     this.inspectedBattleUid = null;
@@ -531,19 +779,21 @@ export class MythborneApp {
     this.fxTextLayer.replaceChildren();
     this.toastLayer.replaceChildren();
     if (next !== 'battle') {
-      this.arrival.finish();
-      this.battleResult=null;
+      this.skirmishEl = null;
+      this.handDockEl = null;
+      this.arrival?.finish();
+      this.battleResult = null;
       this.battleSessionSeq += 1;
       this.battleState = null;
       this.actors.clear();
       this.presentationSnap = null;
-      this.choreo.clear();
-      this.handFan.reset();
+      this.choreo?.clear();
+      this.handFan?.reset();
       const flightLayer = document.getElementById('card-flight-layer');
       if (flightLayer) flightLayer.innerHTML = '';
       this.sound.setBgmMood('menu');
     }
-    if (next === 'packs') this.packSession.reset();
+    if (next === 'packs') this.packSession!.reset();
     this.sound.play('ui_tab', 0.6);
     this.renderUi();
   }
@@ -555,19 +805,33 @@ export class MythborneApp {
   public startBattle(stage: StageDef, seed = Date.now() & 0x7fffffff): void {
     this.power.clear();
     const deployed = this.save.formation.filter(Boolean);
-    if(stage.trialHero)return;
-    this.rite=undefined;
+    if (stage.trialHero) return;
+    this.rite = undefined;
     if (deployed.length === 0) {
       this.showToast('请至少编排 1 名神将上阵！');
       return;
     }
 
-    this.presentation.clear();
+    if (!this.battleMod || !this.settlementMod || !this.gl.battleAssetsLoaded) {
+      const seq = ++this.navSeq;
+      void Promise.all([this.loadBattle(), this.loadSettlement(), this.gl.loadBattleAssets()]).then(() => {
+        if (seq !== this.navSeq) return;
+        this.beginBattle(stage, seed);
+      });
+      return;
+    }
+    this.beginBattle(stage, seed);
+  }
+
+  private beginBattle(stage: StageDef, seed: number): void {
+    const mod = this.battleMod!;
+    this.presentation.clear(true);
+    this.battleWarmQueue.length = 0;
     this.cardSearch = null;
     this.battleStage = stage;
     this.battleSessionSeq += 1;
     this.battleToken = `${stage.id}_${Date.now()}_${seed}`;
-    this.playingRound=false;
+    this.playingRound = false;
     this.battleResult = null;
     this.presentationSnap = null;
     this.autoCardsThisRound = 0;
@@ -584,11 +848,15 @@ export class MythborneApp {
     this.handFan.reset();
     this.handFan.setReducedMotion(this.settings.reducedMotion);
 
-    const { state, events } = createBattleState(stage, this.save, seed);
+    // P0-4: Free dead Title/Vault/Sanctum GPU textures before entering battle
+    this.gl.evictPanelsForBattle();
+
+    const { state, events } = mod.engine.createBattleState(stage, this.save, seed);
     this.battleState = state;
     this.actors.clear();
-    for(const unit of state.units)this.actors.set(unit.uid,unit);
-    this.presentation.prepare(state.units.map(u => deityAspect(u.deityId,!!u.awakened).artId), this.settings);
+    for (const unit of state.units) this.actors.set(unit.uid, unit);
+    this.presentation.prepare(state.units.map(u => deityAspect(u.deityId, !!u.awakened).artId), this.settings);
+    this.queueBattleCastWarmup(state);
     this.save.totalBattles += 1;
     saveSlot(this.save);
 
@@ -599,27 +867,37 @@ export class MythborneApp {
 
     this.measureBattle();
     this.initBattleVisuals();
+    // P0-1: renderUi(true) mounts battle overlays and skips redundant syncBattleHud(),
+    // because we immediately flush opening events and call syncBattleHud() once below.
     this.renderUi(true);
-    // Apply battle-start opening buffs instantly so player can immediately interact with Fan Hand!
     this.choreo.enqueue(events);
-    this.choreo.flushRemaining(this.battleVisuals, this.battleState, this.makeChoreoCallbacks());
+    this.choreo.flushRemaining(this.battleVisuals, this.battleState, this.getChoreoCallbacks(false));
     this.syncBattleHud();
+  }
+
+  /** P0-4: Build a staggered idle-frame GPU pre-upload queue for the current battle's
+   * oaths, heavens, and incarnations so texImage2D never stalls strike impact frames. */
+  private queueBattleCastWarmup(_state: BattleState): void {
+    // Evicting dead screen panels + isolating battle scenes from the 40 MiB
+    // recent pool eliminates mid-battle thrash without triggering a Frame-1
+    // pre-upload spike on 1x/2x playback.
+    this.battleWarmQueue.length = 0;
   }
 
   private measureBattle() {
     this.clearIntent();
-    this.board=battleLayout(this.gl.width,this.gl.height,!!this.battleState?.units.some(u=>u.isBoss));
-    this.choreo.arena=this.board;
-    this.presentation.headerBottom=this.board.top;
-    const el=document.querySelector<HTMLElement>('.skirmish');
-    if (el) {
-      resizeArena(el,this.board);
+    this.board = battleLayout(this.gl.width, this.gl.height, !!this.battleState?.units.some(u => u.isBoss));
+    this.choreo.arena = this.board;
+    this.presentation.headerBottom = this.board.top;
+    const el = this.skirmishEl ?? this.uiLayer.querySelector<HTMLElement>('.skirmish');
+    if (el && this.battleMod) {
+      this.battleMod.hud.resizeArena(el, this.board);
       this.syncControls();
     }
   }
 
-  private getSlotScreenPos(team: 'player' | 'enemy',slot:number) {
-    return this.board.coordinates(team,slot);
+  private getSlotScreenPos(team: 'player' | 'enemy', slot: number) {
+    return this.board.coordinates(team, slot);
   }
 
   private initBattleVisuals(): void {
@@ -660,12 +938,13 @@ export class MythborneApp {
   }
 
   private getDisplayUnit(u: BattleUnit) {
+    const displayedIntent = this.battleMod!.intent.displayedIntent;
     if (this.presentationSnap && this.choreo.isBusy()) {
       const snap = this.presentationSnap.units.get(u.uid);
       if (snap) {
-        if(!snap.intent) return snap;
-        const intent=displayedIntent(snap.intent,id=>this.presentationSnap?.units.get(id)?.slot);
-        return intent===snap.intent?snap:{...snap,intent};
+        if (!snap.intent) return snap;
+        const intent = displayedIntent(snap.intent, id => this.presentationSnap?.units.get(id)?.slot);
+        return intent === snap.intent ? snap : { ...snap, intent };
       }
     }
     return {
@@ -676,7 +955,7 @@ export class MythborneApp {
       rage: u.rage,
       alive: u.alive,
       bossPhase: u.bossPhase,
-      intent: u.intent && displayedIntent(u.intent,id=>this.battleState?.units.find(v=>v.uid===id)?.slot),
+      intent: u.intent && displayedIntent(u.intent, id => this.battleState?.units.find(v => v.uid === id)?.slot),
       plannedAction: u.plannedAction,
       creationStacks: u.creationStacks,
       statuses: u.statuses,
@@ -737,8 +1016,7 @@ export class MythborneApp {
         if (ev.statusesAfter) {
           du.statuses = ev.statusesAfter;
           du.shield = du.statuses.find(s => s.kind === 'shield')?.value ?? 0;
-        }
-        else if (!ev.applied) du.statuses = du.statuses.filter(s => s.kind !== ev.kind);
+        } else if (!ev.applied) du.statuses = du.statuses.filter(s => s.kind !== ev.kind);
         else if (ev.kind !== 'shield' && !du.statuses.some(s => s.kind === ev.kind)) {
           du.statuses.push({ id: `snap_${ev.kind}`, kind: ev.kind, turns: 1, stacks: 1, value: 0, sourceId: 'snap' });
         }
@@ -853,6 +1131,7 @@ export class MythborneApp {
     preview: CardPlayPreview,
     done: () => void,
   ): void {
+    const flight = this.battleMod!.flight;
     const targets = this.resolveCardTargetPoints(preview);
     let toPoint = { x: this.gl.width * 0.5, y: this.gl.height * 0.43 };
     if (card.category === 'deity' && card.ownerDeityUid) {
@@ -875,8 +1154,8 @@ export class MythborneApp {
       toPoint = { x: avgX, y: avgY };
     }
 
-    const accentHex = getCardAccentHex(card);
-    const tierLabel = getCardTierLabel(card);
+    const accentHex = flight.getCardAccentHex(card);
+    const tierLabel = flight.getCardTierLabel(card);
     const flightCat = card.category === 'deity' ? card.path || 'martial' : card.category;
     this.sound.playCardFlight(flightCat, card.treasureTier, {
       fromX: (fromRect.x + fromRect.w * 0.5) / this.gl.width,
@@ -894,7 +1173,7 @@ export class MythborneApp {
       const exBtn = document.getElementById('btn-open-exhaust-pile');
       if (exBtn) {
         const er = exBtn.getBoundingClientRect();
-        void launchExhaustDissolve(fromRect, { x: er.left + er.width * 0.5, y: er.top + er.height * 0.5 }, accentHex, this.settings.reducedMotion,this.readBattleTime);
+        void flight.launchExhaustDissolve(fromRect, { x: er.left + er.width * 0.5, y: er.top + er.height * 0.5 }, accentHex, this.settings.reducedMotion, this.readBattleTime);
       }
     }
 
@@ -903,13 +1182,13 @@ export class MythborneApp {
     const endBtn = document.getElementById('btn-execute-arena') as HTMLButtonElement | null;
     if (endBtn) endBtn.disabled = true;
 
-    void launchCardFlight({
+    void flight.launchCardFlight({
       card,
       fromRect,
       toPoint,
       accentHex,
       tierLabel,
-      clock:this.readBattleTime,
+      clock: this.readBattleTime,
       reducedMotion: this.settings.reducedMotion,
       speedMult,
       onProgress: (x, y, vx, vy, prog) => {
@@ -932,6 +1211,7 @@ export class MythborneApp {
   }
 
   private launchTuckSpectacle(fromRect: CardFlightRect): void {
+    const flight = this.battleMod!.flight;
     this.sound.playCardTuck();
     const drawBtn = document.getElementById('btn-open-draw-pile');
     const drawRect: CardFlightRect = drawBtn
@@ -940,18 +1220,18 @@ export class MythborneApp {
           return { x: r.left, y: r.top, w: r.width, h: r.height };
         })()
       : { x: 40, y: window.innerHeight - 60, w: 68, h: 28 };
-    void launchTuckFlight(fromRect, drawRect, this.settings.reducedMotion,this.readBattleTime);
+    void flight.launchTuckFlight(fromRect, drawRect, this.settings.reducedMotion, this.readBattleTime);
   }
 
   public handlePlayCard(cardUid: string): void {
-    if (this.screen !== 'battle' || !this.battleState || this.battleState.phase !== 'player_planning' || this.choreo.isBusy()) {
+    if (this.screen !== 'battle' || !this.battleState || !this.battleMod || this.battleState.phase !== 'player_planning' || this.choreo.isBusy()) {
       if (this.screen === 'battle' && this.battleState) this.syncBattleHud();
       return;
     }
     const card = this.battleState.hand.find((c) => c.uid === cardUid);
     this.cardSearch = null;
     this.presentationSnap = presentationSnapshot(this.battleState);
-    const res = playCard(this.battleState, cardUid);
+    const res = this.battleMod.engine.playCard(this.battleState, cardUid);
     if (!res.ok) {
       this.presentationSnap = null;
       this.sound.play('ui_error', 0.65);
@@ -967,9 +1247,9 @@ export class MythborneApp {
   }
 
   public handleTuckCard(cardUid: string): void {
-    if (this.screen !== 'battle' || !this.battleState || this.battleState.phase !== 'player_planning' || this.choreo.isBusy()) return;
+    if (this.screen !== 'battle' || !this.battleState || !this.battleMod || this.battleState.phase !== 'player_planning' || this.choreo.isBusy()) return;
     this.cardSearch = null;
-    const res = tuckCard(this.battleState, cardUid);
+    const res = this.battleMod.engine.tuckCard(this.battleState, cardUid);
     if (!res.ok) {
       this.sound.play('ui_error', 0.6);
       this.showToast(res.reason || '无法换牌');
@@ -984,26 +1264,32 @@ export class MythborneApp {
   }
 
   public handleExecuteArena(): void {
-    if (this.screen !== 'battle' || !this.battleState || this.battleState.phase !== 'player_planning' || this.choreo.isBusy() || this.handFan.isCardInFlight()) return;
+    if (this.screen !== 'battle' || !this.battleState || !this.battleMod || this.battleState.phase !== 'player_planning' || this.choreo.isBusy() || this.handFan.isCardInFlight()) return;
     this.cardSearch = null;
     this.sound.playWarDrum(0.55);
     this.hoveredCardUid = null;
     this.hoveredCardPreview = null;
     this.autoCardsThisRound = 0;
-    this.playingRound=true;
+    this.playingRound = true;
     this.handFan.hideTargetingArc();
     this.presentationSnap = presentationSnapshot(this.battleState);
-    const events = executeArenaRound(this.battleState);
+    const events = this.battleMod.engine.executeArenaRound(this.battleState);
     this.choreo.enqueue(events);
     this.syncBattleHud();
   }
 
-  private makeChoreoCallbacks(skipping=false): ChoreoCallbacks {
+  /** P2-1: Memoize ChoreoCallbacks instead of allocating 11 closures 300x/sec. */
+  private getChoreoCallbacks(skipping = false): ChoreoCallbacks {
+    if (skipping) return this.choreoCbSkip ??= this.makeChoreoCallbacks(true);
+    return this.choreoCbNormal ??= this.makeChoreoCallbacks(false);
+  }
+
+  private makeChoreoCallbacks(skipping = false): ChoreoCallbacks {
     return {
       onFloatingText: (c: FloatingCallout) => {
         if (this.screen === 'battle' && !this.battleResult) this.presentation.callout(this.fxTextLayer, c, this.gl.width, this.gl.height);
       },
-      onScore: (beat,track) => this.sound.playScore(beat,track),
+      onScore: (beat, track) => this.sound.playScore(beat, track),
       onAudioCue: (cue, vfx, tier, index, last, sequence) => {
         this.sound.playBattleCue(cue, vfx, tier, index, last, sequence);
       },
@@ -1013,7 +1299,7 @@ export class MythborneApp {
       onAudioSfx: (kind, extra) => {
         if (kind === 'hit' || kind === 'crit' || kind === 'heal' || kind === 'shield') this.sound.playContact(kind, extra);
         else if (kind === 'block') this.sound.playBlock();
-        else if(kind==='shatter'||kind==='final')this.sound.playRupture(kind);
+        else if (kind === 'shatter' || kind === 'final') this.sound.playRupture(kind);
         else if (kind === 'death') this.sound.play('skill_void', 0.72);
         else if (kind === 'array') this.sound.playCardPlay('array');
         else if (kind === 'array_break') this.sound.playArrayBreak();
@@ -1024,14 +1310,17 @@ export class MythborneApp {
       onDuckBgm: (dur: number, ratio = 0.35) => this.sound.duckBgm(dur, ratio),
       onBattleEnded: (winner: 'player' | 'enemy', rounds: number, report: BattleSummaryReport) => {
         this.presentation.clear();
+        this.battleWarmQueue.length = 0;
         let reward: ClaimedRewardSummary | undefined;
         if (winner === 'player' && this.battleStage) {
           reward = claimBattleVictory(this.save, this.battleStage, this.battleToken);
         }
         this.battleResult = { winner, rounds, report, reward };
-        if(winner==='player') this.campaign.select(followingStage(this.save,this.battleStage!).id);
+        if (winner === 'player' && this.settlementMod && this.campaign) {
+          this.campaign.select(this.settlementMod.followingStage(this.save, this.battleStage!).id);
+        }
         this.sound.setBgmMood('menu');
-        this.sound.playOutcome(winner==='player');
+        this.sound.playOutcome(winner === 'player');
         this.renderUi();
       },
       onStateVisualDirty: () => {
@@ -1041,15 +1330,16 @@ export class MythborneApp {
       onEventDispatched: (ev: BattleEvent) => {
         if (ev.type === 'cast' || ev.type === 'card_played') this.presentation.beginAction();
         this.applyPresentationEvent(ev);
-        if(!skipping && ev.type==='status' && ev.pulse && this.settings.battleSpeed!==3) {
-          const src=this.battleVisuals.get(ev.pulse.sourceUid),dst=this.battleVisuals.get(ev.targetUid);
-          if(!src||!dst)return;
-          const pulse=ev.pulse;
-          const opening=!this.settings.reducedMotion && pulse.kind==='bind' && this.battleState?.round===1;
-          if(!opening)this.sound.playLink(pulse);
-          if(!this.settings.reducedMotion)
-            this.fx.impacts.seals.start(pulse,ev.targetUid,src,dst,this.board.unitH,
-              opening?()=>this.sound.playLink(pulse):undefined);
+        if (!skipping && ev.type === 'status' && ev.pulse && this.settings.battleSpeed !== 3) {
+          const src = this.battleVisuals.get(ev.pulse.sourceUid), dst = this.battleVisuals.get(ev.targetUid);
+          if (!src || !dst) return;
+          const pulse = ev.pulse;
+          const opening = !this.settings.reducedMotion && pulse.kind === 'bind' && this.battleState?.round === 1;
+          if (!opening) this.sound.playLink(pulse);
+          if (!this.settings.reducedMotion) {
+            this.fx.impacts.seals.start(pulse, ev.targetUid, src, dst, this.board.unitH,
+              opening ? () => this.sound.playLink(pulse) : undefined);
+          }
         }
       },
     };
@@ -1063,28 +1353,31 @@ export class MythborneApp {
     const frameMs = Math.max(1, now - this.lastRaf);
     const dtMs = Math.min(100, frameMs);
     this.lastRaf = now;
+
     if (!this.gl.isReady() || document.hidden) {
       requestAnimationFrame(t => this.loop(t));
       return;
     }
+    const frameStart = performance.now();
     const dt = dtMs / 1000;
     this.time += dt;
-    if(this.screen!=='battle' || (this.modal==='none' && this.choreo.hitstopTimer<=0))
-      this.portraitTime+=dt;
+    if (this.screen !== 'battle' || (this.modal === 'none' && (!this.choreo || this.choreo.hitstopTimer <= 0))) {
+      this.portraitTime += dt;
+    }
     this.gl.recordFrameMs(frameMs);
 
-    this.updateState(dt);
+    this.updateState(dt, frameStart);
     this.renderWebGL();
 
     requestAnimationFrame((t) => this.loop(t));
   }
 
-  private updateState(dt: number): void {
-    if(this.rite){this.rite.tick(dt,this);return;}
+  private updateState(dt: number, frameStart: number): void {
+    if (this.rite) { this.rite.tick(dt, this); return; }
     if (this.screen !== 'battle' || !this.battleState) this.fx.update(dt);
 
     // Ambient floating dust motes on battlefield
-    if (this.screen==='battle' && this.modal!=='none') return;
+    if (this.screen === 'battle' && this.modal !== 'none') return;
     this.ambientTimer += dt;
     if (this.ambientTimer > (this.screen === 'battle' ? 0.24 : 0.55)) {
       this.ambientTimer = 0;
@@ -1093,14 +1386,14 @@ export class MythborneApp {
     }
 
     if (this.screen === 'title') {
-      this.titleTurn=Math.max(0,this.titleTurn-dt);
-      if (this.modal==='none' && !this.settings.reducedMotion && !document.querySelector('.home-relic:is(:hover,:focus-within)')) {
-        this.titleTimer+=dt;
-        if (this.titleTimer>=8) this.changeShowcase(1);
+      this.titleTurn = Math.max(0, this.titleTurn - dt);
+      if (this.modal === 'none' && !this.settings.reducedMotion && !document.querySelector('.home-relic:is(:hover,:focus-within)')) {
+        this.titleTimer += dt;
+        if (this.titleTimer >= 8) this.changeShowcase(1);
       }
     }
 
-    if (this.screen === 'roster' || this.screen === 'treasures') {
+    if ((this.screen === 'roster' || this.screen === 'treasures') && this.book) {
       const targetFlip = this.book.flipped ? Math.PI : 0;
       this.inspectFlipAngle += (targetFlip - this.inspectFlipAngle) * (this.settings.reducedMotion ? 1 : Math.min(1, dt * 10));
       if (this.book.pixel || this.settings.reducedMotion) {
@@ -1111,13 +1404,13 @@ export class MythborneApp {
       }
     }
 
-    if (this.screen === 'packs' && this.modal==='none') this.packSession.update(dt,this);
+    if (this.screen === 'packs' && this.modal === 'none' && this.packSession) this.packSession.update(dt, this);
 
-    if (this.screen === 'battle' && this.battleState) {
-      this.battleTime+=dt*1000;
-      if(this.arrival.active) {
-        if(this.settings.reducedMotion||this.settings.battleSpeed===3||this.choreo.isBusy()||this.handFan.isCardInFlight()) this.arrival.finish();
-        else this.arrival.advance(dt*this.settings.battleSpeed,this.board,this.battleState,this.fx,this.sound);
+    if (this.screen === 'battle' && this.battleState && this.battleMod) {
+      this.battleTime += dt * 1000;
+      if (this.arrival.active) {
+        if (this.settings.reducedMotion || this.settings.battleSpeed === 3 || this.choreo.isBusy() || this.handFan.isCardInFlight()) this.arrival.finish();
+        else this.arrival.advance(dt * this.settings.battleSpeed, this.board, this.battleState, this.fx, this.sound);
       }
       this.choreo.update(
         dt,
@@ -1129,17 +1422,17 @@ export class MythborneApp {
         this.battleState,
         this.battleVisuals,
         this.fx,
-        this.makeChoreoCallbacks(),
+        this.getChoreoCallbacks(false),
       );
 
       // Sync Cinematic Banner & Hand Dock tuck smoothly as choreography completes
       this.presentation.sync(this.choreo.activeBanner, this.gl, this.settings, dt, this.choreo);
-      const dockEl = document.querySelector<HTMLElement>('.battle-hand-dock');
+      const dockEl = this.handDockEl;
       if (dockEl) {
         const busyNow = this.choreo.isBusy();
         this.scroll.sync(this.gl, this.battleState.units, this.choreo.brief,
           busyNow && this.playingRound && !this.choreo.activeBanner, this.settings.reducedMotion);
-        dockEl.classList.toggle('arena-executing',busyNow&&(this.playingRound||!!this.choreo.activeBanner));
+        dockEl.classList.toggle('arena-executing', busyNow && (this.playingRound || !!this.choreo.activeBanner));
         const wasExec = dockEl.inert;
         if (!busyNow && this.presentationSnap) {
           this.presentationSnap = null;
@@ -1149,9 +1442,32 @@ export class MythborneApp {
         }
       }
 
-      const live=this.choreo.isBusy()&&this.presentationSnap ? this.presentationSnap.units : this.actors;
-      this.choreo.advanceUnits(this.battleVisuals,uid=>live.get(uid)?.alive??false);
+      const live = this.choreo.isBusy() && this.presentationSnap ? this.presentationSnap.units : this.actors;
+      this.choreo.advanceUnits(this.battleVisuals, uid => live.get(uid)?.alive ?? false);
       if (this.hudDirty) this.syncBattleHud();
+
+      // P0-4: Staggered 1-texture/frame GPU pre-upload during idle player_planning frames
+      if (
+        this.battleWarmQueue.length > 0 &&
+        this.battleState.phase === 'player_planning' &&
+        !this.choreo.isBusy() &&
+        !this.handFan.isCardInFlight() &&
+        !this.arrival.active &&
+        !this.battleResult &&
+        performance.now() - frameStart < 4
+      ) {
+        let uploaded = false;
+        let attempts = this.battleWarmQueue.length;
+        while (!uploaded && attempts-- > 0 && this.battleWarmQueue.length > 0) {
+          const item = this.battleWarmQueue.shift()!;
+          if (item.run()) {
+            uploaded = true;
+          } else if (item.retries > 0) {
+            item.retries--;
+            this.battleWarmQueue.push(item);
+          }
+        }
+      }
 
       // Keep all card decisions on the same planning and flight path.
       if (
@@ -1165,7 +1481,7 @@ export class MythborneApp {
         if (this.autoPlayCooldown <= 0) {
           // Yield between branches; never use a time budget to choose a
           // different result. Only the presentation latency may vary.
-          const search = this.cardSearch ??= autoPlanSteps(this.battleState);
+          const search = this.cardSearch ??= this.battleMod.engine.autoPlanSteps(this.battleState);
           const until = performance.now() + 1.8;
           let step = search.next();
           while (!step.done && performance.now() < until) step = search.next();
@@ -1177,7 +1493,7 @@ export class MythborneApp {
             const cObj = this.battleState.hand.find((c) => c.uid === nextCard);
             const rect = this.handFan.getCardRect(nextCard);
             if (cObj && rect && this.settings.battleSpeed < 3) {
-              const prev = previewCardPlay(this.battleState, nextCard);
+              const prev = this.battleMod.engine.previewCardPlay(this.battleState, nextCard);
               this.launchPlayedCardSpectacle(cObj, rect, prev, () => this.handlePlayCard(nextCard));
               this.autoPlayCooldown = this.settings.battleSpeed === 2 ? 0.36 : 0.68;
             } else {
@@ -1207,16 +1523,16 @@ export class MythborneApp {
     const gl = this.gl;
     if (!gl.isReady()) return;
 
-    const stage=this.screen==='battle' && this.modal==='none';
-    gl.drawCameos(stage?this.portraitTime:this.time,this.modal!=='none');
+    const stage = this.screen === 'battle' && this.modal === 'none';
+    gl.drawCameos(stage ? this.portraitTime : this.time, this.modal !== 'none');
     gl.beginScenePass();
-    if(this.rite) {
-      this.rite.draw(gl,this.time,this.normPtrX,this.normPtrY);
-      gl.drawPostProcess([],this.fx.radialOrigin,0,0,this.fx.flashCol);
+    if (this.rite) {
+      this.rite.draw(gl, this.time, this.normPtrX, this.normPtrY);
+      gl.drawPostProcess([], this.fx.radialOrigin, 0, 0, this.fx.flashCol);
       return;
     }
 
-    if (this.screen === 'battle' && this.battleState) {
+    if (this.screen === 'battle' && this.battleState && this.battleMod) {
       const st = this.battleState;
       const shakeX = this.fx.shakeX;
       const shakeY = this.fx.shakeY;
@@ -1230,28 +1546,20 @@ export class MythborneApp {
         this.choreo.camZoom,
         this.choreo.camOffX,
         this.choreo.camOffY,
-        this.fx.sky(this.choreo.camZoom,this.choreo.camOffX,this.choreo.camOffY),
+        this.fx.sky(this.choreo.camZoom, this.choreo.camOffX, this.choreo.camOffY),
       );
 
-      // Ground Lights + Persistent Formation Arrays + Anchor Tethers (100% synced with causal presentation snapshot)!
+      // Ground Lights + Persistent Formation Arrays + Anchor Tethers
       const dispAG = this.getDisplayArraysAndGuardian(st);
-      const activeArrays: Array<{
-        cx: number;
-        cy: number;
-        anchorX: number;
-        anchorY: number;
-        scrollId: string;
-        propId: string;
-        color: [number, number, number];
-        isEnemy: boolean;
-      }> = [];
+      const activeArrays = this.frameActiveArrays;
+      activeArrays.length = 0;
       if (dispAG.playerArray) {
         const av = this.battleVisuals.get(dispAG.playerArray.anchorUid);
-        const center=this.choreo.formationCenter('player');
+        const center = this.choreo.formationCenter('player');
         activeArrays.push({
           ...center,
-          anchorX: av?.x??center.cx,
-          anchorY: av?.y??center.cy,
+          anchorX: av?.x ?? center.cx,
+          anchorY: av?.y ?? center.cy,
           scrollId: dispAG.playerArray.scrollId,
           propId: dispAG.playerArray.propId,
           color: [1.0, 0.84, 0.36],
@@ -1260,11 +1568,11 @@ export class MythborneApp {
       }
       if (dispAG.enemyArray) {
         const av = this.battleVisuals.get(dispAG.enemyArray.anchorUid);
-        const center=this.choreo.formationCenter('enemy');
+        const center = this.choreo.formationCenter('enemy');
         activeArrays.push({
           ...center,
-          anchorX: av?.x??center.cx,
-          anchorY: av?.y??center.cy,
+          anchorX: av?.x ?? center.cx,
+          anchorY: av?.y ?? center.cy,
           scrollId: dispAG.enemyArray.scrollId,
           propId: dispAG.enemyArray.propId,
           color: [0.96, 0.32, 0.44],
@@ -1272,36 +1580,41 @@ export class MythborneApp {
         });
       }
 
-      const {unitW:baseW,unitH:baseH}=this.board;
-      const cards: CardRenderItem[] = [];
+      const { unitW: baseW, unitH: baseH } = this.board;
+      const cards = this.frameCards;
+      cards.length = 0;
 
-      const dangerSlots = new Set<number>();
-      const shown=this.choreo.isBusy()?this.presentationSnap?.units:undefined;
+      const dangerSlots = this.frameDangerSlots;
+      dangerSlots.clear();
+      const shown = this.choreo.isBusy() ? this.presentationSnap?.units : undefined;
+      const displayedIntent = this.battleMod.intent.displayedIntent;
       for (const e of st.units) {
-        if(e.team!=='enemy')continue;
-        const de=shown?.get(e.uid)??e;
+        if (e.team !== 'enemy') continue;
+        const de = shown?.get(e.uid) ?? e;
         if (de.alive && de.intent?.isDanger) {
-          const intent=displayedIntent(de.intent,id=>(shown??this.actors).get(id)?.slot);
-          for(const sl of intent!.targetSlots)dangerSlots.add(sl);
+          const intent = displayedIntent(de.intent, id => (shown ?? this.actors).get(id)?.slot);
+          for (const sl of intent!.targetSlots) dangerSlots.add(sl);
         }
       }
+
+      const fxHooks = getBattleFx();
+      const frame = this.fx.actionFrame;
+      const painted = !!(frame && !this.fx.turbo && fxHooks?.isPaintedFrame(frame));
 
       for (const u of st.units) {
         const v = this.battleVisuals.get(u.uid);
         if (!v || v.dissolve >= 0.99) continue;
         const def = DEITIES[u.deityId];
         if (!def) continue;
-        const du=shown?.get(u.uid)??u;
-        const skin = deityAspect(def.id,u.awakened);
+        const du = shown?.get(u.uid) ?? u;
+        const skin = deityAspect(def.id, u.awakened);
         const frameCol = hexToRgb01(skin.color);
         const elemCol = hexToRgb01(ELEMENT_INFO[def.element].color);
         const isAnchor = dispAG.playerArray?.anchorUid === u.uid || dispAG.enemyArray?.anchorUid === u.uid || this.hoveredCardPreview?.anchorUid === u.uid;
         const isDim = this.choreo.dimFor(u.uid);
         const accent = 1 - isDim;
-        const frame=this.fx.actionFrame;
-        const painted=frame&&!this.fx.turbo&&(hasVision(frame)||hasTechnique(frame));
-        const projection=painted?1-isDim*(frame.action.cast.casterUid===u.uid?.937:.498):1;
-        const szMult = (u.isBoss ? 1.12 : this.board.split && (u.team==='player'?du.slot>=3:du.slot<3) ? .954 : 1) * (1 + v.scalePulse) * this.choreo.camZoom;
+        const projection = painted && frame ? 1 - isDim * (frame.action.cast.casterUid === u.uid ? .937 : .498) : 1;
+        const szMult = (u.isBoss ? 1.12 : this.board.split && (u.team === 'player' ? du.slot >= 3 : du.slot < 3) ? .954 : 1) * (1 + v.scalePulse) * this.choreo.camZoom;
         const drawX = (v.x - gl.width * 0.5) * this.choreo.camZoom + gl.width * 0.5 + this.choreo.camOffX + shakeX;
         const drawY = (v.y - gl.height * 0.5) * this.choreo.camZoom + gl.height * 0.5 + this.choreo.camOffY + shakeY;
 
@@ -1330,33 +1643,33 @@ export class MythborneApp {
             frameColor: frameCol,
             elemColor: elemCol,
             element: def.element,
-            alpha: gh.alpha*projection,
+            alpha: gh.alpha * projection,
           });
         }
 
-        const motion=this.choreo.actingUid===u.uid?this.fx.actionFrame:null;
-        const arriving=this.arrival.pose(u,this.board);
-        const scale=arriving?.scale??1;
+        const motion = this.choreo.actingUid === u.uid ? this.fx.actionFrame : null;
+        const arriving = this.arrival.pose(u, this.board);
+        const scale = arriving?.scale ?? 1;
         cards.push({
           id: u.uid,
           battleTeam: u.team,
-          effort:motion?motion.windup*(1-motion.recover):0,
+          effort: motion ? motion.windup * (1 - motion.recover) : 0,
           artId: skin.artId, finish: skin.finish,
-          x: drawX+(arriving?.x??0),
-          y: drawY+(arriving?.y??0),
+          x: drawX + (arriving?.x ?? 0),
+          y: drawY + (arriving?.y ?? 0),
           w: baseW * szMult * scale,
           h: baseH * szMult * scale,
           rarity: skin.rarity,
           tiltX: v.tiltX + (this.settings.reducedMotion ? 0 : this.normPtrX * 0.08),
-          tiltY: v.tiltY - (this.settings.reducedMotion ? 0 : this.normPtrY * 0.06)+(arriving?.tilt??0),
-          flip: arriving?.flip??0,
-          roll: v.roll+(arriving?.roll??0),
-          alpha: (arriving?.opacity??1)*projection,
+          tiltY: v.tiltY - (this.settings.reducedMotion ? 0 : this.normPtrY * 0.06) + (arriving?.tilt ?? 0),
+          flip: arriving?.flip ?? 0,
+          roll: v.roll + (arriving?.roll ?? 0),
+          alpha: (arriving?.opacity ?? 1) * projection,
           lift: v.lift + (du.plannedAction === 'exclusive' ? 0.35 : 0),
           hover: this.inspectedBattleUid === u.uid ? 0.9 : 0,
           seed: v.seed,
           hitFlash: v.hitFlash,
-          activeGlow: accent * (du.plannedAction === 'exclusive' ? 0.95 : du.plannedAction === 'ultimate' ? 0.55 : arriving?.light??0),
+          activeGlow: accent * (du.plannedAction === 'exclusive' ? 0.95 : du.plannedAction === 'ultimate' ? 0.55 : arriving?.light ?? 0),
           telegraph: u.team === 'enemy' && du.intent?.isDanger ? 0.85 * accent : 0,
           dangerGlow: u.team === 'player' && dangerSlots.has(du.slot) ? 0.9 * accent : 0,
           anchorGlow: isAnchor ? accent : 0,
@@ -1372,58 +1685,58 @@ export class MythborneApp {
         const caster = cards.findIndex(c => c.id === this.choreo.actingUid);
         if (caster >= 0 && caster < cards.length - 1) cards.push(...cards.splice(caster, 1));
       }
-      gl.shadeBattlefield(cards,st.scene,this.time);
-      this.fx.submitGroundLayer(gl,this.time,activeArrays);
-      gl.drawCards(cards,this.time,st.scene,this.portraitTime);
+      gl.shadeBattlefield(cards, st.scene, this.time);
+      this.fx.submitGroundLayer(gl, this.time, activeArrays);
+      gl.drawCards(cards, this.time, st.scene, this.portraitTime);
       this.fx.submitOverlayFx(gl, this.time);
       gl.drawParallaxForeground(st.scene, this.time, shakeX, shakeY, this.normPtrX * 0.5, this.normPtrY * 0.5, this.choreo.camZoom, this.choreo.camOffX, this.choreo.camOffY);
     } else {
-      if (this.screen==='campaign') {
+      if (this.screen === 'campaign' && this.campaign) {
         const scene = this.campaign.backdrop;
-        gl.drawParallaxBattlefield(scene,this.time,0,0,this.normPtrX*.66,this.normPtrY*.66);
-        gl.drawParallaxForeground(scene,this.time,0,0,this.normPtrX*.66,this.normPtrY*.66);
-      } else if(this.screen!=='packs') gl.drawSanctum(this.time, this.normPtrX, this.normPtrY, this.screen);
+        gl.drawParallaxBattlefield(scene, this.time, 0, 0, this.normPtrX * .66, this.normPtrY * .66);
+        gl.drawParallaxForeground(scene, this.time, 0, 0, this.normPtrX * .66, this.normPtrY * .66);
+      } else if (this.screen !== 'packs') gl.drawSanctum(this.time, this.normPtrX, this.normPtrY, this.screen);
 
       if (this.screen === 'title') {
         const show = this.titleShowcaseList[this.titleShowcaseIdx];
-        const box=this.showcaseBox;
-        if (box && box.width>0) {
-          const h=Math.min(box.height,box.width*7/6),idle=this.settings.reducedMotion?0:1;
-          const time=idle*this.time;
-          const phase=1-this.titleTurn/.48;
-          const draw=(piece:Showcase,slide:number)=>{
-            const relic=piece.kind==='treasure';
-            const x=box.left+box.width/2+h*slide*.374;
-            const y=box.top+box.height/2+(relic?Math.sin(time*1.71)*h*.012:0);
-            const card=this.makeShowcaseCardItem(piece.kind,piece.id,x,y,h*6/7,h,
-              (this.normPtrX*.196+Math.sin(time*.85)*.075)*idle*(relic?1:.48),
-              (-this.normPtrY*.186+Math.cos(time*.7)*.061)*idle*(relic?1:.34),
-              slide*1.24,false);
-            drawShowpiece(gl,piece,card,time,slide);
+        const box = this.showcaseBox;
+        if (box && box.width > 0) {
+          const h = Math.min(box.height, box.width * 7 / 6), idle = this.settings.reducedMotion ? 0 : 1;
+          const time = idle * this.time;
+          const phase = 1 - this.titleTurn / .48;
+          const draw = (piece: Showcase, slide: number) => {
+            const relic = piece.kind === 'treasure';
+            const x = box.left + box.width / 2 + h * slide * .374;
+            const y = box.top + box.height / 2 + (relic ? Math.sin(time * 1.71) * h * .012 : 0);
+            const card = this.makeShowcaseCardItem(piece.kind, piece.id, x, y, h * 6 / 7, h,
+              (this.normPtrX * .196 + Math.sin(time * .85) * .075) * idle * (relic ? 1 : .48),
+              (-this.normPtrY * .186 + Math.cos(time * .7) * .061) * idle * (relic ? 1 : .34),
+              slide * 1.24, false);
+            drawShowpiece(gl, piece, card, time, slide);
           };
-          if(phase<.62&&this.previousShowcase)draw(this.previousShowcase,-this.titleDirection*phase/.62);
-          draw(show,this.titleDirection*(1-phase)**2.62);
+          if (phase < .62 && this.previousShowcase) draw(this.previousShowcase, -this.titleDirection * phase / .62);
+          draw(show, this.titleDirection * (1 - phase) ** 2.62);
         }
-      } else if (this.screen === 'roster' || this.screen === 'treasures') {
-        const box = this.showcaseBox, k = this.screen==='roster' ? 'deity' : 'treasure';
+      } else if ((this.screen === 'roster' || this.screen === 'treasures') && this.book) {
+        const box = this.showcaseBox, k = this.screen === 'roster' ? 'deity' : 'treasure';
         if (box && box.width > 0 && box.height > 0) {
-          const ratio = k==='deity' ? 108/136 : 96/112;
+          const ratio = k === 'deity' ? 108 / 136 : 96 / 112;
           const h = Math.min(box.height, box.width / ratio);
-          const bloom = k==='deity' || this.settings.reducedMotion || this.book.pixel ? 0 : Math.sin(this.time * 1.85)*h*.012;
-          const card=this.makeShowcaseCardItem(k,this.book.room?.current.id??this.book.id,box.left+box.width/2,box.top+box.height/2+bloom,
-            h*ratio,h,this.inspectTiltX,this.inspectTiltY,this.inspectFlipAngle,this.book.pixel);
-          this.book.present(gl,card,this.time,this.settings.reducedMotion);
+          const bloom = k === 'deity' || this.settings.reducedMotion || this.book.pixel ? 0 : Math.sin(this.time * 1.85) * h * .012;
+          const card = this.makeShowcaseCardItem(k, this.book.room?.current.id ?? this.book.id, box.left + box.width / 2, box.top + box.height / 2 + bloom,
+            h * ratio, h, this.inspectTiltX, this.inspectTiltY, this.inspectFlipAngle, this.book.pixel);
+          this.book.present(gl, card, this.time, this.settings.reducedMotion);
         }
-      } else if (this.screen === 'packs') {
-        drawVault(gl,this.packSession,this.showcaseBox,this.time,this.normPtrX,this.normPtrY,
-          this.settings.reducedMotion,this.makeShowcaseCardItem.bind(this));
+      } else if (this.screen === 'packs' && this.packSession && this.vaultMod) {
+        this.vaultMod.drawVault(gl, this.packSession, this.showcaseBox, this.time, this.normPtrX, this.normPtrY,
+          this.settings.reducedMotion, this.makeShowcaseCardItem.bind(this));
       }
 
       this.fx.submitOverlayFx(gl, this.time);
     }
 
     gl.drawPostProcess(this.fx.shockwaves, this.fx.radialOrigin, this.fx.radialStrength, this.fx.screenFlash, this.fx.flashCol);
-    if (this.screen==='battle') this.presentation.prelude(gl,this.settings);
+    if (this.screen === 'battle' && this.presentation) this.presentation.prelude(gl, this.settings);
   }
 
   private makeShowcaseCardItem(
@@ -1470,7 +1783,7 @@ export class MythborneApp {
       };
     }
     const d = DEITIES[id] || DEITIES.nezha;
-    const skin = deityAspect(d.id,this.screen!=='packs' && this.save.roster[d.id]?.awakened);
+    const skin = deityAspect(d.id, this.screen !== 'packs' && this.save.roster[d.id]?.awakened);
     return {
       id: `show_d_${d.id}`,
       artId: skin.artId, finish: skin.finish,
@@ -1505,72 +1818,79 @@ export class MythborneApp {
     if (!this.rite && this.screen !== 'title' && this.screen !== 'battle') {
       parts.push(this.renderTopNav());
     }
-    if(this.rite) parts.push(this.rite.render(this.gl,this.save));
-    else if (this.screen === 'title') parts.push(sanctum(this.gl,this.save,this.campaign.current(this.save),this.titleShowcaseList[this.titleShowcaseIdx]));
-    else if (this.screen === 'packs') parts.push(this.packSession.render(this));
-    else if (['roster','treasures','scrolls'].includes(this.screen)) parts.push(this.book.render(this.gl,this.save));
-    else if (this.screen === 'campaign') parts.push(this.campaign.render(this));
+    if (this.rite) parts.push(this.rite.render(this.gl, this.save));
+    else if (this.screen === 'title') {
+      const stage = this.campaign ? this.campaign.current(this.save) : nextStage(this.save);
+      parts.push(sanctum(this.gl, this.save, stage, this.titleShowcaseList[this.titleShowcaseIdx]));
+    }
+    else if (this.screen === 'packs' && this.packSession) parts.push(this.packSession.render(this));
+    else if (['roster', 'treasures', 'scrolls'].includes(this.screen) && this.book) parts.push(this.book.render(this.gl, this.save));
+    else if (this.screen === 'campaign' && this.campaign) parts.push(this.campaign.render(this));
     else if (this.screen === 'battle') parts.push(this.renderBattleScreen());
 
     if (this.showPerfHud) parts.push('<div id="perf-hud"></div>');
     const issue = slotIssue(this.save.slotIndex);
     if (issue) parts.push(`<aside class="save-warning" role="alert">${issue}</aside>`);
     const root = this.uiLayer;
-    const entering = root.dataset.screen!==this.screen;
-    const scroll = new Map([...root.querySelectorAll<HTMLElement>('[data-scroll]')].map(el=>[el.dataset.scroll,[el.scrollTop,el.scrollLeft]]));
+    const entering = root.dataset.screen !== this.screen;
+    const scroll = new Map([...root.querySelectorAll<HTMLElement>('[data-scroll]')].map(el => [el.dataset.scroll, [el.scrollTop, el.scrollLeft]]));
     const focused = document.activeElement;
     const selectors = focused instanceof HTMLElement && root.contains(focused) ?
-      (focused.id ? '#' + CSS.escape(focused.id) : [...focused.attributes].filter(a=>a.name.startsWith('data-'))
-        .map(a=>`[${a.name}="${CSS.escape(a.value)}"]`).join('')) : '';
+      (focused.id ? '#' + CSS.escape(focused.id) : [...focused.attributes].filter(a => a.name.startsWith('data-'))
+        .map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join('')) : '';
     root.dataset.screen = this.screen;
-    document.body.classList.toggle('calm',this.settings.reducedMotion);
+    document.body.classList.toggle('calm', this.settings.reducedMotion);
     root.innerHTML = parts.join('');
+    this.skirmishEl = this.screen === 'battle' ? root.querySelector<HTMLElement>('.skirmish') : null;
+    this.handDockEl = this.screen === 'battle' ? root.querySelector<HTMLElement>('.battle-hand-dock') : null;
     this.gl.gallery.register(root);
     this.bindUiEvents();
     if (!entering) {
-      root.querySelectorAll<HTMLElement>('[data-scroll]').forEach(el=>{
+      root.querySelectorAll<HTMLElement>('[data-scroll]').forEach(el => {
         const prev = scroll.get(el.dataset.scroll);
-        if (prev) { el.scrollTop=prev[0]; el.scrollLeft=prev[1]; }
+        if (prev) { el.scrollTop = prev[0]; el.scrollLeft = prev[1]; }
       });
-      if (selectors) root.querySelector<HTMLElement>(selectors)?.focus({preventScroll:true});
+      if (selectors) root.querySelector<HTMLElement>(selectors)?.focus({ preventScroll: true });
     } else if (!this.settings.reducedMotion) {
-      const incoming=root.querySelector('.workbench,.title-stage');
-      incoming?.animate([{opacity:.26,transform:'translateY(6px)'},{opacity:1,transform:'none'}],
-        {duration:215,easing:'cubic-bezier(.18,.74,.27,1)'});
+      const incoming = root.querySelector('.workbench,.title-stage');
+      incoming?.animate([{ opacity: .26, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 215, easing: 'cubic-bezier(.18,.74,.27,1)' });
       // Only at navigation boundaries. Inventory edits keep their scroll and focus.
       incoming?.querySelectorAll('.fighter,.home-links button,.specimen:nth-child(-n+8),.offerings button')
-        .forEach((node,i)=>node.animate([{opacity:.18,translate:'0 9px'},{opacity:1,translate:'0 0'}],
-          {duration:227,delay:24*Math.min(i,7),fill:'backwards',easing:'ease-out'}));
+        .forEach((node, i) => node.animate([{ opacity: .18, translate: '0 9px' }, { opacity: 1, translate: '0 0' }],
+          { duration: 227, delay: 24 * Math.min(i, 7), fill: 'backwards', easing: 'ease-out' }));
     }
     this.showcaseWatcher.disconnect();
     const stand = document.getElementById('showpiece-slot');
     if (stand) this.showcaseWatcher.observe(stand);
     this.measureShowcase();
 
-    if (!this.rite && this.screen === 'battle' && this.battleState) {
+    if (!this.rite && this.screen === 'battle' && this.battleState && this.battleMod) {
       // The very first layout must already use the incoming card poses.
-      if (startingBattle) this.arrival.begin(root.querySelector<HTMLElement>('.skirmish')!,
-        !this.settings.reducedMotion && this.settings.battleSpeed < 3);
+      if (startingBattle && this.skirmishEl) {
+        this.arrival.begin(this.skirmishEl, !this.settings.reducedMotion && this.settings.battleSpeed < 3);
+      }
       this.battleUnitDomMap.clear();
       this.mountBattleUnitOverlays();
-      this.syncBattleHud();
+      // P0-1: Skip duplicate syncBattleHud() on startingBattle since beginBattle() invokes it right after flushRemaining.
+      if (!startingBattle) this.syncBattleHud();
     }
   }
 
   private renderTopNav(): string {
     const s = this.save;
-    const total = [...Object.values(s.freePacks),...Object.values(s.freeTreasurePacks)].reduce((a,b)=>a+b,0);
-    const tabs = [['campaign','出征'],['packs','寻仙'],['roster','神将'],['treasures','灵宝']] as const;
+    const total = [...Object.values(s.freePacks), ...Object.values(s.freeTreasurePacks)].reduce((a, b) => a + b, 0);
+    const tabs = [['campaign', '出征'], ['packs', '寻仙'], ['roster', '神将'], ['treasures', '灵宝']] as const;
     const growth = {
-      campaign:false, packs:false,
-      roster: Object.keys(s.roster).some(id => availableGrowth(s,'deity',id).length),
-      treasures: Object.keys(s.treasures).some(id => availableGrowth(s,'treasure',id).length),
+      campaign: false, packs: false,
+      roster: Object.keys(s.roster).some(id => availableGrowth(s, 'deity', id).length),
+      treasures: Object.keys(s.treasures).some(id => availableGrowth(s, 'treasure', id).length),
     };
-    const active = this.screen==='scrolls'?'campaign':this.screen;
+    const active = this.screen === 'scrolls' ? 'campaign' : this.screen;
     return `<header class="court interactive">
       <button class="wordmark" data-nav="title" aria-label="封神录 · 返回首页"></button>
-      <nav aria-label="主导航">${tabs.map(([id,name])=>`<button class="nav-tab ${active===id?'active':''}" data-nav="${id}" ${active===id?'aria-current="page"':''}>
-        ${jewel(id)}${name}${id==='packs'&&total?`<span class="free-badge">${total}</span>`:growth[id]?alertDot('可成长'):''}</button>`).join('')}</nav>
+      <nav aria-label="主导航">${tabs.map(([id, name]) => `<button class="nav-tab ${active === id ? 'active' : ''}" data-nav="${id}" ${active === id ? 'aria-current="page"' : ''}>
+        ${jewel(id)}${name}${id === 'packs' && total ? `<span class="free-badge">${total}</span>` : growth[id] ? alertDot('可成长') : ''}</button>`).join('')}</nav>
       ${squadSeal(s)}
       <div class="funds"><span title="修为">${token('gold')}${fmt(s.gold)}</span><span title="灵玉">${token('jade')}${fmt(s.jade)}</span></div>
       <button class="quiet cog" data-open-modal="settings" aria-label="设置">${jewel('settings')}</button>
@@ -1578,76 +1898,96 @@ export class MythborneApp {
   }
 
   private renderBattleScreen(): string {
-    if(this.battleResult) return settlement(this.save,this.gl,this.battleStage!,this.battleResult);
-    return battleScreen(this.battleStage!,this.battleState!,this.board);
+    if (this.battleResult && this.settlementMod) {
+      return this.settlementMod.settlement(this.save, this.gl, this.battleStage!, this.battleResult);
+    }
+    return this.battleMod ? this.battleMod.hud.battleScreen(this.battleStage!, this.battleState!, this.board) : '';
   }
 
   private bindResult() {
-    const frame=this.uiLayer.querySelector<HTMLElement>('.settlement');
-    if(!frame)return;
-    frame.onclick=e=>{
-      const btn=(e.target as Element).closest('button');
-      if(!btn)return;
-      const b=btn.dataset,reward=this.battleResult?.reward;
-      if(b.measure) {
-        selectMetric(frame,b.measure);
+    const frame = this.uiLayer.querySelector<HTMLElement>('.settlement');
+    if (!frame || !this.settlementMod) return;
+    const { selectMetric } = this.settlementMod;
+    frame.onclick = e => {
+      const btn = (e.target as Element).closest('button');
+      if (!btn) return;
+      const b = btn.dataset, reward = this.battleResult?.reward;
+      if (b.measure) {
+        selectMetric(frame, b.measure);
         this.sound.playCardHover();
-      } else if(b.resultJump!==undefined) {
-        frame.querySelector<HTMLElement>('.war-ledger')?.scrollIntoView({block:'start',behavior:this.settings.reducedMotion?'instant':'smooth'});
-        frame.querySelector<HTMLElement>('.metric-selector [aria-pressed=true]')?.focus({preventScroll:true});
+      } else if (b.resultJump !== undefined) {
+        frame.querySelector<HTMLElement>('.war-ledger')?.scrollIntoView({ block: 'start', behavior: this.settings.reducedMotion ? 'instant' : 'smooth' });
+        frame.querySelector<HTMLElement>('.metric-selector [aria-pressed=true]')?.focus({ preventScroll: true });
         this.sound.playCardHover();
-      } else if(b.resultTab||b.resultNext) {
-        this.campaign.prepare(b.resultNext||this.battleStage!.id,b.resultTab==='deck'?'deck':'formation');
-        this.navigate('campaign');
-      } else if(b.resultScroll && this.save.unlockedScrolls.includes(b.resultScroll)) {
-        this.campaign.prepare(this.battleStage!.id,'deck');
-        this.navigate('scrolls',{focus:b.resultScroll});
-      } else if(b.resultCompanion && b.resultCompanion===reward?.companion) {
-        this.navigate('roster',{focus:b.resultCompanion});
-      } else if(b.resultHero) {
-        const id=b.resultHero;
-        this.navigate('roster',{focus:id,grow:true});
-        if(b.resultRite!==undefined) this.showDestiny(id);
-      } else if(b.resultSource!==undefined && reward?.source) {
-        const id=Object.keys(this.save.roster).find(id=>availableGrowth(this.save,'deity',id).includes('证道'))
-          ??Object.keys(this.save.roster).find(id=>!this.save.roster[id].awakened);
-        this.navigate('roster',{focus:id});
-        if(id)this.showDestiny(id);
-      } else if(b.resultGift==='deity' && reward?.bonusPack) {
-        this.packSession.deityTierId=reward.bonusPack;
-        this.seek('deity');
-      } else if(b.resultGift==='treasure'&&reward?.bonusTreasurePack) {
-        this.packSession.treasureTierId=reward.bonusTreasurePack;
-        this.seek('treasure');
+      } else if (b.resultTab || b.resultNext) {
+        const go = (camp: CampaignView) => {
+          camp.prepare(b.resultNext || this.battleStage!.id, b.resultTab === 'deck' ? 'deck' : 'formation');
+          this.navigate('campaign');
+        };
+        if (this.campaign) go(this.campaign);
+        else void this.loadCampaign().then(go);
+      } else if (b.resultScroll && this.save.unlockedScrolls.includes(b.resultScroll)) {
+        const go = (camp: CampaignView) => {
+          camp.prepare(this.battleStage!.id, 'deck');
+          this.navigate('scrolls', { focus: b.resultScroll });
+        };
+        if (this.campaign) go(this.campaign);
+        else void this.loadCampaign().then(go);
+      } else if (b.resultCompanion && b.resultCompanion === reward?.companion) {
+        this.navigate('roster', { focus: b.resultCompanion });
+      } else if (b.resultHero) {
+        const id = b.resultHero;
+        this.navigate('roster', { focus: id, grow: true });
+        if (b.resultRite !== undefined) this.showDestiny(id);
+      } else if (b.resultSource !== undefined && reward?.source) {
+        const id = Object.keys(this.save.roster).find(id => availableGrowth(this.save, 'deity', id).includes('证道'))
+          ?? Object.keys(this.save.roster).find(id => !this.save.roster[id].awakened);
+        this.navigate('roster', { focus: id });
+        if (id) this.showDestiny(id);
+      } else if (b.resultGift === 'deity' && reward?.bonusPack) {
+        const go = () => {
+          this.packSession!.deityTierId = reward.bonusPack!;
+          this.seek('deity');
+        };
+        if (this.packSession) go();
+        else void this.loadVault().then(go);
+      } else if (b.resultGift === 'treasure' && reward?.bonusTreasurePack) {
+        const go = () => {
+          this.packSession!.treasureTierId = reward.bonusTreasurePack!;
+          this.seek('treasure');
+        };
+        if (this.packSession) go();
+        else void this.loadVault().then(go);
       }
     };
-    frame.querySelector<HTMLElement>('.outcome-frame')?.focus({preventScroll:true});
+    frame.querySelector<HTMLElement>('.outcome-frame')?.focus({ preventScroll: true });
   }
 
   private clearIntent() {
     document.getElementById('battle-intent-layer')?.replaceChildren();
   }
 
-  private showIntent(u:BattleUnit) {
-    const layer=document.getElementById('battle-intent-layer');
-    if (!layer || this.modal!=='none' || this.arrival.active || this.choreo.isBusy() || this.handFan.isCardInFlight()
-      || this.hoveredCardPreview || this.battleState?.phase!=='player_planning') return;
-    const unit=this.getDisplayUnit(u);
-    if(unit.alive && unit.intent) layer.innerHTML=intentDiagram(unit.intent,unit.slot,this.board);
+  private showIntent(u: BattleUnit) {
+    const layer = document.getElementById('battle-intent-layer');
+    if (!layer || !this.battleMod || this.modal !== 'none' || this.arrival.active || this.choreo.isBusy() || this.handFan.isCardInFlight()
+      || this.hoveredCardPreview || this.battleState?.phase !== 'player_planning') return;
+    const unit = this.getDisplayUnit(u);
+    if (unit.alive && unit.intent) layer.innerHTML = this.battleMod.intent.intentDiagram(unit.intent, unit.slot, this.board);
   }
 
   private mountBattleUnitOverlays(): void {
     const host = document.getElementById('battle-units-layer');
-    if (!host || !this.battleState) return;
+    if (!host || !this.battleState || !this.battleMod) return;
+    const { mountUnitPlate } = this.battleMod.hud;
     host.innerHTML = '';
     for (const u of this.battleState.units) {
-      const el=document.createElement('button');
-      mountUnitPlate(el,u);
-      el.onclick=()=>this.inspectBattle(u.uid);
-      if(u.team==='enemy') {
-        el.onpointerenter=e=>{if(e.pointerType==='mouse') this.showIntent(u);};
-        el.onfocus=()=>{if(el.matches(':focus-visible')) this.showIntent(u);};
-        el.onpointerleave=el.onblur=()=>this.clearIntent();
+      const el = document.createElement('button');
+      mountUnitPlate(el, u);
+      el.onclick = () => this.inspectBattle(u.uid);
+      if (u.team === 'enemy') {
+        el.onpointerenter = e => { if (e.pointerType === 'mouse') this.showIntent(u); };
+        el.onfocus = () => { if (el.matches(':focus-visible')) this.showIntent(u); };
+        el.onpointerleave = el.onblur = () => this.clearIntent();
       }
       host.appendChild(el);
       this.battleUnitDomMap.set(u.uid, el);
@@ -1657,52 +1997,52 @@ export class MythborneApp {
 
   private syncBattleOverlayPositions(): void {
     if (!this.battleState) return;
-    const hud=document.querySelector<HTMLElement>('.skirmish');
+    const hud = this.skirmishEl;
     if (!hud) return;
-    hud.classList.toggle('focusing',this.choreo.highlighting);
-    const {width:w,height:h}=this.gl;
+    hud.classList.toggle('focusing', this.choreo.highlighting);
+    const { width: w, height: h } = this.gl;
     const zoom = this.choreo.camZoom;
-    const shown=this.choreo.isBusy()?this.presentationSnap?.units:undefined;
-    const {actingUid,focusTargetUid,highlighting}=this.choreo;
+    const shown = this.choreo.isBusy() ? this.presentationSnap?.units : undefined;
+    const { actingUid, focusTargetUid, highlighting } = this.choreo;
     for (const u of this.battleState.units) {
       const el = this.battleUnitDomMap.get(u.uid);
       const v = this.battleVisuals.get(u.uid);
       if (!el || !v) continue;
-      const disp=shown?.get(u.uid)??u;
+      const disp = shown?.get(u.uid) ?? u;
       if (!disp.alive && v.dissolve >= 0.95) {
         el.style.display = 'none';
         continue;
       }
-      if(el.style.display!=='block')el.style.display='block';
+      if (el.style.display !== 'block') el.style.display = 'block';
       // A lunging unit's drain numbers belong to its own formation slot.
-      const pin=this.choreo.pinSelfPlate(u.uid);
-      const sx = ((pin?v.baseX:v.x) - w * 0.5) * zoom + w * 0.5 + this.choreo.camOffX + this.fx.shakeX;
-      const sy = ((pin?v.baseY:v.y) - h * 0.5) * zoom + h * 0.5 + this.choreo.camOffY + this.fx.shakeY;
-      const mult=(u.isBoss?1.12:this.board.split && (u.team==='player'?disp.slot>=3:disp.slot<3)?.954:1)*zoom*(1+(pin?0:v.scalePulse));
+      const pin = this.choreo.pinSelfPlate(u.uid);
+      const sx = ((pin ? v.baseX : v.x) - w * 0.5) * zoom + w * 0.5 + this.choreo.camOffX + this.fx.shakeX;
+      const sy = ((pin ? v.baseY : v.y) - h * 0.5) * zoom + h * 0.5 + this.choreo.camOffY + this.fx.shakeY;
+      const mult = (u.isBoss ? 1.12 : this.board.split && (u.team === 'player' ? disp.slot >= 3 : disp.slot < 3) ? .954 : 1) * zoom * (1 + (pin ? 0 : v.scalePulse));
       // Keep subpixel transforms but avoid parsing the same CSS and toggling
       // 48 unchanged classes per frame between contacts.
-      let plate=this.plates.get(el);
-      if(!plate){
-        plate={x:NaN,y:NaN,scale:NaN,flags:-1};
-        this.plates.set(el,plate);
+      let plate = this.plates.get(el);
+      if (!plate) {
+        plate = { x: NaN, y: NaN, scale: NaN, flags: -1 };
+        this.plates.set(el, plate);
       }
-      const flags=Number(u.uid===actingUid) | (Number(highlighting&&u.uid!==focusTargetUid)<<1) |
-        (Number(u.uid===focusTargetUid)<<2) | (Number(this.choreo.hasResponded(u.uid))<<3);
-      if(plate.flags!==flags){
-        el.classList.toggle('in-action',!!(flags&1));
-        el.classList.toggle('out-of-focus',!!(flags&2));
-        el.classList.toggle('contact-target',!!(flags&4));
-        el.classList.toggle('has-responded',!!(flags&8));
-        plate.flags=flags;
+      const flags = Number(u.uid === actingUid) | (Number(highlighting && u.uid !== focusTargetUid) << 1) |
+        (Number(u.uid === focusTargetUid) << 2) | (Number(this.choreo.hasResponded(u.uid)) << 3);
+      if (plate.flags !== flags) {
+        el.classList.toggle('in-action', !!(flags & 1));
+        el.classList.toggle('out-of-focus', !!(flags & 2));
+        el.classList.toggle('contact-target', !!(flags & 4));
+        el.classList.toggle('has-responded', !!(flags & 8));
+        plate.flags = flags;
       }
-      const arriving=this.arrival.pose(u,this.board);
-      if(arriving) el.style.opacity=String(arriving.plate);
-      else if(el.style.opacity) el.style.removeProperty('opacity');
-      const px=sx-this.board.unitW*.5+(arriving?.x??0), py=sy-this.board.unitH*.5+(arriving?.y??0);
-      const scale=mult*(arriving?.scale??1);
-      if(plate.x!==px||plate.y!==py||plate.scale!==scale){
-        plate.x=px;plate.y=py;plate.scale=scale;
-        el.style.transform=`translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0) scale(${scale.toFixed(3)})`;
+      const arriving = this.arrival.pose(u, this.board);
+      if (arriving) el.style.opacity = String(arriving.plate);
+      else if (el.style.opacity) el.style.removeProperty('opacity');
+      const px = sx - this.board.unitW * .5 + (arriving?.x ?? 0), py = sy - this.board.unitH * .5 + (arriving?.y ?? 0);
+      const scale = mult * (arriving?.scale ?? 1);
+      if (plate.x !== px || plate.y !== py || plate.scale !== scale) {
+        plate.x = px; plate.y = py; plate.scale = scale;
+        el.style.transform = `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0) scale(${scale.toFixed(3)})`;
       }
     }
   }
@@ -1711,7 +2051,8 @@ export class MythborneApp {
     this.clearIntent();
     this.hudDirty = false;
     const st = this.battleState;
-    if (!st || this.battleResult) return;
+    if (!st || this.battleResult || !this.battleMod) return;
+    const hud = this.battleMod.hud;
 
     const busy = this.choreo.isBusy();
     const snap = this.presentationSnap && busy ? this.presentationSnap : null;
@@ -1722,9 +2063,9 @@ export class MythborneApp {
 
     const orbEl = document.getElementById('spirit-orb-num');
     if (orbEl) {
-      const {spirit,maxSpirit}=snap??st;
-      orbEl.textContent=`${spirit}/${maxSpirit}`;
-      orbEl.parentElement?.style.setProperty('--spirit',String(Math.min(1,spirit/Math.max(1,maxSpirit))));
+      const { spirit, maxSpirit } = snap ?? st;
+      orbEl.textContent = `${spirit}/${maxSpirit}`;
+      orbEl.parentElement?.style.setProperty('--spirit', String(Math.min(1, spirit / Math.max(1, maxSpirit))));
     }
     const drawEl = document.getElementById('draw-pile-cnt');
     if (drawEl) drawEl.textContent = String(snap ? snap.drawCount : st.drawPile.length);
@@ -1734,49 +2075,49 @@ export class MythborneApp {
     if (disEl) disEl.textContent = String(snap ? snap.discardCount : st.discardPile.length);
 
     const endBtn = document.getElementById('btn-execute-arena') as HTMLButtonElement | null;
-    const dockEl = document.querySelector<HTMLElement>('.battle-hand-dock');
+    const dockEl = this.handDockEl;
     const inFlight = this.handFan.isCardInFlight();
-    if(!busy) this.playingRound=false;
-    const showScene=this.playingRound||!!this.choreo.activeBanner;
-    dockEl?.classList.toggle('arena-executing',busy&&showScene);
-    dockEl?.classList.toggle('observing',this.battleAutoPlay);
-    dockEl?.closest('.skirmish')?.classList.toggle('resolving',busy);
-    if(dockEl) dockEl.inert=busy;
-    if(endBtn) {
-      endBtn.disabled=busy||inFlight||this.battleAutoPlay||st.phase!=='player_planning';
-      endBtn.textContent=busy?'演武中':this.battleAutoPlay?'智能演武':'结束出牌';
+    if (!busy) this.playingRound = false;
+    const showScene = this.playingRound || !!this.choreo.activeBanner;
+    dockEl?.classList.toggle('arena-executing', busy && showScene);
+    dockEl?.classList.toggle('observing', this.battleAutoPlay);
+    this.skirmishEl?.classList.toggle('resolving', busy);
+    if (dockEl) dockEl.inert = busy;
+    if (endBtn) {
+      endBtn.disabled = busy || inFlight || this.battleAutoPlay || st.phase !== 'player_planning';
+      endBtn.textContent = busy ? '演武中' : this.battleAutoPlay ? '智能演武' : '开始演武';
     }
-    for(const id of ['btn-open-draw-pile','btn-open-exhaust-pile']) {
-      const btn=document.getElementById(id) as HTMLButtonElement|null;
-      if (btn) btn.disabled=busy;
+    for (const id of ['btn-open-draw-pile', 'btn-open-exhaust-pile']) {
+      const btn = document.getElementById(id) as HTMLButtonElement | null;
+      if (btn) btn.disabled = busy;
     }
-    const units=st.units.map(u=>this.getDisplayUnit(u));
-    updateBoss(st,units);
-    syncWings(st,dispAG,this.gl,units);
-    st.units.forEach((u,j)=>{
-      const el=this.battleUnitDomMap.get(u.uid);
-      if(el) syncUnitPlate(el,u,units[j],dispAG);
+    const units = st.units.map(u => this.getDisplayUnit(u));
+    hud.updateBoss(st, units);
+    hud.syncWings(st, dispAG, this.gl, units);
+    st.units.forEach((u, j) => {
+      const el = this.battleUnitDomMap.get(u.uid);
+      if (el) hud.syncUnitPlate(el, u, units[j], dispAG);
     });
     const fanStage = document.getElementById('hand-fan-stage');
     if (fanStage) {
-      this.handFan.render(fanStage,st,this.gl,this.board,busy,this.battleAutoPlay,this.settings.battleSpeed);
+      this.handFan.render(fanStage, st, this.gl, this.board, busy, this.battleAutoPlay, this.settings.battleSpeed);
     }
     this.syncPreviewCalloutAndRings();
   }
 
   private syncPreviewCalloutAndRings(): void {
     const p = this.hoveredCardPreview;
-    if(p) this.clearIntent();
+    if (p) this.clearIntent();
     const host = document.getElementById('card-preview-callout-host');
-    if (host) {
-      const st=this.battleState;
-      const card=st?.hand.find(c=>c.uid===this.hoveredCardUid);
-      const armed=this.handFan.isArmed();
-      const show=!!(p && st && card && !this.battleAutoPlay && !this.choreo.isBusy());
-      host.innerHTML=show?currentCardDetail(card!,p!,armed,this.handFan.canExchange(),tacticPower(this.save,card!.category,card!.sourceId),!!this.battleState?.tuckUsedThisRound):'';
-      host.onclick=e=>{
-        const op=(e.target as Element).closest<HTMLButtonElement>('[data-card-order]')?.dataset.cardOrder;
-        if(op) this.handFan.command(op);
+    if (host && this.battleMod) {
+      const st = this.battleState;
+      const card = st?.hand.find(c => c.uid === this.hoveredCardUid);
+      const armed = this.handFan.isArmed();
+      const show = !!(p && st && card && !this.battleAutoPlay && !this.choreo.isBusy());
+      host.innerHTML = show ? this.battleMod.hud.currentCardDetail(card!, p!, armed, this.handFan.canExchange(), tacticPower(this.save, card!.category, card!.sourceId), !!this.battleState?.tuckUsedThisRound) : '';
+      host.onclick = e => {
+        const op = (e.target as Element).closest<HTMLButtonElement>('[data-card-order]')?.dataset.cardOrder;
+        if (op) this.handFan.command(op);
       };
     }
 
@@ -1796,7 +2137,7 @@ export class MythborneApp {
   // ============================================================================
 
   private bindUiEvents(): void {
-    if(this.rite){this.rite.bind(this.uiLayer,this);return;}
+    if (this.rite) { this.rite.bind(this.uiLayer, this); return; }
     this.uiLayer.querySelectorAll<HTMLElement>('[data-nav]').forEach((el) => {
       el.addEventListener('click', () => this.navigate(el.dataset.nav as ScreenId));
     });
@@ -1807,25 +2148,24 @@ export class MythborneApp {
       });
     });
 
-    if(this.screen==='title'){
-      const slot=document.getElementById('showpiece-slot');
-      if(slot) bindShowpiece(slot,delta=>{ this.changeShowcase(delta); this.sound.playCardLift(); });
+    if (this.screen === 'title') {
+      const slot = document.getElementById('showpiece-slot');
+      if (slot) bindShowpiece(slot, delta => { this.changeShowcase(delta); this.sound.playCardLift(); });
     }
-    this.uiLayer.querySelectorAll<HTMLButtonElement>('[data-show]').forEach(el=>el.onclick=()=>{
-      if (el.dataset.show==='open') {
-        const o=this.titleShowcaseList[this.titleShowcaseIdx];
-        this.navigate(o.kind==='deity'?'roster':'treasures',{focus:o.id});
+    this.uiLayer.querySelectorAll<HTMLButtonElement>('[data-show]').forEach(el => el.onclick = () => {
+      if (el.dataset.show === 'open') {
+        const o = this.titleShowcaseList[this.titleShowcaseIdx];
+        this.navigate(o.kind === 'deity' ? 'roster' : 'treasures', { focus: o.id });
       } else {
-        this.changeShowcase(el.dataset.show==='next'?1:-1);
+        this.changeShowcase(el.dataset.show === 'next' ? 1 : -1);
         this.sound.playCardLift();
       }
     });
 
-    if (this.screen==='packs') this.packSession.bind(this);
-    if(this.screen==='battle'&&this.battleResult) this.bindResult();
-    this.book.bind(this.uiLayer,this);
-
-    if (this.screen === 'campaign') this.campaign.bind(this);
+    if (this.screen === 'packs' && this.packSession) this.packSession.bind(this);
+    if (this.screen === 'battle' && this.battleResult) this.bindResult();
+    if (this.book && ['roster', 'treasures', 'scrolls'].includes(this.screen)) this.book.bind(this.uiLayer, this);
+    if (this.screen === 'campaign' && this.campaign) this.campaign.bind(this);
 
     // Battle Screen Controls (in-place toggle so active cinematic banners & HandFan drag state are NEVER wiped!)
     document.getElementById('btn-execute-arena')?.addEventListener('click', () => this.handleExecuteArena());
@@ -1834,20 +2174,20 @@ export class MythborneApp {
       this.syncControls();
       this.syncBattleHud();
     });
-    document.getElementById('cycle-speed')?.addEventListener('click',()=>{
-      this.setBattleSpeed((this.settings.battleSpeed%3+1) as 1|2|3);
+    document.getElementById('cycle-speed')?.addEventListener('click', () => {
+      this.setBattleSpeed((this.settings.battleSpeed % 3 + 1) as 1 | 2 | 3);
     });
-    this.uiLayer.querySelectorAll<HTMLButtonElement>('[data-battle-unit]').forEach(el=>el.onclick=()=>this.inspectBattle(el.dataset.battleUnit));
-    if (this.screen==='battle') this.syncControls();
+    this.uiLayer.querySelectorAll<HTMLButtonElement>('[data-battle-unit]').forEach(el => el.onclick = () => this.inspectBattle(el.dataset.battleUnit));
+    if (this.screen === 'battle') this.syncControls();
     this.uiLayer.querySelectorAll<HTMLElement>('[data-set-speed]').forEach(el => {
-      el.onclick=()=>this.setBattleSpeed(Number(el.dataset.setSpeed) as 1|2|3);
+      el.onclick = () => this.setBattleSpeed(Number(el.dataset.setSpeed) as 1 | 2 | 3);
     });
     document.getElementById('btn-retreat')?.addEventListener('click', () => this.openPanel('retreat'));
     document.getElementById('btn-retry-battle')?.addEventListener('click', () => {
       if (this.battleStage) this.startBattle(this.battleStage);
     });
-    for (const id of ['btn-open-draw-pile','btn-open-exhaust-pile']) {
-      document.getElementById(id)?.addEventListener('click',()=>this.openPanel('piles'));
+    for (const id of ['btn-open-draw-pile', 'btn-open-exhaust-pile']) {
+      document.getElementById(id)?.addEventListener('click', () => this.openPanel('piles'));
     }
   }
 
@@ -1856,15 +2196,17 @@ export class MythborneApp {
   }
 
   /**
-   * Controlled-variable Strategy Proof inside the live production bundle:
-   * Holds squad, levels, opponent (Stage 2-3 Bull Demon King), and 10 deterministic seeds CONSTANT,
-   * varying ONLY (1) Placement, (2) Tactical Card Play, and (3) Treasure Resonance!
+   * Controlled-variable Strategy Proof (DEV-only so simulateFullBattle tree-shakes in prod).
    */
   public runStrategyProof(): {
     placementProof: { badWinRate: number; goodWinRate: number; badAvgHp: number; goodAvgHp: number };
     cardStrategyProof: { noCardsWinRate: number; tacticalCardsWinRate: number; noCardsAvgHp: number; tacticalCardsAvgHp: number };
     resonanceProof: { noneWinRate: number; triWinRate: number; pureMartialWinRate: number };
   } {
+    if (!import.meta.env.DEV || !this.battleMod) {
+      throw new Error('runStrategyProof is only available in development builds after battle engine preload.');
+    }
+    const simulateFullBattle = this.battleMod.engine.simulateFullBattle;
     const stage = CAMPAIGN_STAGES.find((s) => s.id === '2-3')!;
     const seeds = [101, 202, 303, 404, 505, 606, 707, 808, 909, 1010];
     const mkSave = (

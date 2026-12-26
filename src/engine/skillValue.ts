@@ -10,14 +10,18 @@ const empty=():Profile=>({strike:0,guard:0,aid:0,control:0,cycle:0});
 // Four actions against a mixed formation. A point of capacity is one useful
 // attack, heal, avoided hit or turn. These are opportunities (not proc counts).
 // Secondary targets, wasted recovery and tempo already spent have lower value.
-function effect(s:SkillSpec,crit:number,hpPerAtk:number) {
+// Self-max-HP guard ratios already scale with `worth.guard`, so use a bounded
+// reference factor (`REF_GUARD_HP`) instead of `a.hp / a.atk` to avoid quadratic hp²/atk inflation.
+const REF_GUARD_HP = 3.0;
+
+function effect(s:SkillSpec,crit:number) {
   const v=empty();
   const targets=s.target==='all_enemies'?2.2:s.target==='enemy_row'?1.68:s.target==='enemy_col'?1.46:1;
   const friends=s.target==='all_allies'||s.allyTarget==='all'?2.55:1;
   const reach=s.power+(targets-1)*(s.secondaryPower??s.power);
   v.strike=reach*crit*(1+Number(!!s.ignoreShield)*.15+Math.max(0,(s.shieldBreakerMult??1)-1)*.08+
     Number(!!s.pierceFront)*.06+(s.executeThreshold??0)*.23+(s.bonusPerStatus?.mult??0)*.83);
-  v.guard=hpPerAtk*((s.selfHealMaxHpRatio??0)*.54+(s.selfShieldMaxHpRatio??0)*.68)+reach*(s.lifesteal??0)*.58;
+  v.guard=REF_GUARD_HP*((s.selfHealMaxHpRatio??0)*.54+(s.selfShieldMaxHpRatio??0)*.68)+reach*(s.lifesteal??0)*.58;
   v.aid=friends*((s.healRatio??0)*.74+(s.shieldRatio??0)*.8);
   v.aid+=Math.min(2,s.cleanseCount??0)*.26*friends;
   v.control+=Math.min(2,s.dispelCount??0)*.22*targets+Number(!!s.breakArray)*.52;
@@ -54,35 +58,35 @@ function traits(id:string,awakened:boolean,crit:number,hpPerAtk:number):Profile 
   const w=Number(awakened), v=empty();
   switch(id) {
     case 'pangu': // starting shield, mitigation, cover, then shield-scaled axe
-      v.guard=hpPerAtk*.24*.65+.72; v.aid=.68; v.strike=w*hpPerAtk*.45*.25*1.8;break;
+      v.guard=REF_GUARD_HP*.24*2.2+1.25; v.aid=1.05; v.strike=w*hpPerAtk*.45*.28*1.8;break;
     case 'nuwa': // five stones, maintaining a carry, timely returns
       v.aid=hpPerAtk*(.1*2.2+.06*1.6+.18*.45+.3*.32+.45*.46+w*(.3*.58+.45*.35))+.9;
-      v.cycle=w*18*1.4/50;v.aid+=.06*2*4*1.6;break;
+      v.cycle=w*18*1.4/50;v.aid+=.09*2*4*1.6+w*.24;break;
     case 'fuxi':v.control=.24*3.3;v.aid=.12*4+.15*2+w*1.15;v.cycle=.62+w*.7;break;
-    case 'laojun':v.guard=.32;v.cycle=4*.15+1.15+w*1.55;v.aid=.75;break;
+    case 'laojun':v.guard=.32;v.cycle=4*.15+1.15+w*1.55;v.aid=.75+.45;break;
     case 'yuanshi':v.cycle=20*5/65+w*16*4/70;v.control=.22*4+w*.4;break;
     case 'tongtian':v.strike=.42*(3.3+w*1.8);v.control=.36;break;
-    case 'sun_wukong':v.guard=hpPerAtk*(.38*.64-.10);v.strike=crit*(.10*1.7*4+.16+w*.44);
+    case 'sun_wukong':v.guard=REF_GUARD_HP*(.38*.64-.10);v.strike=crit*(.10*1.2*4+.12+w*.32);
       v.cycle=.35*.64;v.aid=w*.90*1.9;break;
     case 'nezha':v.guard=.48;v.strike=.12*4*crit;v.cycle=.18*3;v.aid=w*(.25*hpPerAtk*.62+.7);break;
-    case 'yang_jian':v.strike=crit*(.25*3.8+.20*3);v.control=w*(.45+.58);break;
-    case 'xingtian':v.strike=crit*(.52*2+.6*.33*4);v.guard=w*1.2;v.cycle=w*.84;break;
-    case 'hou_yi':v.strike=crit*(.14+.16+.08)*4+w*.2;break;
+    case 'yang_jian':v.strike=crit*(.25*3.8+.20*3)+w*.65*1.2;v.control=w*(.45+.58+.3);break;
+    case 'xingtian':v.strike=crit*(.78*(1.8+.75*w)+.6*.33*4);v.control=.18*2*(1+.3*w);v.guard=w*1.1;v.cycle=w*.84;break;
+    case 'hou_yi':v.strike=crit*(.14+.16+.08)*3.6+w*.2;break;
     case 'baize':v.control=.22*3;break;
     case 'yunxiao':v.aid=.08*hpPerAtk*3.6;v.cycle=w*.5*115/50;v.control=.58;break;
-    case 'hong_haier':v.strike=.55;v.cycle=6*5/50;break;
+    case 'hong_haier':v.strike=.48;v.cycle=6*5/50;break;
     case 'tieshan':v.control=.15*4+.7;v.aid=.55+w*1.5;break;
     case 'zhao_gongming':v.aid=.06*4*2+.86;v.cycle=w*(1+15*5/55);break;
-    case 'guanyin':v.aid=.65*2.2+.5*hpPerAtk*.44+w*.35*hpPerAtk*.65;v.cycle=12*3/50;break;
+    case 'guanyin':v.aid=.65*2.2+.5*hpPerAtk*.44+.32+w*(.35*hpPerAtk*.65+.22);v.cycle=12*3/50;break;
     case 'niu_mowang':v.cycle=20*1.4/50;v.strike=.8*1.4+w*.8*1.95;break;
     case 'wen_zhong':v.cycle=12*5*1.6/55+w*12*2/50;v.control=w*.58*2;break;
-    case 'tang_sanzang':v.control=1.2;v.aid=.85+w*.35*hpPerAtk*.84;v.cycle=w*35/50;break;
-    case 'ao_bing':v.aid=.12*hpPerAtk*2.2;v.strike=w*.68*2;break;
+    case 'tang_sanzang':v.control=1.2;v.aid=.85+.45+w*.35*hpPerAtk*.84;v.cycle=w*35/50;break;
+    case 'ao_bing':v.aid=.12*hpPerAtk*2.2+.36;v.strike=w*.95*2.4;v.control=w*.15*2.4;break;
     case 'jiang_ziya':v.cycle=.08*5+8*4/50+w*1.7;v.aid=.32+w*.89;break;
-    case 'leizhenzi':v.strike=.34*2.5*(1+1.65*w);break;
+    case 'leizhenzi':v.strike=.34*2.5*(1+1.9*w);break;
     case 'shen_gongbao':v.control=.65*.15*5+w*1.55;break;
-    case 'zhu_bajie':v.strike=.35*3;v.cycle=.36+.3*w;v.guard=w*.12*hpPerAtk+.6;break;
-    case 'sha_wujing':v.guard=.08*hpPerAtk*2+.58;v.aid=.22*hpPerAtk*.68+w*.12*hpPerAtk*2;break;
+    case 'zhu_bajie':v.strike=.35*3;v.control=.18*2.2;v.aid=.22;v.cycle=.36+.3*w;v.guard=w*.12*REF_GUARD_HP+.6;break;
+    case 'sha_wujing':v.guard=.08*REF_GUARD_HP*2+.58;v.aid=.22*hpPerAtk*.68+.38+w*(.12*hpPerAtk*2+.24);break;
   }
   return v;
 }
@@ -91,8 +95,8 @@ export function assess(o:OwnedDeity) {
   const d=DEITIES[o.id],a=computeDeityStats(o);
   const crit=1+a.crit*(a.critDmg-1);
   const hpPerAtk=a.hp/a.atk;
-  const basic=effect(d.basic,crit,hpPerAtk), ultimate=effect(d.ultimate,crit,hpPerAtk);
-  const card=effect(d.exclusive.skill,crit,hpPerAtk);
+  const basic=effect(d.basic,crit), ultimate=effect(d.ultimate,crit);
+  const card=effect(d.exclusive.skill,crit);
   const gift=traits(o.id,!!o.awakened,crit,hpPerAtk);
   const active=empty(),native=empty();
   const access=(d.exclusive.reusable?1.06:.92)*(1-.086*(d.exclusive.cost-1));
@@ -109,7 +113,7 @@ export function assess(o:OwnedDeity) {
   const armour=a.def/d.baseStats.def*100;
   const scale=getSkillMultiplier(o.skillLv)*(1+.0019*a.spd);
   const worth:Profile={
-    strike:a.atk,guard:a.hp/9,aid:.34*a.atk+.66*peer,
+    strike:a.atk,guard:a.hp/10.6,aid:.34*a.atk+.66*peer,
     control:peer,cycle:peer,
   };
   // Consecutive opportunities compete for the same enemy and lost HP.
@@ -131,7 +135,7 @@ export function assess(o:OwnedDeity) {
     nuwa:.42+.36+.13+w*.36, // team undying, revival, creation, multiple returns
     guanyin:.44+w*.13,      // delayed revival with overflow protection
     tang_sanzang:.42+w*.74, // prevent lost action, then immediate death intercept
-    zhao_gongming:w*.32,
+    zhao_gongming:.22+w*.14, // base exclusive investiture + awakened wealth cadence
   } as Record<string,number>)[o.id]??0;
   // The first exposed hit per opponent is a guaranteed critical hit. Its
   // benefit is the ally's extra damage above their ordinary critical chance.
@@ -145,10 +149,11 @@ export function assess(o:OwnedDeity) {
   // advantage for exposed targets, wasted last hits and missed conditions.
   const pierce=1+1.45*armour/(armour+520);
   const trueHits=({
-    hou_yi:w*1.2*1.45*pierce, // wound cap, normally a last arrow and one snipe
-    hong_haier:w*.55*3.2*pierce,
+    hou_yi:w*1.3*1.25*pierce, // wound cap raised to 175% ATK (discounted for single/col target cap)
+    hong_haier:w*.36*3.2*pierce, // 55% extra detonation + tightened burn cap
     tongtian:.42*(3.3+w*1.8)*(pierce-1),
     niu_mowang:.8*(.8+w*1.5)*(pierce-1),
+    yang_jian:w*.65*1.3*(pierce-1),
     pangu:w*hpPerAtk*.45*.18*1.8*(pierce-1),
   } as Record<string,number>)[o.id]??0;
   const penetrating=a.atk*scale*.42*trueHits;

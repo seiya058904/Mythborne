@@ -289,7 +289,11 @@
 }
 @media(max-width:370px) {
   .item-title { gap:6px; }
-  .dossier .stat-line span { padding:4px; }
+  .dossier .stat-line span {
+    flex-direction:column; align-items:flex-start; justify-content:center;
+    flex-wrap:nowrap; gap:1px; padding:5px 6px; line-height:1.2;
+  }
+  .dossier .stat-line b { font-size:1.05em; white-space:nowrap; }
 }
 @media(max-height:555px) and (orientation:landscape) {
   .workbench.collection { grid-template-columns:1fr; padding:6px; --pad:8px; }
@@ -332,11 +336,11 @@
   .folio .reading { padding-block:3px 10px; margin:0; overflow:visible; }
   .dossier .folio .book-tabs button { white-space:nowrap; }
   .dossier .folio .book-tabs .vermillion { position:absolute; top:3px; right:3px; margin:0; width:8px; height:8px; }
-  .dossier.unbound .book-back { position:absolute; top:3px; left:7%; z-index:1; padding:0; display:block; }
+  .dossier.unbound .book-back { position:absolute; top:3px; left:max(42px,13.5%); z-index:1; padding:0; display:block; }
   .dossier.unbound .book-back .quiet { padding-inline:0; }
   .dossier.unbound .book-back b { display:none; }
   .dossier.unbound .folio>.entry-title { padding:2px 0 6px; gap:3px; }
-  .unbound .entry-title .item-title { padding-left:calc(7cqw + 58px); min-height:39px; }
+  .unbound .entry-title .item-title { padding-left:calc(max(42px,13.5%) + 48px); min-height:39px; }
   .unbound .entry-title .rank-line { padding:0 3px 0 12px; }
   .dossier .entry-title .seal { font-size:12px; }
   .dossier .duet-header { top:0; }
@@ -374,7 +378,7 @@
 
 @media (max-height:697px) and (max-width:339px) and (orientation:portrait) {
   .dossier.unbound .folio>.entry-title { grid-template-columns:100%; gap:2px; }
-  .dossier.unbound .entry-title .item-title { padding-left:calc(5cqw + 58px); }
+  .dossier.unbound .entry-title .item-title { padding-left:calc(max(42px,13.5%) + 48px); }
   .dossier.unbound .entry-title .card-rating {
     display:flex; align-items:center; justify-content:end; padding-block:1px;
   }

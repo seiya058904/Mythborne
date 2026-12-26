@@ -96,7 +96,7 @@
 .home-commands p { color:#ded4b7; font-size:.95em; text-shadow:0 1px 4px #000; text-align:center; }
 .home-relic {
   display:grid; width:100%; height:100%; grid-template-rows:minmax(0,1fr) auto;
-  justify-self:center; gap:0; padding:7.6vh 0 5.4vh;
+  justify-self:center; gap:0; padding:max(72px,9.2vh) 0 5.4vh;
 }
 .home-relic .exhibit button#showpiece-slot {
   height:100%; width:92%; touch-action:pan-y; z-index:3; cursor:pointer; -webkit-tap-highlight-color:transparent;
@@ -181,7 +181,7 @@
   .home-commands .enter-world { flex-direction:row; gap:1.25vw; min-height:42px; height:15.1vh; padding-top:6%; }
   .home-commands .enter-world span { font-size:clamp(19px,5.5vh,29px); padding-left:0; letter-spacing:.035em; }
   .home-commands .enter-world small { display:none; }
-  .home-relic { padding:6vh 0 2.6vh; }
+  .home-relic { padding:max(48px,12.5vh) 0 2.6vh; }
   .home-relic .showpiece-switch { gap:0; padding:0 3px; }
   #title-showcase-label strong { font-size:clamp(17px,4.93vh,24px); }
   #title-showcase-label span { font-size:12px; }

@@ -8,33 +8,34 @@ import type { BattleState, SaveSlotData, SettingsData } from '../types';
 import type { MythborneApp } from './app';
 import { corners, fmt, headline, icon, jewel } from './insignia';
 import { escapeHtml } from './ornament';
+import { formatSkillText } from './richText';
 import './panels.css';
 
 export type PanelKind = 'settings'|'slots'|'piles'|'power'|'retreat'|'orders'|'inspect';
 type Confirmation = { slot:number; kind:'restore'|'reset'; save:SaveSlotData; scroll:number };
-const titles = { settings:'设置', slots:'本地存档', piles:'战术牌库', power:'全阵战力', retreat:'撤离战场', orders:'战况 · 已暂停', inspect:'神将 · 已暂停' };
+const titles = { settings:'设置', slots:'本地存档', piles:'战术牌库', power:'全阵战力', retreat:'撤退确认', orders:'战况 · 已暂停', inspect:'战阵详情 · 已暂停' };
 const quality = { auto:'自动', high:'高', medium:'中', low:'低' };
 const speeds = ['1×','2×','极速'];
 
 const detailLevels = {
-  high:'保留精细光影与高分辨率细节。',
-  medium:'适度减少光影和粒子，减轻渲染负担。',
-  low:'降低渲染负担，精简流光和动态特效。',
+  high:'保留精细光影、动态粒子与高分辨率细节。',
+  medium:'适度减少光影与粒子，平衡画面与流畅度。',
+  low:'精简流光与动态特效，优先保证流畅运行。',
 };
 function qualityNote(s:SettingsData, tier:MythborneApp['gl']['qualityTier']) {
   if (s.quality!=='auto') return detailLevels[s.quality];
-  return tier==='low'?'当前低画质，优先保证流畅。':`当前${quality[tier]}画质，卡顿时自动降低。`;
+  return tier==='low'?'自动挡（当前低画质），优先保证流畅。':`自动挡（当前${quality[tier]}画质），帧率下降时自动降档。`;
 }
 function speedNote(s:SettingsData) {
-  if (s.battleSpeed===3) return '极速演武会略过特写与顿帧。';
-  if (s.skipUltCutscene) return s.battleSpeed===2?'以两倍速演武，略过特写。':'按常速演武，略过特写。';
-  return s.battleSpeed===2?'加快动作，保留特写与命中反馈。':'完整观看神将特写与招式。';
+  if (s.battleSpeed===3) return '极速演武：大幅加快节奏，自动略过绝技特写与命中顿帧。';
+  if (s.skipUltCutscene) return s.battleSpeed===2?'两倍速演武：加快动作节奏，略过绝技特写。':'常速演武：按常规节奏结算，略过绝技特写。';
+  return s.battleSpeed===2?'两倍速演武：加快招式节奏，保留特写与命中反馈。':'常速演武：完整观看神将特写与招式演出。';
 }
 function listeningNote(s:SettingsData) {
-  if (s.muted) return '已静音，仍可调整各项音量。';
-  if (!s.masterVol) return '总音量为零，暂时听不到声音。';
-  if (!s.sfxVol) return '音效已关闭，调高音量即可试听。';
-  return '调整总音量或音效，松开即可试听。';
+  if (s.muted) return '已全局静音，取消静音后生效；各项音量仍可预先调整。';
+  if (!s.masterVol) return '总音量为 0%，调高总音量即可恢复声音。';
+  if (!s.sfxVol) return '音效为 0%，调高音效后松开滑块即可试听。';
+  return '拖动总音量或音效后松开，即可即时试听。';
 }
 function settingsPanel(s: SettingsData, perf:boolean, tier:MythborneApp['gl']['qualityTier']) {
   const toggle=(key:'autoPlayCards'|'skipUltCutscene'|'reducedMotion'|'fastReveal'|'muted', id:string,label:string, info='')=>
@@ -47,17 +48,17 @@ function settingsPanel(s: SettingsData, perf:boolean, tier:MythborneApp['gl']['q
     <output for="set-${id}">${Math.round(s[key]*100)}%</output></label>`;
   return `<div class="preferences">
     <section class="pref-war">
-      <h3>演武与启匣</h3>
-      <div class="setting-choice">战斗速度<div role="group" aria-label="战斗速度">
+      <h3>演武与寻仙</h3>
+      <div class="setting-choice">演武速度<div role="group" aria-label="演武速度">
         ${speeds.map((v,i)=>`<button data-pref-speed="${i+1}" aria-pressed="${s.battleSpeed===i+1}">${v}</button>`).join('')}</div></div>
       <small data-speed-note>${speedNote(s)}</small>
-      ${toggle('autoPlayCards','auto','智能出牌','关闭后由你每轮出牌。')}
-      ${toggle('skipUltCutscene','skip-ult','跳过特写','仅影响常速与两倍速。')}
-      ${toggle('fastReveal','fast','自动翻牌','启匣后依次翻牌并汇总。')}
+      ${toggle('autoPlayCards','auto','智能出牌','开启后由系统自动出牌；关闭后每轮由你手动出牌，再点击「开始演武」。')}
+      ${toggle('skipUltCutscene','skip-ult','跳过绝技特写','略过满怒绝技与专属技特写，仅影响 1× 与 2× 速度。')}
+      ${toggle('fastReveal','fast','自动翻牌','启卷或启匣后自动逐张翻牌并汇总。')}
     </section>
     <section class="pref-sound">
       <h3>声音<button class="plain" data-listen ${s.muted||!s.masterVol||!s.sfxVol?'disabled':''}>${icon('play')} 试听</button></h3>
-      ${toggle('muted','muted','静音')}
+      ${toggle('muted','muted','全局静音','一键关闭音乐与音效，不会清空音量设置。')}
       ${slider('masterVol','master','总音量')}${slider('bgmVol','bgm','音乐')}${slider('sfxVol','sfx','音效')}
       <small data-sound-note>${listeningNote(s)}</small>
     </section>
@@ -69,7 +70,7 @@ function settingsPanel(s: SettingsData, perf:boolean, tier:MythborneApp['gl']['q
         <div><div class="setting-choice">画质<div role="group" aria-label="画质">${Object.entries(quality).map(([id,name])=>`<button data-set-qual="${id}"
           aria-pressed="${s.quality===id}">${name}</button>`).join('')}</div></div>
           <small data-quality-note>${qualityNote(s,tier)}</small></div>
-        ${toggle('reducedMotion','reduced','减少动态与闪光','减弱位移，关闭强震与白闪。')}
+        ${toggle('reducedMotion','reduced','减少动态与闪光','减弱镜头晃动与卡片位移，关闭强震与白闪。')}
       </div>
     </section>
   </div>`;
@@ -114,16 +115,20 @@ function importWarning(old:SaveSlotData, next:SaveSlotData) {
   const stages=CAMPAIGN_STAGES.filter(({id})=>old.clearedStages.includes(id) && !next.clearedStages.includes(id)).length;
   const missing=[old.daoSource>next.daoSource&&`${fmt(old.daoSource-next.daoSource)} 枚道源`,absent&&`${absent} 名神将`,relics&&`${relics} 件灵宝`,forms&&`${forms} 个证道形态`,
     stages&&`${stages} 关进度`,old.endlessFloor>next.endlessFloor&&`无尽 ${fmt(old.endlessFloor-next.endlessFloor)} 重进度`].filter(Boolean);
-  return missing.length?`导入将覆盖原档，失去 ${missing.join('、')}。保留最近一次覆盖或重置前的副本。`:'导入后将覆盖原档，保留最近一次覆盖或重置前的副本。';
+  return missing.length
+    ? `导入将覆盖原档，会减少 ${missing.join('、')}。系统会自动保留覆盖前的原档副本，可随时导出找回。`
+    : '导入将覆盖原档（未检测到进度回退）。系统会自动保留覆盖前的原档副本，可随时导出找回。';
 }
 
 function slotsPanel(app:MythborneApp, slots:(SaveSlotData|null)[], intent?:Confirmation) {
   const {save:live,gl}=app;
   if (intent) {
     const {slot,save,kind}=intent, restore=kind==='restore', prior=slots[slot];
-    const warning=restore?(prior?importWarning(prior,save):'确认后将载入这份备份。'):'重置会清空收藏、阵容和战役进度。保留最近一次覆盖或重置前的副本。';
+    const warning=restore
+      ? (prior?importWarning(prior,save):`确认后将载入这份备份至空白存档 ${slot+1}，不会影响其他存档位的进度。`)
+      : `重置将清空存档 ${slot+1} 的全部收藏、阵容与战役进度（不影响其他存档位）。系统会自动保留重置前副本，也可先点击右侧「备份原档」下载文件。`;
     return `<section class="restore">
-      <div class="restore-note"><div><h3>${restore?'导入至':'重置'}存档 ${slot+1}</h3>
+      <div class="restore-note"><div><h3>${restore?'确认导入至':'确认重置'}存档 ${slot+1}</h3>
       <p id="slot-warning" class="${prior?'negative':''}">${warning}</p></div>
       ${prior?`<button class="plain" data-export="${slot}">备份原档</button>`:''}</div>
       <div class="compare-saves">
@@ -133,8 +138,8 @@ function slotsPanel(app:MythborneApp, slots:(SaveSlotData|null)[], intent?:Confi
     </section>`;
   }
   const old=migrationReceipt(live);
-  return `${old?`<p class="notice">旧版材料与经验已折为 ${fmt(old.converted)} 修为，已有境界、星级与道法均保留。</p>`:''}
-    <p class="hint">正在使用存档 ${live.slotIndex+1}，换浏览器或设备前请导出备份。</p>
+  return `${old?`<p class="notice">旧版材料与经验已自动折算为 ${fmt(old.converted)} 修为，原有神将境界、星级与道法均完整保留。</p>`:''}
+    <p class="hint">当前使用存档 ${live.slotIndex+1}（自动保存在本机浏览器）。切换存档不会丢失当前进度，更换设备前建议导出 JSON 备份。</p>
     <div class="profiles">${slots.map((s,i)=>{
       const here=live.slotIndex===i, issue=slotIssue(i);
       const protectedSlot=!!issue && !s;
@@ -143,7 +148,7 @@ function slotsPanel(app:MythborneApp, slots:(SaveSlotData|null)[], intent?:Confi
         ${s?saveSummary(s,gl):`<div class="empty-slot">
           ${protectedSlot?icon('lock'):'<i aria-hidden="true"></i>'}
           <b>${protectedSlot?'原档已保护':'空白存档'}</b>
-          ${protectedSlot?'':'<span>可新建或导入备份</span>'}</div>`}
+          ${protectedSlot?'<span>旧档已锁定防误覆，可导出备份</span>':'<span>点击「新建」开荒，或「导入」载入备份</span>'}</div>`}
         ${issue?`<p class="negative">${escapeHtml(issue)}</p>`:''}
         <div class="profile-actions">
           ${protectedSlot?'':`<button class="${here&&!issue?'plain':'imperial'}" data-switch-slot="${i}" ${here&&!issue?'disabled':''}>${here?(issue?'重新载入':'使用中'):s?'载入':'新建'}</button>`}
@@ -152,7 +157,7 @@ function slotsPanel(app:MythborneApp, slots:(SaveSlotData|null)[], intent?:Confi
           ${!issue?`<button class="quiet" data-import="${i}" aria-label="导入至存档 ${i+1}">导入</button>`:''}
           ${s&&!issue?`<button class="quiet erase" data-reset-slot="${i}" aria-label="重置存档 ${i+1}">重置</button>`:''}
           ${here && issue?`<button class="quiet" data-snapshot>备份本次进度</button>`:''}
-          ${previousSlot(i)?`<button class="quiet" data-previous="${i}">导出覆盖或重置前存档</button>`:''}
+          ${previousSlot(i)?`<button class="quiet" data-previous="${i}">导出覆盖前备份</button>`:''}
           ${([5,4,3] as const).map(v=>originalSlots(i,v).map((_,j,list)=>
             `<button class="quiet" data-original="${i}" data-before="${v}" data-copy="${j}">导出${v===5?' V4 原档':v===4?' V3 原档':'旧档'}${list.length>1?' '+(j+1):''}</button>`
           ).reverse().join('')).join('')}
@@ -163,12 +168,12 @@ function slotsPanel(app:MythborneApp, slots:(SaveSlotData|null)[], intent?:Confi
 
 export function pileContent(st:BattleState,s:SaveSlotData) {
   // The draw pile is a visible multiset. Never expose the seeded draw order.
-  return `<p class="hint">牌库战力 ${fmt(formationPower(s).deck)} · 依灵力消耗排列。消耗牌在下一场战斗恢复。</p>
+  return `<p class="hint">战术牌库战力 ${fmt(formationPower(s).deck)} · 按灵力消耗排列。弃牌堆抽空后洗回待抽堆；本场消耗牌将在下一场演武恢复。</p>
     ${([['手牌',st.hand],['待抽',st.drawPile],['弃牌',st.discardPile],['消耗',st.exhaustPile]] as const).map(([label,cards])=>
       `<section class="pile"><h3>${label} · ${cards.length}</h3>
        ${[...cards].sort((a,b)=>a.cost-b.cost||a.name.localeCompare(b.name,'zh-CN')).map(c=>
-        `<details><summary><b>${c.cost} 灵力 · ${c.name}</b><small>${c.sealed?'封存':c.reusable?'可循环':'本场消耗'}</small></summary>
-          <p>战力 ${fmt(tacticPower(s,c.category,c.sourceId))} · ${c.desc}</p></details>`).join('')}</section>`).join('')}`;
+        `<details><summary><b>${c.cost} 灵力 · ${c.name}</b><small>${c.sealed?'已封存（神将离场）':c.reusable?'可循环':'本场消耗'}</small></summary>
+          <p>单牌战力 ${fmt(tacticPower(s,c.category,c.sourceId))} · ${formatSkillText(c.desc)}</p></details>`).join('')}</section>`).join('')}`;
 }
 
 function download(data:string,index:number,suffix='') {
@@ -233,11 +238,11 @@ export class GamePanel {
     if (tab==='slots' && !this.intent) this.slots=listAllSlots();
     const inside=tab==='settings'?settingsPanel(app.settings,app.showPerfHud,app.gl.qualityTier):tab==='slots'?slotsPanel(app,this.slots,this.intent):
       tab==='power'?powerLedger(app.save,app.gl):tab==='piles'?pileContent(app.battleState!,app.save):tab==='orders'||tab==='inspect'?app.readBattle():
-      '<p>撤退将结束本次演武，无法领取本场奖励。</p>';
+      '<p>撤退将立即结束本次演武，无法领取本场奖励；你的存档进度、神将与秘卷配置均不受影响，可随时再次挑战。</p>';
     d.innerHTML=`<div class="lacquer paper-card sheet-${tab}">${corners}
         <header>${headline(titles[tab])}<button data-close-modal="1" class="quiet" aria-label="关闭">${icon('close')}</button></header>
         <div class="paper-content" data-scroll="panel-${tab}" tabindex="0">${inside}</div>
-        <footer><span role="status">${tab==='settings'?'设置自动保存':''}</span>${tab!=='settings'?'':app.screen==='battle'?'<button class="plain" data-snapshot>导出进度（不含本场）</button>':'<button class="plain" data-manage>存档管理 · 导入 / 导出</button>'}${close}${tab==='retreat'?'<button class="plain danger" data-retreat>确认撤退</button>':''}</footer>
+        <footer><span role="status">${tab==='settings'?'设置修改后自动保存在本机':''}</span>${tab!=='settings'?'':app.screen==='battle'?'<button class="plain" data-snapshot>导出存档（不含本场）</button>':'<button class="plain" data-manage>存档管理 · 导入 / 导出</button>'}${close}${tab==='retreat'?'<button class="plain danger" data-retreat>确认撤退</button>':''}</footer>
       </div>`;
     app.gl.gallery.register(d);
     const el=d.querySelector<HTMLElement>('.paper-card')!;

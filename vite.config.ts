@@ -6,6 +6,164 @@ import { SFX_KEYS } from './src/audio/samples';
 import samples from './scripts/sfx_sha256.json';
 import studies from './src/render/studies.json';
 
+const GLSL_FILES = new Set([
+  'shaders.ts',
+  'battleShaders.ts',
+  'battleSky.ts',
+  'realmShaders.ts',
+  'portraitShader.ts',
+  'celestialSilk.ts',
+  'reliquary.ts',
+  'woodcuts.ts',
+  'cardMount.ts',
+]);
+
+function compactGlslStaticSegment(segment: string): string {
+  const noBlocks = segment.replace(/\/\*[\s\S]*?\*\//g, '\n');
+  const lines = noBlocks.split('\n');
+  const out: string[] = [];
+  for (const raw of lines) {
+    const trimmed = raw.replace(/\/\/[^\n]*/g, '').trim();
+    if (!trimmed) continue;
+    if (trimmed.startsWith('#')) {
+      out.push(trimmed);
+      continue;
+    }
+    const compact = trimmed
+      .replace(/[ \t]+/g, ' ')
+      .replace(/ ?([(),;{}?:=*\/<>&|!]) ?/g, '$1')
+      // Avoid collapsing `a - -b` into `a--b` or `a + +b` into `a++b`.
+      .replace(/([^+\s]) \+ ([^+\s])/g, '$1+$2')
+      .replace(/([^-\s]) - ([^-\s])/g, '$1-$2');
+    out.push(compact);
+  }
+  const leading = segment.startsWith('\n') ? '\n' : '';
+  const trailing = segment.endsWith('\n') ? '\n' : '';
+  return leading + out.join('\n') + trailing;
+}
+
+function compactTemplateLiteral(source: string): string {
+  // Walk template literals manually so `${...}` JS expressions are never touched.
+  let out = '';
+  let i = 0;
+  const n = source.length;
+  while (i < n) {
+    const ch = source[i];
+    if (ch === "'" || ch === '"') {
+      const q = ch;
+      out += ch;
+      i++;
+      while (i < n) {
+        out += source[i];
+        if (source[i] === '\\' && i + 1 < n) {
+          out += source[i + 1];
+          i += 2;
+          continue;
+        }
+        if (source[i] === q) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    if (ch === '/' && source[i + 1] === '/') {
+      const nl = source.indexOf('\n', i);
+      if (nl < 0) {
+        out += source.slice(i);
+        break;
+      }
+      out += source.slice(i, nl + 1);
+      i = nl + 1;
+      continue;
+    }
+    if (ch === '/' && source[i + 1] === '*') {
+      const end = source.indexOf('*/', i + 2);
+      if (end < 0) {
+        out += source.slice(i);
+        break;
+      }
+      out += source.slice(i, end + 2);
+      i = end + 2;
+      continue;
+    }
+    if (ch !== '`') {
+      out += ch;
+      i++;
+      continue;
+    }
+    // Collect parts of this template literal (static segments & `${...}` spans)
+    const start = i;
+    i++;
+    const parts: Array<{ expr: boolean; text: string }> = [];
+    let segStart = i;
+    let combinedStatic = '';
+    while (i < n) {
+      if (source[i] === '\\' && i + 1 < n) {
+        i += 2;
+        continue;
+      }
+      if (source[i] === '`') {
+        const seg = source.slice(segStart, i);
+        parts.push({ expr: false, text: seg });
+        combinedStatic += seg;
+        i++;
+        break;
+      }
+      if (source[i] === '$' && source[i + 1] === '{') {
+        const seg = source.slice(segStart, i);
+        parts.push({ expr: false, text: seg });
+        combinedStatic += seg;
+        const exprStart = i;
+        i += 2;
+        let depth = 1;
+        while (i < n && depth > 0) {
+          if (source[i] === '\\' && i + 1 < n) {
+            i += 2;
+            continue;
+          }
+          if (source[i] === '{') depth++;
+          else if (source[i] === '}') depth--;
+          i++;
+        }
+        parts.push({ expr: true, text: source.slice(exprStart, i) });
+        segStart = i;
+        continue;
+      }
+      i++;
+    }
+    const isGlsl =
+      combinedStatic.includes('\n') &&
+      /(#version 300 es|\bvec[234]\b|\bfloat\b|\buniform\b|\bmat[234]\b|\bvoid\b)/.test(combinedStatic);
+    if (!isGlsl) {
+      out += source.slice(start, i);
+    } else {
+      out += '`';
+      for (const part of parts) {
+        out += part.expr ? part.text : compactGlslStaticSegment(part.text);
+      }
+      out += '`';
+    }
+  }
+  return out;
+}
+
+function minifyGlsl(): Plugin {
+  return {
+    name: 'mythborne-minify-glsl',
+    apply: 'build',
+    enforce: 'pre',
+    transform(code, id) {
+      const cleanId = id.split('?')[0].replace(/\\/g, '/');
+      if (!cleanId.includes('/src/render/')) return null;
+      if (!GLSL_FILES.has(path.posix.basename(cleanId))) return null;
+      const compacted = compactTemplateLiteral(code);
+      return compacted === code ? null : { code: compacted, map: null };
+    },
+  };
+}
+
 // Vite still resolves /assets CSS and icon references relative to the HTML.
 // Never copy the public tree wholesale, even temporarily, to a distribution.
 function gameAssets(): Plugin {
@@ -69,7 +227,7 @@ function gameAssets(): Plugin {
 
 export default defineConfig({
   base: './',
-  plugins: [gameAssets()],
+  plugins: [minifyGlsl(), gameAssets()],
   build: {
     target: 'es2022',
     copyPublicDir: false,

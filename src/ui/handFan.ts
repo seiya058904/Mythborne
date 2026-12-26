@@ -29,14 +29,29 @@ const clamp=(x:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,x));
 // Each small painting is built once at 2x. It travels with the card as a single
 // texture, so a changing tilt never rebuilds gradients, filters or clip paths.
 const artAtlases = new Map<string,HTMLImageElement>();
+const MAX_CARD_CACHE = 48;
+const cardCanvasCache = new Map<string,{ canvas:HTMLCanvasElement; complete:boolean }>();
+
 function atlas(path:string) {
   let image=artAtlases.get(path);
   if(!image) {
     image=new Image();
+    image.decoding='async';
     image.src=assetUrl('./assets/'+path+'.png');
+    void image.decode?.().catch(()=>{});
     artAtlases.set(path,image);
   }
   return image;
+}
+
+/** Pre-decode hand-card atlases off the critical battle-entry path so Frame 0
+ * never hits a synchronous main-thread PNG decode inside drawImage(). */
+export function warmHandAtlases(): Promise<void> {
+  const names=['cards_atlas','treasures_atlas','props_atlas','card_back'];
+  return Promise.all(names.map(name=>{
+    const img=atlas(name);
+    return img.decode ? img.decode().catch(()=>{}) : Promise.resolve();
+  })).then(()=>{});
 }
 
 /** A trigram ring for formations, petals for a guardian and a bronze stand
@@ -121,12 +136,28 @@ function cardPainting(c:CombatCardInstance,gl:GlEngine,compact:boolean,doubleSli
   const palette=hero?c.awakened?['#271730',getCardAccentHex(c)]:c.path==='martial'?['#501517','#ff972d']:['#12335c','#70c5ff']:
     c.category==='guardian'?['#34255c','#d4a1ff']:c.category==='array'?['#482329','#ffba50']:
     relic?['#29323e',getCardAccentHex(c)]:['#052f48','#81eaf6'];
-  const surface=document.createElement('canvas');
   const w=160,h=compact?176:216, base=compact?125:151;
+  const cacheKey=`${c.category}|${c.sourceId}|${c.artId}|${c.awakened?1:0}|${c.path??''}|${c.treasureTier??''}|${compact?1:0}|${doubleSlip?1:0}`;
+  const cached=cardCanvasCache.get(cacheKey);
+  const atlasReady=!!(frame && source.complete && source.naturalWidth);
+  if (cached && (cached.complete || !atlasReady)) {
+    cardCanvasCache.delete(cacheKey);
+    cardCanvasCache.set(cacheKey,cached);
+    if (!cached.canvas.isConnected) return cached.canvas;
+    const clone=document.createElement('canvas');
+    clone.className='hc-illustration';
+    clone.width=w*2; clone.height=h*2;
+    clone.setAttribute('aria-hidden','true');
+    const cctx=clone.getContext('2d');
+    if (cctx) cctx.drawImage(cached.canvas,0,0);
+    return clone;
+  }
+
+  const surface=document.createElement('canvas');
   surface.className='hc-illustration';
   surface.width=w*2; surface.height=h*2;
   surface.setAttribute('aria-hidden','true');
-  const p=surface.getContext('2d',{willReadFrequently:true});
+  const p=surface.getContext('2d');
   if (!p) return surface;
   const horizontal=(left:number,right:number,...colors:string[])=>{
     const g=p.createLinearGradient(left,0,right,0);
@@ -188,7 +219,8 @@ function cardPainting(c:CombatCardInstance,gl:GlEngine,compact:boolean,doubleSli
       dial(p,c,x,y,base,palette[1]);
       p.restore();
     }
-    if(frame && source.complete && source.naturalWidth){
+    const ready=!!(frame && source.complete && source.naturalWidth);
+    if(ready){
       p.save();
       p.beginPath();p.rect(5,5,w-10,base-1);p.clip();
       p.imageSmoothingEnabled=false;
@@ -248,6 +280,11 @@ function cardPainting(c:CombatCardInstance,gl:GlEngine,compact:boolean,doubleSli
     p.strokeStyle='#94f9e4';p.lineWidth=1.5;
     p.beginPath();p.arc(23,23,radius-5,Math.PI*1.09,Math.PI*1.59);p.stroke();
     p.fillStyle='#f0ffff';p.fillRect(13,12,3,2);
+    if (cardCanvasCache.size>=MAX_CARD_CACHE && !cardCanvasCache.has(cacheKey)) {
+      const oldest=cardCanvasCache.keys().next().value;
+      if (oldest) cardCanvasCache.delete(oldest);
+    }
+    cardCanvasCache.set(cacheKey,{canvas:surface,complete:ready});
   };
   draw();
   if (!source.complete) source.addEventListener('load',draw,{once:true});
@@ -419,7 +456,7 @@ export class HandFanController {
       const title=s.drawPile.length||s.discardPile.length?'本轮已出完':'本场牌已用尽';
       if(!hint) {
         empty.className='hand-empty-hint';
-        empty.innerHTML='<b></b><span>结束出牌，继续演武</span>';
+        empty.innerHTML='<b></b><span>点击右侧「开始演武」</span>';
         host.append(empty);
       }
       if(empty.firstChild!.textContent!==title)empty.firstChild!.textContent=title;

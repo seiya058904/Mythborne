@@ -84,7 +84,7 @@
 .cut-title span::after {
   content: attr(data-glyph); position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(178deg,#fffce1 12%,#ffefb3 36%,#ffe69a 47%,#ffa32e 67%,#ffd468 88%);
-  background-clip: text; color: transparent;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 .cut-rule {
   font: 600 calc(var(--credit)*.911)/1.56 var(--font-display);
@@ -96,6 +96,11 @@
   background: var(--inks) .4% 79.76% / 625% 625% no-repeat;
 }
 .cut-rule b::before,.cut-rule b::after { content: "◆"; color: var(--prism); margin: 0 .61em; font-size: .66em; }
+.cinema[data-strike="exclusive"] .cut-credit {
+  width: fit-content; margin: 0 auto .08em; padding: .14em 1.05em;
+  background: linear-gradient(90deg, transparent, #071120cc 18% 82%, transparent);
+  border-radius: 999px;
+}
 .cinema[data-strike="exclusive"] .cut-title { transform: rotate(calc(-4.1deg * var(--dir))); }
 .cinema[data-strike="exclusive"] .cut-title span { color: #dbf8ff; }
 .cinema[data-strike="exclusive"] .cut-title span::after {
@@ -288,7 +293,7 @@
 #fx-text-layer .float-text.ft-heal b, #fx-text-layer .float-text.ft-shield b { -webkit-text-stroke-color:#071d25; }
 #fx-text-layer .float-text b[data-face]:not([data-accent])::after {
   content:attr(data-face); position:absolute; inset:0; -webkit-text-stroke:0; text-shadow:none;
-  background:linear-gradient(176deg,var(--metal)); color:transparent; background-clip:text;
+  background:linear-gradient(176deg,var(--metal)); color:transparent; -webkit-background-clip:text; background-clip:text;
   filter:brightness(calc(1 + var(--burnish,0)*.39));
 }
 #fx-text-layer .ft-dot b[data-face]::after, #fx-text-layer .ft-adv b[data-face]::after { display:none; }

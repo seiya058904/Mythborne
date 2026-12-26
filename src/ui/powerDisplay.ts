@@ -2,16 +2,47 @@ import { joinGrowth, type GrowthRun } from './growthRun';
 import { PowerDigits } from './powerDigits';
 import { DEITIES } from '../data/deities';
 import { SECRET_SCROLLS, SCROLL_CATEGORY_INFO } from '../data/scrolls';
-import { computeSynergies } from '../engine/battleEngine';
+import { computeSynergies } from '../engine/battleSummaryHelpers';
 import { cardName, portrait } from './catalogue';
 import type { GlEngine } from '../render/glEngine';
 import { computeResonance, TREASURES } from '../data/treasures';
 import type { GrowthOption } from '../engine/growth';
 import { cardPower, formationPower } from '../engine/power';
+import { assess, AXES } from '../engine/skillValue';
 import type { SaveSlotData } from '../types';
 import { fmt, jewel } from './insignia';
 import { astrolabe, escapeHtml } from './ornament';
+import { formatSkillText } from './richText';
 import './powerDisplay.css';
+
+export const POWER_AXES = [
+  { key: 'strike', label: '攻势', color: '#ff9462', note: '直接伤害、暴击与灼烧破盾输出' },
+  { key: 'guard', label: '生存', color: '#dcb363', note: '气血防御、自疗自盾与嘲讽承伤' },
+  { key: 'aid', label: '援护', color: '#66e3c3', note: '护盾、治疗净化、复活不屈与补天契' },
+  { key: 'control', label: '控场', color: '#c9a5ff', note: '眩晕封法、破甲破绽、驱散破阵与削怒' },
+  { key: 'cycle', label: '周转', color: '#70bffb', note: '回复怒气、加速、五行引子与手牌衔接' },
+] as const;
+
+export function deityPowerAxes(s: SaveSlotData, id: string) {
+  const { profile, total } = assess(s.roster[id] ?? { id, level: 1, stars: 1, skillLv: 1, realm: 0 });
+  const protector = profile.strike <= 0;
+  const noteText = protector
+    ? (id === 'nuwa'
+      ? '纯援护定位：女娲不靠攻势取胜，核心价值集中在援护、补天契与造化保队。'
+      : '纯援护定位：专精护盾、治疗与团队增益，攻势为 0 属正常定位。')
+    : '五维说明：攻势(输出) · 生存(承伤) · 援护(疗盾复活) · 控场(控怒破阵) · 周转(回怒提速)';
+  return `<div class="contributions" aria-label="单将五维战力构成">
+    <div aria-hidden="true">${AXES.map((k, i) => `<i style="width:${100 * profile[k] / (total || 1)}%;--pigment:${POWER_AXES[i].color}"></i>`).join('')}</div>
+    ${AXES.map((k, i) => `<span style="--pigment:${POWER_AXES[i].color}" title="${POWER_AXES[i].label}：${POWER_AXES[i].note}">${POWER_AXES[i].label}<b>${fmt(profile[k])}</b></span>`).join('')}
+    <p class="axis-note${protector ? ' protector' : ''}">${formatSkillText(noteText, { scaled: false })}</p>
+  </div>`;
+}
+
+function formatLinkName(name: string): string {
+  if (name.startsWith('代吞 · ')) return '八戒同列净厄 · ' + name.slice('代吞 · '.length);
+  if (name === '后排 · 神射') return '后羿后排神射';
+  return name;
+}
 
 const signed=(v:number)=>v===0?'持平':(v>0?'+':'−')+fmt(Math.abs(v));
 
@@ -39,8 +70,12 @@ export function partyPreview(current:SaveSlotData,draft:SaveSlotData) {
 
 export function powerLedger(s:SaveSlotData,gl:GlEngine) {
   const p=formationPower(s);
-  const contributions:[string,number][]=[
-    ['神将本体',p.deities],['灵宝被动',p.treasures],['战术牌库',p.deck],['羁绊联动',p.bonds],['道统共鸣',p.resonance],
+  const contributions:[string,number,string][]=[
+    ['神将本体',p.deities,'上阵神将的基础属性、被动与普攻/绝技实力（不含专属牌）'],
+    ['灵宝被动',p.treasures,'已装备灵宝的常驻被动加成（阵法/护法专精需带对应秘卷）'],
+    ['战术牌库',p.deck,'专属牌、宝术牌与秘卷合计的出牌战术价值'],
+    ['羁绊联动',p.bonds,'阵营羁绊、前后排站位配合与五行反应联动'],
+    ['道统共鸣',p.resonance,'灵宝道途搭配带来的全队共鸣属性加成'],
   ];
   const deck=[
     ...s.formation.flatMap(id=>id?[{id,name:DEITIES[id].exclusive.skill.name,category:'deity' as const}]:[]),
@@ -52,12 +87,12 @@ export function powerLedger(s:SaveSlotData,gl:GlEngine) {
     const def=TREASURES[id];
     const group=def.passiveKey==='array_fortify'?'array':def.passiveKey==='guardian_empower'?'guardian':null;
     return group && !s.deckScrolls.some(sc=>SECRET_SCROLLS[sc].category===group)
-      ? [`${def.name} · 未携带${group==='array'?'阵法':'护法'}，被动未计入。`]:[];
+      ? [`${def.name} · 未携带${group==='array'?'阵法':'护法'}秘卷，其被动暂未计入（可在出征页调整秘卷）。`]:[];
   });
   const tags=computeSynergies(s.formation.filter((c):c is string=>!!c)).filter(v=>v.tier);
   const columns=['#eaaa3b','#69dfc3','#c792e8','#fe7864','#66b5fc'];
-  const parts=contributions.map(([name,v],i)=>({
-    name,v,color:columns[i],share:(100*v/(p.total||1)),
+  const parts=contributions.map(([name,v,tip],i)=>({
+    name,v,tip,color:columns[i],share:(100*v/(p.total||1)),
   }));
   let start=0;
   const segments=!p.total?'#907a4d 0% 100%':parts.map(({share,color})=>{
@@ -66,21 +101,23 @@ export function powerLedger(s:SaveSlotData,gl:GlEngine) {
     return `${color} ${previous}% ${start}%`;
   }).join(',');
   const resonance=computeResonance(s.equippedTreasures);
+  const linkRows=[...(p.faction?[{name:'阵营羁绊',score:p.faction}]:[]),...p.links];
   return `<div class="power-ledger">
     <section class="power-source">
       <div class="power-overview">
         <div class="power-wheel" style="--segments:${segments}"><i class="dragon-gem"></i></div>
         <div><small>全阵预估</small><strong>${fmt(p.total)}</strong></div>
       </div>
-      <div class="rating-parts">${parts.map(({name,v,color,share},i)=>`<div style="--share:${share}%;--key:${color}">
+      <div class="rating-parts">${parts.map(({name,v,tip,color,share},i)=>`<div style="--share:${share}%;--key:${color}" title="${tip}">
         ${i<3?jewel((['roster','treasures','scroll'] as const)[i]):'<i class="miniature"></i>'}
         <span>${name}</span><b>${fmt(v)}</b><i class="balance-line"></i></div>`).join('')}</div>
-      ${p.bonds?`<details class="link-ledger"><summary>查看站位与招式联动</summary>
-        ${[...(p.faction?[{name:'阵营羁绊',score:p.faction}]:[]),...p.links].map(link=>
-          `<div><span>${link.name}</span><b>+${fmt(link.score)}</b></div>`).join('')}
-        <small>同一引子只计最强配合，实战取决于出招时机。</small></details>`:''}
+      <p class="power-axis-note">${formatSkillText('单将五维（攻势/生存/援护/控场/周转）可在神将图鉴查看；女娲等纯援护神将重在援护与补天契，不靠攻势取胜。', { scaled: false })}</p>
+      ${p.bonds?`<details class="link-ledger"><summary>查看站位与招式联动（${linkRows.length} 项生效）</summary>
+        ${linkRows.map(link=>
+          `<div><span>${escapeHtml(formatLinkName(link.name))}</span><b>+${fmt(link.score)}</b></div>`).join('')}
+        <small>${formatSkillText('同类五行联动仅计最强组合，实战效果取决于前后排站位与出手顺序。', { scaled: false })}</small></details>`:''}
       <div class="graces"><p>${tags.map(v=>`<b>${v.name} · ${v.count} 人</b>`).join('')||'尚未结成阵营羁绊'}</p>
-        <p>${resonance.summary}</p></div>
+        <p>${formatSkillText(resonance.summary, { scaled: false })}</p></div>
       ${idle.map(v=>`<p class="notice">${v}</p>`).join('')}
     </section>
     <section class="tactics-account">
@@ -89,10 +126,10 @@ export function powerLedger(s:SaveSlotData,gl:GlEngine) {
         const owner=category==='scroll'?SCROLL_CATEGORY_INFO[SECRET_SCROLLS[id].category].name:cardName(category,id);
         return `<div class="from-${category}">
           <span class="source-face">${portrait(gl,category,id,'relic',category==='deity'&&s.roster[id]?.awakened)}</span>
-          <span><small>${owner}${category==='deity'?' · 专属':category==='treasure'?' · 宝术':''}</small>${name}</span>
+          <span><small>${owner}${category==='deity'?' · 专属牌':category==='treasure'?' · 宝术牌':''}</small>${name}</span>
           <b>${fmt(cardPower(s,category,id).tactic)}</b></div>`;
       }).join('')}</div>
-      <p>神将与灵宝的单卡战力含随身牌。汇总时，随身牌只计入牌库一次。</p>
+      <p>单卡战力已包含神将专属牌与灵宝主动牌；汇总全阵时统一归入「战术牌库」，不会重复计算。</p>
     </section>
   </div>`;
 }

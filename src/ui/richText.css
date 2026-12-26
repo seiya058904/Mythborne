@@ -1,0 +1,79 @@
+/* Mythborne V6.1 semantic skill text highlights & compact helper notes.
+ * Imported directly by src/ui/richText.ts so existing stylesheets stay untouched.
+ * All highlight tones meet WCAG AA (>= 4.5:1) against dark pine lacquer (#0d2324). */
+.kw-scale {
+  color: #72f0dc;
+  font-weight: 700;
+}
+.kw-num {
+  color: #f4dfa6;
+  font-weight: 600;
+}
+.kw-aid {
+  color: #7ee5a5;
+  font-weight: 600;
+}
+.kw-ctrl {
+  color: #ff9a8b;
+  font-weight: 600;
+}
+.kw-true {
+  color: #ffe7a2;
+  font-weight: 600;
+}
+.kw-elem-fire {
+  color: #ff9473;
+  font-weight: 600;
+}
+.kw-elem-water {
+  color: #79ccff;
+  font-weight: 600;
+}
+.kw-elem-thunder {
+  color: #b8d4ff;
+  font-weight: 600;
+}
+.kw-elem-metal {
+  color: #f6d87e;
+  font-weight: 600;
+}
+.kw-elem-wood {
+  color: #7ae3a4;
+  font-weight: 600;
+}
+.kw-elem-earth {
+  color: #e5b47c;
+  font-weight: 600;
+}
+.kw-note {
+  color: var(--pale, #b2c4b9);
+  opacity: 0.78;
+  font-size: 0.93em;
+  font-weight: 400;
+}
+
+.contributions .axis-note {
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
+  padding-top: 4px;
+  border-top: 1px solid var(--hair, #ddba782f);
+  color: var(--pale, #b2c4b9);
+  font-size: clamp(11.5px, 0.82vw, 14px);
+  line-height: 1.5;
+  text-align: left;
+}
+.contributions .axis-note.protector {
+  color: #c5efe3;
+}
+.power-axis-note {
+  margin: 6px 0 2px;
+  color: var(--pale, #b2c4b9);
+  font-size: clamp(12px, 0.88vw, 14.5px);
+  line-height: 1.52;
+}
+
+@media (prefers-contrast: more) {
+  .kw-note {
+    opacity: 0.95;
+  }
+}

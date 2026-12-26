@@ -17,5 +17,5 @@ it('prints only fixed conditions in prose and the earned percentage in the detai
   }
   save.treasures.fantian_yin.level=10;
   expect(sheet(save,'treasure','fantian_yin').skills[1].detail).toContain('17.99%');
-  expect(sheet(save,'treasure','jade_disc_fate').skills[1].detail).toBe('攻血 +21.46% · 速度 +12.88% · 减伤 9.66%');
+  expect(sheet(save,'treasure','jade_disc_fate').skills[1].detail).toBe('攻血 +15.42% · 速度 +9.25% · 减伤 6.94%');
 });

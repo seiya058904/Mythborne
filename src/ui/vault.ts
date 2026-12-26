@@ -66,7 +66,7 @@ export class Vault {
   private open(host: MythborneApp) {
     if (this.phase!=='idle'||this.rules) return;
     const { free, missing, currencyName }=this.choice(host.save);
-    if (!free && missing) { host.showToast(`还差 ${missing} ${currencyName}，出征可获得。`); this.ripProgress=0; return; }
+    if (!free && missing) { host.showToast(`还差 ${fmt(missing)} ${currencyName}，通关战役或无尽试炼即可获得。`); this.ripProgress=0; return; }
     if (!free && !this.confirm) {
       this.confirm=true; this.ripProgress=0; host.renderUi(); return;
     }
@@ -189,22 +189,25 @@ export class Vault {
     const rates='cardsPerPack' in pack ? pack.weights.map((v,i)=>[Object.values(RARITY_INFO)[i].name,v,Object.values(RARITY_INFO)[i].color] as const):
       TREASURE_TIER_ORDER.map(t=>[TREASURE_TIER_INFO[t].name,pack.weights[t],TREASURE_TIER_INFO[t].accentColor] as const);
     const pity=hero?[['神品及以上',s.pityEpic,HERO_PITY.gold],['洪荒',s.pityLegend,HERO_PITY.red]] as const:
-      [['先天至宝以上',s.treasurePitySupreme,6],['混沌至宝',s.treasurePityChaos,20]] as const;
+      [['先天至宝及以上',s.treasurePitySupreme,6],['混沌至宝',s.treasurePityChaos,20]] as const;
     return `<aside class="vault-odds">
       <div data-scroll="rates-${this.mode}">
         ${headline(hero?'召神机缘':'寻宝机缘')}
-        <h4>基础概率</h4>
-        ${hero?`<p class="source-chance"><i class="dao-gem"></i>每卷另有 ${sourceChance[this.deityTierId]*100}% 获得鸿蒙道源 ×1 · 持有 ${s.daoSource}</p>`:''}
+        <h4>单${hero?'张':'件'}基础概率</h4>
+        ${hero?`<p class="source-chance"><i class="dao-gem"></i>每卷额外有 ${Math.round(sourceChance[this.deityTierId]*100)}% 概率附赠鸿蒙道源 ×1（持有 ${fmt(s.daoSource)}）</p>`:''}
         ${rates.filter(([,rate])=>rate>0).map(([name,rate,color])=>`<div class="odds-line"><span style="color:${color}">${name}</span>
           <i style="--amount:${rate}%;--tone:${color}"><em></em></i><b>${rate}%</b></div>`).join('')}
         <h4>保底进度</h4>
-        ${pity.map(([name,n,goal])=>`<div class="pity"><p>${name}<strong>${n} / ${goal}</strong></p>
-          <span>距保底至多 <b>${Math.max(1,goal-n)}</b> ${hero?'张':'件'}</span>
-          <i style="--filled:${100*n/goal}%;--steps:${goal}"></i></div>`).join('')}
-        <small>同类共享进度，获得对应或更高品阶后重计。保底会改变实际概率。</small>
-        <p class="caption">优先收录新品，重复转为通用修为。</p>
+        ${pity.map(([name,n,goal])=>{
+          const left=Math.max(1,goal-n);
+          return `<div class="pity"><p>${name}<strong>${n} / ${goal}</strong></p>
+          <span>${left===1?`下 1 ${hero?'张':'件'}必触发保底`:`距保底至多还需 <b>${left}</b> ${hero?'张':'件'}`}</span>
+          <i style="--filled:${100*n/goal}%;--steps:${goal}"></i></div>`;
+        }).join('')}
+        <small>同卡池共享保底计数，获得对应或更高品阶后重置。</small>
+        <p class="caption">未收录卡牌出现概率更高，重复卡牌自动转化为修为。</p>
       </div>
-      <button class="plain" data-rules>返回启封</button>
+      <button class="plain" data-rules>返回${hero?'启卷':'启匣'}</button>
     </aside>`;
   }
 
@@ -218,7 +221,7 @@ export class Vault {
         <div class="sum-heading">
           ${this.source?`<div class="source-drop"><i class="dao-gem"></i>
             <div><b>鸿蒙道源 <em>+1</em></b><small>证道珍宝 · 持有 ${fmt(s.daoSource)}</small></div></div>`:headline(hero?'群英入卷':'宝光归藏')}
-          <p>新收录 ${total}　${growth?'修为 +'+fmt(growth):'已收入图鉴'}</p>
+          <p>新收录 ${total} ${hero?'名':'件'}${growth?` · 重复转化修为 +${fmt(growth)}`:' · 已收入图鉴'}</p>
         </div>
         <div class="prizes" data-scroll="prizes" tabindex="0">${this.items.map((item,i)=>`<button data-reward="${item.id}"
           style="--tone:${item.color};--delay:${i*.09}s" class="prize-card ${item.rank===4?'keystone':''}">
@@ -226,7 +229,7 @@ export class Vault {
           <i aria-hidden="true" class="prize-slot ${item.kind}"></i>
           <div class="prize-note"><strong>${item.name}</strong>${powerMark(cardPower(s,item.kind,item.id).total)}<small>${item.subtitle}</small></div>
           ${item.newCard?'':`<span class="duplicate">${gain(item)}</span>`}</button>`).join('')}</div>
-        <div class="pair"><button class="plain" id="btn-pack-again">返回启匣</button>
+        <div class="pair"><button class="plain" id="btn-pack-again">${hero?'返回启卷':'返回启匣'}</button>
           <button class="imperial" data-nav="${hero?'roster':'treasures'}">前往${hero?'神将':'灵宝'}图鉴</button></div>
       </main>`;
     }
@@ -235,6 +238,13 @@ export class Vault {
     const current=it && this.announced;
     const next=this.revealIdx===this.items.length-1;
     const costText=free?`免费 × ${free}`:`${token(currency)} ${fmt(cost)}`;
+    const idleCaption=!free&&missing
+      ? `还差 ${fmt(missing)} ${currencyName}（出征与无尽可得）`
+      : free
+        ? `免费启封 · 可得 ${count} ${hero?'张神将':'件灵宝'}`
+        : this.confirm
+          ? `确认消耗 ${fmt(cost)} ${currencyName} · 启后余 ${fmt(s[currency]-cost)}`
+          : `持有 ${token(currency)} ${fmt(s[currency])} · 可得 ${count} ${hero?'张':'件'}`;
     return `<main data-box="${hero?'scroll':'vault'}" class="workbench vault interactive ${idle?'sealed-vault':'revealing'} ${this.rules?'view-odds':''}"
         style="--tone:${it&&current?it.color:shades[this.tierNum]}">
       ${current&&it.rank===4?`<aside class="reveal-proclamation" aria-hidden="true">
@@ -251,19 +261,19 @@ export class Vault {
           ${it ? `<div class="reveal-title ${current?'spirit-born':''}">
             <h2>${current?it.name:'静候显形'}</h2>
             <p>${current?it.subtitle:`${this.revealIdx+1} / ${this.items.length}`}</p>
-            <span>${current?powerMark(cardPower(s,it.kind,it.id).total)+' '+gain(it):''}</span></div>` : `<h2>${pack.name}</h2><span class="seal-gesture">${this.confirm?'确认后启封':idle?'向右划开封印 ››':'封印已开'}</span>`}
+            <span>${current?powerMark(cardPower(s,it.kind,it.id).total)+' '+gain(it):''}</span></div>` : `<h2>${pack.name}</h2><span class="seal-gesture">${this.confirm?`再次点击确认消耗 ${fmt(cost)} ${currencyName}`:idle?(free?'向右划开封印 · 免费启封 ››':'向右划开封印 ››'):'封印已开'}</span>`}
         </div>
       </section>
       ${idle?this.odds(s):''}
       <footer class="open-controls">
         ${idle? `<div class="price-caption ${free?'gift':''}">
-          <b>${!free&&missing?`还差 ${fmt(missing)} ${currencyName}` : free ? `每次获得 ${count} ${hero?'张神将':'件灵宝'}` : `持有 ${token(currency)} ${fmt(s[currency])}`}</b>
+          <b>${idleCaption}</b>
           <button class="quiet" data-rules>概率与保底</button></div>
           <div class="open-pair">
           ${this.confirm?'<button class="plain" data-vault-cancel>取消</button>':''}
           <button class="summon" id="btn-rip-pack" ${missing&&!free?'disabled':''}>
             <b>${this.confirm?'确认消耗':hero?'召神启卷':'开匣寻宝'}</b> <span>${costText}</span></button></div>` :
-          it ? `<div class="progress-beads" aria-label="第 ${this.revealIdx+1} 件，共 ${this.items.length} 件">
+          it ? `<div class="progress-beads" aria-label="第 ${this.revealIdx+1} ${hero?'张':'件'}，共 ${this.items.length} ${hero?'张':'件'}">
              ${this.items.map((o,i)=>`<i style="--hue:${i<this.revealIdx||i===this.revealIdx&&current?o.color:'#66736b'}" class="${i===this.revealIdx?'now':''}"></i>`).join('')}</div>
             <div class="open-pair"><button class="plain" id="btn-reveal-skip">全部翻开</button>
             <button class="imperial" id="btn-reveal-next">${current?(next?'查看总览':hero?'下一张':'下一件'):'翻牌'}</button></div>`:''}

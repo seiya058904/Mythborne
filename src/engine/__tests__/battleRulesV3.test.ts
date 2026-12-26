@@ -222,8 +222,8 @@ describe('Turn economy, status lifetimes and reactions', () => {
     const dot = first.find((e) => e.type === 'damage' && e.isDot)!;
     const layers = getStatus(target, 'burn')!.burnLayers!;
     expect(layers).toHaveLength(2);
-    expect(dot).toMatchObject({ amount: layers.reduce((sum, layer) => sum + Math.round(layer.cap * 1.3), 0) });
-    expect(state.cardDamage).toBe(cardHP + Math.round(layers[0].cap * 1.3));
+    expect(dot).toMatchObject({ amount: layers.reduce((sum, layer) => sum + Math.round(layer.cap * 1.16), 0) });
+    expect(state.cardDamage).toBe(cardHP + Math.round(layers[0].cap * 1.16));
     expect(hero.statsDealt + state.cardDamage!).toBe(target.statsTaken);
     const snapshot = first.find((e) => e.type === 'status' && e.kind === 'burn');
     expect(snapshot).toMatchObject({ statusesAfter: [expect.objectContaining({ stacks: 2, turns: 2 })] });
@@ -361,12 +361,12 @@ describe('Displayed values and their combat sources', () => {
     const { state } = fixture(['xingtian', 'yuanshi'], { relics: ['taiji_scroll'], treasureLevel: 20, refine: 5, skill: 5 });
     const hand = [...state.hand, ...state.drawPile];
     const desc = (id: string) => hand.find((c) => c.sourceId === id)!.desc;
-    expect(desc('xingtian')).toContain('生命上限29.04%的护盾');
+    expect(desc('xingtian')).toContain('气血上限29.04%的护盾');
     expect(desc('xingtian')).toContain('22%攻击加成');
     expect(desc('yuanshi')).toContain('270.6%雷伤');
     expect(desc('yuanshi')).toContain('191.4%雷伤');
-    expect(desc('taiji_scroll')).toContain('恢复34.02%生命');
-    expect(desc('taiji_scroll')).toContain('生命上限34.02%的护盾');
+    expect(desc('taiji_scroll')).toContain('恢复34.02%气血');
+    expect(desc('taiji_scroll')).toContain('气血上限34.02%的护盾');
     expect(desc('taiji_scroll')).toContain('减伤18%');
   });
 

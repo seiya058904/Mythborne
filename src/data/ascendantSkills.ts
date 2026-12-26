@@ -14,7 +14,7 @@ export const CHAMPIONS: Record<string, DeityDef> = {
     baseStats: { hp: 2260, atk: 177, def: 167, spd: 105, crit: .14, critDmg: 1.58 },
     passive: {
       key: 'ao_bing_scales', name: '龙鳞护心',
-      desc: '每轮开始，给同列的另一名队友施加敖丙生命上限12%的护盾，持续2轮。同列无人则护住自己。',
+      desc: '每轮开始，给同列的另一名队友施加敖丙气血上限12%的护盾（2轮）并叠加1层蓄势（下次绝技/专属威力+8%）。同列无人则护住自己。',
     },
     basic: {
       id: 'ao_bing_basic', name: '寒鳞枪', kind: 'basic', target: 'front_enemy',
@@ -114,27 +114,31 @@ export const CHAMPIONS: Record<string, DeityDef> = {
     baseStats: { hp: 1780, atk: 192, def: 111, spd: 113, crit: .14, critDmg: 1.55 },
     passive: {
       key: 'tang_sanzang_sutra', name: '清心梵音',
-      desc: '每轮为首名将被眩晕或封法阻止出招的队友解除这两种控制，并为其蓄势1层。唐僧在阵时生效，可救自己。',
+      desc: '唐僧在阵时，每轮自动为首名因眩晕或封法受阻的队友解除控制，并叠加1层蓄势（下次绝技/专属威力+8%，可对自己生效）。',
     },
     basic: {
       id: 'tang_sanzang_basic', name: '紫金钵·甘露', kind: 'basic', target: 'lowest_ally',
-      desc: '为生命比例最低的队友恢复唐僧攻击力{healRatio}的生命，回复12点怒气。',
+      desc: '为气血比例最低的队友恢复唐僧攻击力{healRatio}的气血，回复12点怒气，并使其暴击率提高12%，持续2轮。',
       rageGain: 38, rageCost: 0, power: 0, vfx: 'guanyin_dew', propId: 'prop_golden_bowl',
-      healRatio: 1.24, rageGrant: 12,
+      healRatio: 1.24, rageGrant: 12, allyStatuses: [{ kind: 'crit_up', turns: 2, value: .12 }],
     },
     ultimate: {
       id: 'tang_sanzang_ult', name: '大乘心经·渡厄', kind: 'ultimate', target: 'all_allies',
-      desc: '经文护佑全队，以唐僧攻击力的{healRatio}治疗，净化2个减益。此后2轮，每轮末恢复各自生命上限的12%。',
+      desc: '经文护佑全队，以唐僧攻击力的{healRatio}治疗，净化2个减益并为全队各叠加1层蓄势。此后2轮，每轮末恢复各自气血上限的12%。',
       rageGain: 0, rageCost: 100, power: 0, vfx: 'golden_bell', propId: 'prop_khakkhara',
       healRatio: 1.84, cleanseCount: 2, allyStatuses: [{ kind: 'regen', turns: 2, value: .12 }],
     },
     exclusive: {
-      cost: 1, subtitle: '紧箍咒 · 单体封法',
+      cost: 1, subtitle: '紧箍咒 · 封法破绽',
       skill: {
         id: 'tang_sanzang_ex', name: '紧箍咒·定心', kind: 'exclusive', target: 'any_enemy',
-        desc: '紧箍收束单体，造成{power}木伤，削减35点怒气。封法并降低目标18%攻击，持续2轮。',
+        desc: '紧箍收束单体，造成{power}木伤，削减35点怒气。封法、降低目标18%攻击并施加22%破绽，持续2轮。',
         rageGain: 0, rageCost: 0, power: 1.86, vfx: 'golden_bell', propId: 'prop_golden_bowl',
-        rageDrain: 35, statuses: [{ kind: 'seal', value: 1, turns: 2 }, { kind: 'atk_down', value: .18, turns: 2 }],
+        rageDrain: 35, statuses: [
+          { kind: 'seal', value: 1, turns: 2 },
+          { kind: 'atk_down', value: .18, turns: 2 },
+          { kind: 'weak_spot', value: .22, turns: 2 },
+        ],
       },
     },
   },
@@ -147,19 +151,19 @@ export const AWAKENING_GIFTS: Record<string, { name: string; desc: string }> = {
   },
   nuwa: {
     name: '五色还魂',
-    desc: '绝技先救1人至30%血，专属救全员至45%血。造化免死时，同列队友获2层造化。轮初满契且气血至少80%的主攻回复18点怒气。',
+    desc: '绝技可先复活1名队友至30%气血，专属技改为复活全部阵亡队友至45%气血；触发造化免死时，同列队友额外获得2层造化；每轮初满层补天契且气血≥75%的核心输出回复18点怒气并叠加1层蓄势。',
   },
   fuxi: {
     name: '河图归位',
-    desc: '绝技或专属技结束时，若己方无主阵，自动立起2轮八卦玄甲阵。已有主阵时，改为阵眼回复35点怒气并获得其生命上限20%的护盾，持续2轮。',
+    desc: '绝技或专属技结束时，若己方无主阵，自动立起2轮八卦玄甲阵。已有主阵时，改为阵眼回复35点怒气并获得其气血上限20%的护盾，持续2轮。',
   },
   xingtian: {
     name: '断首犹战',
-    desc: '每场首次受伤后仍在阵且生命不高于50%时，净化自身全部减益、回满怒气并获得2轮不屈，能抵挡1次致命伤并恢复24%生命。',
+    desc: '每场首次受伤后仍在阵且气血不高于50%时，净化自身全部减益、回满怒气并获得2轮不屈（抵挡1次致命伤并恢复24%气血）。此外，被动反击每轮上限提升至2次。',
   },
   hou_yi: {
     name: '逐日穿心',
-    desc: '绝技对每名敌人的第三箭无视护盾。这一箭和专属技命中后，追加目标已损生命20%的穿盾真实伤害，最高为后羿攻击力的120%。',
+    desc: '绝技对每名敌人的第三箭无视护盾。这一箭和专属技命中后，追加目标已损气血25%的穿盾真实伤害，最高为后羿攻击力的175%。',
   },
   baize: {
     name: '万妖尽录',
@@ -167,7 +171,7 @@ export const AWAKENING_GIFTS: Record<string, { name: string; desc: string }> = {
   },
   ao_bing: {
     name: '逆鳞潮返',
-    desc: '敌方招式击破己方护盾时，敖丙以攻击力68%的水伤反震攻击者，并施加潮湿2轮。每轮至多触发2次。',
+    desc: '敌方招式击破己方护盾时，敖丙以攻击力95%的水伤反震攻击者，并施加潮湿与15%破甲（2轮）。每轮至多触发3次。',
   },
   laojun: {
     name: '九转还丹',
@@ -179,27 +183,27 @@ export const AWAKENING_GIFTS: Record<string, { name: string; desc: string }> = {
   },
   sun_wukong: {
     name: '余势追山',
-    desc: '绝技三棒途中击倒敌人，余棒转攻下一名敌人。打出第三棒后，全队获得孙悟空攻击力90%的护盾，持续2轮。',
+    desc: '绝技三棒途中击倒敌人，余棒转攻下一名敌人并先为其附加至多2层斗痕（2轮）。打出第三棒后，全队获得孙悟空攻击力90%的护盾，持续2轮。',
   },
   nezha: {
     name: '莲火渡厄',
-    desc: '绝技或专属技命中已有灼烧的敌人时，净化全队1个减益，为生命比例最低的队友施加其生命上限25%的护盾，持续2轮。每次出招只触发1次。',
+    desc: '绝技或专属技命中已有灼烧的敌人时，净化全队1个减益，为气血比例最低的队友施加其气血上限25%的护盾，持续2轮。每次出招只触发1次。',
   },
   yang_jian: {
     name: '天眼截命',
-    desc: '绝技和专属技优先锁定已亮出绝技且仍能释放的敌人，后排优先。命中此类目标时削减45点怒气并封法1轮。首领的封法转为降攻破甲。',
+    desc: '绝技与专属技优先锁定本轮将施放绝技的敌人（后排优先），命中此类目标或首领时附加25%破绽2轮（拦截绝技时另削减45点怒气并封法1轮，首领转为降攻破甲）；此外，每次施放绝技或专属技命中后，向同列另一名存活敌人追加65%攻击力的雷系真实伤害。',
   },
   jiang_ziya: {
     name: '封神点将',
-    desc: '每轮打出首张专属牌时，对应神将立刻回满怒气，获得2轮不屈，能抵挡1次致命伤并恢复24%生命。专属技不消耗怒气。',
+    desc: '每轮打出首张专属牌时，对应神将立刻回满怒气，获得2轮不屈（抵挡1次致命伤并恢复24%气血）。专属技不消耗怒气。',
   },
   guanyin: {
     name: '净瓶回春',
-    desc: '慈航成功净化时，为目标恢复已损生命的35%。同一次净化移除多个减益也只触发1次。',
+    desc: '慈航成功净化时，为目标恢复已损气血的35%并叠加1层蓄势（同一次净化移除多个减益只触发1次）。',
   },
   leizhenzi: {
     name: '风雷成网',
-    desc: '雷击传导改为命中原目标以外的全体敌人，各受雷震子攻击力34%的雷伤并感电2轮。每轮仍至多传导2次。',
+    desc: '雷击传导改为命中原目标以外的全体敌人，各受雷震子攻击力40%的雷伤并感电2轮。每轮仍至多传导2次。',
   },
   tongtian: {
     name: '诛仙余剑',
@@ -207,7 +211,7 @@ export const AWAKENING_GIFTS: Record<string, { name: string; desc: string }> = {
   },
   yunxiao: {
     name: '九曲移星',
-    desc: '每次用招式削减怒气时，将实际削减量的一半转给除自己外怒气最高且尚未蓄满的队友，向下取整。',
+    desc: '每次以招式削减敌方怒气时，将实际削减量的一半转给另一名怒气最高且未满怒的队友。',
   },
   zhao_gongming: {
     name: '玄坛散财',
@@ -223,15 +227,15 @@ export const AWAKENING_GIFTS: Record<string, { name: string; desc: string }> = {
   },
   zhu_bajie: {
     name: '净坛吞厄',
-    desc: '在前排反击后，吞掉自身全部减益。每吞掉1个，恢复自身生命上限的12%，额外回复15点怒气。',
+    desc: '在前排反击后，吞掉自身全部减益。每吞掉1个，恢复自身气血上限的12%，额外回复15点怒气。',
   },
   sha_wujing: {
     name: '罗汉护渡',
-    desc: '每轮开始，自身护盾生效后，将当前护盾等量复制给生命比例最低的另一名队友，持续2轮。',
+    desc: '每轮开始，自身护盾生效后，将当前护盾等量复制给气血比例最低的另一名队友（2轮），并为其叠加1层蓄势。',
   },
   hong_haier: {
     name: '薪火不灭',
-    desc: '施放绝技或专属技后，立即额外结算全体敌人的灼烧伤害1次。不消耗持续轮数，不触发轮末回怒。',
+    desc: '施放绝技或专属技后，立即对全体敌人按35%威力额外结算灼烧伤害1次。不消耗持续轮数，不触发轮末回怒。',
   },
   tieshan: {
     name: '太阴借风',
@@ -243,6 +247,6 @@ export const AWAKENING_GIFTS: Record<string, { name: string; desc: string }> = {
   },
   tang_sanzang: {
     name: '慈航渡生',
-    desc: '唐僧在阵时，每场可救回1名即将阵亡的其他队友，令其恢复35%生命、净化全部减益并回复35点怒气。先结算其他免死效果。',
+    desc: '唐僧在阵时，每场可救回1名即将阵亡的队友，使其恢复35%气血、净化全部减益并回复35点怒气（在其他免死效果用尽后触发）。',
   },
 };

@@ -53,4 +53,37 @@ describe('shield contact callouts',()=>{
     expect(centre-30).toBeGreaterThan(193+25);
     expect(centre+30).toBeLessThan(294);
   });
+
+  it('keeps non-turbo pinned callouts clear of the unit HP plate when unitSlot is provided (VIS-001)',()=>{
+    const p=new BattlePresentation();
+    const layer=new Mark('main');
+    const board=layer as unknown as HTMLElement;
+    const anchor={ x:195, y:305 };
+    // Portrait 390x844 unit centered at (195, 240); plate sits around y=282..326.
+    p.callout(board,{
+      x:195, y:305, anchor, targetUid:'foe_0', cls:'ft-heavy', value:'-8420',
+      text:'', emphasis:'major', unitSlot:{ x:195, y:240, midline:420 },
+    },390,844);
+    const [hit]=layer.children;
+    expect(parseFloat(hit.style.top)).toBeLessThan(282);
+  });
+
+  it('consolidates simultaneous short same-unit status labels into one compact pill (VIS-002)',()=>{
+    const p=new BattlePresentation();
+    const layer=new Mark('main');
+    const board=layer as unknown as HTMLElement;
+    p.callout(board,{ x:195, y:210, targetUid:'foe_0', cls:'ft-status', text:'攻-', emphasis:'minor' },390,844);
+    p.callout(board,{ x:195, y:210, targetUid:'foe_0', cls:'ft-status', text:'破甲', emphasis:'minor' },390,844);
+    expect(layer.children).toHaveLength(1);
+    expect(layer.children[0].querySelector('b')?.textContent).toBe('攻- · 破甲');
+  });
+
+  it('closes retained ImageBitmap studies when clear() runs (MB-AUD-015)',()=>{
+    const p=new BattlePresentation();
+    const close=vi.fn();
+    (p as unknown as { studies: Map<string, { close: () => void }> }).studies.set('nezha', { close });
+    p.clear();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect((p as unknown as { studies: Map<string, unknown> }).studies.size).toBe(0);
+  });
 });

@@ -199,7 +199,7 @@ export const TREASURES: Record<string, TreasureDef> = {
         { kind: 'def_down', turns: 2, value: 0.2 },
       ],
       vfx: 'golden_bell',
-      summary: '重击破阵 + 破甲2轮 + 75%眩晕',
+      summary: '重击破阵 · 破甲2轮 · 75%眩晕',
     },
   },
 
@@ -226,7 +226,7 @@ export const TREASURES: Record<string, TreasureDef> = {
       pierceFront: true,
       statuses: [{ kind: 'def_down', turns: 2, value: 0.22 }],
       vfx: 'xingtian_cleave',
-      summary: '穿透2段斩击 + 破甲2轮',
+      summary: '穿透2段斩击 · 破甲2轮',
     },
   },
 
@@ -239,9 +239,9 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'feng_huo_banner',
     lore: '以南明离火与巽风道纹织就的军阵法旗，摇旗即召风火连天，最善催动烈焰灼烧。',
     passiveName: '风助火威',
-    passiveDesc: '提高全队的灼烧伤害，以及对灼烧目标的直接伤害。',
+    passiveDesc: '提高全队的灼烧伤害，以及火系招式对灼烧目标的直接伤害。',
     passiveKey: 'burn_amplify',
-    passiveVal: 0.3,
+    passiveVal: 0.16,
     activeName: '风火卷阵',
     activeDesc: '风火横扫一排，造成{power}火伤，施加2轮灼烧。全队本轮速度提高15%。',
     active: {
@@ -252,7 +252,7 @@ export const TREASURES: Record<string, TreasureDef> = {
       statuses: [{ kind: 'burn', turns: 2, value: 0.35 }],
       allyStatuses: [{ kind: 'spd_up', turns: 1, value: 0.15 }],
       vfx: 'crimson_fire',
-      summary: '整排火伤+灼烧2轮 + 全队加速',
+      summary: '整排火伤 · 灼烧2轮 · 全队加速',
     },
   },
 
@@ -269,7 +269,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     passiveKey: 'rage_accel',
     passiveVal: 0.18,
     activeName: '应声摄灵',
-    activeDesc: '紫金葫芦锁定单体，造成{power}火伤，削减35点怒气，降低20%攻击2轮，有75%概率封法1轮。全队回复15点怒气。',
+    activeDesc: '紫金葫芦穿透前排锁定单体，造成{power}火伤，削减35点怒气，降低20%攻击2轮，有75%概率封法1轮。全队回复15点怒气。',
     active: {
       cost: 2,
       target: 'any_enemy',
@@ -283,7 +283,7 @@ export const TREASURES: Record<string, TreasureDef> = {
         { kind: 'atk_down', turns: 2, value: 0.2 },
       ],
       vfx: 'zhenyuan_sleeve',
-      summary: '吸35怒+全队+15怒 + 降攻封法',
+      summary: '穿透削35怒 · 全队+15怒 · 降攻封法',
     },
   },
 
@@ -300,7 +300,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     passiveKey: 'debuff_cleanse_guard',
     passiveVal: 0.22,
     activeName: '金索锁脉',
-    activeDesc: '金绳束缚单体，造成{power}金伤，降低20%速度2轮，有80%概率眩晕1轮。净化每名队友1个减益。',
+    activeDesc: '金绳穿透前排束缚单体，造成{power}金伤，降低20%速度2轮，有80%概率眩晕1轮。净化每名队友1个减益。',
     active: {
       cost: 1,
       target: 'any_enemy',
@@ -313,7 +313,7 @@ export const TREASURES: Record<string, TreasureDef> = {
         { kind: 'spd_down', turns: 2, value: 0.2 },
       ],
       vfx: 'nezha_silk',
-      summary: '80%束缚眩晕 + 降速 + 己方净化',
+      summary: '穿透80%眩晕 · 减速 · 全队净化',
     },
   },
 
@@ -330,7 +330,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     passiveKey: 'heal_to_shield',
     passiveVal: 0.5,
     activeName: '杨枝洒露',
-    activeDesc: '清露遍洒全队，各恢复{healMaxHpRatio}生命，净化1个减益。溢出治疗可转为护盾。',
+    activeDesc: '清露遍洒全队，各恢复{healMaxHpRatio}气血，净化1个减益。溢出治疗可转为护盾。',
     active: {
       cost: 1,
       target: 'all_allies',
@@ -385,7 +385,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     passiveKey: 'front_block_counter',
     passiveVal: 0.48,
     activeName: '收兵卸甲',
-    activeDesc: '金刚琢横扫一排，造成{power}金伤，驱散1个增益，降低目标26%攻击2轮。全队各获生命上限{shieldMaxHpRatio}的护盾。',
+    activeDesc: '金刚琢横扫一排，造成{power}金伤，驱散1个增益，降低目标26%攻击2轮。全队各获气血上限{shieldMaxHpRatio}的护盾。',
     active: {
       cost: 2,
       target: 'enemy_row',
@@ -452,7 +452,7 @@ export const TREASURES: Record<string, TreasureDef> = {
       dispelCount: 2,
       statuses: [{ kind: 'spd_down', turns: 2, value: 0.25 }],
       vfx: 'jade_wind',
-      summary: '全体驱散2层 + 破阵 + 降速25%',
+      summary: '全体驱散2层 · 破阵 · 减速25%',
     },
   },
 
@@ -479,7 +479,7 @@ export const TREASURES: Record<string, TreasureDef> = {
       spiritGain: 1,
       statuses: [{ kind: 'weak_spot', turns: 2, value: 0.28 }],
       vfx: 'fuxi_bagua',
-      summary: '弱点洞察2轮 + 抽1牌 + 回1灵力（可循环）',
+      summary: '破绽2轮 · 抽1牌 · 回1灵 · 可循环',
     },
   },
 
@@ -496,7 +496,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     passiveKey: 'round_start_regen',
     passiveVal: 0.06,
     activeName: '灵根华盖',
-    activeDesc: '五庄观乙木生机庇佑全队，各恢复{healMaxHpRatio}生命，获得生命上限{shieldMaxHpRatio}的护盾。每轮再生8%生命，持续2轮。',
+    activeDesc: '五庄观乙木生机庇佑全队，各恢复{healMaxHpRatio}气血，获得气血上限{shieldMaxHpRatio}的护盾。每轮再生8%气血，持续2轮。',
     active: {
       cost: 2,
       target: 'all_allies',
@@ -550,11 +550,11 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'qian_kun_ding',
     lore: '鸿钧道祖分宝岩所赐至宝，能逆转乾坤、化后天为先天，镇压气运之时将一切来袭攻势尽数反炼为己用。',
     passiveName: '鼎镇反炼',
-    passiveDesc: '持盾时提高攻击。受击后若护盾仍在，反弹部分所受伤害。',
+    passiveDesc: '持盾时提高攻击。受击后若护盾仍在，反弹部分所受伤害（单次反震以自身气血为上限）。',
     passiveKey: 'shield_thorns',
     passiveVal: 0.35,
     activeName: '乾坤逆炼',
-    activeDesc: '乾坤鼎护佑全队，各获生命上限{shieldMaxHpRatio}的护盾，净化1个减益。获得35%荆棘反伤和18%攻击加成，持续2轮。',
+    activeDesc: '乾坤鼎护佑全队，各获气血上限{shieldMaxHpRatio}的护盾，净化1个减益。获得35%荆棘反伤和18%攻击加成，持续2轮。',
     active: {
       cost: 2,
       target: 'all_allies',
@@ -578,9 +578,9 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'zhuxian_sword_map',
     lore: '天道第一杀阵阵图，配诛仙、戮仙、陷仙、绝仙四口宝剑，阵图一展剑气盈空，凡入阵者剑印层叠难逃灰飞烟灭。',
     passiveName: '诛仙剑意',
-    passiveDesc: '打出战斗牌、施放攻击型绝技或专属技时，对一名敌人叠加 1 层剑印，使其受到更多直接伤害。',
+    passiveDesc: '打出战斗牌、施放攻击型绝技或专属技时，对一名敌人叠加 1 层剑印，使其受到更多直接伤害（最多计 3 层）。',
     passiveKey: 'sword_intent_stack',
-    passiveVal: 0.12,
+    passiveVal: 0.075,
     activeName: '四剑齐悬',
     activeDesc: '剑雨横扫全体，两击共{power}金伤并破阵。叠加2层剑印，持续3轮，降低24%防御2轮。',
     active: {
@@ -595,7 +595,7 @@ export const TREASURES: Record<string, TreasureDef> = {
         { kind: 'def_down', turns: 2, value: 0.24 },
       ],
       vfx: 'tongtian_swords',
-      summary: '全体2段剑雨 + 破阵 + 2层剑印破甲',
+      summary: '全体2段剑雨 · 破阵 · 2层剑印破甲',
     },
   },
 
@@ -636,20 +636,23 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'merit_golden_lotus',
     lore: '混沌青莲莲子所化无上防御功德至宝，端坐莲台之上则万劫不磨、诸邪退避，护持阵眼稳如泰山。',
     passiveName: '莲台镇眼',
-    passiveDesc: '保护阵眼与当前气血比例最低的神将。每人首次受保护时可抵挡 1 次眩晕或封法。',
+    passiveDesc: '降低阵眼与当前气血比例最低的神将所受直接伤害。每人首次受此庇佑时，还可抵挡 1 次眩晕或封法。',
     passiveKey: 'anchor_aegis',
     passiveVal: 0.22,
     activeName: '功德护世',
-    activeDesc: '十二品功德金莲绽放，全队各恢复{healMaxHpRatio}生命，获得生命上限{shieldMaxHpRatio}的护盾，净化2个减益，减伤22%持续2轮。',
+    activeDesc: '十二品功德金莲绽放，全队各恢复{healMaxHpRatio}气血，获得气血上限{shieldMaxHpRatio}的护盾，净化2个减益，增攻14%、减伤22%，持续2轮。',
     active: {
       cost: 2,
       target: 'all_allies',
       shieldMaxHpRatio: 0.26,
       healMaxHpRatio: 0.14,
       cleanseCount: 2,
-      allyStatuses: [{ kind: 'def_up', turns: 2, value: 0.22 }],
+      allyStatuses: [
+        { kind: 'def_up', turns: 2, value: 0.22 },
+        { kind: 'atk_up', turns: 2, value: 0.14 },
+      ],
       vfx: 'nuwa_stones',
-      summary: '金莲护盾 · 净化治疗 · 减伤',
+      summary: '金莲护盾 · 净化治疗 · 增攻减伤',
     },
   },
 
@@ -663,11 +666,11 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'taiji_scroll',
     lore: '开天斧斧背所化无上功德至宝，展卷化作白玉金桥平定地水火风，一阴一阳逆转危机于无形。',
     passiveName: '阴阳护法',
-    passiveDesc: '增强护法的护盾、反击、保命和部分回怒效果，依护法种类追加净化、充能或治疗。',
+    passiveDesc: '全面增幅护法的护盾、反击、减伤与保命比例，并依护法种类额外追加全队净化、回怒或疗伤。',
     passiveKey: 'guardian_empower',
     passiveVal: 0.35,
     activeName: '金桥定地水',
-    activeDesc: '太极图平定战局，全队各恢复{healMaxHpRatio}生命，获得生命上限{shieldMaxHpRatio}的护盾，净化2个减益。减伤18%、提速15%，持续2轮。抽1张牌。',
+    activeDesc: '太极图平定战局，全队各恢复{healMaxHpRatio}气血，获得气血上限{shieldMaxHpRatio}的护盾，净化2个减益，减伤18%、加速15%（2轮）并抽1张牌；同时对全体敌人施加18%破绽，持续2轮。',
     active: {
       cost: 2,
       target: 'all_allies',
@@ -675,12 +678,13 @@ export const TREASURES: Record<string, TreasureDef> = {
       shieldMaxHpRatio: 0.18,
       cleanseCount: 2,
       drawCards: 1,
+      statuses: [{ kind: 'weak_spot', turns: 2, value: 0.18 }],
       allyStatuses: [
         { kind: 'def_up', turns: 2, value: 0.18 },
         { kind: 'spd_up', turns: 2, value: 0.15 },
       ],
       vfx: 'taiji_ink',
-      summary: '净化治疗 · 护盾提速 · 抽1张',
+      summary: '净疗护盾 · 加速抽牌 · 敌全体破绽',
     },
   },
 
@@ -696,7 +700,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'chaos_bell',
     lore: '又名东皇钟，开天斧所化至高神钟，钟体刻日月星辰、地水火风，钟声一荡可禁锢时空、镇压鸿蒙气运。',
     passiveName: '鸿蒙钟韵',
-    passiveDesc: '每轮首张消耗至少 2 点灵力的牌可返灵。与三才共鸣的首牌返灵共享每轮 1 次上限。',
+    passiveDesc: '每轮首张消耗至少 2 点灵力的牌返还 1 点灵力（首轮若已触发三才共鸣返灵，则不重复返还）。',
     passiveKey: 'first_card_refund',
     passiveVal: 1,
     activeName: '东皇镇鸿蒙',
@@ -775,7 +779,7 @@ export const TREASURES: Record<string, TreasureDef> = {
         { kind: 'burn', turns: 2, value: 0.35 },
       ],
       vfx: 'boss_chaos_lotus',
-      summary: '全体元素潮汐 + 抽2牌 + 回1灵力',
+      summary: '全体五行潮汐 · 抽2牌 · 回1灵',
     },
   },
 
@@ -819,21 +823,21 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'jade_disc_fate',
     lore: '记载三千大道法则的混沌第一功德至宝，鸿钧合道之根基。碟轮运转则气数重塑，牌库与灵力生生不息。',
     passiveName: '三千大道环',
-    passiveDesc: '提高全队攻击、气血与速度，减轻所受伤害。从第 2 轮起，每轮开始全队回复 8 点怒气。',
+    passiveDesc: '提高全队攻击、气血与速度，减轻所受伤害。从第 2 轮起，每轮开始全队回复 5 点怒气。',
     passiveKey: 'primordial_cycle',
-    passiveVal: 0.16,
+    passiveVal: 0.115,
     activeName: '天道重演',
-    activeDesc: '回复2点灵力，抽2张牌，全队回复15点怒气。本轮每人可抵挡1次致命伤，恢复24%生命。每轮可用1次。',
+    activeDesc: '回复1点灵力，抽1张牌，全队获得气血上限{shieldMaxHpRatio}的护盾并减伤15%，持续1轮。每轮可用1次。',
     active: {
       cost: 2,
       reusable: true,
       target: 'all_allies',
-      spiritGain: 2,
-      drawCards: 2,
-      rageGrant: 15,
-      allyStatuses: [{ kind: 'undying', turns: 1, value: 1 }],
+      spiritGain: 1,
+      drawCards: 1,
+      shieldMaxHpRatio: 0.14,
+      allyStatuses: [{ kind: 'def_up', turns: 1, value: 0.15 }],
       vfx: 'treasure_manifest',
-      summary: '回2灵力 + 抽2牌 + 全队+15怒与不屈（可循环）',
+      summary: '回1灵 · 抽1牌 · 全队护盾减伤 · 可循环',
     },
   },
 
@@ -847,11 +851,11 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'hongmeng_ruler',
     lore: '开天功德玄黄之气凝就的丈天玄尺，杀人不沾因果，护世则金光万丈，乃天地功德与秩序之象征。',
     passiveName: '玄黄功德赐',
-    passiveDesc: '开场为全队减伤 2 轮。全程提高对首领的直接伤害。',
+    passiveDesc: '开场为全队减伤 2 轮。全程提高对首领的直接伤害，对普通敌人亦享部分增伤。',
     passiveKey: 'merit_blessing',
     passiveVal: 0.2,
     activeName: '功德量天',
-    activeDesc: '鸿蒙尺震慑全体，造成{power}土伤，驱散1个增益，降低22%攻击。全队各恢复{healMaxHpRatio}生命，获得生命上限{shieldMaxHpRatio}的护盾，净化2个减益，增攻16%、减伤22%。攻防变化持续2轮。',
+    activeDesc: '鸿蒙尺震慑全体，造成{power}土伤，驱散1个增益，施加28%破绽、降攻22%与破甲22%。全队各恢复{healMaxHpRatio}气血，获得气血上限{shieldMaxHpRatio}的护盾，净化2个减益，增攻16%、减伤22%。攻防与破绽变化持续2轮。',
     active: {
       cost: 2,
       target: 'all_enemies',
@@ -861,13 +865,17 @@ export const TREASURES: Record<string, TreasureDef> = {
       shieldMaxHpRatio: 0.24,
       healMaxHpRatio: 0.14,
       cleanseCount: 2,
-      statuses: [{ kind: 'atk_down', turns: 2, value: 0.22 }],
+      statuses: [
+        { kind: 'atk_down', turns: 2, value: 0.22 },
+        { kind: 'weak_spot', turns: 2, value: 0.28 },
+        { kind: 'def_down', turns: 2, value: 0.22 },
+      ],
       allyStatuses: [
         { kind: 'def_up', turns: 2, value: 0.22 },
         { kind: 'atk_up', turns: 2, value: 0.16 },
       ],
       vfx: 'treasure_manifest',
-      summary: '功德震敌驱散 + 全队血盾净化与攻防双增',
+      summary: '功德震敌破绽破甲 · 全队血盾净疗攻防双增',
     },
   },
 };
@@ -933,19 +941,19 @@ export function formatTreasurePassiveValue(t: TreasureDef, level = 1, refine = 1
     case 'array_fortify': return `阵法增幅 ${pct()} · 时长 +1 轮`;
     case 'guardian_empower': return `护法增幅 ${pct()}`;
     case 'element_reaction_mastery': return `五行反应 +${pct()} · 触发者 +8 怒`;
-    case 'merit_blessing': return `开场减伤 ${pct()} · 对首领增伤 ${pct()}`;
+    case 'merit_blessing': return `开场减伤 ${pct()} · 对首领增伤 ${pct()} / 非首领 ${pct(value * 0.4)}`;
     case 'sword_intent_stack': return `每层增伤 ${pct()} · 最多 3 层`;
     case 'debuff_cleanse_guard': return `减益抵抗 ${pct()}`;
     case 'low_hp_surge': return `低血增攻 ${pct()}`;
     case 'kill_momentum': return `每次击杀增攻 ${pct()} · 累计上限 36%`;
-    case 'shield_thorns': return `持盾增攻 ${pct(value * 0.45)} · 反弹 ${pct()}`;
+    case 'shield_thorns': return `持盾增攻 ${pct(value * 0.45)} · 反弹 ${pct()}（上限45%气血）`;
     case 'spell_echo': return `回响 ${pct()} 攻击`;
     case 'anchor_aegis': return `减伤 ${pct()} · 上限 32%`;
     case 'primordial_cycle': return `攻血 +${pct()} · 速度 +${pct(value * 0.6)} · 减伤 ${pct(value * 0.45)}`;
     case 'execute_reaper': return `对残血目标增伤 ${pct()}`;
     case 'chaos_domination': return `对无盾目标增伤 ${pct()}`;
     case 'backline_pierce_bonus': return `对后排增伤 ${pct()}`;
-    case 'burn_amplify': return `灼烧与对燃烧目标增伤 ${pct()}`;
+    case 'burn_amplify': return `灼烧与火系对灼烧目标增伤 ${pct()}`;
     case 'water_thunder_boost': return `水雷与感电 +${pct()}`;
   }
 }
@@ -1010,7 +1018,7 @@ function formatPathBonusLabel(path: PathType, b: BasePathBonus): string {
   return parts.length > 0 ? `${PATH_INFO[path].shortName}：${parts.join(' / ')}` : `${PATH_INFO[path].shortName}：无加成`;
 }
 
-function scalePathBonus(path: PathType, factor: number): ResonanceState['perPathBonus'][PathType] {
+function scalePathBonus(path: PathType, factor: number, extraDmg = 0, extraReduce = 0): ResonanceState['perPathBonus'][PathType] {
   if (factor <= 0) {
     return {
       atkPct: 0,
@@ -1027,8 +1035,8 @@ function scalePathBonus(path: PathType, factor: number): ResonanceState['perPath
     atkPct: round2(base.atkPct * factor),
     hpPct: round2(base.hpPct * factor),
     critBonus: round2(base.critBonus * factor),
-    dmgBonus: round2(base.dmgBonus * factor),
-    dmgReduce: round2(base.dmgReduce * factor),
+    dmgBonus: round2(base.dmgBonus * factor + extraDmg),
+    dmgReduce: round2(base.dmgReduce * factor + extraReduce),
     startRage: Math.round(base.startRage * factor),
   };
   return {
@@ -1080,7 +1088,7 @@ export function computeResonance(equippedIds: Array<string | null>): ResonanceSt
       title: total === 0 ? '未启道统共鸣' : `道韵初聚（差 ${need} 件成阵）`,
       summary:
         total === 0
-          ? '装备 3 件灵宝以激活三系共鸣：3-0-0 极道专精 / 2-1-0 双修互济 / 1-1-1 三才混元。'
+          ? '装备 3 件灵宝即可成阵共鸣（极道/双修/三才）；装满 4 件更可解锁高阶共鸣（4-0-0 / 3-1-0 / 2-2-0 / 2-1-1）与额外返灵。'
           : `已感应部分灵宝道韵，再装备 ${need} 件灵宝即可彻底激活三系完整共鸣！`,
       perPathBonus,
     };
@@ -1091,12 +1099,14 @@ export function computeResonance(equippedIds: Array<string | null>): ResonanceSt
     const tri = c3 > 0;
     const pattern = c1 === 4 ? '4-0-0' : c1 === 3 ? '3-1-0' : c2 === 2 ? '2-2-0' : '2-1-1';
     const [name, summary] = {
-      '4-0-0': ['极道圆满', `${PATH_INFO[p1].name}独享 112% 共鸣。每轮首次连出两张该系专属牌，返还 1 灵力。`],
+      '4-0-0': ['极道圆满', `${PATH_INFO[p1].name}独享 132% 极道共鸣（额外增伤+10%、减伤+6%），首轮开场灵力+1；每轮首次连出两张该系专属牌，返还 1 灵力。`],
       '3-1-0': ['主辅相成', `${PATH_INFO[p1].name}获得 100% 共鸣，${PATH_INFO[p2].name}获得 38%。每轮首次按此顺序连出两系专属牌，返还 1 灵力。`],
       '2-2-0': ['双极并立', `${PATH_INFO[p1].name}与${PATH_INFO[p2].name}各获 68% 共鸣。每轮首次连出两系各一张专属牌，顺序不限，返还 1 灵力。`],
       '2-1-1': ['三才归元', `${PATH_INFO[p1].name}获得 68% 共鸣，其余两系各获 42%。首轮首张付费牌返还 1 灵力，五行反应收益提高 28%。`],
     }[pattern];
-    const bonus = (path: PathType) => scalePathBonus(path, [0, tri ? .42 : .38, .68, 1, 1.12][counts[path]]);
+    const bonus = (path: PathType) => counts[path] === 4
+      ? scalePathBonus(path, 1.32, 0.1, 0.06)
+      : scalePathBonus(path, [0, tri ? .42 : .38, .68, 1, 1.32][counts[path]]);
     return {
       pattern, counts, primaryPath: p1, secondaryPath: tri || !c2 ? null : p2,
       title: `${name} · ${PATH_INFO[p1].shortName}${c1}${c2 ? PATH_INFO[p2].shortName+c2 : ''}${tri ? PATH_INFO[p3].shortName+c3 : ''} (${pattern})`,
@@ -1187,7 +1197,7 @@ export const TREASURE_PACK_TIERS: Record<'postnatal' | 'innate' | 'chaos_vault',
   innate: {
     id: 'innate',
     name: '先天宝匣',
-    subtitle: '4 件 · 必有先天灵宝以上',
+    subtitle: '4 件 · 必得先天灵宝及以上',
     costJade: 240,
     itemsPerPack: 4,
     weights: { postnatal: 24, innate: 50, supreme: 21, chaos: 5 },
@@ -1196,7 +1206,7 @@ export const TREASURE_PACK_TIERS: Record<'postnatal' | 'innate' | 'chaos_vault',
   chaos_vault: {
     id: 'chaos_vault',
     name: '鸿蒙混沌匣',
-    subtitle: '5 件 · 必有先天至宝以上',
+    subtitle: '5 件 · 必得先天至宝及以上',
     costJade: 480,
     itemsPerPack: 5,
     weights: { postnatal: 0, innate: 42, supreme: 40, chaos: 18 },
@@ -1267,8 +1277,10 @@ export function rollTreasurePack(
       rolledTier = pack.guaranteeMinTier;
       if (rolledTier === 'supreme' && rng() < 0.28) {
         rolledTier = 'chaos';
-      } else if (rolledTier === 'innate' && rng() < 0.22) {
-        rolledTier = 'supreme';
+      } else if (rolledTier === 'innate') {
+        const r = rng();
+        if (r < 0.05) rolledTier = 'chaos';
+        else if (r < 0.27) rolledTier = 'supreme';
       }
     } else if (pSup >= 6) {
       rolledTier = rng() < 0.22 ? 'chaos' : 'supreme';

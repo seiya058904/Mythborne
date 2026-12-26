@@ -77,11 +77,15 @@ export class BattleScroll {
   private current?: number;
   private accounted?: Receipts;
   private aim = '';
+  private lastReach = '';
+  private lastRise = '';
+  private lastStrike = '';
 
   sync(gl: GlEngine, units: readonly Identity[], brief: ActionBrief | null, visible: boolean, reduced: boolean) {
     if (!this.host?.isConnected) {
       this.host = document.getElementById('action-scroll') ?? undefined;
       this.current = undefined;
+      this.lastReach = this.lastRise = this.lastStrike = '';
     }
     const el = this.host;
     if (!el) return;
@@ -112,6 +116,7 @@ export class BattleScroll {
       </div>`;
       el.hidden = false;
       this.current = brief.id;
+      this.lastReach = this.lastRise = this.lastStrike = '';
     }
     if (fresh || this.accounted !== delivered || this.aim !== currentTargetUid) {
       this.aim = currentTargetUid;
@@ -144,8 +149,11 @@ export class BattleScroll {
       phase === 'swing' ? .27 + .73 * progress : 1;
     const rise = phase === 'windup' && !reduced ? Math.min(1, .32 + progress * 2) : 1;
     const hit = !reduced && (phase === 'recovery'||phase==='between') ? (1 - progress) ** 4 : 0;
-    el.style.setProperty('--reach', travel.toFixed(3));
-    el.style.setProperty('--rise', rise.toFixed(3));
-    el.style.setProperty('--strike', hit.toFixed(3));
+    const reachStr = travel.toFixed(3);
+    const riseStr = rise.toFixed(3);
+    const strikeStr = hit.toFixed(3);
+    if (reachStr !== this.lastReach) { this.lastReach = reachStr; el.style.setProperty('--reach', reachStr); }
+    if (riseStr !== this.lastRise) { this.lastRise = riseStr; el.style.setProperty('--rise', riseStr); }
+    if (strikeStr !== this.lastStrike) { this.lastStrike = strikeStr; el.style.setProperty('--strike', strikeStr); }
   }
 }

@@ -35,7 +35,7 @@
 </p>
 
 <p align="center">
-  <sub>V6.0.0 &nbsp;·&nbsp; 26 HEROES &nbsp;·&nbsp; 24 TREASURES &nbsp;·&nbsp; 18 SCROLLS &nbsp;·&nbsp; WEBGL 2 &nbsp;·&nbsp; 简体中文</sub>
+  <sub>V6.1.0 &nbsp;·&nbsp; 26 HEROES &nbsp;·&nbsp; 24 TREASURES &nbsp;·&nbsp; 18 SCROLLS &nbsp;·&nbsp; WEBGL 2 &nbsp;·&nbsp; 简体中文</sub>
 </p>
 
 <p align="center">
@@ -84,6 +84,8 @@
 
 <a id="combat"></a>
 ## ⚔️ A Battlefield of Gods · 神魔演武
+
+V6.1 builds on V6.0 (**诸神临世**) with an empirical balance, quality, and performance refinement backed by **1.90 million** real-engine combat simulations: shattering degenerate endgame loops, lifting underperforming martial and support kits while preserving Nuwa's zero-offense protection identity, adding a **3-mode empirical Lineup Recommender** (`当前最优 / 关卡针对 / 全图鉴巅峰榜` with missing-card substitution, lifting multi-stage recommendation win rates from 52.9% to 97.0% in <0.3 ms), fixing 15 engine/logic bugs and 14 live visual defects, unifying all in-game copy with semantic skill highlighting, and cutting the entry JS bundle by **56.2%** (`1,064 → 466 KiB`) with **4.4× faster** warm boot. See [V6.1 Research &amp; Balance Notes](docs/v61-research.md).
 
 V6.0 (**诸神临世**) reconstructs combat choreography across all 26 heroes' dual forms, campaign bosses, treasures and scrolls. Basic attacks preserve board readability, signature cards unfurl calligraphy banners and relics, and ultimates summon bespoke horizons, full-frame close-ups and divine manifestations timed to 32 new combat sound cues.
 
@@ -209,12 +211,14 @@ Explore the East Sea, Flaming Mountains, Heavenly Gate, Sword Array and Primordi
 3. Open **寻仙** to discover heroes and treasures. Train your favorites, then compare their ascended forms in **神将**.
 4. Return to the campaign or challenge the Endless Trial with your strongest formation.
 
-> **No account required.** A modern WebGL 2 browser keeps progress in three local slots. You can export a backup from Settings. V6.0 preserves the V5 three-slot save format and reads saves from V1 through V5.
+> **No account required.** A modern WebGL 2 browser keeps progress in three local slots. You can export a backup from Settings. V6.1 preserves the V5 three-slot save format and reads saves from V1 through V6.0.
 
 <p align="center">
   <a href="https://seiya058904.github.io/Mythborne/"><strong>▶ Begin Your Journey · 踏入洪荒</strong></a>
   &nbsp;·&nbsp;
-  <a href="VERIFICATION_REPORT.md">V6.0 Playtest Report</a>
+  <a href="VERIFICATION_REPORT.md">V6.1 Playtest Report</a>
+  &nbsp;·&nbsp;
+  <a href="docs/v61-research.md">V6.1 Balance &amp; Research</a>
   &nbsp;·&nbsp;
   <a href="#top">Back to Top ↑</a>
 </p>
@@ -284,7 +288,7 @@ The cover is an AI-assisted illustration created for this page. The portraits ar
 
 Mythborne draws on traditional mythology, *Journey to the West* and *Investiture of the Gods*. The game's portraits, encounters and character interpretations were created for this project. Selected effect frames, sound samples and shader techniques come from [OpenDuelyst](https://github.com/open-duelyst/duelyst). The Chinese display face is [Ma Shan Zheng](https://fonts.google.com/specimen/Ma+Shan+Zheng). See [LICENSE](LICENSE) and [third-party provenance](THIRD_PARTY_LICENSES.md).
 
-[V6.0 battle &amp; verification](docs/v6-battle.md) · [V5 art and motion](docs/v5-art.md) · [Art direction](docs/v3-design.md) · [Rendering studies](docs/v3-art.md) · [Combat choreography](docs/v3-choreography.md) · [Strategy research](docs/v3-strategy-live.md) · [Project handoff](HANDOFF.md)
+[V6.1 balance &amp; research](docs/v61-research.md) · [V6.0 battle &amp; verification](docs/v6-battle.md) · [V5 art and motion](docs/v5-art.md) · [Art direction](docs/v3-design.md) · [Rendering studies](docs/v3-art.md) · [Combat choreography](docs/v3-choreography.md) · [Strategy research](docs/v3-strategy-live.md) · [Project handoff](HANDOFF.md)
 
 </details>
 

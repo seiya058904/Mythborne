@@ -50,7 +50,9 @@ const thresholds = {
 };
 
 export function trialStatus(s:SaveSlotData,id:string) {
-  const p=ASCENSIONS[id],o=s.roster[id];
+  const p=DEITIES[id]?.playable?ASCENSIONS[id]:undefined;
+  if(!p)return {level:50,cost:0,state:'missing' as const};
+  const o=s.roster[id];
   const {level}=thresholds[p.rank];
   const cost={gold:1,origin:4,legend:9,prism:9}[p.rank];
   const state=!o?'missing':o.awakened?'complete':o.level<level?'train':

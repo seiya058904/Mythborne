@@ -3,7 +3,7 @@ import { DEITIES } from '../data/deities';
 import { SECRET_SCROLLS } from '../data/scrolls';
 import { computeResonance, getTreasureActiveMultiplier, getTreasurePassiveValue, TREASURES, TREASURE_TIER_INFO } from '../data/treasures';
 import type { CombatCardCategory, OwnedDeity, OwnedTreasure, SaveSlotData, TargetPattern } from '../types';
-import { computeSynergies } from './battleEngine';
+import { computeSynergies } from './battleSummaryHelpers';
 import { hasCard, slotsOf, type Collection } from './loadout';
 import { assess } from './skillValue';
 import { corePressure, LINK } from './battleLinks';
@@ -41,9 +41,11 @@ export function treasurePower(o:OwnedTreasure): PowerParts {
   const scale=getTreasureActiveMultiplier(o.level,o.refine);
   const passive=getTreasurePassiveValue(def,o.level,o.refine)/def.passiveVal;
   const effect=(active.power??0)+6*((active.shieldMaxHpRatio??0)+(active.healMaxHpRatio??0));
-  const utility=(active.statuses?.length??0)+(active.allyStatuses?.length??0)+Number(!!(active.spiritGain||active.drawCards||active.rageGrant||active.cleanseCount));
-  const action=.29+.09*effect*reach(active.target)+utility*.065+(active.reusable ? .08 : 0)-.024*active.cost;
-  return parts(grade*.56*passive,grade*action*(effect?scale:1));
+  const statusUtil=(active.statuses?.length??0)+(active.allyStatuses?.length??0);
+  const econUtil=(active.drawCards??0)*1.6+(active.spiritGain??0)*1.2+((active.rageGrant??0)/15)*.75+(active.cleanseCount??0)*.6;
+  const action=.25+.082*effect*reach(active.target)+statusUtil*.055+econUtil*.05+(active.reusable ? .12 : 0)-.024*active.cost;
+  const bodyFactor=def.passiveKey==='primordial_cycle'?.68:.56;
+  return parts(grade*bodyFactor*passive,grade*action*(effect?scale:1));
 }
 
 // A short tactical reserve for each hand-authored effect, in the same units as
@@ -102,9 +104,9 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
       const pair=Math.min(a.body,other.body);
       if(a.id==='pangu'&&a.slot<3)add('擎天代受 · '+other.name,pair*(other.role==='tank'?.028:.073));
       if(a.id==='ao_bing')add('龙鳞 · '+other.name,pair*.045);
-      if(a.id==='zhu_bajie')add('代吞 · '+other.name,pair*.023);
+      if(a.id==='zhu_bajie')add('八戒同列净厄 · '+other.name,pair*.023);
     }
-    if(a.slot>=3 && a.id==='hou_yi')add('后排 · 神射',a.body*.085);
+    if(a.slot>=3 && a.id==='hou_yi')add('后羿后排神射',a.body*.085);
     if(a.slot<3 && members.length>1)
       cover+=a.body*(a.role==='tank'?.052:a.role==='warrior'?.024:0);
     let peak=0,description='';
@@ -143,12 +145,13 @@ export function formationPower(s:SaveSlotData) {
     const b=paths.perPathBonus[DEITIES[id].path];
     attunement+=p.body*(.4*b.atkPct+.33*b.hpPct+.22*b.critBonus+.4*b.dmgBonus+.45*b.dmgReduce+.001*b.startRage);
   }
+  const hasFuxiArray=heroes.includes('fuxi') && !!s.roster.fuxi?.awakened;
   for(const id of relics) {
     const p=treasurePower(s.treasures[id]);
     const passive=TREASURES[id].passiveKey;
     const needs=passive==='guardian_empower'?'guardian':passive==='array_fortify'?'array':null;
-    // Only apply a specialist passive when there is an eligible card.
-    if(!needs||scrolls.some(k=>SECRET_SCROLLS[k].category===needs))treasures+=p.body;
+    // Only apply a specialist passive when there is an eligible card or awakened Fuxi's auto-array.
+    if(!needs||scrolls.some(k=>SECRET_SCROLLS[k].category===needs)||(needs==='array'&&hasFuxiArray))treasures+=p.body;
     actives+=p.tactic;
   }
   for(const id of scrolls)manuscripts+=cardPower(s,'scroll',id).tactic;

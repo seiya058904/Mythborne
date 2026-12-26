@@ -118,6 +118,9 @@ export class SoundEngine {
   private fallbackBusGain: GainNode | null = null;
   private droneGain: GainNode | null = null;
   private droneFilter: BiquadFilterNode | null = null;
+  private droneRootOsc: OscillatorNode | null = null;
+  private droneFifthOsc: OscillatorNode | null = null;
+  private droneStopTimer: number | null = null;
 
   // SFX sample pool & voice manager
   private buffers = new Map<string, AudioBuffer>();
@@ -458,8 +461,30 @@ export class SoundEngine {
   // SOFT PENTATONIC GUZHENG FALLBACK (Only active if real BGM files are absent)
   // ============================================================================
 
+  private stopFallbackDroneNow(): void {
+    if (this.droneStopTimer !== null) {
+      window.clearTimeout(this.droneStopTimer);
+      this.droneStopTimer = null;
+    }
+    try { this.droneRootOsc?.stop(); } catch { /* ignore */ }
+    try { this.droneFifthOsc?.stop(); } catch { /* ignore */ }
+    try { this.droneRootOsc?.disconnect(); } catch { /* ignore */ }
+    try { this.droneFifthOsc?.disconnect(); } catch { /* ignore */ }
+    try { this.droneFilter?.disconnect(); } catch { /* ignore */ }
+    try { this.droneGain?.disconnect(); } catch { /* ignore */ }
+    this.droneRootOsc = null;
+    this.droneFifthOsc = null;
+    this.droneFilter = null;
+    this.droneGain = null;
+  }
+
   private ensureFallbackDrone(): void {
-    if (!this.ctx || !this.fallbackBusGain || this.droneGain) return;
+    if (!this.ctx || !this.fallbackBusGain) return;
+    if (this.droneStopTimer !== null) {
+      window.clearTimeout(this.droneStopTimer);
+      this.droneStopTimer = null;
+    }
+    if (this.droneGain) return;
     const lp = this.ctx.createBiquadFilter();
     lp.type = 'lowpass';
     lp.frequency.value = 230;
@@ -485,6 +510,8 @@ export class SoundEngine {
 
     rootOsc.start();
     fifthOsc.start();
+    this.droneRootOsc = rootOsc;
+    this.droneFifthOsc = fifthOsc;
     this.droneFilter = lp;
     this.droneGain = dg;
   }
@@ -533,6 +560,12 @@ export class SoundEngine {
       this.fallbackBusGain.gain.setTargetAtTime(0.0001, now, 0.18);
     }
     this.updateVisibilityAndDrone();
+    if (this.droneGain && this.droneStopTimer === null) {
+      this.droneStopTimer = window.setTimeout(() => {
+        this.droneStopTimer = null;
+        if (!this.fallbackActive) this.stopFallbackDroneNow();
+      }, 650);
+    }
   }
 
   private tickFallbackGuzheng(menuPhrase: number[], battlePhrase: number[]): void {

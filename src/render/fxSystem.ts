@@ -1,21 +1,11 @@
 import type { FxClipInstance, GlEngine, PropDrawItem, ShockwaveItem } from './glEngine';
 import type { ActiveGuardianState, ElementReactionKind, SignatureVfxId } from '../types';
-import { DEITIES } from '../data/deities';
-import { paintOmen } from './battleOmen';
-import { drawAction, drawChargedEdge, playImpact } from './battleActionFx';
-import { castSky } from './battleSky';
-import { BattleImpact } from './battleImpact';
+import type { BattleImpact } from './battleImpact';
 import type { RelicCast } from './battleRelic';
-import { drawFormations, unfoldFormation, type FormationField } from './battleArrayFx';
-import { ScrollCast, drawIntercession } from './battleScroll';
-import { SkillTrack, smooth, type ArenaProjection, type MotionFrame, type Point, type RGB } from './battleMotion';
-import { drawApparition, hasTechnique, hasVision, invocation, paintHeaven } from './battleVision';
-import { drawCardSkill } from './battleCards';
-import { drawMartial, martialActor, martialPose } from './battleMartial';
-import { drawGrace } from './battleGrace';
-import { drawMystery } from './battleMysteries';
-import { drawStrikeArt } from './battleStrikeArt';
-import { cardScenery } from './cardStage';
+import type { FormationField } from './battleArrayFx';
+import type { ScrollCast } from './battleScroll';
+import type { ArenaProjection, MotionFrame, Point, RGB } from './battleMotion';
+import { getBattleFx } from './battleFxBridge';
 
 interface Particle {
   x: number;
@@ -155,7 +145,15 @@ function resolveColorRgb(color: [number, number, number] | string): [number, num
 }
 
 export class FxSystem {
-  readonly impacts = new BattleImpact();
+  private _impacts?: BattleImpact;
+  public get impacts(): BattleImpact {
+    if (!this._impacts) {
+      const hooks = getBattleFx();
+      if (!hooks) throw new Error('Battle FX runtime not loaded');
+      this._impacts = hooks.createImpact();
+    }
+    return this._impacts;
+  }
   private particles: Particle[] = [];
   private rings: RingFx[] = [];
   private beams: BeamFx[] = [];
@@ -186,14 +184,14 @@ export class FxSystem {
   public sky(zoom: number, offsetX: number, offsetY: number) {
     if (this.turbo || this.reducedMotion) return;
     const x = offsetX + this.shakeX, y = offsetY + this.shakeY;
-    return this.impacts.sky(zoom, x, y) ?? (this.actionFrame ? castSky(this.actionFrame, zoom, x, y) : undefined);
+    return this._impacts?.sky(zoom, x, y) ?? (this.actionFrame ? getBattleFx()?.castSky(this.actionFrame, zoom, x, y) : undefined);
   }
 
   /** Map all live emitters to the resized board without advancing their clocks.
    * Rebound endpoints are live unit references and move with those units. */
   public reflow(p: ArenaProjection, width: number, height: number): void {
     const { point, scale } = p;
-    this.impacts.reflow(p, width, height);
+    this._impacts?.reflow(p, width, height);
     const move = (p: Point) => {
       Object.assign(p, point(p.x, p.y));
     };
@@ -226,7 +224,7 @@ export class FxSystem {
   }
 
   public clear(): void {
-    this.impacts.clear();
+    this._impacts?.clear();
     this.particles.length = 0;
     this.rings.length = 0;
     this.beams.length = 0;
@@ -593,7 +591,9 @@ export class FxSystem {
   }
 
   public playScroll(kind:'art'|'array'|'guardian',id:string,targets:Point[],width:number,height:number) {
-    const cast=new ScrollCast(kind,id,targets,width,height,this.reducedMotion||this.turbo);
+    const hooks = getBattleFx();
+    if (!hooks) return 0;
+    const cast=hooks.createScroll(kind,id,targets,width,height,this.reducedMotion||this.turbo);
     this.tablets.push(cast);
     return cast.contact;
   }
@@ -601,7 +601,7 @@ export class FxSystem {
   public playArray(field: FormationField, width: number, height: number, broken: boolean): void {
     this.deployment[Number(field.isEnemy)] = broken ? 1 : 0;
     if(!broken && field.scrollId) this.playScroll('array',field.scrollId,[{x:field.anchorX,y:field.anchorY}],width,height);
-    unfoldFormation(this, field, width, height, broken);
+    getBattleFx()?.unfoldFormation(this, field, width, height, broken);
   }
 
   public playGuardianFlip(cx: number, cy: number, guardian: Pick<ActiveGuardianState, 'trigger' | 'scrollId'>,
@@ -665,21 +665,14 @@ export class FxSystem {
     vfx: SignatureVfxId, origin: Point, targets: Point[],
     tier: 'basic' | 'ultimate' | 'exclusive' | 'treasure' | boolean, propId?: string,
   ): void {
-    const kind = tier === 'basic' || tier === false ? 'basic' : tier === 'exclusive' ? 'exclusive' : 'ultimate';
-    const def = Object.values(DEITIES).find(d => (kind === 'exclusive' ? d.exclusive.skill : d[kind]).vfx === vfx);
-    const a = new SkillTrack({
-      type: 'cast', deityId: def?.id ?? '', casterUid: '', targetUids: [],
-      vfx, propId, skillName: '', skillKind: kind,
-    }, [], false);
-    a.advance(a.contactAt);
-    for (const dest of targets.length ? targets : [origin]) {
-      playImpact(this, a.sample(origin, dest, 1280, 720, this.reducedMotion));
-    }
+    getBattleFx()?.playSignatureVfx(this, vfx, origin, targets, tier, propId);
   }
 
   public update(dt: number): void {
-    if (this.turbo || this.reducedMotion) this.impacts.clear();
-    else this.impacts.update(dt);
+    if (this._impacts) {
+      if (this.turbo || this.reducedMotion) this._impacts.clear();
+      else this._impacts.update(dt);
+    }
     if (this.rebound) this.rebound.age += dt;
     if (this.turbo || this.reducedMotion) {
       this.shakeAmp = this.shakeX = this.shakeY = 0;
@@ -791,16 +784,13 @@ export class FxSystem {
   }
 
   public submitGroundLayer(engine: GlEngine, time: number, activeArrays: FormationField[]): void {
-    if (this.actionFrame && !this.turbo) paintHeaven(engine,this.actionFrame);
-    if (this.actionFrame && !this.turbo) cardScenery(engine,this.actionFrame);
-    engine.beginFxBatch();
-    if (activeArrays.length) {
-      drawFormations(engine, activeArrays, this.deployment, time, this.reducedMotion, !!this.actionFrame?.action.strong);
+    const hooks = getBattleFx();
+    if (hooks) {
+      hooks.submitGround(engine, this.actionFrame, this.turbo, this.reducedMotion, activeArrays, this.deployment, time);
+    } else {
+      engine.beginFxBatch();
     }
-
-    if (this.actionFrame && !this.turbo && !hasVision(this.actionFrame) && !hasTechnique(this.actionFrame))
-      paintOmen(engine,this.actionFrame);
-    this.impacts.ground(engine);
+    this._impacts?.ground(engine);
     for (const tm of this.treasureManifests) tm.ground(engine, this.turbo || this.reducedMotion);
     for (const l of this.lights) {
       const k = l.t / l.life;
@@ -868,28 +858,18 @@ export class FxSystem {
         flipX: pr.flipX,
       });
     }
+    const hooks = getBattleFx();
     if (propDraws.length > 0) engine.drawProps(propDraws);
-    if (this.actionFrame) {
-      // Weapon shaders follow the same stopped clock as the physical pose.
-      const clock = this.actionFrame.action.time * (this.reducedMotion ? 0.28 : 1);
-      const f=this.actionFrame;
-      const actor=!this.turbo&&martialActor(f);
-      const archer=actor&&actor[1]==='bow';
-      if (!this.turbo&&!archer&&hasVision(f)&&(!actor||!f.action.index)) drawApparition(engine,f,actor?martialPose(f,.257):undefined);
-      const handoff = actor && !archer && hasVision(f) ? smooth((invocation(f).release-.526)/.105) : 1;
-      if (!this.turbo && !f.reduced) drawStrikeArt(engine,f,handoff);
-      if (actor) drawMartial(engine,f,handoff*smooth(f.windup*1.72)*f.fade);
-      else if (!this.turbo && hasTechnique(f)) drawCardSkill(engine,f);
-      else if (this.turbo || !hasVision(f) || !(f.action.support?drawGrace(engine,f):drawMystery(engine,f)))
-        drawAction(engine,clock,f,this.turbo);
+    if (this.actionFrame && hooks) {
+      hooks.submitActionOverlay(engine, this.actionFrame, this.turbo, this.reducedMotion);
     }
 
     for (const tm of this.treasureManifests) tm.body(engine, this.turbo || this.reducedMotion);
     for (const tablet of this.tablets) tablet.draw(engine,this.turbo || this.reducedMotion);
     if(replies.length){
-      if(!this.turbo && !this.reducedMotion){
+      if(!this.turbo && !this.reducedMotion && hooks){
         for(const pr of this.props){
-          if(pr.turnover?.revealed)drawIntercession(engine,pr.turnover.face,pr.turnover.targets,
+          if(pr.turnover?.revealed)hooks.drawIntercession(engine,pr.turnover.face,pr.turnover.targets,
             {x:pr.x1,y:pr.y1},pr.h1,pr.t/pr.life);
         }
       }
@@ -898,10 +878,10 @@ export class FxSystem {
 
     // 4. Instanced Hard-Pixel VFX Batch (Rings, Beams, Ink Slashes, Blade Arcs, Flames, Shards, Stars)
     engine.beginFxBatch();
-    if (this.actionFrame && !this.turbo && !hasVision(this.actionFrame) && !hasTechnique(this.actionFrame)) {
-      drawChargedEdge(engine, this.actionFrame);
+    if (this.actionFrame && hooks) {
+      hooks.submitChargedEdge(engine, this.actionFrame, this.turbo);
     }
-    this.impacts.overlay(engine);
+    this._impacts?.overlay(engine);
 
     for (const sl of this.slashes) {
       const k = sl.t / sl.life;

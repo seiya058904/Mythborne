@@ -1161,6 +1161,31 @@ describe('Causal battle choreography', () => {
     expect(s.log.filter(c => c.name === 'sfx:shield')).toHaveLength(1);
   });
 
+  it('maps batched crit, slow and attack-down status abbreviations to readable Chinese labels', () => {
+    const foes = ['e1', 'e2', 'e3'];
+    const st = { units: [
+      { uid: 'actor', team: 'player', slot: 0 }, { uid: 'ally', team: 'player', slot: 1 },
+      { uid: 'e1', team: 'enemy', slot: 3 }, { uid: 'e2', team: 'enemy', slot: 4 }, { uid: 'e3', team: 'enemy', slot: 5 },
+    ] } as BattleState;
+    const ev: BattleEvent[] = [{ ...cast('hong_haier'), targetUids: foes }];
+    for (const targetUid of foes) {
+      ev.push(hit(targetUid));
+      ev.push({ type: 'status', targetUid, kind: 'spd_down', label: '缓速', applied: true });
+      ev.push({ type: 'status', targetUid, kind: 'atk_down', label: '攻-', applied: true });
+    }
+    for (const targetUid of ['actor', 'ally']) {
+      ev.push({ type: 'status', targetUid, kind: 'crit_up', label: '暴+', applied: true });
+    }
+    const s = timeline(ev, st);
+    foes.forEach((id, i) => s.visuals.set(id, visual(420 + 220 * i, 220)));
+    while (s.director.isBusy() && s.time() < 7) s.step();
+    const captions = s.callouts.filter(c => c.captionTeam).map(c => c.text);
+    expect(captions).toContain('2 人 · 暴击提升');
+    expect(captions).toContain('3 人 · 减速');
+    expect(captions).toContain('3 人 · 攻击降低');
+    expect(captions.some(t => t.includes('暴+') || t.includes('攻-') || t.includes('缓速'))).toBe(false);
+  });
+
   it('summarizes a row-wide burn, but keeps individual stuns and partial debuffs over each recipient', () => {
     const targets = ['left', 'target', 'right'];
     const ev: BattleEvent[] = [{ ...cast('hong_haier'), targetUids: targets }];
