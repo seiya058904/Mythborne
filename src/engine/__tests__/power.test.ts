@@ -11,6 +11,17 @@ import { cardPower, formationPower, tacticPower } from '../power';
 import { createFreshSave } from '../saveManager';
 
 describe('战力只读估算',()=>{
+  it('counts a single collector for each status, excluding non-attacking healers',()=>{
+    const s=createFreshSave(0);
+    const heroes=['hong_haier','nuwa','tang_sanzang','tieshan','sha_wujing','nezha'];
+    for (const id of heroes) s.roster[id]={id,level:50,realm:4,stars:5,skillLv:5,awakened:true};
+    s.formation=heroes.slice(0,2);
+    expect(formationPower(s).links.some(l=>l.name.includes('火引'))).toBe(false);
+    s.formation=heroes;
+    const links=formationPower(s).links;
+    expect(links.filter(l=>l.name.includes('借风引火'))).toHaveLength(1);
+    expect(links.filter(l=>l.name.includes('戒印'))).toHaveLength(1);
+  });
   it('reconciles five channels across the whole roster and preserves overlapping tiers',()=>{
     const tiers:Record<string,number[]>={};
     for(const id of PLAYABLE_DEITY_IDS){

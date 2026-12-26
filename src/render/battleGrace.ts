@@ -15,37 +15,44 @@ function gem(b:Brush,p:Point,i:number,size:number,angle:number,alpha:number){
 
 function mend(b:Brush,v:Pose,alpha:number){
   const f=b.frame,k=f.launch,a=f.action;
-  const {w,side,anchor,age,rise}=v;
-  const hand=a.awakened?anchor(.883,.245):anchor(.886,.202);
-  const top={x:f.width*(f.arena?.split?.5+side*.129:.5+side*.162),y:Math.max(f.height*.217,hand.y-w*.081)};
+  const {w,side,age,rise}=v;
+  const hand={x:f.home.x,y:f.home.y-w*.17};
+  const top={x:f.width*.5,y:f.height*(f.arena?.split?.425:.372)};
   const ascent=smooth((age-.312)/.777);
-  const gate=lerpPoint(hand,top,ascent);
+  const gate=lerpPoint(add(top,0,w*.17),top,ascent);
   const casting=smooth((k-.064)/.746);
-  const seal=w*(.153+.077*ascent+.086*casting);
+  const seal=w*(.241+.123*ascent+.053*casting);
   const opening=smooth((age-.109)/.46);
   const spent=1-smooth((k-.49)/.56);
   // Five stones rise in sequence to mend the missing span of the sky.
-  // They never pile up directly on the portrait or obscure the hands.
+  // A rotating pentagon closes before the pearls fly to the rescued cards.
+  const gems:Point[]=[];
   for(let i=0;i<5;i++){
     const come=smooth((age-.102*i)/.524);
     const theta=TAU*i/5+age*.552;
-    const base=add(hand,side*w*(.143+.39*i/4),w*(.102+.171*Math.sin(theta)));
+    const base=extend(hand,theta,w*.143);
     const end=extend(gate,theta,seal*(.918-.18*casting));
     end.y=Math.max(f.height*.111,end.y);
     const stone=lerpPoint(base,end,come);
-    gem(b,stone,i,w*(.084+.028*rise),theta*.534,alpha*come*(.3+.7*spent));
+    gems.push(stone);
+    gem(b,stone,i,w*(.119+.046*rise),theta*.534,alpha*come*(.3+.7*spent));
     if(come>.137){
       const bridge=extend(lerpPoint(gate,stone,.5),theta+Math.PI*.5,w*.037);
       flow(b.gl,'prism',gate,bridge,stone,w*.116,alpha*.667*come*spent,age*5+i,GEMS[i]);
     }
+  }
+  const bridge=alpha*spent*smooth((age-.52)/.39);
+  for(const [i,p] of gems.entries()){
+    jet(b.gl,'rainbow',p,gems[(i+1)%5],w*.111,bridge*.74,GEMS[i]);
+    jet(b.gl,'gold',p,gems[(i+2)%5],w*.026,bridge*.54,GEMS[i]);
   }
   const weave=opening*alpha;
   const focus=add(gate,0,w*.038);
   lightMap(b.gl,'rainbow',focus,side*w*(.43+.614*ascent),w*.271,-side*.243,weave*spent*.574);
   familiar(b.gl,'crystal',gate,w*(.104+.098*casting),-.161+age*.22,weave*spent);
   if(a.awakened){
-    const phoenix=add(gate,side*w*(f.arena?.split?.311*casting:.038),w*(.194-.078*casting));
-    familiar(b.gl,'phoenix',phoenix,side*w*(.379+.298*casting),side*-.163,
+    const phoenix=add(gate,side*w*.055*casting,w*(.197-.34*casting));
+    familiar(b.gl,'phoenix',phoenix,side*w*(.536+.354*casting),side*-.163,
       alpha*smooth((age-.627)/.471)*(1-.587*casting),[1,.884,.745]);
   }
   // Detached colour filaments over the real recipients. Their ends reach
@@ -67,31 +74,37 @@ function mend(b:Brush,v:Pose,alpha:number){
 }
 
 function dew(b:Brush,v:Pose,alpha:number){
-  const {w,side,anchor,age}=v;
+  const {w,age,rise}=v;
   const f=b.frame,k=f.launch;
-  const lip=f.action.awakened?anchor(.926,.191):anchor(.782,.482);
-  const source=add(lip,side*w*.086,w*.209);
-  const spill=smooth((age-.176)/.517);
-  jet(b.gl,'rainbow',lip,lerpPoint(lip,source,spill),w*.091,alpha*.649,JADE);
+  const wide=f.arena?.split;
+  const side=f.home.x<f.width*.5?-1:1;
+  const d=w*(.434+.156*rise);
+  const tilt=side*(.077+.627*smooth(k*1.92));
+  // The willow branch occupies the right half of offerings[5]. Fit the
+  // first drop to its tip after the same reflection and tilt as the vase.
+  const center={x:f.width*.5-side*d*.14,y:f.height*(wide?.392:f.home.y>f.height*.5?.333:.533)};
+  const source=extend(extend(center,tilt,d*side*.359),tilt+Math.PI*.5,d*.106);
+  const pour=alpha*rise*(1-.672*smooth((k-.42)/.58));
+  if(f.action.awakened){
+    const birds=add(center,side*d*(.491+.304*k),-d*.337);
+    familiar(b.gl,'cranes',birds,d*.733*side,-side*.11,pour*.72);
+  }
+  b.gl.drawPlate('offerings',5,center.x,center.y,d*side,d,tilt,pour,WHITE,1,.149);
+  lightMap(b.gl,'jade',source,d*.29,d*.268,age,pour);
+  const tail=smooth((k-.34)/.94);
+  const fade=alpha*(1-smooth((f.action.time-f.action.contactAt)/.17));
   for(const [i,r] of f.receivers.entries()){
     const u=smooth((k-i*.018)/(1-i*.018));
-    const theta=(i-2.5)*.611+age;
-    const bead=add(source,w*.117*Math.cos(theta),w*.074*Math.sin(theta));
-    const p=lerpPoint(bead,r,u);
-    p.y-=w*(.227+.058*(i%3))*Math.sin(Math.PI*u);
-    flow(b.gl,'jade',source,add(lerpPoint(source,p,.5),0,-w*.109*u),p,w*.109,
-      alpha*u*(1-.511*u),age*6.6+i*1.3);
-    const size=w*(.074+.051*u);
-    familiar(b.gl,'pearls',p,size,theta*.237,alpha*spill*(1-u*.753),ICE);
-    const landing=smooth((k-.618)/.382);
-    const pad=add(r,0,(f.arena?.unitH??w*.36)*.343);
-    const d=(f.arena?.unitW??w*.332)*(.448+.584*landing);
-    lightMap(b.gl,'shock',pad,d*1.78,d*.437,0,alpha*landing,JADE);
-    familiar(b.gl,'lotus',pad,d,.047,alpha*landing*.917);
-  }
-  if(f.action.awakened) {
-    const birds=add(lip,side*w*(.306+.634*k),-.091*w-.092*w*Math.sin(k*Math.PI));
-    familiar(b.gl,'cranes',birds,side*w*.561,side*-.097,alpha*spill*(1-k*.772));
+    const at=(t:number)=>add(lerpPoint(source,r,t),0,-w*(.084+.038*(i%3))*Math.sin(Math.PI*t));
+    const p=at(u);
+    const light=fade*smooth(u*5);
+    flow(b.gl,'jade',at(tail),at((tail+u)*.5),p,w*.082,light*.79,age*6.6+i*1.3);
+    familiar(b.gl,'pearls',p,w*.095,age*.44,light,ICE);
+    const landing=smooth((k-.8)/.2);
+    const pad=add(r,0,(f.arena?.unitH??w*.36)*.362);
+    const bloom=(f.arena?.unitW??w*.332)*.685;
+    lightMap(b.gl,'shock',pad,bloom*1.7,bloom*.365,0,alpha*landing*.712,JADE);
+    b.gl.drawPlate('companions',11,pad.x,pad.y,bloom,bloom*.65,.047,alpha*landing*.887,WHITE,1,.167);
   }
 }
 
@@ -148,57 +161,63 @@ function decree(b:Brush,v:Pose,alpha:number){
 }
 
 function scripture(b:Brush,v:Pose,alpha:number) {
-  const {w,anchor,age,side}=v;
+  const {w,age,rise}=v;
   const f=b.frame,k=f.launch;
-  const crown=f.action.awakened?anchor(.798,.396):anchor(.912,.208);
-  const heart=anchor(.611,.443);
-  const light=smooth((age-.174)/.73);
-  for(let i=0;i<3;i++){
-    const t=smooth((age-.196*i)/.517);
-    const start=lerpPoint(heart,crown,t);
-    const r=w*(.186+.114*i+.258*k);
-    lightMap(b.gl,'shock',add(start,side*w*.046*i,w*.143*i),r,r*.268,-side*.166,alpha*t*.622);
-  }
-  const height=(f.arena?.unitH??w*.322);
+  const wide=f.arena?.split;
+  const height=f.arena?.unitH??w*.322;
+  const light=alpha*smooth((age-.064)/.43);
+  const hold=light*(1-smooth((k-.25)/.67));
+  const size=Math.min(w*.59,height*(wide?1.64:1.38))*(1-.16*(1-rise)+.04*Math.sin(age*3));
+  const bowl={x:f.width*.5,y:f.height*(wide?.46:.366)+size*(.052*(1-rise)-.062*k)};
+  const crown=add(bowl,0,-size*.284);
+  // One vessel rises into the gap, then the light separates at its rim.
+  lightMap(b.gl,'shock',add(bowl,0,size*.277),size*1.28,size*.248,0,hold*.78,GOLD);
+  b.gl.drawPlate('offerings',6,bowl.x,bowl.y,size,size,0,hold*.92,WHITE,1,.237);
+  lightMap(b.gl,'shock',crown,size*.693,size*.141,0,hold*.69,IVORY);
+  if(f.action.awakened)b.star(crown,size*.134,IVORY,hold*(.67+.29*Math.sin(age*5)));
   for(const [i,r] of f.receivers.entries()){
-    const t=smooth((k-i*.019)/(1-i*.019));
-    const p=lerpPoint(crown,r,t);
-    p.y-=Math.sin(t*Math.PI)*w*.241;
-    flow(b.gl,'music',crown,add(lerpPoint(crown,p,.5),0,-w*.196*t),p,w*.168,
-      alpha*light*(1-t*.62),age*6.3+i);
+    const t=smooth((k-i*.019)/(1-i*.019)),shine=light*smooth(t*5);
+    if(shine<.008)continue;
+    const bow=!wide&&Math.abs(r.x-crown.x)<height*.38?height*.605:0;
+    const at=(u:number)=>add(lerpPoint(crown,r,u),bow*Math.sin(Math.PI*u),height*(.243*u-.434*Math.sin(Math.PI*u)));
+    const p=at(t),tail=smooth((k-.286)/.787);
+    flow(b.gl,'gold',at(tail),at((tail+t)*.5),p,w*.089,shine*.796,age*6.3+i);
     const d=height*(.203+t*.38);
-    b.sprite('prop_golden_bowl',p,d*.71,0,alpha*light);
-    lightMap(b.gl,'heaven',p,d*1.35,d*2.138,0,alpha*light*t);
+    b.sprite('prop_golden_bowl',p,d*.71,0,shine);
+    lightMap(b.gl,'heaven',p,d*1.35,d*2.138,0,shine*t);
   }
 }
 
 function rosary(b:Brush,v:Pose,alpha:number){
   const f=b.frame,k=f.launch;
-  const {w,x,y,age}=v;
-  const r=w*(.493+.075*Math.sin(age*2.263));
-  const spin=age*(1.207+k*.543);
+  const {w,age,rise}=v;
+  const wide=f.arena?.split,height=f.arena?.unitH??w*.322;
+  const center={x:f.width*.5,y:f.height*(wide?.473:.395)};
+  const rx=Math.min(f.width*(wide?.103:.373),w*.468)*(.84+.16*rise);
+  const ry=height*(wide?.517:.25);
+  const spin=age*.93;
   const light=smooth((age-.154)/.485);
-  let previous:Point|undefined;
-  for(let i=0;i<=9;i++){
-    const theta=spin+(i%9)*TAU/9;
-    const bead=add({x,y},r*Math.cos(theta),w*.262*(.557+Math.sin(theta)));
-    const t=smooth((k-.086)/.914);
+  const orbit=(i:number)=>add(center,rx*Math.cos(spin+i*TAU/9),ry*Math.sin(spin+i*TAU/9));
+  const thread=alpha*light*(1-smooth(k/.167));
+  for(let i=0;i<9;i++){
+    const theta=spin+i*TAU/9;
+    const bead=orbit(i);
+    // Untie the cord before the beads fly to different cards.
+    if(thread>.02)b.ribbon(bead,orbit(i+.5),orbit(i+1),height*.043,[.26,.793,.82],thread*.79);
+    const t=smooth((k-.13)/.87);
     const target=f.receivers[i%Math.max(f.receivers.length,1)];
     const p=lerpPoint(bead,target??bead,t);
-    p.y-=w*.193*Math.sin(Math.PI*t);
-    if(previous)b.beam(previous,p,IVORY,alpha*light*(1-t),w*.022,14);
-    if(i!==9){
-      const d=w*(.056+.053*light+.029*Math.sin(theta));
-      b.sprite('prop_sea_pearl_orb',p,d,0,alpha*light);
-      lightMap(b.gl,'splinters',p,d*1.43,d*1.38,spin,alpha*light,ICE);
-    }
-    previous=p;
+    p.y+=height*(.276*t-.408*Math.sin(Math.PI*t));
+    const shine=alpha*light*(i<f.receivers.length?1:1-smooth((t-.41)/.53));
+    const d=height*(.251+.047*Math.sin(theta));
+    b.sprite('prop_sea_pearl_orb',p,d,0,shine);
+    lightMap(b.gl,'splinters',p,d*1.34,d*1.22,spin,shine*.62,ICE);
   }
   for(const r of f.receivers){
     const start=add(r,0,(f.arena?.unitH??w*.4)*.43);
-    const aim=add(r,0,-w*.096);
-    const width=(f.arena?.unitW??w*.37)*1.55;
-    lightMap(b.gl,'tide',lerpPoint(start,aim,k),width,width*.811,bearing(start,aim)*-.141,alpha*k*.793);
+    const aim=add(r,0,height*.264);
+    const width=(f.arena?.unitW??w*.37)*1.23;
+    lightMap(b.gl,'tide',lerpPoint(start,aim,k),width,width*.56,bearing(start,aim)*-.141,alpha*smooth((k-.37)/.63)*.74);
   }
 }
 

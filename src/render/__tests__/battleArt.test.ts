@@ -5,23 +5,31 @@ import { battleLayout } from '../../ui/battleLayout';
 import { SkillTrack, type Cast, type Damage, type Point } from '../battleMotion';
 import { incarnationOrder, apparitionPose, manifestation, hasVision } from '../battleVision';
 import { relicPortraits } from '../battleRelic';
-import { archerPose, martialActor, martialPose, volleyPose, axeHeads } from '../battleMartial';
-import { strikeJoints } from '../strikeJoints';
+import { archerPose, martialActor, martialPose, volleyPose, strikeFront, eyePose, wheelPose } from '../battleMartial';
 import { avatarJoint } from '../battleTitans';
 import { huntPose } from '../cardHunt';
 import { hasTechnique } from '../battleVision';
 
-const actors=['sun_wukong','pangu','xingtian','yang_jian','nezha','zhu_bajie','niu_mowang','ao_bing','boss_niumowang'];
+const actors=['sun_wukong','xingtian','nezha','zhu_bajie','niu_mowang','ao_bing','boss_niumowang',
+  'enemy_yaksha','enemy_fire_demon','enemy_sky_guard'];
 const sizes=[[320,568],[390,844],[568,320],[844,390],[1280,720],[1920,1080]];
-function track(id:string,awakened:boolean,contacts=['b','b','c']){
-  const move=DEITIES[id].ultimate;
-  const cast:Cast={type:'cast',casterUid:'a',deityId:id,skillKind:'ultimate',skillName:move.name,vfx:move.vfx,
+function track(id:string,awakened:boolean,contacts=['b','b','c'],skillKind:'exclusive'|'ultimate'='ultimate'){
+  const move=skillKind==='exclusive'?DEITIES[id].exclusive.skill:DEITIES[id].ultimate;
+  const cast:Cast={type:'cast',casterUid:'a',deityId:id,skillKind,skillName:move.name,vfx:move.vfx,
     propId:move.propId,targetUids:['b','c']};
   const hit=(targetUid:string):Damage=>({type:'damage',sourceUid:'a',targetUid,amount:850,crit:false,
     shieldAbsorbed:0,elementMod:'neutral'});
   return new SkillTrack(cast,contacts.map(hit),true,[],4,5,awakened);
 }
 const error=(p:Point,q:Point)=>Math.hypot(p.x-q.x,p.y-q.y);
+// Silhouette measured relative to the true grip and cutting edge in axes.png.
+// A screen edge can catch either horn while the contact pixel is still safe.
+function axeOutline(x:number,y:number,edgeX:number,edgeY:number,points:number[][]) {
+  const u=edgeX-x,v=edgeY-y,mag=u*u+v*v;
+  return points.map(([a,b])=>[((a-x)*u+(b-y)*v)/mag,((b-y)*u-(a-x)*v)/mag]);
+}
+const axeHead=axeOutline(1009,699,1768,284,[[1238,303],[1294,172],[1493,4],[1654,7],
+  [1753,142],[1768,284],[1722,453],[1514,644],[1342,688],[1204,631]]);
 describe('painted battle layers',()=>{
   it('pins every hunting companion to the card it strikes on either team',()=>{
     let worst=0;
@@ -66,51 +74,110 @@ describe('painted battle layers',()=>{
     }
   });
 
-  it('keeps real knuckles, handles and cutting edges together through recoil and a new victim',()=>{
+  it('keeps both ends of every rigid weapon continuous through recoil and a new victim',()=>{
     let worst=0;
     for(const [width,height] of sizes)for(const id of actors)for(const enemy of [true,false]){
       const arena=battleLayout(width,height,false);
       const source=enemy?'enemy':'player', victim=enemy?'player':'enemy';
       const home=arena.coordinates(source,4);
       const first=arena.coordinates(victim,0), last=arena.coordinates(victim,5);
-      const t=track(id,enemy);
-      let previous:Point|undefined;
-      for(const target of [first,first,last]) {
-        if(previous)t.nextStroke(target);
-        for(const k of [0,.224,.25,.504,.692,.94,.999,1]){
-          t.time=t.launchAt+k*(t.contactAt-t.launchAt);
-          const f=t.sample(home,target,width,height,false,arena,k);
-          const {w,joint,side,cell,rod}=martialPose(f);
-          const [,,gx,gy,top]=strikeJoints[cell];
-          const finger=avatarJoint(joint.forearm,w*.5,joint.armTurn,side,180,180,gx-180,gy-top);
-          worst=Math.max(worst,error(rod.pivot,finger));
-          if(k===0&&previous)worst=Math.max(worst,error(previous,rod.tip));
-          if(k===1) {
-            worst=Math.max(worst,error(target,rod.tip));
-            t.land(target,f.actor);
-            previous=rod.tip;
+      for(const awakened of [true,false]) {
+        const t=track(id,awakened);
+        let previous:ReturnType<typeof martialPose>|undefined, length=0;
+        for(const target of [first,first,last]) {
+          if(previous)t.nextStroke(target);
+          for(let step=0;step<=30;step++){
+            const k=step/30;
+            t.time=t.launchAt+k*(t.contactAt-t.launchAt);
+            const f=t.sample(home,target,width,height,false,arena,k);
+            const p=martialPose(f),{rod}=p;
+            length||=rod.width;
+            if(id!=='sun_wukong')worst=Math.max(worst,Math.abs(length-rod.width));
+            if(k===0&&previous)worst=Math.max(worst,error(previous.rod.tip,rod.tip),error(previous.rod.pivot,rod.pivot));
+            if(k===1) {
+              worst=Math.max(worst,error(target,rod.tip));
+              t.land(target,f.actor);
+              previous=p;
+            }
           }
-          if(!Number.isFinite(rod.width)||!Number.isFinite(worst))
-            throw Error([id,width,height,t.index,k,rod.width].join(' '));
         }
       }
     }
     expect(worst).toBeLessThan(1e-5);
   });
 
+  it('sends the same strike to every member of a row or column on one contact',()=>{
+    let miss=0;
+    for(const [width,height] of sizes)for(const side of ['player','enemy'] as const){
+      const arena=battleLayout(width,height,false);
+      for(const id of ['nezha','xingtian','niu_mowang','zhu_bajie']){
+        const slots=id==='nezha'?[1,4]:[3,4,5];
+        const points=slots.map(slot=>arena.coordinates(side==='player'?'enemy':'player',slot));
+        const center=points.reduce((p,v)=>({x:p.x+v.x/slots.length,y:p.y+v.y/slots.length}),{x:0,y:0});
+        const t=track(id,true,slots.map(String));
+        expect(t.volley).toBe(true);
+        t.time=t.contactAt;
+        const f=t.sample(arena.coordinates(side,4),center,width,height,false,arena);
+        f.receivers=points;
+        const strikes=strikeFront(f,martialPose(f));
+        expect(strikes.length).toBe(points.length);
+        for(const [i,tip] of strikes.entries())miss=Math.max(miss,error(tip,points[i]));
+      }
+    }
+    expect(miss).toBeLessThan(1e-5);
+  });
+
+  it('casts from the iris and alternates the wheels without resetting either between hits',()=>{
+    let miss=0;
+    for(const [width,height] of sizes)for(const team of ['player','enemy'] as const)for(const aw of [false,true]){
+      const arena=battleLayout(width,height,false);
+      const home=arena.coordinates(team,4);
+      const at=(n:number)=>arena.coordinates(team==='player'?'enemy':'player',n);
+      const gaze=track('yang_jian',aw,['b']);
+      for(const k of [0,.52,1]){
+        gaze.time=gaze.launchAt+k*(gaze.contactAt-gaze.launchAt);
+        const f=gaze.sample(home,at(1),width,height,false,arena,k);
+        expect(martialActor(f)?.[0]).toBe('eye');
+        const {tip,eye}=eyePose(f);
+        miss=Math.max(miss,error(tip,k===1?f.target:eye));
+      }
+      const t=track('nezha',aw,['b','b','c','c'],'exclusive');
+      let last:ReturnType<typeof wheelPose>|undefined;
+      for(const dest of [at(3),at(3),at(5),at(5)]){
+        if(last)t.nextStroke(dest);
+        for(const k of [0,1]){
+          t.time=t.launchAt+k*(t.contactAt-t.launchAt);
+          const f=t.sample(home,dest,width,height,false,arena,k);
+          expect(martialActor(f)?.[0]).toBe('wheels');
+          const wheels=wheelPose(f);
+          if(last&&!k)for(const [i,item] of wheels.pair.entries()){
+            // The two wheel centres can orbit until the next launch.
+            if(!item.active)miss=Math.max(miss,error(item.hub,last.pair[i].hub));
+          }
+          if(k===1){
+            miss=Math.max(miss,error(wheels.pair[t.index%2].hub,dest));
+            last=wheels;
+            t.land(dest,f.actor);
+          }
+        }
+      }
+    }
+    expect(miss).toBeLessThan(1e-5);
+  });
+
   it('fits the upraised blade inside the scene without trimming the contact pose',()=>{
     let top=1;
-    for(const [width,height] of sizes)for(const id of ['pangu','xingtian'] as const){
+    for(const [width,height] of sizes)for(const skill of ['exclusive','ultimate'] as const){
       const arena=battleLayout(width,height,false);
       for(const team of ['player','enemy'] as const)for(let slot=0;slot<6;slot++){
         const home=arena.coordinates(team,4), target=arena.coordinates(team==='player'?'enemy':'player',slot);
-        const t=track(id,true);
-        for(let frame=14;frame<43;frame++){
+        const t=track('xingtian',true,['b'],skill);
+        for(let frame=0;frame<43;frame++){
           const k=frame/60;
           t.time=t.launchAt+k*(t.contactAt-t.launchAt);
           const {rod,angle}=martialPose(t.sample(home,target,width,height,false,arena,k));
           const length=error(rod.pivot,rod.tip);
-          for(const [x,y] of axeHeads[id]) top=Math.min(top,(rod.pivot.y+length*(x*Math.sin(angle)+y*Math.cos(angle)))/height);
+          for(const [x,y] of axeHead) top=Math.min(top,(rod.pivot.y+length*(x*Math.sin(angle)+y*Math.cos(angle)))/height);
         }
       }
     }
@@ -147,7 +214,7 @@ describe('painted battle layers',()=>{
     expect(launchError).toBeLessThan(1e-5);
   });
 
-  it('ties the string to the index finger until release and the riser to the forward hand',()=>{
+  it('anchors the bowstring at both painted nocks and draws the arrow back until release',()=>{
     for(const [width,height] of sizes)for(const side of ['player','enemy'] as const) {
       const arena=battleLayout(width,height,false);
       const t=track('hou_yi',true);
@@ -155,11 +222,12 @@ describe('painted battle layers',()=>{
         t.time=t.launchAt+k*(t.contactAt-t.launchAt);
         const f=t.sample(arena.coordinates(side,4),arena.coordinates(side==='player'?'enemy':'player',1),
           width,height,false,arena,k);
-        expect(martialActor(f)?.[1]).toBe('bow');
-        const {center,angle,d,grip,string,hand,cell}=archerPose(f);
+        expect(martialActor(f)?.[0]).toBe('bow');
+        const {center,angle,d,grip,string,tail,nocks}=archerPose(f);
         expect(error(avatarJoint(center,d,angle,1,64,80,56,40),grip)).toBeLessThan(1e-5);
-        if(k<.22)expect(error(string,hand)).toBeLessThan(1e-5);
-        expect(cell).toBe(k<.238?20:21);
+        if(k<.22)expect(error(string,tail)).toBeLessThan(1e-5);
+        for(const [i,nock] of nocks.entries())
+          expect(error(avatarJoint(center,d,angle,1,64,80,18,i?69:11),nock)).toBeLessThan(1e-5);
       }
     }
   });

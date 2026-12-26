@@ -1,361 +1,375 @@
-import { Brush, GOLD, IVORY, RED, WHITE, add, bearing, extend, span, weapon, type WeaponPose } from './battleBrush';
-import { clamp, lerpPoint, mix, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
-import { avatarJoint, diagonalAxe } from './battleTitans';
-import { flow, hasArmament, invocation, jet, lightMap, type LightMap } from './battleVision';
+import { Brush, GOLD, INK, IVORY, WHITE, add, bearing, extend, span, weapon } from './battleBrush';
+import { clamp, lerpPoint, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
+import { diagonalAxe } from './battleTitans';
+import { flow, hasArmament, invocation, jet, lightMap, type Current, type LightMap } from './battleVision';
 import type { GlEngine } from './glEngine';
-import { strikeJoints } from './strikeJoints';
 
-type Stroke = 'staff' | 'axe' | 'glaive' | 'pike' | 'mace' | 'rake' | 'lance' | 'bow';
-type Actor = [cell:number, move:Stroke, prop:string, size:number, light:LightMap, sweep:number];
-
-// Shift the axe head, forearm and mass of the torso independently. Each weapon
-// has a real cutting pixel and a grip point in the same coordinate system as
-// the inventory sprite. The torso never scales with the weapon's extension.
-const actors: Record<string,Actor> = {
-  sun_wukong: [0,'staff','prop_jingu_bang',1,'gold',1.71],
-  pangu: [1,'axe','prop_pangu_axe',1.107,'gold',1.427],
-  xingtian: [3,'axe','prop_xingtian_axe',.987,'scarlet',1.24],
-  yang_jian: [4,'glaive','prop_tri_glaive',.956,'frost',1.95],
-  ao_bing: [5,'pike','prop_dragon_lance',.981,'frost',.39],
-  niu_mowang: [6,'mace','prop_iron_staff',1.05,'gold',1.17],
-  boss_niumowang: [7,'mace','prop_iron_staff',1.094,'scarlet',1.617],
-  zhu_bajie: [8,'rake','prop_bajie_rake',.98,'gold',-1.038],
-  nezha: [9,'lance','prop_fire_spear',.934,'scarlet',.45],
-  hou_yi: [10,'bow','prop_houyi_bow',1.018,'gold',0],
-  enemy_yaksha: [19,'pike','prop_tri_glaive',.912,'frost',.627],
-  enemy_fire_demon: [22,'mace','prop_sword_zhuxian',1.16,'scarlet',1.379],
-  enemy_sky_guard: [23,'pike','prop_dragon_lance',1.157,'gold',.822],
+type Stroke = 'staff' | 'axe' | 'eye' | 'pike' | 'mace' | 'rake' | 'silk' | 'bow' | 'wheels';
+type Weapon = [move:Stroke, prop:string, edge:Current, glint:LightMap];
+const weapons: Record<string,Weapon> = {
+  sun_wukong:['staff','prop_jingu_bang','gold','gold'],
+  xingtian:['axe','prop_xingtian_axe','flame','scarlet'],
+  yang_jian:['eye','prop_third_eye','bolt','frost'],
+  ao_bing:['pike','prop_dragon_lance','ice','frost'],
+  niu_mowang:['mace','prop_iron_staff','rock','gold'],
+  boss_niumowang:['mace','prop_iron_staff','flame','scarlet'],
+  zhu_bajie:['rake','prop_bajie_rake','sea','tide'],
+  nezha:['silk','prop_fire_spear','flame','scarlet'],
+  hou_yi:['bow','prop_houyi_bow','gold','gold'],
+  enemy_yaksha:['pike','prop_tri_glaive','sea','frost'],
+  enemy_fire_demon:['mace','prop_sword_zhuxian','flame','scarlet'],
+  enemy_sky_guard:['pike','prop_dragon_lance','gold','gold'],
 };
-
-const strikeEditions:Record<string,[number,number]>={
-  sun_wukong:[0,12],pangu:[1,2],xingtian:[3,13],yang_jian:[4,14],
-  ao_bing:[15,5],niu_mowang:[16,6],zhu_bajie:[8,17],nezha:[9,18],
-  hou_yi:[10,20],
-};
+const wheels:Weapon=['wheels','prop_wind_fire_wheel','flame','wheel'];
 
 export function martialActor(f:MotionFrame) {
-  return f.action.cast.skillKind==='ultimate' && !f.reduced || hasArmament(f) ? actors[f.action.cast.deityId] : undefined;
-}
-
-export function lever(cell:number,body:Point,w:number,side:number,turn:number,flex:number) {
-  const [ex,ey,gx,gy,top]=strikeJoints[cell];
-  const elbow=avatarJoint(body,w,turn,side,360,360,ex,ey);
-  const armTurn=turn+side*flex;
-  const forearm=avatarJoint(elbow,w,armTurn,side,360,360,180+270-ex,180+top+90-ey);
-  const grip=avatarJoint(elbow,w,armTurn,side,360,360,180+gx-ex,180+gy-ey);
-  return {elbow,forearm,armTurn,grip};
+  const {skillKind,deityId}=f.action.cast;
+  if(f.reduced || (skillKind!=='ultimate' && !hasArmament(f)))return;
+  return skillKind==='exclusive'&&deityId==='nezha'?wheels:weapons[deityId];
 }
 
 const between=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v));
 const blue:RGB=[.412,.838,1];
 const jade:RGB=[.45,1,.864];
 
-// Silhouette measured relative to the true grip and cutting edge in axes.png.
-// A screen edge can catch either horn while the contact pixel is still safe.
-function axeOutline(x:number,y:number,edgeX:number,edgeY:number,points:number[][]) {
-  const u=edgeX-x,v=edgeY-y,mag=u*u+v*v;
-  return points.map(([a,b])=>[((a-x)*u+(b-y)*v)/mag,((b-y)*u-(a-x)*v)/mag]);
-}
-export const axeHeads = {
-  pangu:axeOutline(132,705,885,292,[[374,260],[544,58],[617,19],[771,9],[867,139],
-    [887,291],[856,417],[772,536],[642,635],[499,688],[343,633]]),
-  xingtian:axeOutline(1009,699,1768,284,[[1238,303],[1294,172],[1493,4],[1654,7],
-    [1753,142],[1768,284],[1722,453],[1514,644],[1342,688],[1204,631]]),
-};
-
-/** At each collision (and the start of the following backswing) torque
- * returns to zero. The camera, the weapon and the victim share the pose.
- * Side remains fixed through a retarget. Weapon reach is solved last. */
-export function martialPose(f:MotionFrame,k=f.launch) {
-  const {action:a,width,height,home,arena}=f;
-  const id=a.cast.deityId;
-  const [index,move,prop,size,light,sweep]=actors[id];
+function stage(f:MotionFrame) {
+  const {width,height,home,arena}=f;
   const wide=arena?.split??width>height*1.25;
-  const card=hasArmament(f);
   const side=wide?home.x<width*.5?1:-1:f.side;
-  const up=!wide&&home.y>height*.5;
-  const back=!!a.index && !a.last && a.index%2===1;
-  const heavy=move==='axe'||move==='mace'||move==='staff';
-  const lance=move==='lance'||move==='pike';
-  const finish=a.last&&a.index>0;
-  const follow=a.index>0;
-  const turnBack=finish&&move==='staff';
-  const power=turnBack?1.29:back?.72:follow&&move==='axe'?.395:1;
-  const collect=follow ? Math.sin(k*Math.PI) : 1-smooth((k-.21)/.79);
-  // The last sample is exactly one, even when 1 - .43 rounds above .57.
-  const torque=follow ? k<.43?smooth(k/.43):1-clamp((k-.43)/.57)**2.24 : 1-clamp((k-.24)/.76)**2.627;
-  const sign=back?-1:1;
+  const vertical=home.y>height*.5?-1:1;
+  const w=Math.min(width*(wide?.446:.812),height*(wide?.711:.431))*(hasArmament(f)?.847:1);
+  const center={x:width*(wide?.5-side*.112:.5),y:height*(wide?.448:.449-vertical*.072)};
   const {age,rise}=invocation(f);
-  const draw=torque*power*sign;
-  const leap=follow?collect:Math.sin(smooth((k-.191)/.809)*Math.PI);
-  const progress=follow?a.index-1+smooth(k):0;
-  const advance=progress/Math.max(1,a.hits.length-1);
-  const end=a.phase==='recovery'?smooth((age+a.windupAt-a.contactAt)/.416):0;
-  const p=a.previousPoint?lerpPoint(a.previousPoint,f.target,smooth(k)):f.target;
-  const unit=Math.min(width*(wide?.348:.632),height*(wide?.518:.347))*size*(card?(wide?.767:.815):1);
-  const w=unit*(.924+.076*rise+.072*advance+(turnBack?.066:.023)*leap-.067*end);
-  const scale=1-end*.68;
-  const stride=card?!wide?.098:lance?.345:.218:lance?.236:move==='staff'?.143:.118;
-  const rx=wide ? width*(.5-side*(card?.088:.124))+(p.x-width*(.5+side*.255))*.311 :
-    width*.5-w*(card?.045:.155)*side+(p.x-width*.5)*.124;
-  const inset=card&&!wide?w*.534+width*.097:w*(wide?.454:move==='lance'||move==='axe'?.607:.552);
-  const x=between(rx-side*w*(stride*collect+.068*end),inset,width-inset);
-  const lift=heavy?(turnBack?.237:back?.042:.128):lance?.089:.057;
-  const y0=wide?height*.508+(p.y-height*.461)*.324:
-    height*(up?.544:.427)+(p.y-height*(up?.28:.72))*.123;
-  const brace=move==='axe'?Math.max(0,draw)*.224:move==='staff'?.094*Math.max(0,draw):0;
-  const y=between(y0+w*(.056*(1-draw)-lift*leap-.033*end+brace),
-    (wide?.078:.09)*height+w*.405,height*(wide?.813:.796)-w*.392);
-  const body={x,y};
-  const facing=between((p.y-y+w*.145)/w,-.66,.95);
-  const wind=heavy?.265:lance?.071:.191;
-  const turn=side*(facing*(wide?.123:.275)+.024-wind*draw+(turnBack?.121:0)*leap-.072*end);
-  const flex=between(facing*(lance?.371:.215)-(lance?.206:.399)*draw+.074-.151*end,-.507,.423);
-  const cell=card&&move==='lance'?18:strikeEditions[id]?.[a.awakened?1:0]??index;
-  const joint=lever(cell,body,w,side,turn,flex);
-  const pivot=joint.grip;
-  const base=bearing(pivot,p);
-  const distance=span(pivot,p);
-  const sweepArc=card&&move==='axe'?(id==='pangu'?-.962:1.161):card&&lance?.271:sweep;
-  const step=draw*sweepArc*(wide?1:.716);
-  const angle=base-side*(step+end*(heavy?.32:.158));
-  const handClearance=wide?.075*height:.119*height;
-  const limitX=(Math.cos(angle)<0?pivot.x:width-pivot.x)-.043*width;
-  const limitY=Math.sin(angle)<0?pivot.y-handClearance:height*.789-pivot.y;
-  let limit=Math.min(limitX/Math.max(.01,Math.abs(Math.cos(angle))),limitY/Math.max(.01,Math.abs(Math.sin(angle))));
-  if(move==='axe') {
-    const c=Math.cos(angle),s=Math.sin(angle);
-    for(const [x,y] of id==='pangu'?axeHeads.pangu:axeHeads.xingtian) {
-      const v=x*s+y*c;
-      const u=x*c-y*s;
-      if(v<0)limit=Math.min(limit,(pivot.y-handClearance)/-v);
-      if(v>0)limit=Math.min(limit,(height*.786-pivot.y)/v);
-      if(Math.abs(u)>.01)limit=Math.min(limit,((u<0?pivot.x:width-pivot.x)-width*(wide?.048:.091))/Math.abs(u));
-    }
-  }
-  const held=between(distance,w*(lance?.622:.512),w*(move==='staff'?1.271:.91));
-  const swing=mix(distance,held,torque**.413);
-  const clearance=Math.max(w*.147,limit);
-  const safe=move==='axe'?smooth(torque/.088):smooth(torque/.307);
-  const reach=mix(swing,Math.min(swing,clearance),safe)*(1-.337*end);
-  const rod=move==='axe'?diagonalAxe(pivot,angle,reach,id==='pangu'):
-    move==='staff'?weapon(pivot,angle,reach,12/96,95/96):
-    move==='glaive'||move==='lance'||id==='enemy_yaksha'?weapon(pivot,angle,reach,16/96,94/96):
-    id==='enemy_fire_demon'?weapon(pivot,angle,reach,15/96,93/96):
-    weapon(pivot,angle,reach,.1,(lance?94:93)/96);
-  return {body,w,turn,cell,side,joint,rod,angle,light,move,prop,draw,leap,advance,scale,torque};
+  return {wide,side,vertical,w,center,age,rise};
 }
 
-type Pose = ReturnType<typeof martialPose>;
+// Axes, spears and the rake have a fixed cutting length. Wukong alone
+// draws the staff back on the return stroke and calls out a longer pillar
+// on the last blow. Keep the body of the shaft independent of its reach.
+export function martialPose(f:MotionFrame,k=f.launch) {
+  const a=f.action,id=a.cast.deityId;
+  const [move,prop,edge,glint]=martialActor(f)!;
+  const {wide,side,vertical,w,center,rise,age}=stage(f);
+  const staff=move==='staff', axe=move==='axe', thrust=move==='silk'||move==='pike';
+  const follow=!!a.index,final=staff&&follow&&a.last,reverse=staff&&follow&&!final&&a.index%2===1;
+  const elapsed=a.time-a.contactAt;
+  const recover=a.phase==='recovery'?smooth((elapsed-.092)/.351):0;
+  const weight=follow?smooth(k/.419):rise;
+  const cast=follow?clamp((k-.413)/.587):clamp((k-(thrust?.341:.277))/(thrust?.659:.723));
+  const drive=cast**(thrust?1.873:2.514);
+  const backswing=weight*(1-drive);
+  const ready=follow?Math.sin(Math.PI*k):1-drive;
+  const advance=follow?(a.index-1+smooth(k))/Math.max(1,a.hits.length-1):0;
+  // A two-card column has an empty centre. Seat the actual spear in a
+  // card, then let the fire or frost carried by it reach the other one.
+  // In portrait the blade can pass through both in a single thrust.
+  const direction=wide?1:vertical;
+  const lead=a.volley&&thrust&&f.receivers.length
+    ?f.receivers.reduce((p,q)=>direction*(q.y-p.y)>0?q:p)
+    :f.target;
+  const aim=a.previousPoint?lerpPoint(a.previousPoint,lead,smooth(k)):lead;
 
-function bodyLayer(gl:GlEngine,pose:Pose,opacity:number,phase:number,flash:number,arm:boolean) {
-  const {w,body,cell,side,joint,turn}=pose;
-  const point=arm?joint.forearm:body;
-  const size=arm?w*.5:w;
-  gl.drawPlate(cell<12?'strikes':'assault',cell%12+(arm?12:0),point.x,point.y,side*size,size,arm?joint.armTurn:turn,
-    opacity,WHITE,1,flash,phase);
-}
-
-function sweepEdge(b:Brush,p:Pose,alpha:number) {
-  const f=b.frame,a=f.action;
-  const {w,rod,angle,prop,light,move}=p;
-  const k=f.launch;
-  const age=a.time-a.contactAt;
-  const live=alpha*(1-smooth(age/.197));
-  const broad=move==='staff'||move==='axe';
-  const range=broad?.376:move==='rake'?.534:.271;
-  const sample=(d:number)=>martialPose(f,Math.max(0,k-range*d)).rod;
-  const early=sample(1), hinge=sample(.47);
-  const travel=span(early.tip,hinge.tip)+span(hinge.tip,rod.tip);
-  const strength=live*smooth(travel/(w*.546));
-  if(strength>.008){
-    const tint=light==='frost'?blue:light==='scarlet'?RED:a.awakened&&move==='staff'?jade:GOLD;
-    const edge=move==='axe'?p.cell===13?'jade':p.cell===3?'flame':'rock':move==='rake'?'sea':
-      move==='pike'?'ice':move==='glaive'?'bolt':light==='scarlet'?'flame':'gold';
-    flow(b.gl,edge,early.tip,hinge.tip,rod.tip,w*(broad?.481:.281),strength*.94,a.time*6.1);
-    if(a.cast.skillKind!=='exclusive')for(const d of [.78,.42]) {
-      const old=sample(d);
-      b.sprite(prop,old.center,old.width,old.angle,strength*(1-d)*.321,true,false,tint);
-    }
-    // Attach both the brilliant lip and the reflected glint to the swing.
-    const c=extend(rod.tip,angle,-Math.min(w*.147,rod.width*.284));
-    lightMap(b.gl,light,c,w*.635,w*(broad?1.124:.88),angle,strength*.893);
-    jet(b.gl,light==='scarlet'?'fire':'arrow',rod.pivot,rod.tip,w*.36,strength*.752,tint);
-  }
-}
-
-// The rear pair has its own timing. Move the entire pauldron, cuff and
-// fingers around each shoulder. Both fittings are defined in painted space.
-export function lotusHands(p:Pose,k:number,beat:number) {
-  const {w,body,turn,side}=p;
-  function extendArm(x:number,y:number,angle:number,length:number){
-    const root=avatarJoint(body,w,turn,side,360,360,x,y);
-    const roll=turn+side*angle;
-    const width=w*length;
-    const at=(u:number,v:number)=>avatarJoint(root,width,roll,side,768,178,384+u-96,89+v-87);
-    return {center:at(384,89),grip:at(698,97),roll,width};
-  }
-  return [
-    extendArm(205,140,-.947+.316*k+.083*beat,.538),
-    extendArm(205,156,.666-.208*k-.074*beat,.469),
-  ];
-}
-
-function rearHands(b:Brush,p:Pose,alpha:number){
-  const {action:a,launch:k}=b.frame;
-  const {w,side}=p;
-  const reach=a.index?1:smooth(k);
-  const arms=lotusHands(p,reach,Math.sin(a.time*5.041));
-  const low=arms[1];
-  const blade=weapon(low.grip,(side<0?Math.PI:0)+low.roll-side*.46,w*.423,15/96,93/96);
-  b.sprite('prop_sword_qingping',blade.center,blade.width,blade.angle,alpha);
-  b.gl.drawProps(b.sprites);
-  b.sprites.length=0;
-  for(const [i,{center,roll,width}] of arms.entries()){
-    b.gl.drawPlate('gestures',i,center.x,center.y,width*side,width*178/768,roll,alpha,WHITE,1,.21,a.time);
-  }
-}
-
-function sash(b:Brush,p:Pose,alpha:number) {
-  const f=b.frame,a=f.action,k=f.launch;
-  const {body,side,w,turn,rod}=p;
-  const arm=p.cell===18?avatarJoint(body,w,turn,side,360,360,44,134):avatarJoint(body,w,turn,side,360,360,81,124);
-  const wide=!!f.arena?.split;
-  const card=a.cast.skillKind==='exclusive';
-  const bend=Math.sin(a.time*6.79)*w*.289;
-  const ripple=Math.sin(a.time*5.69+1.43)*w*.222;
-  const end=card?lotusHands(p,a.index?1:smooth(k),Math.sin(a.time*5.041))[0].grip:rod.tip;
-  const height=Math.max(w*.244,Math.min(w*(card?.609:.941),Math.min(arm.y,end.y)-f.height*.049));
-  const crest=add(arm,-side*(w*(wide?.421:.244)-ripple),-height+bend);
-  const turnPoint=add(lerpPoint(arm,end,.623),side*(w*(wide?.518:.261)+ripple),-height-bend);
-  if(!wide) {
-    // Fold the rear catenary inside the camera before the spear winds up.
-    crest.x=between(crest.x,f.width*.042,f.width*.958);
-    turnPoint.x=between(turnPoint.x,f.width*.135,f.width*.865);
-    turnPoint.y=Math.max(f.height*.081,turnPoint.y);
-  }
-  b.gl.drawStroke('brocade',0,arm,crest,turnPoint,end,w*.174,alpha,a.time*8.3,WHITE);
-  const coil=card?0:(!a.index?smooth((k-.413)/.587):1);
-  if(p.cell===18){
-    const fingers=lotusHands(p,a.index?1:smooth(k),Math.sin(a.time*5.041))[0].grip;
-    const ring=lerpPoint(fingers,end,coil);
-    ring.y-=w*.179*Math.sin(coil*Math.PI);
-    b.sprite('prop_universe_ring',ring,w*(.244+.092*coil),side*a.time*5.91,alpha);
-  }else b.sprite('prop_universe_ring',end,w*(.182+.154*coil),side*a.time*5.91,alpha*coil);
-  for (const sign of [-1,1]) {
-    const wheel=p.cell===18?avatarJoint(body,w,turn,side,360,360,sign<0?63:289,309):
-      avatarJoint(body,w,turn,side,360,360,sign<0?77:294,278);
-    b.sprite('prop_wind_fire_wheel',wheel,w*.276,side*a.time*7.32,alpha);
-    lightMap(b.gl,'wheel',wheel,w*.401,w*.401,side*a.time*7.32,alpha);
-    jet(b.gl,'fire',add(wheel,-side*w*.715,-w*.046),wheel,w*.236,alpha);
-  }
-  if(coil>0){
-    const half=(f.arena?.unitW??w*.36)*.781;
-    for(const sign of [-1,1]){
-      const start=add(end,-half,sign*half*.36);
-      const to=add(end,half,sign*half*-.314);
-      const arc=half*(.571+.17*Math.sin(a.time*9.7+sign));
-      const out=add(start,half*.461,arc),back=add(to,-half*.588,arc);
-      b.gl.drawStroke('brocade',1,start,out,back,to,half*.412,alpha*coil,a.time*7.1,WHITE);
-    }
-  }
-}
-
-function signatures(b:Brush,p:Pose,alpha:number) {
-  const {body,w,side,turn,cell,move,rod,draw,leap}=p;
-  const {action:a,launch:k}=b.frame;
-  const at=(x:number,y:number)=>avatarJoint(body,w,turn,side,360,360,x,y);
-  const strike=alpha*(1-smooth((a.time-a.contactAt)/.278));
-  const flare=(name:LightMap,point:Point,d:number,h:number,angle:number,power:number)=>
-    lightMap(b.gl,name,point,d*w,h*w,angle,power*strike);
-  if(cell===23) {
-    const shield=at(54,164);
-    flare('shock',shield,.731,.593,-.371,leap);
-    jet(b.gl,'arrow',rod.pivot,rod.tip,w*.23,strike,GOLD);
-  }else if(cell===22){
-    const shoulder=at(138,123);
-    flare('fire',shoulder,-side*.93,.597,.166,.938);
-    jet(b.gl,'fire',rod.pivot,rod.tip,w*.428,strike);
-  }else if(move==='lance')sash(b,p,alpha);
-  else if(move==='glaive') {
-    const eye=cell===14?at(228,107):at(226,95);
-    jet(b.gl,'arrow',eye,b.frame.sweepTarget,w*(.147-.08*k),strike*.819,blue);
-    flare('splinters',eye,.262,.212,.18,.941);
-    const crescent=at(319,111);
-    flare('frost',crescent,.584,.756,-side*2.473,leap);
-  }else if(move==='staff'){
-    const ground=at(144,312);
-    flare('shock',ground,1.17,.357,.022,leap*.711);
-    if(a.awakened)flare('jade',at(19,233),side*.718,.491,-.243,.682);
-    if(a.last){
-      const peak=extend(rod.tip,p.angle,-w*.144);
-      flare('splinters',peak,.411,.353,side*.29,.85*leap);
-    }
-  }else if(move==='axe'){
-    if(cell===3||cell===13)b.sprite('prop_xingtian_shield',at(54,209),w*.48,-side*(.24+.21*draw),alpha);
-    else {
-      const t=1-clamp((k-.29)/.68);
-      flare('heaven',add(rod.tip,0,-w*.338),.422,1.28,-.11,t*.72);
-      flare('fault',at(205,317),1.416,.388,.01,.732);
-    }
-  }else if(move==='mace'){
-    flare(cell===7?'fire':'splinters',at(53,239),side*1.289,.685,.247,leap);
-    flare('fault',at(260,306),1.233,.375,.126,.758);
-  }else if(move==='rake'||move==='pike'){
-    flare('tide',at(49,284),side*1.067,.619,-.189,.728);
-    if(move==='pike')jet(b.gl,'arrow',rod.pivot,rod.tip,w*.355,strike,blue);
-  }
-}
-
-function held(b:Brush,prop:string,rod:WeaponPose,alpha:number,weight:number) {
-  b.sprite(prop,rod.center,rod.width,rod.angle,alpha);
-  const blade=b.sprites.at(-1);
-  if(blade?.propId.startsWith('prop_jingu_bang')) {
-    blade.h*=weight;
-    if (b.frame.action.last) blade.mount='prop_jingu_heaven';
-  }
-}
-
-/** Two poses share the same bracer and palm. The dragon bow's actual handle
- * is at (56,40) on its 64x80 registration, with the nocks at x=18. */
-export function archerPose(f:MotionFrame) {
-  const {action:a,arena,width,height,launch:k}=f;
-  const {age,rise}=invocation(f);
-  const wide=arena?.split??width>height*1.25;
-  const side=wide?f.home.x<width*.5?1:-1:f.side;
-  const target=a.scenery(f.target);
-  const low=!wide&&f.home.y>height*.5;
-  const unit=Math.min(width*(wide?.372:.591),height*(wide?.498:.344))*(hasArmament(f)?.764:1);
-  const released=a.index>0||k>=.238;
-  const loose=a.index?1:smooth((k-.222)*6.2);
-  const kick=a.index?0:Math.sin(loose*Math.PI);
-  const w=unit*(.841+.159*rise)*(a.awakened?1.169:1);
-  const body={
-    x:width*(wide?.5-.155*side:.5-.091*side)-side*w*((wide?.21:.091)*(1-rise)+.046*kick),
-    y:height*(wide?.557:low?.611:.4)+w*(.207*(1-rise)-.028*loose),
+  // Describe the angle in caster space. Starting from the centre of the
+  // opposing half keeps it continuous when the target jumps to another lane.
+  const heading=wide?side>0?0:Math.PI:vertical*Math.PI*.5;
+  const face=wide?side:-side*vertical;
+  const key=wide?aim.y/f.height-.46:side*(aim.x/f.width-.5);
+  const strike=heading+face*(key*(wide?.733:1.046)+(thrust?.042:.33));
+  const draw=axe?1.79:staff?reverse?-.725:final?1.971:1.469:thrust?.511:move==='rake'?-.81:1.413;
+  const arc=wide?draw:thrust?.271:move==='rake'?-.394:reverse?-.513:.723;
+  const suspension=Math.sin(age*4.67)*backswing;
+  const angle=strike-face*(arc*backswing+.262*recover+(follow?0:.318*(1-rise))+.079*suspension);
+  const length=w*(axe?.689:move==='rake'?.802:staff?.832:thrust?.871:.787);
+  const reach=staff?length*(.955+.459*advance-.135*backswing-.104*recover):length;
+  const hub=add(center,side*w*(wide?-.141*(1-rise):-.05*ready),
+    w*((1-rise)*.134-.019*ready+.038*suspension));
+  const resting=extend(hub,angle,reach*(axe?.316:.417));
+  // Fit the full tail during the reveal. The final thrust can leave frame,
+  // but its length must never change just to fit a short or narrow screen.
+  const toTail=extend({x:0,y:0},angle,-reach*(thrust?1.21:1.16));
+  const inset=(value:number,extent:number,min:number,max:number)=>{
+    const lo=min-Math.min(0,extent),hi=max-Math.max(0,extent);
+    return lo>hi?(lo+hi)*.5:between(value,lo,hi);
   };
-  const aim=between((target.y-body.y+w*.167)/w,wide?-.615:-1,wide?.615:1);
-  const turn=side*(aim*(wide?.368:.824)-.139*(1-rise)-.049*kick);
-  const cell=strikeEditions.hou_yi[a.awakened?1:0]+(released?1:0);
-  const joint=lever(cell,body,w,side,turn,.119*(1-rise)-.058*kick);
-  const grip=joint.grip;
-  const hand=a.awakened?avatarJoint(body,w,turn,side,360,360,169,143):
-    avatarJoint(body,w,turn,side,360,360,148,103);
-  const angle=bearing(hand,grip);
-  const d=w*((a.awakened?.594:.681)+.026*loose);
-  const center=extend(grip,angle,-d*24/64);
-  const limb=extend(grip,angle,-d*38/64);
-  const nocks=[-1,1].map(sign=>extend(limb,angle+sign*Math.PI*.5,d*29/64));
-  const oscillation=released?.061*Math.sin((k-.232)*50)*(1-k)**2:0;
-  const string=extend(lerpPoint(hand,limb,loose),angle,oscillation*w);
-  return {body,w,side,turn,joint,cell,age,angle,center,nocks,string,d,hand,loose,grip};
+  resting.x=inset(resting.x,toTail.x,.078*f.width,.922*f.width);
+  resting.y=inset(resting.y,toTail.y,.137*f.height,.765*f.height);
+  const tip=lerpPoint(resting,aim,1-(follow?backswing:1-drive));
+  const flight=Math.sin(Math.PI*drive);
+  tip.x+=w*side*(wide?.033:.114)*flight;
+  tip.y+=w*(reverse?.116:move==='rake'?.061:-.142)*flight;
+  if(recover) {
+    tip.x-=side*w*(wide?.097:.033)*recover;
+    tip.y-=w*(wide?.082:vertical*.112)*recover;
+  }
+  const pivot=extend(tip,angle,-reach);
+  const rod=axe?diagonalAxe(pivot,angle,reach,false):
+    staff?weapon(pivot,angle,reach,12/96,95/96):
+    move==='silk'||id==='enemy_yaksha'?weapon(pivot,angle,reach,16/96,94/96):
+    id==='enemy_fire_demon'?weapon(pivot,angle,reach,15/96,93/96):
+    weapon(pivot,angle,reach,.1,(move==='pike'?94:93)/96);
+  return {w,side,angle,rod,prop,move,edge,glint,advance,drive,backswing,center};
+}
+type Pose=ReturnType<typeof martialPose>;
+
+// Fork on the final stroke. Each spark comes from the same leading edge
+// and arrives on its own card on precisely the frame of the combat event.
+export function strikeFront(f:MotionFrame,p:Pose) {
+  if(!f.action.volley)return [p.rod.tip];
+  const spread=smooth((p.drive-.179)/.821);
+  return f.receivers.map(to=>lerpPoint(p.rod.tip,to,spread));
 }
 
-/** The fingers move with the string. After the first column, each arrow
+// The sky eye opens in place, gathers the lightning into its pupil, then
+// burns a narrow core through the wider light. Gold corresponds to the
+// ascended eye, silver-blue to the original one.
+export function eyePose(f:MotionFrame) {
+  const {wide,side,vertical,w,age,rise}=stage(f);
+  const {action:a,width,height,launch:k}=f;
+  const open=smooth((age-.053)/.537);
+  const pulse=a.index?0:Math.sin(k*Math.PI);
+  const diameter=w*(wide?.824:.842)*(.76+.24*rise+.106*pulse);
+  const eye={
+    x:width*(wide?.5-.179*side:.5)-w*(wide?.066*side*pulse:0),
+    y:height*(wide?.44:.454-.132*vertical)+w*.083*(1-rise),
+  };
+  const release=a.index?k:clamp((k-.544)/.456);
+  const tip=lerpPoint(a.previousPoint??eye,f.target,release**1.67);
+  return {eye,w,tip,open,diameter,age,release};
+}
+
+function drawEye(b:Brush,alpha:number) {
+  const f=b.frame,a=f.action,gl=b.gl;
+  const {eye,w,tip,open,diameter:d,age,release}=eyePose(f);
+  const time=a.time, hue=a.awakened?GOLD:blue;
+  const shine=alpha*open;
+  const turn=Math.sin(age*5.12)*.034;
+  const h=d*(.127+.873*open);
+  const center=add(eye,0,h*(a.awakened?.021:.046));
+  const index=a.awakened?11:10;
+  const beam=shine*(1-smooth((a.time-a.contactAt-.097)/.262));
+  const focus=beam*(1-smooth(release));
+  gl.beginFxBatch();
+  b.quad(eye,d*1.89,d*1.41,INK,shine*.611,0,1,8,false);
+  gl.flushFxBatch(time,false);
+  gl.flushFxBatch(time,true);
+  for(const dir of [-1,1]) {
+    const at=add(eye,dir*d*.683,0);
+    for(const sign of [-1,1]){
+      const up=add(eye,dir*d*.267,sign*d*(.374+.039*Math.sin(5.13*age)));
+      flow(gl,'bolt',at,up,eye,d*.116,focus*.914,sign*age*6.1,hue);
+    }
+  }
+  gl.drawPlate('offerings',index,center.x,center.y,d,h,turn,alpha,WHITE,1,.23+release*.43,age);
+  lightMap(gl,'splinters',eye,d*.289,d*.223,age,focus*(.48+.37*Math.sin(age*8.727)));
+  if(release<=0)return;
+  const radius=w*(.14+.183*release);
+  jet(gl,'bolt',eye,tip,radius*1.613,beam*.881);
+  jet(gl,'arrow',eye,tip,radius*.981,beam);
+  flow(gl,'gold',eye,lerpPoint(eye,tip,.5),tip,w*.134,beam,time*9.431);
+  lightMap(gl,'splinters',eye,d*.41,d*.327,turn,beam*release);
+  lightMap(gl,'splinters',tip,radius,radius,turn,beam);
+}
+
+// Alternate the two wheels, keeping the outgoing one visible as it banks
+// away. Their centres never jump when a shield falls or the victim changes.
+export function wheelPose(f:MotionFrame) {
+  const {side,vertical,wide,w,age,rise}=stage(f);
+  const {action:a,width,height,launch:k}=f;
+  const progress=a.index?1:smooth((k-.109)/.734);
+  const x=width*(wide?.5+side*(-.111+.183*progress):.5);
+  const y=height*(wide?.461:.453+vertical*(-.109+.097*progress));
+  const spread=w*(.104+.187*rise-.083*progress);
+  const diameter=w*(.444+.078*rise-.104*progress);
+  const travel=a.index?k**1.421:clamp((k-.228)/.772)**1.847;
+  const pair=[0,1].map(i=>{
+    const sign=i===0?-1:1;
+    const rotation=(wide?Math.PI*.5:0)+side*(.947*(1-rise)-.174+.214*Math.sin(age*5.13));
+    const source=extend({x,y},rotation,spread*sign);
+    const active=i===a.index%2;
+    const goal=active?f.target:a.previousPoint??source;
+    const t=active?travel:a.index?1-smooth(k/.883):0;
+    const hub=lerpPoint(source,goal,t);
+    const bend=w*(wide?.162:.124)*sign*Math.sin(Math.PI*t);
+    hub.x+=wide?0:bend;
+    hub.y+=wide?bend:0;
+    const d=diameter*(1+.169*Math.sin(Math.PI*t)-.233*t);
+    return {hub,d,source,spin:sign*age*(7.221+2.46*rise),sign,t,active};
+  });
+  return {pair,w,age};
+}
+
+function drawWheels(b:Brush,alpha:number) {
+  const {pair,w,age}=wheelPose(b.frame);
+  const {gl}=b;
+  for(const {hub,d,source,spin,t,sign} of pair) {
+    const hinge=add(lerpPoint(source,hub,.5),0,sign*w*.084);
+    flow(gl,'flame',source,hinge,hub,d*.747,alpha,spin);
+    const flare=extend(hub,spin+sign*.52,d*.377);
+    const end=extend(hub,spin-sign*1.23,d*.559);
+    flow(gl,'gold',end,extend(hub,spin-sign*.463,d*.531),flare,d*.223,alpha,age*4);
+    b.sprite('prop_wind_fire_wheel',add(hub,0,d*.061),d*1.023,spin,alpha*.714,false,false,INK);
+    b.sprite('prop_wind_fire_wheel',hub,d,spin,alpha);
+    lightMap(gl,'wheel',hub,d*1.528,d*1.528,spin,alpha*(.62+.333*t));
+  }
+  gl.drawProps(b.sprites);
+}
+
+// The silk reaches the column ahead of the spear. Only the final tongue of
+// flame traverses the gap between the shaft and both bound targets.
+function binding(b:Brush,p:Pose,alpha:number) {
+  const {w,side,rod,angle}=p;
+  const f=b.frame,gl=b.gl,time=f.action.time;
+  const fly=smooth((f.launch-.137)/.577);
+  const wind=1-fly;
+  const anchor=lerpPoint(rod.pivot,rod.tip,.69);
+  const half=Math.min(f.width*.392,w*.581);
+  const hub=lerpPoint(extend(anchor,angle,-w*.193),f.target,fly);
+  const high=between(hub.y-w*(.327+.073*Math.cos(time*6.73)),f.height*.176,f.height*.567);
+  const left=between(hub.x-side*half*.159,half*.961,f.width-half*.961);
+  const knot={x:left,y:high};
+  const start=add(knot,-side*half*.694,w*.087*Math.sin(time*5.17));
+  const next=add(knot,knot.x-start.x,knot.y-start.y);
+  const ring=add(hub,side*half*(.763-.874*fly),w*(.173*Math.sin(time*6.59)-.073));
+  ring.x=between(ring.x,f.width*.146,f.width*.854);
+  const width=w*.134;
+  // Join the two silk cubics with a shared tangent. The trailing loop
+  // closes up on the shaft when the individual bindings take its place.
+  const slack=alpha*(1-.869*smooth((fly-.746)/.254));
+  const corner=add(knot,-side*half*1.36,w*(.451+.166*Math.sin(time*6.11)));
+  const fold=add(next,side*half*.356,w*(.056+.192*Math.cos(time*7.44)));
+  gl.drawStroke('brocade',0,anchor,corner,start,lerpPoint(knot,next,.058),width,slack,time*7.33,WHITE);
+  gl.drawStroke('brocade',0,lerpPoint(knot,start,.058),next,fold,ring,width,slack,time*7.33,WHITE);
+  b.sprite('prop_universe_ring',ring,w*(.213+.196*wind),time*3.755,alpha*wind);
+  const targets=f.action.volley?f.receivers:[f.target];
+  const coil=smooth((f.launch-.47)/.379);
+  const silk=alpha*coil*(1-.87*smooth((f.launch-.897)/.103));
+  const size=(f.arena?.unitW??w*.32)*.763;
+  for(const at of targets) {
+    const spread=size*(1.181-.267*coil);
+    const left=add(at,-spread,size*.339);
+    const right=add(at,spread,-size*.339);
+    const bow=size*(.619+.127*Math.sin(time*7.139));
+    const overlap=bow*.086;
+    gl.drawStroke('brocade',1,add(right,0,overlap),add(right,-size*.187,-bow),add(left,-size*.121,-bow),add(left,0,overlap),
+      size*.317,silk,time*8.121,WHITE);
+    gl.drawStroke('brocade',1,add(left,0,-overlap),add(left,size*.121,bow),add(right,size*.187,bow),add(right,0,-overlap),
+      size*.317,silk,time*8.121,WHITE);
+  }
+}
+
+function wake(b:Brush,p:Pose,alpha:number) {
+  const {rod,w,move,edge,glint,angle}=p;
+  const {frame:f,gl}=b,a=f.action;
+  const time=a.time;
+  const glow=alpha*(1-smooth((time-a.contactAt-.072)/.218));
+  const sweep=move==='staff'||move==='axe';
+  const step=sweep?.348:.286;
+  const shade=a.awakened&&move==='staff'?jade:glint==='frost'?blue:WHITE;
+  if(f.launch>.02) {
+    const from=martialPose(f,Math.max(0,f.launch-step)).rod.tip;
+    const mid=martialPose(f,Math.max(0,f.launch-.476*step)).rod.tip;
+    const opacity=glow*smooth((span(from,mid)+span(mid,rod.tip))/(w*.439));
+    flow(gl,edge,from,mid,rod.tip,w*(sweep?.431:.245),opacity,time*5.71);
+    lightMap(gl,glint,extend(rod.tip,angle,-w*.159),w*.641,w*(sweep?.947:.659),angle,opacity*(a.volley?.54:1),shade);
+  }
+  if(a.volley) {
+    const tips=strikeFront(f,p);
+    for(const tip of tips) {
+      const distance=span(rod.tip,tip);
+      if(distance<3)continue;
+      const fade=glow*smooth((p.drive-.179)/.676);
+      const through=extend(lerpPoint(rod.tip,tip,.5),bearing(rod.tip,tip)+Math.PI*.5,distance*.158);
+      flow(gl,edge,rod.tip,through,tip,w*.143,fade,time*5.328);
+      lightMap(gl,glint,tip,w*.189,w*.244,angle,fade*.764,shade);
+    }
+  }
+}
+
+function drawWeapon(b:Brush,p:Pose,alpha:number,resist:number) {
+  const {w,rod,side,angle,move,prop,center,advance,backswing}=p;
+  const {frame:f,gl}=b,a=f.action;
+  const {age,rise}=invocation(f);
+  const card=hasArmament(f);
+  const charge=backswing*alpha;
+  const edge=lerpPoint(rod.pivot,rod.tip,move==='axe'?.69:.87);
+  const place=lerpPoint(rod.pivot,rod.tip,move==='axe'?.601:.442);
+  gl.beginFxBatch();
+  b.quad(place,w*1.791,w*.949,INK,alpha*.73,angle,1,14,false);
+  if(move!=='axe')b.crest(place,w*.828,a.technique.color,charge*(move==='staff'?.698:.443));
+  gl.flushFxBatch(a.time,false);
+  gl.flushFxBatch(a.time,true);
+
+  if(move==='silk')binding(b,p,alpha);
+  if(move==='axe') {
+    const shield=add(center,-side*w*(f.arena?.split?.253:.144),-w*.031);
+    const d=w*(.528+.197*rise);
+    lightMap(gl,'scarlet',shield,d*1.41,d*1.527,-.26,charge);
+    b.sprite('prop_xingtian_shield',shield,d,-side*(1-rise)*.713,charge);
+  }
+  if(move==='staff'&&card) {
+    for(const sign of [-1,1]){
+      const spacing=w*sign*(.226+.046*Math.sin(5.11*age));
+      const fan=extend(rod.tip,angle+Math.PI*.5,spacing*backswing);
+      const turn=angle+.214*sign*backswing;
+      const clone=weapon(extend(fan,turn,-w*.666),turn,w*.666,12/96,95/96);
+      b.sprite(prop,clone.center,clone.width,turn,charge*.839);
+      const echo=b.sprites.at(-1);
+      if(echo)echo.h=w*.129;
+      lightMap(gl,'splinters',fan,w*.344,w*.239,turn,charge);
+    }
+  }
+  const flame=move==='pike'||move==='rake'?'tide':move==='silk'?'fire':move==='axe'?'fault':'gold';
+  lightMap(gl,flame,edge,w*.737,w*.578,angle,charge*.846);
+  wake(b,p,alpha);
+  const lift=w*(.028+.029*backswing);
+  const draw=(at:Point,tint:RGB,opacity:number)=>{
+    b.sprite(prop,at,rod.width,rod.angle,opacity,false,false,tint);
+    const blade=b.sprites.at(-1);
+    if(!blade)return;
+    if(move==='staff')blade.h=w*.193*(1+.511*advance);
+    if(move==='silk')blade.h*=.63;
+  };
+  // The reaction clock fades the attacker out during a transformation.
+  // Leave the staff pressed against the ward, then blend the same shaft
+  // back into its returning stroke. No second tip, landing or stored pose.
+  const held=resist?extend(rod.center,angle,-w*.086*resist):rod.center;
+  if(resist>.01){
+    const stop=extend(rod.tip,angle,-w*.086*resist);
+    const radius=w*(.146+.186*resist);
+    lightMap(gl,'gold',stop,radius,radius*.78,angle,.47*resist);
+  }
+  draw(add(held,-side*lift*.48,lift),INK,alpha*.552);
+  draw(held,WHITE,alpha+.62*resist);
+  gl.drawProps(b.sprites);
+  lightMap(gl,'splinters',edge,w*.296,w*.164,angle,alpha*(.549+.371*Math.sin(age*8.19)));
+}
+
+// Both nocks and the central riser are registered in the original bow art.
+export function archerPose(f:MotionFrame) {
+  const {action:a,launch:k}=f;
+  const {side,wide,vertical,w,age,rise,center:home}=stage(f);
+  const target=a.scenery(f.target);
+  const loose=a.index?1:smooth((k-.222)*6.2);
+  const kick=Math.sin(loose*Math.PI);
+  const angle=bearing(home,target);
+  const d=w*(.716+.114*rise);
+  const center=extend(home,angle,w*(.077*rise-.073*kick));
+  const grip=extend(center,angle,d*24/64);
+  const limb=extend(center,angle,-d*14/64);
+  const nocks=[-1,1].map(sign=>extend(limb,angle+sign*Math.PI*.5,d*29/64));
+  const draw=w*(.093+.217*rise);
+  const tail=extend(limb,angle,-draw);
+  const oscillation=a.index||k<.238?0:.054*Math.sin((k-.238)*50)*(1-k)**2;
+  const string=extend(lerpPoint(tail,limb,loose),angle,oscillation*w);
+  const sky=add(center,wide?side*w*.281:0,wide?-.061*w:vertical*w*.143);
+  return {sky,w,side,age,grip,angle,center,nocks,string,d,tail,loose};
+}
+
+/** Keep each nock on the drawing string. After release, each arrow
  * retains its own impact or in-flight position, including an early kill. */
 export function volleyPose(f:MotionFrame, pose=archerPose(f)) {
   const {action:a,launch:k}=f;
-  const {w,angle,hand,string}=pose;
+  const {w,angle,tail:origin,string}=pose;
   const departure=.222;
   const split=a.hits.findIndex(hit=>hit.targetUid!==a.hits[0]?.targetUid);
   const pierced=a.piercedPoint;
@@ -367,8 +381,8 @@ export function volleyPose(f:MotionFrame, pose=archerPose(f)) {
   for(let i=count-1;i>=0;i--){
     const dir=i===0?0:i===1?-1:1;
     const rotation=angle+dir*.148;
-    const shaft=Math.min(.826*w,span(hand,first)*.847);
-    const start=extend(hand,rotation,shaft*85/96);
+    const shaft=Math.min(.826*w,span(origin,first)*.847);
+    const start=extend(origin,rotation,shaft*85/96);
     const path=(from:Point,initial:number,end:Point,scale:number,t:number)=>{
       const travel=clamp(t/(i+1))**1.161;
       const destination=bearing(from,end);
@@ -398,10 +412,8 @@ export function volleyPose(f:MotionFrame, pose=archerPose(f)) {
 function drawArcher(gl:GlEngine,f:MotionFrame,alpha:number){
   const a=f.action;
   const pose=archerPose(f);
-  const {body,w,side,turn,cell,joint,age,grip,angle,center,nocks,string,d,loose}=pose;
+  const {sky,w,side,age,grip,angle,center,nocks,string,d,loose}=pose;
   const b=new Brush(gl,f);
-  const light=.213+.192*(1-loose);
-  const sky={x:body.x+side*w*.196,y:body.y-w*.113};
   if (hasArmament(f)) {
     const burn=alpha*(1-smooth(loose));
     lightMap(gl,'wheel',grip,w*.58,w*.58,age*5,burn);
@@ -409,19 +421,19 @@ function drawArcher(gl:GlEngine,f:MotionFrame,alpha:number){
   } else for(let i=0;i<9;i++){
     const t=smooth((age-.046*i)/.336);
     const fall=a.index?1:smooth((a.time-a.launchAt+.175-.042*i)/.377);
-    const q=extend(sky,-Math.PI*.5+side*(i-4)*.476,w*(.442+.167*t));
+    const q=extend(sky,angle+(i-4)*.553,w*(.329+.109*t));
     const sun=lerpPoint(q,grip,fall);
     const r=w*(.071+.145*t)*(1-.412*fall);
     const glow=alpha*t*(1-fall);
     lightMap(gl,'wheel',sun,r*1.34,r*1.34,(i%2?-1:1)*age,glow);
     gl.drawPlate('offerings',8,sun.x,sun.y,side*r*.764,r*.764,side*.18*Math.sin(age*5.17+i),glow,WHITE,1,.31,age);
   }
-  gl.drawPlate(cell<12?'strikes':'assault',cell%12,body.x,body.y,side*w,w,turn,alpha,WHITE,1,light,age);
   gl.beginFxBatch();
   for(const nock of nocks) {
     b.quad(lerpPoint(nock,string,.5),span(nock,string)+1,Math.max(1.4,w*.0087),
       IVORY,alpha,bearing(nock,string),22,0,false);
   }
+  b.sprite('prop_houyi_bow',add(center,0,d*.048),d,angle,alpha*.55,false,false,INK);
   b.sprite('prop_houyi_bow',center,d,angle,alpha);
   for(const arrow of volleyPose(f,pose)){
     const {tip,tail,theta,length,opacity,travel,center}=arrow;
@@ -440,83 +452,20 @@ function drawArcher(gl:GlEngine,f:MotionFrame,alpha:number){
   gl.flushFxBatch(a.time,false);
   gl.flushFxBatch(a.time,true);
   gl.drawProps(b.sprites);
-  gl.drawPlate(cell<12?'strikes':'assault',cell%12+12,joint.forearm.x,joint.forearm.y,side*w*.5,w*.5,joint.armTurn,alpha,WHITE,1,light,age);
-}
-
-function cloudArmy(gl:GlEngine,f:MotionFrame,p:Pose,alpha:number) {
-  const {action:a}=f;
-  const {side,body,w}=p;
-  const elapsed=a.time-a.windupAt;
-  const collapse=a.last?smooth((f.launch-.16)/.84):0;
-  for(const dir of [-1,1]){
-    const appear=smooth((elapsed-(dir===1?.19:.091))/.296);
-    const spread=appear*(1-collapse);
-    if(spread<=.01)continue;
-    const orbit=elapsed*4.03+Math.PI*.5*dir;
-    const wide=f.arena?.split;
-    const offset=(wide?(dir===1?.923:.764):dir*.632)+Math.sin(orbit)*.063;
-    const x=body.x-w*side*offset*spread;
-    const y=body.y+w*(dir*(wide?.426:.627)+Math.cos(orbit)*.068)*spread;
-    const size=w*((wide?.557:.426)+.052*Math.cos(orbit))*(.8+.2*spread);
-    const inset=wide?size*.55:size*.553+f.width*.048;
-    const center={
-      x:between(x,inset,f.width-inset),
-      y:between(y,size*.53+f.height*.075,f.height*(wide?.79:.802)-size*.5),
-    };
-    const facing=wide?side:side*dir;
-    const tilt=facing*(dir*.144+p.turn*.287-.157*Math.cos(orbit));
-    const joint=lever(p.cell,center,size,facing,tilt,.326*Math.sin(orbit));
-    const angle=(facing<0?Math.PI:0)+facing*(wide?dir*.217+Math.sin(orbit)*.271:-.996+Math.sin(orbit)*.313);
-    const rod=weapon(joint.grip,angle,size*.783,12/96,95/96);
-    const clone={...p,w:size,body:center,turn:tilt,joint,side:facing};
-    const b=new Brush(gl,f);
-    const glow=alpha*spread*.91;
-    lightMap(gl,'shock',add(center,0,size*.393),size*1.54,size*.36,0,glow);
-    bodyLayer(gl,clone,glow,elapsed,.43,false);
-    b.sprite('prop_jingu_bang',rod.center,rod.width,angle,glow);
-    gl.drawProps(b.sprites);
-    bodyLayer(gl,clone,glow,elapsed,.43,true);
-  }
-}
-
-function axeCard(b:Brush,p:Pose,alpha:number) {
-  const {target,action:a,launch:k}=b.frame;
-  const {w,body,side}=p;
-  if(a.cast.deityId==='pangu') {
-    const gap=smooth((k+.2)*.953);
-    const origin=add(body,-side*w*.124,.08*w);
-    const end=lerpPoint(origin,target,gap);
-    const hinge=add(lerpPoint(origin,end,.5),0,w*.243*(1-k));
-    flow(b.gl,'void',origin,hinge,end,w*(.334+.372*k),alpha*.87,a.time*5.7);
-    flow(b.gl,'rock',origin,hinge,end,w*.21,alpha,a.time*8.32);
-  } else {
-    const hub=avatarJoint(body,w,p.turn,side,360,360,54,209);
-    lightMap(b.gl,'scarlet',hub,w*.708,w*.603,a.time*5,alpha);
-  }
 }
 
 export function drawMartial(gl:GlEngine,f:MotionFrame,alpha:number) {
-  if(alpha<.006)return;
+  const actor=martialActor(f);
+  if(!actor)return;
   const a=f.action;
-  const p=martialPose(f);
-  if(p.move==='bow')return drawArcher(gl,f,alpha);
-  const age=a.time-a.windupAt;
+  const resist=actor[0]==='staff' && (a.phase==='between'&&a.impactPoint ||
+    a.phase==='approach'&&a.previousPoint) ? 1-f.fade : 0;
+  if(alpha<.006 && resist<.01)return;
   const b=new Brush(gl,f);
-  const gleam=.123+.324*p.leap+.138*p.advance;
-  if(hasArmament(f)){
-    if(p.move==='staff')cloudArmy(gl,f,p,alpha);
-    if(p.move==='axe')axeCard(b,p,alpha);
+  switch(actor[0]){
+    case 'eye':return drawEye(b,alpha);
+    case 'wheels':return drawWheels(b,alpha);
+    case 'bow':return drawArcher(gl,f,alpha);
+    default:return drawWeapon(b,martialPose(f),alpha,resist);
   }
-  const center=add(p.body,0,p.w*.382);
-  lightMap(gl,p.move==='pike'?'tide':'shock',center,p.w*1.287,p.w*.356,0,alpha*.537);
-  gl.beginFxBatch();
-  if(p.cell===18)rearHands(b,p,alpha);
-  sweepEdge(b,p,alpha);
-  bodyLayer(gl,p,alpha,age,gleam,false);
-  signatures(b,p,alpha);
-  gl.flushFxBatch(a.time,false);
-  gl.flushFxBatch(a.time,true);
-  held(b,p.prop,p.rod,alpha,hasArmament(f)?.846:1.03+.368*p.advance);
-  gl.drawProps(b.sprites);
-  bodyLayer(gl,p,alpha,age,gleam,true);
 }

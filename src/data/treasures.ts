@@ -550,7 +550,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'qian_kun_ding',
     lore: '鸿钧道祖分宝岩所赐至宝，能逆转乾坤、化后天为先天，镇压气运之时将一切来袭攻势尽数反炼为己用。',
     passiveName: '鼎镇反炼',
-    passiveDesc: '持盾时提高攻击。受击后若护盾仍在，反弹部分所受伤害（单次反震以自身气血为上限）。',
+    passiveDesc: '持盾时提高攻击。受击后若护盾仍在，反弹部分伤害。每名神将每轮首次挡伤并反弹时回15怒。',
     passiveKey: 'shield_thorns',
     passiveVal: 0.35,
     activeName: '乾坤逆炼',
@@ -731,7 +731,7 @@ export const TREASURES: Record<string, TreasureDef> = {
     artId: 'kaiti_axe',
     lore: '盘古大神于混沌中执掌的创世第一神斧，一斧划开清浊阴阳，血战愈烈则开天伟力愈盛。',
     passiveName: '盘古血勇',
-    passiveDesc: '神将气血低于 55% 时提高攻击。',
+    passiveDesc: '神将气血低于 55% 时提高攻击。证道盘古施放绝技或专属技时，耗盾强化斧罡。',
     passiveKey: 'low_hp_surge',
     passiveVal: 0.45,
     activeName: '一斧开鸿蒙',
@@ -944,7 +944,7 @@ export function formatTreasurePassiveValue(t: TreasureDef, level = 1, refine = 1
     case 'merit_blessing': return `开场减伤 ${pct()} · 对首领增伤 ${pct()} / 非首领 ${pct(value * 0.4)}`;
     case 'sword_intent_stack': return `每层增伤 ${pct()} · 最多 3 层`;
     case 'debuff_cleanse_guard': return `减益抵抗 ${pct()}`;
-    case 'low_hp_surge': return `低血增攻 ${pct()}`;
+    case 'low_hp_surge': return `低血增攻 ${pct()} · 证道盘古耗盾追加护盾值150%的穿盾真伤`;
     case 'kill_momentum': return `每次击杀增攻 ${pct()} · 累计上限 36%`;
     case 'shield_thorns': return `持盾增攻 ${pct(value * 0.45)} · 反弹 ${pct()}（上限45%气血）`;
     case 'spell_echo': return `回响 ${pct()} 攻击`;

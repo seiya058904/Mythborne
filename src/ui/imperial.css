@@ -144,7 +144,8 @@ body.calm canvas[data-portrait] { display:none; }
 .court {
   flex:none; display:grid; grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr) auto;
   gap:clamp(12px,1.8vw,48px); align-items:center; height:var(--court-h); position:relative; z-index:4;
-  background:linear-gradient(90deg,#0a1719,#132624ed 44%,#091516),var(--panel-src);
+  background:linear-gradient(90deg,#081718e0,#0b211ed4 58%,#051516b0),
+    url('./foothills.svg') right bottom / 41% 95% no-repeat,var(--panel-src);
   padding:0 max(var(--space),env(safe-area-inset-right)) 0 max(var(--space),env(safe-area-inset-left));
   border-bottom:1px solid var(--edge); box-shadow:0 3px 0 #102123,0 4px 0 #9772488c,0 9px 22px #0912105e;
   color:var(--silk); font-size:clamp(15px,1.23vw,21px);
@@ -166,20 +167,26 @@ body.calm canvas[data-portrait] { display:none; }
   display:flex; align-self:center; align-items:center; justify-content:center; gap:.48em;
   height:82%; font:400 clamp(21px,1.75vw,36px)/1.15 var(--brush);
   color:#f1dfb0; padding-inline:2vw; text-shadow:0 1px 2px #000;
-  background:var(--clasps) center 1%/115% 210% no-repeat;
+  background:linear-gradient(transparent 10%,#ccb06b55 54%,transparent 92%) left / 1px 100% no-repeat;
+  transition:background-color .23s,color .23s;
 }
-.court .nav-tab:hover { filter:brightness(1.28); }
+.court .nav-tab:hover { background-color:#ffdc8512; color:#fff4cf; }
+.court .nav-tab:last-child { border-right:1px solid #ae9b6033; }
+.court .nav-tab .ornate { transition:transform .24s ease-out; }
+body:not(.calm) .court .nav-tab:hover .ornate { transform:translateY(-2px); }
+.court nav button.nav-tab:focus-visible { outline:2px solid #ffe0a6; outline-offset:-3px; }
 .court .nav-tab.active {
-  color:#ffea9b; text-shadow:0 1px 2px #714524; background-position:50% 99%;
-  filter:drop-shadow(0 0 6px #fea9133f);
+  color:#fff1c5; text-shadow:0 1px 2px #532100;
+  background:radial-gradient(ellipse at 50% 120%,#e7ac475e,transparent 68%),
+    linear-gradient(0deg,#695129a6,transparent),linear-gradient(90deg,transparent,#92652350,transparent);
 }
 .court .nav-tab.active .ornate { filter:drop-shadow(0 0 5px #ffc053ab); }
 .court .nav-tab.active::after {
-  content:""; position:absolute; width:72%; height:2px; background:#ffe482; bottom:2px;
+  content:""; position:absolute; width:88%; height:2px; background:#ffe6a3; bottom:2px;
   box-shadow:0 0 5px 2px #f8b34391; mask-image:linear-gradient(90deg,transparent,#000,transparent);
 }
 .court .nav-tab.active::before {
-  content:""; position:absolute; width:21px; height:18px; bottom:-9px;
+  content:""; position:absolute; width:21px; height:14px; bottom:-6px;
   background:radial-gradient(ellipse at center,#fffdec 10%,#ffc849 33%,#d17e17 67%);
   clip-path:polygon(0 50%,37% 38%,50% 0%,63% 38%,100% 50%,63% 62%,50% 100%,37% 62%);
 }
@@ -187,8 +194,11 @@ body.calm canvas[data-portrait] { display:none; }
 .court .free-badge { position:absolute; top:1%; right:1%; font:bold 13px/18px var(--font-ui); min-width:18px; color:#fff3d6; background:#ba4131;
   border:1px solid #f89b6d; border-radius:50%; }
 .funds { display:flex; align-items:center; gap:12px; justify-self:end; font-weight:700; color:var(--moon); }
-.funds span { display:flex; gap:.4em; align-items:center; background:#061315; border-bottom:1px solid #bd8b485e; padding:3px 11px 4px 6px; }
+.funds span { display:flex; gap:.4em; align-items:center; background:linear-gradient(#031012,#102422); box-shadow:inset 0 0 0 1px #a38b53ac; border-radius:2em; padding:3px 11px 4px 6px; font-variant-numeric:tabular-nums; }
 .court button.cog { padding:5px; font-size:1.21em; }
+/* The home, vault and collection share this containing block. It must be
+   available before the optional collection stylesheet is downloaded. */
+.exhibit { position:relative; display:grid; place-items:center; min-height:0; }
 .altar {
   pointer-events:none; position:absolute; bottom:0; left:50%; transform:translateX(-50%); width:100%; max-width:52vh; aspect-ratio:288/90;
   background:url('/assets/scenes/altar.png') center /100% 100% no-repeat; image-rendering:pixelated;

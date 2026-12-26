@@ -73,6 +73,57 @@ describe('power counter sound', () => {
 });
 
 describe('combat articulation', () => {
+  it('separates reflected hits from burn ticks without stacking a row of identical ticks', () => {
+    const {sound,slots}=session();
+    const timbre=vi.fn(),thump=vi.fn();
+    Object.assign(sound,{playTimbre:timbre,weaponWind:vi.fn(),playSolidImpactThumpInto:thump});
+    sound.playContact('hit','counter');
+    for(let i=0;i<6;i++)sound.playContact('hit','dot');
+    expect(slots.map(v=>v.key)).toEqual(['counter','dot']);
+    expect(timbre.mock.calls.map(c=>c[1])).toEqual(['blade','fire']);
+    expect(thump).toHaveBeenCalledOnce();
+  });
+
+  it('groups rising and falling status notes, keeps control audible and skips shield duplicates', () => {
+    const {sound,qing,slots}=session();
+    Object.assign(sound,{playTimbre:vi.fn(),weaponWind:vi.fn()});
+    for(const kind of ['atk_up','spd_up','atk_down','wet','stun','seal','shield','heartlink'] as const){
+      sound.playStatus(kind);
+    }
+    expect(slots.map(v=>v.key)).toEqual(['status-up','status-down','status-lock']);
+    expect(qing.mock.calls[0][0]).toBeLessThan(qing.mock.calls[1][0]);
+    expect(qing.mock.calls[2][0]).toBeGreaterThan(qing.mock.calls[3][0]);
+    vi.advanceTimersByTime(600);
+    sound.applySettings({...DEFAULT_SETTINGS,battleSpeed:3});
+    sound.playStatus('seal');
+    expect(slots).toHaveLength(0);
+  });
+
+  it('uses one short fragment voice for a row of defeats and leaves room for the finale', () => {
+    const {sound,slots}=session();
+    const timbre=vi.fn(), wind=vi.fn();
+    Object.assign(sound,{playTimbre:timbre,weaponWind:wind});
+    for(let i=0;i<6;i++)sound.playDeath();
+    vi.advanceTimersByTime(344);
+    sound.playDeath();
+    expect(slots.map(v=>v.key)).toEqual(['death']);
+    expect(timbre.mock.calls.map(c=>c[1])).toEqual(['ice','glass']);
+    vi.advanceTimersByTime(480);
+    expect(slots).toHaveLength(0);
+  });
+
+  it('lands a single axe and follows it with debris on the same bus', () => {
+    const {sound,slots}=session();
+    const timbre=vi.fn(), drum=vi.fn(), thump=vi.fn();
+    Object.assign(sound,{playTimbre:timbre,playWarDrumInto:drum,playSolidImpactThumpInto:thump,playBianzhongBell:vi.fn()});
+    sound.playBattleCue('impact','pangu_axe','ultimate',0,true,'cleave');
+    expect(slots).toHaveLength(1);
+    expect(drum).toHaveBeenCalledOnce();
+    expect(thump).toHaveBeenCalledOnce();
+    expect(timbre.mock.calls.map(c=>c[1])).toEqual(['crush','ice']);
+    expect(timbre.mock.calls.every(c=>c[0]===slots[0].bus && c[5].lead>0)).toBe(true);
+  });
+
   it('keeps both short staff hits distinct and reserves the full drum and tail for contact three', () => {
     const { sound,qing } = session();
     const thump=vi.fn(), drum=vi.fn(), tail=vi.fn();

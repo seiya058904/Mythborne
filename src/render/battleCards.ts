@@ -4,6 +4,7 @@ import type { GlEngine } from './glEngine';
 import { arcPoint, Cards } from './cardStage';
 import { cardWard } from './cardWards';
 import { hunt } from './cardHunt';
+import { qinChord, stormFront } from './battleMysteries';
 
 type Direction = (b:Cards)=>void;
 
@@ -20,13 +21,8 @@ function divination(b:Cards){
     b.item(0,qin,w*1.213,-side*.088);
     const pluck=add(qin,w*side*(.208-.069*(i%6)),w*(-.155+.03*(i%6)));
     b.glow('splinters',pluck,w*(.21+f.launch*.18),-z);
-    const end=arcPoint(pluck,f.target,smooth(f.launch),d*.192);
-    for(const n of [-1,1]){
-      const apex=add(lerpPoint(pluck,end,.47),0,d*(-.218+Math.sin(age*8)*n*.113));
-      b.trail('music',pluck,apex,end,d*.189,.91);
-    }
-    b.glow('rainbow',end,d*.63,z,f.launch*.817);
-    if(strike)b.item(1,f.target,d*(.38-.135*strike),-z,.811*strike,.56);
+    qinChord(b,pluck,w,b.alpha);
+    if(strike&&!f.action.volley)b.item(1,f.target,d*(.38-.135*strike),-z,.811*strike,.56);
   }else{
     const rest=add(center,0,.218*d);
     const creature=add(rise,0,d*(.142-.173*f.windup));
@@ -77,6 +73,7 @@ function thunder(b:Cards){
     const fold=Math.sin(age*11.54);
     const joint=add(source,0,fold*d*.044);
     b.item(6,joint,span*(.923-.102*fold),side*.127*Math.cos(age*5),1,.479,span*(.765+.327*fold));
+    if(a.volley)return stormFront(b,joint,span*.5,b.alpha,a.technique.color);
     const cloud=add(target,-side*sign*d*.139,-d*.794);
     const split=lerpPoint(joint,cloud,smooth(f.launch*2));
     b.ray('bolt',joint,split,d*.317,.873);

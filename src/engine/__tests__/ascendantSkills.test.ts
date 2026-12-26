@@ -77,6 +77,117 @@ function action(state: BattleState, hero: BattleUnit, kind: 'basic' | 'ultimate'
     bonus: damage.filter(e => e.isReaction), status: eventsOf(slice, 'status'), rage: eventsOf(slice, 'rage')};
 }
 
+describe('借风火引与净衣戒印',()=>{
+  it('spends one wind and one fuse across a three-hit cast, then keeps the capped layers for round end',()=>{
+    const {state,hero,allies:[,child,monkey,mother],foes:[front,back]} =
+      stage(['tieshan','hong_haier','sun_wukong','nuwa'],[3,0],{basic:true});
+    front.isBoss=true;
+    child.spd=800;
+    monkey.spd=700;
+    monkey.rage=100;
+    monkey.atk=child.atk+100;
+    mother.atk=monkey.atk*3;
+    const {events}=action(state,hero,'basic');
+    const statuses=eventsOf(events,'status');
+    expect(statuses.filter(e=>e.kind==='tailwind'&&e.applied).map(e=>e.targetUid)).toEqual([monkey.uid]);
+    expect(statuses.filter(e=>e.label==='借风·引火')).toHaveLength(1);
+    const detonations=statuses.filter(e=>e.label==='火引·燎原');
+    expect(detonations).toHaveLength(1);
+    expect(detonations[0].statusesAfter?.some(s=>s.kind==='kindling')).toBe(false);
+    expect(getStatus(back,'burn')?.sourceId).toBe(monkey.uid);
+    const burn=getStatus(front,'burn')!;
+    expect(burn.turns).toBe(1);
+    expect(burn.burnLayers?.map(l=>l.sourceId)).toEqual([child.uid,monkey.uid]);
+    const ticks=eventsOf(events,'damage').filter(e=>e.isDot&&e.targetUid===front.uid);
+    expect(ticks).toHaveLength(2);
+    expect(ticks[0].bonusLabel).toBe('燎原');
+    expect(ticks[0].effective).toBe(ticks[1].effective);
+    expect(ticks[0].effective).toBe(burn.burnLayers!.reduce((v,l)=>v+l.cap,0));
+    expect(mother.statsDealt).toBe(0);
+    const direct=eventsOf(events,'damage').filter(e=>e.sourceUid===child.uid&&!e.isDot);
+    expect(child.statsDealt).toBe(direct.reduce((s,e)=>s+e.effective!,0)+2*burn.burnLayers![0].cap);
+  });
+  it('marks every burning enemy for another caster and refreshes instead of detonating its own mark',()=>{
+    const {state,hero,foes}=stage(['hong_haier'],[3,4,0],{basic:true});
+    for (let i=0;i<2;i++) {
+      const {status,damage}=action(state,hero);
+      expect(status.filter(e=>e.kind==='kindling'&&e.applied)).toHaveLength(3);
+      expect(damage.some(e=>e.bonusLabel==='燎原')).toBe(false);
+      for(const foe of foes) {
+        expect(foe.statuses.filter(s=>s.kind==='kindling')).toHaveLength(1);
+        expect(getStatus(foe,'kindling')).toMatchObject({turns:1,sourceId:hero.uid,stacks:1});
+      }
+    }
+  });
+  it('respects immunity and lets an isolated fan wielder use her own wind on the next attack',()=>{
+    const {state,hero,foes:[lotus]}=stage(['tieshan','nuwa'],[3],{basic:true,enemy:'nezha'});
+    const first=action(state,hero,'basic');
+    expect(first.status.find(e=>e.kind==='tailwind')?.targetUid).toBe(hero.uid);
+    expect(first.status.some(e=>e.label==='借风·引火')).toBe(false);
+    const second=action(state,hero,'basic');
+    expect(second.status.filter(e=>e.label==='借风·引火')).toHaveLength(1);
+    expect(getStatus(lotus,'burn')).toBeUndefined();
+  });
+  it('protects full-health recipients too and lets the next ally collect a mark on the following turn',()=>{
+    const {state,hero,allies:[,archer],foes:[foe]}=stage(['tang_sanzang','hou_yi'],[3],{basic:true,enemy:'hong_haier'});
+    const first=action(state,hero);
+    expect(first.status.filter(e=>e.kind==='sutra'&&e.applied)).toHaveLength(2);
+    const wards=eventsOf(first.events,'status').filter(e=>e.label==='净衣·化厄');
+    expect(wards).toHaveLength(1);
+    expect(getStatus(foe,'penance')?.turns).toBe(1);
+    expect(getStatus(hero,'kindling')??getStatus(archer,'kindling')).toBeUndefined();
+    expect(getStatus(hero,'burn')??getStatus(archer,'burn')).toBeUndefined();
+    add(foe,'atk_up',.2);
+    foe.rage=50;
+    archer.rage=100;
+    const second=action(state,archer);
+    expect(second.status.filter(e=>e.label==='戒印·夺气')).toHaveLength(1);
+    expect(second.status.filter(e=>e.label==='驱散×1')).toHaveLength(1);
+    expect(second.rage.filter(e=>e.delta===25&&e.targetUid===archer.uid)).toHaveLength(1);
+    expect(second.rage.filter(e=>e.delta===-25&&e.targetUid===foe.uid)).toHaveLength(1);
+  });
+  it('never bounces a penance across opposing wards and preserves the opposing ward for the next debuff',()=>{
+    const {state,hero,foes:[foe]}=stage(['hong_haier'],[3],{basic:true});
+    add(hero,'sutra');
+    add(foe,'sutra');
+    const {status}=action(state,hero,'basic');
+    expect(status.filter(e=>e.label==='净衣·化厄')).toHaveLength(1);
+    const returned=status.find(e=>e.kind==='penance'&&e.applied)!;
+    expect(returned.targetUid).toBe(hero.uid);
+    expect(returned.statusesAfter?.some(s=>s.kind==='sutra')).toBe(true);
+    expect(getStatus(foe,'burn')).toBeUndefined();
+    expect(getStatus(foe,'kindling')).toBeUndefined();
+  });
+  it('cleanses both new marks, granting only one ward to each actually cleansed ally',()=>{
+    const {state,hero,allies:[,friend]}=stage(['sha_wujing','hou_yi'],[3],{basic:true});
+    add(friend,'kindling');
+    add(friend,'penance',25);
+    const {status}=action(state,hero,'exclusive');
+    expect(status.find(e=>e.label==='净化×2')?.targetUid).toBe(friend.uid);
+    expect(status.filter(e=>e.kind==='sutra'&&e.applied).map(e=>e.targetUid)).toEqual([friend.uid]);
+    expect(getStatus(friend,'kindling')??getStatus(friend,'penance')).toBeUndefined();
+  });
+  it('purges both new buffs before the first attack can use them',()=>{
+    const {state,hero,foes:[foe]}=stage(['tieshan'],[3],{basic:true});
+    add(foe,'tailwind');
+    add(foe,'sutra');
+    const {status,events}=action(state,hero);
+    expect(status.find(e=>e.label==='驱散×2')?.targetUid).toBe(foe.uid);
+    expect(eventsOf(events,'status').some(e=>e.label==='净衣·化厄'||e.label==='借风·引火')).toBe(false);
+    expect(getStatus(foe,'atk_down')).toBeDefined();
+  });
+  it('limits theft to actual rage and the remaining boss budget, clamping overflow',()=>{
+    const {state,hero,foes:[boss]}=stage(['tang_sanzang'],[3],{basic:true});
+    boss.isBoss=true;
+    boss.rage=100;
+    add(boss,'penance',25);
+    hero.rage=97;
+    const {rage}=action(state,hero,'exclusive');
+    expect(rage.filter(e=>e.targetUid===boss.uid&&e.delta<0).map(e=>e.delta)).toEqual([-35,-15]);
+    expect(rage.filter(e=>e.targetUid===hero.uid).map(e=>e.delta)).toEqual([3]);
+  });
+});
+
 describe('契约、斗痕与战场贡献',()=>{
   it('caps combined drains, converts boss seals once and credits interruptions only on commitment',()=>{
     const {state,hero,allies:[,monk],foes:[boss]}=stage(['yang_jian','tang_sanzang']);
@@ -125,6 +236,56 @@ describe('契约、斗痕与战场贡献',()=>{
     expect(heal?.amount).toBe(Math.round(hero.maxHp*LINK.rescue));
     expect(heal?.revive).toBeFalsy();
     expect(events.indexOf(heal!)).toBeGreaterThan(events.indexOf(rescue[0]));
+    const afterHeal=events.slice(events.indexOf(heal!)+1);
+    expect(eventsOf(afterHeal,'rage').filter(e=>e.targetUid===hero.uid && e.delta===LINK.rescueRage)).toHaveLength(1);
+    expect(eventsOf(events,'status').some(e=>e.targetUid===hero.uid && e.pulse?.kind==='gather')).toBe(true);
+  });
+  it('commits one full contract to all three strikes, including transfers, without inserting another action',()=>{
+    const {state,hero,allies:[,mother],foes}=stage(['sun_wukong',null,null,'nuwa'],[3,4]);
+    getStatus(hero,'heartlink')!.stacks=LINK.max;
+    bank(mother,hero,[]);
+    for (const foe of foes) add(foe,'shield',50000);
+    foes[0].hp=1;
+    const {direct,status,events}=action(state,hero);
+    expect(direct).toHaveLength(3);
+    expect(new Set(direct.map(e=>e.targetUid)).size).toBe(2);
+    expect(direct.every(e=>e.shieldAbsorbed===0 && e.effective!>0)).toBe(true);
+    const payment=status.filter(e=>e.label==='补天·破界');
+    expect(payment).toHaveLength(1);
+    expect(payment[0].statusesAfter?.find(s=>s.kind==='heartlink')?.stacks).toBe(1);
+    expect(eventsOf(events,'cast').filter(e=>e.casterUid===hero.uid)).toHaveLength(1);
+    expect(mother.statsDealt).toBe(0);
+    expect(mother.statsAssist).toBeGreaterThan(0);
+  });
+  it('replaces the bond multiplier on a reserved cast and keeps the ordinary bonus without either prerequisite',()=>{
+    const hit=(stacks:number, reserved:boolean, awakened:boolean)=>{
+      const {state,hero,allies:[,mother]}=stage(['sun_wukong',null,null,'nuwa']);
+      mother.awakened=awakened;
+      getStatus(hero,'heartlink')!.stacks=stacks;
+      if (reserved) bank(mother,hero,[]);
+      const {preview}=arm(state,hero.deityId);
+      const enabled=reserved && awakened && stacks===LINK.max;
+      expect(preview.summaryText.includes('满契穿盾')).toBe(enabled);
+      const events=executeArenaRound(state);
+      expect(eventsOf(events,'status').some(e=>e.label==='补天·破界')).toBe(enabled);
+      return eventsOf(events,'damage').find(e=>e.sourceUid===hero.uid)!.amount;
+    };
+    const ready=hit(3,true,true);
+    expect(ready/hit(3,true,false)).toBeCloseTo((1+LINK.release)/(1+3*LINK.bonus),2);
+    expect(ready/hit(2,true,true)).toBeCloseTo((1+LINK.release)/(1+2*LINK.bonus),2);
+    hit(3,false,true);
+  });
+  it('does not spend a reserve or contract on a cancelled attack',()=>{
+    const {state,hero,allies:[,mother]}=stage(['sun_wukong',null,null,'nuwa']);
+    getStatus(hero,'heartlink')!.stacks=3;
+    bank(mother,hero,[]);
+    hero.rage=100;
+    add(hero,'stun',1,1);
+    const events=executeArenaRound(state);
+    expect(eventsOf(events,'action_cancelled').some(e=>e.uid===hero.uid)).toBe(true);
+    expect(eventsOf(events,'status').some(e=>e.label==='补天·破界')).toBe(false);
+    expect(getStatus(hero,'heartlink')?.stacks).toBe(3);
+    expect(getStatus(hero,'reserve')).toBeDefined();
   });
   it('pays once, then marks each surviving foe after contact, without triggering its own death save',()=>{
     const {state,hero,foes}=stage(['sun_wukong']);
@@ -559,6 +720,46 @@ describe('Additional hits, projected elements and public marks', () => {
     expect(shield.shieldAfter!-shield.amount).toBe(opening);
   });
 
+  it.each(['ultimate','exclusive'] as const)('spends the opening shield once on Pangu’s %s, then grants only the new shield', kind=>{
+    const {state,hero,foes}=stage(['pangu'],[3,4,5],{relics:['kaiti_axe']});
+    const before=getShieldTotal(hero);
+    for(const foe of foes) add(foe,'shield',50000);
+    const {bonus,status,slice}=action(state,hero,kind);
+    const spent=status.filter(e=>e.label==='化盾开天');
+    expect(spent).toHaveLength(1);
+    expect(spent[0].statusesAfter?.some(s=>s.kind==='shield')).toBe(false);
+    expect(bonus.length).toBe(3);
+    expect(bonus.every(e=>e.amount===Math.round(before*1.5) && e.shieldAbsorbed===0 && e.isTrue)).toBe(true);
+    const shield=eventsOf(slice,'shield').find(e=>e.targetUid===hero.uid)!;
+    expect(shield.shieldAfter).toBe(shield.amount);
+    expect(hero.statsGuarded??0).toBeLessThan(before);
+  });
+
+  it('never converts a basic attack, an unawakened axe or a cancelled turn into a shield detonation',()=>{
+    for(const variant of ['basic','unawakened','cancelled']) {
+      const {state,hero}=stage(['pangu'],[3],{relics:['kaiti_axe'],basic:variant==='unawakened'});
+      if (variant!=='basic') hero.rage=100;
+      if (variant==='cancelled') add(hero,'stun',1,1);
+      const events=executeArenaRound(state);
+      expect(eventsOf(events,'status').some(e=>e.label==='化盾开天')).toBe(false);
+      expect(eventsOf(events,'damage').some(e=>e.bonusLabel==='开天')).toBe(false);
+    }
+  });
+
+  it('rewards repeated shield reflections only once per defender per round',()=>{
+    const {state,hero}=stage(['pangu'],[3,4,5],{relics:['qian_kun_ding']});
+    add(hero,'stun',1,2);
+    for (let i=0;i<2;i++) {
+      if (!getShieldTotal(hero)) add(hero,'shield',hero.maxHp*.3);
+      const events=executeArenaRound(state);
+      const counters=eventsOf(events,'damage').filter(e=>e.isCounter);
+      expect(counters.length).toBeGreaterThan(1);
+      expect(counters.every(e=>e.sourceUid===hero.uid && e.isTrue)).toBe(true);
+      expect(eventsOf(events,'treasure_passive').filter(e=>e.treasureId==='qian_kun_ding')).toHaveLength(1);
+      expect(eventsOf(events,'rage').filter(e=>e.targetUid===hero.uid && e.delta===15)).toHaveLength(1);
+    }
+  });
+
   it.each(['ultimate','exclusive'] as const)('bypasses the third-arrow shield and caps Hou Yi’s %s finishing damage', kind => {
     const {state,hero,foes} = stage(['hou_yi'], [3,0]);
     const atk = getEffectiveAtk(state,hero);
@@ -658,7 +859,7 @@ describe('Additional hits, projected elements and public marks', () => {
     expect(cast.awakening).toBe('太阴借风');
     for (const u of allies) {
       const transfers = status.filter(e=>e.targetUid===u.uid && e.applied);
-      expect(transfers.map(e=>e.kind).sort()).toEqual(['atk_up','spd_up']);
+      expect(transfers.map(e=>e.kind).sort()).toEqual(u===hero?['atk_up','spd_up']:['atk_up','spd_up','tailwind']);
       expect(transfers.at(-1)?.statusesAfter?.find(s=>s.kind==='atk_up')?.value).toBe(.3);
     }
   });
@@ -867,7 +1068,9 @@ describe('V4 • Build around the team', () => {
     for (const u of allies) add(u,'burn',.2);
     const {status} = action(state,hero);
     expect(status.filter(e=>e.label==='芭蕉·熄火')).toHaveLength(2);
-    expect(foes.map(u=>!!getStatus(u,'burn'))).toEqual([true,false,true]);
+    // The mirror fires land before Zhao's subsequent tailwind can ignite a column.
+    expect(status.filter(e=>e.applied&&e.kind==='burn').map(e=>e.targetUid)).toEqual([foes[0].uid,foes[2].uid]);
+    expect(getStatus(foes[1],'burn')?.sourceId).toBe(allies[1].uid);
     expect(allies.every(u=>!getStatus(u,'burn'))).toBe(true);
   });
 

@@ -636,24 +636,30 @@ export class FxSystem {
   }
 
   /** Plays crisp Elemental Reaction combo feedback! */
-  public playElementReaction(kind: ElementReactionKind, x: number, y: number): void {
+  public playElementReaction(kind: ElementReactionKind, x: number, y: number, onWave=false): void {
     if (kind === 'electro_charge') {
-      this.spawnRing(x, y, 14, 92, [0.46, 0.86, 1.0, 0.95], 0.48, 5, false, true);
+      if (!onWave) this.spawnRing(x, y, 14, 92, [0.46, 0.86, 1.0, 0.95], 0.48, 5, false, true);
       this.spawnBeam(x - 56, y - 42, x + 56, y + 36, 36, [0.58, 0.90, 1.0, 0.95], 0.36, 4, true);
       this.spawnSparks(x, y, 16, [0.55, 0.90, 1.0, 1.0], 210, 7, 0.45, 40, 'star', true);
     } else if (kind === 'melt_armor') {
       this.spawnSlash(x, y, 124, 42, -0.45, [1.0, 0.55, 0.18, 0.95], 6, 0.40, true);
-      this.spawnSparks(x, y, 18, [1.0, 0.72, 0.25, 1.0], 220, 9, 0.52, 160, 'shard', true);
+      this.spawnSparks(x, y, onWave ? 6 : 18, [1.0, 0.72, 0.25, 1.0], 220, 9, 0.52, 160, 'shard', true);
     } else if (kind === 'verdant_bloom') {
-      this.spawnRing(x, y, 14, 84, [0.35, 0.96, 0.66, 0.92], 0.55, 5, true, true);
+      if (!onWave) this.spawnRing(x, y, 14, 84, [0.35, 0.96, 0.66, 0.92], 0.55, 5, true, true);
       this.spawnSparks(x, y, 14, [0.45, 1.0, 0.75, 0.95], 120, 7, 0.62, -60, 'star', true);
     } else {
-      this.spawnRing(x, y, 16, 98, [0.95, 0.72, 0.32, 0.95], 0.48, 7, false, true);
+      if (!onWave) this.spawnRing(x, y, 16, 98, [0.95, 0.72, 0.32, 0.95], 0.48, 7, false, true);
       this.spawnSparks(x, y, 18, [0.92, 0.66, 0.30, 1.0], 240, 10, 0.55, 220, 'shard', false);
     }
   }
 
-  public playDeathShatter(x: number, y: number): void {
+  public playDeathShatter(x: number, y: number, onWave=false): void {
+    if (onWave) {
+      // The shock front has already passed. Let the seal flake away
+      // without a second hit ring or five consecutive camera kicks.
+      this.spawnSparks(x,y,13,[.97,.62,.36,.92],124,6,.53,87,'shard',true);
+      return;
+    }
     this.addShake(7);
     this.spawnSlash(x, y, 130, 56, 0.25, [0.08, 0.06, 0.14, 0.85], 5, 0.55, false);
     this.spawnSparks(x, y, 26, [0.95, 0.58, 0.32, 0.95], 210, 10, 0.72, 120, 'shard', true);

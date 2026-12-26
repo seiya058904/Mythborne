@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>封神录 · V7.0 演武图鉴</title>
+<style>
+*{box-sizing:border-box}html{scroll-padding-top:68px;background:#081313;color:#efe6d5;--mint:#92dcc3;--gold:#f1c980;--low:#acbdb6;--wire:#cead7340}
+body{margin:0;font:16px/1.72 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;background:radial-gradient(ellipse at 78% 2%,#3d372437,transparent 38rem),linear-gradient(#10262477,#081313 80rem)}
+h1,h2,h3,.brand{font-family:"STKaiti","KaiTi","Kaiti SC",serif;font-weight:600;margin:0;color:#ffeecc;line-height:1.22}
+h1{font-size:clamp(32px,5vw,66px);letter-spacing:.055em}
+h2{font-size:clamp(28px,3.4vw,42px);letter-spacing:.055em;margin:4px 0 14px}h3{font-size:23px;margin-bottom:8px}
+main,header>div{max-width:1220px;margin:auto;padding-inline:clamp(16px,4vw,48px)}
+header{position:sticky;top:0;background:#081819f7;z-index:10;border-bottom:1px solid var(--wire)}
+header>div,.row,.menu,.tabs{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header>div{min-height:58px;justify-content:space-between}
+.brand{font-size:24px;color:var(--gold);letter-spacing:.1em}
+.brand i{font:700 12px/1.25 system-ui;letter-spacing:0;background:#8b3526;padding:3px 6px;border:1px solid #ebae7d66;vertical-align:middle}
+a{color:var(--low);font-size:14px;text-decoration:none}a:hover{color:var(--gold)}
+section{padding:clamp(34px,5vw,66px) 0;border-bottom:1px solid var(--wire)}
+section:first-child{padding-top:34px}
+p{margin:8px 0 16px;color:#cdcec1;max-width:53em}
+small,.note{font-size:14px;color:var(--low)}.over{color:var(--gold);letter-spacing:.15em;font-size:14px;font-weight:bold}
+button,select{font:inherit;cursor:pointer;min-height:40px;border:1px solid #43605a;background:#102725;color:#f1e7cf;border-radius:3px;padding:6px 14px}
+button:hover{border-color:#e8bd7d}button[aria-pressed=true]{background:#efd09b;color:#2b2012;box-shadow:inset 0 0 0 2px #e9ba7c;border-color:#ffe0ac}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
+.tabs{gap:7px;margin:16px 0}.tabs button{font-size:14px}
+.screen{display:grid;grid-template-columns:minmax(0,1fr) 224px;border:1px solid #7d6742;background:#050d0e;margin-top:25px;overflow:hidden}
+#films{display:flex;flex-direction:column;padding:10px;background:#0c211f;gap:0;margin:0}
+#films button{text-align:left;display:flex;gap:16px;align-items:center;flex:1;justify-content:space-between;border:0;border-bottom:1px solid #b8cfad1c;border-radius:0;background:none;font-size:16px;box-shadow:none}
+#films button[aria-pressed=true]{color:var(--gold);background:linear-gradient(90deg,#71572966,transparent);box-shadow:inset 2px 0 #f8ce7d}
+#films button:hover{background-color:#ffffff0c}
+#films button::after{content:'◇';color:#7e9786}#films button[aria-pressed=true]::after{content:'▶';font-size:13px;color:var(--gold)}
+video{width:100%;aspect-ratio:16/9;display:block;object-fit:contain;background:#030808;align-self:center}video.phone{height:clamp(355px,64vh,730px)}
+#filmText{color:#f1dfbd;flex:1;min-width:230px}.barline{border-bottom:1px solid #424932;padding:4px 0 10px}
+#rates button{padding:4px 12px;font-size:14px;min-height:35px}.row{justify-content:space-between}
+.compare{position:relative;max-height:76vh;height:clamp(280px,52vw,613px);background:#030b0c;isolation:isolate;border:1px solid var(--wire);--cut:50%;overflow:hidden}
+.compare img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.compare img:first-child{clip-path:inset(0 calc(100% - var(--cut)) 0 0);z-index:1}
+.compare input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:ew-resize;z-index:3}
+.compare:focus-within{outline:2px solid var(--gold)}
+.compare label{position:absolute;z-index:2;left:var(--cut);top:0;height:100%;border-left:2px solid #ffe4aa;pointer-events:none;filter:drop-shadow(0 1px 4px #000)}
+.compare label::before{content:'‹  ›';position:absolute;top:48%;left:-21px;text-align:center;width:40px;height:40px;line-height:36px;border:1px solid #ffe4aa;background:#182522;color:var(--gold);font-size:22px;border-radius:50%}
+.compare.narrow{height:min(74vh,780px)}.compare span{position:absolute;z-index:2;top:9px;background:#020b0de0;padding:2px 10px;border:1px solid #b69156;color:var(--gold);font-size:13px}
+#leftTag{left:10px}#rightTag{right:10px}
+.split{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(250px,1fr);gap:clamp(16px,3vw,40px);align-items:center;margin-top:22px}
+#roster{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}#roster button{min-height:34px;font-size:14px;padding:3px}
+#painting{width:100%;height:clamp(290px,36vw,505px);object-fit:contain;background:#050e0e;display:block}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:25px}
+.nums div{border-top:1px solid #b49250;padding-top:11px}
+.nums strong{display:block;font:600 clamp(25px,4vw,42px)/1.3 Georgia,serif;color:var(--mint);font-variant-numeric:tabular-nums}
+.chart{margin:18px 0 28px}.chart>div{display:grid;grid-template-columns:6em 1fr 5em;align-items:center;gap:10px;margin:12px 0;font-variant-numeric:tabular-nums}.chart b{text-align:right;color:var(--gold)}
+.track{height:14px;background:#223634}.track div{height:100%;background:#ac8c56;transition:width .4s}.chart>div:last-child .track div{background:#79c4aa}
+table{font-size:15px;width:100%;border-collapse:collapse;line-height:1.4}
+td,th{padding:11px 6px;border-bottom:1px solid var(--wire);text-align:right;font-variant-numeric:tabular-nums;font-weight:400}
+td:first-child,th:first-child{text-align:left}th{color:var(--gold)}td:last-child{color:var(--mint)}.warn{color:#f7a288!important}
+blockquote{border-left:2px solid #c18e52;color:#fbdfb4;padding:8px 17px;background:#523b211f;margin:20px 0;font-size:15px}
+details{padding:14px 0;border-top:1px solid var(--wire)}summary{cursor:pointer;color:var(--gold);font-weight:600}
+footer{padding:25px 0 52px;color:var(--low);text-align:center}
+@media(max-width:870px){.screen{display:flex;flex-direction:column}#films{display:grid;grid-template-columns:repeat(3,1fr)}#films button{padding:6px;gap:3px;font-size:14px}
+.split{grid-template-columns:1fr;gap:14px}#roster{grid-template-columns:repeat(6,1fr)}}
+@media(max-width:600px){body{font-size:15px}.brand{font-size:19px}.menu{gap:11px}a{font-size:13px}header>div{gap:5px;min-height:51px}.tabs button{padding:6px 9px}.nums{gap:10px}.nums small{font-size:12px}
+#roster{grid-template-columns:repeat(4,1fr)}#roster button{min-height:39px}
+.compare{height:54vw}#painting{height:auto;max-height:60vh}
+#films button{font-size:13px;justify-content:center}#films button::after{display:none}
+td,th{padding:9px 2px;font-size:13px}.row{gap:7px}.chart>div{grid-template-columns:5em 1fr 4em}.screen{margin-top:15px}#rates{margin:0}
+.brand i{display:none}.compare span{opacity:.8;font-size:11px;padding:0 5px}.barline{padding-bottom:14px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head>
+<body><header><div><a class="brand" href="#watch">封神录 <i>V7.0</i></a>
+<nav class="menu"><a href="#watch">实录</a><a href="#changes">对比</a><a href="#hero">神将</a><a href="#result">实测</a><a href="#checks">验收</a></nav></div></header>
+<main>
+<section id="watch">
+<div class="over">MYTHBORNE　/　V7.0　演武图鉴</div>
+<h1>一斧开天，六将应声</h1>
+<p>先看罗睺，再看两边。斧刃只落一次，冲击从落点一路传到后排。</p>
+<div class="screen"><video id="stage" playsinline controls preload="metadata" aria-label="战斗实录"></video><div id="films"></div></div>
+<div class="row barline"><p id="filmText"></p><div class="tabs" id="rates"></div></div>
+<small>实战从浏览器连续录制，保留原声。片段按招式截取，报告内压缩为每秒 30 帧。慢放只改变录像播放速度。</small>
+<details><summary>这六张牌，哪一张先挨打？</summary>
+<p>下面是横版这场的实测时刻，从落斧起算。血条清空后才开始退场。罗睺活了下来。</p>
+<div id="hits"></div><p class="note">单位为秒。数字和受击来自不同的画面采样点，可能相差一帧。相同距离共用一拍。</p></details>
+</section>
+<section id="changes"><div class="over">01　细节对照</div><h2>拖动金线，看同一处</h2>
+<div class="tabs" id="pairs"></div><div class="compare" id="compare">
+<img id="old" alt="修改前"><img id="new" alt="修改后"><label for="slider"></label>
+<span id="leftTag"></span><span id="rightTag"></span><input type="range" min="0" max="100" value="50" id="slider" aria-label="改前画面占比"></div>
+<p id="pairText"></p><small>首页用 V6.1 和 V7 实机对照。其他页面保留本轮修整前后的画面，战报使用同一份实战数据重放。</small>
+</section>
+<section id="hero"><div class="over">02　全屏演出</div><h2>二十六将，各有来处</h2>
+<p>每人都能切换绝技、专属技和横竖屏。这里收录的是证道形态的出场帧。</p>
+<div class="split"><div><div class="row"><div class="tabs" id="kind"></div><div class="tabs" id="view"></div></div><img id="painting" alt=""><h3 id="title"></h3></div><div id="roster"></div></div>
+<p class="note">这些图由游戏的分镜工具定点截取。初相与证道各检查五个时刻。整招的连贯性请看上面的实战片段。</p></section>
+<section id="result"><div class="over">03　阵容与数值</div><h2>同样的队伍，重新打一遍</h2>
+<p>沿用相同的阵容、养成、站位、敌人和随机种子。选一支队伍，看看哪一步改变了结果。</p>
+<div class="row"><select id="group" aria-label="样本组"></select><div id="metric" class="tabs"></div></div>
+<div id="bars" class="chart"></div><p id="balance"></p>
+<div class="nums"><div><strong>14,580</strong><small>每版对照场景</small></div><div><strong id="turns"></strong><small>由负转胜</small></div><div><strong id="losses"></strong><small>由胜转负</small></div></div>
+<p class="note">四轮一共运行 58,320 场，使用正式战斗引擎。上方的场数和翻盘数始终按全样本统计，各子组不能相加。没有重跑 V6.1 全套排行和协同矩阵。</p>
+<blockquote>太初保留强项。盘古持盾时反击，女娲靠复活和增益带队，直接伤害仍为零。无尽 96–111 重天的随机阵容只赢了 9 / 1,600 场，极高层仍很挑阵容。</blockquote>
+<div class="split"><div><h3>智能出牌</h3><p>智能默认开启。选牌时会考虑剩余灵力、下张牌、队友血线和技能顺序。</p>
+<div id="ai"></div></div>
+<div><h3>谁来接下一招</h3><p>借风、火引让队友接力打出灼烧。净衣、戒印把防守和控怒串起来。下表是另选 384 场，比较加入这四个状态前后。</p>
+<div id="effects"></div><p class="note">表中为胜场。两支代表队是全部样本的子集。智能出牌采用另一份 4,000 组对照。</p></div></div>
+<p class="note">无人倒下就先用复活专属的次数从 178 降至 85。这些技能还可以治疗。总胜场多 11，部分楼层有回落，不能据此认定每次都选到了最优解。</p></section>
+<section id="checks"><div class="over">04　实机复核</div><h2>看得清，也要跟得上</h2>
+<div class="nums" id="perf"></div>
+<p>上面是落斧前 0.25 秒到落斧后 1.7 秒间，浏览器两次绘制回调的最大间隔。用同一台电脑和同一组敌人，数字越小，停顿越短。早期尖角闪光改用柔光，伤害字保留。</p>
+<h3>横竖屏的完整战斗</h3><div id="stats"></div>
+<p class="note">无尽第 20 重天，同一存档和种子 3201。原片按 60 帧目标录制，表中是整段原片的实际帧率与帧间隔，包含进入战斗的加载。95% 表示每 100 个间隔约有 95 个不超过这个数。录屏和游戏的计时不同。</p>
+<details open><summary>这次检查覆盖了什么</summary>
+<p id="coverage"></p>
+<p>默认 1 倍看完整演出，2 倍加快，极速优先结算。单独核对了智能、手动、切换速度、减少动态与跳过特写。实战检查结算、奖励、存档和图形错误。</p>
+<p>战斗和首领曲保留主段循环，删去尾部杂段。演出中不再额外压低音乐，非战斗曲保留。试听可切换上面的新旧悟空片段。原片音量受系统与播放器影响。</p>
+<p>首页和战场保留完整卡牌。全屏使用角色原画和场景，回场后用程序绘制斧光、波纹、雷火等。部分绘画由 AI 辅助制作。特效设计参考自有 FX Rush 项目，素材来源与许可另见游戏清单。</p></details>
+<details open><summary>还没覆盖的地方</summary>
+<p>竖屏是在桌面 Chrome 模拟手机尺寸和触摸，未在实体手机、Safari 和低端移动显卡上验证。首次进场仍可能停顿。悟空首击回扫在横版母片 46.97 秒处有一次约 44 毫秒的间隔。演出图集不等于每位神将都完成整局录像。极端叠加状态、原画手指与武器边缘仍可能出现细节问题。</p></details>
+</section><footer>封神录　·　V7.0　／　此页含本地图片、数据与录像，可离线查看。</footer></main>
+<script>
+'use strict'
+const D=__DATA__
+const $=id=>document.getElementById(id),num=n=>n.toLocaleString('zh-CN')
+function tabs(id,labels,fn,start=0){
+ const host=$(id)
+ function mark(i){
+   Array.from(host.children).forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
+   fn(i)
+ }
+ labels.forEach((key,i)=>{
+   let b=document.createElement('button')
+   b.textContent=key
+   b.onclick=()=>mark(i)
+   host.append(b)
+ })
+ mark(start)
+}
+const stage=$('stage')
+let rate=1
+tabs('films',D.clips.map(t=>t[0]),i=>{
+ const [name,caption,clip]=D.clips[i]
+ stage.pause()
+ stage.classList.toggle('phone',clip.phone)
+ stage.poster=clip.poster
+ stage.src=clip.clip
+ stage.defaultPlaybackRate=stage.playbackRate=rate
+ stage.setAttribute('aria-label',name+'实录')
+ $('filmText').textContent=caption
+ if(navigator.userActivation?.isActive)stage.play().catch(()=>{})
+})
+tabs('rates',['慢放 ½','原速','加快 2×'],i=>{
+ rate=[.5,1,2][i]
+ stage.defaultPlaybackRate=stage.playbackRate=rate
+},1)
+function table(id,heads,rows){
+ const mk=(l,tag)=>'<tr>'+l.map(t=>'<'+tag+'>'+t+'</'+tag+'>').join('')+'</tr>'
+ $(id).innerHTML='<table><thead>'+mk(heads,'th')+'</thead><tbody>'+rows.map(l=>mk(l,'td')).join('')+'</tbody></table>'
+}
+table('hits',['目标','震动','数字','血条归零','退场'],D.health.map(([hero,...t])=>[hero,...t.map(x=>x==null?'—':x.toFixed(3))]))
+$('slider').oninput=()=>{ $('compare').style.setProperty('--cut',$('slider').value+'%') }
+tabs('pairs',D.pairs.map(t=>t[0]),i=>{
+ const [name,tip,b,a,l,r]=D.pairs[i]
+ $('old').src=b
+ $('new').onload=()=>{
+   const im=$('new')
+   $('compare').classList.toggle('narrow',im.naturalHeight>im.naturalWidth)
+ }
+ $('new').src=a
+ $('leftTag').textContent=l
+ $('rightTag').textContent=r
+ $('pairText').textContent=tip
+ $('slider').value=50
+ $('slider').oninput()
+})
+let who=0,kind=1,view=1
+function portrait(){
+ const row=D.heroes[who],name=row[0]+' · '+row[kind][0]
+ $('painting').src=row[kind][view]
+ $('painting').alt=name
+ $('title').textContent=name
+}
+tabs('kind',['绝技','专属技'],i=>{kind=i+1;portrait()})
+tabs('view',['横版','竖版'],i=>{view=i+1;portrait()})
+tabs('roster',D.heroes.map(h=>h[0]),i=>{who=i;portrait()},Math.max(0,D.heroes.findIndex(h=>h[0]==='猪八戒')))
+const r=D.results,group=$('group')
+Object.keys(r.groups).forEach(n=>group.add(new Option(n,n)))
+let metric=0
+function chart(){
+ const vals=r.groups[group.value]
+ const series=vals.map(v=>metric===3?v[4]/v[0]:v[metric+1])
+ const unit=metric===3?' 轮':' 场'
+ const print=x=>(metric===3?x.toFixed(2):num(x))+unit
+ const max=metric===3?Math.max(...series,1):vals[0][0]
+ $('bars').innerHTML=series.map((v,i)=>'<div><span>'+['V6.1','机制修整','智能出牌','V7.0'][i]+'</span><div class="track"><div style="width:'+100*v/max+'%"></div></div><b>'+print(v)+'</b></div>').join('')
+ const delta=series.at(-1)-series[0]
+ $('balance').textContent=group.value+'，每版 '+num(vals[0][0])+' 场。V7 的'+['胜场','超时','团灭','平均轮数'][metric]+(Math.abs(delta)<.005?'没有变化':(delta>0?'多 ':'少 ')+print(Math.abs(delta)))+'。'
+}
+group.onchange=chart
+tabs('metric',['胜场','超时','团灭','平均轮数'],i=>{metric=i;chart()})
+$('turns').textContent=num(r.turns[0])
+$('losses').textContent=num(r.turns[1])
+table('ai',['关卡','对照组数','旧胜场','新胜场'],r.ai.map(([n,...xs])=>[n,...xs.map(num)]))
+table('effects',['阵容','加入前','加入后'],r.effects)
+document.querySelectorAll('#ai tbody tr').forEach(row=>{
+ if(+row.cells[2].textContent.replace(',','')>+row.cells[3].textContent.replace(',',''))row.cells[3].className='warn'
+})
+$('perf').innerHTML=D.gaps.map((t,i)=>'<div><strong>'+t+' ms</strong><small>'+['横版修复前','横版修复后','竖版修复后'][i]+'</small></div>').join('')
+table('stats',['实录','帧 / 秒','95%','最长','结算'],D.filmstats.map(([hz,p95,max,round,settled],i)=>[i?'竖屏':'横屏',hz.toFixed(1),p95.toFixed(1)+' ms',max.toFixed(1)+' ms',settled?round+' 轮':'未完成']))
+const [h,b]=D.checks
+$('coverage').textContent='神将 '+h[0]+' 组，首领和敌兵 '+b[0]+' 组。共 '+num(h[2]+b[2])+' 帧，标题检查通过 '+(h[1]+b[1])+' 组。抽样文字重叠 '+(h[3]+b[3])+' 处。'
+</script></body></html>

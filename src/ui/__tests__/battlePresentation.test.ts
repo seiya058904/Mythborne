@@ -6,7 +6,8 @@ import { BattlePresentation } from '../battlePresentation';
 // The presentation layer places numbers without reading browser geometry.
 class Mark {
   style = { left:'', top:'', setProperty() {} };
-  classList = { toggle() {} };
+  className = '';
+  classList = { toggle() {}, contains: (token: string) => this.className.split(/\s+/).includes(token) };
   dataset = {};
   textContent = '';
   children: Mark[] = [];
@@ -21,6 +22,16 @@ class Mark {
 describe('shield contact callouts',()=>{
   beforeEach(()=>{vi.stubGlobal('document',{createElement:(tag:string)=>new Mark(tag)});});
   afterEach(()=>vi.unstubAllGlobals());
+  it('keeps a short back-row boon over its owner on a portrait board',()=>{
+    const layer=new Mark('main');
+    const p=new BattlePresentation();
+    p.callout(layer as unknown as HTMLElement,{
+      x:261,y:515,text:'蓄势·1',label:'蓄势·1',cls:'ft-buff',emphasis:'minor',targetUid:'rear',
+      unitSlot:{x:195,y:575,midline:345}
+    },390,844);
+    expect(parseFloat(layer.children[0].style.left)).toBe(195);
+    expect(parseFloat(layer.children[0].style.top)).toBeGreaterThan(535);
+  });
   it.each([[320,568,187],[390,844,261]])('separates a blocked follow-up on a %i px row', (width,height,y)=>{
     const layer=new Mark('main');
     const p=new BattlePresentation();

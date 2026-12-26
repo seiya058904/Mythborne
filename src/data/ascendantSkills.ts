@@ -114,19 +114,19 @@ export const CHAMPIONS: Record<string, DeityDef> = {
     baseStats: { hp: 1780, atk: 192, def: 111, spd: 113, crit: .14, critDmg: 1.55 },
     passive: {
       key: 'tang_sanzang_sutra', name: '清心梵音',
-      desc: '唐僧在阵时，每轮自动为首名因眩晕或封法受阻的队友解除控制，并叠加1层蓄势（下次绝技/专属威力+8%，可对自己生效）。',
+      desc: '每轮为首名因眩晕或封法受阻的队友解控并蓄势1层（下次绝技或专属威力+8%，含自身）。治疗招式赠净衣，挡1次敌将减益并返还戒印，均持续2轮。下招命中消印可驱散1个增益并窃取至多25怒。',
     },
     basic: {
       id: 'tang_sanzang_basic', name: '紫金钵·甘露', kind: 'basic', target: 'lowest_ally',
-      desc: '为气血比例最低的队友恢复唐僧攻击力{healRatio}的气血，回复12点怒气，并使其暴击率提高12%，持续2轮。',
+      desc: '为气血比例最低的队友恢复唐僧攻击力{healRatio}的气血，回复12点怒气，附加净衣并提升12%暴击率，持续2轮。',
       rageGain: 38, rageCost: 0, power: 0, vfx: 'guanyin_dew', propId: 'prop_golden_bowl',
-      healRatio: 1.24, rageGrant: 12, allyStatuses: [{ kind: 'crit_up', turns: 2, value: .12 }],
+      healRatio: 1.24, rageGrant: 12, allyStatuses: [{ kind: 'crit_up', turns: 2, value: .12 }, { kind:'sutra', turns:2, value:1 }],
     },
     ultimate: {
       id: 'tang_sanzang_ult', name: '大乘心经·渡厄', kind: 'ultimate', target: 'all_allies',
-      desc: '经文护佑全队，以唐僧攻击力的{healRatio}治疗，净化2个减益并为全队各叠加1层蓄势。此后2轮，每轮末恢复各自气血上限的12%。',
+      desc: '经文护佑全队，以唐僧攻击力的{healRatio}治疗，净化2个减益，各蓄势1层并获2轮净衣。此后2轮，每轮末恢复各自气血上限的12%。',
       rageGain: 0, rageCost: 100, power: 0, vfx: 'golden_bell', propId: 'prop_khakkhara',
-      healRatio: 1.84, cleanseCount: 2, allyStatuses: [{ kind: 'regen', turns: 2, value: .12 }],
+      healRatio: 1.84, cleanseCount: 2, allyStatuses: [{ kind: 'regen', turns: 2, value: .12 }, { kind:'sutra', turns:2, value:1 }],
     },
     exclusive: {
       cost: 1, subtitle: '紧箍咒 · 封法破绽',
@@ -147,11 +147,11 @@ export const CHAMPIONS: Record<string, DeityDef> = {
 export const AWAKENING_GIFTS: Record<string, { name: string; desc: string }> = {
   pangu: {
     name: '开天清浊',
-    desc: '持盾施放绝技或专属技时，斧锋对每名命中后仍在阵的敌人追加真实伤害，相当于出手时护盾值的50%。不消耗护盾。',
+    desc: '绝技或专属技命中后，对存活目标追加出手护盾值50%的真伤，保留护盾。装备开天斧时改为耗尽出手护盾，追加其150%的穿盾真伤。',
   },
   nuwa: {
     name: '五色还魂',
-    desc: '绝技可先复活1名队友至45%气血并回复35点怒气，专属技改为复活全部阵亡队友至60%气血并各回复35点怒气；触发造化免死时，同列队友额外获得2层造化；每轮初满层补天契且气血≥70%的核心输出回复22点怒气并叠加1层蓄势。',
+    desc: '绝技复活1人至45%气血，专属技复活全员至60%气血，复活各回35怒。造化免死时同列队友得2层造化。\n满契轮初气血≥70%时回22怒，触发补天契救援时回35怒，均得1层蓄势。满契且蓄势时，攻击型绝技或专属技消耗2层契，本招穿盾，契约直伤加成改为100%。',
   },
   fuxi: {
     name: '河图归位',

@@ -95,7 +95,7 @@ function behind(gl:GlEngine,f:Lens) {
     jet(gl,'bolt',p(207+28*move,-31),p(138,164),w*(.299+.465*move),a*(.24+.408*move));
   } else if(id==='yunxiao'||id==='ao_bing'||id==='boss_aobing'||id==='enemy_yaksha'){
     lightMap(gl,'tide',p(161,102),d*w*.834,w*.877,d*(t-.441),a*.802);
-  } else if(id==='sun_wukong' || id==='niu_mowang' || id==='boss_niumowang' || id==='zhu_bajie'){
+  } else if(id==='sun_wukong' || id==='boss_niumowang'){
     const k=Math.sin(t*3.8)*17;
     gl.drawStroke('brocade',1,p(41,97),p(-98,93+k),p(123,25-k),p(-55,13+14*t),
       w*.083,a,t*3.67,WHITE);
@@ -148,11 +148,6 @@ export function drawSignature(gl:GlEngine,f:Lens,back:boolean){
   if(a<.013)return;
   if(!card&&!f.reduced)drift(gl,f,back);
   if(back) {
-    if(id==='zhu_bajie'&&!lit) {
-      const angle=f.roll+d*(-.259+.098*Math.sin(t*4.73));
-      const pivot=registration(f,111,-7);
-      gl.drawRakeHead(extend(pivot,angle,d*w*.161),d*w*.449,angle,pivot,registration(f,154,71),a);
-    }
     if(!card&&!f.reduced)behind(gl,f);
     return;
   }
@@ -164,17 +159,11 @@ export function drawSignature(gl:GlEngine,f:Lens,back:boolean){
   const pulse=Math.sin(smooth((t-.192)/.643)*Math.PI);
   const shine=(.204+.796*pulse)*a*(card?.61:1);
   if(id==='hou_yi'&&lit) {
-    // The second portrait is after the release. Its feathered missile
-    // enters near the lowered bow, extending the angle of the archer's gaze.
-    const u=smooth((t-.31)/.547);
-    const aim=p(69+279*u,161-134*u);
-    const theta=f.roll+(d===1?-.449:Math.PI+.449);
-    const size=w*(.763+.246*(1-u)),light=a*Math.sin(Math.PI*u);
-    if(light>.004){
-      jet(gl,'arrow',extend(aim,theta,-size*1.238),aim,size*.282,light*.861);
-      gl.drawProps([{propId:'prop_sun_arrow',...extend(aim,theta,-.47*size),
-        w:size,h:size/3,rot:theta,tint:[1,1,1,light]}]);
-    }
+    // The bow has already released. Follow its carved golden limb with a
+    // glint, keeping flying arrows for the shot over the actual battlefield.
+    const u=smooth((t-.216)/.51);
+    lightMap(gl,'gold',p(85+94*u,167-34*u),w*.165,w*.114,-d*.31,shine*.713);
+    lightMap(gl,'splinters',p(131,24),w*.129,w*.127,t*.41,shine*.611);
   } else if(id==='sun_wukong') {
     // Trace the engraved crown and the cylinder separately.
     if(lit){
@@ -227,15 +216,19 @@ export function drawSignature(gl:GlEngine,f:Lens,back:boolean){
         lightMap(gl,'blade',p(x,y),w*.096,w*.247,d*(x-107)*.005,shine*flicker);
       }
     } else {
-      jet(gl,'gold',finger,p(193,99),w*.066,shine*.548);
+      lightMap(gl,'splinters',finger,w*.128,w*.133,t*.41,shine*.723);
     }
   } else if(id==='boss_luohou'){
     lightMap(gl,'nightLotus',finger,w*.39,w*.327,0,shine*.491);
   } else if(id==='yunxiao'||id==='guanyin'||id==='ao_bing'&&lit){
     const mist=extend(finger,-Math.PI*.5,w*(.026+.041*pulse));
     lightMap(gl,id==='guanyin'?'jade':'tide',mist,w*.183,w*.192,.4*t,shine*.827);
+  } else if(id==='zhu_bajie') {
+    const surf=shine*smooth((t-.242)/.418);
+    flow(gl,'sea',p(-11,166),p(77,172),p(194,104),w*.217,surf*.93,t*5.7);
+    lightMap(gl,'frost',finger,w*.312,w*.18,-.46*d,surf*.632);
   } else if(id==='pangu'||id==='xingtian'||id==='boss_niumowang'){
-    lightMap(gl,id==='xingtian'&&lit?'frost':'gold',eye,w*.228,w*.052,.032,shine*.774);
+    lightMap(gl,'splinters',eye,w*.146,w*.084,.032,shine*.53,[1,.57,.23]);
     if(id==='pangu'&&lit)lightMap(gl,'fault',finger,w*.404,w*.365,t*.109,shine*.719);
   } else if(id==='wen_zhong'||id==='boss_wenzhong'||id==='leizhenzi'){
     const from=lit&&id==='leizhenzi'?p(196,72):eye;

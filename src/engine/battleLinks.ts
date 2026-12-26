@@ -18,9 +18,19 @@ export function corePressure(id:string, atk:number, crit:number, critDmg:number,
     (.45*basic.power+.55*peak) * reach * (1+Number(!!ultimate.ignoreShield)*.07);
 }
 
-export const LINK = {bonus:.12, max:3, threshold:.35, rescue:.18, healthy:.70, rage:22};
+export const LINK = {bonus:.12, max:3, threshold:.35, rescue:.18, healthy:.70, rage:22, release:1, rescueRage:35};
 export const DUEL = {bonus:.10, defPen:.05, max:4, price:.10, burst:.16};
 export const RESERVE = {bonus:.08, max:3};
+
+// Repeatable sources only. One-off guardian shields are too hand-dependent
+// to assume when estimating the value of a counter-based loadout.
+export function suppliesShields(id: string, awakened = false): boolean {
+  const hero = DEITIES[id];
+  if (!hero) return false;
+  if (id === 'sha_wujing' || id === 'ao_bing' || id === 'guanyin') return true;
+  if (awakened && (id === 'sun_wukong' || id === 'nezha')) return true;
+  return [hero.basic, hero.ultimate, hero.exclusive.skill].some(s => !!(s.shieldRatio || s.selfShieldMaxHpRatio));
+}
 
 export function statusFrame(target: BattleUnit, events: BattleEvent[], kind: StatusKind, label = '', applied = false,
   pulse?: SkillPulse, hpAfter?: number) {

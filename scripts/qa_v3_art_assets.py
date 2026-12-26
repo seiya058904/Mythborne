@@ -59,6 +59,17 @@ def atlas(name: str) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray]]:
         assert frames[key][:, :, 3].any(), f"empty cell {key}"
         if mask is not None:
             materials[key] = mask[cell]
+    if name == "treasures":
+        grounds = json.loads((ROOT / "src/ui/cardGrounds.json").read_text(encoding="utf-8"))
+        assert (width, height) == (grounds["width"], grounds["height"])
+        assert set(grounds["scenes"]) == {"postnatal", "innate", "supreme", "chaos", "art", "array", "guardian"}
+        for key, f in grounds["scenes"].items():
+            x, y, w, h = (f[k] for k in ("x", "y", "w", "h"))
+            assert 0 < x < x + w < width and 0 < y < y + h < height, key
+            assert not occupied[y-1:y+h+1, x-1:x+w+1].any(), f"overlapping scene {key}"
+            cell = np.s_[y:y+h, x:x+w]
+            assert np.array_equal(art[cell], np.asarray(treasures.paint_ground(key, w, h))), key
+            occupied[cell] = True
     assert not art[:, :, 3][~occupied].any(), name
     return frames, materials
 

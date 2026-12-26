@@ -1,7 +1,6 @@
-import { landscapes, vistaStyle } from './landscapes';
+import { landscapes } from './landscapes';
 import { assetUrl } from '../assets';
-import { DEITIES, ELEMENT_INFO } from '../data/deities';
-import { deityAspect } from '../data/apotheosis';
+import { nameplate } from './portraitStudy';
 import { closeUpId, closeUpPath, drawPrelude, preludeOpacity } from '../render/battlePrelude';
 import { calloutLifetime, calloutSpeed, type BattleChoreographer, type CinematicBanner, type FloatingCallout, type UnitVisualState } from '../render/choreographer';
 import { formationCaption, motionScale, smooth, type ArenaProjection, type Point } from '../render/battleMotion';
@@ -9,46 +8,7 @@ import type { FxSystem } from '../render/fxSystem';
 import { battleLayout, type BattleLayout } from './battleLayout';
 import type { GlEngine } from '../render/glEngine';
 import type { SettingsData } from '../types';
-import { escapeHtml } from './ornament';
 import './battlePresentation.css';
-
-function nameplate(b: CinematicBanner): string {
-  const d = b.deityId && DEITIES[b.deityId];
-  if(d && b.tag==='phase' && landscapes[d.id]){
-    const art=closeUpPath(d.id==='boss_luohou'?'boss_luohou_awakened':d.artId);
-    return `<div class="phase-scroll" style="--phase:${ELEMENT_INFO[d.element].color}">
-      <div class="phase-print" style="${vistaStyle(d.id)}"></div>
-      <div class="phase-portrait" style="background-image:url('${assetUrl('./assets/'+art)}')"></div>
-      <div><small>${d.name} · 第二相</small><strong>${escapeHtml(b.title)}</strong></div>
-    </div>`;
-  }
-  if (!d || (b.tag !== 'ultimate' && b.tag !== 'exclusive')) {
-    return `<div class="battle-edict" style="--accent:${b.accentHex}">
-      <small>${escapeHtml(b.kicker)}</small><strong>${escapeHtml(b.title)}</strong>
-    </div>`;
-  }
-  const enemy = b.team === 'enemy';
-  const aspect = deityAspect(d.id, !!b.awakened);
-  const title = b.title.replace(/[【】]/g, '').trim();
-  const chars = [...title].map((c, i) => `<span style="--i:${i}" data-glyph="${escapeHtml(c)}">${escapeHtml(c)}</span>`).join('');
-  const rage=b.tag==='ultimate';
-  const blossom=['nuwa','guanyin','tang_sanzang','baize','laojun','nezha','hong_haier'].includes(d.id);
-  const wrath=['sun_wukong','hou_yi','pangu','niu_mowang','xingtian','boss_niumowang'].includes(d.id);
-  const flourish=blossom?1:wrath?2:d.element==='water'||d.element==='thunder'?3:0;
-  const crest=enemy?3:blossom?0:wrath?1:2;
-  const epithet=b.deityId==='boss_luohou' && (b.bossPhase??1)>1?'灭世魔祖':aspect.title;
-  const legend=rage&&b.awakened&&b.awakening ? `<div class="cut-rule"><b>${escapeHtml(b.awakening)}</b></div>`:'';
-  return `<div class="cut-in cinema ${enemy?'from-east':''} ${b.awakened?'is-awakened':''}"
-      data-caster="${d.id}" data-strike="${b.tag}" data-element="${d.element}" data-finish="${aspect.finish}"
-      style="--paper:${(rage?flourish:0)*100/3}%;--crest:${crest*100/3}%;--prism:${aspect.color};--count:${Math.max(4, title.length)}">
-    <div class="cut-name">
-      ${rage?'<i class="cut-crown"></i>':''}
-      <div class="cut-credit"><span>${escapeHtml(epithet)}</span><b>${escapeHtml(d.name)}</b><em>${rage?'满怒绝技':'神将专属'}</em></div>
-      <div class="cut-title">${chars}</div>
-      ${legend}
-    </div>
-  </div>`;
-}
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(n, hi));
 
@@ -83,6 +43,7 @@ interface FloatingNumber {
   force?: number;
   follow?: HTMLElement;
   turboSlot?: FloatingCallout['turboSlot'];
+  driftX?: number;
   unitSlot?: FloatingCallout['unitSlot'];
   captionTeam?: FloatingCallout['captionTeam'];
   compact?: boolean;
@@ -101,7 +62,7 @@ interface FloatingNumber {
   lift: number;
 }
 
-type Lens = Pick<BattleChoreographer, 'camZoom' | 'camOffX' | 'camOffY'>;
+type Lens = Pick<BattleChoreographer, 'camZoom' | 'camOffX' | 'camOffY'> & { hitstopTimer?:number };
 const project = (p: Point, lens: Lens, width: number, height: number) => ({
   x: (p.x - width / 2) * lens.camZoom + width / 2 + lens.camOffX,
   y: (p.y - height / 2) * lens.camZoom + height / 2 + lens.camOffY,
@@ -258,13 +219,20 @@ export class BattlePresentation {
       const style = this.host.style;
       style.opacity = fade.toFixed(3);
       style.setProperty('--progress', t.toFixed(4));
+      style.setProperty('--polish', settings.reducedMotion?'0':'1');
       style.setProperty('--intro', Math.pow(1 - Math.min(t * 4.25, 1), 3).toFixed(4));
       style.setProperty('--outro', Math.pow(Math.max(0, (t - 0.82) / 0.18), 2).toFixed(4));
       style.setProperty('--swing', Math.pow(1 - clamp((t - 0.095) * 3, 0, 1), 3).toFixed(4));
       style.setProperty('--flare', settings.reducedMotion ? '0' : Math.max(0, 1 - Math.abs(t - 0.32) * 6).toFixed(2));
     }
     for (const n of this.numbers) {
-      n.age += dt * calloutSpeed(settings.battleSpeed);
+      if(!(n.age<0 && lens?.hitstopTimer)) n.age += dt * calloutSpeed(settings.battleSpeed);
+      if (n.age < 0) continue;
+      if (n.response?.dataset.extra) {
+        const list=[n.response.dataset.base!,...n.response.dataset.extra.split('|')];
+        const row=list[Math.floor(n.age / .88)%list.length];
+        if (n.response.textContent!==row) n.response.textContent=row;
+      }
       const t = n.age / n.life;
       if (t >= 1) {
         n.element.remove();
@@ -279,6 +247,10 @@ export class BattlePresentation {
         dx = n.x - n.pin.left;
         dy = n.y - n.pin.top;
       }
+      if (n.driftX && !settings.reducedMotion && !n.compact) {
+        const push = smooth(n.age/.135) * (1-smooth((n.age-.135)/.53));
+        dx += clamp(n.driftX*push, n.width/2+4-n.x, gl.width-n.width/2-4-n.x);
+      }
       const distance=n.pin ? n.pin.maxLift * (n.follow ? .28 : 1) : n.turboSlot ? gl.height <= 520 ? 8 : 14 :
         gl.height<=520?(n.major?17:11):(n.major?46:26);
       const rise = n.rise ? n.rise * (.76 + .24 * smooth(n.age / .15)) : 0;
@@ -286,19 +258,29 @@ export class BattlePresentation {
         Math.max(0,n.y-this.headerBottom-n.height/2-5), rise + distance*(1-(1-t)**2));
       const force=n.force??0;
       const enter = n.major && !n.pin ? .83 : .69;
-      const peak=1.116+.196*force;
+      const peak=1.10+.205*force;
+      // A plate struck first can stay up twice as long as a last hit.
+      // Time the attack in seconds so every blow still lands on the beat.
+      const attack = n.major ? .084 + .026 * force : .086;
+      const fall = Math.max(0,n.age-attack);
       const size = settings.reducedMotion ? 1 :
-        t < .056 ? enter + (peak - enter) * t / .056 :
-          1 + (peak-1)*Math.exp(-(t-.056)*13)*Math.cos((t-.056)*21);
-      // Earlier recipients settle quietly while the most recent number
-      // takes focus. Keep all amounts readable through the health sweep.
-      const settle = n.pin && n.major ? smooth((n.age - .15) / .33) : 0;
-      const quiet = n.compact ? .09 : .18;
-      const scale = Math.min(n.compact || n.turboSlot ? 1.065 : n.pin ? 1.15 : 1.274, size) * (settings.reducedMotion ? 1 : 1 - quiet * settle);
-      if(force && t<.391) n.element.style.setProperty('--burnish', settings.reducedMotion?'0':
-        Math.max(0,force*(1-t/.358)).toFixed(2));
-      n.element.style.transform = `translate3d(calc(-50% + ${dx.toFixed(1)}px),calc(-50% + ${(dy-lift).toFixed(1)}px),0) scale(${scale.toFixed(3)})`;
-      n.element.style.opacity = (cinematic ? 0 : Math.min(1 - .10 * settle, (1 - t) * 4)).toFixed(2);
+        n.age < attack ? enter + (peak - enter) * smooth(n.age/attack) :
+          1 + (peak-1)*Math.exp(-fall*12)*Math.cos(fall*19);
+      const scale = Math.min(n.compact || n.turboSlot ? 1.065 : n.pin ? 1.15 : 1.274, size);
+      if(force && n.age<.91) {
+        const motion = !settings.reducedMotion && !n.turboSlot;
+        n.element.style.setProperty('--burnish', motion?(force*(1-smooth(n.age/.42))).toFixed(2):'0');
+        n.element.style.setProperty('--strike-ray', motion?(smooth(n.age/.058)*(1-smooth((n.age-.073)/.24))).toFixed(2):'0');
+        n.element.style.setProperty('--follow', motion?smooth((n.age-.121)/.178).toFixed(2):'1');
+        n.element.style.setProperty('--answer', motion?smooth((n.age-.265)/.184).toFixed(2):'1');
+      }
+      const dpr = gl.dpr || 1;
+      const snapped = (v:number) => Math.round(v*dpr)/dpr;
+      // Re-rasterise resting text at full scale instead of leaving a
+      // fractional, scaled composited bitmap on top of each card.
+      n.element.style.transform = `translate(calc(-50% + ${snapped(dx)}px),calc(-50% + ${snapped(dy-lift)}px))` +
+        (settings.reducedMotion || n.age>.403 ? '' : ` scale(${scale.toFixed(3)})`);
+      n.element.style.opacity = (cinematic ? 0 : Math.min(1, (1 - t) * 5.4)).toFixed(2);
     }
   }
 
@@ -353,6 +335,7 @@ export class BattlePresentation {
         body.append(' · ', item);
       }
       existing.age = Math.min(.1, existing.age);
+      existing.life = Math.max(existing.life,1.6);
       return;
     }
     // A row-wide flurry can produce six direct totals and six follow-ups.
@@ -392,16 +375,31 @@ export class BattlePresentation {
         tag.dataset[key]=String(Number(tag.dataset[key]||0)+Number(c.value));
         const {heal,guard}=tag.dataset;
         tag.textContent=(heal?(tag.dataset.relay?'流沙渡厄 +':'疗 +')+heal:'')+(guard?(heal?'  ':'')+'盾 +'+guard:'');
+        tag.dataset.base=tag.textContent;
         n.age=Math.min(n.age,.24);
         this.fitFollow(n,width,height);
         return;
       }
     }
     if (c.targetUid && (condition || (c.anchor || c.turboSlot) && c.cls === 'ft-chain')) {
-      const cluster = this.hits.get('hit-' + c.targetUid) ?? this.hits.get(wardKey);
+      // A boon on the caster's own heal belongs with that receipt, not
+      // at the former screen coordinates of the departing card.
+      const aid = condition && c.cls==='ft-buff' ?
+        this.hits.get('ft-heal-'+c.targetUid) ?? this.hits.get('ft-shield-'+c.targetUid) : undefined;
+      const cluster = this.hits.get('hit-' + c.targetUid) ?? this.hits.get(wardKey) ?? aid;
       if (cluster) for (const number of this.numbers) {
         if (number.element !== cluster.element || (!number.pin && !c.turboSlot && !condition)) continue;
-        if(number.response && c.cls==='ft-buff')break;
+        // A reactive heal can grant multiple boons to the same recipient.
+        // Rotate that card's response line instead of spilling into the HP
+        // plate of its neighbour. The permanent counters stay on the rim.
+        if(number.response && c.cls==='ft-buff' && condition && !c.turboSlot) {
+          const tag=number.response;
+          const extra=new Set(tag.dataset.extra?.split('|'));
+          extra.add(condition);
+          tag.dataset.extra=[...extra].join('|');
+          number.life=Math.max(number.life, .88*(1+extra.size)+.2);
+          return;
+        }
         const row = number.follow ?? document.createElement('small');
         if (condition && (row.dataset.effect || (row.textContent?.length ?? 0) + condition.length > 7)) break;
         if (!condition && row.textContent && !row.dataset.effect && row.textContent!==c.label) {
@@ -437,7 +435,7 @@ export class BattlePresentation {
     // (e.g., 攻- · 破甲) into one compact badge instead of stacking collisions.
     const shortTag = (c.cls === 'ft-status' || c.cls === 'ft-buff') && !c.value && c.label !== '陨落'
       ? (c.label || c.text) : undefined;
-    if (c.targetUid && shortTag && !caption && shortTag.length <= 5) {
+    if (c.targetUid && shortTag && !caption && shortTag.length <= 7) {
       for (const n of this.numbers) {
         if (!n.minor || n.captionTeam || n.element.dataset.target !== c.targetUid || n.age > 0.45) continue;
         if (!(n.element.className || '').split(/\s+/).includes(c.cls)) continue;
@@ -449,7 +447,7 @@ export class BattlePresentation {
           n.age = Math.min(n.age, 0.14);
           return;
         }
-        if (parts.length < 3 && prev.length + shortTag.length + 3 <= 12) {
+        if (parts.length < 3 && prev.length + shortTag.length + 3 <= 14) {
           body.textContent = prev + ' · ' + shortTag;
           n.age = Math.min(n.age, 0.14);
           this.numbers.delete(n);
@@ -566,10 +564,15 @@ export class BattlePresentation {
     el.append(text);
     if (follow) el.append(follow);
     if (response) el.append(response);
+    // Show the contact silhouette before the amount. Reserve its lane now
+    // so same-tick true damage and shield breaks stay attached to the hit.
+    const afterContact = c.revealAfter ?? (!previous && !c.turboSlot && (c.stroke==='ultimate' || c.stroke==='exclusive') ? .106 : 0);
+    if(afterContact) el.style.opacity = '0';
     const number: FloatingNumber = { element: el, x: previous && !c.anchor ? previous.x : c.x, y: previous && !c.anchor ? previous.y : c.y,
-      captionTeam: c.captionTeam, follow, response, force, raiseOverWeapon: c.raiseOverWeapon, turboSlot: c.turboSlot, unitSlot: c.unitSlot,
+      captionTeam: c.captionTeam, follow, response, force, driftX:c.driftX, raiseOverWeapon: c.raiseOverWeapon, turboSlot: c.turboSlot, unitSlot: c.unitSlot,
       pin: c.anchor && { world: c.anchor, left: 0, top: 0, offsetX: 0, offsetY: 0, maxLift: 0 },
-      width: 0, height: 0, age: 0, major, minor, lift: 0, life: calloutLifetime(major, minor),
+      width: 0, height: 0, age: -afterContact, major, minor, lift: 0,
+      life: Math.max(c.readUntil??0, !c.turboSlot && c.closing && (c.stroke==='ultimate' || c.stroke==='exclusive') ? 2.65 : calloutLifetime(major, minor)),
       blocked: c.cls==='ft-shield' && !c.value?.startsWith('+') };
     this.place(number, width, height);
     if (c.targetUid && c.cls === 'ft-chain' && c.value && c.anchor) this.leadingBonus.set(c.targetUid,number);
@@ -662,8 +665,11 @@ export class BattlePresentation {
     const floor = Math.max(this.headerBottom+h/2+5, line && geomSlot && geomSlot.y >= line ? line + h/2 + 8 : 0);
     const bottom = Math.max(floor, Math.min(height - scrollReserve - h/2 - 5,
       line && geomSlot ? (geomSlot.y < line ? line : height*.804) - h/2 - 6 : height - h/2 - 5));
-    const x0 = clamp(number.x,w/2+6,width-w/2-6);
-    const y0 = clamp(number.y,floor,bottom);
+    // A back-line boon placed on a shoulder can float across a different
+    // hero's HP bar. Keep short tags inside the owner's column instead.
+    const ownTag = minor && el.classList.contains('ft-buff') && !slot && !number.pin && geomSlot && cover?.stack && w < cover.lane*.89;
+    const x0 = clamp(ownTag ? geomSlot.x : number.x,w/2+6,width-w/2-6);
+    const y0 = clamp(ownTag ? Math.max(geomSlot.y-cover.unitH*.21,number.y) : number.y,floor,bottom);
     // A card can simultaneously take a blow, receive a reactive heal and
     // gain a shield. Keep each on its own line and out of the weapon total.
     const target = el.dataset.target;
@@ -674,7 +680,10 @@ export class BattlePresentation {
       if (blockPair(n)) {split=true; break;}
     }
     const narrowPlate = !!(cover && !cover.lateral && (cover.lane * .953 - 4) <= 114);
-    const pinCanShift = !!(number.pin && !number.captionTeam && (split || geomSlot));
+    // A camera projection can move a front-rank hit near the original HP
+    // strip. Never move that hit an entire row up to dodge its *old* strip.
+    const pinCanShift = !!(number.pin && !number.captionTeam &&
+      (split || geomSlot && number.pin.world.y >= geomSlot.y));
     let x=x0,y=y0,best=Infinity;
     // Score short horizontal as well as vertical moves against where the
     // other labels are now. Crossing a rank to avoid a tiny tag is costly.
@@ -695,9 +704,11 @@ export class BattlePresentation {
     for(const [ox,oy] of choices) {
       if (number.pin && !pinCanShift && (ox || oy)) break;
       if (number.pin && ox) continue;
+      if (ownTag && ox) continue;
       const vx=clamp(x0+ox*dx*sign,w/2+6,width-w/2-6);
       const vy=clamp(y0+oy*dy,floor,bottom);
       let score=Math.hypot(vx-x0,(vy-y0)*(height<520?1.6:1.1));
+      if (ownTag && vy < geomSlot.y-cover.unitH*.34) score+=390;
       // The bottom of a pinned card already carries its HP strip.
       if (number.pin && (split || geomSlot) && oy>0) score+=240;
       if (minor && target && !slot && oy>0) score+=194;

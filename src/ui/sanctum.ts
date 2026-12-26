@@ -15,9 +15,10 @@ export type Showcase = { kind: 'deity' | 'treasure'; id: string };
 
 export function showcaseLabel(show: Showcase,s:SaveSlotData) {
   const obj=show.kind==='treasure'?TREASURES[show.id]:DEITIES[show.id];
-  const type='tier' in obj?TREASURE_TIER_INFO[obj.tier].name:deityAspect(obj.id,s.roster[obj.id]?.awakened).tier+'神将';
-  const title='tier' in obj||!s.roster[obj.id]?.awakened?obj.name:deityAspect(obj.id,true).title;
-  const gem='tier' in obj?'':deityAspect(obj.id,s.roster[obj.id]?.awakened).color;
+  const aspect='tier' in obj?null:deityAspect(obj.id,s.roster[obj.id]?.awakened);
+  const type=aspect?aspect.tier+'神将':TREASURE_TIER_INFO[TREASURES[show.id].tier].name;
+  const title=aspect&&s.roster[obj.id]?.awakened?aspect.title:obj.name;
+  const gem=aspect?.color;
   return `<strong style="--jewel:${gem||'#ffda8f'}">${title}</strong><span>${type} <em>·</em> 战力 ${fmt(cardPower(s,show.kind,show.id).total)}</span>`;
 }
 
@@ -52,7 +53,7 @@ export function sanctum(gl:GlEngine,s: SaveSlotData, stage: StageDef, show: Show
           <button data-nav="roster">${jewel('roster')}<b>神将</b><small>${gods.length} / ${PLAYABLE_DEITY_IDS.length}</small>${canGrow?alertDot('可成长'):''}</button>
           <button data-nav="treasures">${jewel('treasures')}<b>灵宝</b><small>${treasures.length} / ${ALL_TREASURE_IDS.length}</small>${canForge?alertDot('可成长'):''}</button>
         </div>
-        <p>${first?'布阵演武，初入东海龙宫即可迎齐天大圣入册。':`已破关 ${s.clearedStages.filter(id=>!id.startsWith('endless')).length} / 15　·　已演武 ${s.totalBattles} 场`}</p>
+        <p>${first?'首胜东海哨卡，迎齐天大圣入册。':`已破关 ${s.clearedStages.filter(id=>!id.startsWith('endless')).length} / 15　·　已演武 ${s.totalBattles} 场`}</p>
       </div>
     </section>
     <section class="home-relic" data-kind="${show.kind}">

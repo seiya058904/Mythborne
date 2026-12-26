@@ -111,35 +111,40 @@ export class CampaignView {
     return accessibleStages(s).find(st=>st.id===this.selection) ?? nextStage(s);
   }
 
-  private route(s: SaveSlotData, stage: StageDef) {
+  private route(s: SaveSlotData, stage: StageDef, gl:GlEngine) {
     const stages=accessibleStages(s);
     const inChapter=stages.filter(st=>st.chapter===stage.chapter);
-    const info=CHAPTER_INFO[stage.chapter] || { title:'混沌无尽试炼', subtitle:'周而复始 · 五境轮转' };
+    const endless=stage.chapter===6;
+    const bosses=stage.enemies.filter(u=>u.isBoss).map(u=>DEITIES[u.deityId].name);
+    const info=endless?{title:'混沌无尽试炼',subtitle:`${bosses.length>1?'双首领':'首领'} · ${bosses.join('、')}`}:CHAPTER_INFO[stage.chapter];
+    const progress=endless?(s.endlessFloor>1?`已破 ${s.endlessFloor-1} 重`:'初入无尽')
+      :`主线 ${s.clearedStages.filter(id=>!id.startsWith('endless')).length} / 15`;
     return `<aside class="route-map" style="--wash-x:${((stage.chapter-1)%3)*50}%;--wash-y:${stage.chapter>3?100:0}%">
       <div class="hanging-scroll" aria-hidden="true"></div>
       <div data-scroll="route" class="route-content">
-        <header>${headline('山河志')}<span>${s.clearedStages.filter(id=>!id.startsWith('endless')).length} / 15</span></header>
+        <header>${headline('山河志')}<span>${progress}</span></header>
         <div class="journey">
           ${['东海','火焰山','南天门','诛仙阵','太虚','无尽'].map((v,i)=>{
             const ch=stages.filter(st=>st.chapter===i+1);
             const complete=ch.length && ch.every(st=>s.clearedStages.includes(st.id));
-            return `<button data-select-ch="${i+1}" aria-pressed="${i+1===stage.chapter}" ${ch.length?'':'disabled title="通关 5-3 解锁"'}>
-              ${!ch.length?icon('lock'):complete?icon('check'):''}${v}</button>`;
+            return `<button data-select-ch="${i+1}" aria-pressed="${i+1===stage.chapter}" ${ch.length?'':'disabled title="通关 5-3 解锁"'} ${complete?'aria-label="'+v+'，已通关" data-cleared':''}>
+              ${!ch.length?icon('lock'):''}${v}</button>`;
           }).join('')}
         </div>
-        <div class="itinerary">
+        <div class="itinerary${endless?' endless':''}">
           <div class="landscape-wash" aria-hidden="true"><i></i><i></i><i></i></div>
           <h3>${info.title}</h3><p>${info.subtitle}</p>
           <div class="trail">
           ${inChapter.length>1?`<svg viewBox="0 0 100 300" preserveAspectRatio="none" class="pilgrimage" aria-hidden="true">
-            <path d="M 25 50 C 94 83,94 117,40 150 S 0 215,25 250"/></svg>`:''}
+            <path d="${endless?'M 17 75 C 112 83,-12 205,78 225':'M 19 50 C 94 83,94 117,40 150 S 0 215,26 250'}"/></svg>`:''}
           ${inChapter.map(st=>{
-            const done = s.clearedStages.includes(st.id), boss=st.enemies.some(e=>e.isBoss);
-            return `<button data-select-stage="${st.id}" aria-pressed="${stage.id===st.id}">
-              <span class="pinpoint">${stage.id===st.id?jewel('campaign'):''}${done?icon('check'):boss?icon('campaign'):st.stageNum}</span>
+            const done=s.clearedStages.includes(st.id), leaders=st.enemies.filter(e=>e.isBoss);
+            const boss=leaders[0];
+            return `<button data-select-stage="${st.id}" aria-pressed="${stage.id===st.id}" ${done?'data-cleared':''}>
+              <span class="pinpoint${boss?' map-boss':''}">${boss?portrait(gl,'deity',boss.deityId):st.stageNum}</span>
               <span><strong>${st.chapter===6?`第 ${st.stageNum} 重天`:st.name.split(' · ')[0]}</strong>
                 <small>${mapLevel(st)} · ${done?'已通关':'未首通'}</small></span>
-              ${boss?seal('首领'):''}
+              ${boss?seal(leaders.length>1?'双王':'首领'):done?icon('check'):icon('campaign')}
             </button>`;
           }).join('')}</div>
         </div>
@@ -542,21 +547,21 @@ export class CampaignView {
       <div data-scroll="enemy-${stage.id}" class="scout-content">
         <div class="scout-banner"><div class="omen" style="--omen-x:${(stage.chapter-1)%2*100}%;--omen-y:${Math.floor((stage.chapter-1)/2)*50}%" aria-hidden="true"></div>
           <h3>${esc(place)}${encounter?`<em>${esc(encounter)}</em>`:''}</h3>
-          <small>${mapLevel(stage)}${stage.enemies.some(e=>e.isBoss)?' · 首领战':''}</small></div>
+          <small>${mapLevel(stage)}${stage.enemies.some(e=>e.isBoss)?' · 首领战':''}</small>
+          ${stage.enemyArrayId?`<span class="scout-array">${icon('campaign')}敌阵 · ${SECRET_SCROLLS[stage.enemyArrayId].name}</span>`:''}</div>
         <h4>敌方站位 <small>点选查看招式</small></h4>
         <div class="enemy-grid">${Array.from({length:6},(_,i)=>{
           const u=stage.enemies.find(v=>v.slot===i);
           if (!u) return '<span aria-hidden="true">◇</span>';
           const d=DEITIES[u.deityId];
           return `<button data-scout="${i}" aria-pressed="${i===this.scout}" class="${u.isBoss?'boss':''}" aria-label="${d.name} ${u.level}级">
-            <div class="enemy-face">${portrait(gl,'deity',d.id)}</div><b>${d.name}</b><small>${u.level}</small>
+            <div class="enemy-face">${portrait(gl,'deity',d.id)}</div><b>${u.isBoss?'<span>首领</span>':''}${d.name}</b><small>${u.level}</small>
             <em style="color:${ELEMENT_INFO[d.element].color}">${ELEMENT_INFO[d.element].name}</em></button>`;
         }).join('')}</div>
         ${detail?`<section class="enemy-detail">
           <h4>${detail.name} · ${roleName[detail.role]}<button class="quiet" data-scout="-1">收起</button></h4>
           ${[detail.passive,detail.basic,detail.ultimate].map(a=>`<p><b>${a.name}</b> · ${formatSkillText(a.desc, { scaled: false })}</p>`).join('')}</section>`:
           `<p>${formatSkillText(stage.bossMechanicSummary || stage.tacticalTip, { scaled: false })}</p>`}
-        ${stage.enemyArrayId?`<p class="negative">敌方阵法 · ${SECRET_SCROLLS[stage.enemyArrayId].name}</p>`:''}
         <div class="scout-counter-bar"><button class="plain" data-plan="suggest-counter">针对此关荐阵 ›</button></div>
         <h4>${prizes.firstClear?'首通所得':'重挑战利品'} <small>胜利后自动领取</small></h4>
         ${prizeList(prizes)}${extra?`<div class="first-prizes">
@@ -575,7 +580,7 @@ export class CampaignView {
     const d=s.formation.filter(Boolean).length;
     return `<main class="workbench campaign interactive" data-pane="${this.pane}">
       <div class="campaign-mobile">${compact.map(([k,v])=>`<button data-pane-to="${k}" aria-pressed="${this.pane===k}">${v}</button>`).join('')}</div>
-      ${this.route(s,stage)}
+      ${this.route(s,stage,gl)}
       <section class="strategy-board ${this.tab==='formation'&&!this.recommender?'on-stage':'lacquer'}">${this.tab==='formation'&&!this.recommender?'':corners}
         <nav class="book-tabs">${(Object.keys(sectionName) as Section[]).map(k=>
           `<button data-camp-tab="${k}" aria-pressed="${this.tab===k}">${sectionName[k]}${k==='deck'?` ${deck.size}/${MAX_DECK}`:''}</button>`).join('')}</nav>

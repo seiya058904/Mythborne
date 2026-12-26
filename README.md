@@ -35,7 +35,7 @@
 </p>
 
 <p align="center">
-  <sub>V6.1.0 &nbsp;·&nbsp; 26 HEROES &nbsp;·&nbsp; 24 TREASURES &nbsp;·&nbsp; 18 SCROLLS &nbsp;·&nbsp; WEBGL 2 &nbsp;·&nbsp; 简体中文</sub>
+  <sub>V7.0.0 &nbsp;·&nbsp; 26 HEROES &nbsp;·&nbsp; 24 TREASURES &nbsp;·&nbsp; 18 SCROLLS &nbsp;·&nbsp; WEBGL 2 &nbsp;·&nbsp; 简体中文</sub>
 </p>
 
 <p align="center">
@@ -85,9 +85,11 @@
 <a id="combat"></a>
 ## ⚔️ A Battlefield of Gods · 神魔演武
 
-V6.1 builds on V6.0 (**诸神临世**) with an empirical balance, quality, and performance refinement backed by **1.90 million** real-engine combat simulations: shattering degenerate endgame loops, lifting underperforming martial and support kits while preserving Nuwa's zero-offense protection identity, adding a **3-mode empirical Lineup Recommender** (`当前最优 / 关卡针对 / 全图鉴巅峰榜` with missing-card substitution, lifting multi-stage recommendation win rates from 52.9% to 97.0% in <0.3 ms), fixing 15 engine/logic bugs and 14 live visual defects, unifying all in-game copy with semantic skill highlighting, and cutting the entry JS bundle by **56.2%** (`1,064 → 466 KiB`) with **4.4× faster** warm boot. See [V6.1 Research &amp; Balance Notes](docs/v61-research.md).
+V7.0 brings new full-screen openings for all 26 heroes, in both forms, for signature cards and ultimates. After the title clears, the spell lands on the original card battlefield. Area impacts travel outwards from the point of contact. Health, damage, reaction cues and defeat now follow the same timing. The default is automatic card play at 1×. A player can speed up, skip the introduction or select cards manually.
 
-V6.0 (**诸神临世**) reconstructs combat choreography across all 26 heroes' dual forms, campaign bosses, treasures and scrolls. Basic attacks preserve board readability, signature cards unfurl calligraphy banners and relics, and ultimates summon bespoke horizons, full-frame close-ups and divine manifestations timed to 32 new combat sound cues.
+The build pairs a new illustrated collection and pack interface with four linked combat effects. Across 14,580 matched scenarios, wins rose from 8,161 in V6.1 to 8,605 in V7. See the [paired study](docs/v7-mechanics.md), [combat effects](docs/v7-status-study.md), [planner tests](scripts/v7_planner/verification.md) and [previous V6.1 research](docs/v61-research.md).
+
+[Download the V7 field guide](https://raw.githubusercontent.com/seiya058904/Mythborne/main/Mythborne-V7.0-Research-Report.html) and open it locally to play nine recordings, compare UI revisions and inspect every hero's signature and ultimate. The self-contained guide is separate from the game download.
 
 <p align="center">
   <a href="docs/media/v6-monkey.jpg"><img src="docs/media/v6-monkey.jpg" width="100%" alt="Sun Wukong Victorious Fighting Buddha full-frame V6.0 manifestation cut-in" /></a>
@@ -211,12 +213,12 @@ Explore the East Sea, Flaming Mountains, Heavenly Gate, Sword Array and Primordi
 3. Open **寻仙** to discover heroes and treasures. Train your favorites, then compare their ascended forms in **神将**.
 4. Return to the campaign or challenge the Endless Trial with your strongest formation.
 
-> **No account required.** A modern WebGL 2 browser keeps progress in three local slots. You can export a backup from Settings. V6.1 preserves the V5 three-slot save format and reads saves from V1 through V6.0.
+> **No account required.** A modern WebGL 2 browser keeps progress in three local slots. You can export a backup from Settings. V7.0 preserves the V5 three-slot format and reads earlier saves through V6.1.
 
 <p align="center">
   <a href="https://seiya058904.github.io/Mythborne/"><strong>▶ Begin Your Journey · 踏入洪荒</strong></a>
   &nbsp;·&nbsp;
-  <a href="VERIFICATION_REPORT.md">V6.1 Playtest Report</a>
+  <a href="VERIFICATION_REPORT.md">V7.0 Playtest Report</a>
   &nbsp;·&nbsp;
   <a href="docs/v61-research.md">V6.1 Balance &amp; Research</a>
   &nbsp;·&nbsp;

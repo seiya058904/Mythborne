@@ -374,3 +374,100 @@ body.calm .paper-modal[open],body.calm .paper-modal .setting-check input::before
   .paper-modal .paper-card.sheet-settings>footer :is([data-manage],[data-snapshot]) { flex:1; font-size:14px; }
   .paper-modal .paper-card.sheet-settings>footer [data-close-modal] { width:5em; }
 }
+/* On a small screen keep one chapter in reach instead of a tall stack. */
+.pref-tabs { display:none; }
+.preferences .setting-choice button[aria-pressed=true] {
+  background:linear-gradient(#ffedb2,#e8ba70); color:#372310;
+  box-shadow:0 0 0 1px #9e6734,inset 0 0 0 2px #ffedb18c;
+}
+.preferences .sound-slider output { color:var(--jade); font-variant-numeric:tabular-nums; }
+.preferences .pref-sound { background:radial-gradient(ellipse at 15% 5%,#14404965,transparent 78%),var(--silk-weave),#07181ef5; }
+@media(max-width:650px), (max-height:480px) {
+  .sheet-settings .preferences { grid-template-columns:100%; gap:9px; }
+  .sheet-settings .paper-content { padding-block:6px 10px; }
+  .preferences .pref-tabs {
+    position:sticky; top:-6px; z-index:3; display:grid; grid-template-columns:1.3fr 1fr 1fr;
+    padding-block:6px; background:#071a1cf7; gap:3px;
+  }
+  .pref-tabs button[data-pref-pane] {
+    min-height:40px; color:#d2ddd5; border-bottom:1px solid #997443;
+    font:400 clamp(17px,5vw,22px)/1 var(--brush);
+  }
+  .pref-tabs [data-pref-pane][aria-pressed=true] {
+    border:1px solid #e6c78b; color:#fff4c6;
+    background:radial-gradient(ellipse at bottom,#54b69077,transparent 73%),linear-gradient(#092523,#14514a);
+    box-shadow:inset 0 0 0 2px #061d1b;
+  }
+  .preferences:not([data-pane="war"]) .pref-war,
+  .preferences:not([data-pane="sound"]) .pref-sound,
+  .preferences:not([data-pane="picture"]) .pref-picture { display:none; }
+  .preferences .pref-war>h3 { display:none; }
+  .preferences .pref-war { padding-top:12px; }
+  .preferences .pref-sound,.preferences .pref-picture { min-height:min(345px,43dvh); }
+  .preferences .pref-picture>div { grid-template-columns:1fr; gap:10px; }
+  .sheet-settings .preferences small { line-height:1.56; }
+  body:not(.calm) .preferences section { animation:chapter-ink .23s ease-out; }
+}
+@keyframes chapter-ink { from { opacity:.4; translate:0 4px; } }
+/* Brush headings sit above a quiet landscape. Keep the central controls
+   on solid ink and reserve the warm silk for the selected setting. */
+.paper-card .preferences section {
+  background:linear-gradient(90deg,#091e1de0,#092122b3 68%,#11282452),url('./foothills.svg') right bottom / 100% 6em no-repeat,
+    var(--silk-weave),#061819;
+  border:1px solid #ad915a9e; border-radius:3px;
+  box-shadow:inset 0 0 0 3px #091a17,inset 0 0 0 4px #f6db9921,0 3px 5px #0005;
+}
+.sheet-settings .preferences section::before {
+  height:3.4em; background:linear-gradient(105deg,#946a313d,transparent 64%),var(--silk-weave);
+  mask-image:linear-gradient(black 63%,transparent);
+}
+.preferences section>h3 {
+  border-image:linear-gradient(90deg,#ebc780,#b4956077 46%,#96805016) 1;
+  color:#ffdda1; letter-spacing:.065em;
+}
+.preferences .sound-slider { grid-template-columns:4.97em minmax(53px,1fr) 3em; }
+.sound-slider>span { display:flex; align-items:center; gap:.53em; font-weight:600; }
+.sound-slider>span svg { width:1.23em; height:1.23em; color:#ffdd92; }
+.preferences .sound-slider input::-webkit-slider-runnable-track {
+  height:8px;
+  background:linear-gradient(to right,#4eb89a,#b4f8cd var(--filled),#001815 var(--filled),#183938);
+  box-shadow:inset 0 1px 2px #0009,0 0 0 1px #ceb579ad;
+}
+.preferences .sound-slider input::-webkit-slider-thumb {
+  width:21px; height:21px; border:1px solid #e6bc65;
+  background:radial-gradient(circle at 35% 24%,#ffffeb,#f7d389 48%,#b66b1c 85%);
+  box-shadow:0 0 0 2px #332813,0 1px 4px #000a,inset 0 0 0 1px #ffedb8;
+}
+.preferences .sound-slider input:is(:hover,:focus-visible)::-webkit-slider-thumb { box-shadow:0 0 0 2px #332813,0 0 12px #ffc45e; }
+.preferences .setting-check input:checked { background:linear-gradient(#083f3c,#106854 58%,#0c443b); }
+.preferences .setting-check input:checked::before { background:radial-gradient(circle at 35% 24%,#fffdec,#efc777 51%,#945827 86%); }
+.preferences .setting-choice>div { border:1px solid #94774a85; gap:1px; padding:2px; background:#061716; border-radius:4px; }
+.paper-modal .preferences .setting-choice button {
+  background:#0d2320; border-color:transparent; color:#d6d8c6; border-radius:2px;
+}
+.paper-modal .preferences .setting-choice button[aria-pressed=true],
+.paper-modal .preferences .pref-tabs button[aria-pressed=true] {
+  color:#321d0a; background:linear-gradient(172deg,#fff4cc,#efd090 57%,#c79851); border-color:#efda91;
+  box-shadow:inset 0 0 0 1px #8c652e,inset 0 0 0 2px #fff1bc; text-shadow:none;
+}
+.preferences .setting-choice button:not([aria-pressed=true]):hover { background:#1c4138; }
+.preferences .setting-choice button:focus-visible { outline:2px solid #fff0c9; }
+@media(width<370px) {
+  .preferences .sound-slider { grid-template-columns:4.64em minmax(34px,1fr) 2.85em; }
+  .sound-slider>span { gap:.28em; }
+}
+.sheet-settings .preferences section>h3::before { display:none; }
+.sheet-settings .preferences section>h3>.sigil { width:.96em; height:.96em; color:#edc67b; }
+.sheet-settings .preferences h3::after {
+  height:.42em; opacity:.75; mask-image:linear-gradient(90deg,#000,transparent);
+  background:linear-gradient(#bd985b,#bd985b) center/100% 1px no-repeat;
+}
+.sheet-settings .preferences section small { color:#aec5b8; font-size:max(12px,.86em); }
+.sheet-settings .preferences .setting-check>span small { margin-top:.16em; }
+.sheet-settings .preferences .setting-check:hover,
+.sheet-settings .sound-slider:hover { background:linear-gradient(90deg,#c8da9920,transparent); }
+.sheet-settings .preferences .setting-check:has(input:checked)>span { color:#fff0c7; }
+.sheet-settings .preferences .pref-picture { background-position:right bottom; }
+.sheet-settings .preferences .pref-war { background-size:auto,80% 5em,auto,auto; }
+.sheet-settings .preferences .pref-sound { background-size:auto,69% 4em,auto,auto; }
+.sheet-settings .preferences .pref-picture { background-size:auto,53% 5em,auto,auto; }

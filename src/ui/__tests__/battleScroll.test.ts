@@ -28,3 +28,31 @@ describe('action scroll', () => {
       .toMatchObject({figure:'243',word:'伤害',extra:'回复 381'});
   });
 });
+
+import { closeOfCast } from '../battleScroll';
+describe('closing inscription',()=>{
+  it('counts real targets, excludes counters and separates protection from damage',()=>{
+    const hero='hero';
+    const events=[
+      {...strike(40,'one',true,100),shieldAfter:0},
+      {...strike(80,'one'),bonusLabel:'斧罡',isReaction:true},
+      strike(35,'two'), {...strike(90,'other'),isCounter:true},
+      {...strike(45,'three'),sourceUid:'ally'},
+    ];
+    const result=closeOfCast(events,hero);
+    expect(result).toMatchObject({value:155,people:2,hits:2,label:'总伤害',focus:'命中2人'});
+    expect(result.notes.map(n=>n.name)).toEqual(['破盾 ×1','暴击 ×1','抵御 100','斧罡 80']);
+  });
+  it('keeps real healing, shield and buff potency separate, removing refreshes',()=>{
+    const attack={id:'a',kind:'atk_up',value:.22,turns:2,stacks:1,sourceId:'p_1'} as const;
+    const grant={type:'status',kind:'atk_up',applied:true,label:'攻+',targetUid:'p_2',statusesAfter:[attack]} as const;
+    const result=closeOfCast([
+      {type:'heal',targetUid:'p_2',sourceUid:'p_1',amount:40,revive:true},
+      {type:'shield',targetUid:'p_2',sourceUid:'p_1',amount:22},
+      {...grant,statusesAfter:[attack]}, {...grant,statusesAfter:[attack]},
+      {...grant,targetUid:'p_3',statusesAfter:[attack]},
+    ],'p_1');
+    expect(result).toMatchObject({label:'总治疗',value:40});
+    expect(result.notes.map(n=>n.name)).toEqual(['复活 1人','护盾 +22','攻击+22% ×2']);
+  });
+});

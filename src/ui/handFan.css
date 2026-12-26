@@ -44,6 +44,17 @@
   background:var(--enamel) 59.92% 79.76%/625% 625% no-repeat;
 }
 .hc-illustration { left:0; top:0; width:100%; height:100%; display:block; }
+.hc-relic {
+  --start:22%; left:var(--start); top:36%; transform:translateY(-50%);
+  width:71%; aspect-ratio:1; image-rendering:pixelated;
+}
+.hc-relic.wide-slip { --start:34%; width:61%; }
+.hc-compact .hc-relic { --start:21%; width:64%; }
+.overlapped .hand-card:not(:last-child,.is-hovered) .hc-relic {
+  width:clamp(24%, calc(var(--fan-step) - var(--start)), calc(94% - var(--start)));
+  image-rendering:auto;
+}
+.dense .hand-card:not(:last-child,.is-hovered) .hc-relic { --start:27%; }
 .hc-cost,.hc-owner,.hc-name,.hc-foot { display:flex; align-items:center; justify-content:center; white-space:nowrap; }
 .hc-cost {
   left:3.1%; top:2.35%; width:22.5%; height:16.65%; z-index:2;
@@ -83,9 +94,35 @@
 .hc-celestial .hc-glare::before {
   background:var(--enamel) 99.6% 79.76%/625% 625% no-repeat;
 }
+.hc-paint[data-ground] .hc-glare::before { opacity:.32; }
+/* Let a few stars breathe along the exposed rim only. The source and
+   title strips are outside this region, including on short screens. */
+@media (prefers-reduced-motion:no-preference) {
+  body:not(.calm) .is-hovered [data-ground=chaos] .hc-glare::before {
+    inset:9% 8% 35% 39%; transform:none;
+    background:radial-gradient(circle at 85% 7%,#ffd583 0 1px,transparent 2px),
+      radial-gradient(circle at 13% 92%,#a0caff 0 1px,transparent 2px),
+      radial-gradient(circle at 99% 47%,#eacfff 0 1px,transparent 2px);
+    animation:relic-stars 2.3s ease-in-out infinite alternate;
+  }
+  @keyframes relic-stars { from { opacity:.16; } to { opacity:.91; } }
+}
 .hc-glare::after {
   content:''; position:absolute; inset:0;
   box-shadow:inset 0 2px #fff3bf,inset 0 -1px #ffce76,inset 0 0 10px #ffce7678;
+}
+@media (prefers-reduced-motion:no-preference) and (hover:hover) {
+  .is-hovered .hc-paint { --polish:.18; }
+  .is-hovered :is(.hc-celestial,[data-grade="3"]) { --polish:.34; }
+  .is-hovered :is([data-grade="4"],[data-ground=chaos]) { --polish:.58; }
+  .is-hovered .hc-glare::after {
+    background:radial-gradient(ellipse 58% 42% at var(--spark-x,50%) var(--spark-y,30%),
+      #fffadb91,#79ffde45 35%,#9397ff5e 52%,#ffd67b27 61%,transparent 80%),
+      linear-gradient(118deg,transparent 33%,#ffdb8c66 43%,#b2ffeb9d 48%,#9fafffa8 52%,transparent 64%)
+      calc(50% - var(--glint,0%)) 0/195% 100%;
+    opacity:var(--polish);
+    mask-image:linear-gradient(#000 0 51%,transparent 67%);
+  }
 }
 .hand-card.cast-ready .hc-glare::after {
   box-shadow:inset 0 2px #fffbe8,inset 0 -1px #bcfff3,inset 0 0 13px #37ffe681;

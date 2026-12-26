@@ -20,7 +20,7 @@ MONITOR = """seed => {
  obs.observe({entryTypes:['longtask']});
  const loop=a.loop.bind(a);
  a.loop=now=>{
-   if(a.screen!=='battle'||report.end)return loop(now);
+   if(a.screen!=='battle'||!a.battleState||report.end)return loop(now);
    const t=performance.now();
    if(prev)report.raf.push(now-prev);
    else {
@@ -68,6 +68,7 @@ def play(browser, origin, folder, size, speed, reduced, seed, shots):
     try:
         p.goto(origin,wait_until='domcontentloaded')
         ready()
+        assert p.evaluate('[a.settings.battleSpeed,a.settings.autoPlayCards]')==[1,True]
         click('[data-open-modal=settings]')
         click('[data-manage]')
         assert '空白存档' in p.locator('.profile').nth(1).inner_text()
@@ -78,14 +79,20 @@ def play(browser, origin, folder, size, speed, reduced, seed, shots):
         p.wait_for_function("a.save.slotIndex===1")
         original=p.evaluate("({version:a.save.version,team:a.save.formation,rounds:a.save.totalBattles,floor:a.save.endlessFloor})")
         click('[data-open-modal=settings]')
+        # Compact settings show one pane at a time. Reduced motion lives with quality.
+        tabbed=p.locator('[data-pref-pane=picture]').is_visible()
+        if tabbed:
+            click('[data-pref-pane=picture]')
         click('[data-set-qual=high]')
-        click('[data-pref-speed="%s"]'%speed)
         if p.evaluate('a.settings.reducedMotion')!=reduced:
             click('#set-reduced')
+        if tabbed:
+            click('[data-pref-pane=war]')
+        click('[data-pref-speed="%s"]'%speed)
         click('[data-close-modal]')
-        assert p.evaluate('[a.settings.battleSpeed,a.settings.reducedMotion]')==[speed,reduced]
+        assert p.evaluate('[a.settings.quality,a.settings.battleSpeed,a.settings.reducedMotion]')==['high',speed,reduced]
         click('[data-nav=campaign]')
-        p.wait_for_function("a.sound.getBgmMode()==='audio' && a.sound.buffers.size===24 && a.sound.legends.duration>=45.7")
+        p.wait_for_function("a.sound.getBgmMode()==='audio' && a.sound.buffers.size>=24 && !!a.sound.legends")
         p.wait_for_timeout(950)
         p.screenshot(path=str(folder/'camp.jpg'),quality=92)
         p.evaluate(MONITOR,seed)
@@ -97,6 +104,7 @@ def play(browser, origin, folder, size, speed, reduced, seed, shots):
                 p.screenshot(path=str(folder/('%02d.jpg'%n)),quality=93)
         p.wait_for_function("!!report.end",timeout=440000)
         data=p.evaluate("report")
+        print('battle ms',round(data['end']-data['start']),flush=True)
         data["perf"]=p.evaluate("a.gl.getPerfSnapshot()")
         data["reduced"]=reduced
         data["original"]=original

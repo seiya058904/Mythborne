@@ -124,3 +124,18 @@
   .growth-receipt .reward-banner .rubric { font-size:17px; }
   .growth-receipt .reward-banner p { font-size:13px; }
 }
+.growth-receipt.ascended .reward-banner {
+  color:#fff4cf; text-shadow:0 2px 3px #0b1a11;
+}
+.growth-receipt.ascended .reward-banner::after {
+  content:""; z-index:-1; position:absolute; inset:0 5.8%;
+  background:linear-gradient(90deg,transparent,#08261ff2 8%,#1a4537f0 49%,#09271df5 92%,transparent),
+    var(--washes) 50% 29% / 300% 445%;
+  mask-image:linear-gradient(90deg,transparent,#000 8% 92%,transparent);
+  border-block:1px solid #ffce79;
+}
+.growth-receipt.ascended .reward-banner :is(b,strong,span) { color:#ffe599; }
+@media(prefers-reduced-motion:no-preference) {
+  body:not(.calm) .growth-receipt.ascended:not(.in-flow) .reward-banner::after { animation:unfold-award .36s .24s ease-out both; }
+}
+@keyframes unfold-award { from { clip-path:inset(0 50%); } to { clip-path:inset(0); } }

@@ -46,7 +46,6 @@ export interface BattleFxHooks {
     height: number,
     progress: number,
   ): void;
-  isPaintedFrame(frame: MotionFrame): boolean;
 }
 
 let hooks: BattleFxHooks | null = null;

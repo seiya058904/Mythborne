@@ -111,11 +111,12 @@ export class Vault {
     host.fx.spawnSparks(x,y,rare?42:24,[col[0],col[1],col[2],1],Math.min(320,rect.height*.84),8,rare ? .86 : .56,56,'star',true);
   }
 
-  private reveal(host:MythborneApp, idx:number) {
+  private reveal(host:MythborneApp, idx:number, turn=false) {
     this.displayTime=0;
-    this.revealIdx=idx; this.timer=0; this.flipped=this.announced=false;
+    this.revealIdx=idx; this.timer=0; this.announced=false;
     this.turnAt=0; this.charge=0;
     this.phase=idx>=this.items.length?'summary':'revealing';
+    this.flipped=turn && this.phase==='revealing';
     this.cardFlip=Math.PI;
     if(this.phase==='summary' && this.source)host.sound.playGrowth(true);
     host.renderUi();
@@ -125,7 +126,11 @@ export class Vault {
     if (!this.flipped) {
       this.flipped=true;
       this.turnAt=this.timer;
-    } else if (this.announced && this.timer-this.turnAt>.32) this.reveal(host,this.revealIdx+1);
+    } else if (this.announced && this.timer-this.turnAt>.32) {
+      // One tap turns the next card. Its name and grade stay hidden until
+      // the same edge-on moment as the first card.
+      this.reveal(host,this.revealIdx+1,true);
+    }
   }
   update(dt:number,host:MythborneApp) {
     this.displayTime+=dt;
@@ -168,18 +173,21 @@ export class Vault {
   }
 
   private choices(s:SaveSlotData) {
-    const {hero,pack}=this.choice(s);
+    const {hero,pack,currencyName}=this.choice(s);
     const levels=hero?Object.values(PACK_TIERS):Object.values(TREASURE_PACK_TIERS);
     return `<div class="offerings">
-      <div class="book-tabs">${(['deity','treasure'] as const).map(k=>{
+      <div class="book-tabs" role="group" aria-label="寻仙方式">${(['deity','treasure'] as const).map(k=>{
         const hasGift=Object.values(k==='deity'?s.freePacks:s.freeTreasurePacks).some(n=>n>0);
-        return `<button data-pack-mode="${k}" aria-pressed="${k===this.mode}">${k==='deity'?'寻神将':'启灵宝'}${hasGift?alertDot('可免费开启'):''}</button>`;
+        return `<button data-pack-mode="${k}" aria-pressed="${k===this.mode}">${k==='deity'?'寻神将':'启灵宝'}${hasGift&&k!==this.mode?alertDot('可免费开启'):''}</button>`;
       }).join('')}</div>
-      <div class="tiers" data-scroll="packs-${this.mode}">${levels.map((v,i)=>{
+      <div class="tiers" role="group" aria-label="${hero?'选择灵卷':'选择宝匣'}" data-scroll="packs-${this.mode}">${levels.map((v,i)=>{
         const free='cardsPerPack' in v?s.freePacks[v.id]:s.freeTreasurePacks[v.id];
-        return `<button data-select-${this.mode}-pack="${v.id}" style="--tone:${shades[i]}" aria-pressed="${v.id===pack.id}">
+        const amount='cardsPerPack' in v?`${v.cardsPerPack}张`:`${v.itemsPerPack}件`;
+        return `<button data-select-${this.mode}-pack="${v.id}" style="--tone:${shades[i]}" aria-pressed="${v.id===pack.id}"
+          aria-label="${v.name}，${v.subtitle}，${free?`可免费开启 ${free} 次`:`消耗 ${v.costJade} ${currencyName}`}">
           <i class="small-vessel ${hero?'compact-scroll':'compact-box'} item-${i}" aria-hidden="true"></i><div><b>${v.name}</b><p>${v.subtitle}</p>
-            <span>${free?`免费 ×${free}`:token('jade')+v.costJade}</span></div></button>`;
+            <span class="tier-price ${free?'gift':''}"><em>${amount}</em>${free?`免费 ×${free}`:token('jade')+v.costJade}</span></div>
+          ${v.id===pack.id?seal('已选'):''}</button>`;
       }).join('')}</div>
     </div>`;
   }
@@ -193,6 +201,7 @@ export class Vault {
     return `<aside class="vault-odds">
       <div data-scroll="rates-${this.mode}">
         ${headline(hero?'召神机缘':'寻宝机缘')}
+        <p class="pack-summary"><strong>${pack.name}</strong> ${pack.subtitle}</p>
         <h4>单${hero?'张':'件'}基础概率</h4>
         ${hero?`<p class="source-chance"><i class="dao-gem"></i>每卷额外有 ${Math.round(sourceChance[this.deityTierId]*100)}% 概率附赠鸿蒙道源 ×1（持有 ${fmt(s.daoSource)}）</p>`:''}
         ${rates.filter(([,rate])=>rate>0).map(([name,rate,color])=>`<div class="odds-line"><span style="color:${color}">${name}</span>
@@ -237,14 +246,17 @@ export class Vault {
     const it=this.phase==='revealing' && this.items[this.revealIdx];
     const current=it && this.announced;
     const next=this.revealIdx===this.items.length-1;
+    const turnLabel=current?(next?'查看总览':hero?'下一张':'下一件'):'翻牌';
+    const contents=`可得 ${count} ${hero?'张神将':'件灵宝'}`;
+    const gesture=this.confirm?contents:'点击或右滑启封';
     const costText=free?`免费 × ${free}`:`${token(currency)} ${fmt(cost)}`;
     const idleCaption=!free&&missing
       ? `还差 ${fmt(missing)} ${currencyName}（出征与无尽可得）`
       : free
-        ? `免费启封 · 可得 ${count} ${hero?'张神将':'件灵宝'}`
+        ? `<span class="pack-count">${contents}</span>`
         : this.confirm
           ? `确认消耗 ${fmt(cost)} ${currencyName} · 启后余 ${fmt(s[currency]-cost)}`
-          : `持有 ${token(currency)} ${fmt(s[currency])} · 可得 ${count} ${hero?'张':'件'}`;
+          : `持有 ${token(currency)} ${fmt(s[currency])}<span class="pack-count"> · 可得 ${count} ${hero?'张':'件'}</span>`;
     return `<main data-box="${hero?'scroll':'vault'}" class="workbench vault interactive ${idle?'sealed-vault':'revealing'} ${this.rules?'view-odds':''}"
         style="--tone:${it&&current?it.color:shades[this.tierNum]}">
       ${current&&it.rank===4?`<aside class="reveal-proclamation" aria-hidden="true">
@@ -253,30 +265,32 @@ export class Vault {
       ${idle?this.choices(s):''}
       <section class="vessel" data-revealed="${current?it.rank:-1}">
         <div class="exhibit">
-          <button id="showpiece-slot" class="${idle?'rip-target':''}" aria-label="${idle?'向右划开封印':'翻牌'}"
-            ${this.phase==='ripping'?'disabled':''}></button>
+          <button id="showpiece-slot" class="${idle?'rip-target':''}" aria-label="${idle?gesture:turnLabel}"
+            ${this.phase==='ripping'||this.confirm?'disabled':''}></button>
           ${pedestal}
         </div>
-        <div class="vessel-caption">
+        <div class="vessel-caption${it&&current?' face-name':''}">
           ${it ? `<div class="reveal-title ${current?'spirit-born':''}">
-            <h2>${current?it.name:'静候显形'}</h2>
-            <p>${current?it.subtitle:`${this.revealIdx+1} / ${this.items.length}`}</p>
-            <span>${current?powerMark(cardPower(s,it.kind,it.id).total)+' '+gain(it):''}</span></div>` : `<h2>${pack.name}</h2><span class="seal-gesture">${this.confirm?`再次点击确认消耗 ${fmt(cost)} ${currencyName}`:idle?(free?'向右划开封印 · 免费启封 ››':'向右划开封印 ››'):'封印已开'}</span>`}
+            <h2>${current?it.name:'静候显形'}${current&&it.newCard?seal('新获'):''}</h2>
+            <p>${current?it.subtitle+(hero?'':' · '+TREASURES[it.id].activeName):'翻开卡牌'}</p>
+            <div class="reveal-gain">${current?powerMark(cardPower(s,it.kind,it.id).total)+(it.newCard?'':`<b>${gain(it)}</b>`):''}</div></div>` :
+            `<h2>${pack.name}</h2><span class="seal-gesture">${idle?gesture:'封印已开'}</span>`}
         </div>
       </section>
       ${idle?this.odds(s):''}
       <footer class="open-controls">
-        ${idle? `<div class="price-caption ${free?'gift':''}">
-          <b>${idleCaption}</b>
+        ${idle? `<div class="price-caption">
+          <b><span class="pack-summary">${pack.subtitle}</span>${idleCaption}</b>
           <button class="quiet" data-rules>概率与保底</button></div>
           <div class="open-pair">
           ${this.confirm?'<button class="plain" data-vault-cancel>取消</button>':''}
           <button class="summon" id="btn-rip-pack" ${missing&&!free?'disabled':''}>
             <b>${this.confirm?'确认消耗':hero?'召神启卷':'开匣寻宝'}</b> <span>${costText}</span></button></div>` :
           it ? `<div class="progress-beads" aria-label="第 ${this.revealIdx+1} ${hero?'张':'件'}，共 ${this.items.length} ${hero?'张':'件'}">
+             <b aria-hidden="true">${this.revealIdx+1} / ${this.items.length}</b>
              ${this.items.map((o,i)=>`<i style="--hue:${i<this.revealIdx||i===this.revealIdx&&current?o.color:'#66736b'}" class="${i===this.revealIdx?'now':''}"></i>`).join('')}</div>
             <div class="open-pair"><button class="plain" id="btn-reveal-skip">全部翻开</button>
-            <button class="imperial" id="btn-reveal-next">${current?(next?'查看总览':hero?'下一张':'下一件'):'翻牌'}</button></div>`:''}
+            <button class="imperial" id="btn-reveal-next">${turnLabel}</button></div>`:''}
       </footer>
     </main>`;
   }
@@ -322,21 +336,44 @@ export class Vault {
         default:return;
       }
       host.renderUi();
+      // The two rules buttons share a data attribute; only one is visible at a time.
+      if(e.detail===0 && b.rules!=null) {
+        const panel=this.rules?'.vault-odds':'.price-caption';
+        document.querySelector<HTMLButtonElement>(`.vault ${panel} [data-rules]`)?.focus({preventScroll:true});
+      } else if(e.detail===0 && b.vaultCancel!=null) {
+        document.getElementById('btn-rip-pack')?.focus({preventScroll:true});
+      }
     };
     const hit=root.querySelector<HTMLButtonElement>('.rip-target');
     if (!hit || this.confirm) return;
+    const cue=root.querySelector<HTMLElement>('.seal-gesture')!;
+    // Keep a fast unsealing swipe from suppressing the next tap as a fling stop.
+    hit.addEventListener('touchmove',e=>{
+      if(e.cancelable && e.touches.length===1)e.preventDefault();
+    },{passive:false});
     hit.onpointerdown=e=>{
       if (this.phase!=='idle' || !e.isPrimary || e.button!==0) return;
       hit.setPointerCapture(e.pointerId);
       this.releasing=false;
       const distance=Math.max(82,Math.min(235,hit.clientWidth*.82));
+      const threshold=distance*.6;
+      let dragged=false;
+      const hint=cue.textContent;
       const stop=()=>{
         hit.onpointermove=hit.onpointerup=hit.onpointercancel=hit.onlostpointercapture=null;
+        cue.textContent=hint;
+        cue.style.removeProperty('--opened');
         this.releasing=true;
       };
       hit.onpointermove=v=>{
         if(v.pointerId!==e.pointerId) return;
-        const progress=Math.min(1,Math.max(0,v.clientX-e.clientX)/distance);
+        const dx=v.clientX-e.clientX;
+        dragged ||= Math.hypot(dx,v.clientY-e.clientY)>=6;
+        const progress=Math.min(1,Math.max(0,dx)/distance);
+        const opened=Math.min(1,Math.max(0,dx)/threshold);
+        cue.style.setProperty('--opened',String(opened));
+        const label=opened===1?'松手启封':hint;
+        if(cue.textContent!==label)cue.textContent=label;
         if (progress>this.ripProgress) {
           host.sound.playRipScratch(progress);
           if (!host.settings.reducedMotion) host.fx.spawnPackTearSparks(v.clientX,v.clientY,[1,.75,.34]);
@@ -347,7 +384,8 @@ export class Vault {
       hit.onpointerup=v=>{
         if(v.pointerId!==e.pointerId) return;
         stop();
-        if (this.ripProgress>=.6 || Math.hypot(v.clientX-e.clientX,v.clientY-e.clientY)<6) {
+        // Returning a drag to its origin is a cancellation, never a new tap.
+        if (v.clientX-e.clientX>=threshold || (!dragged && Math.hypot(v.clientX-e.clientX,v.clientY-e.clientY)<6)) {
           this.releasing=false;
           this.open(host);
         }

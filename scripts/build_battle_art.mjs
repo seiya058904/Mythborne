@@ -13,8 +13,8 @@ if (!source || !dest) throw new Error('Specify source directory and staging dire
 mkdirSync(dest,{recursive:true});
 const ff = (args, input) => execFileSync('ffmpeg',['-nostdin','-loglevel','error', ...args],
   { input, maxBuffer: 128*1024*1024, windowsHide:true });
-function read(key) {
-  const file=join(source,key+'.png');
+function read(key,folder=source) {
+  const file=join(folder,key+'.png');
   const header=readFileSync(file);
   const w=header.readUInt32BE(16),h=header.readUInt32BE(20);
   const data=ff(['-i',file,'-f','rawvideo','-pix_fmt','rgba','-']);
@@ -368,15 +368,46 @@ if(selection==='all'||selection==='tablets'){
 }
 
 if(selection==='all'||selection==='relics'){
-  // The original four sheets all leave an open centre seam at 512 px.
-  const relics=['relics1','relics2','relics3','relics4'].flatMap(key=>{
-    const image=read(key);
+  // V7: node scripts/build_battle_art.mjs output/v6/sources public/assets/ui relics output/v7/assets
+  // Follow with python scripts/build_treasures.py for the matching pixel cards.
+  const chosen=selection==='relics' && process.argv[5];
+  function plate(key,folder=source) {
+    const image=read(key,folder);
     if(image.w!==1536||image.h!==1024)throw Error('Unexpected relic registration');
+    return image;
+  }
+  // Keep the sprite cutter's feather outside the intact tips at sheet edges.
+  function chaosSheet(image) {
+    const pad=10,w=image.w+2*pad,h=image.h+2*pad,data=Buffer.alloc(w*h*4);
+    for(let y=0;y<image.h;y++){
+      image.data.copy(data,((y+pad)*w+pad)*4,y*image.w*4,(y+1)*image.w*4);
+    }
+    return rect=>sprite({data,w,h},rect.map(edge=>edge+pad));
+  }
+  const relics=['relics1','relics2','relics3'].flatMap(key=>{
+    const image=plate(key);
     return Array.from({length:6},(_,i)=>{
       const x=i%3*512,y=Math.floor(i/3)*512;
       return sprite(image,[x,y,x+512,y+512]);
     });
   });
+  if(chosen){
+    // The vortex set supplies the first five. Use the wider gold scale
+    // from Titan for the ruler so its graduations survive the 34 px hand.
+    const vortex=chaosSheet(plate('singularity',chosen));
+    const ruler=chaosSheet(plate('titan',chosen));
+    relics.push(
+      vortex([0,0,502,504]),vortex([502,0,1019,504]),vortex([1019,0,1536,504]),
+      vortex([0,504,502,1024]),vortex([502,504,1019,1024]),ruler([1019,504,1536,1024]),
+    );
+  } else {
+    // The earlier chaos sheets have staggered gutters at the clapper and ruler.
+    const cut=chaosSheet(plate('relics4'));
+    relics.push(...[
+      [0,0,512,517],[512,0,1021,513],[1021,0,1536,497],
+      [0,517,512,1024],[512,513,1009,1024],[1009,497,1536,1024],
+    ].map(cut));
+  }
   pack('sacraments',relics,6,4,256);
 }
 
@@ -560,6 +591,26 @@ if(selection==='all'||selection==='companions'){
     ...quadrants('companions2',632,611,631,636),
     ...quadrants('companions3',616,620,605,623),
   ],4,3,320);
+}
+
+// V7 originals are kept separately from the V6 master paintings.
+if(selection==='portraits7'){
+  mkdirSync(join(dest,'oaths'),{recursive:true});
+  const studies=['tongtian','niu_mowang_awakened','xingtian','xingtian_awakened'];
+  for(const [key,id] of [['marshal','zhu_bajie'],['admiral','zhu_bajie_awakened'],...studies.map(id=>[id,id])]){
+    const p=read(key);
+    pack('oaths/'+id,[sprite(p,[0,0,p.w,p.h])],1,1,1080);
+  }
+}
+if(selection==='realms'){
+  for(const key of ['genesis-sky','realms','omens','empyrean','pilgrimage','tutelary']){
+    ff(['-i',join(source,key+'.png'),'-frames:v','1','-c:v','libwebp','-quality','95',
+        '-compression_level','6','-y',join(dest,key+'.webp')]);
+  }
+}
+if(selection==='genesis'){
+  const axes=read('genesis');
+  pack('genesis',[sprite(axes,[0,0,768,1024]),sprite(axes,[768,0,1536,1024])],2,1,416,false,1000);
 }
 
 if(selection==='all'||selection==='insignia'){

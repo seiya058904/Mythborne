@@ -1,5 +1,5 @@
 import { Brush, GOLD, IVORY, TAU, WHITE, add, bearing, extend } from './battleBrush';
-import { clamp, lerpPoint, mix, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
+import { clamp, lerpPoint, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
 import { apparitionPose, familiar, flow, jet, lightMap } from './battleVision';
 import { godslayerPose } from './battleSpellFx';
 import type { GlEngine } from './glEngine';
@@ -14,44 +14,55 @@ function curve(source:Point,target:Point,t:number,rise:number) {
   return add(lerpPoint(source,target,t),0,-Math.sin(Math.PI*t)*rise);
 }
 
+// The caster's old hand position may be right against the portrait edge.
+// Fit the entire summoning silhouette (including orbiting objects) before
+// the camera push. A victim's world position must never be clamped.
+function spellOrigin(f:MotionFrame,p:Point,rx:number,ry=rx):Point {
+  const fit=(value:number,lo:number,hi:number)=>lo>hi?(lo+hi)/2:Math.min(hi,Math.max(lo,value));
+  return {
+    x:fit(p.x,f.width*.076+rx,f.width*.924-rx),
+    y:fit(p.y,f.height*.114+ry,f.height*.785-ry),
+  };
+}
+
 /** Four true cutting edges. Each has a place in the sky, a prescribed
  * launch order and a separate retreat. On the last beat the other three
  * hilts close in around the victim without crossing the striking tip. */
 export function executionerBlade(f:MotionFrame,v:Pose,i:number){
   const {action:a,launch:k,width,height}=f;
-  const {w,side,anchor,age}=v;
-  const first=a.scenery(f.target);
+  const {w,side,age}=v;
   const wide=!!f.arena?.split;
-  const lift=smooth((age-.214-i*.113)/.479);
-  const assembly=smooth((age-.452-i*.078)/.514);
+  const upward=!wide&&f.home.y>height*.5;
+  const lift=smooth((age-.096-i*.092)/.376);
+  const assembly=smooth((age-.163-i*.065)/.542);
   const sign=i%2?1:-1;
   const front=i===0||i===3;
-  const start=anchor(.217+i*.197,.092+(front?.103:0));
-  const offset=(i-1.5)*w*(wide?.356:.239);
+  const offset=(i-1.5)*w*(wide?.327:.203);
+  // Form above our own side. Even a sword aimed at the near corner of
+  // the other formation should have its hilt inside the frame at contact.
   const formation={
-    x:wide?mix(width*.5,first.x,.48)+side*offset:width*.5+side*offset,
-    y:wide?height*(front?.364:.267):height*(f.home.y>height*.5?.285:.62),
+    x:width*.5+side*(offset-(wide?w*.246:0)),
+    y:wide?height*(front?.534:.446):height*(upward?.492:.41),
   };
-  const station=lerpPoint(add(start,0,-w*lift*.123),formation,assembly);
+  const station=add(formation,-side*offset*.48*(1-assembly),w*(upward?-.086:.086)*(1-lift));
   const attack=i===a.index%4;
   const returning=!!a.index&&i===(a.index-1)%4;
   const t=attack?k**1.759:returning?1-smooth(k):0;
   const target=returning?a.previousPoint??f.target:f.target;
   const orbit=(a.last&&!attack?smooth(k):0);
-  const rest=side*(1.5-i)*.249+Math.PI*(lift-.501)+.029*Math.sin(age*7.1+i);
+  const rest=(upward?-1:1)*(side*(1.5-i)*.196+Math.PI*.5+sign*.475*(1-lift))+.029*Math.sin(age*7.1+i);
   const angle=bearing(station,target);
-  const aim=rest+Math.atan2(Math.sin(angle-rest),Math.cos(angle-rest))*smooth((t+.287*orbit)*3.62);
+  const aim=rest+Math.atan2(Math.sin(angle-rest),Math.cos(angle-rest))*smooth(t*(wide?3.62:1.52)+orbit);
   const converge=extend(target,angle+Math.PI,w*(.216+.077*i));
   const from=lerpPoint(station,converge,orbit);
   const tip=curve(from,target,t,w*.199*sign);
-  const length=w*(.318+.173*lift+.129*t)*(1-.266*orbit);
+  const length=w*(.318+.173*lift+(wide?.129:.051)*t)*(1-.266*orbit);
   const center=extend(tip,aim,-length*45/96);
   return {tip,center,length,aim,attack,lift,t,from};
 }
 
 function blades(b:Brush,v:Pose,alpha:number) {
   const f=b.frame, a=f.action;
-  const hand=v.anchor(.952,.297);
   for(let i=0;i<4;i++) {
     const {tip,center,length,aim,attack,lift,t,from}=executionerBlade(f,v,i);
     const tint=JEWELS[i];
@@ -60,7 +71,7 @@ function blades(b:Brush,v:Pose,alpha:number) {
     const charge=attack?.937:.714;
     const tail=extend(tip,aim,-length*.824);
     const hilt=extend(center,aim,-length*.317);
-    if(lift<1||a.awakened)b.beam(hand,hilt,tint,shine*(1-t)*.412,v.w*.02,13);
+    if(a.awakened)b.star(hilt,d*.097,tint,shine*(1-t)*.73,aim);
     lightMap(b.gl,'blade',center,d*.496,d*1.341,aim-Math.PI/2,shine*charge,tint);
     if(attack){
       const point=extend(tail,aim,-t*d*.693);
@@ -108,37 +119,50 @@ function extinction(b:Brush,v:Pose,alpha:number){
   }
 }
 
+// Both zither techniques send one plucked chord. Each visible strand ends
+// at an actual recipient, and its tail follows the head off the strings.
+export function qinChord(b:Brush,start:Point,diameter:number,power:number) {
+  const f=b.frame,{action:a,launch:k}=f;
+  const targets=a.volley?f.receivers:[f.sweepTarget];
+  const tail=smooth((k-.39)/.937);
+  const t=smooth(k);
+  const fade=1-smooth((a.time-a.contactAt)/.16);
+  const light=power*fade*smooth(k*4);
+  if(light<.008)return;
+  for(const [i,r] of targets.entries()){
+    const bow=diameter*(.105+.059*(i%3));
+    const at=(u:number)=>curve(start,r,u,bow);
+    const head=at(t);
+    const tone=i%2?IVORY:ICE;
+    flow(b.gl,'music',at(tail),at((t+tail)*.5),head,diameter*(a.volley?.122:.144),
+      light,a.time*7+i,tone);
+    lightMap(b.gl,'rainbow',head,diameter*.188,diameter*.274,bearing(start,r),light*.926,tone);
+  }
+}
+
 function strings(b:Brush,v:Pose,alpha:number){
-  const f=b.frame,{action:a,sweepTarget:p,launch:k}=f;
-  const {anchor,w,age}=v;
-  const start=a.awakened?anchor(.437,.599):anchor(.419,.496), end=a.awakened?anchor(.937,.533):anchor(.937,.438);
-  const pulse=Math.sin(k*Math.PI);
-  const power=alpha*smooth(age/.59);
-  for(let i=0;i<7;i++){
-    const y=w*(i-3)*.008;
-    const dy=i===(a.index+2)%7?w*.043*pulse:0;
-    b.ribbon(add(start,0,y),add(lerpPoint(start,end,.471),0,y+dy),add(end,0,y),
-      w*.0064,i%2?GOLD:IVORY,power);
+  const f=b.frame,{action:a,launch:k}=f;
+  const {w,age,rise}=v;
+  const side=f.home.x<f.width*.5?1:-1;
+  const wide=f.arena?.split;
+  const power=alpha*smooth(age/.48);
+  const d=w*(.726+.166*rise);
+  const center={
+    x:f.width*(wide?.5-side*.081:.5),
+    y:f.height*(wide?.476:f.home.y>f.height*.5?.48:.415)+d*.09*(1-rise),
+  };
+  const play=smooth((k-.028)/.28);
+  const angle=side*(-.148+.122*play);
+  const strings=extend(center,angle-Math.PI*.5,d*.114);
+  const pluck=extend(strings,angle,d*side*(-.256+.534*play));
+  const sustain=power*(1-.69*smooth((k-.48)/.52));
+  if(a.awakened){
+    const dial=add(center,-side*d*.128,-d*.226);
+    b.gl.drawPlate('instruments',1,dial.x,dial.y,d*.426,d*.426,age*.587,sustain*.923,WHITE,1,.24);
   }
-  const release=a.index?1:smooth(k);
-  const play=lerpPoint(end,p,release);
-  const vibration=Math.sin(age*9.17)*w*.083*release;
-  flow(b.gl,'music',end,curve(end,play,.5,vibration),play,w*(.246+.103*pulse),power,age*7.12);
-  const angle=bearing(end,p);
-  const disc=a.awakened?anchor(.244,.694):add(end,0,-w*.11);
-  const map=w*(.291+.133*release);
-  if(a.awakened)b.gl.drawPlate('sacraments',17,disc.x,disc.y,map,map,-age*.504,power*.763,WHITE,release,.486);
-  for(let i=0;i<4;i++){
-    const travel=((age+.128*i)*1.96)%1;
-    const q=lerpPoint(end,play,travel);
-    const d=w*(.153+travel*.468);
-    lightMap(b.gl,'rainbow',q,d*.612,d,angle+Math.PI*.5,power*Math.sin(Math.PI*travel)*.893);
-  }
-  for(let i=0;i<8;i++){
-    const q=extend(disc,i*TAU/8+age*.637,map*.667);
-    b.star(q,w*.032,i%2?GOLD:ICE,power,age*.316);
-  }
-  lightMap(b.gl,'shock',play,w*.741,w*.538,angle,power*release);
+  b.gl.drawPlate('instruments',0,center.x,center.y,d,d,angle,sustain,WHITE,1,.196);
+  b.star(pluck,d*.154,IVORY,sustain*(.42+.58*Math.sin(Math.PI*play)),angle);
+  qinChord(b,pluck,d,power);
 }
 
 function revelations(b:Brush,v:Pose,alpha:number){
@@ -146,12 +170,12 @@ function revelations(b:Brush,v:Pose,alpha:number){
   const {anchor,w,age,side}=v;
   const paw=anchor(.895,.391);
   const open=smooth((age-.217)/.676);
-  const book=a.awakened?anchor(.698,.829):add(paw,side*w*.078,w*.254);
+  const book=spellOrigin(b.frame,a.awakened?anchor(.698,.829):add(paw,side*w*.078,w*.254),w*.31);
   const d=w*(.17+.276*open);
   if(!a.awakened)b.gl.drawPlate('sacraments',10,book.x,book.y,d*open,d,side*.153,alpha*open,WHITE,open,.53);
   const release=a.index?1:smooth(k);
   const q=curve(book,p,release,w*.343);
-  const birds=add(book,side*w*(.012+.158*release),-w*(.217+.321*release));
+  const birds=spellOrigin(b.frame,add(book,side*w*(.012+.158*release),-w*(.217+.321*release)),w*.312);
   familiar(b.gl,'cranes',birds,side*w*.544,side*-.157,alpha*open,[.843,1,.94]);
   const reveal=alpha*open*smooth(k*1.78);
   const line=extend(q,bearing(q,book),w*.317);
@@ -195,17 +219,16 @@ function flood(b:Brush,v:Pose,alpha:number){
 function samadhi(b:Brush,v:Pose,alpha:number){
   const {w,side,age,anchor}=v;
   const {action:a,sweepTarget:p,launch:k}=b.frame;
-  const mouth=a.awakened?anchor(.665,.393):anchor(.405,.352);
-  const fire=a.awakened?anchor(.793,.318):anchor(.96,.287);
-  const breath=smooth((age-.434)/.601);
+  const origin=a.awakened?anchor(.793,.318):anchor(.96,.287);
+  const breath=smooth((age-.142)/.546);
   const t=a.index?1:smooth((k-.066)/.934);
-  const head=curve(fire,p,t,w*.171);
   const d=w*(.467+.341*breath);
-  const center=add(fire,side*d*(.141+.136*t),-d*.018);
+  const center=spellOrigin(b.frame,add(origin,side*d*(.141+.136*t),-d*.018),d*.54);
   const jaw=add(center,side*d*.36,-d*.099);
+  const head=curve(jaw,p,t,w*.171);
   const power=alpha*breath;
-  jet(b.gl,'fire',mouth,fire,w*.377,power*.748);
-  familiar(b.gl,'fireDragon',center,d*side,side*.072,power,WHITE,t);
+  familiar(b.gl,'fireDragon',center,d*side,side*.072,power,WHITE,breath);
+  lightMap(b.gl,'fire',jaw,d*.413,d*.359,side*.177,power*.748);
   flow(b.gl,'flame',jaw,curve(jaw,head,.5,.113*w*t),head,w*(.22+.334*t),power,age*11.2);
   lightMap(b.gl,'fireLotus',head,d*.855,d*.816,0,power*t);
   if(a.awakened)lightMap(b.gl,'wheel',jaw,d*.413,d*.413,age*2.84,power*.938);
@@ -234,7 +257,7 @@ function typhoon(b:Brush,v:Pose,alpha:number){
 function fortune(b:Brush,v:Pose,alpha:number){
   const {age,anchor,w}=v;
   const {action:a,launch:k,target}=b.frame;
-  const palm=a.awakened?anchor(.902,.242):anchor(.837,.276);
+  const palm=spellOrigin(b.frame,a.awakened?anchor(.902,.242):anchor(.837,.276),w*.361,w*.394);
   const power=alpha*smooth(age/.617);
   const flight=k**1.463;
   const ring=add(palm,0,w*.094);
@@ -273,55 +296,116 @@ function curse(b:Brush,v:Pose,alpha:number){
   }
 }
 
-function storm(b:Brush,v:Pose,alpha:number){
-  const {w,side,age,anchor}=v;
-  const f=b.frame,{action:a,launch:k,target}=f;
-  const id=a.cast.deityId;
-  const imperial=id==='yuanshi', wings=id==='leizhenzi', boss=id==='boss_wenzhong';
-  const tip=imperial?(a.awakened?anchor(.898,.222):anchor(.66,.102)):
-    wings?anchor(.891,a.awakened?.656:.799):
-    boss?anchor(.863,.335):a.awakened?anchor(.76,.229):anchor(.887,.466);
-  const gather=smooth((age-.271)/.58);
-  const power=alpha*gather;
-  const release=a.index?1:smooth((k-.056)/.944);
-  const tint=imperial?IVORY:wings?ICE:boss?DEEP:WHITE;
-  const rest=add(tip,side*w*.163,w*.121);
-  if(imperial) {
-    const mast=add(tip,side*.217*w,.317*w);
-    b.sprite('prop_pangu_banner',mast,w*.383,side*(.19-.31*release),power);
-    for(let i=0;i<3;i++){
-      const pearl=extend(tip,age*1.973+TAU*i/3,w*.182);
-      b.sprite('prop_jade_ruyi',pearl,w*.099,age*1.177,power);
-      jet(b.gl,'bolt',pearl,mast,w*.162,power*.699,tint);
-    }
-  }else if(wings){
-    const origin=a.previousPoint??tip;
-    const front=lerpPoint(origin,target,smooth(k));
-    jet(b.gl,'bolt',origin,front,w*.421,power,ICE);
-    lightMap(b.gl,'frost',front,w*.392,w*.539,bearing(origin,front),power);
-  }else if(boss){
-    const whip=anchor(.263,.268);
-    const end=add(tip,side*w*.292,w*.218);
-    jet(b.gl,'bolt',whip,end,w*.324,power,DEEP);
-    jet(b.gl,'bolt',tip,end,w*.218,power);
-    lightMap(b.gl,'void',end,w*.617,w*.617,-age*1.29,power);
-  }else{
-    const mount=a.awakened?anchor(.838,.689):add(rest,w*.117*side,w*.161);
-    const size=w*(.46+.152*release);
-    if(!a.awakened)familiar(b.gl,'qilin',mount,size*side,side*-.142,power,WHITE,release);
-    const horn=add(mount,side*size*.071,-size*.376);
-    jet(b.gl,'bolt',tip,horn,w*.178,power);
-    if(a.awakened)jet(b.gl,'bolt',horn,lerpPoint(horn,f.sweepTarget,release),w*.238,power,ICE);
+// The first discharge follows the occupied columns. Only the uppermost
+// receiver in each column calls a leader. Lower cards share the same
+// channel, without painting a second ray over the first.
+export function stormFront(b:Brush,source:Point,span:number,alpha:number,tint:RGB) {
+  const f=b.frame,{action:a,launch:k}=f;
+  const light=alpha*smooth(k*3.4)*(1-smooth((a.time-a.contactAt)/.14));
+  if(light<.008)return;
+  const wing=a.cast.deityId==='leizhenzi',edict=a.cast.deityId==='yuanshi';
+  const size=f.arena?.unitH??span*.49;
+  const columns=new Map<number,Point[]>();
+  for(const p of f.receivers){
+    const row=columns.get(p.x);
+    if(row)row.push(p);else columns.set(p.x,[p]);
   }
-  // A single lightning front per strike, travelling from the cloud base
-  // to the next unit. No ground flare on the approach frame.
-  const top=add(target,side*w*(a.index%2?.121:-.138),-Math.max(w*.422,target.y-f.height*.095));
+  for(const [x,points] of columns){
+    points.sort((p,q)=>p.y-q.y);
+    const slant=wing?Math.max(-size*.31,Math.min(size*.31,(source.x-x)*.38)):0;
+    const cloud={x:x+slant,y:Math.max(f.height*.075,points[0].y-size*.683)};
+    const from=wing?add(source,Math.max(-span*.71,Math.min(span*.71,(x-source.x)*.61)),0):source;
+    const end=lerpPoint(from,cloud,smooth(k/.65));
+    const bow=wing?size*.346:0;
+    flow(b.gl,wing?'storm':'bolt',from,curve(from,end,.5,bow),end,
+      size*(wing?.305:.208),light*(1-.77*smooth((k-.528)/.472)),a.time*6,tint);
+    const fall=smooth((k-.615)/.385);
+    for(const [i,p] of points.entries()){
+      // A short fork branches over the rear card as the leader falls.
+      // Neither row gets a bright contact before the shared combat tick.
+      const start=i?add(p,-slant,-size*.71):cloud;
+      const hit=lerpPoint(start,p,fall);
+      jet(b.gl,edict?'heaven':'bolt',start,hit,size*(edict?.352:.529),light*.89,tint);
+    }
+  }
+}
+
+// Leave room for the camera push as well as the outer feathers. A lone
+// survivor on a flank changes the aim, never crops the opposite wing.
+function tempest(b:Brush,v:Pose,alpha:number) {
+  const f=b.frame,{action:a,width,height,launch:k,target}=f;
+  const {w,age,rise}=v;
+  const wings=a.cast.deityId==='leizhenzi';
+  const boss=a.cast.deityId==='boss_wenzhong';
+  const tint=boss?DEEP:ICE;
+  const release=smooth((k-.09)/.78);
+  const span=Math.min(w*(wings?.813:.521),width*(wings?.403:.336),height*.451);
+  const center={
+    x:width*(f.arena?.split?f.home.x<width*.5?.429:.571:.5),
+    y:height*(f.arena?.split?.412:f.home.y>height*.5?.442:.391),
+  };
+  const light=alpha*rise;
+  const ink=light*(1-.94*release);
+  const open=smooth(age/.8);
+  const tip=add(center,0,span*.164*release);
+  if(wings){
+    const size=span*(.92+.596*open-.217*release);
+    const spark=.68+.21*Math.sin(age*18);
+    for(const sign of [-1,1]){
+      const outer=add(tip,sign*span*open,span*(-.26+.281*release));
+      const bend=add(lerpPoint(tip,outer,.58),0,span*.187);
+      flow(b.gl,'storm',tip,bend,outer,span*.278,ink*.72,age*4,tint);
+      jet(b.gl,'bolt',outer,bend,span*.142,ink*spark,WHITE);
+    }
+    lightMap(b.gl,'frost',tip,size*.72,size*.641,age*.74,ink*.54);
+    b.sprite('prop_wind_thunder_wing',tip,size,0,ink);
+  }else{
+    // The twin whips close over the thunder seal. The decree stays in the
+    // clouds while only its lightning descends along the marked column.
+    const angle=.33+.484*open+.443*release;
+    const length=span*(1.3+.37*open);
+    const glow=span*(1.34+.362*open);
+    lightMap(b.gl,boss?'void':'frost',tip,glow,glow,-age*.76,ink*.741);
+    for(const sign of [-1,1]){
+      const turn=-Math.PI/2+sign*(Math.PI/2-angle);
+      const head=extend(tip,turn,length*.46);
+      b.sprite('prop_thunder_whip',tip,length,turn,ink);
+      jet(b.gl,'bolt',head,tip,span*.351,ink,tint);
+    }
+    b.sprite('prop_talisman_seal',tip,span*.697,.173*(1-open),ink);
+  }
+
+  if(a.volley){
+    stormFront(b,tip,span,light,tint);
+  }else{
+    const contact=lerpPoint(tip,target,k**1.438);
+    const strength=light*smooth(k*2.47);
+    jet(b.gl,'bolt',tip,contact,span*.634,strength,tint);
+    lightMap(b.gl,'splinters',contact,span*.436,span*.378,0,strength,tint);
+  }
+}
+
+function imperialStorm(b:Brush,v:Pose,alpha:number){
+  const {w,side,age,anchor}=v;
+  const {action:a,launch:k,target}=b.frame;
+  const tip=spellOrigin(b.frame,a.awakened?anchor(.898,.222):anchor(.66,.102),w*.247);
+  const power=alpha*smooth((age-.271)/.58);
+  const release=a.index?1:smooth((k-.056)/.944);
+  const mast=spellOrigin(b.frame,add(tip,side*.217*w,.317*w),w*.269,w*.336);
+  b.sprite('prop_pangu_banner',mast,w*.383,side*(.19-.31*release),power);
+  for(let i=0;i<3;i++){
+    const pearl=extend(tip,age*1.973+TAU*i/3,w*.182);
+    b.sprite('prop_jade_ruyi',pearl,w*.099,age*1.177,power);
+    jet(b.gl,'bolt',pearl,mast,w*.162,power*.699,IVORY);
+  }
+  if(a.volley)return stormFront(b,mast,w*.316,power,IVORY);
+  const top=add(target,side*w*(a.index%2?.121:-.138),-Math.max(w*.422,target.y-b.frame.height*.095));
   const contact=lerpPoint(top,target,k**1.438);
   const strength=power*smooth(k*2.4);
-  const breadth=w*(imperial?.561:wings?.324:.424);
-  jet(b.gl,imperial?'heaven':'bolt',top,contact,breadth,strength,tint);
-  if(imperial||boss)jet(b.gl,'bolt',top,contact,breadth*.614,strength*.827);
-  lightMap(b.gl,'splinters',contact,breadth,breadth*.828,0,strength,tint);
+  const breadth=w*.561;
+  jet(b.gl,'heaven',top,contact,breadth,strength,IVORY);
+  jet(b.gl,'bolt',top,contact,breadth*.614,strength*.827);
+  lightMap(b.gl,'splinters',contact,breadth,breadth*.828,0,strength,IVORY);
 }
 
 function tower(b:Brush,v:Pose,alpha:number){
@@ -385,7 +469,7 @@ const spells:Record<string,Spell>={
   tongtian:blades,boss_luohou:extinction,fuxi:strings,baize:revelations,
   yunxiao:flood,boss_aobing:flood,hong_haier:samadhi,tieshan:typhoon,
   zhao_gongming:fortune,shen_gongbao:curse,boss_lijing:tower,
-  yuanshi:storm,wen_zhong:storm,leizhenzi:storm,boss_wenzhong:storm,
+  yuanshi:imperialStorm,wen_zhong:tempest,leizhenzi:tempest,boss_wenzhong:tempest,
 };
 
 export function drawMystery(gl:GlEngine,f:MotionFrame) {

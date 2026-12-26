@@ -101,7 +101,7 @@ export class BattleImpact {
     this.marks.push({
       x: target.x, y: target.y, age: 0,
       foot: (arena?.unitH ?? scale * 138) * .47, lightning: delivery === 'bolt',
-      radius: 129 * size * force, tone: color, angle: bearing(actor, target),
+        radius: (a.volley ? 81 : 129) * size * force, tone: color, angle: bearing(actor, target),
       body: body && heavy, heavy, last: heavy && a.last, index: a.index,
     });
     if (this.marks.length > 6) this.marks.shift();

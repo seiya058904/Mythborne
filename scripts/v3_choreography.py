@@ -115,6 +115,9 @@ PROBE = r"""async () => {
            'death_intercept','phase_transition','death','battle_end'].includes(e.type)) {
         markers.push([frame,e.type,e.targetUid || e.casterUid || e.uid || '']);
       }
+      if (!cb.onEventPresented) checkHealth(e);
+    };
+    function checkHealth(e) {
       if (e.type === 'damage' && e.hpAfter !== undefined) {
         const target = a.battleState.units.find(u => u.uid === e.targetUid);
         if (target && a.presentationSnap && a.presentationSnap.units.get(target.uid)?.hp !== e.hpAfter) {
@@ -122,6 +125,9 @@ PROBE = r"""async () => {
         }
       }
     };
+    // Area impacts resolve in engine order but HP is presented per victim.
+    const present = cb.onEventPresented;
+    if (present) cb.onEventPresented = e => { present(e); checkHealth(e); };
     cb.onFloatingText = c => {
       notes.push([frame,c.text]);
       print(c);

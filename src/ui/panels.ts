@@ -18,59 +18,68 @@ const quality = { auto:'自动', high:'高', medium:'中', low:'低' };
 const speeds = ['1×','2×','极速'];
 
 const detailLevels = {
-  high:'保留精细光影、动态粒子与高分辨率细节。',
-  medium:'适度减少光影与粒子，平衡画面与流畅度。',
-  low:'精简流光与动态特效，优先保证流畅运行。',
+  high:'完整光影与粒子',
+  medium:'兼顾细节和流畅度',
+  low:'简化特效，更流畅',
 };
 function qualityNote(s:SettingsData, tier:MythborneApp['gl']['qualityTier']) {
   if (s.quality!=='auto') return detailLevels[s.quality];
-  return tier==='low'?'自动挡（当前低画质），优先保证流畅。':`自动挡（当前${quality[tier]}画质），帧率下降时自动降档。`;
+  return `当前${quality[tier]}画质 · 随帧率调整`;
 }
 function speedNote(s:SettingsData) {
-  if (s.battleSpeed===3) return '极速演武：大幅加快节奏，自动略过绝技特写与命中顿帧。';
-  if (s.skipUltCutscene) return s.battleSpeed===2?'两倍速演武：加快动作节奏，略过绝技特写。':'常速演武：按常规节奏结算，略过绝技特写。';
-  return s.battleSpeed===2?'两倍速演武：加快招式节奏，保留特写与命中反馈。':'常速演武：完整观看神将特写与招式演出。';
+  if (s.battleSpeed===3) return '跳过演出，快速结算';
+  if (s.skipUltCutscene) return '略过特写，保留招式和伤害';
+  return s.battleSpeed===2?'加快战斗，保留特写':'完整演出，逐次显示伤害';
 }
 function listeningNote(s:SettingsData) {
-  if (s.muted) return '已全局静音，取消静音后生效；各项音量仍可预先调整。';
-  if (!s.masterVol) return '总音量为 0%，调高总音量即可恢复声音。';
-  if (!s.sfxVol) return '音效为 0%，调高音效后松开滑块即可试听。';
-  return '拖动总音量或音效后松开，即可即时试听。';
+  if (s.muted) return '取消静音即可试听';
+  if (!s.masterVol) return '调高总音量即可试听';
+  if (!s.sfxVol) return '调高音效即可试听';
+  return '松开音效滑块即可试听';
+}
+function playHint(automatic:boolean | undefined) {
+  return automatic?'自动选牌并出战':'选好牌后，点「开始演武」';
 }
 function settingsPanel(s: SettingsData, perf:boolean, tier:MythborneApp['gl']['qualityTier']) {
   const toggle=(key:'autoPlayCards'|'skipUltCutscene'|'reducedMotion'|'fastReveal'|'muted', id:string,label:string, info='')=>
     `<label class="setting-check"><span>${label}${info?`<small id="hint-${id}">${info}</small>`:''}</span>
        <input type="checkbox" role="switch" aria-label="${label}" ${info?`aria-describedby="hint-${id}"`:''}
          id="set-${id}" data-setting="${key}" ${s[key]?'checked':''}></label>`;
-  const slider=(key:'masterVol'|'bgmVol'|'sfxVol',id:string,title:string)=>`<label class="sound-slider">${title}
+  const slider=(key:'masterVol'|'bgmVol'|'sfxVol',id:string,title:string)=>`<label class="sound-slider">
+    <span>${icon(key==='masterVol'?'sound':key==='bgmVol'?'chime':'pulse')}${title}</span>
     <input type="range" data-volume="${key}" id="set-${id}" min="0" max="1" step=".01" value="${s[key]}"
       style="--filled:${s[key]*100}%" aria-valuetext="${Math.round(s[key]*100)}%">
     <output for="set-${id}">${Math.round(s[key]*100)}%</output></label>`;
-  return `<div class="preferences">
+  return `<div class="preferences" data-pane="war">
+    <nav class="pref-tabs" aria-label="设置分类">
+      <button data-pref-pane="war" aria-pressed="true">战斗与寻仙</button>
+      <button data-pref-pane="sound" aria-pressed="false">声音</button>
+      <button data-pref-pane="picture" aria-pressed="false">画面</button>
+    </nav>
     <section class="pref-war">
-      <h3>演武与寻仙</h3>
-      <div class="setting-choice">演武速度<div role="group" aria-label="演武速度">
+      <h3>${icon('campaign')}战斗与寻仙</h3>
+      <div class="setting-choice">战斗速度<div role="group" aria-label="战斗速度">
         ${speeds.map((v,i)=>`<button data-pref-speed="${i+1}" aria-pressed="${s.battleSpeed===i+1}">${v}</button>`).join('')}</div></div>
       <small data-speed-note>${speedNote(s)}</small>
-      ${toggle('autoPlayCards','auto','智能出牌','开启后由系统自动出牌；关闭后每轮由你手动出牌，再点击「开始演武」。')}
-      ${toggle('skipUltCutscene','skip-ult','跳过绝技特写','略过满怒绝技与专属技特写，仅影响 1× 与 2× 速度。')}
-      ${toggle('fastReveal','fast','自动翻牌','启卷或启匣后自动逐张翻牌并汇总。')}
+      ${toggle('autoPlayCards','auto','智能出牌',playHint(s.autoPlayCards))}
+      ${toggle('skipUltCutscene','skip-ult','跳过招式特写','略过绝技和专属技的开场')}
+      ${toggle('fastReveal','fast','自动翻牌','开卷、开匣后依次翻开')}
     </section>
     <section class="pref-sound">
-      <h3>声音<button class="plain" data-listen ${s.muted||!s.masterVol||!s.sfxVol?'disabled':''}>${icon('play')} 试听</button></h3>
-      ${toggle('muted','muted','全局静音','一键关闭音乐与音效，不会清空音量设置。')}
+      <h3>${icon('chime')}声音<button class="plain" data-listen ${s.muted||!s.masterVol||!s.sfxVol?'disabled':''}>${icon('play')} 试听</button></h3>
+      ${toggle('muted','muted','全局静音','保留当前音量')}
       ${slider('masterVol','master','总音量')}${slider('bgmVol','bgm','音乐')}${slider('sfxVol','sfx','音效')}
       <small data-sound-note>${listeningNote(s)}</small>
     </section>
     <section class="pref-picture">
-      <h3>画面
+      <h3>${icon('expand')}画面
         <button id="btn-toggle-perf" class="plain" aria-pressed="${perf}">${perf?'隐藏帧率':'显示帧率'} · F3</button>
       </h3>
       <div>
         <div><div class="setting-choice">画质<div role="group" aria-label="画质">${Object.entries(quality).map(([id,name])=>`<button data-set-qual="${id}"
           aria-pressed="${s.quality===id}">${name}</button>`).join('')}</div></div>
           <small data-quality-note>${qualityNote(s,tier)}</small></div>
-        ${toggle('reducedMotion','reduced','减少动态与闪光','减弱镜头晃动与卡片位移，关闭强震与白闪。')}
+        ${toggle('reducedMotion','reduced','减少动态与闪光','减弱晃动，关闭强震和白闪')}
       </div>
     </section>
   </div>`;
@@ -116,7 +125,7 @@ function importWarning(old:SaveSlotData, next:SaveSlotData) {
   const missing=[old.daoSource>next.daoSource&&`${fmt(old.daoSource-next.daoSource)} 枚道源`,absent&&`${absent} 名神将`,relics&&`${relics} 件灵宝`,forms&&`${forms} 个证道形态`,
     stages&&`${stages} 关进度`,old.endlessFloor>next.endlessFloor&&`无尽 ${fmt(old.endlessFloor-next.endlessFloor)} 重进度`].filter(Boolean);
   return missing.length
-    ? `导入将覆盖原档，会减少 ${missing.join('、')}。系统会自动保留覆盖前的原档副本，可随时导出找回。`
+    ? `导入将覆盖原档，会减少 ${missing.join('、')}。会保留一份原档，可导出。`
     : '导入将覆盖原档（未检测到进度回退）。系统会自动保留覆盖前的原档副本，可随时导出找回。';
 }
 
@@ -139,7 +148,7 @@ function slotsPanel(app:MythborneApp, slots:(SaveSlotData|null)[], intent?:Confi
   }
   const old=migrationReceipt(live);
   return `${old?`<p class="notice">旧版材料与经验已自动折算为 ${fmt(old.converted)} 修为，原有神将境界、星级与道法均完整保留。</p>`:''}
-    <p class="hint">当前使用存档 ${live.slotIndex+1}（自动保存在本机浏览器）。切换存档不会丢失当前进度，更换设备前建议导出 JSON 备份。</p>
+    <p class="hint">当前使用存档 ${live.slotIndex+1}。进度保存在本机浏览器，换设备前请先导出。</p>
     <div class="profiles">${slots.map((s,i)=>{
       const here=live.slotIndex===i, issue=slotIssue(i);
       const protectedSlot=!!issue && !s;
@@ -242,7 +251,7 @@ export class GamePanel {
     d.innerHTML=`<div class="lacquer paper-card sheet-${tab}">${corners}
         <header>${headline(titles[tab])}<button data-close-modal="1" class="quiet" aria-label="关闭">${icon('close')}</button></header>
         <div class="paper-content" data-scroll="panel-${tab}" tabindex="0">${inside}</div>
-        <footer><span role="status">${tab==='settings'?'设置修改后自动保存在本机':''}</span>${tab!=='settings'?'':app.screen==='battle'?'<button class="plain" data-snapshot>导出存档（不含本场）</button>':'<button class="plain" data-manage>存档管理 · 导入 / 导出</button>'}${close}${tab==='retreat'?'<button class="plain danger" data-retreat>确认撤退</button>':''}</footer>
+        <footer><span role="status">${tab==='settings'?'自动保存到本机':''}</span>${tab!=='settings'?'':app.screen==='battle'?'<button class="plain" data-snapshot>导出存档（不含本场）</button>':'<button class="plain" data-manage>管理存档</button>'}${close}${tab==='retreat'?'<button class="plain danger" data-retreat>确认撤退</button>':''}</footer>
       </div>`;
     app.gl.gallery.register(d);
     const el=d.querySelector<HTMLElement>('.paper-card')!;
@@ -266,6 +275,7 @@ export class GamePanel {
       if (status.textContent!==msg) status.textContent=msg;
       const listen=el.querySelector<HTMLButtonElement>('[data-listen]')!;
       listen.disabled=opts.muted||!opts.masterVol||!opts.sfxVol;
+      el.querySelector('#hint-auto')!.textContent=playHint(opts.autoPlayCards);
       el.querySelector('[data-speed-note]')!.textContent=speedNote(opts);
       el.querySelector('[data-sound-note]')!.textContent=listeningNote(opts);
       qualityHint!.textContent=qualityNote(opts,app.gl.qualityTier);
@@ -320,6 +330,15 @@ export class GamePanel {
       if (b.snapshot!=null) { download(JSON.stringify(app.save),app.save.slotIndex); return; }
       if (b.retreat!=null) { app.dismissPanel(); app.navigate('campaign'); return; }
       if (tab==='settings') {
+        if (b.prefPane) {
+          const group=el.querySelector<HTMLElement>('.preferences')!;
+          group.dataset.pane=b.prefPane;
+          group.querySelectorAll<HTMLButtonElement>('[data-pref-pane]').forEach(n=>
+            n.setAttribute('aria-pressed',String(n===button)));
+          el.querySelector<HTMLElement>('.paper-content')!.scrollTop=0;
+          app.sound.play('ui_select',.26,1.12);
+          return;
+        }
         if(b.manage!=null){app.openPanel('slots');return;}
         if (b.listen!=null) { app.sound.playCardCastReady(); return; }
         const active=button.getAttribute('aria-pressed')==='true';

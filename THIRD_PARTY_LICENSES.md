@@ -1,5 +1,50 @@
 # Third-Party Licenses, Audio Isolation & Upstream Provenance
 
+## V7.0
+
+The new battle illustrations, character studies and treasure art are
+original AI-assisted work for Mythborne. They use the project's own
+character and item designs. Source studies and recording masters are
+kept outside the web build. New procedural audio is mixed with the
+licensed banks listed below.
+
+The wave, droplets, fault and impact rendering in `battleHeavenfall.ts` and
+`woodcuts.ts` adapts water/wave-crash, water/splash, nature/quake and
+explosions/small-explosion from [PixelFX](https://github.com/patch-gg/pixelfx),
+revision `a84159688af3ca37a4be05a0d422b94451b2e24e`, as studied in the
+author's FX Rush project. The wave lip is based on Hugo Duprez's Sprite Fusion
+slash. No PixelFX runtime, gallery fonts or gameplay files are bundled.
+
+```
+MIT License
+
+Copyright (c) 2026 Patch
+Copyright (c) 2026 Hugo Duprez
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+The new portrait plates for Zhu Bajie, Tongtian, Niu Mowang and Xingtian,
+the Pangu axe pair, title landscapes and six chaos relic paintings are
+original AI-assisted project artwork. The card grounds and animated contact
+strokes are drawn programmatically. References from other games are excluded.
+
 Mythborne (`《洪荒神话 · 封神录》`) is an original web game built in TypeScript + WebGL2 + Web Audio.
 The V3 character atlas has 63 original pixel portraits. There are 26 playable heroes in two forms and 11 enemy or boss portraits. The 24 four-tier treasures, weapons, avatars, arrays, scroll insignia, five layered battlefields, sanctum, card back, gameplay code, choreography and procedural music were made for this project. See section 2 below for the specific OpenDuelyst shader techniques, effects and sound assets used in the game.
 
@@ -35,7 +80,7 @@ The project owner supplied the two 8-bit arrangements and confirmed permission t
 
 ## 3. Read-Only References (Zero Copy Policy Verified)
 
-- **MythRip** (`D:\xia zai\AI project\Project in Iteration\MythRip`, commit `0001a7c58ea964c04a0f56f90e2f8d89132874df`): Strictly read-only & untouched. Zero assets, sprites, audio, fonts, or GDScript copied; only conceptual principles (3D tilt card rendering, foil tear pacing, shader warm-up & PerfGuard) were independently engineered in TypeScript/GLSL 300 es.
+- **MythRip** (commit `0001a7c58ea964c04a0f56f90e2f8d89132874df`): Strictly read-only & untouched. Zero assets, sprites, audio, fonts, or GDScript copied; only conceptual principles (3D tilt card rendering, foil tear pacing, shader warm-up & PerfGuard) were independently engineered in TypeScript/GLSL 300 es.
 - **Ancient Beast** (AGPL-3.0 code / CC BY-SA 4.0 art): Conceptual study only; zero code or assets copied.
 
 ---

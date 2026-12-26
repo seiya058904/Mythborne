@@ -749,13 +749,13 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1580, atk: 238, def: 96, spd: 120, crit: 0.24, critDmg: 1.75 },
     passive: {
       name: '三昧火种',
-      desc: '己方火系招式命中已有3层灼烧的敌人时，引燃同列另一敌人2轮（每列每轮限1次）。每轮末有敌人受到灼烧伤害时，红孩儿自身回复6点怒气（每轮至多2次）。',
+      desc: '招式为命中后仍灼烧的各敌留下2轮火引。其他队友招式命中时，若仍有灼烧，消耗火引立刻多烧1次。己方火招命中满3层灼烧者，引燃同列另一敌2轮（每列每轮1次）。轮末每烧1敌回6怒，最多2次。',
       key: 'honghaier_flame',
     },
     basic: {
       id: 'honghaier_basic',
       name: '火尖火箭',
-      desc: '喷吐赤炎攻击前排，造成{power}火伤，施加灼烧，持续2轮。',
+      desc: '喷吐赤炎攻击前排，造成{power}火伤，附加灼烧与火引2轮。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 36,
@@ -767,7 +767,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'honghaier_ult',
       name: '五行火龙·三昧真火',
-      desc: '三昧真火席卷全体，造成{power}火伤，目标原有的每层灼烧增伤22%。施加灼烧，持续2轮。',
+      desc: '三昧真火席卷全体，造成{power}火伤，目标原有的每层灼烧增伤22%。附加灼烧与火引2轮。',
       kind: 'ultimate',
       target: 'all_enemies',
       rageGain: 0,
@@ -783,7 +783,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'honghaier_ex',
         name: '火云洞·业火焚世',
-        desc: '五辆火云车冲击一排，造成{power}火伤，目标原有的每层灼烧增伤30%。施加3轮灼烧，使其防御降低22%，持续2轮。',
+        desc: '五辆火云车冲击一排，造成{power}火伤，目标原有的每层灼烧增伤30%。附加3轮灼烧、2轮火引与22%破甲。队友可消耗火引多烧1次。',
         kind: 'exclusive',
         target: 'enemy_row',
         rageGain: 0,
@@ -814,7 +814,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1640, atk: 218, def: 106, spd: 128, crit: 0.22, critDmg: 1.7 },
     passive: {
       name: '芭蕉阴风',
-      desc: '每次攻击使目标减速15%，持续2轮。施放绝技或专属技前，先熄灭全队灼烧，每熄灭1名队友便令其对位敌人灼烧2轮。',
+      desc: '每招减速15%，并赠攻击最高的火系队友借风，均持续2轮。无火系则选其他能普攻伤敌的队友，再无则自用。下招消耗借风，引燃首个命中后存活的目标及其同列敌人2轮。绝技或专属技前，熄灭全队灼烧并引燃各自对位敌人2轮。',
       key: 'tieshan_wind',
     },
     basic: {
@@ -850,7 +850,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'tieshan_ex',
         name: '一扇灭焰·破阵罡风',
-        desc: '灵风席卷全体，造成{power}木伤并破阵。驱散3个增益，削减28点怒气，降低目标22%速度，持续2轮。',
+        desc: '灵风席卷全体，造成{power}木伤并破阵。驱散3个增益，削减28点怒气，降低目标22%速度，持续2轮。赠借风，下招引燃一列。',
         kind: 'exclusive',
         target: 'all_enemies',
         rageGain: 0,
@@ -1542,7 +1542,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2010, atk: 162, def: 142, spd: 104, crit: 0.12, critDmg: 1.5 },
     passive: {
       name: '禅心定水',
-      desc: '轮初净化自身1个减益，获得气血上限8%的护盾。每轮首次有受伤友军遭招式破盾并存活时，为其恢复已损气血的22%，叠加1层蓄势并增攻15%（2轮）。',
+      desc: '轮初自净1个减益，获8%气血护盾。招式成功净化时赠2轮净衣，挡1次敌将减益并返还2轮戒印。队友消印可驱散1个增益并窃取至多25怒。每轮首名遭招式破盾仍存活的伤员恢复22%已损气血、蓄势1层、增攻15%（2轮）。',
       key: 'wujing_calm',
     },
     basic: {
@@ -1579,7 +1579,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'wujing_ex',
         name: '弱水三千·净世盾阵',
-        desc: '全队获得相当于沙悟净攻击力{shieldRatio}的护盾，净化3个减益，回复15点怒气，减伤20%持续2轮。',
+        desc: '全队获得相当于沙悟净攻击力{shieldRatio}的护盾，净化3个减益，回复15点怒气，减伤20%持续2轮。净化成功者获2轮净衣，挡1次减益并返还戒印。',
         kind: 'exclusive',
         target: 'all_allies',
         rageGain: 0,

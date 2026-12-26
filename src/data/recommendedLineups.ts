@@ -3,16 +3,15 @@ import { ASCENSIONS } from './apotheosis';
 import { DEITIES, DEITY_PATH_INFO, getSkillMultiplier } from './deities';
 import { formatScrollUnlockSource, SECRET_SCROLLS } from './scrolls';
 import { computeResonance, getTreasureActiveMultiplier, getTreasurePassiveValue, TREASURES } from './treasures';
-import { corePressure } from '../engine/battleLinks';
+import { corePressure, suppliesShields } from '../engine/battleLinks';
 import { computeSynergies } from '../engine/battleSummaryHelpers';
 import { hasCard, slotsOf } from '../engine/loadout';
 import { computeDeityStats } from '../engine/progression';
 import type { ElementType, OwnedDeity, OwnedTreasure, PathType, RoleType, SaveSlotData, StageDef } from '../types';
 
 /**
- * Mythborne V6.1 Final Empirical Lineup Recommender Dataset.
- * Populated directly from `output/v61/sim/v61_final/recommender_data_v61_final.json`
- * (112,256 exact simulateFullBattle runs + 495,072 fast screening battles).
+ * Historical V6.1 presets, held-out rates and search priors. The lineup
+ * discovery run predates the four Origin buffs. Do not report it as V7.
  */
 
 export type HeroMechanicTag =
@@ -670,9 +669,9 @@ export const EMPIRICAL_META_LINEUPS: readonly EmpiricalMetaLineup[] = [
     maxFloorGe50Wr: 110,
     avgRounds: 9.36,
     applicableScenarios: ['女娲通天补天灵契保核', '高压生存与防暴毙稳推'],
-    coreStrategy: '女娲精准绑定通天教主结成补天契，提供持续急救与增伤，赵公明闻仲感电控怒护航爆发。',
+    coreStrategy: '赵公明和闻仲控怒，女娲护住主攻。女娲证道后，主攻满契又有蓄势时，打出攻击型专属技即可穿盾爆发。',
     strengths: ['防暴毙容错极高（女娲补天救场）', '截教 3 人 + 洪荒古神 2 人羁绊', '推图稳健，中高层通吃'],
-    caution: '切忌再配第二名纯奶妈，确保通天等核心输出充足以免陷入高层回合超时。',
+    caution: '爆发消耗2层补天契。主攻残血时，可先留契救急。',
     hardestCounters: ['西行护法', '万妖蚀骨', '两仪玄甲'],
     substitutes: {
       0: [
@@ -731,7 +730,7 @@ export interface SubstitutionNote {
 }
 
 export interface SynergyBadge {
-  kind: 'resonance' | 'faction' | 'heartlink' | 'pangu_cover' | 'aobing_scales' | 'reaction' | 'counter';
+  kind: 'resonance' | 'faction' | 'heartlink' | 'pangu_cover' | 'aobing_scales' | 'reaction' | 'counter' | 'relic';
   label: string;
   tone: 'gold' | 'jade' | 'ice' | 'ember' | 'violet';
 }
@@ -1186,7 +1185,7 @@ function scoreHeroSetFast(
   let f0 = 0, f1 = 0, f2 = 0, f3 = 0;
   let seedMask = 0;
   let hasThunder = false, hasMetal = false, hasWood = false, hasEarth = false;
-  let hasWenZhong = false, hasTongtian = false, hasHongHaier = false, hasNuwa = false;
+  let hasWenZhong = false, hasTongtian = false, hasHongHaier = false, hasNuwa = false, nuwaAwakened = false;
   let hasBaizeAwakened = false, hasFuxi = false, hasFuxiAwakened = false, hasLaojun = false;
   let hasPangu = false, hasAoBing = false;
 
@@ -1220,7 +1219,7 @@ function scoreHeroSetFast(
     if (id === 'wen_zhong') hasWenZhong = true;
     else if (id === 'tongtian') hasTongtian = true;
     else if (id === 'hong_haier') hasHongHaier = true;
-    else if (id === 'nuwa') hasNuwa = true;
+    else if (id === 'nuwa') { hasNuwa = true; nuwaAwakened = !!h.owned.awakened; }
     else if (id === 'baize' && h.owned.awakened) hasBaizeAwakened = true;
     else if (id === 'fuxi') {
       hasFuxi = true;
@@ -1302,6 +1301,7 @@ function scoreHeroSetFast(
     }
     if (bestCore && bestCore.burst >= 40) score += hasSealBoss && isHighEndless ? -6 : 18;
     else if (bestCore && bestCore.burst < 20) score -= 14;
+    if (nuwaAwakened && bestCore?.isHighBurst && profile.hasHeavyShields) score += 9 * counterScale;
   }
   if (hasBaizeAwakened && highBurstCount >= 2) {
     score += 11;
@@ -1391,9 +1391,8 @@ function optimizeTreasures(
   const reactions = detectTeamReactions(heroes);
   const hasBurn = heroes.some((id) => heroSeeds(id).has('burn'));
   const hasWaterThunder = reactions.some((r) => r.kind === 'electro');
-  const hasShielder = heroes.some((id) =>
-    ['pangu', 'zhao_gongming', 'jiang_ziya', 'nuwa', 'sha_wujing', 'ao_bing', 'laojun'].includes(id),
-  );
+  const hasShielder = heroes.some(id => suppliesShields(id, s.roster[id]?.awakened));
+  const hasAwakenedPangu = heroes.includes('pangu') && !!s.roster.pangu?.awakened;
   const hasTongtianOrMetal =
     heroes.includes('tongtian') || heroes.filter((id) => DEITIES[id]?.element === 'metal').length >= 2;
   const hasAwakenedFuxi = heroes.includes('fuxi') && !!s.roster.fuxi?.awakened;
@@ -1422,7 +1421,8 @@ function optimizeTreasures(
     if (tid === 'dinghai_pearls' && hasWaterThunder) sc += 18;
     if (tid === 'feng_huo_banner') sc += hasBurn ? 14 : -14;
     if (tid === 'zhuxian_sword_map' && hasTongtianOrMetal) sc += 14;
-    if (tid === 'qian_kun_ding' && hasShielder) sc += 11;
+    if (tid === 'qian_kun_ding' && hasShielder) sc += 16;
+    if (tid === 'kaiti_axe' && hasAwakenedPangu) sc += profile.hasHeavyShields ? 32 : 20;
     if (tid === 'hongmeng_ruler' && profile.hasBoss) sc += 14 * counterScale;
     if (tid === 'annihilation_mill' && (profile.hasHeavyShields || profile.hasBoss)) sc += 16 * counterScale;
     if (tid === 'luo_shu_hetu') sc += hasAwakenedFuxi || hasUnlockedArray ? 8 : -20;
@@ -1954,9 +1954,11 @@ export function extractSynergyBadges(
     badges.push({ kind: 'resonance', label: `${shortRes} ${res.pattern}`, tone: 'gold' });
   }
 
-  const factions = computeSynergies(heroes).filter((f) => f.tier >= 1);
-  for (const f of factions.slice(0, 2)) {
-    badges.push({ kind: 'faction', label: `${f.name} ${f.count}人`, tone: f.tier === 2 ? 'gold' : 'jade' });
+  if (heroes.includes('pangu') && s.roster.pangu?.awakened && loadout.equippedTreasures.includes('kaiti_axe')) {
+    badges.push({ kind: 'relic', label: '盘古·化盾开天', tone: 'gold' });
+  }
+  if (loadout.equippedTreasures.includes('qian_kun_ding') && heroes.some(id => suppliesShields(id,s.roster[id]?.awakened))) {
+    badges.push({ kind: 'relic', label: '乾坤鼎·反震回怒', tone: 'ice' });
   }
 
   if (heroes.includes('nuwa')) {
@@ -1971,8 +1973,13 @@ export function extractSynergyBadges(
       }
     }
     if (coreId) {
-      badges.push({ kind: 'heartlink', label: `补天契·${DEITIES[coreId].name}`, tone: 'jade' });
+      badges.push({ kind: 'heartlink', label: `${s.roster.nuwa?.awakened ? '补天破界' : '补天契'}·${DEITIES[coreId].name}`, tone: 'jade' });
     }
+  }
+
+  const factions = computeSynergies(heroes).filter((f) => f.tier >= 1);
+  for (const f of factions.slice(0, 2)) {
+    badges.push({ kind: 'faction', label: `${f.name} ${f.count}人`, tone: f.tier === 2 ? 'gold' : 'jade' });
   }
 
   const panguSlot = loadout.formation.indexOf('pangu');
@@ -2108,7 +2115,7 @@ function buildOwnedRationale(
     core = `针对${bossName}战局，${frontNames.join('、') || '前排'}承压，以${keyCounter}稳步突破。`;
   } else {
     const bondText =
-      badges.find((b) => b.kind === 'heartlink' || b.kind === 'pangu_cover')?.label ??
+      badges.find((b) => b.kind === 'heartlink' || b.kind === 'pangu_cover' || b.kind === 'relic')?.label ??
       reactions[0]?.label ??
       (res.pattern !== 'none' ? `${res.title.split(' · ')[0]}` : '攻守均衡');
     core = `${frontNames.join('、') || '前排'}稳固防线，${carries.join('与') || '核心输出'}主攻，依托${bondText}打出连贯节奏。`;
@@ -2119,7 +2126,7 @@ function buildOwnedRationale(
   if (res.pattern !== 'none') strengths.push(`${res.title.split(' · ')[0]}（${res.pattern}）`);
   for (const b of badges) {
     if (strengths.length >= 3) break;
-    if (b.kind === 'counter' || b.kind === 'heartlink' || b.kind === 'pangu_cover' || b.kind === 'faction') {
+    if (b.kind === 'counter' || b.kind === 'heartlink' || b.kind === 'pangu_cover' || b.kind === 'faction' || b.kind === 'relic') {
       if (!strengths.includes(b.label)) strengths.push(b.label);
     }
   }
@@ -2234,10 +2241,10 @@ function pickHeroSubstitute(
       const sameRole = subDef.role === idealDef.role;
       const sameElem = subDef.element === idealDef.element;
       const reason = sameRole
-        ? `V6.1 实证同定位高契合平替`
+        ? `保留${idealDef.name}的职能`
         : sameElem
           ? `保留${idealDef.name}元素联动与爆发`
-          : `V6.1 实证位次最优平替`;
+          : `补足此阵位`;
       return { id: opt.id, reason };
     }
   }
@@ -2458,8 +2465,8 @@ function buildMetaRecommendation(
     id: `meta_${meta.id}`,
     mode: 'meta_top',
     title: `${meta.name} · ${meta.tier}`,
-    shortTitle: `${meta.shortName} ${Math.round(meta.heldOutWr * 1000) / 10}%`,
-    tierTag: `${meta.tier} · 实证胜率 ${(meta.heldOutWr * 100).toFixed(1)}% · 冲层 F${meta.maxFloorGe50Wr}`,
+    shortTitle: meta.shortName,
+    tierTag: `V6.1 原阵记录 · 胜率 ${(meta.heldOutWr * 100).toFixed(1)}% · 无尽 ${meta.maxFloorGe50Wr} 层`,
     ownershipNote,
     ideal,
     playable,

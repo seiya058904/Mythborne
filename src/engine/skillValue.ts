@@ -37,6 +37,7 @@ function effect(s:SkillSpec,crit:number) {
       case 'seal':v.control+=q*.58;break;
       case 'taunt':v.guard+=q*.51;break;
       case 'burn':v.strike+=q*.38;break;
+      case 'sutra':v.control+=q*.32;break;
       case 'wet':case 'shock':v.cycle+=q*.25;break;
       case 'atk_down':case 'def_down':case 'weak_spot':v.control+=amount*2.3;break;
       case 'spd_down':v.control+=amount*1.6;break;
@@ -61,7 +62,7 @@ function traits(id:string,awakened:boolean,crit:number,hpPerAtk:number):Profile 
       v.guard=REF_GUARD_HP*.30*2.2+1.55; v.aid=1.15; v.strike=w*hpPerAtk*.50*.34*1.85;break;
     case 'nuwa': // five stones, maintaining a carry, timely returns
       v.aid=hpPerAtk*(.1*2.2+.06*1.6+.18*.45+.3*.32+.55*.46+w*(.45*.58+.60*.35))+.95;
-      v.cycle=w*22*1.45/50+(.35*.45+w*.35*.7);v.aid+=.12*2*4*1.6+w*.28;break;
+      v.cycle=w*(22*1.45+35*.45)/50+(.35*.45+w*.35*.7);v.aid+=.12*2*4*1.6+w*.28;break;
     case 'fuxi':v.control=.24*3.3;v.aid=.12*4+.15*2+w*1.15;v.cycle=.62+w*.7;break;
     case 'laojun':v.guard=.32;v.cycle=4*.20+1.25+w*1.55;v.aid=1.05+.55;break;
     case 'yuanshi':v.cycle=20*5/65+w*(16*4/70+12*5/130);v.control=.22*4+w*.42;break;
@@ -75,7 +76,7 @@ function traits(id:string,awakened:boolean,crit:number,hpPerAtk:number):Profile 
     case 'baize':v.control=.22*3;break;
     case 'yunxiao':v.aid=.08*hpPerAtk*3.6;v.cycle=w*.5*115/50;v.control=.58;break;
     case 'hong_haier':v.strike=.48;v.cycle=6*5/50;break;
-    case 'tieshan':v.control=.15*4+.7;v.aid=.55+w*1.5;break;
+    case 'tieshan':v.control=.15*4+.7;v.aid=.55+w*1.5+.38*2.4;break;
     case 'zhao_gongming':v.aid=.06*4*2+.86;v.cycle=w*(1+15*5/55);break;
     case 'guanyin':v.aid=.65*2.2+.5*hpPerAtk*.44+.32+w*(.35*hpPerAtk*.65+.22);v.cycle=12*3/50;break;
     case 'niu_mowang':v.cycle=20*1.4/50;v.strike=.8*1.4+w*.8*1.95;break;
@@ -86,7 +87,8 @@ function traits(id:string,awakened:boolean,crit:number,hpPerAtk:number):Profile 
     case 'leizhenzi':v.strike=.34*2.5*(1+1.9*w);break;
     case 'shen_gongbao':v.control=.65*.15*5+w*1.55;break;
     case 'zhu_bajie':v.strike=.35*3;v.control=.18*2.2;v.aid=.22;v.cycle=.36+.3*w;v.guard=w*.12*REF_GUARD_HP+.6;break;
-    case 'sha_wujing':v.guard=.08*REF_GUARD_HP*2+.58;v.aid=.22*hpPerAtk*.68+.38+w*(.12*hpPerAtk*2+.24);break;
+    case 'sha_wujing':v.guard=.08*REF_GUARD_HP*2+.58;v.aid=.22*hpPerAtk*.68+.38+w*(.12*hpPerAtk*2+.24);
+      v.control=.32*1.65;break;
   }
   return v;
 }
@@ -154,7 +156,7 @@ export function assess(o:OwnedDeity) {
     tongtian:.42*(3.3+w*1.8)*(pierce-1),
     niu_mowang:.8*(.8+w*1.5)*(pierce-1),
     yang_jian:w*.65*1.3*(pierce-1),
-    pangu:w*hpPerAtk*.45*.18*1.8*(pierce-1),
+    pangu:w*hpPerAtk*.50*.18*1.8*(pierce-1),
   } as Record<string,number>)[o.id]??0;
   const penetrating=a.atk*scale*.42*trueHits;
   native.strike+=penetrating;

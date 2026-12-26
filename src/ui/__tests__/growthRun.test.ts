@@ -2,12 +2,28 @@ import { describe, expect, it } from 'vitest';
 import { forecastGrowth, purchaseGrowth } from '../../engine/growth';
 import { createFreshSave } from '../../engine/saveManager';
 import { joinGrowth, type GrowthRun } from '../growthRun';
+import { cultivationButton, growthPanel } from '../growthPanel';
+import { fmt } from '../insignia';
 
 describe('growth feedback while tapping',()=>{
   for (const [kind,id,steps] of [
     ['deity','nezha',[9,10,11,12]],
     ['treasure','fantian_yin',[4,5,6,8]],
   ] as const) {
+    it(`distinguishes the missing amount from the full ${kind} purchase cost`,()=>{
+      const s=createFreshSave(0);
+      s.gold=1;
+      const q=forecastGrowth(s,kind,id,steps.at(-1))!;
+      const button=cultivationButton(q);
+      expect(button).toContain(`data-cost="${q.cost}"`);
+      expect(button).toContain('disabled');
+      expect(button.replace(/<[^>]+>/g,'')).toBe(`修为还差${fmt(q.cost-s.gold)}`);
+      expect(growthPanel(q,s)).toContain(`共需 ${fmt(q.cost)} 修为`);
+      s.gold=q.cost;
+      const exact=cultivationButton(forecastGrowth(s,kind,id,q.target)!);
+      expect(exact).not.toContain('disabled');
+      expect(exact.replace(/<[^>]+>/g,'')).toBe(q.title+fmt(q.cost));
+    });
     it(`carries the earned ${kind} milestone and totals from first to final purchase`,()=>{
       const s=createFreshSave(0);
       s.gold=50000;

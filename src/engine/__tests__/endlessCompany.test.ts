@@ -75,6 +75,28 @@ describe('混沌无尽 · 双方神将',()=>{
     expect(getEffectiveAtk(s,zhao)).toBeGreaterThan(old);
   });
 
+  it('keeps the player’s awakened bond and shield relics out of enemy casts', () => {
+    const state = duel(['pangu','nuwa','ao_bing']);
+    state.equippedTreasureIds = ['kaiti_axe','qian_kun_ding'];
+    for (const unit of state.units) {
+      if (unit.team === 'player') unit.awakened = true;
+      if (unit.team === 'enemy') {
+        unit.rage = 100;
+        if (unit.intent) unit.intent.actionKind = 'ultimate';
+        const link = unit.statuses.find(s=>s.kind==='heartlink');
+        if (link) {
+          link.stacks = 3;
+          unit.statuses.push({id:'reserve',kind:'reserve',sourceId:unit.uid,turns:2,stacks:1,value:.08});
+        }
+      }
+    }
+    const enemies = state.units.filter(u=>u.team==='enemy').map(u=>u.uid);
+    const events = executeArenaRound(state);
+    expect(events.some(e=>e.type==='cast' && e.deityId==='pangu' && e.skillKind==='ultimate' && enemies.includes(e.casterUid))).toBe(true);
+    expect(events.some(e=>e.type==='status' && enemies.includes(e.targetUid) && ['补天·破界','化盾开天'].includes(e.label))).toBe(false);
+    expect(events.some(e=>e.type==='treasure_passive' && e.treasureId==='qian_kun_ding' && enemies.includes(e.targetUid!))).toBe(false);
+  });
+
   it('executes the actual basic and rage skills on the correct side for every visitor',()=>{
     for(const id of PLAYABLE_DEITY_IDS) {
       const s=duel(['zhu_bajie','xingtian','ao_bing','hou_yi'],[id]);

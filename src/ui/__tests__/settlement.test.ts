@@ -46,6 +46,31 @@ describe('战报',()=>{
     expect(followingStage(s,finale).id).toBe('endless-7');
     expect(followingStage(s,buildEndlessStage(6)).id).toBe('endless-7');
   });
+  it('distinguishes tied leaders, card contributions and zeroes and suggests only available reserves',()=>{
+    const s=createFreshSave(0);
+    const report:BattleSummaryReport={
+      winner:'enemy',rounds:3,cardsPlayed:1,exclusivesPlayed:0,treasuresActivated:0,
+      arraysDeployed:0,guardiansTriggered:0,reactionsTriggered:0,cardShielding:50,
+      unitReports:[{uid:'p0',deityId:'nezha',name:'哪吒',path:'martial',alive:false,hpPct:0,
+        dealt:50,taken:24,healed:0,shielded:0,exclusiveCasts:1}],
+      cardDamage:50,
+    };
+    const render=()=>settlement(s,{cardFrames:{}} as GlEngine,CAMPAIGN_STAGES[0],{report,winner:report.winner,rounds:report.rounds});
+    const html=render();
+    expect(html).toContain('哪吒、战术牌并列 · 各占 50%');
+    expect(html).toContain('战术牌 · 占 100%');
+    expect(html).toContain('本局无治疗');
+    expect(html).toContain('data-result-tab="formation">补充阵容');
+    expect(html).toContain('id="btn-retry-battle"');
+    report.rounds=25;
+    expect(render()).toContain('data-result-tab="formation">补充阵容');
+    report.unitReports[0].alive=true;
+    expect(render()).toContain('演武时尽');
+    expect(render()).not.toContain('补充阵容');
+    report.rounds=3;
+    s.roster={nezha:s.roster.nezha};
+    expect(render()).not.toContain('补充阵容');
+  });
   it('opens a ready ascension from both the defeat shortcut and ledger, never offers a capped upgrade',()=>{
     const s=createFreshSave(0);
     s.daoSource=9; s.roster.baize.level=50;

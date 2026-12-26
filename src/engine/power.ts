@@ -6,7 +6,7 @@ import type { CombatCardCategory, OwnedDeity, OwnedTreasure, SaveSlotData, Targe
 import { computeSynergies } from './battleSummaryHelpers';
 import { hasCard, slotsOf, type Collection } from './loadout';
 import { assess } from './skillValue';
-import { corePressure, LINK } from './battleLinks';
+import { corePressure, LINK, suppliesShields } from './battleLinks';
 import { computeDeityStats } from './progression';
 
 /** Display estimates only. Combat, unlocks and card play never consume these numbers.
@@ -69,7 +69,7 @@ export function tacticPower(s:SaveSlotData,category:CombatCardCategory,id:string
 
 // Count opportunities across different heroes. A catalyst can pay out once
 // per round, so do not score its Cartesian product with every possible finisher.
-function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>) {
+function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>, relics:string[]) {
   const links:{name:string;score:number}[]=[];
   const members=heroes.map(id=>{
     const d=DEITIES[id],o=s.roster[id],a=computeDeityStats(o);
@@ -87,6 +87,30 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
   if(mother&&core) {
     const fit=Math.min(1,core.pressure/core.body*3);
     add('补天契 · '+core.name, Math.min(mother.body,core.body)*LINK.bonus*2*fit);
+    if (s.roster.nuwa.awakened) {
+      // One eligible finisher, discounted for the two spent layers and reserve.
+      add('补天破界 · '+core.name, Math.min(mother.body,core.body)*(LINK.release-LINK.max*LINK.bonus)*.17*fit);
+    }
+  }
+  const pangu=members.find(m=>m.id==='pangu');
+  if (pangu && s.roster.pangu.awakened && relics.includes('kaiti_axe')) {
+    add('化盾开天 · 盘古',pangu.body*.14);
+  }
+  if (relics.includes('qian_kun_ding')) {
+    const shielder=members.filter(m=>suppliesShields(m.id,s.roster[m.id].awakened));
+    if (shielder.length) add('乾坤鼎 · 反震回怒', Math.max(...shielder.map(m=>m.body))*.055);
+  }
+  // A single mark can be collected only once. Give credit for having an
+  // eligible striker, never once for every possible pair in a six-person team.
+  const child=members.find(m=>m.id==='hong_haier');
+  if (child && members.some(m=>m!==child && DEITIES[m.id].basic.power>0)) {
+    const fan=heroes.includes('tieshan');
+    const fuel=heroes.includes('nezha') || relics.includes('feng_huo_banner');
+    add(fan?'借风引火 · 铁扇与红孩儿':'火引 · 红孩儿',child.body*(.085+Number(fan)*.046+Number(fuel)*.034));
+  }
+  const wards=members.filter(m=>m.id==='tang_sanzang'||m.id==='sha_wujing');
+  if (wards.length && members.some(m=>!wards.includes(m) && DEITIES[m.id].basic.power>0)) {
+    add('净衣 · 戒印夺气',Math.max(...wards.map(m=>m.body))*.047);
   }
   // An uncovered opponent can grant one crit, not one for each ally.
   // Discount a partner that already crits reliably without help.
@@ -158,7 +182,7 @@ export function formationPower(s:SaveSlotData) {
   if(paths.triSynergyBonus)attunement+=deities*.032;
   const resonance=Math.round(attunement);
   const faction=Math.round(deities*computeSynergies(heroes).reduce((sum,b)=>sum+[0,.052,.119][b.tier],0));
-  const links=partnerships(s,heroes,bodies);
+  const links=partnerships(s,heroes,bodies,relics);
   const bonds=links.reduce((sum,b)=>sum+b.score,faction);
   const deck=exclusives+actives+manuscripts;
   const total=deities+treasures+deck+resonance+bonds;

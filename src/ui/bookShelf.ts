@@ -1,5 +1,9 @@
 import type { Collection } from '../engine/loadout';
 import type { GlEngine } from '../render/glEngine';
+import { TREASURES } from '../data/treasures';
+import { SECRET_SCROLLS } from '../data/scrolls';
+import { assetUrl } from '../assets';
+import grounds from './cardGrounds.json';
 import { kindLabel, portrait, wornLabel, type Entry } from './catalogue';
 import { alertDot, fmt, icon } from './insignia';
 import { escapeHtml as esc } from './ornament';
@@ -32,11 +36,15 @@ export function findCards(items: Entry[], k: Collection, f: Filters) {
 function specimen(o: Entry, gl: GlEngine, current: string, pin: string) {
   const installed = o.slot>=0 ? esc(o.where) : !o.owned ? icon('lock')+'未解锁' : '';
   const ready = o.upgrades[0];
+  const {width, height, scenes}=grounds;
+  const g=o.kind==='treasure'?scenes[TREASURES[o.id].tier]:
+    o.kind==='scroll'?scenes[SECRET_SCROLLS[o.id].category]:null;
+  const sky=g?` style="background:url('${assetUrl('./assets/treasures_atlas.png')}') ${100*g.x/(width-g.w)}% ${100*g.y/(height-g.h)}% / ${100*width/g.w}% ${100*height/g.h}% no-repeat"`:'';
   const lv = o.level ? `${o.level}级` : o.kind==='scroll' ? o.tier.replace(' 灵力','') : '';
   return `<button class="specimen ${o.awakened?'enlightened '+o.tier:''} ${o.owned?'':'unowned'} ${pin===o.id?'anchored':''}" style="--tier:${o.color}"
       data-candidate="${o.id}" aria-pressed="${o.id===current}"
       aria-label="${o.name} · ${o.where||(o.owned?'已拥有':'未解锁')} ${o.tier} ${o.level?lv:''}${ready?' 可'+ready:''} · 战力 ${fmt(o.power)}${pin===o.id?' · 已固定':''}">
-      <div class="mini-art"><div class="cameo">${portrait(gl,o.kind,o.id,'relic',o.awakened)}</div>
+      <div class="mini-art"><div class="cameo"${sky}>${portrait(gl,o.kind,o.id,'relic',o.awakened)}</div>
         ${lv?`<span class="ordinal">${lv}</span>`:''}
         ${installed?`<span class="installed">${installed}</span>`:''}
         ${ready?`<span class="ready-actions ${ready==='突破'||ready==='进阶'||ready==='证道'?'ascend':''}" title="可${ready}">${alertDot('可'+ready)}<i>${ready}</i></span>`:''}
@@ -50,9 +58,11 @@ export class BookShelf {
   private filters = freshFilters();
   private expanded = false;
   private top = 0;
+  private resize?: ResizeObserver;
   private items: Entry[] = [];
 
   reset() {
+    this.resize?.disconnect();
     this.filters = freshFilters();
     this.expanded = false;
     this.top=0;
@@ -90,7 +100,7 @@ export class BookShelf {
       k==='scroll' ? '至多入库 4 张秘卷' : canGrow ? alertDot('可成长')+` 可成长 ${canGrow} ${k==='deity'?'名':'件'}` : '暂无可成长';
     const action=editing?'<button class="quiet" data-book="cancel">取消调整</button>':
       `<button class="quiet" data-book="selected">${icon('target')} 定位已选</button>`;
-    return `<div class="shelf" aria-label="${kindLabel[k]}列表" ${this.expanded?'hidden':''}>
+    return `<div class="shelf" role="group" aria-label="${kindLabel[k]}列表" ${this.expanded?'hidden':''}>
       ${list.map(o => specimen(o,gl,id,pin)).join('')}
       ${list.length?'':`<p class="empty-state">未找到符合条件的${kindLabel[k]}<br><button class="plain" data-book="reset">清空筛选</button></p>`}
     </div><footer>
@@ -134,8 +144,18 @@ export class BookShelf {
     const quick=book.querySelector<HTMLElement>('.quick-picks')!;
     const bindList=()=>{
       const shelf=book.querySelector<HTMLElement>('.shelf')!;
+      this.resize?.disconnect();
       shelf.scrollTop=this.top;
-      shelf.onscroll=()=>{ if(shelf.clientHeight) this.top=shelf.scrollTop; };
+      const syncEdges=()=>{
+        if(!shelf.clientHeight)return;
+        this.top=shelf.scrollTop;
+        shelf.classList.toggle('has-above',this.top>1);
+        shelf.classList.toggle('has-below',this.top+shelf.clientHeight<shelf.scrollHeight-1);
+      };
+      shelf.onscroll=syncEdges;
+      this.resize=new ResizeObserver(syncEdges);
+      this.resize.observe(shelf);
+      syncEdges();
       const n=dimensions.filter(key=>this.filters[key]).length+
         Number(!!this.filters.status && ![...quick.querySelectorAll<HTMLElement>('[data-pick]')].some(b=>b.dataset.pick===this.filters.status));
       toggle.querySelector('i')!.textContent=n?String(n):'';
@@ -186,7 +206,7 @@ export class BookShelf {
         this.expanded=false;
         if(!lookup())clear();
         else update(false);
-        lookup()?.scrollIntoView({block:'nearest'});
+        lookup()?.scrollIntoView({block:'center',inline:'nearest'});
         this.top=book.querySelector<HTMLElement>('.shelf')!.scrollTop;
         select();
       } else return;

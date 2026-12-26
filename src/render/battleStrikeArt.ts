@@ -6,23 +6,18 @@ import { shoulder } from './battleSpellFx';
 import { swordPose } from './battleSwords';
 import { cudgelPose } from './battleWukong';
 import { lerpPoint, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
-import { apparitionPose, hasTechnique, hasVision, jet, lightMap, type LightMap } from './battleVision';
-import { martialActor, martialPose } from './battleMartial';
+import { hasTechnique, hasVision, jet, lightMap, type LightMap } from './battleVision';
 import type { GlEngine } from './glEngine';
-
-function eyeLock(gl:GlEngine,f:MotionFrame) {
-  if (!martialActor(f) || f.action.index) return;
-  const {w,anchor,age,rise,release}=apparitionPose(f,martialPose(f,.257));
-  const alpha=rise*(1-release);
-  if(alpha<=.01)return;
-  const eye=f.action.awakened?anchor(.612,.325):anchor(.452,.33);
-  const lock=lerpPoint(eye,f.target,smooth((age-.35)/.542));
-  jet(gl,'bolt',eye,lock,w*.041,alpha*.722);
-  lightMap(gl,'frost',lock,w*.337,w*.354,age*5,alpha);
-}
 
 function landing(gl:GlEngine,f:MotionFrame,unit:number,age:number) {
   const {action:a,target:p,side}=f;
+  // A single pressure ring recedes through the boss's reaction. Stop as
+  // soon as the next backswing starts, even if it has a different target.
+  if(a.cast.deityId==='sun_wukong' && a.strong && a.phase==='between' && age>.1 && age<1.18) {
+    const drift=smooth((age-.1)/1.08);
+    lightMap(gl,'shock',add(p,0,unit*.39),unit*(1.87+drift*2.17),unit*(.66+drift),
+      0,.48*(1-f.fade)*(1-drift));
+  }
   // Never paint the crater or splitting shield before the engine's hit.
   if(a.phase==='approach'||age<0||age>.623)return;
   const heavy=a.cast.skillKind==='ultimate', end=a.last&&heavy;
@@ -73,7 +68,6 @@ export function drawStrikeArt(gl:GlEngine,f:MotionFrame,handoff:number) {
   const age=a.time-a.contactAt;
   const unit=f.arena?.unitH??128*f.scale;
   if(windup<.001)return;
-  if(id==='yang_jian')eyeLock(gl,f);
   if(handoff<=.001)return;
   landing(gl,f,unit,age);
   if(hasVision(f)||hasTechnique(f))return;

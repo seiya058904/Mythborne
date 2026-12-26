@@ -49,7 +49,15 @@ function press(engine:GlEngine) {
       float brim=1.-smoothstep(.004,.027,abs(d-pulse.w));
       float bloom=(1.-smoothstep(.24,.64,d))*haze;
       vec3 pale=mix(tone,vec3(1.),.55*flame);
-      float seal=clamp(beam+bloom+pattern+brim*flame*.62,0.,.95);
+      // Fine brass inlays around the dais. Two tracks of incised marks
+      // turn with the pull, staying outside the painted centre.
+      float orbit=d-.55-.036*charge;
+      float line=1.-smoothstep(.0007,.003,abs(abs(orbit)-.018));
+      float ticks=smoothstep(.955,.99,cos(72.*theta+.51*t+charge*2.5))*(1.-smoothstep(.009,.016,abs(orbit)));
+      float stud=1.-smoothstep(.008,.014,abs(orbit)+abs(sin(theta*6.+.0425*t+charge*.208))*.132);
+      float inlay=(line*.41+ticks*.43+stud)*(.66+charge*.31);
+      pale=mix(pale,vec3(1.,.806,.45),min(1.,inlay*3.));
+      float seal=clamp(beam+bloom+pattern+brim*flame*.62+inlay,0.,.95);
       frag=vec4(pale,seal);
     }`);
   const frame=gl.getUniformLocation(p,'frame'),res=gl.getUniformLocation(p,'res'),
@@ -82,7 +90,7 @@ export function drawVault(gl:GlEngine,ps:Vault,slot:DOMRect|null,at:number,px:nu
   const peak=reduced?0:opening?Math.sin(Math.PI*(k**.66)):reveal&&light>0?
     aura*light*Math.max(0,1-ps.turnAge/1.1):0;
   const width=Math.max(gl.width,gl.height*1.777)*(1.019+peak*.063);
-  gl.drawPanel('skyarchive',gl.width*(.5-.009*px),gl.height*(.50-.009*py),width,width/1.777,1,ps.phase==='summary'?.43:reveal?.67:.92);
+  gl.drawPanel('skyarchive',gl.width*(.5-.009*px),gl.height*(.50-.009*py),width,width/1.777,1,ps.phase==='summary'?.33:reveal?.51:.78);
   if(ps.phase==='summary'){
     const gallery=ps.gallery;
     if(!gallery)return;
@@ -115,16 +123,16 @@ export function drawVault(gl:GlEngine,ps:Vault,slot:DOMRect|null,at:number,px:nu
   const glow=lights.get(gl)??press(gl);
   lights.set(gl,glow);
   const wheel=seal===0?'tide':seal===1?'sky':isScroll?'lotus':'dragon';
-  gl.drawAureole('sky',x,y,h*(1.372+.125*peak),-t*.112+rise*.223,.28+peak*.29);
-  gl.drawAureole(wheel,x,y,h*(1.08+.17*peak),t*.096-rise*1.34,.29+peak*.54);
+  gl.drawAureole('sky',x,y,h*(1.372+.125*peak),-t*.056+rise*.223,.157+peak*.29);
+  gl.drawAureole(wheel,x,y,h*(1.08+.17*peak),t*.058-rise*1.34,.208+peak*.54);
   if(active&&light>0&&active.rank===4) {
     gl.drawAureole(isScroll?'dragon':'tide',x,cy,h*(1.53+.15*peak),-.19*t,.85*light);
     gl.drawAureole('sky',x,cy,h*1.604,.046*t,.59*light,true);
   }
   glow(x,y,h,t,tint,peak,rise,.31+Math.min(1,reveal?ps.turnAge*1.44:k)*.58);
-  paint(x,cy,h,t,.76,firstWave,.119,pearl,1.31,1.58);
-  paint(x,cy,h,t,.76,secondWave,.093,pearl,2.47,1.29);
-  paint(x,cy,h,t,.713,secondWave,.041,threads[seal],.48,1.4);
+  paint(x,cy,h,t,.57,firstWave,.092,isScroll?pearl:ocean,1.31,1.58);
+  paint(x,cy,h,t,.57,secondWave,.081,isScroll?pearl:ocean,2.47,1.29);
+  paint(x,cy,h,t,.715,secondWave,.037,threads[seal],.48,1.4);
   if(!reveal) {
     const size=h*(isScroll?.956:.829)*(1-.12*grow+.065*peak);
     gl.drawPacks([{
@@ -141,19 +149,30 @@ export function drawVault(gl:GlEngine,ps:Vault,slot:DOMRect|null,at:number,px:nu
     const cards:CardRenderItem[]=[];
     // Keep the last revealed card to the left. The right card uses only
     // the common back. No future id or quality is needed to build it.
-    if(gl.width>930&&gl.height>520&&gl.width/size>2.28) {
-      const angle=.26+grow*.119;
+    const earlier=ps.items[ps.revealIdx-1];
+    const wide=gl.width>930&&gl.height>520&&gl.width/size>2.28;
+    const deal=earlier?grow:0;
+    if(wide) {
       for(const side of [-1,1]){
-        const earlier=ps.items[ps.revealIdx-1];
         if(side===-1&&!earlier||side===1&&ps.revealIdx+1===ps.items.length)continue;
         const item=side<0?earlier:active;
-        const wing=makeCard(item.kind,item.id,x+side*size*.57,cy+size*.071,
-          size*.631*ratio,size*.631,-side*.28,.04,side>0?Math.PI:0,false);
-        cards.push({...wing,roll:side*angle,lift:0,hover:0,dim:.57,alpha:.96});
+        const fan=side<0?1-deal:1;
+        const wingH=size*(1-.369*fan);
+        const wing=makeCard(item.kind,item.id,x+side*size*.57*fan,cy+size*.071*fan,
+          wingH*ratio,wingH,-side*.28*fan,.04*fan,side>0?Math.PI:0,false);
+        cards.push({...wing,roll:side*.26*fan,lift:0,hover:0,dim:.57*fan,alpha:side<0?.96:.96-deal*.96});
       }
+    } else if(earlier && deal>.004) {
+      const out=1-deal;
+      const last=makeCard(earlier.kind,earlier.id,x-size*.61*out,cy+size*.077*out,
+        size*ratio,size,.32*out,0,0,false);
+      cards.push({...last,roll:-.22*out,alpha:deal});
     }
-    const actual=size*(1-.134*grow+.043*peak);
-    cards.push(makeCard(active.kind,active.id,x,cy,actual*ratio,actual,px*.22,-py*.18,ps.cardFlip,false));
+    // Inherit the waiting back's position. Use a shorter slide on phones.
+    const actual=size*(1-.134*grow-(wide?.235:.065)*deal+.043*peak);
+    const card=makeCard(active.kind,active.id,x+size*(wide?.57:.32)*deal,cy,
+      actual*ratio,actual,px*.22-.28*deal,-py*.18,ps.cardFlip,false);
+    cards.push({...card,roll:deal*(wide?.26:.12),dim:deal*.57,alpha:wide?1:1-deal});
     gl.drawCards(cards,t);
     if(active.rank===4&&light>0){
       paint(x,cy,h,t+.38,light*.92);

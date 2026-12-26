@@ -1,5 +1,6 @@
 import type { BattleEvent } from '../types';
 import { DEITIES } from '../data/deities';
+import { changeText } from './battleReadout';
 
 export type Cast = Extract<BattleEvent, { type: 'cast' }>;
 export type Damage = Extract<BattleEvent, { type: 'damage' }>;
@@ -180,10 +181,34 @@ function summarize(groups: Map<string, Status[]>, count: number, summary: Map<St
 function appendStatus(groups: Map<string, Status[]>, ev: Status): void {
   // The number on each recipient's card keeps the precise level. A single
   // granting of creation can cross several thresholds in one group.
-  const key = ev.kind + ':' + ev.applied + ':' + (ev.label.startsWith('造化·')?'造化':ev.label);
+  const key = ev.kind + ':' + ev.applied + ':' + (ev.label.startsWith('造化·')?'造化':changeText(ev));
   const row = groups.get(key);
   if (row) row.push(ev);
   else groups.set(key, [ev]);
+}
+
+// An attribute change can fan beyond the original target row, or refresh
+// twice on its first recipient. Summarise only equal effective strengths on
+// the same side, when the last application actually arrives. Hard control,
+// stacks and cleanses retain individual captions.
+function summarizeAttributes(queue:readonly BattleEvent[], summary:Map<Status,number>) {
+  const sets=new Map<string,Status[]>();
+  for(const e of queue) {
+    if(['cast','round_start','action_cancelled','battle_end'].includes(e.type))break;
+    if(e.type!=='status'||!e.applied||!e.label||!e.statusesAfter)continue;
+    if(!['atk_up','def_up','crit_up','spd_up','atk_down','def_down','spd_down','weak_spot','reserve'].includes(e.kind))continue;
+    const state=e.statusesAfter.find(effect=>effect.kind===e.kind);
+    if(!state)continue;
+    const id=[e.targetUid.slice(0,2),state.sourceId,e.kind,changeText(e),state.value].join('/');
+    if(!sets.has(id))sets.set(id,[]);
+    sets.get(id)!.push(e);
+  }
+  for(const row of sets.values()){
+    const count=new Set(row.map(e=>e.targetUid)).size;
+    if(count<2)continue;
+    for(const e of row)summary.set(e,0);
+    summary.set(row[row.length-1],count);
+  }
 }
 
 /** The same secondary effect across a whole row is legible once. Keep
@@ -246,7 +271,61 @@ export class SkillTrack {
   readonly responded = new Set<string>();
   readonly hits: Damage[];
   readonly damagedUids: Set<string>;
-  readonly recovery: number;
+  /** One area attack, one impact. Multi-strikes keep their authored order. */
+  readonly volley: boolean;
+  /** Lock one common travel clock before contact. Reflow may move a
+   * card, but cannot assign it a different impact or a second hit. */
+  readonly waveOrder: string[] = [];
+  private readonly arrivals: number[] = [];
+  private readonly onset = .054;
+  private travel = 0;
+  waveCenter?: string;
+
+  planWave(slots: {id:string; x:number; y:number}[], boss?: string) {
+    if (!this.volley || this.waveOrder.length || !slots.length) return;
+    const middle = {
+      x: slots.reduce((s,p)=>s+p.x,0) / slots.length,
+      y: slots.reduce((s,p)=>s+p.y,0) / slots.length,
+    };
+    const distance = (p:Point,q:Point) => Math.hypot(p.x-q.x,p.y-q.y);
+    const nearest = slots.reduce((best,p)=>distance(p,middle)<distance(best,middle)?p:best);
+    // Strike an actual recipient. Never invent a damage target merely
+    // because a boss is on the board.
+    const center = slots.find(p=>p.id===boss) ?? nearest;
+    this.waveCenter = center.id;
+    const rings = slots.map(p=>({id:p.id,d:distance(p,center)})).sort((a,b)=>a.d-b.d);
+    const farthest = Math.max(1, rings.at(-1)!.d);
+    this.travel = Math.min(1.14, .56 + .096 * (slots.length-1));
+    for (const p of rings) {
+      this.waveOrder.push(p.id);
+      this.arrivals.push(this.onset + this.travel * (p.d / farthest)**1.28);
+    }
+  }
+  /** Inverse of the travel clock. A fast initial impulse loses speed as
+   * its circumference grows. Two cards at the same radius share a beat. */
+  waveRadius(age:number) {
+    return (Math.max(0,age-this.onset) / Math.max(.001,this.travel))**(1/1.28);
+  }
+  /** Render a target's receipts in engine order when its number opens.
+   * The game state and the original event stream stay untouched. */
+  readonly pendingPlates = new Map<string, BattleEvent[]>();
+  readonly pendingDeaths = new Map<string, {at:number; final:boolean}>();
+  waveAt(rank: number) { return this.arrivals[rank] ?? this.onset; }
+  get sweepTime() {
+    // Spend more of the beat with all six plates readable together.
+    return this.volley ? this.waveAt(this.damagedUids.size-1)+.8 : 0;
+  }
+  get readingTime() {
+    return this.tail + Math.min(1, Math.sqrt(this.force / 65000)) * (this.cast.skillKind==='ultimate' ? .92 : .75);
+  }
+  private readonly tail: number;
+  private force = 0;
+  // A stronger blow leaves a longer reading beat. Only effects already on
+  // screen can lengthen the hold, never future hits or the settled board.
+  recordEffect(amount: number) { if (this.strong) this.force += Math.max(0,amount); }
+  get recovery(): number {
+    return this.readingTime + this.sweepTime;
+  }
   readonly cutIn: number;
   readonly windupAt: number;
   readonly firstContact: number;
@@ -274,6 +353,12 @@ export class SkillTrack {
     this.support = this.technique.delivery === 'ward' || this.technique.delivery === 'heal';
     this.hits = directHits(cast, queue);
     this.damagedUids = new Set(this.hits.map(hit => hit.targetUid));
+    const def = DEITIES[cast.deityId];
+    const aim = cast.skillKind === 'exclusive' ? def?.exclusive.skill.target : def?.ultimate.target;
+    this.volley = this.strong && this.damagedUids.size > 1 &&
+      (this.hits.length === this.damagedUids.size || cast.deityId === 'leizhenzi') &&
+      (aim === 'all_enemies' || aim === 'enemy_row' || aim === 'enemy_col') &&
+      !['sun_wukong','tongtian','hou_yi'].includes(cast.deityId);
     if (this.damagedUids.size >= 3) summarizeHarm(queue, this.damagedUids, this.statusSummary);
     const recipients = this.support ? cast.targetUids : allies;
     if (this.support && this.strong) {
@@ -292,22 +377,23 @@ export class SkillTrack {
       const start = finalHit ? queue.indexOf(finalHit) + 1 : 0;
       this.supportEvents = summarizeSupport(recipients, queue, start, this.statusSummary);
     }
+    if(this.strong)summarizeAttributes(queue,this.statusSummary);
     this.groupSupport = !!this.supportEvents;
     this.recipientUids = this.revivalTargets.size ? [...new Set([...this.revivalTargets, ...recipients])] :
       this.support || this.groupSupport ? recipients : [];
     const ultimate = cast.skillKind === 'ultimate';
     const titleHold = Math.min(.18, Math.max(0, cast.skillName.length - 6) * .036);
-    this.cutIn = showCut && this.strong ? (ultimate ? 1.29 : .86) + titleHold : 0;
-    this.windupAt = Math.max(0, this.cutIn - (ultimate ? .23 : .16));
+    this.cutIn = showCut && this.strong ? 1.91 + titleHold : 0;
+    this.windupAt = Math.max(0, this.cutIn - .23);
     const heavy = this.technique.delivery === 'cleave' || this.technique.delivery === 'avatar';
     const ritual = this.support || ['void','blade','music','eye'].includes(this.technique.delivery);
     const gather = ultimate ? ritual ? .925 : heavy ? .862 : .76 :
       this.strong ? heavy ? .514 : .461 : heavy ? .313 : this.close ? .254 : .226;
     const swing = ultimate ? heavy ? .714 : ritual ? .684 : .615 :
       this.strong ? heavy ? .528 : .479 : heavy ? .391 : this.technique.delivery === 'thrust' ? .342 : .369;
-    this.launchAt = this.windupAt + gather;
+    this.launchAt = this.windupAt + gather + (ultimate && this.volley ? .21 : 0);
     this.firstContact = this.contactAt = this.launchAt + swing;
-    this.recovery = ultimate ? heavy || this.support ? .814 : .735 : this.strong ? .564 : this.close ? .4 : .34;
+    this.tail = this.strong ? 2.08 : this.close ? .4 : .34;
   }
 
   get atContact(): boolean { return this.phase === 'approach' && this.time >= this.contactAt; }
@@ -315,7 +401,7 @@ export class SkillTrack {
     const motion = this.technique.delivery;
     return !this.index || motion === 'avatar' || motion === 'trinity' || motion === 'silk' || motion === 'arrow' || motion === 'hound';
   }
-  get last(): boolean { return this.index + 1 >= this.hits.length; }
+  get last(): boolean { return this.volley || this.index + 1 >= this.hits.length; }
   get done(): boolean { return this.phase === 'recovery' && this.time >= this.contactAt + this.recovery; }
   get targetUid(): string {
     return this.hits[this.index]?.targetUid ?? (this.support ? this.recipientUids[0] : undefined) ??
@@ -420,7 +506,7 @@ export class SkillTrack {
     const strength = this.strong ? 1.42 : 1;
     const actor: ActorPose = { ...home, roll: 0, lift: 0, pulse: 0, tiltX: 0, tiltY: 0 };
 
-    if (this.close) {
+    if (this.close && !this.strong) {
       // Sidestep a same-column ally; the gap is bridged by the blade, not the card.
       // The great axe needs its own reach. Otherwise the short contact gap
       // shrinks the haft just as its heavy head meets the foe.

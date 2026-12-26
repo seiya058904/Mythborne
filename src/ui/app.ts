@@ -44,7 +44,6 @@ import {
 } from '../engine/saveManager';
 import type { BattleChoreographer, ChoreoCallbacks, FloatingCallout, UnitVisualState } from '../render/choreographer';
 import { FxSystem } from '../render/fxSystem';
-import { getBattleFx } from '../render/battleFxBridge';
 import { GlEngine, type CardRenderItem, type PerfSnapshot } from '../render/glEngine';
 import type {
   BattleEvent,
@@ -213,6 +212,31 @@ export class MythborneApp {
   }
   private inspectTiltX = 0;
   private inspectTiltY = 0;
+  private overCard = false;
+  private foilLight = 0;
+
+  private trackShowcase(dt: number) {
+    const box = this.showcaseBox;
+    const title = this.screen === 'title';
+    const book = this.screen === 'roster' || this.screen === 'treasures';
+    if (!box?.width || !box.height || this.settings.reducedMotion || (book && this.book?.pixel)) {
+      this.inspectTiltX = this.inspectTiltY = this.foilLight = 0;
+      return;
+    }
+    // Work in the visible card's coordinates, independent of monitor size.
+    const relic = title ? this.titleShowcaseList[this.titleShowcaseIdx]?.kind === 'treasure' :
+      this.screen === 'treasures' || this.screen === 'packs' && this.packSession?.mode==='treasure';
+    const aspect = relic ? 6 / 7 : 108 / 136;
+    const slotH = Math.min(box.height, box.width / (title ? 6 / 7 : aspect));
+    const h = title ? slotH * (relic ? .728 : .8) : slotH;
+    const x = ((this.normPtrX + 1) * innerWidth - 2 * box.left - box.width) / (h * aspect);
+    const y = ((this.normPtrY + 1) * innerHeight - 2 * box.top - box.height + (title && relic ? slotH * .076 : 0)) / h;
+    const active = this.modal === 'none' && this.overCard && Math.max(Math.abs(x), Math.abs(y)) < 1.08;
+    const ease = 1 - Math.exp(-dt * (active ? 16 : 9));
+    this.inspectTiltX += ((active ? x * .244 : 0) - this.inspectTiltX) * ease;
+    this.inspectTiltY += ((active ? -y * .176 : 0) - this.inspectTiltY) * ease;
+    this.foilLight += ((+active) - this.foilLight) * ease;
+  }
 
   // Campaign, Formation & Deck Editor (lazy-loaded)
   private campaign: CampaignView | null = null;
@@ -526,10 +550,18 @@ export class MythborneApp {
     window.addEventListener('pointerdown', unlock, { passive: true });
     window.addEventListener('keydown', unlock, { passive: true });
 
-    window.addEventListener('pointermove', (e) => {
+    const trackPointer = (e: PointerEvent) => {
       this.normPtrX = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
       this.normPtrY = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
-    });
+      this.overCard = e.target instanceof Element && !!e.target.closest('#showpiece-slot');
+    };
+    const releaseCard = () => { this.overCard = false; };
+    window.addEventListener('pointermove', trackPointer, { passive: true });
+    window.addEventListener('pointerdown', trackPointer, { passive: true });
+    window.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') releaseCard(); });
+    window.addEventListener('pointercancel', releaseCard);
+    window.addEventListener('blur', releaseCard);
+    document.documentElement.addEventListener('pointerleave', releaseCard);
 
     window.addEventListener('keydown', (e) => {
       if (!this.gl.isReady()) return;
@@ -634,6 +666,8 @@ export class MythborneApp {
   }
 
   private syncControls() {
+    // The settings panel and the arena buttons both refresh here.
+    if (this.settings.battleSpeed === 3) this.autoPlayCooldown = 0;
     if (this.battleState && this.presentation && this.settings.battleSpeed !== 3 && !this.settings.skipUltCutscene) {
       this.presentation.prepare(this.battleState.units.map(u => deityAspect(u.deityId, !!u.awakened).artId), this.settings);
     }
@@ -835,7 +869,7 @@ export class MythborneApp {
     this.battleResult = null;
     this.presentationSnap = null;
     this.autoCardsThisRound = 0;
-    this.autoPlayCooldown = this.settings.battleSpeed === 3 ? 0.12 : 0.8 / this.settings.battleSpeed;
+    this.autoPlayCooldown = this.settings.battleSpeed === 3 ? 0 : 0.8 / this.settings.battleSpeed;
     this.toastLayer.replaceChildren();
     this.fxTextLayer.replaceChildren();
     const oldFlight = document.getElementById('card-flight-layer');
@@ -876,7 +910,7 @@ export class MythborneApp {
   }
 
   /** P0-4: Build a staggered idle-frame GPU pre-upload queue for the current battle's
-   * oaths, heavens, and incarnations so texImage2D never stalls strike impact frames. */
+   * portraits and weapon sheets so texImage2D never stalls strike impact frames. */
   private queueBattleCastWarmup(_state: BattleState): void {
     // Evicting dead screen panels + isolating battle scenes from the 40 MiB
     // recent pool eliminates mid-battle thrash without triggering a Frame-1
@@ -1290,6 +1324,7 @@ export class MythborneApp {
         if (this.screen === 'battle' && !this.battleResult) this.presentation.callout(this.fxTextLayer, c, this.gl.width, this.gl.height);
       },
       onScore: (beat, track) => this.sound.playScore(beat, track),
+      onReadout: (rank) => this.sound.playReadout(rank),
       onAudioCue: (cue, vfx, tier, index, last, sequence) => {
         this.sound.playBattleCue(cue, vfx, tier, index, last, sequence);
       },
@@ -1300,7 +1335,7 @@ export class MythborneApp {
         if (kind === 'hit' || kind === 'crit' || kind === 'heal' || kind === 'shield') this.sound.playContact(kind, extra);
         else if (kind === 'block') this.sound.playBlock();
         else if (kind === 'shatter' || kind === 'final') this.sound.playRupture(kind);
-        else if (kind === 'death') this.sound.play('skill_void', 0.72);
+        else if (kind === 'death') this.sound.playDeath();
         else if (kind === 'array') this.sound.playCardPlay('array');
         else if (kind === 'array_break') this.sound.playArrayBreak();
         else if (kind === 'guardian') this.sound.playGuardianFlip();
@@ -1329,7 +1364,11 @@ export class MythborneApp {
       },
       onEventDispatched: (ev: BattleEvent) => {
         if (ev.type === 'cast' || ev.type === 'card_played') this.presentation.beginAction();
+      },
+      onEventPresented: (ev: BattleEvent) => {
         this.applyPresentationEvent(ev);
+        if (!skipping && ev.type === 'status' && ev.applied && !ev.pulse && ev.label && this.settings.battleSpeed !== 3)
+          this.sound.playStatus(ev.kind);
         if (!skipping && ev.type === 'status' && ev.pulse && this.settings.battleSpeed !== 3) {
           const src = this.battleVisuals.get(ev.pulse.sourceUid), dst = this.battleVisuals.get(ev.targetUid);
           if (!src || !dst) return;
@@ -1393,15 +1432,10 @@ export class MythborneApp {
       }
     }
 
+    if (this.screen !== 'battle') this.trackShowcase(dt);
     if ((this.screen === 'roster' || this.screen === 'treasures') && this.book) {
       const targetFlip = this.book.flipped ? Math.PI : 0;
       this.inspectFlipAngle += (targetFlip - this.inspectFlipAngle) * (this.settings.reducedMotion ? 1 : Math.min(1, dt * 10));
-      if (this.book.pixel || this.settings.reducedMotion) {
-        this.inspectTiltX = this.inspectTiltY = 0;
-      } else {
-        this.inspectTiltX += (this.normPtrX * .28 - this.inspectTiltX) * Math.min(1, dt * 9);
-        this.inspectTiltY += (-this.normPtrY * .22 - this.inspectTiltY) * Math.min(1, dt * 9);
-      }
     }
 
     if (this.screen === 'packs' && this.modal === 'none' && this.packSession) this.packSession.update(dt, this);
@@ -1411,6 +1445,16 @@ export class MythborneApp {
       if (this.arrival.active) {
         if (this.settings.reducedMotion || this.settings.battleSpeed === 3 || this.choreo.isBusy() || this.handFan.isCardInFlight()) this.arrival.finish();
         else this.arrival.advance(dt * this.settings.battleSpeed, this.board, this.battleState, this.fx, this.sound);
+      }
+      // At maximum speed keep every planning decision and reward, and spend
+      // no frames waiting for a resolved batch of animations. Manual play
+      // still waits for the player's next card or round confirmation.
+      if (this.settings.battleSpeed === 3 && this.choreo.isBusy()) {
+        this.choreo.flushRemaining(this.battleVisuals, this.battleState, this.getChoreoCallbacks(true));
+        this.presentation.clear();
+        this.presentationSnap = null;
+        if (this.battleResult) return;
+        this.syncBattleHud();
       }
       this.choreo.update(
         dt,
@@ -1430,9 +1474,11 @@ export class MythborneApp {
       const dockEl = this.handDockEl;
       if (dockEl) {
         const busyNow = this.choreo.isBusy();
-        this.scroll.sync(this.gl, this.battleState.units, this.choreo.brief,
-          busyNow && this.playingRound && !this.choreo.activeBanner, this.settings.reducedMotion);
-        dockEl.classList.toggle('arena-executing', busyNow && (this.playingRound || !!this.choreo.activeBanner));
+        const brief=this.choreo.brief;
+        const presenting=this.playingRound || !!brief?.strong;
+        this.scroll.sync(this.gl, this.battleState.units, brief,
+          busyNow && presenting && !this.choreo.activeBanner?.casterUid, this.settings.reducedMotion);
+        dockEl.classList.toggle('arena-executing', busyNow && (presenting || !!this.choreo.activeBanner));
         const wasExec = dockEl.inert;
         if (!busyNow && this.presentationSnap) {
           this.presentationSnap = null;
@@ -1498,11 +1544,11 @@ export class MythborneApp {
               this.autoPlayCooldown = this.settings.battleSpeed === 2 ? 0.36 : 0.68;
             } else {
               this.handlePlayCard(nextCard);
-              this.autoPlayCooldown = this.settings.battleSpeed === 3 ? 0.08 : 0.42;
+              this.autoPlayCooldown = this.settings.battleSpeed === 3 ? 0 : 0.42;
             }
           } else {
             this.handleExecuteArena();
-            this.autoPlayCooldown = this.settings.battleSpeed === 3 ? 0.12 : 0.45;
+            this.autoPlayCooldown = this.settings.battleSpeed === 3 ? 0 : 0.45;
           }
         }
       }
@@ -1597,9 +1643,6 @@ export class MythborneApp {
         }
       }
 
-      const fxHooks = getBattleFx();
-      const frame = this.fx.actionFrame;
-      const painted = !!(frame && !this.fx.turbo && fxHooks?.isPaintedFrame(frame));
 
       for (const u of st.units) {
         const v = this.battleVisuals.get(u.uid);
@@ -1613,7 +1656,6 @@ export class MythborneApp {
         const isAnchor = dispAG.playerArray?.anchorUid === u.uid || dispAG.enemyArray?.anchorUid === u.uid || this.hoveredCardPreview?.anchorUid === u.uid;
         const isDim = this.choreo.dimFor(u.uid);
         const accent = 1 - isDim;
-        const projection = painted && frame ? 1 - isDim * (frame.action.cast.casterUid === u.uid ? .937 : .498) : 1;
         const szMult = (u.isBoss ? 1.12 : this.board.split && (u.team === 'player' ? du.slot >= 3 : du.slot < 3) ? .954 : 1) * (1 + v.scalePulse) * this.choreo.camZoom;
         const drawX = (v.x - gl.width * 0.5) * this.choreo.camZoom + gl.width * 0.5 + this.choreo.camOffX + shakeX;
         const drawY = (v.y - gl.height * 0.5) * this.choreo.camZoom + gl.height * 0.5 + this.choreo.camOffY + shakeY;
@@ -1643,7 +1685,7 @@ export class MythborneApp {
             frameColor: frameCol,
             elemColor: elemCol,
             element: def.element,
-            alpha: gh.alpha * projection,
+            alpha: gh.alpha,
           });
         }
 
@@ -1664,7 +1706,7 @@ export class MythborneApp {
           tiltY: v.tiltY - (this.settings.reducedMotion ? 0 : this.normPtrY * 0.06) + (arriving?.tilt ?? 0),
           flip: arriving?.flip ?? 0,
           roll: v.roll + (arriving?.roll ?? 0),
-          alpha: (arriving?.opacity ?? 1) * projection,
+          alpha: arriving?.opacity ?? 1,
           lift: v.lift + (du.plannedAction === 'exclusive' ? 0.35 : 0),
           hover: this.inspectedBattleUid === u.uid ? 0.9 : 0,
           seed: v.seed,
@@ -1709,8 +1751,8 @@ export class MythborneApp {
             const x = box.left + box.width / 2 + h * slide * .374;
             const y = box.top + box.height / 2 + (relic ? Math.sin(time * 1.71) * h * .012 : 0);
             const card = this.makeShowcaseCardItem(piece.kind, piece.id, x, y, h * 6 / 7, h,
-              (this.normPtrX * .196 + Math.sin(time * .85) * .075) * idle * (relic ? 1 : .48),
-              (-this.normPtrY * .186 + Math.cos(time * .7) * .061) * idle * (relic ? 1 : .34),
+              this.inspectTiltX + Math.sin(time * .85) * .048 * idle * (1 - this.foilLight),
+              this.inspectTiltY + Math.cos(time * .7) * .033 * idle * (1 - this.foilLight),
               slide * 1.24, false);
             drawShowpiece(gl, piece, card, time, slide);
           };
@@ -1728,7 +1770,7 @@ export class MythborneApp {
           this.book.present(gl, card, this.time, this.settings.reducedMotion);
         }
       } else if (this.screen === 'packs' && this.packSession && this.vaultMod) {
-        this.vaultMod.drawVault(gl, this.packSession, this.showcaseBox, this.time, this.normPtrX, this.normPtrY,
+        this.vaultMod.drawVault(gl, this.packSession, this.showcaseBox, this.time, this.inspectTiltX / .244, -this.inspectTiltY / .176,
           this.settings.reducedMotion, this.makeShowcaseCardItem.bind(this));
       }
 
@@ -1771,6 +1813,7 @@ export class MythborneApp {
         roll: 0,
         lift: purePixel ? 0 : 0.4,
         hover: purePixel ? 0 : 0.85,
+        foilLight: this.foilLight,
         seed: 2.3,
         hitFlash: 0,
         activeGlow: 0,
@@ -1800,6 +1843,7 @@ export class MythborneApp {
       roll: 0,
       lift: purePixel ? 0 : 0.4,
       hover: purePixel ? 0 : 0.85,
+      foilLight: this.foilLight,
       seed: 1.7,
       hitFlash: 0,
       activeGlow: 0,
@@ -2002,7 +2046,9 @@ export class MythborneApp {
     hud.classList.toggle('focusing', this.choreo.highlighting);
     const { width: w, height: h } = this.gl;
     const zoom = this.choreo.camZoom;
-    const shown = this.choreo.isBusy() ? this.presentationSnap?.units : undefined;
+    const dpr = window.devicePixelRatio || 1;
+    const busy = this.choreo.isBusy();
+    const shown = busy ? this.presentationSnap?.units : undefined;
     const { actingUid, focusTargetUid, highlighting } = this.choreo;
     for (const u of this.battleState.units) {
       const el = this.battleUnitDomMap.get(u.uid);
@@ -2018,31 +2064,40 @@ export class MythborneApp {
       const pin = this.choreo.pinSelfPlate(u.uid);
       const sx = ((pin ? v.baseX : v.x) - w * 0.5) * zoom + w * 0.5 + this.choreo.camOffX + this.fx.shakeX;
       const sy = ((pin ? v.baseY : v.y) - h * 0.5) * zoom + h * 0.5 + this.choreo.camOffY + this.fx.shakeY;
-      const mult = (u.isBoss ? 1.12 : this.board.split && (u.team === 'player' ? disp.slot >= 3 : disp.slot < 3) ? .954 : 1) * zoom * (1 + (pin ? 0 : v.scalePulse));
-      // Keep subpixel transforms but avoid parsing the same CSS and toggling
-      // 48 unchanged classes per frame between contacts.
+      // Perspective changes the size of the card, not the raster size of its text.
+      const rear = this.board.split && (u.team === 'player' ? disp.slot >= 3 : disp.slot < 3);
+      const size = u.isBoss ? 1.12 : rear ? .954 : 1;
       let plate = this.plates.get(el);
       if (!plate) {
         plate = { x: NaN, y: NaN, scale: NaN, flags: -1 };
         this.plates.set(el, plate);
       }
       const flags = Number(u.uid === actingUid) | (Number(highlighting && u.uid !== focusTargetUid) << 1) |
-        (Number(u.uid === focusTargetUid) << 2) | (Number(this.choreo.hasResponded(u.uid)) << 3);
+        (Number(u.uid === focusTargetUid) << 2) | (Number(this.choreo.hasResponded(u.uid)) << 3) |
+        (Number(rear) << 4);
       if (plate.flags !== flags) {
         el.classList.toggle('in-action', !!(flags & 1));
         el.classList.toggle('out-of-focus', !!(flags & 2));
         el.classList.toggle('contact-target', !!(flags & 4));
         el.classList.toggle('has-responded', !!(flags & 8));
+        if (plate.flags < 0 || ((plate.flags ^ flags) & 16)) el.style.setProperty('--body-scale', String(size));
         plate.flags = flags;
       }
       const arriving = this.arrival.pose(u, this.board);
       if (arriving) el.style.opacity = String(arriving.plate);
       else if (el.style.opacity) el.style.removeProperty('opacity');
-      const px = sx - this.board.unitW * .5 + (arriving?.x ?? 0), py = sy - this.board.unitH * .5 + (arriving?.y ?? 0);
-      const scale = mult * (arriving?.scale ?? 1);
+      const scale = zoom * (1 + (pin ? 0 : v.scalePulse)) * (arriving?.scale ?? 1);
+      const still = !arriving && !busy;
+      let px = sx - this.board.unitW * size * .5 + (arriving?.x ?? 0);
+      let py = sy - this.board.unitH * size * .5 + (arriving?.y ?? 0);
+      if (still) {
+        px = Math.round(px * dpr) / dpr;
+        py = Math.round(py * dpr) / dpr;
+      }
       if (plate.x !== px || plate.y !== py || plate.scale !== scale) {
         plate.x = px; plate.y = py; plate.scale = scale;
-        el.style.transform = `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0) scale(${scale.toFixed(3)})`;
+        el.style.transform = scale === 1 ? `translate(${px}px,${py}px)`
+          : `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0) scale(${scale.toFixed(3)})`;
       }
     }
   }

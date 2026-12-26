@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildEndlessStage, CAMPAIGN_STAGES } from '../../data/campaign';
 import { PLAYABLE_DEITY_IDS } from '../../data/deities';
-import { EMPIRICAL_META_LINEUPS } from '../../data/recommendedLineups';
+import { EMPIRICAL_META_LINEUPS, extractSynergyBadges } from '../../data/recommendedLineups';
 import { ALL_SCROLL_IDS } from '../../data/scrolls';
 import { ALL_TREASURE_IDS } from '../../data/treasures';
 import {
@@ -16,6 +16,7 @@ import {
 import { MAX_HEROES, MAX_RELICS, MAX_SCROLLS } from '../limits';
 import { applyLineup, hasCard, undoLineup } from '../loadout';
 import { applyGrowthRank } from '../progression';
+import { formationPower } from '../power';
 import { applyPreset, claimBattleVictory, createFreshSave, saveCurrentAsPreset } from '../saveManager';
 import type { SaveSlotData } from '../../types';
 
@@ -201,6 +202,27 @@ describe('V6.1 实证军师荐阵（Lineup Recommender）', () => {
     expect(save.formation).toEqual(before.formation);
     expect(save.equippedTreasures).toEqual(before.equippedTreasures);
     expect(save.deckScrolls).toEqual(before.deckScrolls);
+  });
+
+  it('only counts equipped relics and learned gifts in recommendations and party power', () => {
+    const s = createFullEndgameSave();
+    const profile = analyzeStage(buildEndlessStage(88));
+    s.formation = ['pangu','sun_wukong','ao_bing','nuwa','baize','laojun'];
+    s.equippedTreasures = ['kaiti_axe','qian_kun_ding','chaos_bell','xuanyuan_sword'];
+    const badges = () => {
+      const [a,b,c,d=null] = s.equippedTreasures;
+      return extractSynergyBadges(s, {...s,equippedTreasures:[a,b,c,d]}, profile).map(b=>b.label);
+    };
+    const links = () => formationPower(s).links.map(l=>l.name);
+    expect(badges()).toEqual(expect.arrayContaining(['盘古·化盾开天','乾坤鼎·反震回怒','补天破界·孙悟空']));
+    expect(links()).toEqual(expect.arrayContaining(['化盾开天 · 盘古','乾坤鼎 · 反震回怒','补天破界 · 孙悟空']));
+    s.roster.nuwa.awakened = s.roster.pangu.awakened = false;
+    expect(badges().join()).not.toMatch(/化盾开天|补天破界/);
+    expect(links().join()).not.toMatch(/化盾开天|补天破界/);
+    s.roster.pangu.awakened = true;
+    s.equippedTreasures = [null,null,null,null];
+    expect(badges().join()).not.toMatch(/化盾开天|反震回怒/);
+    expect(links().join()).not.toMatch(/化盾开天|反震回怒/);
   });
 
   it('recommends accurate stage counters for array bosses, backline snipers, and avoids double-healer traps', () => {

@@ -140,6 +140,31 @@ uniform float u_flash;
 uniform vec2 u_weather;
 out vec4 fragColor;
 
+// Earlier Heaven, south at the top. From the centre to the rim,
+// bit 0 is the inner line. Place the cuts in the rigid medallion's UVs.
+vec3 trigrams(vec2 uv,vec3 ink) {
+  vec2 q=uv*720.-vec2(489.,507.);
+  if(length(q)<63. || length(q)>126.)return ink;
+  float octant=round(atan(q.x,-q.y)*1.27323954);
+  vec2 axis=vec2(sin(octant*.78539816),-cos(octant*.78539816));
+  float radius=dot(q,axis);
+  float x=abs(dot(q,vec2(-axis.y,axis.x)));
+  if(x>35. || radius<67. || radius>123.)return ink;
+  // Fingers obscure the edge of Dui and Gen. Leave hand pigment intact.
+  if(q.x*q.y>0. && ink.r>ink.g*1.19 && ink.b>ink.g*.502 && ink.r>.49)return ink;
+  const int pattern[8]=int[8](7,6,2,4,0,1,5,3);
+  int slot=int(mod(octant+8.,8.));
+  int row=clamp(int(round((radius-78.)/16.)),0,2);
+  float y=radius-(78.+float(row)*16.);
+  float box=max(x-28.5,abs(y)-5.);
+  if((pattern[slot] & (1<<row))==0)box=max(box,3.6-x);
+  float rim=1.-smoothstep(-.35,1.06,box);
+  vec3 plate=vec3(.223,.074,.061)+.047*sin(dot(q,vec2(.008,.022)));
+  vec3 gold=mix(vec3(.86,.45,.088),vec3(1.,.85,.39),smoothstep(-5.,4.,y));
+  gold+=vec3(.19,.18,.23)*(1.-smoothstep(.0,1.6,abs(box+1.2)));
+  return mix(ink,mix(plate,gold,rim),1.-smoothstep(31.,35.,x));
+}
+
 void main() {
   vec2 uv = v_uv;
   if (u_plate.x>0.) {
@@ -158,46 +183,62 @@ void main() {
       float breeze=smoothstep(.16,.49,-offset.x)*(1.-smoothstep(.33,.72,offset.y));
       float loose=(1.-contour)*(1.-grip);
       vec2 slip=vec2(.0046*sin(t*6.12+uv.y*7.3),-.009*sin(t*6.721+uv.x*6.77));
-      uv+=loose*(slip*breeze+vec2(.0032*cloth*sin(t*3.423),.008*cloth*sin(uv.x*4.27+t*3.77)));
+      {
+        // Hold the face. Breath lifts the shoulders, trailing silk follows
+        // the gust later at its tips. Lock the face, grip and page boundary.
+        float lift=sin(t*2.25+eye.y*5.);
+        float shoulder=smoothstep(.09,.34,offset.y)*(1.-smoothstep(.32,.58,offset.y));
+        float gust=t*3.2+offset.x*6.9-uv.y*3.1;
+        float page=smoothstep(.0,.065,min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y)));
+        vec2 hair=vec2(.007*sin(gust),.015*sin(gust+.83)+.004*sin(t*6.7+uv.y*10.));
+        vec2 clothFold=vec2(-.004*offset.x*lift,.006*lift)*shoulder+
+                       vec2(.004*cos(t*2.2+uv.y*5.),.008*sin(gust+.55))*cloth;
+        uv+=loose*page*(breeze*hair+clothFold);
+        uv+=loose*slip*breeze*.61;
+      }
       if(any(lessThan(uv,vec2(0.))) || any(greaterThan(uv,vec2(1.))))discard;
       vec4 c=texture(u_tex,uv);
       if(c.a<.004)discard;
       vec3 ink=c.rgb/c.a;
       float fringe=sin(uv.y*46.17+uv.x*7.)*.012+sin(uv.y*109.)*.008;
-      float sides=smoothstep(.006,.083,min(uv.x,1.-uv.x)+fringe);
-      float skirt=1.-smoothstep(.771,.987,uv.y+.028*sin(uv.x*16.7)+fringe);
+      // Feather cut cloth at the boundary of the source art. Give the
+      // gesture its own silhouette but never expose a square texture edge.
+      float gesture=1.-smoothstep(.145,.263,length(uv-hand));
+      float sides=smoothstep(.011,mix(.108,.041,gesture),min(uv.x,1.-uv.x)+fringe*.47);
+      if(u_weather.x+u_weather.y>0.) {
+        float edge=min(uv.x-u_weather.x,1.-uv.x-u_weather.y);
+        float wash=smoothstep(.013,.107,edge+fringe*.68);
+        sides*=mix(1.,wash,smoothstep(.37,.545,uv.y));
+      }
+      if(u_flash==2.)ink=trigrams(uv,ink);
+      float skirt=1.-smoothstep(mix(.776,.906,gesture),.988,uv.y+fringe*(1.-gesture));
+      // A complete free-standing axe and round shield need the painted
+      // rim all the way to the edge. Only the loose robe fades at the foot.
+      if(u_flash==1.) {
+        sides=1.;
+        skirt=1.-smoothstep(.92,1.,uv.y)*smoothstep(.4,.72,1.-uv.x);
+      }
       float glint=1.-smoothstep(.021,.116,abs(uv.x+uv.y*.274-u_plate.y));
       float bead=1.-smoothstep(.031,.238,length(uv-hand));
       float metal=glint*(1.-contour)*(.277+.716*max(ink.r,ink.b));
-      float gleam=metal*.61+bead*u_plate.z*.322;
+      float gilded=smoothstep(.13,.43,ink.r-ink.b)*smoothstep(.32,.66,ink.g);
+      float gleam=metal*(.11+.45*gilded)+bead*u_plate.z*.354;
       ink+=gleam*vec3(1.,.844,.631)*(1.-ink);
-      if(u_flash!=0.){
-        float cut=v_screen.y+(v_screen.x-.5)*u_flash;
-        skirt*=1.-smoothstep(u_weather.y-.04,u_weather.y-.019,cut-.5);
-      }
       fragColor=vec4(ink*u_tint.rgb,c.a*u_tint.a*sides*skirt);
       return;
     }
     if(u_plate.x==9.) {
-      // Pan a 3:2 landscape behind the portrait. Keep a quiet ink wash
-      // on the lettering side, and leave the outer playfield visible
-      // when the smaller card-skill panel opens.
-      float west=u_spline.x;
-      float face=mix(1.-p.x,p.x,west);
-      float high=u_spline.y;
-      float cut=p.y+(face-.5)*u_spline.z;
-      float noise=sin(p.x*51.7+p.y*7.21)*.0032+sin(p.x*137.4)*.002;
-      float mask=smoothstep(.495-u_plate.y,.527-u_plate.y,cut+noise)*
-        (1.-smoothstep(.478+u_plate.y,.501+u_plate.y,cut+noise));
-      float ink=mix(smoothstep(.28,.925,face),smoothstep(.361,.787,p.y),high);
+      // Full bleed, also during the approach. Light the horizon but keep
+      // the calligraphy clear, particularly under a portrait composition.
+      float face=mix(1.-p.x,p.x,u_spline.x);
+      float well=mix(smoothstep(.399,.615,face),smoothstep(.43,.633,p.y),u_spline.y);
+      float band=1.-smoothstep(.118,.369,abs(p.y-mix(.5,.677,u_spline.y)));
+      float ink=well*mix(.204+.435*band,.31+.485*band,u_spline.y);
       vec3 tex=texture(u_tex,clamp(uv,.004,.996)).rgb;
-      float vignette=1.-.53*smoothstep(.283,.695,length(p-.5));
-      tex=tex*(.954-.542*ink)*vignette;
-      tex+=.016*vec3(.32,.56,1.);
-      float trim=1.-smoothstep(.003,.01,abs(abs(cut-.5)-u_plate.y+.018));
-      tex=mix(tex,vec3(1.,.83,.496),trim*u_plate.z*.913);
-      float shade=.39*u_plate.z;
-      fragColor=vec4(mix(vec3(.009,.013,.037),tex*u_tint.rgb,mask),u_tint.a*mix(shade,1.,mask));
+      float rim=1.-.49*smoothstep(.29,.74,length(p-.5));
+      float shine=exp(-abs(t-.39)*11.)*smoothstep(.45,.94,max(tex.r,tex.b));
+      tex=tex*(1.02-ink)*rim + tex*shine*.27;
+      fragColor=vec4(tex*u_tint.rgb,u_tint.a);
       return;
     }
     if (u_plate.x==3.) {
@@ -391,6 +432,7 @@ uniform float u_anchorGlow;   // >0.05 renders golden Array Anchor frame flow
 uniform float u_time;
 uniform vec2 u_tilt;
 uniform float u_hover;
+uniform float u_foilLight;
 uniform float u_seed;
 uniform float u_hitFlash;
 uniform float u_activeGlow;
@@ -1032,6 +1074,45 @@ void main() {
     }
   }
 
+  // The collector's foil is fixed to the artwork. Only the incidence
+  // changes with the pointer, so the facets never swim over a face.
+  if (u_foilLight > .005 && !unlit && !isOuterInk && !isFooter && u_reducedMotion < .5) {
+    float grade = isTreasure ? u_cardMode : u_rarity;
+    vec2 q = uv - .5;
+    vec2 lamp = vec2(L.x * .63, -L.y * .81);
+    vec2 delta = q - lamp;
+    float d = dot(delta, vec2(.82,.56));
+    float arc = length(delta * vec2(.84,1.));
+    float foil = max(mMetal, .93*mHolo);
+    float mask = isFrame ? .68 : smoothstep(.09,.49,lum) * (.078 + .85*foil);
+    float beam = (1. - smoothstep(.0,.14,abs(d))) * (1. - smoothstep(.12,.89,arc));
+    vec3 reflectance = vec3(1.,.89,.61) * beam * .24;
+    if (grade >= 2.) {
+      float phaseFoil = .76*d + dot(q,vec2(.46,-.5)) + dot(lamp,vec2(.38,.74));
+      vec3 tint = mythicPrism(phaseFoil);
+      float body = 1.-smoothstep(.0,.37,abs(d));
+      reflectance += tint * (.11 + .16*(grade-2.)) * body;
+      if (grade >= 3.) {
+        float grain = hash21(floor(px / 2.) + u_seed);
+        float facet = 1.-smoothstep(.0,.086,abs(d + (grain-.5)*.41));
+        float edge = 1.-smoothstep(.0,.021,abs(d+.091));
+        reflectance += mix(tint,vec3(.81,.96,1.),.58) * (facet*grain*.21 + edge*.22);
+      }
+      if (grade >= 4.) {
+        // Fine concentric cuts refract a second, colder highlight.
+        float ring = 1.-smoothstep(.0,.058,abs(arc-.315));
+        float facets = .5+.5*cos(arc*114.+dot(lamp,vec2(4.,-2.)));
+        vec3 blue = mix(vec3(.26,.68,1.),vec3(.8,.61,1.),facets);
+        reflectance += blue * (ring*(.18+.38*facets)+.15*beam);
+        vec2 cell = floor(px / 9.);
+        float star = hash21(cell + u_seed);
+        vec2 ray = abs(mod(px,9.) - vec2(4.));
+        float glint = (1.-smoothstep(.0,.096,abs(d+star*.35-.21))) * step(.68,star);
+        if (min(ray.x,ray.y) < .5) reflectance += vec3(.92,.97,1.) * glint * (1.-smoothstep(.0,3.4,length(ray)));
+      }
+    }
+    col += reflectance * mask * u_foilLight * max(vec3(.0),1.-.78*col);
+  }
   if (u_stageLight.r > 0.0 && !unlit && !isTreasure && !isOuterInk) {
     vec3 light = u_stageLight.rgb;
     float side = clamp(-v_extrude.x * 26.3, -1.0, 1.0);

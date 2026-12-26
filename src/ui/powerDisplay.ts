@@ -8,7 +8,7 @@ import type { GlEngine } from '../render/glEngine';
 import { computeResonance, TREASURES } from '../data/treasures';
 import type { GrowthOption } from '../engine/growth';
 import { cardPower, formationPower } from '../engine/power';
-import { assess, AXES } from '../engine/skillValue';
+import { assess } from '../engine/skillValue';
 import type { SaveSlotData } from '../types';
 import { fmt, jewel } from './insignia';
 import { astrolabe, escapeHtml } from './ornament';
@@ -16,25 +16,31 @@ import { formatSkillText } from './richText';
 import './powerDisplay.css';
 
 export const POWER_AXES = [
-  { key: 'strike', label: '攻势', color: '#ff9462', note: '直接伤害、暴击与灼烧破盾输出' },
-  { key: 'guard', label: '生存', color: '#dcb363', note: '气血防御、自疗自盾与嘲讽承伤' },
-  { key: 'aid', label: '援护', color: '#66e3c3', note: '护盾、治疗净化、复活不屈与补天契' },
-  { key: 'control', label: '控场', color: '#c9a5ff', note: '眩晕封法、破甲破绽、驱散破阵与削怒' },
-  { key: 'cycle', label: '周转', color: '#70bffb', note: '回复怒气、加速、五行引子与手牌衔接' },
+  { key: 'strike', label: '攻势', color: '#ffa679', note: '直接伤害、暴击、灼烧与破盾' },
+  { key: 'guard', label: '生存', color: '#f2c779', note: '气血、防御、自疗、自盾与嘲讽' },
+  { key: 'aid', label: '援护', color: '#79eed2', note: '治疗、护盾、净化、复活与增益' },
+  { key: 'control', label: '控场', color: '#dabaff', note: '眩晕、封法、破甲、驱散与削怒' },
+  { key: 'cycle', label: '周转', color: '#84cfff', note: '回怒、提速与五行衔接' },
 ] as const;
 
 export function deityPowerAxes(s: SaveSlotData, id: string) {
   const { profile, total } = assess(s.roster[id] ?? { id, level: 1, stars: 1, skillLv: 1, realm: 0 });
-  const protector = profile.strike <= 0;
-  const noteText = protector
-    ? (id === 'nuwa'
-      ? '纯援护定位：女娲不靠攻势取胜，核心价值集中在援护、补天契与造化保队。'
-      : '纯援护定位：专精护盾、治疗与团队增益，攻势为 0 属正常定位。')
-    : '五维说明：攻势(输出) · 生存(承伤) · 援护(疗盾复活) · 控场(控怒破阵) · 周转(回怒提速)';
-  return `<div class="contributions" aria-label="单将五维战力构成">
-    <div aria-hidden="true">${AXES.map((k, i) => `<i style="width:${100 * profile[k] / (total || 1)}%;--pigment:${POWER_AXES[i].color}"></i>`).join('')}</div>
-    ${AXES.map((k, i) => `<span style="--pigment:${POWER_AXES[i].color}" title="${POWER_AXES[i].label}：${POWER_AXES[i].note}">${POWER_AXES[i].label}<b>${fmt(profile[k])}</b></span>`).join('')}
-    <p class="axis-note${protector ? ' protector' : ''}">${formatSkillText(noteText, { scaled: false })}</p>
+  const axes=POWER_AXES.map(axis=>{
+    const value=profile[axis.key], pct=100*value/(total||1);
+    const share=value && pct<1?'不足 1%':`占 ${Math.round(pct)}%`;
+    let note:string=axis.note;
+    if(axis.key==='strike'&&!value) note=id==='nuwa'
+      ?'女娲不直接攻击，攻击力增强治疗与护盾。'
+      :'招式不造成伤害，治疗与护盾计入援护。';
+    if(axis.key==='aid'&&id==='nuwa')note='治疗、护盾、造化、补天契与复活';
+    return {...axis,note,value,pct,share};
+  });
+  const active=profile.strike===0?axes[0]:axes.reduce((a,b)=>a.value>=b.value?a:b);
+  return `<div class="contributions" role="group" aria-label="单将五维战力构成">
+    <header>战力构成<small>点按各项查看</small></header>
+    <div aria-hidden="true">${axes.map(a=>`<i style="width:${a.pct}%;--pigment:${a.color}"></i>`).join('')}</div>
+    ${axes.map(a=>`<button data-axis="${a.key}" aria-pressed="${a===active}" style="--pigment:${a.color}">${a.label}<b>${fmt(a.value)}</b></button>`).join('')}
+    <div class="axis-notes" aria-live="polite">${axes.map(a=>`<p class="axis-note" data-explain="${a.key}" style="--pigment:${a.color}" ${a===active?'':'hidden'}><strong>${a.label}${a.share}</strong>${a.note}</p>`).join('')}</div>
   </div>`;
 }
 
@@ -56,10 +62,11 @@ export function squadSeal(s:SaveSlotData) {
     <i class="dragon-gem" aria-hidden="true"></i><span>全阵战力</span><strong data-squad-total>${v}</strong></button>`;
 }
 
-export function powerCompare(before:number,after:number,unchanged='持平') {
+export function powerCompare(before:number,after:number,unchanged='持平',changeLabel='') {
   const delta=after-before;
   return `<div class="power-compare">
-    <span>全阵</span><div class="power-pair"><del>${fmt(before)}</del><i>→</i><b>${fmt(after)}</b></div>
+    ${changeLabel?`<span>预计全阵战力</span><small>${changeLabel}</small>`:'<span>全阵</span>'}
+    <div class="power-pair"><del>${fmt(before)}</del><i>→</i><b>${fmt(after)}</b></div>
     <em class="${delta===0?'':delta>0?'positive':'negative'}">${delta?signed(delta):unchanged}</em>
   </div>`;
 }
@@ -111,7 +118,11 @@ export function powerLedger(s:SaveSlotData,gl:GlEngine) {
       <div class="rating-parts">${parts.map(({name,v,tip,color,share},i)=>`<div style="--share:${share}%;--key:${color}" title="${tip}">
         ${i<3?jewel((['roster','treasures','scroll'] as const)[i]):'<i class="miniature"></i>'}
         <span>${name}</span><b>${fmt(v)}</b><i class="balance-line"></i></div>`).join('')}</div>
-      <p class="power-axis-note">${formatSkillText('单将五维（攻势/生存/援护/控场/周转）可在神将图鉴查看；女娲等纯援护神将重在援护与补天契，不靠攻势取胜。', { scaled: false })}</p>
+      <details class="link-ledger"><summary>查看全阵战力来源与占比</summary>
+        ${parts.map(({name,tip,share})=>`<div><span>${name}</span><b>${share>0&&share<.1?'不足 0.1%':fmt(Math.round(share*10)/10)+'%'}</b></div>
+          <small>${tip}</small>`).join('')}
+        <p class="power-axis-note">在神将详情中点按攻势、生存、援护、控场或周转，可查看各项占比。</p>
+      </details>
       ${p.bonds?`<details class="link-ledger"><summary>查看站位与招式联动（${linkRows.length} 项生效）</summary>
         ${linkRows.map(link=>
           `<div><span>${escapeHtml(formatLinkName(link.name))}</span><b>+${fmt(link.score)}</b></div>`).join('')}
@@ -129,7 +140,7 @@ export function powerLedger(s:SaveSlotData,gl:GlEngine) {
           <span><small>${owner}${category==='deity'?' · 专属牌':category==='treasure'?' · 宝术牌':''}</small>${name}</span>
           <b>${fmt(cardPower(s,category,id).tactic)}</b></div>`;
       }).join('')}</div>
-      <p>单卡战力已包含神将专属牌与灵宝主动牌；汇总全阵时统一归入「战术牌库」，不会重复计算。</p>
+      <p>神将专属牌与灵宝主动牌计入单卡战力。汇总全阵时统一归入「战术牌库」，不会重复计算。</p>
     </section>
   </div>`;
 }

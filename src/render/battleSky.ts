@@ -789,7 +789,7 @@ export function castSky(frame: MotionFrame, zoom: number, offsetX: number, offse
   // Only the first and last beats carry a wide light pulse. The others
   // retain the floor mark and a small pool immediately below the weapon.
   const strike = a.phase === 'approach' ? 0 : 1 - smooth((a.time - a.contactAt) / 0.46);
-  const weight = windup * (1 - recover) * (a.phase === 'recovery' ?
+  const weight = .158 * windup * (1 - recover) * (a.phase === 'recovery' ?
     0.47 + 0.53 * Math.max(frame.fade, 1 - recover) : 0.34 + 0.66 * frame.fade);
   return {
     tone: a.technique.color, weight, card:a.cast.skillKind==='exclusive',

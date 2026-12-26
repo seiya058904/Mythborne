@@ -72,6 +72,10 @@ export type SignatureVfxId =
   | 'basic_spell';
 
 export type StatusKind =
+  | 'tailwind'     // Ignites a column on the next offensive cast
+  | 'kindling'     // Another caster can trigger a bonus burn tick
+  | 'sutra'        // Wards one hostile status and marks the caster
+  | 'penance'      // The next attacker can strip a buff and take rage
   | 'heartlink'    // Nuwa's bond, maintained while its caster is in battle
   | 'duel'         // Wukong's target-local pressure
   | 'reserve'      // Banked strength for the next exclusive or ultimate

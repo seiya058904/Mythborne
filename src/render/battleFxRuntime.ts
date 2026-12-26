@@ -6,13 +6,13 @@ import { BattleImpact } from './battleImpact';
 import { drawFormations, unfoldFormation } from './battleArrayFx';
 import { ScrollCast, drawIntercession } from './battleScroll';
 import { SkillTrack, smooth } from './battleMotion';
-import { drawApparition, hasTechnique, hasVision, invocation, paintHeaven } from './battleVision';
+import { hasTechnique, hasVision } from './battleVision';
 import { drawCardSkill } from './battleCards';
-import { drawMartial, martialActor, martialPose } from './battleMartial';
+import { drawMartial, martialActor } from './battleMartial';
 import { drawGrace } from './battleGrace';
 import { drawMystery } from './battleMysteries';
 import { drawStrikeArt } from './battleStrikeArt';
-import { cardScenery } from './cardStage';
+import { drawGenesis, drawRiver, drawWave } from './battleHeavenfall';
 import { registerBattleFx } from './battleFxBridge';
 
 registerBattleFx({
@@ -43,8 +43,7 @@ registerBattleFx({
     }
   },
   submitGround(engine, frame, turbo, reducedMotion, activeArrays, deployment, time) {
-    if (frame && !turbo) paintHeaven(engine, frame);
-    if (frame && !turbo) cardScenery(engine, frame);
+    // Return directly to the same arena when the portrait closes.
     engine.beginFxBatch();
     if (activeArrays.length) {
       drawFormations(engine, activeArrays, deployment, time, reducedMotion, !!frame?.action.strong);
@@ -57,17 +56,20 @@ registerBattleFx({
     // Weapon shaders follow the same stopped clock as the physical pose.
     const clock = f.action.time * (reducedMotion ? 0.28 : 1);
     const actor = !turbo && martialActor(f);
-    const archer = actor && actor[1] === 'bow';
-    if (!turbo && !archer && hasVision(f) && (!actor || !f.action.index)) {
-      drawApparition(engine, f, actor ? martialPose(f, 0.257) : undefined);
+    const id=f.action.cast.deityId;
+    if (!turbo && !f.reduced && f.action.strong && (id === 'pangu' || id === 'zhu_bajie')) {
+      if(id==='pangu')drawGenesis(engine,f);
+      else drawRiver(engine,f);
+      drawWave(engine,f);
+      return;
     }
-    const handoff = actor && !archer && hasVision(f) ? smooth((invocation(f).release - 0.526) / 0.105) : 1;
-    if (!turbo && !f.reduced) drawStrikeArt(engine, f, handoff);
-    if (actor) drawMartial(engine, f, handoff * smooth(f.windup * 1.72) * f.fade);
+    if (!turbo && !f.reduced && !f.action.volley && !f.action.support) drawStrikeArt(engine, f, 1);
+    if (actor) drawMartial(engine, f, smooth(f.windup * 1.72) * f.fade);
     else if (!turbo && hasTechnique(f)) drawCardSkill(engine, f);
     else if (turbo || !hasVision(f) || !(f.action.support ? drawGrace(engine, f) : drawMystery(engine, f))) {
       drawAction(engine, clock, f, turbo);
     }
+    if (!turbo && !f.reduced) drawWave(engine,f);
   },
   submitChargedEdge(engine, frame, turbo) {
     if (!turbo && !hasVision(frame) && !hasTechnique(frame)) {
@@ -76,8 +78,5 @@ registerBattleFx({
   },
   drawIntercession(engine, face, targets, origin, height, progress) {
     drawIntercession(engine, face, targets, origin, height, progress);
-  },
-  isPaintedFrame(frame) {
-    return hasVision(frame) || hasTechnique(frame);
   },
 });

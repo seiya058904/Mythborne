@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """
-Full 24-Piece Four-Tier Spirit Treasure (灵宝) Collector-Grade Generator for Mythborne (V4.3).
+Build the 24 spirit treasure (灵宝) cards and icons for Mythborne.
+
+V7 prints the matching battle plate from public/assets/ui/sacraments.webp
+inside the original pixel frames. The procedural studies remain available
+individually via the registry for comparisons.
 
 Promotes the verified 4-tier museum-grade flagship benchmarks across all 24 spirit treasures
 (3 Daoist Paths x 4 Tiers x 2 per cell) defined in `src/data/treasures.ts`:
@@ -31,6 +35,7 @@ from pathlib import Path
 from typing import Callable
 import numpy as np
 from PIL import Image, ImageDraw
+from card_grounds import paint_ground
 
 from pixel_lib import (
     CHAOS_IRID_CYAN,
@@ -73,6 +78,9 @@ ICON_W, ICON_H = 64, 64
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 OUT_ASSETS = PROJECT_ROOT / "public" / "assets"
 OUT_ICONS = OUT_ASSETS / "treasures"
+# This input comes from build_battle_art.mjs. An isolated card-only rebuild
+# redirects OUT_ASSETS without redirecting the upstream battle plates.
+PLATE_SOURCE = OUT_ASSETS / "ui" / "sacraments.webp"
 PREVIEW_DIR = PROJECT_ROOT / "output" / "art_preview"
 
 
@@ -3415,6 +3423,62 @@ ALL_TREASURES: list[tuple[str, str, str, bool, str, Callable[[], tuple[PixelCanv
 BENCHMARK_4_IDS = ("fantian_yin", "dinghai_pearls", "merit_golden_lotus", "chaos_bell")
 
 
+def _plate_pair(plate: Image.Image, tier: str, merit: bool, ground: Image.Image) -> tuple[PixelCanvas, PixelCanvas]:
+    """Print both fixed pixel grids from the same transparent battle plate."""
+    bounds = plate.getbbox()
+    assert bounds and min(bounds[0], bounds[1], plate.width - bounds[2], plate.height - bounds[3]) >= 2
+    subject = plate.crop(bounds)
+
+    def print_subject(c: PixelCanvas, _x: float, _y: float, _scale: float) -> None:
+        icon = c.w == ICON_W
+        # Leave room for the ink outline, the parallax guard and the 功 seal.
+        max_w, max_h = (58, 58) if icon else (74, 74 if merit else 86)
+        scale = min(max_w / subject.width, max_h / subject.height)
+        w, h = round(subject.width * scale), round(subject.height * scale)
+        x = (c.w - w) // 2
+        y = (c.h - h) // 2 + (6 if merit and not icon else 0)
+        box = np.s_[y:y + h, x:x + w]
+        # RGBA resampling in Pillow uses premultiplied channels. Snap coverage
+        # only at the final pixel grid so holes and narrow handles stay clear.
+        tile = np.asarray(subject.resize((w, h), Image.Resampling.LANCZOS))
+        inside = tile[:, :, 3] >= 112
+        c.fg[box] = inside
+        c.rgb[box][inside, :3] = tile[inside, :3]
+        c.rgb[box][inside, 3] = 255
+
+        # Separate the polished warm metal from jade, violet and cool enamel.
+        # Only the brightest glints emit. Matte postnatal cards never emit.
+        r, g, b = tile[inside, :3].astype(np.float32).T
+        shine = np.maximum.reduce([r, g, b])
+        enamel = (g > r) | (b > r)
+        # Pale paper and white jade already carry highlights in the source.
+        # Keep the diagonal foil sweep from obscuring the star map.
+        pale = np.minimum.reduce([r, g, b])
+        shine *= np.clip((182 - pale) / 55, .16, 1)
+        c.mat[box][inside] = np.column_stack((
+            np.where(enamel, .16, .83) * shine, np.where(enamel, .82, .11) * shine,
+            np.clip((pale - 212) * 1.4, 0, 60), np.full_like(r, 236),
+        )).astype(np.uint8)
+
+    if tier == "postnatal":
+        card, icon = _wrap_postnatal(print_subject)
+    else:
+        wrapper = {"innate":_wrap_innate, "supreme":_wrap_supreme, "chaos":_wrap_chaos}[tier]
+        card, icon = wrapper(print_subject, is_merit=merit)
+    # Replace only the distant sky once the outline, star flares, rails and
+    # 功 seal occupy their final layers. Keep every near pixel bit-exact.
+    inset = np.s_[8:-8, 8:-8]
+    sky = card.mat[inset][:, :, 3] < 100
+    if merit:
+        sky[:14, 67:] = False
+    colors = np.asarray(ground)
+    card.rgb[inset][sky] = colors[sky]
+    card.mat[inset][sky] = MAT_SKY
+    points = sky & (colors[:, :, :3].max(axis=2) >= 154)
+    card.mat[inset][points] = (31, 32, 0, 43)
+    return card, icon
+
+
 def build_all() -> None:
     OUT_ASSETS.mkdir(parents=True, exist_ok=True)
     OUT_ICONS.mkdir(parents=True, exist_ok=True)
@@ -3443,11 +3507,26 @@ def build_all() -> None:
     merit_ids_verified: list[str] = []
     postnatal_b_max: dict[str, tuple[int, int]] = {}
 
-    for idx, (tid, tier, _path, is_merit, label, fn) in enumerate(ALL_TREASURES):
+    plates = Image.open(PLATE_SOURCE)
+    assert plates.size == (6*256, 4*256) and plates.mode == "RGBA"
+    # Seven reusable scenes in the unused space to the right of the 64px
+    # icons. Keep the 48 public UVs and the atlas dimensions fixed.
+    fields = json.loads((PROJECT_ROOT / "src/ui/cardGrounds.json").read_text(encoding="utf-8"))
+    assert (fields["width"], fields["height"]) == (atlas_w, atlas_h)
+    grounds = {}
+    for key, rect in fields["scenes"].items():
+        x, y, w, h = (rect[k] for k in ("x", "y", "w", "h"))
+        assert x >= pad + cols_n*(ICON_W + pad) and y >= cards_block_h + pad
+        assert x + w < atlas_w and y + h < atlas_h
+        assert not color_atlas.crop((x-1,y-1,x+w+1,y+h+1)).getbbox()
+        grounds[key] = paint_ground(key, w, h)
+        color_atlas.paste(grounds[key], (x, y))
+    for idx, (tid, tier, _path, is_merit, label, _study) in enumerate(ALL_TREASURES):
         r = idx // cols_n
         col_i = idx % cols_n
 
-        card_c, icon_c = fn()
+        x, y = col_i * 256, r * 256
+        card_c, icon_c = _plate_pair(plates.crop((x, y, x + 256, y + 256)), tier, is_merit, grounds[tier])
         c_img, c_msk = card_c.to_images()
         i_img, i_msk = icon_c.to_images()
 
@@ -3472,6 +3551,7 @@ def build_all() -> None:
 
         # Verify standalone 64x64 transparent icon coverage & non-empty silhouette
         i_alpha = np.array(i_img)[:, :, 3]
+        assert not (i_alpha[:2].any() or i_alpha[-2:].any() or i_alpha[:, :2].any() or i_alpha[:, -2:].any()), f"{tid} clipped"
         occ = float(np.mean(i_alpha > 0))
         assert 0.14 <= occ <= 0.86, f"Icon {tid} ({label}) unexpected coverage {occ:.2%}"
 
@@ -3479,9 +3559,6 @@ def build_all() -> None:
         cards_msk[tid] = c_msk
         icons_col[tid] = i_img
         icons_msk[tid] = i_msk
-
-        # Save standalone 64x64 transparent icon
-        i_img.save(OUT_ICONS / f"{tid}.png", optimize=True)
 
         # Paste card into 6x4 top grid
         cx = pad + col_i * (CARD_W + pad)
@@ -3505,9 +3582,12 @@ def build_all() -> None:
             "u1": round((ix + ICON_W) / atlas_w, 6), "v1": round((iy + ICON_H) / atlas_h, 6),
         }
 
+    # Publish only after all 24 cards and cutouts have passed validation.
+    for tid, icon in icons_col.items():
+        icon.save(OUT_ICONS / f"{tid}.png", optimize=True)
     color_atlas.save(OUT_ASSETS / "treasures_atlas.png", optimize=True)
     mask_atlas.save(OUT_ASSETS / "treasures_mask_atlas.png", optimize=True)
-    with open(OUT_ASSETS / "treasures_atlas.json", "w", encoding="utf-8") as f:
+    with open(OUT_ASSETS / "treasures_atlas.json", "w", encoding="utf-8", newline="\n") as f:
         json.dump({"width": atlas_w, "height": atlas_h, "frames": frames}, f, indent=2)
 
     # --------------------------------------------------------------------------

@@ -278,6 +278,12 @@ export function playImpact(fx: FxSystem, f: MotionFrame): void {
   const main = strong && (first || final);
   const force = scale * (main ? 1.45 : strong ? 1.12 : 0.84);
   const point = add(p, 0, 22 * scale);
+  // An area spell has its own timed local strikes. A generic explosion at
+  // the arithmetic centre would hit an empty lane or hide a different card.
+  if (strong && (action.volley || motif==='genesis' || motif==='river') && !fx.reducedMotion && !fx.turbo) {
+    fx.addShake(motif==='genesis'?9:4.5);
+    return;
+  }
   fx.spawnLight(point.x, point.y, 96 * force, [...color, main ? 0.72 : 0.49], 0.44);
   if (main && !fx.turbo && !fx.reducedMotion) {
     // Sparse, hand-drawn frames add texture at impact. Intermediate hits keep their silhouette.

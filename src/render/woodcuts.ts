@@ -248,7 +248,7 @@ export const WOODCUTS = `
     if(rim<.32||abs(q.x+q.y+.38)<.082)rgb=vec3(1.,1.,.87);
     if(rim>.86)rgb*=.39;
     a=v_color.a;
-  } else {
+  } else if (mode < 65.5) {
     // Dry cinnabar stroke. The two chipped tips go dark before the spine.
     float along=.5+.5*q.x;
     float tip=1.-pow(abs(q.x),1.65);
@@ -258,4 +258,118 @@ export const WOODCUTS = `
     if(spine>.17 || along>seed*5.+.23)discard;
     rgb=spine>.0?vec3(.21,.03,.07):mix(rgb,vec3(1.,.98,.69),1.-smoothstep(.0,.17,abs(brush)));
     a=v_color.a;
+  } else if(mode<66.5) {
+    // Adapted from PixelFX water/wave-crash. The face steepens while a
+    // narrowing lip throws over the trough. Compute it in the weapon's local
+    // coordinates so a change of target, speed or scale needs no new frames.
+    float x=q.x*pW, y=q.y;
+    float curlTime=clamp(seed,0.,1.);
+    float fall=smoothstep(1.,1.45,seed);
+    float peak=-.12+.26*curlTime;
+    float width=mix(.35,.115,curlTime)+.19*fall;
+    float height=(.56+.64*curlTime)*(1.-.85*fall);
+    float u=x-peak;
+    float rel=u/(u<0.?.48:width);
+    float back=height*exp(-rel*rel);
+    float floorY=.604+.029*sin(18.*x-8.*seed);
+    float field=y+back-floorY;
+    // Roll the top of the swell over its face. An overlap behind the peak
+    // shares the same surface normal and foam band as the trailing slope.
+    float s=u/max(.08,.55*pow(curlTime,.8));
+    float sn=clamp(s,0.,1.);
+    float join=smoothstep(-.38,.04,s)*(1.-fall);
+    float lipY=.604-height-.78*sn*(1.-sn)*curlTime+sn*sn*height*curlTime*curlTime;
+    float thickness=(.209-.125*sn)*(.51+.49*curlTime)*join*(1.-smoothstep(.92,1.04,s));
+    float roof=mix(floorY-back,lipY,join)-thickness;
+    float under=mix(floorY,lipY+thickness,smoothstep(.08,.38,s));
+    float spray=hash2(floor(vec2(112.*x,77.*y)+vec2(-56.*seed,4.*seed)));
+    float vein=.5+.5*sin(23.*x+17.*y+6.*sin(x*4.+y*2.-seed*8.)-seed*14.);
+    float grain=.043*(spray-.5)-.049*vein;
+    float crest=y-roof+grain;
+    bool curl=s>-.38 && s<1.04 && crest>=0. && y<min(under,floorY) && thickness>.001;
+    float rim=curl?crest:field+grain;
+    if(!curl && (rim<0. || y>floorY || back<.015))discard;
+    float depth=clamp(rim/max(.02,curl?under-roof:back),0.,1.);
+    float dye=floor(6.*clamp(1.-depth+.16*vein-.1*spray,0.,1.))/6.;
+    rgb=mix(vec3(.026,.08,.22),vec3(.062,.79,.95),dye*dye);
+    if(rim<.086+.074*vein)rgb=vec3(.55,.97,1.);
+    if(rim<.024+.05*spray)rgb=vec3(.99,1.,.99);
+    a=v_color.a*(curl?1.:smoothstep(.02,.19,back))*(.96-.46*depth);
+  } else if(mode<67.5) {
+    // A fissure has persistent angular joints. Water follows a low swell.
+    // Both start and finish on the axis of the quad.
+    float u=q.x*.5+.5, at=u*10., joint=floor(at);
+    float tail=seed-u;
+    if(tail<0.)discard;
+    float front=1.-smoothstep(.0,.195,tail);
+    float arch=1.-q.x*q.x;
+    if(pW<0.) {
+      float rim=q.y-arch*(.29+.139*sin(u*10.-seed*5.));
+      float d=abs(rim)/(.22+.31*front);
+      if(d>1.)discard;
+      rgb=mix(vec3(.012,.14,.353),rgb,1.-d*.88);
+      if(rim<-.113 || d<.18)rgb=mix(rgb,vec3(.86,1.,1.),.61+.35*front);
+      a=v_color.a*(1.-smoothstep(.33,.88,tail))*(.96-.47*d);
+    }else{
+      float offset=mix(hash1(joint+17.*pW),hash1(joint+1.+17.*pW),fract(at))-.5;
+      float d=abs(q.y-offset*1.02*arch)/(.23-.116*u+.169*front);
+      if(d>1.39)discard;
+      vec3 rock=vec3(.035,.018,.065);
+      rgb=d>1.?rgb*.72:d>.51?rock:mix(rgb,vec3(1.,.986,.8),1.-d);
+      a=v_color.a;
+    }
+  } else if(mode<68.5) {
+    // The core of a small explosion expands, peels into bright lobes, then
+    // burns through the centre, leaving the reward digits unobstructed.
+    float t=clamp(seed,0.,1.);
+    float lobe=sin(theta*7.+pW)+.47*sin(theta*11.-3.*pW);
+    float edge=(.78+.112*lobe+.038*sin(theta*19.+t*5.))*(.14+.86*(1.-pow(1.-t,3.)));
+    float hot=r/max(.01,edge);
+    if(hot>1. || hot<1.07*smoothstep(.1,.94,t))discard;
+    rgb=hot>.91?rgb*.55:hot>.74?rgb:mix(rgb,vec3(1.,.987,.901),hot<.53?1.:.45);
+    a=v_color.a*(1.-smoothstep(.38,1.,t));
+  } else if(mode<69.5) {
+    // A short gold cut or whitecap stops at the foot of the struck card.
+    float x=abs(q.x),pulse=1.-smoothstep(0.,.52,seed);
+    float chop=hash1(floor(q.x*17.)+pW*12.);
+    float slope=pW<0.?.17*sin(7.*q.x+seed*3.):.146*(chop-.5);
+    float depth=(1.-x*x)*(.22+.43*pulse)*(.72+.28*chop);
+    float d=abs(q.y+slope)/max(.001,depth);
+    if(d>1. || x>.97)discard;
+    rgb=d>.75?rgb*.42:mix(rgb,vec3(1.,1.,.938),(.6+.4*pulse)*(1.-d));
+    a=v_color.a*(1.-smoothstep(.67,.97,x));
+  } else if (mode<70.5) {
+    // Travelling edge. The thin dark keyline separates pale sea foam
+    // and hot axe metal from the struck card's own flash.
+    float sweep=1.-q.x*q.x;
+    float tooth=hash1(floor(q.x*21.)+pW*5.);
+    float curl=(pW<0.?.48:.92)*sweep;
+    float ridge=q.y+.12-(1.-sweep)*.8;
+    float radial=abs(ridge)/max(.01,(.072+.223*seed)*sweep);
+    float wake=abs(ridge-.34*curl)/max(.01,.058*sweep);
+    float kick=abs(q.x);
+    float ray=abs(q.y+.341)*kick;
+    bool chip=q.y<-.098 && q.y>-.83*tooth*seed && kick>.26 && kick<.92 && tooth>.64;
+    if(radial>1.24 && wake>1. && !chip && ray>.017*sweep)discard;
+    vec3 milk=vec3(1.,.983,.81);
+    rgb=radial<.485||ray<.01||chip?milk:radial<1.||wake<1.?rgb:vec3(.135,.056,.088);
+    a=v_color.a*(1.-smoothstep(.74,1.,kick));
+  } else {
+    // A single expanding front, broken into etched foam or gold leaf.
+    // Keep distance in units of lip width as the underlying quad grows.
+    float radius=length(q),band=max(.001,1.-seed);
+    float u=(radius-seed)/band;
+    if(u< -1.2 || u>.67 || radius<.004)discard;
+    vec2 n=q/radius;
+    float tooth=hash1(dot(floor(n*58.),vec2(1.,39.)));
+    float grain=sin(n.x*17.+n.y*23.)*.051+sin(n.y*41.)*.033;
+    float edge=u+grain+(tooth-.5)*.079;
+    float d=abs(edge);
+    float crest=1.-smoothstep(.036,.14,d);
+    float wash=1.-smoothstep(.04,.89,abs(edge+.19));
+    float ember=1.-smoothstep(.01,.077,abs(edge+.34+grain*1.4));
+    float spray=step(.81,tooth)*(1.-smoothstep(.018,.043,abs(edge-.42*tooth)));
+    float glint=max(crest,spray);
+    rgb=mix(rgb,vec3(1.,.986,.849),glint*.93);
+    a=v_color.a*max(glint,max(wash*(pW<0.?.47:.233),ember*(.18+.42*tooth)));
 `;

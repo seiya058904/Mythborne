@@ -6,6 +6,7 @@ import type { BattleState, CardPlayPreview, CombatCardInstance } from '../types'
 import { fanPose, type BattleLayout } from './battleLayout';
 import { CardTargetingArcOverlay,getCardAccentHex,getCardTierLabel,type CardFlightRect,type CardTargetPoint } from './cardFlight';
 import { assetUrl } from '../assets';
+import grounds from './cardGrounds.json';
 import './handFan.css';
 
 interface HandFanCallbacks {
@@ -30,7 +31,7 @@ const clamp=(x:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,x));
 // texture, so a changing tilt never rebuilds gradients, filters or clip paths.
 const artAtlases = new Map<string,HTMLImageElement>();
 const MAX_CARD_CACHE = 48;
-const cardCanvasCache = new Map<string,{ canvas:HTMLCanvasElement; complete:boolean }>();
+const cardCanvasCache = new Map<string,HTMLCanvasElement>();
 
 function atlas(path:string) {
   let image=artAtlases.get(path);
@@ -54,39 +55,6 @@ export function warmHandAtlases(): Promise<void> {
   })).then(()=>{});
 }
 
-/** A trigram ring for formations, petals for a guardian and a bronze stand
- * for treasures. These small glyphs stay on the card at every light level. */
-function dial(p:CanvasRenderingContext2D,c:CombatCardInstance,x:number,y:number,edge:number,accent:string) {
-  const array=c.category==='array', relic=c.category==='treasure', guardian=c.category==='guardian';
-  p.save();
-  p.translate(x,y);
-  const spokes=guardian?12:8;
-  p.lineWidth=1.25;
-  for(let i=0;i<spokes;i++) {
-    p.rotate(Math.PI*2/spokes);
-    p.fillStyle=i%2?'#fbe096b8':accent;
-    if(array) {
-      // Three rows encode the eight combinations of broken and whole lines.
-      for(let bit=0;bit<3;bit++) {
-        const sy=-61+bit*3.2;
-        if(i&(1<<bit))p.fillRect(-8,sy,16,1.8);
-        else {p.fillRect(-8,sy,6,1.8);p.fillRect(2,sy,6,1.8);}
-      }
-    } else {
-      const s=guardian?11:5;
-      p.beginPath();p.moveTo(0,-43);p.quadraticCurveTo(-s,-58,0,-66);p.quadraticCurveTo(s,-58,0,-43);
-      p.fillStyle=accent+'55';p.fill();p.strokeStyle='#ffe79aa3';p.stroke();
-    }
-  }
-  p.restore();
-  if(!relic)return;
-  const foot=edge-15;
-  p.fillStyle='#04101b9c';p.beginPath();p.ellipse(x,foot,46,8,0,0,Math.PI*2);p.fill();
-  for(let i=0;i<3;i++) {
-    p.beginPath();p.ellipse(x,foot+4-i*3,43-i*3,6.5,0,0,Math.PI*2);
-    p.strokeStyle=i===0?'#a26735':i===1?accent:'#fff3bc';p.stroke();
-  }
-}
 
 /** Chased edges around the printed artwork. Paint once so that lifting a card
  * never starts a filter or re-rasterizes its portrait. */
@@ -129,27 +97,23 @@ function gild(p:CanvasRenderingContext2D,w:number,h:number,base:number,c:CombatC
 }
 
 function cardPainting(c:CombatCardInstance,gl:GlEngine,compact:boolean,doubleSlip:boolean) {
-  const hero=c.category==='deity', relic=c.category==='treasure';
-  const source=atlas(hero?'cards_atlas':relic?'treasures_atlas':'props_atlas');
-  const frame=hero?gl.cardFrames[c.artId]??gl.cardFrames[DEITIES[c.sourceId].artId]:
-    relic?gl.treasureFrames[c.artId+'_icon']:gl.propFrames['prop_scroll_'+c.sourceId];
-  const palette=hero?c.awakened?['#271730',getCardAccentHex(c)]:c.path==='martial'?['#501517','#ff972d']:['#12335c','#70c5ff']:
-    c.category==='guardian'?['#34255c','#d4a1ff']:c.category==='array'?['#482329','#ffba50']:
-    relic?['#29323e',getCardAccentHex(c)]:['#052f48','#81eaf6'];
+  const hero=c.category==='deity';
+  const source=atlas(hero?'cards_atlas':'treasures_atlas');
+  const ground=c.category==='deity'?null:grounds.scenes[c.category==='treasure'?TREASURES[c.sourceId].tier:c.category];
+  const frame=ground??gl.cardFrames[c.artId]??gl.cardFrames[DEITIES[c.sourceId].artId];
   const w=160,h=compact?176:216, base=compact?125:151;
   const cacheKey=`${c.category}|${c.sourceId}|${c.artId}|${c.awakened?1:0}|${c.path??''}|${c.treasureTier??''}|${compact?1:0}|${doubleSlip?1:0}`;
   const cached=cardCanvasCache.get(cacheKey);
-  const atlasReady=!!(frame && source.complete && source.naturalWidth);
-  if (cached && (cached.complete || !atlasReady)) {
+  if (cached) {
     cardCanvasCache.delete(cacheKey);
     cardCanvasCache.set(cacheKey,cached);
-    if (!cached.canvas.isConnected) return cached.canvas;
+    if (!cached.isConnected) return cached;
     const clone=document.createElement('canvas');
     clone.className='hc-illustration';
     clone.width=w*2; clone.height=h*2;
     clone.setAttribute('aria-hidden','true');
     const cctx=clone.getContext('2d');
-    if (cctx) cctx.drawImage(cached.canvas,0,0);
+    if (cctx) cctx.drawImage(cached,0,0);
     return clone;
   }
 
@@ -181,65 +145,26 @@ function cardPainting(c:CombatCardInstance,gl:GlEngine,compact:boolean,doubleSli
   const draw=()=>{
     p.setTransform(2,0,0,2,0,0);
     p.clearRect(0,0,w,h);
-    let seed=197;
-    for(const letter of c.sourceId) seed=(Math.imul(seed,31)+letter.charCodeAt(0))>>>0;
-    const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-    p.fillStyle=deep; p.fillRect(0,0,w,h);
-    p.fillStyle=vertical(0,base,'#081124',palette[0],'#152432');
-    p.fillRect(4,4,w-8,base);
-    const x=compact?85:doubleSlip?103:92,y=compact?65:78;
-    const glow=p.createRadialGradient(x,y,0,x,y,98);
-    glow.addColorStop(0,palette[1]);glow.addColorStop(.55,palette[1]+'5c');glow.addColorStop(1,palette[0]+'00');
-    p.fillStyle=glow;p.fillRect(5,5,w-10,base-3);
-    // Star fields, a gilt lunar dial and three crags of torn ink.
-    for(let i=0;i<90;i++){
-      const a=8+Math.floor(rand()*143),b=10+Math.floor(rand()*(base-28));
-      p.fillStyle=i%4?'#ffeebb8c':bright;p.fillRect(a,b,1,1);
-      if(i%19===0){p.fillRect(a-2,b,5,1);p.fillRect(a,b-2,1,5);}
-    }
-    p.lineWidth=.7;
-    for(const r of [46,49,57,60]) circle(x,y,r,undefined,'#ffdf8f81');
-    for(let i=0;i<48;i++) {
-      const a=i*Math.PI/24,ca=Math.cos(a),sa=Math.sin(a),r=i%6?52:49;
-      p.strokeStyle=i%6?'#ffdf8f88':bright;p.beginPath();p.moveTo(x+r*ca,y+r*sa);
-      p.lineTo(x+57*ca,y+57*sa);p.stroke();
-    }
-    for(let level=0;level<3;level++){
-      let height=0;
-      for(let a=5;a<155;a+=2){
-        height=height*.91+(rand()-.49)*7;
-        const b=Math.round(base-29+level*10-23*Math.abs(Math.sin(a*.046+level))+height);
-        p.fillStyle=['#4a578a74','#17243baa','#09192ddb'][level];p.fillRect(a,b,2,base+4-b);
-        p.fillStyle='#ffe2ac6b';p.fillRect(a,b,2,1);
-      }
-    }
-    if(!hero) {
-      p.save();
-      p.beginPath();p.rect(5,5,w-10,base-1);p.clip();
-      dial(p,c,x,y,base,palette[1]);
-      p.restore();
-    }
     const ready=!!(frame && source.complete && source.naturalWidth);
+    p.fillStyle=deep; p.fillRect(0,0,w,h);
+    p.fillStyle=ground?.ink??'#091a27'; p.fillRect(4,4,w-8,base);
     if(ready){
       p.save();
-      p.beginPath();p.rect(5,5,w-10,base-1);p.clip();
+      p.beginPath(); p.rect(5,5,w-10,base-1); p.clip();
       p.imageSmoothingEnabled=false;
-      if(hero) {
-        // The original portrait is untouched. A broad crop keeps the face clear
-        // of the cost stone, including on short landscape screens.
-        p.drawImage(source,frame.x,frame.y,frame.w,frame.h,5,5,150,175);
-      } else {
-        const size=compact?102:doubleSlip?98:113;
-        p.drawImage(source,frame.x,frame.y,frame.w,frame.h,Math.round(x-size/2),Math.round(y-size/2),size,size);
-      }
+      // Preserve the existing 150×175 portrait crop. The other seven scenes
+      // fill the recess below the gold rail, behind the independent cutouts.
+      p.drawImage(source,frame.x,frame.y,frame.w,frame.h,5,5,150,hero?175:base);
       p.restore();
     }
-    // Ink bank and the lacquered inset carrying the live skill name.
-    p.fillStyle=vertical(base-23,base+12,'#08151a00','#05151add','#06151b');
-    p.fillRect(4,base-23,w-8,38);
-    p.fillStyle=vertical(base+2,h-3,'#153439','#0a2026','#05161a','#103236');
+    // Lacquered nameplate. The rarity hue only tints its lower edge.
+    const ink=ground?.ink??'#103236';
+    p.fillStyle=vertical(base-18,base+8,ink+'00',ink+'b0',ink);
+    p.fillRect(4,base-18,w-8,25);
+    p.fillStyle=vertical(base+2,h-3,ink,ground?'#06070d':'#0a2026',ink);
     p.fillRect(4,base+3,w-8,h-base-6);
-    p.fillStyle=palette[1]+'24';p.fillRect(5,base+3,w-10,compact?41:36);
+    p.fillStyle=getCardAccentHex(c)+(ground?'13':'24');
+    p.fillRect(5,base+3,w-10,compact?41:36);
     p.fillStyle=rail;p.fillRect(5,base+2,w-10,1.5);
     if(!compact)p.fillRect(12,h-31,w-24,.7);
     // Bevelled gilt borders and mirrored stepped key patterns.
@@ -280,11 +205,13 @@ function cardPainting(c:CombatCardInstance,gl:GlEngine,compact:boolean,doubleSli
     p.strokeStyle='#94f9e4';p.lineWidth=1.5;
     p.beginPath();p.arc(23,23,radius-5,Math.PI*1.09,Math.PI*1.59);p.stroke();
     p.fillStyle='#f0ffff';p.fillRect(13,12,3,2);
+    // An unfinished canvas clone cannot receive the source's load event.
+    if (!ready) return;
     if (cardCanvasCache.size>=MAX_CARD_CACHE && !cardCanvasCache.has(cacheKey)) {
       const oldest=cardCanvasCache.keys().next().value;
       if (oldest) cardCanvasCache.delete(oldest);
     }
-    cardCanvasCache.set(cacheKey,{canvas:surface,complete:ready});
+    cardCanvasCache.set(cacheKey,surface);
   };
   draw();
   if (!source.complete) source.addEventListener('load',draw,{once:true});
@@ -301,6 +228,7 @@ function cardFace(c:CombatCardInstance,gl:GlEngine,compact:boolean) {
   const face=document.createElement('span');
   face.className='hc-paint'+(compact?' hc-compact':'');
   face.classList.toggle('hc-celestial',!!c.awakened||c.treasureTier==='supreme'||c.treasureTier==='chaos');
+  if (kind==='deity') face.dataset.grade=String(DEITIES[c.sourceId].rarity);
   face.style.setProperty('--accent',getCardAccentHex(c));
   face.style.setProperty('--name-factor',String(Math.min(.154,.89/skill.length)));
   face.style.setProperty('--letters',String(Math.max(1,skill.length)));
@@ -311,6 +239,21 @@ function cardFace(c:CombatCardInstance,gl:GlEngine,compact:boolean) {
     <span class="hc-seal">封存</span>
     <span class="hc-glare"></span>`;
   face.prepend(cardPainting(c,gl,compact,doubleSlip));
+  // The exposed part of a narrow fan changes on hover and as cards leave
+  // the hand. Keep the cutout separate so the entire blade fits in it.
+  if(kind!=='deity') {
+    const relic=kind==='treasure';
+    const frame=relic?gl.treasureFrames[c.artId+'_icon']:gl.propFrames['prop_scroll_'+c.sourceId];
+    if(!frame)return face;
+    const {u0,u1,v0,v1}=frame;
+    const w=u1-u0,h=v1-v0;
+    face.dataset.ground=relic?TREASURES[c.sourceId].tier:kind;
+    const art=document.createElement('i');
+    art.className='hc-relic'+(doubleSlip?' wide-slip':'');
+    art.setAttribute('aria-hidden','true');
+    art.style.background=`url("${atlas(relic?'treasures_atlas':'props_atlas').src}") ${100*u0/(1-w)}% ${100*v0/(1-h)}% / ${100/w}% ${100/h}% no-repeat`;
+    face.firstElementChild!.after(art);
+  }
   return face;
 }
 
@@ -564,9 +507,12 @@ export class HandFanController {
       el.style.setProperty('--lean',`${(x-.5)*13}deg`);
       el.style.setProperty('--bend',`${(.5-y)*8}deg`);
       el.style.setProperty('--glint',`${(x-.5)*55+(y-.5)*15}%`);
+      el.style.setProperty('--spark-x',`${x*100}%`);
+      el.style.setProperty('--spark-y',`${y*100}%`);
     };
     el.onpointerleave=()=>{
       el.style.removeProperty('--lean');el.style.removeProperty('--bend');el.style.removeProperty('--glint');
+      el.style.removeProperty('--spark-x');el.style.removeProperty('--spark-y');
       if(this.hover===uid && !this.armed && !this.drag) this.cancel();
     };
     el.onpointerdown=e=>{

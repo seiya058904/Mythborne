@@ -1,12 +1,15 @@
 import { fetchAsset } from '../assets';
 import { SFX_KEYS, type SfxKey } from './samples';
 import { partAt, phrase, type Beat, type ScoreTrack, type Timbre } from './battleScore';
+import { prepareBattleLoop } from './battleLoop';
+import { isBuff, isDebuff } from '../engine/status';
 import type {
   CombatCardCategory,
   ElementReactionKind,
   SkillPulse,
   SettingsData,
   SignatureVfxId,
+  StatusKind,
   TreasureTier,
 } from '../types';
 
@@ -25,7 +28,7 @@ import type {
  *    - Smooth 0.65s crossfade on scene transitions + silent fallback to delicate pentatonic guzheng.
  * 2. Mastering DynamicsCompressorNode ahead of masterGain to eliminate clipping & harsh stacking.
  * 3. Strict 6-voice SFX cap with 4-tier priority stealing + per-key/group cooldown merging.
- * 4. Smart BGM Ducking (`duckBgm`) during Ultimates, Exclusives, Treasures, Guardian Flips, and Array Breaks.
+ * 4. Battle music bypasses the menu's spotlight filter and gain automation.
  * 5. Tactile card & mechanism SFX (`playCardHover`, `playCardDraw`, `playCardPlay`, `playArrayBreak`,
  *    `playGuardianFlip`, `playElementReaction`) + multi-stage narrative choreography for `playSkillSfx`.
  */
@@ -57,6 +60,11 @@ const SAMPLE_WINDOWS: Partial<Record<SfxKey, { start: number; length: number }>>
   ui_select: { start: 0, length: .315 },
   ui_tab: { start: 0, length: .308 },
   pack_explode: { start: .791, length: .68 },
+  reveal_0: { start: .024, length: .57 },
+  reveal_1: { start: .028, length: .64 },
+  reveal_2: { start: .023, length: .72 },
+  reveal_3: { start: .01, length: .93 },
+  reveal_4: { start: .012, length: 1.16 },
 };
 
 type SfxPriority = 0 | 1 | 2 | 3;
@@ -101,6 +109,7 @@ export class SoundEngine {
 
   // Real BGM streaming/buffer state
   private bgmBuffers = new Map<string, AudioBuffer>();
+  private battleLoop?: ReturnType<typeof prepareBattleLoop>;
   private bgmPromises = new Map<string, Promise<AudioBuffer | null>>();
   private duckTarget = 1;
   private bgmRetry: number | undefined;
@@ -195,7 +204,8 @@ export class SoundEngine {
       this.fallbackBusGain.gain.value = 0.0001;
 
       // Audio graph:
-      // BGM tracks & fallback -> bgmDuckGain -> bgmVisibilityGain -> bgmGain -> masterCompressor -> masterGain -> destination
+      // Menu & fallback -> bgmDuckGain -> distanceFilter -> bgmVisibilityGain -> bgmGain -> masterCompressor -> masterGain -> destination
+      // Battle music -------------------------------------> bgmVisibilityGain
       // SFX voices           -> sfxGain                                       -> masterCompressor -> masterGain -> destination
       this.fallbackBusGain.connect(this.bgmDuckGain);
       this.distanceFilter = this.ctx.createBiquadFilter();
@@ -276,12 +286,9 @@ export class SoundEngine {
     });
   }
 
-  /**
-   * Smoothly ducks BGM volume during spotlight battle moments (Ultimates, Exclusives,
-   * Treasures, Guardian Flips, Array Breaks) and releases cleanly afterward.
-   */
+  /** Only non-combat sequences, such as ascension and pack reveals, dip the music. */
   public duckBgm(durationSec = 1.1, targetRatio = 0.35): void {
-    if (!this.ctx || !this.bgmDuckGain) return;
+    if (this.bgmMood !== 'menu' || !this.ctx || !this.bgmDuckGain) return;
     const now = this.ctx.currentTime;
     const clampedRatio = Math.max(0.18, Math.min(1.0, targetRatio, now < this.duckHoldUntil ? this.duckTarget : 1));
     this.duckTarget = clampedRatio;
@@ -297,8 +304,6 @@ export class SoundEngine {
     param.linearRampToValueAtTime(1.0, holdUntil + 0.48);
     const filter=this.distanceFilter?.frequency;
     if(filter) {
-      // Clear the high register for the weapon and let the original melody
-      // come back through the decaying low end of the last impact.
       const cutoff=clampedRatio<=.2?734:clampedRatio<=.34?2750:20000;
       const start=Math.max(100,filter.value);
       filter.cancelScheduledValues(now);
@@ -327,6 +332,7 @@ export class SoundEngine {
         const arr = await res.arrayBuffer();
         if (!this.ctx) return null;
         const decoded = await this.ctx.decodeAudioData(arr);
+        if (url === BGM_URLS.battle) this.battleLoop = prepareBattleLoop(decoded);
         this.bgmBuffers.set(url, decoded);
         return decoded;
       } catch {
@@ -380,7 +386,7 @@ export class SoundEngine {
   }
 
   private crossfadeToBuffer(url: string, buffer: AudioBuffer): void {
-    if (!this.ctx || !this.bgmDuckGain) return;
+    if (!this.ctx || !this.bgmDuckGain || !this.bgmVisibilityGain) return;
     const now = this.ctx.currentTime;
 
     this.fadeOutCurrentBgmTrack();
@@ -388,14 +394,22 @@ export class SoundEngine {
     const src = this.ctx.createBufferSource();
     src.buffer = buffer;
     src.loop = true;
+    const battle = url === BGM_URLS.battle;
+    if (battle && this.battleLoop) {
+      src.loopStart = this.battleLoop.loopStart;
+      src.loopEnd = this.battleLoop.loopEnd;
+    }
 
     const trackGain = this.ctx.createGain();
     trackGain.gain.setValueAtTime(0.0001, now);
     trackGain.gain.linearRampToValueAtTime(1.0, now + BGM_CROSSFADE_SEC);
 
     src.connect(trackGain);
-    trackGain.connect(this.bgmDuckGain);
-    src.start(now);
+    // Scene crossfades can outlive the previous cue's automation. Keep battle
+    // music at the player's level even while the menu is still fading away.
+    trackGain.connect(battle ? this.bgmVisibilityGain : this.bgmDuckGain);
+    if (battle && this.battleLoop) src.start(now, this.battleLoop.entry);
+    else src.start(now);
 
     this.currentBgmSource = src;
     this.currentBgmTrackGain = trackGain;
@@ -742,12 +756,13 @@ export class SoundEngine {
       case 'skill_cosmic':
       case 'skill_void':
       case 'pack_hum':
+        return { priority: 3, cooldownMs: 80, gainScale: 0.85 };
       case 'reveal_0':
       case 'reveal_1':
       case 'reveal_2':
       case 'reveal_3':
       case 'reveal_4':
-        return { priority: 3, cooldownMs: 80, gainScale: 0.85 };
+        return { priority: 3, cooldownMs: 80, gainScale: 0.49 };
       case 'pack_explode':
         return { priority: 3, cooldownMs: 80, gainScale: 0.54 };
     }
@@ -781,12 +796,20 @@ export class SoundEngine {
     const segment = SAMPLE_WINDOWS[key];
     const maxSampleDur = segment?.length ?? (buf && buf.duration > 2.2 ? 1.55 : 0);
     const estDur = buf ? Math.min(maxSampleDur || 1.65, buf.duration / Math.max(0.65, finalPitch)) : 0.35;
-    const slot = this.claimVoice(`sfx:${key}`, policy.cooldownMs, priority, estDur);
+    const reveal=key.startsWith('reveal_');
+    const slot = this.claimVoice(reveal ? 'sfx:reveal' : `sfx:${key}`, policy.cooldownMs, priority, estDur, reveal);
     if (!slot || !this.ctx) return;
 
     if (buf) {
-      this.playSampleInto(buf, slot.bus, finalVol, finalPitch, 0, key === 'atk_impact' ? 5800 : 0, maxSampleDur,segment?.start);
-      if (key==='hit_heavy') {
+      const cutoff=key==='atk_impact' ? 5800 : reveal ? 5300 : key==='ui_error' ? 3900 : 0;
+      this.playSampleInto(buf, slot.bus, finalVol, finalPitch, 0, cutoff, maxSampleDur,segment?.start);
+      if (key==='ui_tab') {
+        // Carry the quiet switch click through the music with a short jade tap.
+        this.playJadeQingInto(659.25,.17,finalVol*.19,.004,slot.bus,2700);
+      } else if (reveal) {
+        const rank=Number(key.at(-1));
+        this.playJadeQingInto(PENTATONIC_HZ[rank+2], .4+.083*rank, finalVol*.32, .018, slot.bus);
+      } else if (key==='hit_heavy') {
         // The metal ring alone has much less body than a normal hit.
         // Keep all three components on one voice for dense multi-target casts.
         const body=this.buffers.get('atk_impact');
@@ -1420,8 +1443,7 @@ export class SoundEngine {
         break;
       }
       case 'treasure': {
-        // 灵宝破印钟磬 + 轻微压低BGM突出仪式感
-        this.duckBgm(0.85, 0.45);
+        // 灵宝破印钟磬
         this.playWarDrumInto(0.32, 0, slot.bus);
         this.playBianzhongBell(PENTATONIC_HZ[3], 0.72, 0.26, 0.02, slot.bus);
         this.playBianzhongBell(PENTATONIC_HZ[7], 0.65, 0.18, 0.09, slot.bus);
@@ -1483,7 +1505,6 @@ export class SoundEngine {
   public playArrayBreak(): void {
     const slot = this.claimVoice('array_break', 180, 3, 0.95);
     if (!slot || !this.ctx) return;
-    this.duckBgm(0.95, 0.38);
 
     const t = this.ctx.currentTime;
     // 1. Three crisp staggered crystalline jade shatter partials (clean, zero harsh static)
@@ -1531,7 +1552,6 @@ export class SoundEngine {
   public playGuardianFlip(): void {
     const slot = this.claimVoice('guardian_flip', 220, 3, 1.1);
     if (!slot || !this.ctx) return;
-    this.duckBgm(1.1, 0.35);
 
     const t = this.ctx.currentTime;
     // Stage 1: Crisp card-snap flip transient (0.00s)
@@ -1561,38 +1581,110 @@ export class SoundEngine {
     this.playBianzhongBell(PENTATONIC_HZ[8], 0.72, 0.22, 0.19, slot.bus);
   }
 
-  private playTimbre(bus:GainNode,clip:Timbre,amp:number,rate:number,duration:number,rise=0) {
+  private playTimbre(bus:GainNode,clip:Timbre,amp:number,rate:number,duration:number,
+    {rise=0,accent=false,lead=0}:{rise?:number;accent?:boolean;lead?:number}={}) {
     if (!this.legends) return;
-    const {seconds,pitch,start}=phrase(clip,rate,duration,rise);
+    const {seconds,pitch,start}=phrase(clip,rate,duration,rise,accent);
     if (seconds<.05 || start>=this.legends.duration) return;
-    this.playSampleInto(this.legends,bus,amp,pitch,0,0,seconds,start,rise?.968:.738);
+    this.playSampleInto(this.legends,bus,amp,pitch,lead,0,seconds,start,rise?.968:.738);
   }
 
   public playScore(beat:Beat,track:ScoreTrack) {
     if(!this.legends)return;
-    if(beat==='contact' && track.cast.skillKind==='ultimate') {
-      this.duckBgm((track.last?.42:.89)/this.settings.battleSpeed,.18);
-    }
     const part=partAt(beat,track,this.settings.battleSpeed);
     if (!part) return;
-    const {clip,amp,rate,duration,rise}=part;
-    const major=beat==='contact' && track.last;
+    const {clip,amp,rate,duration,rise,lead=0}=part;
+    const major=beat==='contact' && (track.last || (track.cast.deityId==='pangu' && !track.index));
     const slot=this.claimVoice('score:'+beat+(major?':final':''),major?42:61,
-      track.cast.skillKind==='basic'?1:major?3:2,Math.max(duration,rise));
+      track.cast.skillKind==='basic'?1:major?3:2,lead+Math.max(duration,rise));
     if(!slot)return;
-    this.playTimbre(slot.bus,clip,amp,rate,duration,rise);
+    this.playTimbre(slot.bus,clip,amp,rate,duration,{rise,lead,accent:beat==='contact' || track.cast.skillKind==='basic'});
+    if (track.cast.deityId==='nuwa' && track.cast.skillKind!=='basic') {
+      // One note per stone, in the travel interval, independent of team size.
+      // The answering chord waits for the real contact even after a speed change.
+      const revive=track.cast.skillKind==='exclusive';
+      if (beat==='release') {
+        const flight=(track.contactAt-track.launchAt)/this.settings.battleSpeed;
+        const tones=revive?[5,4,2,3,5]:[0,2,3,4,5];
+        tones.forEach((tone,i)=>this.playJadeQingInto(PENTATONIC_HZ[tone],
+          flight*.44,.133+i*.009,flight*(.018+i*.175),slot.bus,3300));
+      } else if (beat==='contact') {
+        this.playBianzhongBell(revive?293.66:440,.53,.14,0,slot.bus);
+        this.playJadeQingInto(revive?880:659.25,.47,.12,.053,slot.bus);
+      }
+    }
     if(beat==='contact' && track.cast.deityId==='tongtian'){
       const tone=track.last?293.66:[440,587.33,739.99,880][track.index%4];
       this.playJadeQingInto(tone,track.last?.73:.22,.15,.012,slot.bus,4600);
     }
   }
 
+  /** A quiet rising jade chime follows each displayed amount. Never
+   * schedule across pause or run a second impact sample per victim. */
+  public playReadout(rank:number) {
+    if(this.settings.battleSpeed===3)return;
+    const seal=rank<0;
+    const slot=this.claimVoice('readout',85,1,seal?.52:.17);
+    if(!slot)return;
+    if(seal)this.playBianzhongBell(293.66,.49,.097,0,slot.bus);
+    else this.playJadeQingInto(PENTATONIC_HZ[2+Math.min(5,rank)],.154,.074,0,slot.bus,3900);
+  }
+
+  /** Group flashes and repeated applications into one quiet answer per side
+   * of the harmony. Shields, bonds and pulses already have their own cues. */
+  public playStatus(kind:StatusKind): void {
+    if (this.settings.battleSpeed===3 || kind==='shield') return;
+    const up=isBuff(kind);
+    if (!up && !isDebuff(kind)) return;
+    const lock=kind==='seal' || kind==='stun';
+    const slot=this.claimVoice(lock?'status-lock':up?'status-up':'status-down',
+      lock?340:490,lock?2:1,.32);
+    if (!slot) return;
+    const lead=.038;
+    if (up) {
+      this.playJadeQingInto(493.88,.14,.082,lead,slot.bus,2800);
+      this.playJadeQingInto(739.99,.197,.089,lead+.065,slot.bus,3100);
+    } else {
+      this.weaponWind(slot.bus,lead,.13,1760,290,.132);
+      this.playJadeQingInto(lock?587.33:440,.128,.103,lead,slot.bus,2100);
+      this.playJadeQingInto(lock?246.94:293.66,.202,.109,lead+.066,slot.bus,1520);
+      if(lock)this.playTimbre(slot.bus,'snap',.144,.84,.176,{accent:true});
+    }
+  }
+
   public playContact(kind:'hit'|'crit'|'heal'|'shield',layer?:string) {
+    if (layer==='counter' || layer==='dot') {
+      const counter=layer==='counter';
+      const slot=this.claimVoice(layer,counter?104:195,counter?2:1,.31);
+      if (!slot) return;
+      if (counter) {
+        this.playTimbre(slot.bus,'blade',.223,1.26,.235,{accent:true});
+        this.weaponWind(slot.bus,0,.14,315,3010,.18,-.41);
+        this.playSolidImpactThumpInto(.18,.034,148,slot.bus);
+      } else {
+        this.playTimbre(slot.bus,'fire',.172,1.21,.213,{accent:true});
+        this.weaponWind(slot.bus,0,.14,2470,512,.157,.21);
+      }
+      return;
+    }
     const under=this.legends && layer;
     if(kind==='hit')this.play('atk_impact',under==='pass'?.107:under?.227:.395);
     else if(kind==='crit')this.play('hit_heavy',under==='pass'?.237:under?.43:.619);
     else if(kind==='shield')this.play('skill_shield',under?.158:.374);
     else this.play('skill_heal',under?.071:.351);
+  }
+
+  /** A brief shower of fragments for ordinary defeats. A sweeping strike
+   * can take out a whole row, but should not leave six overlapping tails. */
+  public playDeath(): void {
+    // The last death in a sweep can be dispatched after hitstop and recoil.
+    const slot = this.claimVoice('death', 520, 2, .36);
+    if (!slot) return;
+    this.playTimbre(slot.bus, 'ice', .18, 1.34, .19, {accent:true});
+    this.playTimbre(slot.bus, 'glass', .205, 1.21, .29, {accent:true,lead:.056});
+    this.weaponWind(slot.bus, 0, .244, 2180, 235, .17, .25);
+    this.playJadeQingInto(522, .23, .072, .02, slot.bus, 2600);
+    this.playJadeQingInto(293, .25, .085, .08, slot.bus, 1800);
   }
 
   public playPhase(id?:string) {
@@ -1669,7 +1761,6 @@ export class SoundEngine {
     if(!slot)return;
     const bus=slot.bus;
     if(final){
-      this.duckBgm(.47,.24);
       if(speed!==3)this.playTimbre(bus,'drum',.28,.89,1.16);
       this.weaponWind(bus,0,.28,1780,128,.28);
       this.playSolidImpactThumpInto(.39,0,81,bus);
@@ -1817,7 +1908,7 @@ export class SoundEngine {
    * Thematic skill SFX with clean separation between short, restrained basic actions (<0.28s)
    * and refined 4-stage narrative choreography for Ultimates, Exclusives, and Treasures:
    *   1. Clear 0.16s harmonic + breath inhale charge (蓄力吸气)
-   *   2. Deliberate 55ms breath gap (短暂留白) while BGM ducks
+   *   2. Deliberate 55ms breath gap (短暂留白)
    *   3. Sculpted solid low-end impact punch + filtered thematic hit (扎实低频重击)
    *   4. Characteristic instrument / spirit-artifact tail (特色乐器/法器余韵)
    *
@@ -1855,10 +1946,6 @@ export class SoundEngine {
 
     // 2. Spotlight tiers (ultimate / exclusive / treasure):
     //    4-stage choreography (0.16s Charge Inhale -> 55ms Breath Gap -> Solid Low Impact -> Signature Tail)
-    const duckDur = tier === 'treasure' ? 1.48 : tier === 'exclusive' ? 1.34 : 1.18;
-    const duckRatio = tier === 'treasure' ? 0.28 : tier === 'exclusive' ? 0.31 : 0.36;
-    this.duckBgm(duckDur, duckRatio);
-
     const slot = this.claimVoice(`skill_spotlight:${tier}`, 140, 3, 1.58);
     if (!slot || !this.ctx) return;
 
@@ -1884,7 +1971,7 @@ export class SoundEngine {
     const samplePitch = tier === 'treasure' ? 0.92 : tier === 'exclusive' ? 0.98 : 0.96;
     if (sampleBuf) {
       // 5.6kHz warm lowpass preserves impact snap without ever competing with 8-bit BGM treble
-      this.playSampleInto(sampleBuf, slot.bus, sampleVol, samplePitch, impactAt, 5600);
+      this.playSampleInto(sampleBuf, slot.bus, sampleVol, samplePitch, impactAt, 5600, 1.21);
     }
 
     if (profile.useDrumOnSpotlight) {
@@ -1906,15 +1993,18 @@ export class SoundEngine {
     const dense = this.settings.battleSpeed === 3;
     if (cue === 'charge' && basic && dense) return;
     const cudgel = !basic && vfx === 'wukong_cudgel';
+    const axe = !basic && vfx === 'pangu_axe';
+    const fan = vfx === 'jade_wind';
     const spear = tier === 'exclusive' && vfx === 'nezha_windfire';
     const silk = tier === 'ultimate' && vfx === 'nezha_silk';
     const volley = tier === 'ultimate' && vfx === 'houyi_arrows';
     const hound = tier === 'exclusive' && vfx === 'yangjian_hound';
     const eye = tier === 'ultimate' && vfx === 'yangjian_eye';
-    const early = (cudgel || spear || silk || volley || hound || !!sequence) && cue === 'impact' && !last;
+    const early = (cudgel || spear || silk || volley || hound || !!sequence) && cue === 'impact' && !last && !(axe && !index);
     const quickStroke = (spear || silk || volley || hound) && cue === 'swing' && index>0;
     const voice = this.claimVoice(`pose:${cue}:${profile.family}${sequence && last ? ':resolve' : ''}`, dense ? 100 : 54,
-      basic ? 1 : cue === 'impact' ? 3 : 2, basic ? 0.29 : early || quickStroke ? 0.32 : cue === 'impact' ? 1.06 : 0.48);
+      basic ? 1 : cue === 'impact' && !early ? 3 : 2,
+      basic ? .29 : early || quickStroke ? .32 : cue === 'impact' ? 1.06 : axe || silk ? .69 : .48);
     if (!voice) return;
     const { bus } = voice;
     if(this.legends && !basic && !dense)bus.gain.value=cue==='charge'?.46:cue==='impact'?.63:.81;
@@ -1938,7 +2028,20 @@ export class SoundEngine {
       const blade = heavy || profile.family === 'blade';
       const air = this.buffers.get('ui_swoosh');
       const speed=this.settings.battleSpeed;
-      if (cudgel) {
+      if (axe) {
+        const flight=(tier==='ultimate'?.714:.528)/speed;
+        this.weaponWind(bus,0,flight*.91,235,1550,.26,-.45);
+        this.weaponWind(bus,flight*.41,flight*.55,3250,100,.42,.28);
+      } else if (fan) {
+        const travel=(basic?.27:.46)/speed;
+        this.weaponWind(bus,0,travel,420,4190,.22,-.54);
+        this.weaponWind(bus,.25*travel,.74*travel,2710,231,.27,.43);
+      } else if (basic && blade) {
+        // Keep the breath and vocal exertion out of the recurring weapon pass.
+        const pitch=1.1+Math.random()*.18;
+        this.weaponWind(bus,.003,.179/speed,350,2060*pitch,.19,.21);
+        this.weaponWind(bus,.05/speed,.224/speed,2250*pitch,270,.23,-.21);
+      } else if (cudgel) {
         // The return stroke is shorter than the opening sweep or final
         // downswing. Only the moving air is timed here, never the hit.
         const reverse=index>0 && !last;
@@ -1954,9 +2057,11 @@ export class SoundEngine {
         this.weaponWind(bus,duration*.09,duration*.71,720,3710,.275,side);
         this.weaponWind(bus,duration*.255,duration*.62,3970,1280,.19,-side);
       } else if (silk) {
-        const duration=(index ? .31 : .44)/speed;
-        this.weaponWind(bus,0,duration*.81,index?2110:420,index?280:2350,.3,index ? -.26 : .26);
-        this.playPluckedGuzheng(PENTATONIC_HZ[index?2:5],duration*.73,.14,bus,.88,0);
+        const duration=(index ? .403 : .615)/speed;
+        const side=index?-.46:.46;
+        this.weaponWind(bus,0,duration*.65,index?2110:420,index?280:2350,.29,side);
+        this.weaponWind(bus,duration*.46,duration*.49,3180,620,.23,-side);
+        this.playPluckedGuzheng(PENTATONIC_HZ[index?2:5],duration*.63,.14,bus,.88,0);
       } else if (volley) {
         // One release. A front target can fall before the third hit, so a
         // change of victim never restarts the bow or extends the fly-by.
@@ -1991,8 +2096,35 @@ export class SoundEngine {
       }
       if (soft) this.playJadeQingInto(note, 0.23, 0.09, 0, bus);
     } else {
-      const hit = this.legends && !basic && (profile.sample==='skill_heal' || profile.sample==='skill_shield')
+      const hit = this.legends && (profile.sample==='skill_heal' || profile.sample==='skill_shield')
         ? undefined : this.buffers.get(profile.sample);
+      if (axe) {
+        if (!index) {
+          // The bronze edge and drum coincide with the only axe contact.
+          if (hit) this.playSampleInto(hit,bus,.45,.83,0,4600,.33,.029);
+          this.playSolidImpactThumpInto(.43,0,108,bus);
+          this.playWarDrumInto(.4,.019,bus);
+          this.playBianzhongBell(155.56,.71,.156,.041,bus);
+          const speed=this.settings.battleSpeed;
+          this.playTimbre(bus,'crush',.324,.83,.61/speed,{accent:true,lead:.089/speed});
+          this.playTimbre(bus,'ice',.12,.75,.57/speed,{accent:true,lead:.223/speed});
+        } else {
+          // The fissure propagates sideways. Only shale and falling grit.
+          this.weaponWind(bus,0,.136,1280+index*210,152,.22,index%2?.39:-.39);
+          if(!this.legends || last)this.playSolidImpactThumpInto(last?.18:.095,0,74,bus);
+        }
+        return;
+      }
+      if (fan) {
+        this.playTimbre(bus,'snap',basic?.16:.26,basic?1.23:.88,.18,{accent:true});
+        this.weaponWind(bus,0,basic?.17:.38,3400,240,basic?.19:.38,-.44);
+        return;
+      }
+      if (profile.sample==='skill_water') {
+        if(hit)this.playSampleInto(hit,bus,basic?.18:.33,1.01,0,4900,basic?.23:.59,.19);
+        this.playJadeQingInto(basic?880:587.33,basic?.19:.35,basic?.07:.142,.006,bus,3400);
+        return;
+      }
       if (sequence === 'cleave') {
         const edge = this.buffers.get('skill_blade');
         const weight = last ? 1 : index ? .48 : .69;
@@ -2040,7 +2172,8 @@ export class SoundEngine {
         return;
       }
       if (silk) {
-        if (hit) this.playSampleInto(hit,bus,last ? .31 : .18,last ? .91 : 1.16,0,3600,last ? .49 : .18);
+        if (hit && last) this.playSampleInto(hit,bus,.23,.91,0,3600,.46,.095);
+        this.weaponWind(bus,0,.063,4630,695,.34,index?-.24:.24);
         if (last) {
           this.weaponWind(bus,0,.175,1740,182,.178);
           this.playSolidImpactThumpInto(.29,.028,91,bus);
@@ -2056,7 +2189,10 @@ export class SoundEngine {
         return;
       }
       if (hit && profile.sample !== 'atk_swing' && profile.sample !== 'ui_swoosh') {
-        this.playSampleInto(hit, bus, basic ? 0.23 : dense ? 0.32 : 0.44, heavy ? 0.88 : 1.01, 0, 5300, basic ? 0.23 : 0.86);
+        const offset=profile.sample==='skill_thunder'?.15:profile.sample==='skill_cosmic'?.155:0;
+        const gain=profile.sample==='skill_void'?.59:profile.sample==='skill_blade'?.74:1;
+        this.playSampleInto(hit, bus, gain*(basic ? .23 : dense ? .32 : .44), heavy ? .88 : 1.01, 0, 5300,
+          basic ? .23 : dense ? .38 : .73,offset);
       }
       if(!dense && (heavy || profile.family==='blade')){
         const root=heavy?332:821;

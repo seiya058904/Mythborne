@@ -1,3 +1,15 @@
+# Mythborne V7.0 · 封神录
+
+当前网页入口为 [GitHub Pages](https://seiya058904.github.io/Mythborne/)。版本基线为 `4227c1a`。本轮的 [演武图鉴](Mythborne-V7.0-Research-Report.html) 内嵌录像、卡面、关键帧与数值对照，下载后断网打开即可。此前交接按时间保留在下方。
+
+- 开场、图鉴和战斗延续像素卡。专属与绝技共用全屏流程，结束后回原战场。1 倍默认完整，2 倍压缩时间，极速快进到结果。智能出牌独立于倍速。
+- 群攻以实际受击者为落点。有受击首领时优先落在首领，其他情况选最靠近阵心的受击者。冲击、卡身回弹、血条、反应与音效按半径一起传播。多段追击仍按招式顺序。不要按数组次序分配固定延时。
+- 画面用 [角色复核](docs/v7-motion-study.md)、[血条与状态](docs/v7-hud-study.md) 和 [卡面研究](docs/v7-card-study.md) 跟踪。早期建议以最后实录为准。玩法见 [正式引擎对照](docs/v7-mechanics.md) 和 [状态联动](docs/v7-status-study.md)。
+- 只用隔离浏览器的空槽导入排练档。保留旧存档、有意的阵位与秘卷空位。不要把 AI 概念图当成游戏截图。音频与美术来源见 [清单](THIRD_PARTY_LICENSES.md)。
+- 验收、构建和复现见 [验证记录](VERIFICATION_REPORT.md)。本地证据跨目录引用，尤其是 `output/playwright/v7/`、`output/v7/` 和 V6 母稿。报告生成依赖本机研究资料，普通构建只需仓库文件。
+
+---
+
 # Mythborne V6.1 · 诸神临世（全面平衡性研究与品质精修）
 
 本轮交付基于 V6.0 正式提交 `37835fd`。完整研究数据、三阶段收敛结论、Top 20 阵容、推荐器 A/B 与复现命令见 [V6.1 研究与精修文档](docs/v61-research.md)、[V6.1 实机验收报告](VERIFICATION_REPORT.md) 及独立离线交互式观测台 `Mythborne-V6.1-Research-Report.html`（项目根目录，零外部 CDN 依赖，双击可离线浏览）。

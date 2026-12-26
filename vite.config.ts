@@ -171,12 +171,13 @@ function gameAssets(): Plugin {
     name: 'mythborne-assets',
     apply: 'build',
     generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'THIRD_PARTY_LICENSES.md',
+        source: fs.readFileSync(path.resolve(__dirname, 'THIRD_PARTY_LICENSES.md')) });
       const root = path.resolve(__dirname, 'public', 'assets');
       const files = [
-        'ui/incarnations.webp', 'ui/brushfire.webp', 'ui/heavens.webp', 'ui/sacraments.webp',
-        'ui/firmament.webp','ui/gestures.webp','ui/streaks.webp','ui/brocade.webp',
+        'ui/incarnations.webp', 'ui/brushfire.webp', 'ui/sacraments.webp', 'ui/genesis.webp', 'ui/empyrean.webp', 'ui/pilgrimage.webp', 'ui/tutelary.webp', 'ui/realms.webp', 'ui/omens.webp', 'ui/genesis-sky.webp',
+        'ui/streaks.webp','ui/brocade.webp',
         'ui/impact-seals.webp', 'ui/fanfare.webp',
-        'ui/terraces.webp',
         'ui/hunters.webp',
         'ui/instruments.webp',
         'ui/leaves.webp',
@@ -184,7 +185,6 @@ function gameAssets(): Plugin {
         'ui/tablets.webp',
         'ui/offerings.webp', 'ui/arsenal.png',
         'ui/strikes.webp', 'ui/assault.webp', 'ui/poles.png', 'ui/companions.webp', 'ui/epiphanies.webp',
-        'ui/origins.webp', 'ui/immortality.webp', 'ui/abyss.webp',
         'ui/omensEast.webp', 'ui/omensWest.webp', 'ui/immortals.webp', 'ui/daoyuan.webp', 'ui/visions.png', 'ui/realms.png', 'bgm/bgm_menu.m4a', 'bgm/bgm_battle.m4a', 'ui/regalia.png', 'ui/waves.png', 'ui/icons.png', 'ui/scroll.png', 'ui/washes.png', 'ui/dais.png', 'ui/omens.png', 'ui/jewels.png', 'ui/register.png', 'ui/dragoncase.png', 'ui/aureoles.png', 'ui/ascension.png', 'ui/cirrus.png', 'ui/ming.png', 'ui/portal.png', 'ui/lacquer.png', 'ui/medallions.png', 'ui/skyarchive.png', 'ui/invocations.png', 'ui/caskets.png', 'ui/oracle.png', 'ui/clasps.png', 'ui/writ.png', 'ui/votives.png', 'ui/cinnabar.png', 'ui/pillars.png', 'ui/axes.png', 'ui/dawn.png', 'ui/enamel.png', 'ui/glaives.png', 'ui/tempest.png', 'ui/inks.png', 'ui/edicts.png', 'ui/swords.png', 'ui/crest.png', 'ui/decrees.png',
         'card_back.png', 'card_back_mask.png', 'cards_mask_atlas.png', 'cards_figure_atlas.png', 'treasures_mask_atlas.png',
         'scenes/altar.png', 'scenes/life.png', 'type/ma-shan-zheng.woff2', 'type/ma-shan-zheng-extended.woff2', 'type/OFL.txt',

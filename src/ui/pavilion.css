@@ -23,19 +23,26 @@
 .route-content .rubric { color:#352c1d; text-shadow:0 1px #ffe8bf; font-size:clamp(20px,1.88vw,37px); }
 .route-content .rubric .cloud { width:1.23em; color:#8a5929; }
 .route-content .rubric .cloud:last-child { display:none; }
-.campaign .route-content header>span { color:#58350d; font:700 clamp(15px,1.2vw,24px) Georgia,serif; }
+.campaign .route-content header>span {
+  font:700 clamp(12px,1vw,20px)/1.4 var(--font-ui); color:#813320;
+  border-block:1px solid #9c452675; padding-inline:.25em; font-variant-numeric:tabular-nums;
+}
 .route-content .journey { padding-inline:4%; gap:4px; }
 .route-content .journey button {
-  background:var(--silk-weave),linear-gradient(#213637,#0c2223); color:#f9e6be;
-  border:1px solid #985f2f; border-radius:9px 2px; box-shadow:0 1px 2px #471c1296,inset 0 0 0 1px #fde3ad50;
+  position:relative; background:var(--silk-weave),linear-gradient(155deg,#ffefc8a6,#dcaf6d61); color:#402813;
+  border:1px solid #ae8249; border-radius:8px 2px; box-shadow:0 1px #fff4d7a3,inset 0 0 0 2px #ffecc29c;
   min-height:clamp(35px,4.65vh,60px); font-weight:600; font-size:var(--small); line-height:1.2; white-space:nowrap;
 }
 .route-content .journey button:disabled { opacity:.84; background:#695539; color:#f9ddb7; }
 .route-content .journey button[aria-pressed=true] {
-  color:#39150a; background:linear-gradient(154deg,#fff8c4,#f1c15d 44%,#f5d486 82%,#f6dba9);
-  border-color:#8b4a15; box-shadow:0 0 0 1px #d79a4b,0 3px 7px #763d1094,inset 0 0 0 2px #ffe7a9;
+  color:#fff1c8; background:var(--silk-weave),linear-gradient(155deg,#b83c21,#741d10 68%,#983017);
+  border-color:#732e18; box-shadow:0 2px 4px #692c1866,inset 0 0 0 1px #ecc27d,inset 0 0 0 3px #6a1b12;
 }
-.route-content .journey button[aria-pressed=true] svg { color:#5a3515; filter:none; }
+.route-content .journey button[data-cleared]::after {
+  content:""; position:absolute; right:4px; bottom:5px; width:7px; height:4px;
+  transform:rotate(-45deg); border:solid #994026; border-width:0 0 2px 2px;
+}
+.route-content .journey button[data-cleared][aria-pressed=true]::after { border-color:#ffd998; }
 .route-map .itinerary {
   background:transparent; border:none; box-shadow:none; padding:5px 0 3px; margin:0;
 }
@@ -82,18 +89,39 @@
   box-shadow:0 0 0 1px #422514,0 1px 1px #0009,inset 0 0 0 3px #152a29; background:#223638;
 }
 .trail button[aria-pressed=true] .pinpoint { background:#fff6ba; color:#842907; box-shadow:0 0 0 2px #854326,0 0 13px 3px #ffdd56; }
-.trail .pinpoint .mark-campaign {
-  position:absolute; right:6%; bottom:63%; width:142%; height:142%; filter:drop-shadow(0 3px 2px #42100b);
-  animation:raise-standard 2.8s ease-in-out infinite alternate; transform-origin:80% 95%; transform:rotate(-8deg);
+.trail button[data-select-stage]>.sigil { width:1em; height:1em; color:#ebcd86; }
+.trail button[data-cleared]>.sigil { color:#a6e3c4; }
+.trail button[data-select-stage][aria-pressed=true]>.sigil { color:#fff2bf; }
+.trail .pinpoint:not(.map-boss) {
+  font:700 clamp(18px,1.5vw,29px)/1 Georgia,serif; color:#ffe5b0;
+  background:radial-gradient(at 50% 20%,#346c58,#092a29); border-color:#e2ba78;
+  box-shadow:0 0 0 2px #2c2719,inset 0 0 0 2px #092626,0 2px 5px #00101182;
 }
-@keyframes raise-standard { to { transform:rotate(5deg); } }
-.trail .pinpoint .sigil { width:66%; }
+.trail button[aria-pressed=true] .pinpoint:not(.map-boss) {
+  background:linear-gradient(#ffefb7,#d99b4c); color:#6b1b10;
+  box-shadow:0 0 0 2px #622111,inset 0 0 0 1px #ad601b;
+}
+.trail .map-boss { width:clamp(37px,3vw,58px); }
+.trail .map-boss .artwork {
+  width:100%; border-radius:50%; overflow:hidden; aspect-ratio:1!important;
+  box-shadow:inset 0 0 0 1px #482719;
+}
+.itinerary.endless>p { color:#721f11; }
+.itinerary.endless .trail .map-boss { width:clamp(42px,3.7vw,65px); }
+.itinerary.endless .trail button { padding-block:6px; }
+.campaign .trail button:is(:hover,:focus-visible),.campaign .journey button:enabled:is(:hover,:focus-visible) { filter:brightness(1.2); }
+.campaign .trail button:focus-visible,.campaign .journey button:focus-visible { outline:2px solid #812c17; outline-offset:2px; }
 .trail .seal { background:#8c2d17; color:#fff3d4; }
 .route-map .waymark { padding-inline:6%; font-size:var(--small); }
 .waymark h4 { display:flex; align-items:center; color:#723811; font:400 clamp(21px,1.74vw,28px)/1.28 var(--brush); gap:.37em; }
 .waymark h4 .ornate { width:1.23em; height:1.23em; }
 .waymark p { color:#2e2519; line-height:1.57; font-size:clamp(14px,1.04vw,20px); margin:4px 0; text-align:justify; }
 .route-map .waymark small { color:#8f3615; }
+/* Keyword highlights use dark inks on paper, independent of the jade panels. */
+.waymark [class^=kw-] { color:#803515; font-weight:700; }
+.waymark :is(.kw-aid,.kw-elem-water,.kw-elem-wood) { color:#075546; }
+.waymark :is(.kw-ctrl,.kw-elem-fire) { color:#942411; }
+.waymark .kw-elem-thunder { color:#392577; }
 
 /* Stacked, etched rings behind the playable card grid. */
 .campaign .strategy-board.on-stage { padding:0; min-height:0; min-width:0; position:relative; isolation:isolate; background:none; }
@@ -241,6 +269,12 @@
   background:linear-gradient(105deg,#672117f7,#8c3021f0); border-block:1px solid #e9ab50;
 }
 .scout-banner small { color:#f4dfb7; text-shadow:0 1px 1px #000; }
+.scout-banner .scout-array {
+  position:absolute; top:4px; right:4px; display:flex; align-items:center; gap:.32em;
+  padding:.23em .55em; color:#ffe3ab; background:linear-gradient(125deg,#481811eb,#1c1014fa);
+  font:600 var(--small)/1.2 var(--font-ui); border:1px solid #ebbe6fa6; border-radius:10px 2px;
+}
+.scout-array .sigil { color:#ff9a5e; width:1em; height:1em; }
 .scout-content>h4 { margin:clamp(7px,1.2vh,18px) 0 6px; line-height:1; text-shadow:0 2px 3px #060e0f;
   color:#ffe4a3; font:400 clamp(20px,1.67vw,34px)/1.18 var(--brush); }
 .scout-content>h4::before,.scout-content>h4::after {
@@ -268,6 +302,13 @@
   display:block; padding:1px 2px 3px; color:var(--moon); font:500 clamp(13px,1.04vw,21px)/1.15 var(--font-ui);
   width:100%; background:linear-gradient(#1a1913,#1a171d); border-radius:0 0 9px 2px;
 }
+.scout-content .enemy-grid .boss b {
+  color:#fff0bf; background:linear-gradient(90deg,#601d13,#94321b,#601d13); font-weight:700;
+}
+.enemy-grid .boss b span {
+  font-size:.82em; color:#ffcd7e; padding-right:.27em; margin-right:.27em; border-right:1px solid #ffcb7880;
+}
+.scout-content .enemy-grid button:hover { filter:brightness(1.16); }
 .scouting .enemy-grid em { top:-1px; right:-1px; text-shadow:0 2px 2px #000; }
 .scouting .enemy-grid small { left:0; top:0; bottom:auto; border-radius:8px 0 6px 0; }
 .scout-content>p,.enemy-detail p { font-size:clamp(14px,1.04vw,21px); color:#e1d7bb; margin:7px 0; line-height:1.5; }
@@ -352,6 +393,10 @@
   .campaign .route-content { gap:3px; }
 }
 @media(min-width:960px) and (max-height:800px) {
+  .campaign .scout-banner { min-height:clamp(84px,12vh,96px); }
+  .campaign .scout-content>h4 { margin:6px 0 4px; }
+  .campaign .scout-counter-bar { margin:5px 0 7px; }
+  .scout-content .enemy-face { height:clamp(42px,6.3vh,49px); }
   .campaign .route-content { padding:7px 0; gap:3px; }
   .route-map .trail { min-height:clamp(222px,33vh,255px); padding-bottom:6%; }
   .campaign .waymark p { line-height:1.43; }
@@ -413,10 +458,33 @@
   .on-stage .relic-rack small { display:none; }
   .workbench .on-stage .relic-rack .rating { margin-left:0; margin-top:2px; font-size:15px; }
 }
+/* Make all three stops reachable at once, even on the short map scroll. */
+@media(max-width:550px) and (max-height:720px),(max-width:959px) and (min-width:551px) and (max-height:500px) {
+  .campaign .route-content { padding:4px 0; gap:3px; }
+  .campaign .route-content header { padding:0 3%; }
+  .route-content .journey { padding-inline:2%; }
+  .route-content .journey button { min-height:33px; padding:2px; font-size:13px; }
+  .route-map .itinerary { padding:0; }
+  .itinerary h3 { font-size:18px; padding:1px; }
+  .itinerary>p { font-size:12px; }
+  .route-map .trail { min-height:161px; padding:5px 0; gap:5px; }
+  .route-map .trail button[data-select-stage] { padding:2px 5px 3px 2px; gap:4px; margin-inline:3%; }
+  .trail button[data-select-stage] strong { font-size:15px; }
+  .trail button[data-select-stage] small { font-size:11px; }
+  .itinerary .trail .pinpoint.map-boss { width:33px; }
+  .waymark h4 { font-size:18px; }
+  .waymark p { line-height:1.45; font-size:13px; text-align:start; }
+}
 @media(max-width:959px) and (min-width:551px) and (max-height:500px) {
-  .campaign .route-map { max-width:415px; }
-  .campaign .route-content { padding-inline:2%; }
-  .route-content .journey { grid-template-columns:repeat(3,1fr); }
+  .campaign .route-map { max-width:750px; }
+  .campaign .route-content {
+    display:grid; grid-template-columns:minmax(131px,4fr) minmax(177px,5fr);
+    grid-template-rows:auto auto 1fr; gap:5px 9px;
+  }
+  .campaign .route-content .itinerary { grid-column:2; grid-row:1/4; min-height:212px; }
+  .campaign .route-map .waymark { padding-inline:3%; }
+  .route-content .journey { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .route-content .trail button[data-select-stage] { min-width:0; }
   .workbench.campaign .sortie button[data-plan=mode] { margin-top:0; }
   .workbench.campaign .sortie #btn-launch-battle.imperial { min-height:44px; font-size:23px; padding-block:.58em .08em; }
   .campaign .on-stage .squad-content { padding:2px 4px; }
@@ -441,6 +509,26 @@
   .campaign .on-stage .relic-rack b { font-size:14px; }
   .campaign .on-stage .relic-rack small { display:none; }
   .campaign .on-stage .relic-rack .vermillion { left:1px; }
+}
+@media(min-width:551px) and (max-width:766px) and (max-height:500px) {
+  .route-content .journey { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .campaign .route-content .rubric { font-size:18px; }
+  .campaign .route-content .rubric .cloud { display:none; }
+  .campaign .route-content header { padding-inline:0; }
+  .campaign .route-content .waymark { grid-column:1/-1; }
+  .route-content .trail button[data-select-stage] { margin-inline:0; max-width:98%; }
+  .route-content .trail .pinpoint.map-boss { width:29px; }
+  .route-content .trail button .seal { font-size:11px; }
+}
+@media(min-width:551px) and (max-width:959px) and (max-height:375px) {
+  .workbench.campaign .sortie { padding:0; gap:2px; }
+  .workbench.campaign .sortie .sortie-summary { padding:0; }
+  .workbench.campaign .sortie .sortie-summary small { display:none; }
+  .workbench.campaign .sortie .sortie-summary b { display:block; line-height:1.2; font-size:12px; }
+  .workbench.campaign .sortie button[data-plan=mode] { min-height:34px; margin:0; }
+  .workbench.campaign .sortie #btn-launch-battle.imperial { min-height:39px; }
+  .workbench.campaign .campaign-mobile { gap:2px; }
+  .workbench.campaign .campaign-mobile button { min-height:31px; font-size:18px; }
 }
 
 /* The same pieces can be inspected in their deck, affinity or saved formation. */
@@ -700,4 +788,44 @@
   .rec-gear-art { width:24px; height:24px; }
   .rec-footer { padding:5px 2px 2px; }
   .rec-footer .pair button { min-height:34px; padding-block:3px; font-size:14px; }
+}
+
+/* Keep the six portraits legible over the moving courtyard. */
+.workbench.campaign {
+  background:linear-gradient(90deg,#051c1b80,#061d1abc 30% 71%,#03151494),linear-gradient(transparent,#061713bf);
+}
+.campaign .trail button[data-select-stage] {
+  border-radius:3em 4px 16px 3em; padding-left:0;
+  background:var(--silk-weave),linear-gradient(120deg,#244234,#0c2320 70%,#17332d);
+  border-color:#dcb675; box-shadow:inset 0 0 0 2px #0c201b,inset 0 0 0 3px #dab56e66,0 2px 5px #0a120cb5;
+}
+.campaign .trail button[data-select-stage][aria-pressed=true] {
+  color:#fff1c9; border-color:#fff4bf; background:var(--silk-weave),linear-gradient(135deg,#b24521,#812417 73%,#ac3921);
+  box-shadow:inset 0 0 0 2px #7a210d,inset 0 0 0 3px #d49b51,0 0 0 2px #9c561d,0 3px 7px #30150fb5;
+}
+.campaign .trail .pinpoint { margin-inline:-.2em .2em; }
+.campaign .trail button strong { letter-spacing:.05em; }
+.campaign .trail button .seal { transform:rotate(4deg); background:#922514; border:1px solid #fcd998; }
+.campaign .scout-content .spoils {
+  background:var(--silk-weave),linear-gradient(95deg,#ebd19c,#fff0c8 56%,#ebcd93);
+  color:#47270f; border-block:1px solid #ab7432;
+}
+.campaign .scout-content .spoils b { color:#7c230f; text-shadow:0 1px #ffefcf; }
+.campaign .scout-content .spoils em { color:#4b311a; font-weight:600; }
+@media(min-width:551px) and (max-width:959px) and (max-height:500px) {
+  .campaign .route-map .trail button[data-select-stage] { margin-inline:5px; max-width:calc(100% - 10px); }
+  .campaign .trail .pinpoint { margin-inline:0; }
+}
+.campaign .scout-content .first-prizes {
+  background:linear-gradient(90deg,#93612742,#dca7621a); box-shadow:inset 0 -1px #cc99516b;
+}
+.workbench.campaign .campaign-mobile button[aria-pressed=true] {
+  background:var(--silk-weave),linear-gradient(147deg,#ffe8aa,#d4a862 68%,#ffe7b7);
+  color:#342210; text-shadow:0 1px #ffe9bb; border-color:#e8c27f;
+  box-shadow:inset 0 0 0 2px #744222,inset 0 0 0 3px #f8d798;
+}
+body.calm .campaign :is(.landscape-wash i,.pilgrimage path,.omen),
+body.calm .campaign #btn-launch-battle::after { animation:none; }
+@media(prefers-reduced-motion:reduce) {
+  .campaign :is(.landscape-wash i,.pilgrimage path,.omen),.campaign #btn-launch-battle::after { animation:none; }
 }

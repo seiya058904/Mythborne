@@ -18,7 +18,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     name: '东海哨卡',
     scene: 'east_sea',
     recommendedLv: 1,
-    tacticalTip: '前排护住后排，近战优先打同列。可点右侧敌军预看招式；开战默认智能出牌，切为手动后向上拖牌施放。',
+    tacticalTip: '前排护住后排，近战优先打同列。点敌军可预览招式。切到手动出牌后，向上拖牌即可施放。',
     bossMechanicSummary: '东海夜叉专注攻击前排同列目标，适合演练前排保护与水雷感电反应。',
     enemies: [
       { deityId: 'enemy_yaksha', slot: 3, level: 1, hpMult: 0.78, atkMult: 0.72 },

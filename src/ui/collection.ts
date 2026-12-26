@@ -1,16 +1,18 @@
 import { SECRET_SCROLLS } from '../data/scrolls';
 import { scrollPairs } from './scrollPairs';
+import { computeDeityStats } from '../engine/progression';
 import { formationPower } from '../engine/power';
 import { trialStatus } from '../engine/trials';
-import { deityPowerAxes, partyPreview, powerMark, type PowerDisplay } from './powerDisplay';
+import { deityPowerAxes, partyPreview, POWER_AXES, powerMark, type PowerDisplay } from './powerDisplay';
+import { assess } from '../engine/skillValue';
 import { computeResonance } from '../data/treasures';
 import { forecastGrowth, purchaseGrowth } from '../engine/growth';
 import { applyLineup, propose, slotNames, slotsOf, type Collection } from '../engine/loadout';
 import { saveSlot } from '../engine/saveManager';
 import type { CardRenderItem, GlEngine } from '../render/glEngine';
 import type { SaveSlotData } from '../types';
-import { allIds, cardName, companionStage, entry, kindLabel, lineupSummary, portrait, sheet, wornLabel, type Capability, type Entry } from './catalogue';
-import { growthPanel, cultivationButton, adjustGrowth } from './growthPanel';
+import { allIds, cardName, companionStage, entry, kindLabel, lineupSummary, portrait, sheet, wornLabel, type Capability, type Entry, type Sheet } from './catalogue';
+import { growthPanel, cultivationButton, adjustGrowth, attributeMark } from './growthPanel';
 import { GrowthEffect } from './growthEffect';
 import { alertDot, fmt, icon, pedestal, seal } from './insignia';
 import { astrolabe, cloud } from './ornament';
@@ -44,6 +46,30 @@ function ability(a: Capability) {
     <p>${formatSkillText(a.desc, { scaled: a.scaled !== false })}</p>${a.detail ? `<strong>${a.detail}</strong>` : ''}</section>`;
 }
 
+/** The ruler for each stat is the best among all deities at the same
+ * cultivation, so the six unrelated units never share one scale. */
+function attributeRows(s:SaveSlotData, o:Entry, stats:Sheet['stats']) {
+  const current=s.roster[o.id] ?? { level:1, realm:0, stars:1, skillLv:1, xp:0, shards:0 };
+  const peers=o.kind==='deity' ? allIds.deity.map(id=>computeDeityStats({...current,id})) : [];
+  const measures=['hp','atk','def','spd','crit','critDmg'] as const;
+  const rows=stats.map(([name,value,formatted],i)=>{
+    const scale=Math.max(value,...peers.map(peer=>peer[measures[i]]));
+    const bar=peers.length ? `<i aria-hidden="true" style="--length:${100*value/(scale||1)}%"></i>` : '';
+    return `<span>${attributeMark(name)}${name}${bar}<b>${formatted||fmt(value)}</b></span>`;
+  }).join('');
+  return `<div class="stat-line ${o.kind}"${peers.length?' title="各项以同等修行的神将最高值为满格"':''}>${rows}</div>`;
+}
+
+/** Both profiles use one scale so the lengths remain comparable across rows. */
+function compareAxes(s:SaveSlotData, a:string, b:string) {
+  const profile=(id:string)=>assess(s.roster[id] ?? {id,level:1,stars:1,realm:0,skillLv:1}).profile;
+  const left=profile(a), right=profile(b);
+  const ceiling=Math.max(1,...POWER_AXES.flatMap(({key})=>[left[key],right[key]]));
+  const side=(value:number)=>`<b>${fmt(value)}</b><i aria-hidden="true" style="--length:${100*value/ceiling}%"></i>`;
+  return `<div class="axis-duel" role="group" aria-label="五维战力对比">${POWER_AXES.map(({key,label,color})=>
+    `<div style="--pigment:${color}">${side(left[key])}<strong>${label}</strong>${side(right[key])}</div>`).join('')}</div>`;
+}
+
 export class CollectionView {
   public readonly growthEffect = new GrowthEffect();
   public kind: Collection = 'deity';
@@ -55,6 +81,7 @@ export class CollectionView {
   private compactDetail = false;
   private pin = '';
   private shelf = new BookShelf();
+  private ledgerResize?: ResizeObserver;
   public room?: ArtRoom;
   private targetLevel=0;
   private last: Partial<Record<Collection,string>> = {};
@@ -87,6 +114,7 @@ export class CollectionView {
   private gallery(o: Entry, gl: GlEngine) {
     const scroll = this.kind==='scroll';
     return `<section class="display-stage">
+      <div class="title-slip" aria-hidden="true">${o.kind==='deity'&&o.subtitle.length<=6&&!this.picker?o.subtitle:o.tags[0]}</div>
       <div class="exhibit">
         ${scroll?`<div class="halo">${astrolabe}</div>`:''}
         ${scroll ? `<div class="scroll-relic" data-scroll-type="${SECRET_SCROLLS[o.id].category}" style="color:${o.color}" aria-hidden="true">
@@ -132,7 +160,7 @@ export class CollectionView {
     return `<div class="entry-title">
       <div class="item-title ${o.name.length>5?'long-name':o.name.length>3?'mid-name':''}"><h2>${o.name}</h2>${seal(o.owned ? (o.slot >= 0 ? wornLabel[this.kind] : '已获') : '未得')}
         </div>
-      <span class="card-rating"><span>${o.owned?'单卡':'初始'}战力</span><b data-power>${fmt(o.power)}</b></span>
+      <span class="card-rating"><span>${o.owned?'':'初始'}战力</span><b data-power>${fmt(o.power)}</b></span>
       <div class="rank-line"><span>${o.caption}</span>${o.grade ? `<span class="stars" aria-label="${this.kind==='deity'?`${o.grade}星`:`炼阶${o.grade}阶`}">${[1,2,3,4,5].map(n=>`<i class="${n<=o.grade?'lit':''}">${icon('star')}</i>`).join('')}</span>` : ''}</div>
     </div>`;
   }
@@ -165,17 +193,18 @@ export class CollectionView {
     const skills = d.skills.map(ability).join('');
     const lv = k==='deity' ? s.roster[o.id]?.skillLv : o.level;
     return `<div class="tokens"><strong style="color:${o.color}">${o.tags[0]}</strong>${o.tags.slice(1).map(v=>`<span>${v}</span>`).join('')}</div>
-      <div class="stat-line">${d.stats.map(([name,v,formatted])=>`<span>${name}<b>${formatted || fmt(v)}</b></span>`).join('')}</div>
+      ${attributeRows(s,o,d.stats)}
       ${k==='deity'?deityPowerAxes(s,o.id):''}
+      ${k==='deity'&&!this.picker?destinyLink(s,gl,o.id):''}
       ${o.owned ? '' : `<div class="notice">未解锁 · ${d.source}</div>`}
-      <p class="caption">${k==='deity'?`道法 ${lv || 1} 级（随修行 10/20/30/40 级自动提升） · 青字为当前数值`:'宝术 · 青字为当前炼阶与等级数值'}</p>
+      <p class="caption">${k==='deity'?`道法 ${lv || 1} 级 · 10 / 20 / 30 / 40 级提升`:'宝术与被动'}</p>
       ${skills}${d.lore?`<blockquote>${d.lore}</blockquote>`:''}`;
   }
 
   private comparison(s: SaveSlotData, a: string, b: string, gl: GlEngine) {
     const k = this.kind;
     const unit = k==='deity'?'名神将':k==='treasure'?'件灵宝':'卷秘卷';
-    if (!a || a===b) return `<div class="notice">已固定「${cardName(k,b)}」。从左侧再选一${unit}即可并排对比。</div>`;
+    if (!a || a===b) return `<div class="notice">已固定「${cardName(k,b)}」。再选一${unit}对比。</div>`;
     const leftCard=entry(s,k,a),rightCard=entry(s,k,b);
     const powerDelta=(v:number)=>v===0?'持平':`<b class="${v>0?'positive':'negative'}">${v>0?'+':''}${fmt(v)}</b>`;
     const left = sheet(s,k,a), right = sheet(s,k,b);
@@ -186,13 +215,16 @@ export class CollectionView {
     const stats = right.stats.map(([label,n,formatted],i) => {
       const [,v,display] = left.stats[i];
       const inc = label==='灵力' ? v-n : n-v;
-      return row(`${label} <b>${display||fmt(v)}</b>`,
-        `${label} <b class="${!inc?'':inc>0?'positive':'negative'}">${formatted||fmt(n)} ${!inc?'':n>v?'↑':'↓'}</b>`);
+      const scale=Math.max(v,n,Number.EPSILON);
+      return `<div class="paired-stat"><b>${display||fmt(v)}</b><i aria-hidden="true" style="--length:${100*v/scale}%"></i>
+        <strong>${label}</strong><i aria-hidden="true" style="--length:${100*n/scale}%"></i>
+        <b class="${!inc?'':inc>0?'positive':'negative'}">${formatted||fmt(n)}${!inc?'':n>v?'↑':'↓'}</b></div>`;
     }).join('');
     const skills = Array.from({ length: Math.max(left.skills.length,right.skills.length) },(_,i) =>
       row(left.skills[i]?ability(left.skills[i]):'—', right.skills[i]?ability(right.skills[i]):'—')).join('');
     return `<div class="compare-list"><div class="duet-header">${row(hero(leftCard,this.picker?'当前':'固定'),hero(rightCard,'候选'))}</div>
-      ${row('单卡战力差值',powerDelta(rightCard.power-leftCard.power))}${row(summary(leftCard),summary(rightCard))}${stats}${skills}</div>`;
+      ${row('单卡战力差值',powerDelta(rightCard.power-leftCard.power))}${k==='deity'?compareAxes(s,a,b):''}
+      ${row(summary(leftCard),summary(rightCard))}${stats}${skills}</div>`;
   }
 
   private editing(s: SaveSlotData, p: Picker) {
@@ -240,10 +272,10 @@ export class CollectionView {
     let growNote = '';
     if (active && k === 'deity') {
       const gate = trialStatus(s, o.id);
-      if (gate.state === 'complete') growNote = '已证道圆满，证道神通常驻生效。';
-      else if (gate.state === 'ready') growNote = '已满足证道条件，可前往证道解锁终极神相！';
-      else if (gate.state === 'source' && active.level >= gate.level) growNote = `已达 ${gate.level} 级证道门槛，还差 ${gate.cost - s.daoSource} 枚鸿蒙道源即可证道。`;
-      else if (gate.state === 'train') growNote = `修行至 ${gate.level} 级后可开启证道（需 ${gate.cost} 枚鸿蒙道源）。`;
+      if (gate.state === 'complete') growNote = '已证道，神通常驻。';
+      else if (gate.state === 'ready') growNote = '可证道，解锁终极神相。';
+      else if (gate.state === 'source' && active.level >= gate.level) growNote = `已到 ${gate.level} 级，证道还差 ${gate.cost - s.daoSource} 枚鸿蒙道源。`;
+      else if (gate.state === 'train') growNote = `${gate.level} 级可证道，需 ${gate.cost} 枚鸿蒙道源。`;
     }
     const comparison = this.page==='compare' && canCompare;
     const assign = o.slot>=0 ? '调整位置' : k==='deity' ? '上阵' : k==='scroll'?'加入牌库':'装备';
@@ -252,7 +284,7 @@ export class CollectionView {
       ${comparison?'':this.gallery(o,gl)}
       <section class="dossier ${p||comparison?'':'unbound'}">
         <div class="folio" data-scroll="folio-${k}-${o.id}-${this.page}-${p?.slot}${p?.remove?'x':''}">
-        <div class="book-back"><button class="quiet" data-book="back">${icon('back')} 返回</button>
+        <div class="book-back"><button class="quiet" data-book="back" aria-label="返回">${icon('back')}<span>返回</span></button>
           <b>${p ? `调整${slotNames[k][p.slot]}` : `${kindLabel[k]}详情`}</b>
           ${p?'<button data-book="cancel" class="quiet">取消</button>':'<span></span>'}</div>
         ${this.destinations(s,gl)}${p||comparison?'':this.identity(o)}
@@ -264,12 +296,13 @@ export class CollectionView {
         </div>
         <div class="reading" data-scroll="read-${k}-${o.id}-${this.page}-${p?.slot}${p?.remove?'x':''}" tabindex="0">
           ${edit?.info || ''}
-          ${k==='deity' && !p && !comparison?destinyLink(s,gl,o.id):''}
           ${comparison?this.comparison(s,current!,o.id,gl):
-            (p?this.identity(o):'')+(active?growthPanel(active,s.gold,growNote):this.details(o,s,gl))}
+            (p?this.identity(o):'')+(active?growthPanel(active,s,growNote):this.details(o,s,gl))}
+          ${active&&k==='deity'?destinyLink(s,gl,o.id):''}
         </div>
         </div>
         <footer class="ledger-buttons">
+          <button class="ledger-more" data-book="more" aria-label="向下查看更多" hidden>更多<i></i></button>
           ${edit ? edit.footer : active ?
             `<button class="plain" data-book="equip">${assign}</button>${active.level===active.cap?
               k==='deity'?`<button class="imperial invest" data-destiny="${o.id}"><b>${o.awakened?'证道圆满':o.upgrades.includes('证道')?'前往证道':'证道之路'}</b></button>`:
@@ -315,6 +348,7 @@ export class CollectionView {
   }
 
   public bind(root: HTMLElement, host: Host) {
+    this.ledgerResize?.disconnect();
     const room=root.querySelector<HTMLElement>('.art-room');
     if(room && this.room) {
       this.room.bind(room,{
@@ -328,6 +362,19 @@ export class CollectionView {
     const main = root.querySelector<HTMLElement>('.collection');
     if (!main) return;
     const s = host.save, k=this.kind;
+    // Short screens scroll the entire folio, taller ones only the text.
+    const folio=main.querySelector<HTMLElement>('.folio')!;
+    const reading=main.querySelector<HTMLElement>('.reading')!;
+    const more=main.querySelector<HTMLButtonElement>('.ledger-more')!;
+    const reader=()=>folio.clientHeight ? folio : reading;
+    const updateHint=()=>{
+      const el=reader();
+      more.hidden=!el.clientHeight || el.scrollTop+el.clientHeight>=el.scrollHeight-2;
+    };
+    folio.onscroll=reading.onscroll=updateHint;
+    this.ledgerResize=new ResizeObserver(updateHint);
+    this.ledgerResize.observe(folio);
+    this.ledgerResize.observe(reading);
     const exhibit = main.querySelector<HTMLElement>('.exhibit');
     const silk = exhibit?.querySelector<HTMLElement>('.scroll-relic');
     if (exhibit && silk && !host.settings.reducedMotion && matchMedia('(prefers-reduced-motion:no-preference)').matches) {
@@ -349,6 +396,7 @@ export class CollectionView {
     const choose=(level:number)=>{
       if(!base)return;
       this.targetLevel=adjustGrowth(main,s,base,level);
+      updateHint();
     };
     if(growth)growth.oninput=()=>choose(growth.valueAsNumber);
     this.shelf.bind(main,host.gl,k,this.id,this.picker?'':this.pin,!!this.picker,()=>{
@@ -361,6 +409,19 @@ export class CollectionView {
       const button = (e.target as Element).closest('button');
       if (!button) return;
       const b=button.dataset, p=this.picker, list=slotsOf(s,k);
+      if(b.book==='more'){
+        const el=reader();
+        el.scrollBy(0,Math.round(el.clientHeight*.74));
+        return;
+      }
+      if(b.axis){
+        for(const command of main.querySelectorAll<HTMLButtonElement>('[data-axis]'))
+          command.setAttribute('aria-pressed',String(command===button));
+        for(const note of main.querySelectorAll<HTMLElement>('[data-explain]'))
+          note.hidden=note.dataset.explain!==b.axis;
+        updateHint();
+        return;
+      }
       if(b.destiny){host.showDestiny(b.destiny);return;}
       const candidate = b.candidate || b.scrollPair;
       if (candidate) {

@@ -3,13 +3,14 @@ import { AWAKENING_GIFTS, BOSS_DRAIN_LIMIT, CREATION_MAX } from '../data/ascenda
 import { DEITIES, DEITY_PATH_INFO, ELEMENT_INFO, getSkillDescription } from '../data/deities';
 import { TREASURES, formatTreasurePassiveValue } from '../data/treasures';
 import { DUEL, LINK, RESERVE } from '../engine/battleLinks';
+import { isDebuff } from '../engine/status';
 import type { GlEngine } from '../render/glEngine';
 import type { ActiveArrayState, ActiveGuardianState, BattleState, BattleUnit, CardPlayPreview, CombatCardInstance, EnemyIntent, StageDef, StatusEffect, StatusKind } from '../types';
 import { portrait } from './catalogue';
-import { fmt, icon, jewel, seal } from './insignia';
+import { fmt, icon, jewel, seal, type Icon } from './insignia';
 import { astrolabe, cloud } from './ornament';
 import { layoutVars, type BattleLayout } from './battleLayout';
-import { lockLabels } from './battleIntent';
+import { intentSummary, intentTargetLabel, lockLabels } from './battleIntent';
 import { formatSkillText } from './richText';
 import './battleHud.css';
 
@@ -20,15 +21,15 @@ export interface LiveEffects {
   playerGuardian:ActiveGuardianState|null;
 }
 const names:Record<StatusKind,string>={
+  tailwind:'借风',kindling:'火引',sutra:'净衣',penance:'戒印',
   shield:'护盾',burn:'灼烧',shock:'感电',wet:'潮湿',stun:'眩晕',seal:'封法',taunt:'嘲讽',atk_up:'增攻',atk_down:'降攻',
   def_up:'护体',def_down:'破甲',spd_up:'加速',spd_down:'减速',crit_up:'会心',sword_mark:'剑印',weak_spot:'破绽',
   undying:'不屈',thorns:'荆棘',regen:'再生',heartlink:'补天契',duel:'斗痕',reserve:'蓄势',
 };
-const debuffs = new Set<StatusKind>(['burn','shock','wet','stun','seal','atk_down','def_down','spd_down','sword_mark','weak_spot','duel']);
 // Show disabled actions and life-saving effects before routine modifiers. The
 // shield has its own track. Keep equal priorities in application order.
 const priority:Partial<Record<StatusKind,number>>={
-  stun:10,seal:9,undying:8,heartlink:7,duel:7,reserve:6,taunt:5,sword_mark:4,weak_spot:4,burn:3,wet:3,shock:3,
+  stun:10,seal:9,undying:8,sutra:8,heartlink:7,penance:7,kindling:7,duel:7,tailwind:6,reserve:6,taunt:5,sword_mark:5,weak_spot:4,burn:3,wet:3,shock:3,
 };
 function byPriority(a:StatusEffect,b:StatusEffect) {
   return (priority[b.kind]??0)-(priority[a.kind]??0);
@@ -39,25 +40,105 @@ const marks:Partial<Record<StatusKind,{short:string;max:number}>>={
 function statusLabel(s:StatusEffect) {
   return names[s.kind]+(marks[s.kind]||s.stacks>1?` ${s.stacks}层`:'');
 }
-function statusBadge(s:StatusEffect) {
+const statusIcons:Record<StatusKind,Icon>={
+  tailwind:'speed',kindling:'spark',sutra:'shield',penance:'lock',
+  shield:'shield',burn:'spark',shock:'spark',wet:'target',stun:'star',seal:'lock',taunt:'target',
+  atk_up:'campaign',atk_down:'campaign',def_up:'shield',def_down:'campaign',spd_up:'speed',spd_down:'speed',
+  crit_up:'spark',sword_mark:'campaign',weak_spot:'target',undying:'heart',thorns:'spark',regen:'plus',
+  heartlink:'heart',duel:'campaign',reserve:'star',
+};
+function badgeText(s:StatusEffect) {
   const mark=marks[s.kind];
-  const label=mark?mark.short+s.stacks:names[s.kind]+(s.stacks>1?s.stacks:'');
+  return mark?mark.short+s.stacks:names[s.kind]+(s.stacks>1?s.stacks:'');
+}
+function statusBadge(s:StatusEffect,withIcon:boolean) {
+  const mark=marks[s.kind];
   const rank=mark?(s.stacks>=mark.max?' charged':' mark'):s.kind==='stun'||s.kind==='seal'?' bound':'';
-  return `<i class="${debuffs.has(s.kind)?'bad':'good'}${rank}">${label}</i>`;
+  return `<i class="${isDebuff(s.kind)?'bad':'good'}${rank}" aria-label="${statusLabel(s)}">${withIcon?icon(statusIcons[s.kind]):''}${badgeText(s)}</i>`;
+}
+// Count effects (not stacks) from the visible frame. Shield has its own meter.
+// Heartlink is beneficial but persistent, so it is grouped here, not dispelled.
+function statusGroups(statuses:StatusEffect[]) {
+  const good:StatusEffect[]=[],bad:StatusEffect[]=[];
+  for(const s of statuses) {
+    if(s.kind==='shield') continue;
+    (isDebuff(s.kind)?bad:good).push(s);
+  }
+  return [
+    {tone:'good',name:'增益',list:good.sort(byPriority)},
+    {tone:'bad',name:'减益',list:bad.sort(byPriority)},
+  ].filter(g=>g.list.length);
+}
+// Use the same lane as the life plate. Never measure an animated card. Every
+// update reserves both totals and tactical signs before fitting optional names.
+function syncStatusBand(el:HTMLElement,u:BattleUnit,d:VisibleUnit,groups:ReturnType<typeof statusGroups>,anchor:boolean) {
+  const stage=el.closest<HTMLElement>('.skirmish');
+  const lane=parseFloat(stage?.style.getPropertyValue('--lane')||'0');
+  const pitch=parseFloat(stage?.style.getPropertyValue('--row-h')||'0');
+  const lateral=stage?.classList.contains('lateral');
+  const longName=stage?.classList.contains('mini')&&DEITIES[u.deityId].name.length>3;
+  const space=stage?.classList.contains('split')?lane:Math.min(lane,pitch);
+  const size=lateral?11:Math.max(lane<80?10:11,Math.min(32,Math.floor(space*.084)));
+  const compact=lane<135;
+  // Arial digits, full-width Chinese characters, padding and a one-pixel gap.
+  const inset=lane<80?1:compact?3:Math.ceil(size*.28)+3;
+  const cost=(text:string)=>Math.ceil((text.length-(text.match(/\d/g)?.length??0)*.43)*size)+inset;
+  const life=d.creationStacks??0;
+  const plan=u.team==='enemy'?d.intent?.isDanger?'危':'':d.plannedAction!=='basic'?acts[d.plannedAction]:'';
+  let room=Math.floor(lane*.953)-3-(longName?14:0);
+  for(const g of groups) room-=cost(g.name[0]+g.list.length);
+  const flagCost=(short:boolean)=>(anchor?cost(short?'阵':'阵眼'):0)+(plan?cost(short?plan[0]:plan):0);
+  const short=lateral||room<flagCost(false)+(life?cost('造化'+life):0);
+  const creation=life?(short?'造':'造化')+life:'';
+  const sideLife=!lateral&&!!life&&room<flagCost(true)+cost(creation);
+  if(creation&&!sideLife) room-=cost(creation);
+  const sideFlags=!lateral&&room<flagCost(true);
+  room-=flagCost(short);
+  el.style.setProperty('--tag-size',size+'px');
+  el.classList.toggle('small-tags',lane<80);
+  el.classList.toggle('long-name',!!longName);
+  el.classList.toggle('side-life',sideLife);
+  el.classList.toggle('side-flags',sideFlags);
+  const glyph=!plan?'':u.team==='enemy'?'<span class="bu-intent danger" aria-label="危险预告">危</span>'
+    :`<span class="bu-plan ${d.plannedAction}" aria-label="${plan}">${short?plan[0]:plan}</span>`;
+  markup(el.querySelector('.bu-signs'),`${anchor?`<span class="bu-anchor-pin" aria-label="阵眼">${short?'阵':'阵眼'}</span>`:''}${glyph}`);
+  markup(el.querySelector('.bu-creation'),life?`<i class="${life===CREATION_MAX?'whole':''}" aria-label="造化${life}层">${creation}</i>`:'');
+  // Give each polarity a name first, resolving ties in favour of control.
+  const selected=new Set<StatusEffect>();
+  // Leave daylight between neighbouring ribbons. Never skip a higher
+  // priority label merely because a lower priority one has fewer letters.
+  room-=Math.floor(lane*.05);
+  if(lane>=80&&!lateral&&!sideLife&&!sideFlags) for(let i=0;i<4;i++) {
+    const next=groups.filter(g=>!i||selected.has(g.list[i-1])).map(g=>g.list[i]).filter(Boolean).sort(byPriority);
+    for(const effect of next) {
+      const width=cost(badgeText(effect));
+      if(width>room) continue;
+      selected.add(effect);
+      room-=width;
+    }
+    if(!next.length||room<size*1.5) break;
+  }
+  const icons=lane>=144&&room>=selected.size*size*1.2;
+  markup(el.querySelector('.bu-statuses'),groups.map(({tone,name,list})=>
+    `<span class="bu-group ${tone}"><strong>${name[0]}${list.length}</strong>${list.filter(s=>selected.has(s)).map(s=>statusBadge(s,icons)).join('')}</span>`).join(''));
 }
 function statusDetail(s:StatusEffect) {
   const {kind,stacks,turns,value}=s;
   const mark=marks[kind];
-  const tone=debuffs.has(kind)?'bad':'good';
-  const term=kind==='heartlink'?'女娲在阵时生效':`余 ${turns} 轮`;
+  const tone=isDebuff(kind)?'bad':'good';
+  const term=kind==='heartlink'?'女娲在阵时生效，不可驱散':`余 ${turns} 轮`;
   if(mark) {
-    const effect=kind==='heartlink'?`直伤 +${percent(stacks*LINK.bonus)}%。每轮加 1 层。满层受击存活且气血≤${percent(LINK.threshold)}% 时，消耗 2 层净化 1 个减益并恢复 ${percent(LINK.rescue)}% 气血。女娲证道后，轮初满层且气血≥${percent(LINK.healthy)}% 时回怒 ${LINK.rage}。`
+    const effect=kind==='heartlink'?`直伤 +${percent(stacks*LINK.bonus)}%，每轮加1层。满契受击存活且气血≤${percent(LINK.threshold)}% 时，耗2层净化1个减益，恢复${percent(LINK.rescue)}% 气血。女娲证道后，救援回${LINK.rescueRage}怒，轮初满契且气血≥${percent(LINK.healthy)}% 回${LINK.rage}怒，均得1层蓄势。满契且蓄势时，攻击型绝技或专属技耗2层契，直伤穿盾，契约加成改为${percent(LINK.release)}%。`
       :kind==='duel'?`孙悟空后续直击此目标增伤 +${percent(stacks*DUEL.bonus)}%（可净化）。`
       :`下次绝技或专属技的直伤、按攻击计算的治疗与护盾 +${percent(stacks*RESERVE.bonus)}%（出招消耗，可驱散）。`;
     return `<section class="bond-note ${tone}"><h4>${names[kind]} · ${stacks}/${mark.max} 层 <small>${term}</small></h4><p>${effect}</p></section>`;
   }
   let detail='';
   switch (kind) {
+    case 'tailwind': detail=' · 下次招式命中仍存活的首名敌人时消耗，点燃该敌及同列另一敌 2 轮。可驱散'; break;
+    case 'kindling': detail=' · 施印者的队友以招式命中时，若仍在灼烧，消印并额外结算一次全部灼烧，不缩短持续时间。可净化'; break;
+    case 'sutra': detail=' · 抵挡 1 次敌将施加的减益，消耗后给施术者附加戒印。无法抵挡戒印，可驱散'; break;
+    case 'penance': detail=` · 下次受招式命中时消印，攻击者驱散 1 个增益并窃取至多 25 点怒气。首领每轮最多被削减 ${BOSS_DRAIN_LIMIT} 点怒气。可净化`; break;
     case 'stun': detail=' · 无法行动'; break;
     case 'seal': detail=' · 无法施放绝技与专属技'; break;
     case 'taunt': detail=' · 迫使敌方非穿透单体攻击自身'; break;
@@ -83,13 +164,8 @@ function statusDetail(s:StatusEffect) {
 const kinds = {deity:'专属',treasure:'灵宝',art:'神通',array:'阵法',guardian:'护法'};
 const acts = {exclusive:'专属',ultimate:'绝技',basic:'普攻'};
 function targetTag(i:EnemyIntent) {
-  const cols=['左','中','右'];
-  if (i.lockType==='all_allies') return i.targetSlots.length?'全体':'辅助';
-  if (i.lockType==='scatter') return '随机';
-  if (i.lockType==='lock_row') return i.targetSlots[0]>2?'后排':'前排';
-  if (i.lockType==='lock_col') return `${cols[i.targetSlots[0]%3]}列`;
   if (!i.targetSlots.length) return '辅助';
-  return `${i.targetSlots[0]>2?'后':'前'}${cols[i.targetSlots[0]%3]}`;
+  return i.lockType==='scatter'?'随机':intentTargetLabel(i);
 }
 const unitName=(s:BattleState,id:string) => DEITIES[s.units.find(u=>u.uid===id)?.deityId||'']?.name||'';
 const liveIntent=(i:EnemyIntent) => `<div class="battle-alert ${i.isDanger?'danger':''}"><b>${i.skillName} · ${targetTag(i)}</b>
@@ -101,11 +177,11 @@ function markup(el:HTMLElement|null,html:string) {
   el.innerHTML=html;
 }
 function stageStyle(l:BattleLayout) {
-  return [l.split?'split':'',l.stack?'portrait':'',l.short?'shallow':'',l.lateral?'lateral':'',l.lane<135?'narrow':'',l.unitH<76?'mini':''].join(' ');
+  return [l.split?'split':'',l.stack?'portrait':'',l.short?'shallow':'',l.lateral?'lateral':'',l.lane<135?'narrow':'',l.lane<110?'slim-plates':'',l.unitH<76?'mini':''].join(' ');
 }
 export function resizeArena(el:HTMLElement,l:BattleLayout) {
   const modes=stageStyle(l).split(' ');
-  for(const c of ['split','portrait','shallow','lateral','narrow','mini']) el.classList.toggle(c,modes.includes(c));
+  for(const c of ['split','portrait','shallow','lateral','narrow','slim-plates','mini']) el.classList.toggle(c,modes.includes(c));
   el.style.cssText=layoutVars(l);
 }
 
@@ -185,7 +261,7 @@ export function mountUnitPlate(el:HTMLElement,u:BattleUnit) {
   el.className=`battle-unit-ov ${u.team}${u.isBoss?' commander-plate':''}`;
   el.dataset.uid=u.uid;
   el.innerHTML=`<i class="bu-preview-ring" data-ring-uid="${u.uid}"></i>
-    <span class="bu-creation"></span><span class="bu-signs"></span><span class="bu-statuses"></span>
+    <span class="bu-band"><span class="bu-signs"></span><span class="bu-creation"></span><span class="bu-statuses"></span></span>
     <span class="bu-plate"><span class="bu-legend"><b>${DEITIES[u.deityId].name}</b><span class="bu-hp-num"></span></span>
       <i class="bu-hp-track"><i class="bu-echo"></i><i class="bu-hp-fill"></i><i class="bu-shield-fill"></i></i>
       <i class="bu-rage-track"><i class="bu-rage-fill"></i></i></span>`;
@@ -194,27 +270,22 @@ export function syncUnitPlate(el:HTMLElement,u:BattleUnit,d:VisibleUnit,eff:Live
   const max=Math.max(1,d.maxHp);
   const anchor=eff.playerArray?.anchorUid===u.uid||eff.enemyArray?.anchorUid===u.uid;
   const life=d.creationStacks??0;
-  markup(el.querySelector('.bu-creation'),life?`<i class="${life===CREATION_MAX?'whole':''}" aria-label="造化${life}层">造${life}</i>`:'');
-  const flags=d.statuses.filter(s=>s.kind!=='shield').sort(byPriority);
-  const danger=d.intent?.isDanger;
-  const glyph=d.intent ? `<span class="bu-intent ${danger?'danger':''}">${danger?'<i>危</i>':''}${targetTag(d.intent)}</span>`
-    :d.plannedAction!=='basic'?`<span class="bu-plan ${d.plannedAction}">${acts[d.plannedAction]}</span>`:'';
-  const stat=flags.slice(0,2).map(statusBadge).join('');
-  markup(el.querySelector('.bu-signs'),`${anchor?'<span class="bu-anchor-pin" aria-label="阵眼">阵<i>眼</i></span>':''}${glyph}`);
-  markup(el.querySelector('.bu-statuses'),stat+(flags.length>2?`<i>+${flags.length-2}</i>`:''));
+  const groups=statusGroups(d.statuses);
+  syncStatusBand(el,u,d,groups,anchor);
   const hpEl=el.querySelector<HTMLElement>('.bu-hp-num');
   const hpLen=String(d.hp).length+(d.shield?1+String(d.shield).length:0);
-  markup(hpEl,`<span>${d.hp}</span>${d.shield?`<em>+${d.shield}</em>`:''}`);
+  markup(hpEl,`<span>${d.hp}</span>${d.shield?`<em>${icon('shield')}+${d.shield}</em>`:''}`);
   hpEl?.classList.toggle('dense',hpLen>=10);
   hpEl?.classList.toggle('ultra-dense',hpLen>=12);
   el.classList.toggle('has-shield',!!d.shield);
   el.classList.toggle('full-rage',d.rage>=100);
   el.classList.toggle('endangered',d.alive && d.hp<=max*.23);
   el.classList.toggle('is-gone',!d.alive);
-  el.setAttribute('aria-label',`${u.team==='player'?'我方':'敌方'} · ${DEITIES[u.deityId].name} · 气血 ${d.hp} · 护盾 ${d.shield} · 怒气 ${d.rage}${d.intent?' · '+d.intent.skillName:''}${life?' · 造化 '+life+'层':''}${flags.length?' · '+flags.map(statusLabel).join('、'):''}`);
-  el.style.setProperty('--hp',String(d.hp/max));
-  el.style.setProperty('--guard',String(Math.min(1,d.shield/max)));
-  el.style.setProperty('--rage',String(d.rage/100));
+  const summary=groups.map(g=>` · ${g.name} ${g.list.length} 项 · ${g.list.map(statusLabel).join('、')}`).join('');
+  el.setAttribute('aria-label',`${u.team==='player'?'我方':'敌方'} · ${DEITIES[u.deityId].name} · 气血 ${d.hp} · 护盾 ${d.shield} · 怒气 ${d.rage}${d.intent?' · '+d.intent.skillName+' · '+intentSummary(d.intent):''}${life?' · 造化 '+life+'层':''}${summary}`);
+  el.style.setProperty('--hp',String(clampHp(d.hp,max)));
+  el.style.setProperty('--guard',String(clampHp(d.shield,max)));
+  el.style.setProperty('--rage',String(clampHp(d.rage,100)));
 }
 const percent=(v:number)=>Math.round(100*v);
 const clampHp=(hp:number,max:number)=>Math.max(0,Math.min(1,hp/Math.max(1,max)));
@@ -239,7 +310,7 @@ export function updateBoss(st:BattleState,visible:VisibleUnit[]) {
   const b=visible[boss],maxPhase=st.units[boss]?.bossMaxPhases??1;
   el.hidden=!b;
   if (!b) return;
-  el.style.setProperty('--hp',String(b.hp/Math.max(1,b.maxHp)));
+  el.style.setProperty('--hp',String(clampHp(b.hp,b.maxHp)));
   markup(document.getElementById('boss-hp-txt'),`${fmt(b.hp)} / ${fmt(b.maxHp)}`);
   markup(document.getElementById('boss-phase-txt'),maxPhase>1?`${b.bossPhase} 阶`:'');
 }
@@ -279,11 +350,11 @@ export function battleOrders(s:BattleState,eff:LiveEffects,units:VisibleUnit[],s
         if(u.team!==team) return '';
         const v=DEITIES[u.deityId];
         const skill=d.intent?.skillName||(d.plannedAction==='exclusive'?v.exclusive.skill:v[d.plannedAction]).name;
-        const signs=d.alive?d.statuses.filter(t=>marks[t.kind]||t.kind==='stun'||t.kind==='seal'||t.kind==='undying').sort(byPriority):[];
+        const signs=d.alive?statusGroups(d.statuses):[];
         return `<button class="order-row ${d.intent?.isDanger?'danger':''}" data-view-unit="${u.uid}">
           ${portrait(gl,'deity',u.deityId,'card',u.awakened)}<span><b>${v.name} · ${d.alive?skill:'已离场'}</b>
           <small>${d.alive&&d.intent?targetTag(d.intent)+' · ':''}气血 ${fmt(d.hp)} · 怒气 ${d.rage}${d.creationStacks?` · 造化 ${d.creationStacks} 层`:''}</small>
-          ${signs.length?`<small class="order-signs">${signs.map(s=>`<em class="${debuffs.has(s.kind)?'bad':'good'}">${statusLabel(s)}</em>`).join('')}</small>`:''}</span>›</button>`;
+          ${signs.length?`<small class="order-signs">${signs.map(g=>`<em class="${g.tone}">${g.name} ${g.list.length} · ${statusLabel(g.list[0])}${g.list.length>1?'等':''}</em>`).join('')}</small>`:''}</span>›</button>`;
       }).join('')}</div>`).join('')}
     </div>
     <div class="reading-orders">
@@ -305,7 +376,10 @@ export function battleOrders(s:BattleState,eff:LiveEffects,units:VisibleUnit[],s
 
 export function battleDossier(u:BattleUnit,d:VisibleUnit,gl:GlEngine,st?:BattleState) {
   const v=DEITIES[u.deityId];
-  const chips=d.statuses.slice().sort(byPriority).map(statusDetail).join('');
+  const shield=d.statuses.find(t=>t.kind==='shield');
+  const chips=statusGroups(d.statuses).map((g,index)=>`<section class="war-status status-set ${g.tone}">
+    <h4>${g.name} ${g.list.length} 项${index===0?'<small>按种类计，护盾与造化另列</small>':''}</h4>
+    ${g.list.map(statusDetail).join('')}</section>`).join('');
   const wealth=st && (u.deityId==='zhao_gongming' || st.units.some(x=>x.team===u.team&&x.deityId==='zhao_gongming'&&x.alive))
     ? (u.team==='player' ? st.zhaoWealthStacks : st.enemyWealthStacks??0) : null;
   const wealthTag=wealth!==null?`<span class="good">财气 ${wealth}/6 层 · 全队增攻 +${Math.min(18,Math.floor(wealth/2)*6)}%（满 2 层可供专属技赐予不屈）</span>`:'';
@@ -315,9 +389,11 @@ export function battleDossier(u:BattleUnit,d:VisibleUnit,gl:GlEngine,st?:BattleS
       <p>${deityAspect(u.deityId,u.awakened).title} · ${DEITY_PATH_INFO[u.path].name} · ${ELEMENT_INFO[u.element].name}系</p>
       <p class="dossier-readout"><span>气血 ${fmt(d.hp)}/${fmt(d.maxHp)}</span><span>护盾 ${fmt(d.shield)}</span><span>怒气 ${d.rage}</span></p>
       <small class="dossier-readout"><span>基础攻击 ${u.atk}</span><span>防御 ${u.def}</span><span>速度 ${u.spd}</span></small>
-    </section></div><div class="war-status">${d.creationStacks?`<span class="good">造化 ${d.creationStacks}/${CREATION_MAX} · 直伤减 8%${d.creationStacks>=3?' · 轮末回血 6%':' · 3 层回春'}${d.creationStacks===CREATION_MAX?' · 可抵挡致命伤并回血 30%':' · 满层免死'}</span>`:''}${wealthTag}${chips}</div>
-    ${bossRule}
+    </section></div>
     ${d.intent&&d.alive?liveIntent(d.intent):''}
+    <div class="war-status">${d.creationStacks?`<span class="good">造化 ${d.creationStacks}/${CREATION_MAX} · 直伤减 8%${d.creationStacks>=3?' · 轮末回血 6%':' · 3 层回春'}${d.creationStacks===CREATION_MAX?' · 可抵挡致命伤并回血 30%':' · 满层免死'}</span>`:''}${wealthTag}${shield?statusDetail(shield):''}</div>
+    ${chips}
+    ${bossRule}
     <div class="reading-orders">${[v.passive,v.basic,v.ultimate,...(u.team==='player'?[v.exclusive.skill]:[])].map((skill,i)=>
       `<section><h3>${['被动','普攻','绝技','专属技'][i]} · ${skill.name}</h3>
         <p>${formatSkillText('vfx' in skill?getSkillDescription(skill,u.skillLv):skill.desc)}</p></section>`).join('')}

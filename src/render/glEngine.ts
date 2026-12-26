@@ -21,15 +21,16 @@ import type { Point, RGB } from './battleMotion';
 type BattleShadersMod = typeof import('./battleShaders');
 
 const battleSheets = {
+  genesis: [2,1,1],
+  'genesis-sky': [1,1,3],
+  realms: [2,2,3],
+  omens: [2,2,3],
+  empyrean: [2,2,3],
+  pilgrimage: [2,2,3],
+  tutelary: [2,2,3],
   incarnations: [6,6,2],
   epiphanies: [5,6,2],
   brushfire: [6,3,4],
-  heavens: [2,4,3],
-  origins: [2,4,3],
-  immortality: [2,4,3],
-  abyss: [2,4,3],
-  firmament: [2,4,3],
-  gestures: [1,4,2],
   brocade: [1,4,6],
   streaks: [1,12,7],
   sacraments: [6,4,1],
@@ -40,7 +41,6 @@ const battleSheets = {
   tablets: [5,6,2],
   instruments: [4,4,2],
   hunters: [4,4,2],
-  terraces: [3,4,2],
   leaves: [6,4,1],
 } as const;
 export type BattleSheet = keyof typeof battleSheets;
@@ -60,6 +60,16 @@ export interface AtlasFrame {
   v1: number;
 }
 
+// Left/right UV inset where the trimmed study has a long straight edge.
+// Short, complete contours and painted weapons keep their original alpha.
+const clothEdge: Readonly<Record<string,readonly [number,number]>> = {
+  boss_aobing:[0,.138], boss_lijing:[.125,0], enemy_fox_spirit:[.143,0], enemy_sky_guard:[.133,.14],
+  guanyin:[.142,.15], guanyin_awakened:[0,.143], laojun:[.156,0], laojun_awakened:[0,.128],
+  nuwa:[.133,0], nuwa_awakened:[0,.121], sha_wujing:[0,.054], shen_gongbao:[.168,0],
+  shen_gongbao_awakened:[0,.117], tang_sanzang:[.15,0], tieshan:[.144,0], wen_zhong:[.146,0],
+  wen_zhong_awakened:[.131,.132], yuanshi:[.153,0], yuanshi_awakened:[.133,.118], yunxiao:[.133,0],
+};
+
 export interface CardRenderItem {
   id: string;
   artId: string;
@@ -78,6 +88,7 @@ export interface CardRenderItem {
   roll: number;
   lift: number;
   hover: number;
+  foilLight?: number;
   seed: number;
   hitFlash: number;
   activeGlow: number;
@@ -245,6 +256,7 @@ interface CardUniforms {
   u_merit: WebGLUniformLocation | null;
   u_anchorGlow: WebGLUniformLocation | null;
   u_hover: WebGLUniformLocation | null;
+  u_foilLight: WebGLUniformLocation | null;
   u_seed: WebGLUniformLocation | null;
   u_hitFlash: WebGLUniformLocation | null;
   u_activeGlow: WebGLUniformLocation | null;
@@ -578,6 +590,7 @@ export class GlEngine {
       u_merit: gl.getUniformLocation(this.progCard, 'u_merit'),
       u_anchorGlow: gl.getUniformLocation(this.progCard, 'u_anchorGlow'),
       u_hover: gl.getUniformLocation(this.progCard, 'u_hover'),
+      u_foilLight: gl.getUniformLocation(this.progCard, 'u_foilLight'),
       u_seed: gl.getUniformLocation(this.progCard, 'u_seed'),
       u_hitFlash: gl.getUniformLocation(this.progCard, 'u_hitFlash'),
       u_activeGlow: gl.getUniformLocation(this.progCard, 'u_activeGlow'),
@@ -1319,7 +1332,7 @@ export class GlEngine {
   }
 
   public drawSanctum(time: number, pointerX: number, pointerY: number, screen = 'title'): void {
-    const exposure = screen === 'title' ? 1 : screen === 'packs' ? .89 : .78;
+    const exposure = screen === 'title' ? .843 : screen === 'packs' ? .89 : .78;
     // Reserve a sightline to the stair between the writing and the portrait.
     const widescreen=screen==='title'&&this.width>this.height;
     const stage=widescreen?Math.min(1,(this.width/this.height-1)*2.75):0;
@@ -1497,38 +1510,46 @@ export class GlEngine {
     gl.uniform1f(u.u_flash, flash);
     if (plate) gl.uniform4fv(u.u_plate, plate);
     if (spline) gl.uniform4fv(u.u_spline, spline);
-    if (weatherTime > 0) gl.uniform2f(u.u_weather, weather, weatherTime);
+    if (weatherTime > 0 || weather > 0) gl.uniform2f(u.u_weather, weather, weatherTime);
     if(strip)gl.drawArrays(gl.TRIANGLE_STRIP,0,50);
     else gl.drawArrays(gl.TRIANGLES, 0, 6);
     if (plate) gl.uniform4f(u.u_plate, 0, 0, 0, 0);
-    if (weatherTime > 0) gl.uniform2f(u.u_weather, 0, 0);
+    if (weatherTime > 0 || weather > 0) gl.uniform2f(u.u_weather, 0, 0);
   }
 
   /** Opening art runs after the scene resolve at physical display density.
    * It must not inherit a strike's camera offset, shake or low-tier scaling. */
-  public openPainting(sheet:BattleSheet,cell:number,west:boolean,tall:boolean,edge:number,tilt:number,
-    travel:number,opacity:number,trim:number) {
+  public openPainting(sheet:BattleSheet,cell:number,west:boolean,tall:boolean,travel:number,opacity:number) {
     this.worldX=this.worldY=0;
     this.worldScale=1;
     const sky=this.resident(sheet,cell);
     if(!sky)return;
     const ratio=this.width/this.height;
-    const du=Math.min(1,ratio/1.5)*.911, dv=Math.min(1,1.5/ratio)*.931;
-    const u=(1-du)*(.436+(west?.242:-.242)*(travel-.5));
-    const v=(1-dv)*(.32+.251*travel);
+    // The painted horizon is on the dividing line between the portrait
+    // and its name. Crop a portrait window about that line on narrow screens.
+    const seam=sheet==='genesis-sky'?.355:sheet==='omens'?.41:.497;
+    const crop=sheet==='genesis-sky'?.739:sheet==='omens'?.846:.967;
+    const du=Math.min(crop,ratio/(16/9)*.974)*(1-travel*.024);
+    const dv=Math.min(.976,du*(16/9)/ratio);
+    const u=Math.min(1-du-.006,Math.max(.006,seam-du*(.481+(travel-.5)*.031)));
+    const v=(1-dv)*(.31+.13*travel);
     this.drawSpriteTex(sky,this.width*.5,this.height*.5,this.width,this.height,0,
-      [u,v,u+du,v+dv],[1,1,1,opacity],0,false,false,0,0,[9,edge,trim,travel],
-      [west?1:0,tall?1:0,tilt,0]);
+      [west?u:u+du,v,west?u+du:u,v+dv],[1,1,1,opacity],0,false,false,0,0,[9,0,0,travel],
+      [west?1:0,tall?1:0,0,0]);
   }
 
   public paintStudy(id:string,img:HTMLImageElement|ImageBitmap,at:Point,w:number,roll:number,
-    opacity:number,sheen:number,light:number,t:number,pins:readonly [number,number,number,number],
-    tilt:number,edge:number){
+    opacity:number,sheen:number,light:number,t:number,pins:readonly [number,number,number,number]){
     if(!img.width||opacity<=.004)return;
     const key='oath/'+id;
     const tex=this.resident(key)??this.upload(key,key,img,true);
+    // Some source prints include broad transparent margins inside the
+    // 720 px square. The actual sleeve edge lies well before the atlas edge.
+    const edge = clothEdge[id];
+    const material = id==='fuxi_awakened' ? 2 : Number(id.startsWith('xingtian'));
     this.drawSpriteTex(tex,at.x,at.y,Math.abs(w),Math.abs(w),roll,
-      w<0?[1,0,0,1]:[0,0,1,1],[1,1,1,opacity],tilt,false,false,0,edge,[8,sheen,light,t],[...pins]);
+      w<0?[1,0,0,1]:[0,0,1,1],[1,1,1,opacity],material,false,false,
+      edge?.[0],edge?.[1],[8,sheen,light,t],[...pins]);
   }
 
   /** A painted strip follows a cubic centreline with two independently
@@ -1600,18 +1621,6 @@ export class GlEngine {
         : [fr.u0, fr.v0, fr.u1, fr.v1];
       this.drawSpriteTex(propTex, p.x, p.y, p.w, p.h, p.rot, uv, p.tint, p.flash ?? 0, p.additive ?? false, true);
     }
-  }
-
-  /** The portrait includes the shaft, ending behind the cap. Use the exact
-   * same nine tines as the full contact weapon at a much closer distance. */
-  public drawRakeHead(point:Point,span:number,turn:number,pivot:Point,grip:Point,alpha:number){
-    const tex=this.textures.get('poles');
-    if(!tex)return;
-    this.drawSpriteTex(tex,(pivot.x+grip.x)*.5,(pivot.y+grip.y)*.5,
-      Math.hypot(grip.x-pivot.x,grip.y-pivot.y),Math.abs(span)*.129,Math.atan2(grip.y-pivot.y,grip.x-pivot.x),
-      [.38,540/1792,.601,582/1792],[1,1,1,alpha],0,false,false,0,0,[5,1,0,0]);
-    this.drawSpriteTex(tex,point.x,point.y,Math.abs(span),Math.abs(span)*.514,turn,
-      span>0?[.675,.25,1,.375]:[1,.25,.675,.375],[1,1,1,alpha],0,false,false,0,0,[5,1,0,0]);
   }
 
   /** Renders a treasure relic portrait directly from treasures_atlas during battle activation! */
@@ -1838,6 +1847,7 @@ export class GlEngine {
       gl.uniform1f(u.u_merit, card.isMerit ? 1.0 : 0.0);
       gl.uniform1f(u.u_anchorGlow, card.anchorGlow ?? 0.0);
       gl.uniform1f(u.u_hover, card.hover);
+      gl.uniform1f(u.u_foilLight, card.foilLight ?? 0);
       gl.uniform1f(u.u_seed, card.seed);
       gl.uniform1f(u.u_hitFlash, card.hitFlash);
       gl.uniform1f(u.u_activeGlow, card.activeGlow);

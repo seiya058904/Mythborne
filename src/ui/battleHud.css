@@ -7,8 +7,32 @@
    the two little bronze controls stay in screen space. */
 .skirmish {
   position:absolute; inset:0; overflow:clip; isolation:isolate;
-  --tab:clamp(13px,1.08vw,17px); --hud-text:clamp(12px,1.01vw,17px);
+  --tab:clamp(13px,min(1.08vw,1.9vh),30px); --hud-text:clamp(12px,min(1.05vw,1.9vh),32px);
   background:var(--enamel) .4% 79.76%/625% 625% no-repeat;
+}
+/* A boss may change phase between two hits of the same cast. Share the
+   vacant hand area, keeping both the running count and the final total. */
+.skirmish > #action-scroll:not([hidden]):has(+ #cinematic-banner-host > .phase-scroll) {
+  bottom:clamp(1px,calc(.75 * var(--dock-h) - 1.13 * var(--tall)),calc(.18 * var(--dock-h)));
+}
+.skirmish > #action-scroll:not([hidden]) + #cinematic-banner-host > .phase-scroll {
+  --strip:max(22px,calc(.23 * var(--dock-h)));
+  top:calc(100% - var(--dock-h)); bottom:auto; height:var(--strip);
+  width:min(98vw,calc(17 * var(--strip)),1080px);
+  padding-inline:min(18vw,calc(2.2 * var(--strip))) min(4vw,var(--strip));
+  transform:translateX(calc(-50% + (var(--intro) - var(--outro)) * 5%));
+}
+#action-scroll:not([hidden]) + #cinematic-banner-host .phase-portrait {
+  left:0; top:-21%; height:185%;
+}
+#action-scroll:not([hidden]) + #cinematic-banner-host .phase-scroll > div:last-child {
+  display:flex; align-items:center; gap:.64em; white-space:nowrap;
+}
+#action-scroll:not([hidden]) + #cinematic-banner-host .phase-scroll small {
+  font-size:clamp(12px,min(3.4vw,calc(.37 * var(--strip))),21px); letter-spacing:.06em;
+}
+#action-scroll:not([hidden]) + #cinematic-banner-host .phase-scroll strong {
+  font-size:clamp(14px,min(4.3vw,calc(.59 * var(--strip))),38px);
 }
 .skirmish .war-court {
   position:absolute; inset:0 0 auto; display:flex; align-items:center; gap:8px; justify-content:space-between;
@@ -20,11 +44,11 @@
   display:flex; align-items:center; gap:clamp(4px,.66vw,14px); min-width:0;
 }
 .battle-controls,.rates,.battle-heading>* { flex:none; }
-.battle-stage-title { color:var(--silk); font:400 clamp(22px,2vw,36px)/1 var(--brush); text-shadow:0 2px 2px #120b04,0 0 4px #0f0d0a; }
+.battle-stage-title { color:var(--silk); font:400 clamp(22px,min(2vw,3.6vh),52px)/1 var(--brush); text-shadow:0 2px #120b04; }
 .battle-stage-title .seal { white-space:nowrap; writing-mode:horizontal-tb; font:700 .65em/1.1 var(--font-ui); padding:2px 5px; letter-spacing:0; }
-.skirmish .war-court button { min-width:40px; min-height:40px; padding:0 8px; font-weight:600; text-shadow:inherit; }
+.skirmish .war-court button { min-width:40px; min-height:max(40px,2em); padding:0 8px; font-weight:600; text-shadow:0 1px #070e14; }
 .skirmish .war-court button:hover,.skirmish .war-wing:hover { color:var(--silk); filter:brightness(1.2); }
-.skirmish #btn-retreat,.skirmish .war-court button[data-open-modal=settings] { padding:0; font-size:18px; }
+.skirmish #btn-retreat,.skirmish .war-court button[data-open-modal=settings] { padding:0; font-size:max(18px,var(--tab)); }
 .skirmish #btn-war-room { gap:4px; }
 .skirmish #btn-toggle-auto,.skirmish .rates button,.skirmish #cycle-speed {
   display:flex; align-items:center; justify-content:center; gap:5px; padding:0 .67em;
@@ -40,12 +64,15 @@
 }
 .skirmish #btn-toggle-auto[aria-pressed=true]::before { background:#80ffdc; box-shadow:0 0 3px #8affee,0 0 10px #1bcd98; }
 .rates { gap:4px; }
-.skirmish .rates button { min-width:43px; min-height:38px; font:bold clamp(15px,1.15vw,21px)/1 var(--font-ui); }
+.skirmish .rates button { min-width:43px; min-height:max(38px,1.75em); font:bold clamp(15px,min(1.15vw,2.05vh),34px)/1 var(--font-ui); }
 .skirmish .rates button::before {
-  content:""; width:11px; height:9px;
+  content:""; width:.57em; height:.47em;
   background:currentColor; clip-path:polygon(0 0,50% 42%,50% 0,100% 50%,50% 100%,50% 58%,0 100%);
 }
-.skirmish .rates button:first-child::before { width:6px; clip-path:polygon(0 0,100% 50%,0 100%); }
+.skirmish .rates button:first-child::before { width:.32em; clip-path:polygon(0 0,100% 50%,0 100%); }
+.skirmish .rates button[aria-pressed=true]::before,
+.skirmish #cycle-speed:active { animation:war-tempo .28s ease-out; }
+@keyframes war-tempo { from { transform:translateX(-.22em); opacity:.3; } }
 .skirmish .rates button[aria-pressed=true] {
   background:var(--enamel) 79.76% 40.08%/625% 625% no-repeat; color:#41220a; border-color:#fff1b9; text-shadow:0 1px #fff09e;
 }
@@ -55,29 +82,29 @@
   padding:1px .52em; border-inline:1px solid #cf9b5778;
 }
 .skirmish .war-court .boss-top-banner:not([hidden]) {
-  display:grid; align-content:center; width:min(24.8vw,466px); min-width:0; margin:auto; padding:0;
+  display:grid; align-content:center; width:min(24.8vw,912px); min-width:0; margin:auto; padding:0;
   flex:none; font-size:var(--hud-text); line-height:1.3;
 }
 .skirmish .boss-top-banner>span { display:flex; align-items:center; justify-content:center; gap:.65em; }
 .boss-top-banner .cloud { color:#f5ae78; width:2.8em; height:1em; }
 .boss-top-banner .cloud:last-child { transform:scaleX(-1); }
 .boss-top-banner em { color:#ffc195; font-style:normal; font-weight:500; }
-.boss-top-banner strong { color:#fff9e7; font:700 1.06em/1.05 Georgia,serif; }
-.boss-top-banner b { font:400 clamp(20px,1.45vw,28px)/1.1 var(--brush); text-shadow:0 1px 1px #530e09,0 1px 6px #300302; }
+.boss-top-banner strong { color:#fff9e7; font:700 1.06em/1.05 Arial,var(--font-ui); font-variant-numeric:tabular-nums; }
+.boss-top-banner b { font:400 clamp(20px,min(1.45vw,2.68vh),38px)/1.1 var(--brush); text-shadow:0 1px #530e09; }
 .boss-hp-track::before,.boss-hp-track::after {
   position:absolute; content:""; left:-.86em; top:50%; width:1.5em; aspect-ratio:1; transform:translateY(-56%); z-index:2;
   background:var(--jewels) 49% 0/311% 311% no-repeat; filter:drop-shadow(0 1px 3px #0a0101);
 }
 .boss-hp-track::after { left:auto; right:-.86em; }
 
-.boss-hp-track { position:relative; height:11px; margin-top:4px; background:#331d23; border:1px solid #d99867; box-shadow:0 0 0 2px #050b117d; }
+.boss-hp-track { position:relative; height:clamp(10px,1.15vh,18px); margin-top:4px; background:#331d23; border:1px solid #edb774; box-shadow:0 0 0 2px #050b117d; }
 .boss-hp-track i { position:absolute; inset:1px; transform-origin:left; }
 .boss-hp-track i:not(.phase-mark) { transform:scaleX(var(--hp,1)); }
 #boss-hp-fill { background:var(--enamel) 59.92% .4%/625% 625% no-repeat; }
 #boss-hp-echo,.bu-echo { background:#ffec95; transition:transform calc(.45s / var(--rate,1)) calc(.13s / var(--rate,1)) ease-out; }
 .boss-hp-track .phase-mark { left:50%; width:3px; background:#ffecb6; box-shadow:0 0 0 1px #361005; top:-3px; bottom:-3px; }
 .skirmish .war-wing {
-  display:flex; align-items:center; text-align:left; font-size:var(--reading); line-height:1.2; font-weight:600; color:var(--silk);
+  display:flex; align-items:center; text-align:left; font-size:max(var(--reading),var(--hud-text)); line-height:1.2; font-weight:600; color:var(--silk);
   position:absolute; left:1.45vw; top:calc(var(--header-h) + 1.4vh); max-width:37vw; padding:5px 14px 5px 5px; gap:.76em;
   text-shadow:0 1px 3px #000; transition:opacity .2s; z-index:3;
   background:var(--enamel) .4% 59.92%/625% 625% no-repeat;
@@ -93,7 +120,7 @@
 .wing-rank { display:flex; align-items:center; position:relative; gap:.43em; }
 .theirs .wing-rank { flex-direction:row-reverse; }
 .wing-rank small { display:block; font-size:.88em; font-weight:500; color:var(--paper); margin-top:3px; }
-.wing-seal,.wing-rank .artwork { display:block; flex:none; width:clamp(35px,3.32vw,56px); filter:drop-shadow(0 2px 2px #000); }
+.wing-seal,.wing-rank .artwork { display:block; flex:none; width:clamp(35px,min(3.32vw,5.6vh),98px); filter:drop-shadow(0 2px 2px #000); }
 .wing-seal { aspect-ratio:1; background:var(--jewels) 99% 0/311% 311% no-repeat; }
 .warning .wing-seal { background-position:99% 48.8%; }
 .wing-rank b { display:none; }
@@ -103,13 +130,14 @@
   font:700 .85em/1 var(--font-ui); background:#091818; border:1px solid #d8b16e; padding:0 3px 1px;
 }
 .war-wing.theirs:has(.warning) .wing-rank:not(.warning) span { display:none; }
-.skirmish.resolving .war-wing { opacity:.33; }
-#battle-units-layer { position:absolute; inset:0; }
+.skirmish.resolving .war-wing { opacity:.78; }
+#battle-units-layer { position:absolute; inset:0; z-index:1; }
 .skirmish button.battle-unit-ov {
-  --unit-color:#35d8a1; position:absolute; left:0; top:0; width:var(--card-w); height:var(--card-h); padding:0;
+  --unit-color:#35d8a1; position:absolute; left:0; top:0; padding:0;
+  width:calc(var(--card-w) * var(--body-scale,1)); height:calc(var(--card-h) * var(--body-scale,1));
   font-size:var(--hud-text); line-height:1.12; white-space:nowrap; color:#fff;
   transform-origin:center; transition:opacity .16s; touch-action:manipulation;
-  contain:layout style; will-change:transform;
+  contain:layout style;
 }
 /* During the landing the presentation clock supplies the opacity on each frame. */
 .skirmish:has(> .muster-seal) button.battle-unit-ov { transition:none; }
@@ -121,67 +149,117 @@
 .bu-preview-ring.target-ally { --a:#63ffc0; }
 .bu-preview-ring.target-anchor { --a:#ffe27b; }
 .bu-preview-ring[class*="target-"] { border:2px solid var(--a); box-shadow:0 0 8px var(--a),inset 0 0 10px var(--a); }
-/* Match width to the lane of each card. A boss portrait is scaled by 1.12,
-   and the back line sits 4.7% closer, including in short landscape. */
+/* Fit the closest ranks. Native layout centering keeps the glyphs off a
+   separate, fractionally translated texture, even on the larger boss card. */
 .bu-plate {
-  --plate-cap:calc(var(--lane)*.953 - 4px); --trim:var(--enamel) 20.24% 20.24%/625% 625% no-repeat;
+  --plate-cap:calc(var(--lane)*.953 - 4px);
   display:grid; grid-template-columns:minmax(0,1fr); position:absolute;
-  width:min(calc(113% + 22px),var(--plate-cap)); left:50%; transform:translateX(-50%); bottom:-7px;
-  gap:2px; color:var(--moon); padding:3px clamp(3px,.36vw,8px) 3px; border-radius:4px 2px 8px 2px;
-  background:var(--enamel) .4% 20.24%/625% 625% no-repeat padding-box,
-    var(--trim) border-box;
-  border:1px solid transparent; box-shadow:0 0 0 1px #311d07a1,0 2px 4px #000b,inset 0 0 0 1px #241b0e;
+  width:min(calc(113% + 22px),var(--plate-cap)); inset-inline:-100%; margin-inline:auto; bottom:-.43em;
+  gap:clamp(2px,.14em,5px); color:var(--moon); padding:.17em .3em .22em; border-radius:.32em 2px .38em 2px;
+  background:#061817 padding-box var(--enamel) .4% 20.24%/625% 625% no-repeat;
+  border:clamp(1px,.056vw,2px) solid transparent;
+  border-color:#f9d485 #b17c40 #dc9f49 #ddb369;
+  box-shadow:0 0 0 1px #281905,0 2px 5px #050300db,inset 0 0 0 1px #241b0e;
   container:plate / inline-size;
 }
-.commander-plate .bu-plate { --plate-cap:calc(var(--lane)*.866 - 4px); }
 .bu-legend,.bu-hp-num { display:flex; min-width:0; align-items:center; justify-content:center; }
-.bu-legend { gap:.34em; line-height:1; }
-.bu-legend b { font-size:clamp(11px,9.4cqw,17px); font-weight:500; color:#ffecbe; }
-.bu-plate .bu-hp-num { flex-wrap:wrap; font:700 clamp(12px,10.5cqw,19px)/1.02 Arial,var(--font-ui); color:#fff; font-variant-numeric:tabular-nums; }
-.bu-plate .bu-hp-num.dense { flex-wrap:nowrap; font-size:clamp(10.5px,9.1cqw,16px); letter-spacing:-.04em; }
-.bu-plate .bu-hp-num.ultra-dense { flex-wrap:nowrap; font-size:clamp(10px,8.1cqw,14px); letter-spacing:-.055em; }
-.bu-hp-num em { color:#92eaff; font-style:normal; }
+.bu-legend { gap:.3em; line-height:1.06; text-shadow:0 1px #010808; }
+.bu-legend b { font-size:clamp(11px,9.25cqw,32px); font-weight:600; color:#ffe0a2; }
+.bu-plate .bu-hp-num { gap:.14em; font:700 clamp(12px,11.3cqw,40px)/1.02 Arial,var(--font-ui); color:#fff; font-variant-numeric:tabular-nums; }
+.bu-plate .bu-hp-num.dense { font-size:clamp(11px,9.4cqw,34px); }
+.bu-plate .bu-hp-num.ultra-dense { font-size:clamp(10px,8.1cqw,30px); }
+.bu-hp-num em { color:#89e7ff; font-style:normal; display:inline-flex; align-items:center; font-size:.94em; }
+.bu-hp-num .sigil-shield,.bu-statuses i .sigil-shield {
+  width:1em; height:1em; color:#b1efff; background:#008cd6;
+  clip-path:polygon(50% 4%,92% 16%,92% 54%,77% 80%,50% 98%,23% 80%,8% 54%,8% 16%);
+}
 .bu-hp-track,.bu-rage-track {
-  min-width:0; position:relative; overflow:hidden; height:clamp(5px,.78vh,11px); background:#542a28;
-  box-shadow:inset 0 1px #080d0f,0 1px #533f22;
+  min-width:0; position:relative; overflow:hidden; height:clamp(6px,1vh,20px); background:#542a28;
+  box-shadow:0 0 0 1px #02090b,0 1px #79572a;
 }
 .bu-hp-track i,.bu-rage-track i { position:absolute; inset:0; transform-origin:left; }
 .bu-hp-fill,.bu-echo { transform:scaleX(var(--hp)); }
+.bu-hp-fill,#boss-hp-fill,.boss-top-banner .life {
+  transition:transform calc(.12s / var(--rate,1)) ease-out;
+  box-shadow:inset 0 1px #fff6;
+}
 .bu-hp-fill { background:var(--enamel) .4% .4%/625% 625% no-repeat; }
 .enemy .bu-hp-fill { background:var(--enamel) 20.24% .4%/625% 625% no-repeat; }
-.endangered .bu-plate { --trim:var(--enamel) 40.08% 20.24%/625% 625% no-repeat; box-shadow:0 0 0 1px #a43011d9,0 1px 6px #ff441780; }
-.bu-shield-fill {
-  width:calc(var(--guard) * 100%);
-  /* Reuse a tiny striped tile so the first lunging shield does not compile
-     a repeating gradient as the health plates enter perspective. */
-  background:var(--enamel) 79.76% 99.6%/625% 625% no-repeat,
-    #65bdff url(data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%226%22%20height=%2212%22%3E%3Cpath%20d=%22M4%200l-6%2012M10%200L4%2012%22%20stroke=%22%23c9ffff%22%20stroke-width=%222%22/%3E%3C/svg%3E) repeat;
+.endangered .bu-plate { border-color:#ff8150; box-shadow:0 0 0 1px #a43011d9,0 1px 6px #ff441780; }
+.bu-hp-track .bu-shield-fill {
+  /* Keep the lower half of the life bar visible when guard exceeds HP. */
+  width:calc(var(--guard) * 100%); height:48%; box-shadow:0 1px #103356;
+  transition:width calc(.17s / var(--rate,1)) ease-out;
+  background:#3eaefc url(data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%208%208%22%3E%3Cpath%20d=%22M5%200l-5%208M13%200L8%208%22%20stroke=%22%23d2fbff%22%20stroke-width=%223%22/%3E%3C/svg%3E) repeat-x 0 0/auto 100%;
 }
-.bu-rage-track { height:clamp(2px,.4vh,6px); background:#25242d; }
-.bu-rage-fill { background:var(--enamel) 40.08% .4%/625% 625% no-repeat; transform:scaleX(var(--rage)); transition:transform .17s ease-out; }
+.bu-rage-track { height:clamp(2px,.43vh,9px); background:#3a332c; }
+.bu-rage-fill { background:var(--enamel) 40.08% .4%/625% 625% no-repeat; transform:scaleX(var(--rage)); transition:transform calc(.17s / var(--rate,1)) ease-out; }
 .full-rage .bu-rage-track { box-shadow:0 -1px 5px #f6932469,0 1px 5px #ffbe37; }
 .full-rage .bu-rage-fill::after { content:""; position:absolute; inset:0; background:var(--enamel) 99.6% .4%/625% 625% no-repeat; }
-.bu-signs,.bu-statuses { display:flex; position:absolute; align-items:center; gap:2px; pointer-events:none; }
-.bu-signs { top:-9px; left:50%; transform:translateX(-50%); font-weight:600; }
-.bu-signs span i { font-style:normal; }
-.bu-signs .bu-intent i { color:#ffdf75; margin-right:3px; }
-.bu-signs span,.bu-statuses i {
-  font-style:normal; background:#121b23eb; border:1px solid #c2cbbe80; color:var(--moon);
-  box-shadow:0 1px 3px #030811b8; padding:2px 5px; text-shadow:0 1px 2px #050b13;
+.full-rage .bu-rage-track::after {
+  content:""; position:absolute; inset:0 auto 0 -15%; width:14%; background:#fffce2; box-shadow:0 0 5px #ffd269;
+  animation:rage-flash calc(.56s / var(--rate,1)) ease-out;
 }
-.bu-signs .bu-intent { background:var(--enamel) 59.92% 20.24%/625% 625% no-repeat; color:#ffdac0; border-color:#da9867; border-radius:7px 2px; }
-.bu-signs .bu-intent.danger { background:#a52426; color:#fff; }
+@keyframes rage-flash { to { transform:translateX(850%) skew(-24deg); } }
+/* A tenth of maximum life per notch. The cuts belong to the track, so a
+   falling fill or its delayed trace never changes the ruler. */
+.bu-hp-track::after {
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:url(data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2020%2010%22%20preserveAspectRatio=%22none%22%3E%3Cpath%20d=%22M0%200H1V10H0ZM19%200H20V10H19Z%22%20fill=%22%23051316%22/%3E%3C/svg%3E) 0 0/10% 100%;
+}
+@container plate (min-width:124px) {
+  .bu-legend { justify-content:space-between; padding-inline:.08em; }
+  .bu-legend b { font-size:8.65cqw; }
+  .bu-hp-track,.bu-rage-track { transform:skew(-15deg); border-radius:2px; margin:1px 1.3%; }
+  .bu-hp-track { width:74%; height:clamp(8px,6.7cqw,22px); }
+  .bu-rage-track {
+    position:absolute; width:20%; height:clamp(8px,6.7cqw,22px);
+    bottom:.22em; right:.3em; background:#433226;
+  }
+  .bu-rage-track::before {
+    content:""; position:absolute; inset:0; z-index:1; pointer-events:none;
+    background:url(data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2010%2010%22%20preserveAspectRatio=%22none%22%3E%3Cpath%20d=%22M0%200H1V10H0ZM9%200H10V10H9Z%22%20fill=%22%23051316%22/%3E%3C/svg%3E) 0 0/20% 100%;
+  }
+}
+/* One ledger per card. Prefer the gap above the frame and keep the entire
+   middle of the portrait clear. The same button opens the full grouped list. */
+.bu-band,.bu-signs,.bu-statuses,.bu-group { display:flex; align-items:center; justify-content:center; gap:1px; }
+.bu-band {
+  --stamp-h:calc(var(--tag-size)*1.24 + 2px);
+  --clearance:calc(var(--row-h) - var(--card-h)*.56 - 50% - .43em - 2px);
+  position:absolute; inset-inline:-100%; margin-inline:auto; width:calc(var(--lane)*.953 - 3px);
+  bottom:calc(100% + clamp(-3px,var(--clearance) - var(--stamp-h),3px));
+  height:var(--stamp-h); white-space:nowrap; pointer-events:none;
+}
+.bu-band>:empty { display:none; }
+.battle-unit-ov:not(.is-gone) .bu-band>:not(:empty) { pointer-events:auto; }
+.bu-band :where(.bu-signs span,.bu-creation i,.bu-group strong,.bu-group i) {
+  display:inline-flex; align-items:center; justify-content:center; height:var(--stamp-h); padding:0 .14em;
+  font:700 var(--tag-size)/1 Arial,var(--font-ui); border:1px solid transparent;
+  box-shadow:0 1px 3px #030811cf; text-shadow:0 1px #050b13; letter-spacing:0;
+}
+.bu-band .bu-group strong { color:#082c21; background:#98f6cb; border-color:#daffeb; border-radius:.47em 1px 1px .1em; text-shadow:none; }
+.bu-band .bu-group.bad strong { color:#481103; background:#ff997a; border-color:#ffe2ca; border-radius:.1em 1px 1px .47em; }
+.bu-band .bu-creation i { border-color:#91dffa; border-radius:.46em 2px; color:#dcfaff; background:#0e344a; }
+.bu-band .bu-creation i.whole { color:#fff3a1; border-color:#ffe17e; box-shadow:0 0 6px #78ffd3; }
+.bu-signs .bu-intent.danger { background:#9f2018; color:#fff8c4; border-color:#ffd581; border-radius:.44em 2px; box-shadow:0 0 0 1px #6c0e03,0 2px 5px #1e0b08; }
 .bu-signs .bu-plan { color:#ffe896; background:#643a1bf7; border-color:#ffd07f; }
 .bu-signs .bu-plan.exclusive { background:#532969f7; color:#ffdbff; border-color:#efa6fc; }
 .bu-signs .bu-anchor-pin { color:#271411; background:var(--enamel) 79.76% 20.24%/625% 625% no-repeat; border-color:#fff0aa; text-shadow:none; border-radius:8px 2px; }
-.bu-statuses { flex-direction:column; left:calc(100% + 3px); top:13%; align-items:flex-start; }
-.bu-statuses i { font-size:.91em; padding:2px; }
-.bu-statuses i.bad,.war-status .bad { color:#ffb6a6; background:#43171af5; }
-.bu-statuses i.good,.war-status .good { color:#a2ffdf; background:#043430f7; }
+.bu-statuses i { border-radius:2px .3em; }
+.bu-statuses i .sigil { width:1em; height:1em; margin-right:.12em; }
+.bu-statuses i.bad,.war-status .bad { color:#ffd5be; background:#400f0e; border-color:#e47d53; }
+.bu-statuses i.good,.war-status .good { color:#c9ffe4; background:#032921; border-color:#75b699; }
+.bu-statuses i.bad .sigil { color:#ff7650; }
+.bu-statuses i.good .sigil:not(.sigil-shield) { color:#64ffa9; }
+.bu-statuses i,.bu-signs span,.bu-creation i {
+  animation:war-stamp calc(.2s / var(--rate,1)) ease-out;
+}
+@keyframes war-stamp { from { opacity:.45; transform:translateY(-.22em); } }
 .bu-statuses :is(.bound,.mark,.charged) {
   border-radius:2px 7px; font-weight:700; border-color:currentColor;
 }
-.bu-statuses i.bound { background:#821f22; color:#fff1cf; border-left:3px solid #ff9873; }
+.bu-statuses i.bound { background:#821f22; color:#fff1cf; border-color:#ff9873; }
 .bu-statuses i.charged {
   color:#ffe199; border-color:#ffdc92; box-shadow:inset 0 -2px #eec67b80,0 1px 4px #040910;
 }
@@ -189,20 +267,25 @@
   transition-duration:calc(.16s / var(--rate,1));
   transition-delay:calc(.48s / var(--rate,1)); }
 .battle-unit-ov .bu-signs,.battle-unit-ov .bu-statuses { transition:opacity .2s; }
-.skirmish.resolving .bu-signs :is(.bu-intent:not(.danger),.bu-plan),.skirmish.resolving .bu-statuses { opacity:.15; }
+.skirmish.resolving .battle-unit-ov:not(.contact-target) .bu-signs .bu-plan { opacity:.75; }
 .skirmish.focusing .war-wing { opacity:.05; }
 .skirmish .battle-unit-ov.contact-target:not(.in-action) { opacity:1; }
 .lateral .bu-plate {
-  left:100%; top:54%; bottom:auto; transform:translateY(-50%);
+  left:100%; right:auto; top:54%; bottom:auto; transform:translateY(-50%);
   width:calc(var(--lane)*.46); min-width:0; max-width:93px; padding:3px 4px;
   background:var(--enamel) 99.6% 20.24%/625% 625% no-repeat; border-color:#ae885672;
   border-radius:0 7px 7px 0;
 }
 .lateral .bu-legend { flex-wrap:wrap; gap:1px 6px; }
 .lateral .bu-legend b { flex-basis:100%; }
-.lateral .bu-signs { top:-3px; right:91%; left:auto; transform:none; z-index:1; flex-direction:column-reverse; align-items:end; }
-.lateral .bu-statuses { left:auto; right:100%; top:0; }
-.lateral .bu-signs span { padding:0 3px; }
+/* On almost square, short boards the health plate is already on the right. */
+.lateral .bu-band {
+  --stamp-h:14px; inset:auto calc(100% + 2px) 0 auto; width:max-content; height:100%;
+  flex-direction:column; align-items:flex-end;
+}
+.lateral .bu-statuses { flex-direction:column; align-items:flex-end; }
+.lateral .bu-band :is(.bu-signs span,.bu-creation i,.bu-group strong) { padding-inline:1px; }
+
 
 /* Keep both decks reachable; only the planning controls can cover the hand. */
 .battle-hand-dock {
@@ -266,10 +349,10 @@
 }
 #card-preview-callout-host { position:absolute; inset:0; z-index:24; pointer-events:none; }
 .skirmish:has(.has-cast-ready) #card-preview-callout-host { visibility:hidden; }
-/* VIS-004: Center desktop hover preview in the open center arena lane above
-   the hand dock so it never covers player units on the left. */
+/* Leave room above the desktop dock for the armed card's 24% lift,
+   6% growth above its pivot, and the outline and tilt at the outer edge. */
 .card-preview-callout {
-  position:absolute; left:50%; transform:translateX(-50%); bottom:calc(var(--dock-h) + 1.4vh);
+  position:absolute; left:50%; transform:translateX(-50%); bottom:calc(var(--dock-h) + var(--fan-h)*.31 + 14px);
   display:flex; flex-direction:column; gap:9px; padding:14px;
   width:min(30vw,410px); max-height:51%; color:var(--paper); background:var(--panel-src);
   border:1px solid var(--gold); box-shadow:0 7px 24px #0009; font-size:var(--reading); text-align:left;
@@ -298,6 +381,12 @@
 .dossier-top .artwork { width:clamp(74px,15vw,113px); }
 .dossier-top { display:flex; gap:17px; align-items:center; }
 .war-status { display:flex; flex-wrap:wrap; gap:6px; margin-block:12px; }
+.war-status.status-set { border-left:2px solid; padding:0 .55em; }
+.war-status.status-set.good { color:#98f6cb; }
+.war-status.status-set.bad { color:#ffac92; }
+.war-status.status-set>h4 { flex-basis:100%; display:flex; flex-wrap:wrap; align-items:center; gap:2px 1em; font-size:var(--small); }
+.status-set>h4 small { font-size:max(12px,.86em); font-weight:400; color:#dccdad; }
+.dossier-top+.battle-alert { margin-top:12px; }
 .war-status>span { padding:3px 9px; font-size:var(--small); border:1px solid var(--hair); }
 .dossier-readout,.reading-orders .order-row .order-signs { display:flex; flex-wrap:wrap; column-gap:.8em; }
 .dossier-readout span { white-space:nowrap; }
@@ -335,7 +424,7 @@
   .wing-rank small { font-size:12px; }
   .skirmish #btn-war-room span { display:none; }
   .skirmish #btn-toggle-auto { min-width:72px; }
-  .card-preview-callout { width:min(34vw,390px); bottom:calc(var(--dock-h) + 1.2vh); font-size:14px; }
+  .card-preview-callout { width:min(34vw,390px); font-size:14px; }
   .skirmish .prepare-card button { padding-inline:9px; }
 }
 @media(max-width:1090px),(max-height:520px) {
@@ -368,11 +457,8 @@
   .boss-top-banner b { font-size:21px; }
   .boss-hp-track { height:10px; margin-top:3px; }
   .skirmish .war-court .boss-top-banner:active { transform:translateX(-50%); }
-  .bu-statuses { left:95%; top:15%; gap:1px; }
-  .bu-statuses i { padding:2px 1px; }
-  .bu-signs span { padding:1px 4px; line-height:1.05; }
 }
-@media(max-width:599px) {
+@media(max-width:599px),(max-height:520px) and (max-width:814px) {
   .war-court:has(#boss-banner) { padding-bottom:30px; }
   .skirmish .war-court .boss-top-banner:not([hidden]) {
     bottom:0; width:min(440px,83vw); min-height:29px;
@@ -383,10 +469,6 @@
 }
 @media(max-width:650px) {
   .reading-orders { grid-template-columns:1fr; }
-  .bu-statuses { left:auto; right:-9%; top:18%; align-items:flex-end; gap:0; }
-  .bu-statuses i { padding:1px 2px; font-size:11px; }
-  .bu-statuses i:nth-child(n+2) { display:none; }
-  .lateral .bu-statuses { top:auto; bottom:0; }
   .skirmish .war-court #btn-war-room span { display:none; }
   .card-preview-callout { font-size:14px; padding:11px; gap:6px; }
   .card-preview-callout header>span:last-child { font-size:12px; }
@@ -396,7 +478,6 @@
   .skirmish .war-court button { min-width:34px; }
   .skirmish #btn-toggle-auto { min-width:66px; }
   .battle-controls,.battle-heading { gap:3px; }
-  .bu-signs span { padding:1px 3px; }
 }
 .portrait .battle-hand-dock { grid-template-columns:1fr 1fr; grid-template-rows:1fr 49px; }
 .portrait .hand-fan-stage { grid-row:1; grid-column:1/-1; }
@@ -440,64 +521,65 @@
 .skirmish.narrow .bu-plate { gap:1px; width:var(--plate-cap); padding:2px 3px; bottom:-5px; }
 .narrow .bu-hp-num { font-size:12px; }
 .narrow .bu-legend { gap:0; }
-.narrow .bu-statuses { top:19%; left:auto; right:-6px; }
-.narrow .bu-statuses i { padding:1px 2px; font-size:11px; }
-.narrow .bu-statuses i:nth-child(n+2) { display:none; }
-.narrow:not(.mini) .bu-signs:has(.bu-anchor-pin)+.bu-statuses { top:auto; bottom:28%; }
-.skirmish:not(.lateral) .bu-legend b { text-shadow:1px 1px 2px #000; }
-@container plate (max-width:111px) {
+.skirmish:not(.lateral) .bu-legend b { text-shadow:0 1px #000; }
+@container plate (max-width:123px) {
   .skirmish:not(.lateral) .bu-legend b {
-    position:absolute; left:calc(50% - var(--card-w)/2 - 10px); bottom:calc(100% - 1px);
+    position:absolute; left:max(0px,calc(50% - var(--card-w)/2 - 10px)); bottom:calc(100% - 1px);
     writing-mode:vertical-rl; padding:3px 1px; line-height:1.1; letter-spacing:.04em; font-size:clamp(11px,.89vw,15px); color:#ffefc6;
     background:var(--enamel) 79.76% 59.92%/625% 625% no-repeat; border-top:1px solid #ffdf92;
     box-shadow:0 0 0 1px #553512ab,1px 2px 2px #03101182;
   }
   .skirmish:not(.lateral) .enemy .bu-legend b { background:var(--enamel) 99.6% 59.92%/625% 625% no-repeat; }
-  .mini:not(.lateral) .bu-legend b { left:calc(50% - var(--card-w)/2 - 12px); line-height:1.02; padding:1px; letter-spacing:0; }
-  .skirmish:not(.lateral) .bu-hp-num { font-size:clamp(12px,1.05vw,16px); }
+  .skirmish.mini:not(.lateral) .bu-legend b { left:0; line-height:1; font-size:10px; padding:0 1px; letter-spacing:0; }
+  .skirmish:not(.lateral) .bu-hp-num { font-size:clamp(12px,13.5cqw,16px); }
+  .skirmish:not(.lateral) .bu-hp-num.ultra-dense { font-size:12.5cqw; }
 }
 @container plate (max-width:72px) {
   .bu-hp-num { letter-spacing:-.025em; }
+  .bu-hp-track::after { display:none; }
 }
-.mini .bu-plate { gap:1px; }
-.mini .bu-signs span { padding:1px 2px; }
+.skirmish.mini .bu-plate { gap:1px; padding:1px 2px; bottom:-6px; }
 .mini .bu-plate .bu-hp-num { font-size:11px; }
 /* The five-digit life and guard values share the baseline, including
    when a shield crosses 10,000 during the opening array or on high Endless bosses. */
-@container plate (min-width:53px) and (max-width:111px) {
-  .skirmish .has-shield .bu-hp-num.ultra-dense {
-    flex-wrap:nowrap; font-size:clamp(10px,13cqw,12px);
-    transform:scaleX(.86); letter-spacing:-.045em;
-  }
+@container plate (max-width:85px) {
+  .bu-hp-num .sigil-shield { display:none; }
+  .skirmish .has-shield .bu-hp-num { font-size:min(15.75cqw,13px); gap:.04em; }
+  .skirmish .has-shield .bu-hp-num.ultra-dense { font-size:14.8cqw; }
 }
-@container plate (min-width:53px) and (max-width:78px) {
-  .skirmish .has-shield .bu-hp-num {
-    flex-wrap:nowrap; font-size:clamp(11px,17cqw,12px);
-    transform:scaleX(.84); letter-spacing:-.03em;
-  }
+@container plate (max-width:65px) {
+  .skirmish .has-shield .bu-hp-num { font-size:17.9cqw; letter-spacing:-.048em; }
+  .skirmish .has-shield .bu-hp-num.ultra-dense { font-size:16.1cqw; }
 }
-.narrow .bu-signs { left:57%; top:-10px; white-space:nowrap; }
-.narrow .bu-signs span { padding:1px 3px; }
-.narrow .bu-anchor-pin { position:absolute; right:-6px; top:calc(100% + 2px); translate:40% 0; }
-.narrow .bu-anchor-pin i { display:none; }
-.mini .bu-signs { left:60%; top:-9px; }
-.mini.narrow .bu-statuses { right:-10px; top:18%; }
-.mini.narrow .bu-signs .bu-anchor-pin { right:100%; top:0; translate:none; }
-.mini .bu-signs .bu-intent { white-space:nowrap; min-width:2.38em; }
-.narrow .bu-signs .bu-intent.danger i { display:none; }
-.narrow .bu-signs .bu-anchor-pin:only-child { top:2px; }
-
+/* Very short ranks have only a few pixels between the previous life
+   plate and the card's gilt edge. Let the stamps meet that edge. */
+.skirmish:not(.split,.lateral) .bu-band {
+  --stamp-h:clamp(14px,calc(var(--tag-size) + 3px),20px);
+  bottom:calc(100% - 2px);
+}
+.skirmish.mini:not(.lateral) .bu-band { --stamp-h:13px; bottom:calc(100% - 2px); }
+.skirmish.mini:not(.lateral) .bu-plate { bottom:-4px; }
+.skirmish:not(.split,.lateral) .compact-wing { min-height:18px; padding-block:0; }
+.long-name .bu-band { padding-left:14px; }
+.narrow .bu-band :is(.bu-signs span,.bu-creation i,.bu-group strong,.bu-group i) { padding:0; }
+.small-tags .bu-band :is(.bu-signs span,.bu-creation i,.bu-group strong,.bu-group i) {
+  padding:0; border-width:0; box-shadow:inset 0 0 0 .5px #fffa,0 1px 2px #000b; border-radius:2px;
+}
+.side-life .bu-creation,.side-flags .bu-signs>span:first-child {
+  position:absolute; top:calc(100% + 1px); right:-2px;
+}
+.side-life .bu-creation i {
+  writing-mode:vertical-rl; text-orientation:upright; height:auto;
+  font-size:10px; width:11px; padding:1px 0; border-width:0;
+}
+.side-flags .bu-signs>span:first-child { font-size:10px; width:11px; height:11px; right:-3px; }
+.side-flags.side-life .bu-creation { top:calc(100% + 13px); }
 @media(max-height:450px) {
   .shallow .bu-hp-track { height:4px; }
-  .shallow .bu-signs span { font-size:11px; }
-  .shallow.mini .bu-statuses { right:-5px; top:15%; }
-  .shallow.mini .player .bu-statuses { right:-8px; }
-  .shallow.mini .bu-signs:empty+.bu-statuses { top:-7px; }
-  .shallow .bu-statuses i:not(.bound,.mark,.charged) { display:none; }
 }
-@media(max-height:349px) {
-  .mini.shallow .bu-creation { top:-7px; left:-7px; }
-  .mini.shallow .bu-creation i { padding-inline:2px; }
+@media(max-height:360px) {
+  .skirmish.shallow .compact-wing { min-height:13px; height:13px; top:var(--header-h); padding-block:0; }
+  .skirmish.shallow .compact-wing .cw-danger { border:none; }
 }
 body.calm .skirmish * { transition-duration:0s!important; }
 
@@ -521,27 +603,36 @@ body.calm .skirmish * { transition-duration:0s!important; }
 @media(max-width:710px) { .muster-seal { font-size:29px; } }
 
 #battle-intent-layer,.intent-guide,.intent-guide svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-#battle-intent-layer { z-index:7; }
-.intent-guide { --ink:#ffd67f; --stroke:#902616; }
-.intent-guide.urgent { --ink:#ff9874; --stroke:#871313; }
-.intent-guide svg { filter:drop-shadow(0 1px 1px #1b0903de); }
-.intent-guide path { stroke:var(--ink); stroke-width:2.5; fill:none; stroke-dasharray:1 1.45; stroke-linecap:round;
-  animation:trace-plan 1.2s linear infinite; }
-.intent-guide polygon { fill:var(--ink); stroke:var(--stroke); }
-.intent-guide rect { stroke:var(--ink); stroke-width:2; fill:#ff94101a; }
+#battle-intent-layer { z-index:0; }
+.intent-guide { --ink:#ffdf87; --stroke:#7e2d10; }
+.intent-guide.urgent { --ink:#ff906b; --stroke:#871313; }
+.intent-guide svg { filter:drop-shadow(0 1px 1px #1b0903); }
+.intent-guide path { stroke:var(--ink); stroke-width:clamp(2px,.18vw,6px); fill:none; stroke-dasharray:1 1.45; stroke-linecap:round;
+  animation:trace-plan .95s linear infinite; }
+.intent-guide polygon { fill:#fff6be; stroke:var(--stroke); }
+.intent-guide rect { stroke:var(--ink); stroke-width:clamp(2px,.18vw,6px); fill:#ff94101a; }
 .intent-guide>div {
-  position:absolute; top:calc(var(--header-h) + 1vh); left:50%; transform:translateX(-50%);
+  position:absolute; top:calc(var(--header-h) + 1vh); inset-inline:0; margin-inline:auto; width:max-content;
   text-align:center; background:var(--enamel) .4% 99.6%/625% 625% no-repeat;
-  color:var(--ink); padding:6px 5em; text-shadow:0 2px 2px #070209;
+  color:var(--ink); padding:.3em 5em; text-shadow:0 1px #070209; font-size:var(--hud-text);
 }
-.intent-guide>div small { display:block; color:var(--ink); }
-.intent-guide>div b { font:400 clamp(19px,1.8vw,34px)/1.15 var(--brush); }
+.intent-guide>div small { display:block; color:var(--ink); font-size:1em; font-weight:600; }
+.intent-guide>div b { font:400 clamp(19px,1.9vw,61px)/1.15 var(--brush); color:#ffeed2; }
 @keyframes trace-plan { to { stroke-dashoffset:-7.35; } }
-@media(max-width:830px),(max-height:505px) {
-  .intent-guide>div { padding:3px 1.5em; top:calc(var(--header-h) + 2px); }
-  .intent-guide>div small { font-size:11px; }
-  .intent-guide>div b { font-size:16px; }
-  .skirmish:not(.split) .intent-guide>div { top:calc(var(--header-h) + var(--row-h)*2.06); transform:translate(-50%,-50%); }
+@media(max-width:1090px),(max-height:520px) {
+  .skirmish:has(.intent-guide) .compact-wing { visibility:hidden; }
+  .intent-guide>div {
+    top:var(--header-h); padding:0 1em; height:22px; display:flex; align-items:center; gap:.62em;
+    background:#25130bf7; border:1px solid #b07e42; border-radius:8px 2px;
+  }
+  .intent-guide>div small { font-size:12px; }
+  .intent-guide>div b { font:600 13px/1 var(--font-ui); }
+}
+@media(max-height:360px) {
+  .split .intent-guide>div {
+    top:var(--header-h); height:13px; border-radius:3px; padding:0 7px;
+  }
+  .split .intent-guide>div :is(small,b) { font-size:11px; line-height:1; }
 }
 body.calm .intent-guide path,body.calm .lotus-jewel { animation:none; }
 
@@ -564,10 +655,10 @@ body.calm .intent-guide path,body.calm .lotus-jewel { animation:none; }
   .boss-top-banner.paired button>span { gap:4px; }
 }
 
-.bu-creation { position:absolute; left:1%; top:4%; pointer-events:none; }
-.bu-creation i {
-  display:block; padding:2px 4px; border:1px solid #8eedce; border-radius:2px 8px;
-  font:700 clamp(11px,1vw,16px)/1 var(--font-ui); color:#caffe8;
-  background:#06342f; box-shadow:0 1px 3px #000c;
+body.calm .skirmish :is(.bu-statuses i,.bu-signs span,.bu-creation i,#cycle-speed),
+body.calm .skirmish .rates button::before,body.calm .bu-rage-track::after { animation:none; }
+@media(prefers-reduced-motion:reduce) {
+  .skirmish :is(.bu-statuses i,.bu-signs span,.bu-creation i,#cycle-speed,.intent-guide path),
+  .skirmish .rates button::before,.bu-rage-track::after { animation:none!important; }
+  .bu-plate i,.boss-hp-track i { transition:none!important; }
 }
-.bu-creation i.whole { color:#fff3a1; border-color:#ffe17e; box-shadow:0 0 7px #78ffd3; }

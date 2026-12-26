@@ -25,10 +25,9 @@ def approved_assets() -> set[str]:
     files = {'ui/omensEast.webp', 'ui/omensWest.webp', 'ui/immortals.webp', 'ui/visions.png', 'ui/realms.png', 'bgm/bgm_menu.m4a', 'bgm/bgm_battle.m4a', 'ui/regalia.png', 'ui/waves.png', 'ui/daoyuan.webp', 'ui/icons.png', 'ui/scroll.png', 'ui/washes.png', 'ui/dais.png', 'ui/omens.png', 'ui/jewels.png', 'ui/register.png', 'ui/dragoncase.png', 'ui/aureoles.png', 'ui/ascension.png', 'ui/cirrus.png', 'ui/ming.png', 'ui/portal.png', 'ui/lacquer.png', 'ui/medallions.png', 'ui/skyarchive.png', 'ui/invocations.png', 'ui/caskets.png', 'ui/oracle.png', 'ui/clasps.png', 'ui/writ.png', 'ui/votives.png', 'ui/cinnabar.png', 'ui/pillars.png', 'ui/axes.png', 'ui/dawn.png', 'ui/enamel.png', 'ui/glaives.png', 'ui/tempest.png', 'ui/inks.png', 'ui/edicts.png', 'ui/swords.png', 'ui/crest.png', 'ui/decrees.png',
              'card_back.png', 'card_back_mask.png', 'cards_mask_atlas.png', 'cards_figure_atlas.png', 'treasures_mask_atlas.png',
              'scenes/altar.png', 'scenes/life.png', 'type/ma-shan-zheng.woff2', 'type/ma-shan-zheng-extended.woff2', 'type/OFL.txt'}
-    files.update({'ui/incarnations.webp', 'ui/brushfire.webp', 'ui/heavens.webp', 'ui/sacraments.webp'})
-    files.update({'ui/firmament.webp','ui/gestures.webp','ui/streaks.webp','ui/brocade.webp'})
+    files.update({'ui/incarnations.webp', 'ui/brushfire.webp', 'ui/sacraments.webp', 'ui/genesis.webp', 'ui/realms.webp', 'ui/omens.webp', 'ui/empyrean.webp', 'ui/pilgrimage.webp', 'ui/tutelary.webp', 'ui/genesis-sky.webp'})
+    files.update({'ui/streaks.webp','ui/brocade.webp'})
     files.update({'ui/impact-seals.webp', 'ui/fanfare.webp'})
-    files.update({'ui/terraces.webp'})
     files.update({'ui/hunters.webp'})
     files.update({'ui/instruments.webp'})
     files.update({'ui/leaves.webp'})
@@ -36,7 +35,6 @@ def approved_assets() -> set[str]:
     files.update({'ui/tablets.webp'})
     files.update({'ui/offerings.webp', 'ui/arsenal.png'})
     files.update({'ui/strikes.webp', 'ui/assault.webp', 'ui/poles.png', 'ui/companions.webp', 'ui/epiphanies.webp'})
-    files.update({'ui/origins.webp', 'ui/immortality.webp', 'ui/abyss.webp'})
     files.update(f'{atlas}_atlas.{suffix}' for atlas in ['cards','treasures','fx','props']
                  for suffix in ('png', 'json'))
     files.update(f'scenes/{scene}_{layer}.png' for scene in SCENES for layer in ('far','mid','fg','ink'))
@@ -60,7 +58,7 @@ def verify(src: Path) -> dict[str, bytes]:
             raise ValueError(f'Linked file or directory: {disk}')
         if disk.is_file():
             files[disk.relative_to(src).as_posix()] = disk
-    expected = approved_assets() | {'index.html'}
+    expected = approved_assets() | {'index.html', 'THIRD_PARTY_LICENSES.md'}
     for ext in ('js','css'):
         entry = [key for key in files if re.fullmatch(r'assets/index-[\w-]+\.'+ext, key)]
         if len(entry) != 1:
@@ -73,7 +71,10 @@ def verify(src: Path) -> dict[str, bytes]:
     for name, data in payload.items():
         if name.endswith(('.js','.css','.html')):
             continue
-        if name.startswith('assets/sfx/'):
+        if name == 'THIRD_PARTY_LICENSES.md':
+            if data != (ROOT/name).read_bytes():
+                raise ValueError('Stale credit notices')
+        elif name.startswith('assets/sfx/'):
             if sha256(data).hexdigest() != SOUNDS[Path(name).name]:
                 raise ValueError('Unapproved sample: '+name)
         elif data != (ROOT/'public'/name).read_bytes():
@@ -191,7 +192,9 @@ def standalone(files: dict[str,bytes]) -> bytes:
     icon = 'assets/pack_primordial.png'
     replace_once(f'href="./{icon}"', f'href="{uri(icon)}"')
     css = re.sub(r'url\(\.\./(assets/[\w./-]+)\)', lambda m:'url('+uri(m[1])+')', css)
-    if re.search(r'url\((?!data:|#)', css) or '</style' in css.lower():
+    # Vite quotes inline SVGs that contain spaces. Only embedded data and
+    # same-document fragments may remain after replacing bundled assets.
+    if re.search(r"""url\((?!\s*["']?(?:data:|#))""", css, re.I) or '</style' in css.lower():
         raise ValueError('Unresolved CSS dependency')
     page = re.sub(r'\s*<link rel="modulepreload"[^>]*>', '', page)
     replace_once(f'<link rel="stylesheet" crossorigin href="./{entry_css}">', f'<style>{css}</style>')

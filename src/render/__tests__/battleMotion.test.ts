@@ -12,6 +12,7 @@ import { arenaProjection } from '../../ui/battlePresentation';
 import type { BattleEvent, BattleState } from '../../types';
 import { BattleChoreographer, calloutLifetime, calloutSpeed, type ChoreoCallbacks, type FloatingCallout, type UnitVisualState } from '../choreographer';
 import { FxSystem } from '../fxSystem';
+import { genesisPose } from '../battleHeavenfall';
 import { formationCaption, SkillTrack, type Cast, type Damage } from '../battleMotion';
 import { drawAction, drawChargedEdge, meleePose, playImpact } from '../battleActionFx';
 import { paintOmen } from '../battleOmen';
@@ -65,9 +66,11 @@ function timeline(events: BattleEvent[], state?: BattleState) {
     onAudioCue: cue => write(cue), onBattleEnded: () => write('result'),
     onEventDispatched: ev => {
       dispatched.push(ev);
+      write(ev.type);
+    },
+    onEventPresented: ev => {
       if (ev.type === 'death') alive.delete(ev.targetUid);
       if (ev.type === 'heal') alive.add(ev.targetUid);
-      write(ev.type);
     },
   };
   director.enqueue(events);
@@ -149,7 +152,7 @@ describe('Causal battle choreography', () => {
       expect(first.phase).toBe(speed === 3 ? 'windup' : 'cut');
       const ids = new Set<number>();
       // Two consecutive cinematic cuts, plus the recovery after each cast.
-      while (s.director.isBusy() && s.time() < 11) {
+      while (s.director.isBusy() && s.time() < 14) {
         s.step(speed);
         const brief = s.director.brief;
         if (!brief) continue;
@@ -204,7 +207,7 @@ describe('Causal battle choreography', () => {
       v.x = v.baseX = pos.x;
       v.y = v.baseY = pos.y;
     }
-    for (let i = 0; i < 200 && s.dispatched.length < 2; i++) s.step();
+    for (let i = 0; i < 60 * 5 && s.dispatched.length < 2; i++) s.step();
     const before = s.FX.actionFrame!.action.time;
     const stop = s.director.hitstopTimer;
     expect(stop).toBeGreaterThan(0);
@@ -862,7 +865,7 @@ describe('Causal battle choreography', () => {
     }
   });
 
-  it('keeps six hand-held spear contacts and two successive bindings synchronized with their own audio cues', () => {
+  it('times six wheel contacts or one column binding with the correct number of audio cues', () => {
     for (const kind of ['ultimate', 'exclusive'] as const) {
       const targets = kind === 'exclusive' ? ['target', 'target', 'left', 'left', 'right', 'right'] : ['target', 'rear'];
       const ev = [cast('nezha', kind), ...targets.map(hit)];
@@ -884,6 +887,13 @@ describe('Causal battle choreography', () => {
         s.step(1, false, false, index % 2 ? .053 : .017);
         if (s.dispatched.length <= 1 + index) continue;
         const f = s.FX.actionFrame!;
+        if (f.action.volley) {
+          expect(kind).toBe('ultimate');
+          expect(f.receivers).toEqual(targets.map(id=>({x:s.visuals.get(id)!.baseX,y:s.visuals.get(id)!.baseY})));
+          expect(s.dispatched).toEqual(ev);
+          index=targets.length;
+          continue;
+        }
         const shot = kind === 'exclusive' ? trinityPose(f, f.launch) : sashPose(f);
         const victim = s.visuals.get(targets[index])!;
         expect(shot.tip.x).toBeCloseTo(victim.x, 5);
@@ -898,7 +908,8 @@ describe('Causal battle choreography', () => {
         }
         index++;
       }
-      expect(cues).toEqual(targets.flatMap((_, i) => ['swing', 'impact'].map(c => [c, i, i === targets.length - 1].join(':'))));
+      expect(cues).toEqual(kind==='ultimate'?['swing:0:true','impact:0:true']:
+        targets.flatMap((_, i) => ['swing', 'impact'].map(c => [c, i, i === targets.length - 1].join(':'))));
       expect(s.dispatched).toEqual(ev);
     }
   });
@@ -933,7 +944,8 @@ describe('Causal battle choreography', () => {
       const f = s.FX.actionFrame;
       if (f) drawChargedEdge(gl, f);
     }
-    expect(maxDim).toBeGreaterThan(.72);
+    expect(maxDim).toBeGreaterThan(.35);
+    expect(maxDim).toBeLessThanOrEqual(.5);
     expect([...strokes]).toEqual([0, 1, 2, 3, 4, 5]);
     expect(s.dispatched).toEqual(events);
     expect(s.callouts.filter(n => n.targetUid === 'actor').map(n => n.text)).toEqual(['攻击↑ · 速度↑']);
@@ -1064,40 +1076,154 @@ describe('Causal battle choreography', () => {
     expect(s.callouts.filter(n => n.value === '+271').map(n => n.targetUid)).toEqual(recipients);
   });
 
-  it('bridges column changes from the previous contact without mirroring or moving the handle across the board', () => {
-    const targets = ['target', 'left', 'right'];
-    const ev = [{ ...cast('pangu'), targetUids: targets }, ...targets.map(hit)];
-    const s = timeline(ev);
-    s.visuals.set('left', visual(408, 243));
-    s.visuals.set('right', visual(872, 243));
-    let previous: { x: number; y: number; index: number; handle: { x: number; y: number } } | undefined;
-    let changes = 0;
-    while (s.director.isBusy() && s.time() < 8) {
-      s.step();
-      const frame = s.FX.actionFrame;
-      if (!frame) continue;
-      const { actor, action, launch } = frame;
-      const axe = meleePose(frame, launch);
-      const handle = axe.center;
-      if (previous) {
-        const travel = Math.hypot(previous.x - actor.x, previous.y - actor.y);
-        expect(travel).toBeLessThan(50);
-        if (previous.index !== action.index) {
-          expect(travel).toBeCloseTo(0, 4);
-          expect(Math.hypot(handle.x - previous.handle.x, handle.y - previous.handle.y)).toBeLessThan(1);
-          changes++;
-        }
+  it('lands one axe at the centroid and applies every hit and its rider on that frame', () => {
+    const targets = ['target','left','right'];
+    const castEvent = {...cast('pangu'),targetUids:targets};
+    const hits = targets.flatMap(id => [hit(id), {...hit(id), isReaction:true, bonusLabel:'斧罡'}]);
+    const events = [castEvent,...hits];
+    for(const [w,h] of [[1280,720],[390,844]]){
+      const s=timeline(events);
+      const board=s.director.arena=battleLayout(w,h,false);
+      const points=targets.map((id,i)=>{
+        const p=board.coordinates('enemy',i+3);
+        s.visuals.set(id,visual(p.x,p.y));
+        return p;
+      });
+      const mid=(k:'x'|'y')=>points.reduce((n,p)=>n+p[k],0)/points.length;
+      let at=0;
+      while(s.director.isBusy() && s.time()<8){
+        s.step();
+        const frame=s.FX.actionFrame;
+        if(!frame || frame.action.phase!=='recovery' || at)continue;
+        at=s.time();
+        const axe=genesisPose({...frame,width:w,height:h});
+        expect(axe.edge.x).toBeCloseTo(mid('x'),4);
+        expect(axe.edge.y).toBeCloseTo(mid('y'),4);
+        expect(frame.receivers).toHaveLength(3);
+        expect(s.director.brief!.delivered).toEqual(hits);
       }
-      if (launch === 1 && !frame.recover) {
-        const c = Math.cos(axe.angle) * axe.width / 96, d = Math.sin(axe.angle) * axe.width / 96;
-        expect(handle.x + 42 * c + 5 * d).toBeCloseTo(frame.target.x, 4);
-        expect(handle.y + 42 * d - 5 * c).toBeCloseTo(frame.target.y, 4);
-      }
-      previous = { x: actor.x, y: actor.y, index: action.index, handle };
+      expect(at).toBeGreaterThan(0);
+      expect(s.log.filter(l=>l.name==='damage').map(l=>l.time)).toEqual(hits.map(()=>at));
+      expect(s.log.filter(l=>l.name==='impact')).toHaveLength(1);
+      expect(s.dispatched).toEqual(events);
+      expect(s.director.isBusy()).toBe(false);
     }
-    expect(changes).toBe(2);
-    expect(s.dispatched).toEqual(ev);
-    expect(s.director.isBusy()).toBe(false);
+  });
+
+  it.each([1,2] as const)('reveals each victim and then the tally on the same clock at %i×',speed=>{
+    const ids=['target','ll','cr','rr','lr','rl'];
+    const events=[{...cast('pangu'),targetUids:ids},...ids.map(hit)];
+    const s=timeline(events);
+    ids.forEach((uid,i)=>s.visuals.set(uid,visual(700+(i%3)*148,175+Math.floor(i/3)*174)));
+    const notes:number[]=[];
+    s.callbacks.onReadout=rank=>notes.push(rank);
+    const shown=new Set<number>();
+    while(s.director.isBusy() && s.time()<11) {
+      s.step(speed);
+      const read=s.director.brief?.revealed;
+      expect(s.director.hitstopTimer).toBeLessThan(.04);
+      if(read)shown.add(read.length);
+    }
+    const amounts=s.callouts.filter(c=>c.stroke==='ultimate');
+    const times=amounts.map(c=>c.revealAfter!).sort((x,y)=>x-y);
+    // Hit the central card, then the symmetric flanks, the opposite
+    // centre, and both distant corners. No artificial turn per target.
+    expect(times[0]).toBeCloseTo(.054);
+    expect(times[1]).toBeCloseTo(times[2]);
+    expect(times[4]).toBeCloseTo(times[5]);
+    expect(times[1]).toBeGreaterThan(times[0]);
+    expect(times[3]).toBeGreaterThan(times[2]);
+    expect(times[4]).toBeGreaterThan(times[3]);
+    expect(Math.min(...amounts.map(c=>c.revealAfter!+c.readUntil!))).toBeGreaterThan(times[5]+2.7);
+    expect([...shown]).toEqual([0,1,3,4,6]);
+    expect(notes).toEqual([0,2,3,5,-1]);
+    expect(s.dispatched).toEqual(events);
+  });
+
+  it('carries an explosion from the occupied boss slot at its visible radius',()=>{
+    const points=[{id:'b',x:0,y:80},{id:'a',x:0,y:0},{id:'c',x:60,y:80}];
+    const track=new SkillTrack({...cast('pangu'),targetUids:['b','a','c']},points.map(p=>hit(p.id)),true);
+    track.planWave(points,'a');
+    expect(track.waveOrder).toEqual(['a','b','c']);
+    expect(track.waveRadius(track.waveAt(0))).toBe(0);
+    expect(track.waveRadius(track.waveAt(1))).toBeCloseTo(.8);
+    expect(track.waveRadius(track.waveAt(2))).toBeCloseTo(1);
+    track.planWave(points,'c');
+    expect(track.waveCenter).toBe('a');
+  });
+
+  it.each([1,2] as const)('drains a lethal wave by radius before fracture at %i×',speed=>{
+    const ids=['target','b','c','d','e','f'];
+    const state={units:['actor',...ids].map((uid,i)=>({uid,team:i?'enemy':'player'}))} as BattleState;
+    const events:BattleEvent[]=[{...cast('pangu'),targetUids:ids},...ids.flatMap((targetUid):BattleEvent[]=>
+      [hit(targetUid),{type:'death',targetUid,killerUid:'actor'}])];
+    const s=timeline(events,state);
+    ids.forEach((uid,i)=>s.visuals.set(uid,visual(1190-i*66,180)));
+    s.visuals.set('actor',visual(300,200));
+    const plate=s.callbacks.onEventPresented!;
+    const drained=new Map<string,number>();
+    s.callbacks.onEventPresented=ev=>{
+      plate(ev);
+      if(ev.type==='damage')drained.set(ev.targetUid,s.time());
+    };
+    while(s.director.isBusy() && s.time()<11){
+      s.step(speed);
+      for(const uid of ids) {
+        const elapsed=(s.time()-(drained.get(uid)??Infinity))*speed;
+        const card=s.visuals.get(uid)!;
+        if (elapsed<0) expect(card.hitFlash).toBe(0);
+        if (elapsed===0) expect(card.hitFlash).toBeGreaterThan(.2);
+        if(elapsed<.53)expect(s.visuals.get(uid)!.dissolve).toBeLessThan(.01);
+      }
+    }
+    expect([...drained.keys()]).toEqual(['c','b','d','target','e','f']);
+    const times=[...drained.values()];
+    expect(times[1]).toBe(times[2]);
+    expect(times[3]).toBe(times[4]);
+    expect((times.at(-1)!-times[0])*speed).toBeGreaterThan(1);
+    expect((times.at(-1)!-times[0])*speed).toBeLessThan(1.16);
+    const sounds=s.log.filter(e=>e.name==='sfx:death');
+    expect(sounds).toHaveLength(6);
+    sounds.forEach((sound,i)=>expect((sound.time-times[i])*speed).toBeGreaterThan(.53));
+    expect(s.dispatched).toEqual(events);
+  });
+
+  it.each([1,2] as const)('opens exactly one ring per receiver with its plate, including reactions and saves at %i×', speed=>{
+    const ids=['plain','boss','far','saved','right','back'];
+    const events:BattleEvent[]=[{...cast('pangu'),targetUids:ids}];
+    for (const targetUid of ids) {
+      events.push(hit(targetUid));
+      if (targetUid==='saved') events.push({type:'death_intercept',targetUid,label:'保命',healAmount:40});
+      else if (targetUid!=='plain') events.push({type:'element_reaction',targetUid,sourceUid:'actor',
+        kind:'earth_shatter',label:'震岳崩岩',bonusValue:52});
+    }
+    const state={units:['actor',...ids].map((uid,i)=>({uid,isBoss:uid==='boss',team:i?'enemy':'player'}))} as BattleState;
+    const s=timeline(events,state);
+    const rings:Array<[string,number]>=[], plates:Array<[string,number]>=[];
+    ids.forEach((id,i)=>s.visuals.set(id,visual(784+i*68,248)));
+    s.callbacks.onEventPresented=ev=>{
+      if(ev.type==='damage')plates.push([ev.targetUid,s.time()]);
+    };
+    s.FX.spawnRing=(x,y)=>{
+      if(y===248)rings.push([ids[(x-784)/68],s.time()]);
+    };
+    while(s.director.isBusy() && s.time()<12) s.step(speed);
+    expect(plates).toHaveLength(6);
+    expect(plates[0][0]).toBe('boss');
+    expect(rings).toEqual(plates);
+    expect(s.log.filter(e=>e.name==='sfx:heal').map(e=>e.time)).toEqual([plates.find(([uid])=>uid==='saved')![1]]);
+    expect(s.log.filter(e=>e.name==='sfx:reaction').map(e=>e.time))
+      .toEqual(plates.filter(([id])=>id!=='saved' && id!=='plain').map(([,time])=>time));
+  });
+
+  it('holds stronger blows longer without reading a future event',()=>{
+    const a=new SkillTrack(cast('pangu'),[hit()],true);
+    const b=new SkillTrack(cast('pangu'),[{...hit(),amount:100000}],true);
+    expect(a.recovery).toBe(b.recovery);
+    a.recordEffect(500);
+    b.recordEffect(100000);
+    expect(b.recovery-a.recovery).toBeGreaterThan(.6);
+    expect(b.recovery).toBeLessThanOrEqual(3);
   });
 
   it('keeps every heal and shield snapshot while pairing the amounts and summarizing a shared buff once', () => {
@@ -1458,7 +1584,9 @@ describe('Causal battle choreography', () => {
       expect(dissolved).toBeLessThan(result);
       const expected = calloutLifetime(true, false) * 0.9 / calloutSpeed(speed);
       expect(result - hit).toBeGreaterThanOrEqual(expected - 1e-6);
-      expect(result - hit).toBeLessThan(expected + 0.03);
+      // A regular-speed finisher carries the total through the last
+      // recovery. The app bypasses this clock entirely at maximum speed.
+      expect(result - hit).toBeLessThan(3.45 / (speed===3 ? calloutSpeed(speed) : speed));
       expect(JSON.stringify([state, ev])).toBe(original);
     }
   });

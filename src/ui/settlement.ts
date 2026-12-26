@@ -11,6 +11,7 @@ import { cardName,portrait } from './catalogue';
 import { alertDot,fmt,icon,jewel,seal } from './insignia';
 import { powerMark } from './powerDisplay';
 import { escapeHtml } from './ornament';
+import { vistaStyle } from './landscapes';
 import './settlement.css';
 
 export type Result = {
@@ -21,6 +22,7 @@ export type Result = {
 };
 
 const headings={dealt:'伤害',taken:'承伤',healed:'治疗',shielded:'施盾',assist:'增伤',guarded:'挡伤',control:'控场'};
+const symbols={dealt:'campaign',taken:'roster',healed:'heart',shielded:'shield',assist:'spark',guarded:'treasures',control:'target'} as const;
 type Metric=keyof typeof headings;
 const keys=Object.keys(headings) as Metric[];
 const notes:Record<Metric,string>={
@@ -77,9 +79,8 @@ function heroLink(s:SaveSlotData,id:string,cache?:Map<string,HeroLink>):HeroLink
   return entry;
 }
 
-function advice(s:SaveSlotData,stage:StageDef,r:BattleSummaryReport,links:Map<string,HeroLink>) {
+function advice(s:SaveSlotData,stage:StageDef,r:BattleSummaryReport,links:Map<string,HeroLink>,reserves:number,timeout:boolean) {
   const dead=r.unitReports.filter(u=>!u.alive);
-  const timeout=r.rounds>=25&&r.unitReports.some(u=>u.alive);
   let hint=stage.tacticalTip;
   if(timeout) {
     const tower=stage.chapter===6 && stage.enemies.some(v=>v.isBoss && v.deityId==='boss_lijing');
@@ -90,10 +91,10 @@ function advice(s:SaveSlotData,stage:StageDef,r:BattleSummaryReport,links:Map<st
       hint='五行造化阵与兵主加持已在牌库，可减少守御神将，让强攻和五行连携破盾。';
     }
     hint='已达 25 轮演武上限。'+hint;
-  } else if(r.unitReports.length<MAX_HEROES) hint='阵中还有空位，可上阵更多神将再战。';
+  } else if(reserves>0) hint=`点下方「补充阵容」，可从候补再选 ${reserves} 名神将上阵。`;
   const growth=[...dead,...r.unitReports.filter(u=>u.alive)]
     .map(u=>({name:u.name,...heroLink(s,u.deityId,links)})).find(g=>g.action);
-  return `<h3>整军再战</h3><p>${hint}</p>
+  return `<h3>${timeout?'演武时尽':reserves?'增援前线':'整军再战'}</h3><p>${hint}</p>
     <div class="regroup">${growth?`<button ${growth.attrs}>
       ${growth.dot}${growth.action} · ${growth.name} <b>›</b></button>`:''}
       <button data-result-tab="deck">${jewel('scroll')}调整牌库 <b>›</b></button></div>`;
@@ -138,6 +139,14 @@ function ledger(s:SaveSlotData,gl:GlEngine,r:BattleSummaryReport,links:Map<strin
   };
   const counts=[['出牌',r.cardsPlayed],['专属',r.exclusivesPlayed],['灵宝',r.treasuresActivated],['立阵',r.arraysDeployed],
     ['护法',r.guardiansTriggered],['连携',r.reactionsTriggered]];
+  const leadText=(key:Metric)=>{
+    const peak=peaks[key]??0;
+    if(!peak) return `本局无${headings[key]}`;
+    const leaders=rows.flatMap((row,i)=>row[key]===peak?[r.unitReports[i]?.name??'战术牌']:[]);
+    const name=leaders.length>2?`${leaders[0]}等`:leaders.join('、');
+    const share=contributionShare(peak,totals[key]??0);
+    return `${escapeHtml(name)}${leaders.length>1?'并列 · 各':' · '}占 ${escapeHtml(share)}`;
+  };
   return `<section class="war-ledger" aria-label="演武战报">
     <i class="war-binding" aria-hidden="true"><i></i></i>
     <header><h2>演武战报</h2><span>全阵战力 ${powerMark(party.total)}</span></header>
@@ -146,9 +155,9 @@ function ledger(s:SaveSlotData,gl:GlEngine,r:BattleSummaryReport,links:Map<strin
       <div class="metric-selector" role="group" aria-label="切换统计" style="--metrics:${metrics.length}">${metrics.map(k=>{
         const value=fmt(totals[k]??0);
         return `<button class="measure ${k}" aria-pressed="${k==='dealt'}" data-measure="${k}" title="${notes[k]}"${value.length>=7?' data-wide':''}>
-          <i aria-hidden="true"></i>${headings[k]}<strong style="--digits:${value.length}">${value}</strong></button>`;
+          <span>${icon(symbols[k])}${headings[k]}</span><strong style="--digits:${value.length}">${value}</strong></button>`;
       }).join('')}</div>
-      <p class="ledger-note" aria-live="polite">${metrics.map(k=>`<span data-value="${k}">${notes[k]}</span>`).join('')}<span>点选神将查看成长</span></p>
+      <div class="ledger-note" aria-live="polite">${metrics.map(k=>`<div class="measure ${k}" data-value="${k}"><strong>${leadText(k)}</strong><span>${notes[k]}</span></div>`).join('')}</div>
       <div class="war-rows" data-scroll="results">${rows.map((f,i)=>{
         const u=r.unitReports[i],id=u?.deityId;
         const bars=metrics.map(k=>{
@@ -179,27 +188,39 @@ export function settlement(s:SaveSlotData,gl:GlEngine,stage:StageDef,result:Resu
   const label=stage.chapter===6?stage.name:`${stage.id} · ${stage.name}`;
   const journey=next.chapter===6?`无尽 ${next.stageNum} 重`:next.id;
   const survived=r.unitReports.filter(u=>u.alive).length;
+  const reserves=Math.max(0,Math.min(MAX_HEROES,Object.keys(s.roster).length)-r.unitReports.length);
+  const timeout=r.rounds>=25&&survived>0;
+  const reinforce=!won&&reserves>0&&!timeout;
   const verdict=won?'大捷':'惜败';
   const links=new Map<string,HeroLink>();
   return `<main class="settlement interactive ${won?'won':'lost'}" data-score="dealt">
+    <i class="verdict-vista" aria-hidden="true" style="${vistaStyle(won?'boss_lijing':'boss_aobing')}"></i>
     <div class="outcome-frame" tabindex="-1" aria-label="${stage.name} · ${verdict} · 本局战报">
       <section class="outcome-intro">
         <div class="war-verdict">
           <div class="verdict-crown" aria-hidden="true"><i></i>${Array.from({length:10},(_,i)=>`<b style="--ray:${(i*36)-18}deg;--wait:${285+i%3*61}ms"></b>`).join('')}</div>
-          <h1>${verdict}${seal(won&&reward?.firstClear?'首胜':'封神')}</h1>
+          <h1>
+            <svg class="verdict-plaque" aria-hidden="true" viewBox="0 0 460 112" fill="none" stroke="currentColor">
+              <path fill="var(--lacquer-ink)" stroke-width="2" d="M3 56 41 22H75L93 8H367L385 22H419L457 56 419 90H385L367 104H93L75 90H41Z"/>
+              <path d="M17 56 46 28H80L97 14H363L380 28H414L443 56 414 84H380L363 98H97L80 84H46Z"/>
+              ${['','translate(460 0) scale(-1 1)'].map(t=>`<g transform="${t}" stroke-width="2">
+                <path d="M31 56H51C72 56 66 36 56 42 51 45 56 51 59 47M45 63H76C92 63 85 43 74 49 67 53 72 60 77 56M70 70H84L94 60H112"/>
+                <path fill="currentColor" d="M91 52l5-5 5 5-5 5z"/>
+              </g>`).join('')}
+            </svg>${verdict}${seal(won&&reward?.firstClear?'首胜':'封神')}</h1>
           <h2>${label}</h2>
           <span>第 ${r.rounds} 轮　·　${survived} / ${r.unitReports.length} 名神将在阵</span>
           <button data-result-jump="ledger" aria-label="查看演武战报">看战报 ↓</button>
         </div>
         <section class="outcome-rewards" style="--land-x:${((stage.chapter-1)%3)*50}%;--land-y:${stage.chapter>3?100:0}%">
-          ${won&&reward?prizeSummary(s,gl,reward):advice(s,stage,r,links)}
+          ${won&&reward?prizeSummary(s,gl,reward):advice(s,stage,r,links,reserves,timeout)}
         </section>
       </section>
       ${ledger(s,gl,r,links)}
     </div>
     <footer>
-      <button class="plain" data-result-tab="formation">${icon('roster')}返回布阵</button>
-      <button class="${won?'plain':'imperial'}" id="btn-retry-battle">${won?icon('campaign'):''}原阵再战</button>
+      <button class="${reinforce?'imperial':'plain'}" data-result-tab="formation">${reinforce?'补充阵容':icon('roster')+'返回布阵'}</button>
+      <button class="${won||reinforce?'plain':'imperial'}" id="btn-retry-battle">${won?icon('campaign'):''}原阵再战</button>
       ${won?`<button class="imperial" data-result-next="${next.id}">下一关 ${journey}</button>`:''}
     </footer>
   </main>`;
