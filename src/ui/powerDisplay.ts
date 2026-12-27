@@ -197,21 +197,21 @@ export function powerLedger(s:SaveSlotData,gl:GlEngine) {
       <div class="rating-parts">${parts.map(({name,v,tip,color,share},i)=>`<div style="--share:${share}%;--key:${color}" title="${tip}">
         ${i<3?jewel((['roster','treasures','scroll'] as const)[i]):'<i class="miniature"></i>'}
         <span>${name}</span><b>${fmt(v)}</b><i class="balance-line"></i></div>`).join('')}</div>
-      <details class="link-ledger"><summary>查看全阵战力来源与占比</summary>
+      ${idle.map(v=>`<p class="notice">${v}</p>`).join('')}
+      <details class="link-ledger"><summary>战力怎么算</summary>
         ${parts.map(({name,tip,share})=>`<div><span>${name}</span><b>${share>0&&share<.1?'不足 0.1%':fmt(Math.round(share*10)/10)+'%'}</b></div>
           <small>${tip}</small>`).join('')}
         <p class="power-axis-note">在神将详情中点按攻势、生存、援护、控场或周转，可查看各项占比。</p>
       </details>
-      ${p.bonds?`<details class="link-ledger"><summary>查看羁绊与联动（${linkRows.length} 项生效）</summary>
+      ${p.bonds?`<details class="link-ledger"><summary>羁绊与联动 · ${linkRows.length} 项</summary>
         ${linkRows.map(link=>
           `<div><span>${escapeHtml(formatLinkName(link.name))}</span><b>+${fmt(link.score)}</b></div>`).join('')}
         <small>${formatSkillText('同类五行联动仅计最强组合，实战效果取决于前后排站位与出手顺序。', { scaled: false })}</small></details>`:''}
-      <div class="graces"><p>${p.characterBonds.map(v=>`<b>${v.name} · +${fmt(v.score)}</b>`).join('')||'尚未结成人物羁绊'}</p>
-        <p>${formatSkillText(resonance.summary, { scaled: false })}</p></div>
-      ${idle.map(v=>`<p class="notice">${v}</p>`).join('')}
+      <details class="link-ledger"><summary>道统共鸣 · ${resonance.title.split(' · ')[0]}</summary>
+        <p>${formatSkillText(resonance.summary, { scaled: false })}</p></details>
     </section>
-    <section class="tactics-account">
-      <h3>战术牌库 <small>${deck.length} 张</small> <b>${fmt(p.deck)}</b></h3>
+    <details class="tactics-account link-ledger" ${gl.width>850?'open':''}>
+      <summary>战术牌库 · ${deck.length} 张 <b>${fmt(p.deck)}</b></summary>
       <div class="power-deck">${deck.map(({id,name,category})=>{
         const owner=category==='scroll'?SCROLL_CATEGORY_INFO[SECRET_SCROLLS[id].category].name:cardName(category,id);
         return `<div class="from-${category}">
@@ -220,7 +220,7 @@ export function powerLedger(s:SaveSlotData,gl:GlEngine) {
           <b>${fmt(cardPower(s,category,id).tactic)}</b></div>`;
       }).join('')}</div>
       <p>神将专属牌和灵宝主动牌都算入单卡战力。计算全阵时，两者只在「战术牌库」里算一次。</p>
-    </section>
+    </details>
     ${secretLedger()}
   </div>`;
 }

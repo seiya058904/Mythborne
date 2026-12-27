@@ -45,7 +45,7 @@
 .campaign .scroll-picker .scroll-filters button {
   border-radius:6px; border-color:var(--plan-line); color:#f4e6c9; background:#081e20;
 }
-.campaign .rec-panel .rec-modes button[aria-selected=true],
+.campaign .rec-panel .rec-modes button[aria-pressed=true],
 .campaign .rec-panel :is(.rec-view-toggle,.rec-scope) button[aria-pressed=true],
 .campaign .scroll-picker .scroll-filters button[aria-pressed=true] {
   background:var(--silk-glaze); color:#fff4cf; border-color:#e7c27f;
@@ -214,4 +214,90 @@
   .campaign .scroll-picker .scroll-confirm { font-size:13px; padding-block:2px; line-height:1.35; }
   .campaign .scroll-confirm .pair { flex-wrap:nowrap; gap:3px; }
   .campaign .squad-content .scroll-confirm .pair button { font-size:13px; min-height:34px; padding:4px 5px; }
+}
+
+/* Keep one decision and one action bar in view, even in short landscape. */
+.choosing .strategy-board .book-tabs,.choosing .rec-scope[hidden] { display:none; }
+.choosing .rec-panel { min-height:100%; }
+.choosing .rec-header { text-align:center; color:var(--silk); font:400 clamp(21px,2vw,32px)/1.25 var(--brush); }
+.choosing .rec-header small { color:var(--pale); font:500 var(--small) var(--font-ui); vertical-align:middle; }
+.choosing .rec-panel .rec-modes button { min-height:40px; padding-inline:1px; }
+.choosing .rec-panel .rec-archetypes button { min-height:36px; }
+.choosing .rec-brief { display:none; }
+.choosing .rec-idea { text-wrap:pretty; }
+.choosing .rec-status { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; font-size:var(--small); color:#ffdda4; }
+.choosing .rec-status button { flex:none; color:#a2efd4; min-height:34px; padding:0 2px; }
+.choosing .rec-overview>p { margin:0; }
+.choosing .rec-overview .power-compare { margin:0; padding:6px; }
+.choosing .rec-overview .power-pair b { font-size:1.36em; color:#ffe09e; }
+.campaign.choosing .squad-content .rec-footer { margin-top:auto; }
+.choosing .rec-panel .rec-fold { padding:0; margin:0; border:0; background:none; }
+.choosing .rec-panel .rec-fold summary {
+  padding:9px 8px; min-height:39px; font-weight:600; color:#ffe2b1;
+  background:linear-gradient(90deg,#1e4036,#0e2e29); border-block:1px solid var(--plan-line);
+}
+.choosing .rec-fold summary span { float:right; color:#b5e5d4; font-weight:400; }
+.choosing .rec-fold .rec-section { padding-block:8px; }
+.campaign.choosing .rec-panel .squad-field.rec-field { padding-left:29px; gap:6px; }
+.choosing .rec-field .rec-rank {
+  writing-mode:vertical-rl; color:#ffda95; line-height:1.3; letter-spacing:2px;
+  font-family:var(--font-display); position:absolute; left:-27px; top:50%; transform:translateY(-50%);
+}
+.choosing .squad-field.rec-field button.fighter {
+  --portrait-h:clamp(40px,9.5vh,120px); border-radius:10px 3px; padding:3px;
+  overflow:visible; touch-action:pan-y; cursor:default;
+}
+.choosing .rec-field .fighter.is-changed { border-color:#e7b44f; box-shadow:0 0 5px #e8a73566,inset 0 0 0 1px #fcdd98; }
+.choosing .rec-field .rec-change-tag { top:1px; right:1px; border-radius:6px 2px; padding:2px 4px; }
+.choosing .rec-field .rec-change-tag.is-new { background:#99281b; color:#fff9d6; border-color:#ffd16c; }
+.choosing .rec-field .fighter .commander { touch-action:pan-y; }
+.choosing .rec-field .hero-name { margin-top:2px; }
+.choosing .rec-field .hero-name b { font-size:clamp(14px,1.12vw,21px); }
+.choosing .rec-archetypes small { margin-left:4px; color:#87efca; }
+@media(max-width:959px) {
+  .workbench.campaign.choosing { grid-template:"content" minmax(0,1fr) / minmax(0,1fr); }
+  .workbench.campaign.choosing :is(.sortie,.campaign-mobile) { display:none; }
+}
+@media(max-width:360px) {
+  .choosing .rec-panel .rec-modes button { font-size:13px; }
+  .choosing .rec-status,.choosing .rec-panel .rec-fold summary { font-size:12px; }
+  .campaign.choosing .rec-panel .squad-field.rec-field { padding-left:23px; gap:4px; }
+  .choosing .rec-field .rec-rank { font-size:13px; left:-22px; }
+}
+@media(max-height:520px) and (min-width:551px) {
+  .choosing .squad-content .rec-panel {
+    display:grid; grid-template-columns:minmax(0,46fr) minmax(0,54fr);
+    grid-auto-flow:row; gap:4px 14px; align-content:start; align-items:start;
+  }
+  .choosing .rec-panel>* { grid-column:1; }
+  .choosing .rec-panel>.rec-section { grid-column:2; grid-row:1/span 4; }
+  .choosing .rec-panel>.rec-fold,.choosing .rec-panel>.rec-footer { grid-column:1/-1; }
+  .choosing .rec-panel>.rec-header { font-size:18px; }
+  .choosing .rec-panel .rec-status { flex-wrap:wrap; gap:2px; }
+  .choosing .rec-panel .rec-status button { min-height:28px; }
+  .choosing .rec-panel .rec-modes button { min-height:34px; font-size:13px; }
+  .choosing .rec-panel .rec-field .fighter { --portrait-h:clamp(36px,14vh,66px); display:flex; }
+  .choosing .rec-panel .rec-footer .pair button { min-height:37px; }
+}
+
+/* The shortest screens keep both ranks above the action bar. */
+@media(max-height:680px) and (max-width:550px), (max-height:360px) and (max-width:959px) {
+  .campaign.choosing .rec-header,.campaign.choosing .rec-idea { display:none; }
+  .campaign.choosing .rec-brief { display:block; }
+  .campaign.choosing .rec-overview { padding:3px 5px; gap:1px; }
+  .campaign.choosing .rec-status button { min-height:29px; }
+  .campaign.choosing .rec-overview .power-compare { padding:3px; font-size:13px; gap:2px; }
+  .campaign.choosing .rec-overview .power-pair b { font-size:1.18em; }
+  .campaign.choosing .squad-content .rec-footer { padding-block:4px 1px; }
+  .campaign.choosing .rec-panel .rec-archetypes { padding-block:0; }
+  .campaign.choosing .rec-panel .rec-archetypes button { min-height:32px; }
+  .campaign.choosing .squad-field.rec-field button.fighter { --portrait-h:38px; padding:1px 2px; }
+  .campaign.choosing .rec-field .fighter .hero-name { margin:0; }
+  .campaign.choosing .rec-field .element-mark { display:none; }
+  .campaign.choosing .rec-rank { font-size:13px; }
+  .campaign.choosing .rec-field .sub-pill { margin:0; padding-block:0; }
+}
+@media(max-height:360px) and (min-width:551px) and (max-width:959px) {
+  /* The complete replacement list remains in the fold below both rows. */
+  .campaign.choosing .rec-field .sub-pill { display:none; }
 }

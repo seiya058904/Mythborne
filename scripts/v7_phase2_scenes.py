@@ -45,6 +45,7 @@ def walk(browser,origin,folder,w,h,live):
             p.locator('.rec-modes').evaluate("n=>n.scrollIntoView({block:'start'})")
             snap('lineup')
             click('[data-rec-view=playable]')
+            p.wait_for_timeout(340)  # same-position double tap guard on the preview
             click('[data-plan=adopt]')
             p.wait_for_function('!document.querySelector(".rec-modes")')
             p.wait_for_timeout(360)

@@ -2178,7 +2178,7 @@ function describeArchetypeLabel(heroes: string[], reactions: Array<{ kind: strin
   return '均衡强攻阵';
 }
 
-function buildOwnedRationale(
+export function buildOwnedRationale(
   s: SaveSlotData,
   st: StageDef,
   loadout: LineupLoadout,
@@ -2223,7 +2223,7 @@ function buildOwnedRationale(
       badges.find((b) => b.kind === 'heartlink' || b.kind === 'pangu_cover' || b.kind === 'relic')?.label ??
       reactions[0]?.label ??
       (res.pattern !== 'none' ? `${res.title.split(' · ')[0]}` : '攻守均衡');
-    core = `${frontNames.join('、') || '前排'}守住前线，${carries.join('与') || '队友'}主攻。留意「${bondText}」。`;
+    core = `${frontNames.join('、') || '前排'}守前线，${carries.join('与') || '队友'}主攻。${bondText==='攻守均衡'?'':`配合「${bondText}」。`}`;
   }
 
   const strengths: string[] = [];

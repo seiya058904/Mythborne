@@ -269,7 +269,8 @@ export class GamePanel {
     const close=this.intent?`<button data-abandon>取消</button>
       <button data-accept aria-describedby="slot-warning">${restore?'确认导入':'确认重置'}</button>`:
       `${tab==='inspect'?'<button data-view-orders>查看战况</button>':''}
-      <button data-close-modal="1">${paused?'继续演武':'返回'}</button>`;
+      <button data-close-modal="1">${paused?'继续演武':'返回'}</button>
+      ${tab==='power' && app.screen!=='battle'?'<button data-arrange>调整阵容</button>':''}`;
     if (tab==='slots' && !this.intent) this.slots=listAllSlots();
     const inside=tab==='settings'?settingsPanel(app):tab==='slots'?slotsPanel(app,this.slots,this.intent):
       tab==='power'?powerLedger(app.save,app.gl):tab==='piles'?pileContent(app.battleState!,app.save):tab==='orders'||tab==='inspect'?app.readBattle():
@@ -371,6 +372,7 @@ export class GamePanel {
       if (!button) return;
       const b=button.dataset;
       if (b.closeModal!=null) { app.dismissPanel(); return; }
+      if (tab==='power' && b.arrange!=null) { app.dismissPanel(); app.rearrange(); return; }
       if (b.viewUnit!=null || b.viewOrders!=null) { app.inspectBattle(b.viewUnit); return; }
       if (b.snapshot!=null) { download(JSON.stringify(app.save),app.save.slotIndex); return; }
       if (b.retreat!=null) { app.dismissPanel(); app.navigate('campaign'); return; }

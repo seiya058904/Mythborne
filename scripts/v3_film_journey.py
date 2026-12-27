@@ -163,9 +163,11 @@ class Pilgrimage:
         self.click('[data-room=exit]', 'exit', 580)
         self.click('[data-open-modal=power]', 'ledger', 1840)
         assert self.total() == integer(p.locator('.power-overview strong').inner_text())
+        if not p.locator('.tactics-account[open]').count():
+            p.locator('.tactics-account summary').click()
         cards = p.locator('.power-deck>div')
         assert cards.count() == 12
-        assert sum(map(integer, cards.locator('b').all_text_contents())) == integer(p.locator('.tactics-account h3 b').inner_text())
+        assert sum(map(integer, cards.locator('b').all_text_contents())) == integer(p.locator('.tactics-account summary b').inner_text())
         cards.last.scroll_into_view_if_needed()
         self.mark('powers', 1550)
         p.keyboard.press('Escape')
