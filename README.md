@@ -35,7 +35,7 @@
 </p>
 
 <p align="center">
-  <sub>V7.0.0 &nbsp;·&nbsp; 32 HEROES &nbsp;·&nbsp; 24 TREASURES &nbsp;·&nbsp; 18 SCROLLS &nbsp;·&nbsp; WEBGL 2 &nbsp;·&nbsp; 简体中文</sub>
+  <sub>V7.1.0 &nbsp;·&nbsp; 32 HEROES &nbsp;·&nbsp; 24 TREASURES &nbsp;·&nbsp; 18 SCROLLS &nbsp;·&nbsp; WEBGL 2 &nbsp;·&nbsp; 简体中文</sub>
 </p>
 
 <p align="center">
@@ -85,11 +85,13 @@
 <a id="combat"></a>
 ## ⚔️ A Battlefield of Gods · 神魔演武
 
-V7.0 brings new full-screen openings for all 32 heroes, in both forms, for signature cards and ultimates. After the title clears, the spell lands on the original card battlefield. Each attack has a distinct route. The axe strikes at the centre, spears pierce successive targets and lotus petals fan out. Health, damage and reaction cues follow the impacts. The total locks after the last effect lands. The default is automatic card play at 1×. A player can speed up, skip the introduction or select cards manually.
+V7.1 retains the full-screen openings for all 32 heroes, in both forms, for signature cards and ultimates. After the title clears, the spell lands on the original card battlefield. Each attack has a distinct route. The axe strikes at the centre, spears pierce successive targets and lotus petals fan out. Health, damage and reaction cues follow the impacts. The total locks after the last effect lands. The default is automatic card play at 1×. A player can speed up, skip the introduction or select cards manually.
 
 [Six new heroes](docs/v7-primordial.md) bring the roster to 32. The final study includes matched trials for all 24 treasures and 18 scrolls. Battles continue until one side falls. Starting on round 31, enemy attack bonuses double from 10% up to 5,120%. Lightning bypasses shields and armor at the end of each round, taking 10% of each surviving ally’s maximum health at first and rising by ten percentage points per round to 90%. Each fallen hero can return up to three times per battle. In the earlier **26-hero** experiment, wins rose from 8,161 in V6.1 to 8,605 across the same 14,580 scenarios. See the [paired study](docs/v7-mechanics.md), [combat effects](docs/v7-status-study.md), [planner tests](scripts/v7_planner/verification.md) and [previous V6.1 research](docs/v61-research.md).
 
-[Second refinement report](Mythborne-V7.0-Phase-II.html) · Open locally to compare cold starts, combat timing, skill changes, recruitment odds and all 74 roster, treasure and scroll options. This build restores launch hero ratings and adjusts combat mechanics and formation estimates. Expand the foot of the team power panel to find four tested lineups. See the [reproduction notes](docs/phase2.md).
+[V7.1 verification report](docs/v71.md) covers first-visit latency, frame times, staggered damage and healing, tactical trials, save compatibility and offline checks. Damage now arrives with each wave, with a separate beat for a second blow. The four field formations are available at the foot of team power and in the formation picker. The report includes regressions and the limits of desktop touch emulation.
+
+[Second refinement report](Mythborne-V7.0-Phase-II.html) · Open locally to compare cold starts, combat timing, skill changes, recruitment odds and all 74 roster, treasure and scroll options. That build restored launch hero ratings and adjusted combat mechanics and formation estimates. Expand the foot of the team power panel to find four tested lineups. See the [reproduction notes](docs/phase2.md).
 
 [First refinement report](Mythborne-V7.0-Performance.html) · Historical Chrome traces and the earlier rating study. That version changed displayed estimates and kept the launch combat rules.
 
@@ -217,12 +219,12 @@ Explore the East Sea, Flaming Mountains, Heavenly Gate, Sword Array and Primordi
 3. Open **寻仙** to discover heroes and treasures. Train your favorites, then compare their ascended forms in **神将**.
 4. Return to the campaign or challenge the Endless Trial with your strongest formation.
 
-> **No account required.** A modern WebGL 2 browser keeps progress in three local slots. You can export a backup from Settings. V7.0 preserves the V5 three-slot format and reads earlier saves through V6.1.
+> **No account required.** A modern WebGL 2 browser keeps progress in three local slots. You can export a backup from Settings. V7.1 preserves the V5 three-slot format and reads earlier saves through V6.1.
 
 <p align="center">
   <a href="https://seiya058904.github.io/Mythborne/"><strong>▶ Begin Your Journey · 踏入洪荒</strong></a>
   &nbsp;·&nbsp;
-  <a href="VERIFICATION_REPORT.md">V7.0 Playtest Report</a>
+  <a href="docs/v71.md">V7.1 Playtest Report</a>
   &nbsp;·&nbsp;
   <a href="docs/v61-research.md">V6.1 Balance &amp; Research</a>
   &nbsp;·&nbsp;

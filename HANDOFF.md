@@ -1,4 +1,12 @@
-# Mythborne V7.0 · 封神录
+# Mythborne V7.1 · 封神录
+
+## 2026-12-27 V7.1
+
+本地版本 7.1.0，基线为第二阶段 `ce0fc93`。以 [V7.1 总报告](docs/v71.md) 的实测、复验命令和边界为准。网页产物在 `output/v71/production`，离线包在 `output/v71/standalone`。本次未部署。
+
+- 资源共用、GPU 批量提交、全屏遮挡剔除与数字跟随命中均在生产包中复测。演出测试固定步长，计时测试独立运行。极速照旧直接结清表现事件。
+- 保留 `92a9496` 单卡估值。后羿与悟空调整落在实战。新阵谱和两种按收藏推荐共用战术资料。出牌预演减少候选，留出样本少赢 17/3,000 局。
+- 保留 `output/v71`、`output/playwright/v71`、`output/playwright/refine/v71prod`、`output/playwright/phase2/v71prod` 和 `output/v7/speed/v71prod`，原有跨版本材料仍用于对照。
 
 ## 2026-12-27 第二阶段精修
 
