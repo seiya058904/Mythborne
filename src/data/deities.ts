@@ -168,7 +168,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1330, atk: 294, def: 87, spd: 124, crit: 0.30, critDmg: 2.01 },
     passive: {
       name: '七十二变',
-      desc: '每棒留1层斗痕，持续5轮。每层令悟空后续直击增伤20%、无视9%防御，最多5层。每损失1%气血，招式伤害再提高1%。每场首次致命伤触发毫毛替身，恢复38%气血和35点怒气。',
+      desc: '每棒留下1层斗痕，持续5轮，最多5层。悟空后续直击每层增伤20%。前两层每层无视9%防御，叠到3层后改为无视75%。每损失1%气血，招式再增伤1%。每场首次受致命伤时以毫毛替身，恢复38%气血和35点怒气。',
       key: 'wukong_72',
     },
     basic: {
@@ -456,7 +456,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1580, atk: 238, def: 81, spd: 126, crit: 0.30, critDmg: 1.94 },
     passive: {
       name: '落日凝神',
-      desc: '后排暴击率提高16%，伤害提高14%。后排普攻收弓时蓄势1层，下次绝技或专属技每层增伤8%，持续3轮，最多3层。',
+      desc: '站在后排时，暴击率提高16个百分点，伤害提高14%。从后排射击敌方后排时，招式无视60%防御，命中后削减25点怒气，每招对每人只削1次。后排普攻后蓄势1层，下次绝技或专属技每层增伤8%，持续3轮，最多3层。',
       key: 'houyi_focus',
     },
     basic: {
@@ -1883,7 +1883,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 3900, atk: 205, def: 118, spd: 108, crit: 0.18, critDmg: 1.65 },
     passive: {
       name: '玄鳞水盾',
-      desc: '半血进入第二阶段，获得气血上限16%护盾、永久增攻15%及3轮18%增攻。定海镇魂印可削弱其绝技并施加破甲。',
+      desc: '半血进入第二阶段，获得气血上限16%的护盾，永久增攻15%，另增攻18%，持续3轮。定海镇魂印能减轻本次绝技的直接伤害。',
       key: 'boss_dragon_scale',
     },
     basic: {

@@ -2,18 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { CAMPAIGN_STAGES } from '../../data/campaign';
 import { DEITIES } from '../../data/deities';
 import type { BattleState, SaveSlotData } from '../../types';
-import { autoPlanSteps, createBattleState, executeArenaRound, pickAutoCardUid, planAutoTurn, playCard } from '../battleEngine';
+import { autoPlanSteps, createBattleState, executeArenaRound, pickAutoCardUid, planAutoTurn, playCard, tuckCard } from '../battleEngine';
 import { createFreshSave } from '../saveManager';
 
-function position(id: string, scrolls: string[], treasures: SaveSlotData['equippedTreasures'] = [null, null, null]) {
+function position(id: string, scrolls: string[], treasures: SaveSlotData['equippedTreasures'] = [null, null, null], keepDeck = false) {
   const s = createFreshSave(0);
   for (const u of Object.values(s.roster)) { u.level = 12; u.realm = 1; }
   s.equippedTreasures = treasures;
   for (const tid of treasures) if (tid) s.treasures[tid] = { id: tid, level: 1, refine: 1, shards: 0 };
   s.deckScrolls = scrolls;
   const { state } = createBattleState(CAMPAIGN_STAGES.find((e) => e.id === id)!, s, 134);
-  state.hand = [...state.hand, ...state.drawPile].filter((c) => c.category !== 'deity').sort((a, b) => b.cost - a.cost);
-  state.drawPile = [];
+  const deck = [...state.hand, ...state.drawPile];
+  state.hand = deck.filter((c) => c.category !== 'deity').sort((a, b) => b.cost - a.cost);
+  state.drawPile = keepDeck ? deck.filter(c => c.category === 'deity') : [];
   return state;
 }
 const proposed = (state: BattleState) => planAutoTurn(state).sequence.map((uid) => state.hand.find((c) => c.uid === uid)!.sourceId);
@@ -51,6 +52,63 @@ describe('Public-information turn search', () => {
     expect(state).toEqual(before);
     for (const uid of plan.sequence) expect(playCard(state, uid).ok).toBe(true);
     expect(state.spirit).toBe(0);
+  });
+
+  it('starts the planned combination before reconsidering an exchange on the smaller hand', () => {
+    const state = position('2-3', ['art_weak_curse', 'art_aegis_bell'], ['dinghai_pearls', null, null], true);
+    state.spirit = 3;
+    const first = planAutoTurn(state);
+    expect(first.sequence).toHaveLength(2);
+    expect(first.tuckUid).toBeUndefined();
+    expect(playCard(state, first.sequence[0]).ok).toBe(true);
+    const next = planAutoTurn(state);
+    expect(next.tuckUid).toBe(state.hand.find(c => c.sourceId === 'art_aegis_bell')!.uid);
+    expect(next.sequence[0]).toBe(first.sequence[1]);
+  });
+
+  it('keeps a visible area ward for a charging boss, then plays it against the new intent', () => {
+    const save = createFreshSave(0);
+    for (const u of Object.values(save.roster)) { u.level = 8; u.realm = 1; }
+    save.equippedTreasures = ['dinghai_pearls', null, null];
+    save.treasures.dinghai_pearls = { id: 'dinghai_pearls', level: 1, refine: 1 };
+    save.deckScrolls = ['art_weak_curse', 'guard_jinguang', 'art_aegis_bell'];
+    const { state } = createBattleState(CAMPAIGN_STAGES.find(s => s.id === '2-3')!, save, 134);
+    const deck = [...state.hand, ...state.drawPile];
+    state.hand = deck.filter(c => c.category !== 'deity');
+    state.drawPile = deck.filter(c => c.category === 'deity');
+    state.spirit = 1;
+    state.units[0].hp = Math.floor(.26 * state.units[0].maxHp);
+    const boss = state.units.find(u => u.isBoss)!;
+    boss.rage = 90;
+    expect(boss.intent?.actionKind).toBe('basic');
+    const action = planAutoTurn(state);
+    const ward = state.hand.find(c => c.sourceId === 'guard_jinguang')!;
+    expect(action.tuckUid).toBeDefined();
+    expect(action.tuckUid).not.toBe(ward.uid);
+    const shadow = structuredClone(state);
+    shadow.drawPile.reverse();
+    expect(planAutoTurn(shadow)).toEqual(action);
+
+    const playRound = (s: BattleState) => {
+      while (s.cardsPlayedThisRound < 3 && !s.winner) {
+        const { tuckUid, sequence: [uid] } = planAutoTurn(s);
+        if (tuckUid) expect(tuckCard(s, tuckUid).ok).toBe(true);
+        else if (uid) expect(playCard(s, uid).ok).toBe(true);
+        else break;
+      }
+      return executeArenaRound(s);
+    };
+    const withoutWard = structuredClone(state);
+    expect(tuckCard(withoutWard, ward.uid).ok).toBe(true);
+    playRound(state);
+    playRound(withoutWard);
+    expect(boss.intent?.actionKind).toBe('ultimate');
+    expect(state.hand).toContainEqual(ward);
+    expect(playRound(state)).toContainEqual(expect.objectContaining({
+      type: 'guardian_triggered', guardian: expect.objectContaining({ scrollId: 'guard_jinguang' }),
+    }));
+    playRound(withoutWard);
+    expect(state.units[0].hp).toBeGreaterThan(withoutWard.units[0].hp);
   });
 
   it('can invest in spirit to break an existing formation, yet reserves that one-shot before the next phase', () => {

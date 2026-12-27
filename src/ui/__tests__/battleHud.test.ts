@@ -151,7 +151,7 @@ describe('战场状态与血牌',()=>{
     const text=html.replace(/<[^>]+>/g,'');
     expect(text).toMatch(/每层.*5\.5%.*施加时攻击力限制.*灵宝增幅/);
     expect(text).toContain('雷震子的传导与土系「震岳崩岩」。水雷感电需要潮湿');
-    expect(text).toMatch(/增伤 60%，无视 27% 防御（每层 9%）/);
+    expect(text).toMatch(/增伤 60%，无视 75% 防御。前两层每层无视 9%，3 层起无视 75%/);
   });
   it('shows a single source inline and keeps per-source amounts for combined or capped bonuses',()=>{
     const statuses:StatusEffect[]=[

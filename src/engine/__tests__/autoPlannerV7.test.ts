@@ -107,6 +107,18 @@ describe('V7 status opportunities at the end of a projected round', () => {
 });
 
 describe('V7 turn decisions', () => {
+  it('does not spend a breaker as insurance when the natural critical is guaranteed', () => {
+    const state = duel(['yang_jian'], ['art_break_array'], 5);
+    keep(state, 'art_break_array');
+    const [hero, foe] = state.units;
+    hero.crit = 1;
+    hero.critDmg = 2;
+    foe.hp = 292;
+    expect(proposed(state)).toEqual([]);
+    executeArenaRound(state);
+    expect(state.winner).toBe('player');
+  });
+
   it('covers a near miss even when expected critical damage says the free action would finish', () => {
     const state = duel(['yang_jian'], ['art_break_array'], 5);
     keep(state, 'art_break_array');

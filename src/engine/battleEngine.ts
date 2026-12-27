@@ -1,4 +1,4 @@
-import { absorb, bank, commitStroke, creditBoost, creditControl, DUEL, LINK, nurture, RESERVE,
+import { absorb, bank, commitStroke, creditBoost, creditControl, DUEL, duelPenetration, forecastEvents, LINK, nurture, RESERVE,
   statusFrame as emitStatus, type Boost } from './battleLinks';
 import { DAO_TEAM_RAGE, DEITIES, eyeBeamPercent, eyeBeamPower, getBattleSkillDescription, getElementModifier, getSkillDescription, getSkillMultiplier } from '../data/deities';
 import { AWAKENING_GIFTS, BOSS_DRAIN_LIMIT, CREATION_MAX } from '../data/ascendantSkills';
@@ -45,6 +45,7 @@ import type {
   StageDef,
   StatusEffect,
   StatusKind,
+  TreasureActiveEffect,
 } from '../types';
 
 export {
@@ -1119,7 +1120,8 @@ function applyDamage(
     if (source?.deityId==='xingtian' && opts.isCounter) defVal *= .50;
     if (direct && source?.team==='player' && getTeamTreasurePassive(state,'low_hp_surge')) defVal*=.8;
     const duelMark = source?.deityId === 'sun_wukong' ? getStatus(target, 'duel') : undefined;
-    if (duelMark) defVal *= Math.max(0.5, 1 - duelMark.stacks * DUEL.defPen);
+    if (duelMark) defVal *= 1 - duelPenetration(duelMark.stacks);
+    if (direct && source?.deityId === 'hou_yi' && !isFrontRow(source) && !isFrontRow(target)) defVal *= .40;
     const defDown = getStatus(target, 'def_down');
     let armorLoss=defDown?.value??0;
     const enemyFormation = getTeamArray(state, opposite(target.team));
@@ -1190,12 +1192,12 @@ function applyDamage(
         dmg *= 1 + (source.critDmg - 1) * critFollowWeight;
         // Keep the original simulation timing. Queue these snapshots after their own
         // impact so that consecutive hits never telegraph the next critical.
-        if (exposed) {
+        if (exposed && !predicting) {
           critEvents = [];
           emitStatus(target, critEvents, 'weak_spot', AWAKENING_GIFTS.baize.name);
         }
         if (crit && DEITIES[source.deityId]?.passive.key === 'nezha_lotus') {
-          critEvents ??= [];
+          critEvents ??= predicting ? forecastEvents : [];
           addStatus(state, source, source.uid, { kind: 'spd_up', turns: 2, value: 0.18 }, critEvents);
           addStatus(state, source, source.uid, { kind: 'atk_up', turns: 2, value: 0.12 }, critEvents);
         }
@@ -1340,7 +1342,7 @@ function applyDamage(
     shieldAbsorbed, crit, elementMod, isTrue: opts.isTrue, isCounter: opts.isCounter,
     isDot: opts.isDot, isReaction: opts.isReaction, columnBonus: opts.columnBonus, bonusLabel: opts.bonusLabel,
   });
-  if (critEvents) events.push(...critEvents);
+  if (critEvents?.length) events.push(...critEvents);
   if(direct && target.hp>0 && target.deityId==='pangu' && (effective>0||shieldAbsorbed>0)
       && takeProc(state,'bastion:'+target.uid)){
     addRage(target,12,events,state);
@@ -1672,7 +1674,10 @@ function applyDamage(
         emitStatus(ally,events,'heartlink','灵契中断');
       }
     }
-    if (source && source.alive) {
+    // Card follow-ups reuse the caster's uid for animation. A mixed burn is
+    // shared damage, not a personal kill by whoever supplied the final layer.
+    if (source?.alive && source.team !== target.team && !opts.card &&
+        (!opts.damageShares || opts.damageShares.every(part => part.sourceId === source.uid))) {
       source.passiveStacks += 1;
       // Shi Shen Spear (kill_momentum): team-wide +20 rage & momentum stack on kill!
       if (source.team === 'player') {
@@ -1943,7 +1948,7 @@ export function createBattleState(
     pangu: equippedTreasureIds.includes('kaiti_axe')
       ? '装备开天斧，耗尽出手护盾，追加其150%的穿盾真伤。'
       : '持盾出招时，对存活目标追加出手护盾值50%的真实伤害。',
-    nuwa: '绝技可救全队。',
+    nuwa: '专属技最多救1人，绝技可复活全队。',
     fuxi: '出招后无主阵则立2轮八卦玄甲阵；已有主阵则阵眼回35怒并获20%气血护盾。',
     hou_yi: '命中后追加目标已损气血25%的穿盾真实伤害（上限175%攻击）。',
     yuanshi: '每驱散1个增益全队+8怒（上限24）；未驱散则全队+12怒并令主目标40%破绽2轮。',
@@ -1965,7 +1970,7 @@ export function createBattleState(
     const gift = u.awakened && AWAKENING_GIFTS[u.deityId];
     const text = getSkillDescription(def.exclusive.skill, u.skillLv, u.awakened);
     const giftLine = gift
-      ? `\n【${gift.name}】${exclusiveGiftNotes[u.deityId]?.replace('{beam}',eyeBeamPercent(u.skillLv)) ?? '证道神通已激活。'}`
+      ? `\n【${gift.name}】${exclusiveGiftNotes[u.deityId]?.replace('{beam}',eyeBeamPercent(u.skillLv)) ?? gift.desc}`
       : '';
     deck.push({
       uid: `c_${cardSeq++}_deity_${u.deityId}`,
@@ -2362,6 +2367,11 @@ export function earnsDuoRefund(state: BattleState, card: CombatCardInstance) {
   }
 }
 
+function helpsAllies(effect: TreasureActiveEffect): boolean {
+  return !!(effect.healMaxHpRatio || effect.shieldMaxHpRatio || effect.cleanseCount ||
+    effect.rageGrant || effect.allyStatuses?.length);
+}
+
 export function previewCardPlay(state: BattleState, cardUid: string): CardPlayPreview {
   const card = state.hand.find((c) => c.uid === cardUid);
   if (!card) {
@@ -2452,7 +2462,7 @@ export function previewCardPlay(state: BattleState, cardUid: string): CardPlayPr
     return {
       playable: true,
       cardUid,
-      beneficiaryUids: isAlly ? tList.map((u) => u.uid) : [],
+      beneficiaryUids: isAlly ? tList.map(u => u.uid) : helpsAllies(tdef.active) ? pAlive.map(u => u.uid) : [],
       targetUids: enemyTargets,
       summaryText: `显形【${tdef.name}】宝术（消耗后被动仍整场有效）` + rebate,
     };
@@ -2571,7 +2581,7 @@ function meanStat(units: BattleUnit[], key: 'crit' | 'critDmg') {
 }
 
 export function playCard(state: BattleState, cardUid: string): { ok: boolean; reason?: string; events: BattleEvent[] } {
-  const events: BattleEvent[] = [];
+  const events: BattleEvent[] = isForecast(state) ? forecastEvents : [];
   const preview = previewCardPlay(state, cardUid);
   if (!preview.playable) {
     return { ok: false, reason: preview.reason || '当前无法打出', events };
@@ -2776,7 +2786,7 @@ export function playCard(state: BattleState, cardUid: string): { ok: boolean; re
       }
     }
 
-    if (eff.healMaxHpRatio || eff.shieldMaxHpRatio || eff.cleanseCount || eff.rageGrant || eff.allyStatuses) {
+    if (helpsAllies(eff)) {
       const allyTargets = isAlly && targets.length ? targets : pAlive;
       for (const ally of allyTargets) {
         if (eff.healMaxHpRatio) healUnit(state, null, ally, Math.round(ally.maxHp * eff.healMaxHpRatio * lvMult), events, 'treasure');
@@ -3454,6 +3464,10 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
           }
         }
       }
+      // A volley suppresses each surviving rear target once, not once per arrow.
+      if (actor.deityId === 'hou_yi' && tg.alive && !isFrontRow(actor) && !isFrontRow(tg)) {
+        suppress(state, tg, 25, events, actor);
+      }
       if (actor.alive && tg.alive) resolveMarks(state, actor, tg, events);
       if (actor.alive && conductors?.includes(tg) && takeProc(state, actor.uid + ':chain', 2)) {
         const network = hasGift(actor, 'leizhenzi');
@@ -3514,9 +3528,11 @@ function executeUnitAction(state: BattleState, actor: BattleUnit, events: Battle
         applyDamage(state, actor, echoFoe, Math.round(effAtk * echoT.val), { isReaction: true, element: actor.element,card:{origin:echoT.treasureId} }, events);
       }
       const smT = getTeamTreasurePassive(state, 'sword_intent_stack');
-      if (smT && echoFoe?.alive && takeProc(state,'relic:'+smT.treasureId,6)) {
+      // The banner may have killed the first foe. The sword map can still mark a survivor.
+      const markFoe = smT && (echoFoe?.alive ? echoFoe : state.units.find(e => e.alive && e.team === 'enemy'));
+      if (smT && markFoe && takeProc(state,'relic:'+smT.treasureId,6)) {
         state.roundTriggerCounts.treasureProcs += 1;
-        addStatus(state, echoFoe, actor.uid, { kind: 'sword_mark', turns: 3, value: 1, stacks: 1 }, events);
+        addStatus(state, markFoe, smT.treasureId, { kind: 'sword_mark', turns: 3, value: 1, stacks: 1 }, events);
       }
     }
 
@@ -3678,7 +3694,7 @@ function tickBurn(state: BattleState, u: BattleUnit, events: BattleEvent[], scal
 }
 
 export function executeArenaRound(state: BattleState): BattleEvent[] {
-  const events: BattleEvent[] = [];
+  const events: BattleEvent[] = isForecast(state) ? forecastEvents : [];
   if (state.phase === 'finished') return events;
 
   // 1. Player Team Automatic Arena Execution (ordered by effective SPD descending, slot tie-breaker)
@@ -3827,7 +3843,7 @@ function finishBattle(state: BattleState, winner: 'player' | 'enemy', events: Ba
   if (state.phase === 'finished') return;
   state.phase = 'finished';
   state.winner = winner;
-  events.push({ type: 'battle_end', winner, rounds: state.round, report: buildReport(state, winner) });
+  if (events !== forecastEvents) events.push({ type: 'battle_end', winner, rounds: state.round, report: buildReport(state, winner) });
 }
 
 function checkWinner(state: BattleState, events: BattleEvent[]): void {
@@ -3842,9 +3858,10 @@ function checkWinner(state: BattleState, events: BattleEvent[]): void {
 // TACTICAL AUTO-CARD SEARCH
 // ==============================================================================
 
-function forecastNextRound(state: BattleState): void {
+function forecastNextRound(state: BattleState, prepare?: (s: BattleState) => void): void {
   if (!isForecast(state) || state.winner) return;
-  beginRound(state, []);
+  beginRound(state, forecastEvents);
+  prepare?.(state);
   executeArenaRound(state);
 }
 

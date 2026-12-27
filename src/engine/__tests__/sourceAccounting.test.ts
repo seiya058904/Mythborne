@@ -30,6 +30,24 @@ function play(s: BattleState, id: string) {
 }
 
 describe('来源独立结算', () => {
+  it('预演能结算暴击加成与胜负，只有实际出招生成演出快照及战报', () => {
+    const s = battle('nezha','fantian_yin');
+    const [hero,foe] = s.units;
+    hero.crit=1;
+    foe.hp=1;
+    const search = searchTurn(s, playCard, projection=>{
+      const events=executeArenaRound(projection);
+      expect(events).toHaveLength(0);
+      expect(projection.winner).toBe('player');
+      expect(getStatus(projection.units[0],'spd_up')?.value).toBe(.18);
+    });
+    search.next();
+    expect(s.winner).toBeNull();
+    const events=executeArenaRound(s);
+    expect(events.some(e=>e.type==='status'&&e.statusesAfter?.some(x=>x.kind==='spd_up'))).toBe(true);
+    expect(events.at(-1)).toMatchObject({type:'battle_end',winner:'player',report:{cardDamage:0}});
+  });
+
   it('同源刷新，三源叠加，短增益到期只扣本源且不改旧帧', () => {
     const buff: StatusEffect = { id: 'a', kind: 'atk_up', sourceId: 'a', value: .2, turns: 2, stacks: 1 };
     grantStat(buff, 'b', .3, 1);

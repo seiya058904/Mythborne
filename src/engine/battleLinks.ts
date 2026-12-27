@@ -20,6 +20,10 @@ export function corePressure(id:string, atk:number, crit:number, critDmg:number,
 
 export const LINK = {bonus:.12, max:3, threshold:.35, rescue:.18, healthy:.70, rage:22, release:1, rescueRage:35};
 export const DUEL = {bonus:.20, defPen:.09, max:5, price:.10};
+/** The third mark opens the guard for subsequent hits, never for the hit that applied it. */
+export function duelPenetration(stacks: number) {
+  return stacks >= 3 ? .75 : stacks * DUEL.defPen;
+}
 export const RESERVE = {bonus:.08, max:3};
 
 // Repeatable sources only. One-off guardian shields are too hand-dependent
@@ -32,8 +36,16 @@ export function suppliesShields(id: string, awakened = false): boolean {
   return [hero.basic, hero.ultimate, hero.exclusive.skill].some(s => !!(s.shieldRatio || s.selfShieldMaxHpRatio));
 }
 
+// A projection only evaluates the resulting state. Keep live queues as ordinary
+// arrays and discard projected events before they can retain presentation data.
+export const forecastEvents: BattleEvent[] = new class extends Array<BattleEvent> {
+  override push() { return 0; }
+}();
+Object.freeze(forecastEvents);
+
 export function statusFrame(target: BattleUnit, events: BattleEvent[], kind: StatusKind, label = '', applied = false,
   pulse?: SkillPulse, hpAfter?: number) {
+  if (events === forecastEvents) return;
   events.push({
     type:'status', targetUid:target.uid, kind, label, applied, pulse, hpAfter,
     statusesAfter:target.statuses.map(s=>({...s})), creationStacksAfter:target.creationStacks, maxHpAfter:target.maxHp,

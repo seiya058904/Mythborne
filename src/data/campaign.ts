@@ -50,7 +50,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     scene: 'east_sea',
     recommendedLv: 5,
     tacticalTip: '敖丙半血时获得水盾，绝技「覆海惊涛斩」席卷全队。用雷系或破盾技能削盾，金光护体符能抵御群攻。',
-    bossMechanicSummary: '敖丙半血时获得水盾并提高攻击，绝技席卷全队。定海镇魂印可削弱其绝技并施加破甲。',
+    bossMechanicSummary: '敖丙半血时获得水盾并提高攻击，绝技席卷全队。定海镇魂印能减轻这次绝技的直接伤害。',
     enemies: [
       { deityId: 'enemy_yaksha', slot: 3, level: 4, hpMult: 0.85, atkMult: 0.76 },
       { deityId: 'boss_aobing', slot: 4, level: 5, hpMult: 0.92, atkMult: 0.80, isBoss: true, bossPhases: 2 },

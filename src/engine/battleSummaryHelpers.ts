@@ -23,29 +23,30 @@ export function isFrontRow(unit: Pick<BattleUnit, 'team' | 'slot'>): boolean {
 }
 
 export function getStatus(unit: BattleUnit, kind: StatusKind): StatusEffect | undefined {
-  return unit.statuses.find((s) => s.kind === kind && s.turns > 0);
+  // Spell and damage resolution ask for individual effects many times per hit.
+  // Walk the live list without allocating a predicate or caching expiring effects.
+  for (const status of unit.statuses) if (status.kind === kind && status.turns > 0) return status;
 }
 
 export function getShieldTotal(unit: BattleUnit): number {
   return getStatus(unit, 'shield')?.value ?? 0; // Shields always merge into a single capped pool.
 }
 
+// One treasure per passive. Index the static definitions only, so substitutions
+// and level changes are visible even if a caller mutates a loadout in place.
+const treasureByPassive = new Map(Object.values(TREASURES).map(t => [t.passiveKey, t]));
 export function getTeamTreasurePassive(
   state: TreasureLoadout,
   key: TreasurePassiveKey,
 ): { treasureId: string; name: string; val: number } | null {
-  for (const tid of state.equippedTreasureIds) {
-    const tdef = TREASURES[tid];
-    if (tdef && tdef.passiveKey === key) {
-      const lv = state.equippedTreasureLevels[tid] || { level: 1, refine: 1 };
-      return {
-        treasureId: tid,
-        name: tdef.name,
-        val: getTreasurePassiveValue(tdef, lv.level, lv.refine),
-      };
-    }
-  }
-  return null;
+  const tdef = treasureByPassive.get(key);
+  if (!tdef || !state.equippedTreasureIds.includes(tdef.id)) return null;
+  const lv = state.equippedTreasureLevels[tdef.id];
+  return {
+    treasureId: tdef.id,
+    name: tdef.name,
+    val: getTreasurePassiveValue(tdef, lv?.level ?? 1, lv?.refine ?? 1),
+  };
 }
 
 export function formationScale(state: TreasureLoadout, team: BattleUnit['team']) {

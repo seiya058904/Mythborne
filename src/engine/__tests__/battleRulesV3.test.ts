@@ -47,6 +47,57 @@ function mark(u: BattleUnit, kind: StatusKind, value = 1, turns = 2) {
 }
 
 describe('Impact order and actual battle contribution', () => {
+  it('后羿站在后排时才压制敌方后排，每招只扣一次怒气，前排受到的箭不受影响', () => {
+    const volley = (back:boolean) => {
+      const { state, allies:[hero], foes } = fixture([null,null,null,'hou_yi'], { enemies:4 });
+      hero.slot = back ? 3 : 0;
+      hero.crit = 0;
+      hero.critDmg = 1;
+      hero.rage = 100;
+      for (const foe of foes) { foe.rage = 80; foe.def = 650; }
+      const events = executeArenaRound(state);
+      const losses = events.filter(e => e.type === 'rage' && e.delta < 0 && e.targetUid !== hero.uid);
+      const hits = events.filter(e => e.type === 'damage').filter(e => e.sourceUid === hero.uid);
+      expect(hits).toHaveLength(6);
+      return {front:hits[0].amount, rear:hits[3].amount, losses, rearUid:foes[3].uid};
+    };
+    const rear = volley(true), front = volley(false);
+    expect(front.losses).toHaveLength(0);
+    expect(rear.losses).toMatchObject([{targetUid:rear.rearUid, delta:-25}]);
+    expect(rear.front / front.front).toBeCloseTo(1.14, 1);
+    expect(rear.rear / front.rear).toBeCloseTo(1.14 * (260 + 650) / (260 + 650 * .4), 1);
+  });
+
+  it('悟空第三棒留下斗痕，第四棒起才无视75%防御', () => {
+    const hit = (stacks:number) => {
+      const {state, allies:[hero], foes:[foe]} = fixture(['sun_wukong']);
+      hero.crit=0;
+      foe.def=900;
+      if(stacks) foe.statuses.push({id:'duel',kind:'duel',sourceId:hero.uid,turns:5,stacks,value:.2});
+      return executeArenaRound(state).filter(e=>e.type==='damage')[0].amount;
+    };
+    const unmarked = hit(0);
+    for (const [stacks,penetration] of [[2,.18],[3,.75],[5,.75]]) {
+      expect(hit(stacks)/unmarked).toBeCloseTo((1 + stacks*.2)*(260+900)/(260+900*(1-penetration)),1);
+    }
+  });
+
+  it('盘古幡补刀不能冒领弑神枪的击杀，诛仙剑图仍给另一名存活敌人挂印', () => {
+    const {state, allies:[hero], foes:[first,second]} =
+      fixture(['zhu_bajie'], {relics:['pangu_banner','zhuxian_sword_map','shi_shen_spear'], enemies:2});
+    hero.crit=0;
+    hero.rage=100;
+    const prior = structuredClone(state);
+    const hit = executeArenaRound(prior).filter(e => e.type === 'damage').find(e => e.targetUid === first.uid)!;
+    first.hp=hit.amount+1;
+    const events = executeArenaRound(state);
+    expect(first.alive).toBe(false);
+    expect(state.cardDamage).toBe(1);
+    expect(hero.passiveStacks).toBe(0);
+    expect(events.some(e=>e.type==='treasure_passive'&&e.treasureId==='shi_shen_spear')).toBe(false);
+    expect(getStatus(second,'sword_mark')).toMatchObject({sourceId:'zhuxian_sword_map',stacks:1});
+  });
+
   it.each(['basic', 'ultimate', 'exclusive'])('presents Nezha’s %s critical after contact, before the next strike', (action) => {
     const { state, allies: [hero] } = fixture(['nezha'], { enemies: 6 });
     hero.crit = 1;
@@ -307,6 +358,33 @@ describe('Turn economy, status lifetimes and reactions', () => {
 });
 
 describe('Displayed values and their combat sources', () => {
+  it.each(ALL_TREASURE_IDS)('%s 的出牌预览同时标明受益队友和被攻击敌人', id => {
+    const {state, allies}=fixture(['nezha','baize','nuwa'], { relics:[id], enemies:6 });
+    allies[1].hp=0;
+    allies[1].alive=false;
+    allies[0].hp--;
+    allies[2].hp--;
+    mark(allies[0],'atk_down',.2);
+    mark(allies[2],'atk_down',.2);
+    const preview=previewCardPlay(state,state.hand.find(c=>c.sourceId===id)!.uid);
+    const events=arm(state,id);
+    const seen=new Set(events.flatMap(e=>{
+      if ((e.type==='status'||e.type==='heal'||e.type==='shield'||e.type==='rage') && allies.some(a=>a.uid===e.targetUid)) {
+        return [e.targetUid];
+      }
+      return [];
+    }));
+    expect(new Set(preview.beneficiaryUids)).toEqual(seen);
+    const cast=events.find(e=>e.type==='treasure_cast')!;
+    const attack=events.filter(e=>e.type==='damage');
+    if (attack.length) expect(cast.targetUids).toEqual(preview.targetUids);
+    if (id==='jade_disc_fate') {
+      expect(TREASURES[id].activeDesc).toContain('持续2轮');
+      expect(getStatus(allies[0],'shield')?.turns).toBe(2);
+      expect(getStatus(allies[0],'def_up')?.turns).toBe(1);
+    }
+  });
+
   it('retains the distinct axe silhouettes on fallback portraits', () => {
     expect(DEITIES.xingtian.signatureProp).toBe('prop_xingtian_axe');
     expect(DEITIES.pangu.signatureProp).toBe('prop_pangu_axe');

@@ -3,7 +3,7 @@ import { AWAKENING_GIFTS, BOSS_DRAIN_LIMIT, CREATION_MAX } from '../data/ascenda
 import { awakeningGift, DEITIES, DEITY_PATH_INFO, ELEMENT_INFO, getBattleSkillDescription, getPassiveDescription } from '../data/deities';
 import { SECRET_SCROLLS } from '../data/scrolls';
 import { TREASURES, formatTreasurePassiveValue } from '../data/treasures';
-import { DUEL, LINK, RESERVE } from '../engine/battleLinks';
+import { DUEL, duelPenetration, LINK, RESERVE } from '../engine/battleLinks';
 import { HAND_LIMIT, PLAYS_PER_ROUND } from '../engine/handRules';
 import { isDebuff } from '../engine/status';
 import { THUNDER_START_ROUND, enemyAttackBonus, thunderRatio } from '../engine/limits';
@@ -162,7 +162,7 @@ function statusDetail(s:StatusEffect,state?:BattleState) {
   let detail='';
   if(mark) {
     detail=kind==='heartlink'?`当前直伤 +${percent(stacks*LINK.bonus)}% · 每轮加 1 层`
-      :kind==='duel'?`孙悟空后续直击此目标增伤 ${percent(stacks*DUEL.bonus)}%，无视 ${percent(stacks*DUEL.defPen)}% 防御（每层 ${percent(DUEL.defPen)}%）。可净化。`
+      :kind==='duel'?`孙悟空后续直击此目标增伤 ${percent(stacks*DUEL.bonus)}%，无视 ${percent(duelPenetration(stacks))}% 防御。前两层每层无视 ${percent(DUEL.defPen)}%，3 层起无视 ${percent(duelPenetration(3))}%。可净化。`
       :`下次绝技或专属技的直伤、按攻击计算的治疗与护盾 +${percent(stacks*RESERVE.bonus)}%（出招消耗，可驱散）。`;
   } else switch (kind) {
     case 'tailwind': detail=`下次出招，点燃首个命中后存活的敌人和同列另一敌，持续 2 轮。${family?'火焰山多点燃 1 人。':''}可驱散`; break;

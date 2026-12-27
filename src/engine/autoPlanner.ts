@@ -26,10 +26,13 @@ export function isForecast(state: BattleState): boolean {
 }
 
 export function forecastCrit(state: BattleState, chance: number, enemy: boolean) {
+  // The floor excludes luck, not a guaranteed hit. Likewise a zero chance
+  // cannot become a critical just because a declared ultimate is dangerous.
+  if (chance <= 0 || chance >= 1) return chance >= 1 ? 1 : 0;
   const mode = (state as Projection)[forecast];
   if (mode === 'no_player_crit' && !enemy) return 0;
   if (mode !== 'adverse' && mode !== 'no_player_crit') return chance;
-  return enemy ? Math.min(0.95, chance + 0.12) : chance * 0.84;
+  return enemy ? Math.min(1, chance + 0.12) : chance * 0.84;
 }
 
 // Enumerate the public fields explicitly. Copying then overwriting seed/deck would still
@@ -284,20 +287,27 @@ function deferredUltimate(state: BattleState, caster: BattleUnit) {
   if (ready.target !== 'all_enemies' || special.target !== 'enemy_row' ||
       !special.power || ready.power <= special.power || special.breakArray && state.enemyArray) return 0;
   const foes = state.units.filter(u => u.alive && u.team === 'enemy');
-  return foes.some(isFrontRow) && foes.some(u => !isFrontRow(u)) ? .30 : 0;
+  if (!foes.some(isFrontRow)) return 0;
+  // Compare actual coverage. An occupied back rank matters more than a
+  // single remaining target, which a teammate may finish first.
+  return .12 * foes.filter(u => !isFrontRow(u)).length;
 }
 
 /** One free exchange can unlock a blocked hand. Protect all planned cards and
  * emergency reserves. Only compare public options; never inspect the next draw. */
-function chooseExchange(state: BattleState, plan: AutoPlan, singles: Map<string, number>) {
+function chooseExchange(state: BattleState, plan: AutoPlan, singles: Map<string, number>, reserveUid?: string) {
   if (state.tuckUsedThisRound || !state.spirit || !drawableCount(state) ||
       plan.value >= LIKELY_WIN / 2 || state.cardsPlayedThisRound + plan.sequence.length >= PLAYS_PER_ROUND) return;
+  // Let an established pair start before cycling a spare card. A real
+  // play can reveal a draw or change a target, and still leaves a chance
+  // to exchange before the second play. Avoid planning a full hand twice.
+  if (plan.sequence.length >= 2) return;
   const first = state.hand.find(c => c.uid === plan.sequence[0]);
   if (first && (state.pendingDraws || TREASURES[first.sourceId]?.active.drawCards ||
       SECRET_SCROLLS[first.sourceId]?.artEffect?.kind === 'spirit_draw')) return;
   let weakest = Infinity;
   for (const card of state.hand) {
-    if (plan.sequence.includes(card.uid)) continue;
+    if (plan.sequence.includes(card.uid) || card.uid === reserveUid) continue;
     const caster = card.ownerDeityUid && state.units.find(u => u.uid === card.ownerDeityUid);
     const covered = caster && (caster.plannedAction === 'ultimate' || getStatus(caster, 'stun'));
     const protect = reserveCost(state, card);
@@ -319,18 +329,47 @@ interface Finalist {
   value: number;
 }
 
+type Advance = (s: BattleState, prepare?: (s: BattleState) => void) => void;
+
+// Spend at most one known rescue on the next turn. Forecasts never draw:
+// a card left in hand may be used, but a spent cycle card is not guaranteed
+// back, and the next public intent can differ from the current declaration.
+function rescueCard(s: BattleState) {
+  let best: CombatCardInstance | undefined;
+  let priority = 0;
+  for (const c of s.hand) {
+    if (c.cost > s.spirit || c.sealed) continue;
+    let rank = 0;
+    if (c.category === 'guardian' && possibleGuardian(s, c)) {
+      const trigger = SECRET_SCROLLS[c.sourceId].guardianSpec?.trigger;
+      if (trigger === 'on_enemy_ult') rank = 4;
+      else if (trigger === 'on_fatal_hit') rank = 3;
+      else if (trigger === 'on_enemy_aoe') rank = 2;
+    } else if (c.sourceId === 'art_golden_elixir' &&
+        s.units.some(u => u.alive && u.team === 'player' && u.hp < .65 * u.maxHp)) rank = 3;
+    else if ((c.sourceId === 'nuwa' || c.sourceId === 'guanyin') && s.units.some(canRevive)) {
+      const owner = s.units.find(u => u.uid === c.ownerDeityUid);
+      if (owner?.alive && owner.rage < 100 && !getStatus(owner, 'stun') && !getStatus(owner, 'seal')) rank = 5;
+    }
+    if (rank > priority) { priority = rank; best = c; }
+  }
+  return best;
+}
+
 // A costly second round is useful when the opposing team can threaten a
 // knockout. Only compare distinct card sets. Leave unknown draws empty on
 // both sides and let the normal start-of-round passives and intent rules run.
 function* lookAhead(
-  finalists: Map<number, Finalist>, plan: AutoPlan, advance: (s: BattleState) => void, risk: boolean,
-): Generator<void, void> {
+  finalists: Map<number, Finalist>, plan: AutoPlan, advance: Advance, risk: boolean,
+  play: (s: BattleState, uid: string) => { ok: boolean },
+): Generator<void, string | undefined> {
   if (finalists.size < 2 || !plan.sequence.length || plan.value >= LIKELY_WIN / 2) return;
   const lines = [...finalists.values()].sort((a, b) => b.value - a.value);
   if (lines[0].sequence !== plan.sequence) return;
   const allies = (s: BattleState) => s.units.filter(u => u.team === 'player' && u.alive).length;
   const teamSize = lines[0].arena.units.filter(u => u.team === 'player').length;
   const firstSurvival = allies(lines[0].arena);
+  let reserveUid: string | undefined;
   let best = -Infinity;
   let survivors = -1;
   // Compare only close alternatives. A projected difference of one unit
@@ -339,7 +378,14 @@ function* lookAhead(
   for (const line of lines.slice(0, 3)) {
     if (line.value < cutoff || plan.explored >= MAX_VISITS) break;
     const next = publicPosition(line.arena, risk);
-    advance(next);
+    let played: CombatCardInstance | undefined;
+    advance(next, s => {
+      const rescue = rescueCard(s);
+      if (rescue && play(s, rescue.uid).ok) played = rescue;
+    });
+    // A charge can be drained or its owner defeated before acting. Leave
+    // an unused guardian eligible for the real exchange.
+    const saved = next.playerGuardian?.scrollId === played?.sourceId ? undefined : played?.uid;
     // This is an estimate without next turn's hand. A projected win or
     // wipe here should never outweigh a guaranteed win this round.
     const delta = next.winner === 'player' ? 5 : next.winner === 'enemy' ? -5 :
@@ -348,15 +394,17 @@ function* lookAhead(
     const count = allies(next);
     plan.explored++;
     yield;
-    if (line === lines[0] && count === teamSize && firstSurvival === teamSize) return;
+    if (line === lines[0] && count === teamSize && firstSurvival === teamSize) return saved;
     if (allies(line.arena) >= firstSurvival && (count > survivors && value > best - .35 ||
         count === survivors && value > best + .25)) {
       best = value;
       survivors = count;
+      reserveUid = saved;
       plan.sequence = line.sequence;
       plan.value = line.value;
     }
   }
+  return reserveUid;
 }
 
 /**
@@ -368,7 +416,7 @@ export function* searchTurn(
   state: BattleState,
   play: (s: BattleState, uid: string) => { ok: boolean },
   resolve: (s: BattleState) => void,
-  advance?: (s: BattleState) => void,
+  advance?: Advance,
 ): Generator<void, AutoPlan> {
   const empty: AutoPlan = { sequence: [], explored: 0, passValue: 0, value: 0 };
   if (state.phase !== 'player_planning' || state.cardsPlayedThisRound >= PLAYS_PER_ROUND) return empty;
@@ -504,7 +552,7 @@ export function* searchTurn(
     if (plan.value > LIKELY_WIN) break;
     frontier = [...next.values()].sort((a, b) => b.priority - a.priority || a.mask - b.mask).slice(0, BEAM_WIDTH);
   }
-  if (finalists && advance) yield* lookAhead(finalists, plan, advance, risk);
-  chooseExchange(state, plan, singles);
+  const reserveUid = finalists && advance ? yield* lookAhead(finalists, plan, advance, risk, play) : undefined;
+  chooseExchange(state, plan, singles, reserveUid);
   return plan;
 }
