@@ -1099,7 +1099,7 @@ export function lineupTags(id: string, awakened = false): ReadonlySet<HeroMechan
   // Passive and conditional effects resolved outside SkillSpec.
   if (id === 'zhu_bajie') tags.add('cleanse');
   if (id === 'fuxi') tags.add('rage_drain');
-  if (id === 'wen_zhong' || (awakened && (id === 'yunxiao' || id === 'xifang' || id === 'nuwa'))) tags.add('rage_battery');
+  if (id === 'wen_zhong' || id === 'xifang' || id === 'ao_bing' || (awakened && (id === 'yunxiao' || id === 'nuwa'))) tags.add('rage_battery');
   if (awakened && id === 'hongjun') tags.add('shield_break');
   if (id === 'guanyin' || (awakened && id === 'fuxi')) tags.add('protect');
   if (id === 'guanyin' || id === 'nuwa' || id === 'tang_sanzang' || (awakened && id === 'xifang')) tags.add('cc_save');
@@ -1130,15 +1130,15 @@ function estimatedScores(id: string, share: Profile) {
     control: 100 * share.control, survival: 100 * share.guard, sustain: 100 * share.aid };
 }
 
-// Positive in-block lift in the two previous rotations, pooled across eligible
-// blocks (scripts/v71_lineups.mjs lab). These are priors, never player-facing rates.
+// Pool both independent V7.2 rotations. Shrink noisy one-slot results
+// toward the previous rotations, especially for a single relic or scroll.
 const rotationLift: Readonly<Record<string, number>> = {
-  laojun:32, hongjun:27, nuwa:22, luohou:17, yuanshi:16, yuhuang:13, tieshan:11,
-  tongtian:10, xifang:8, hong_haier:6, donghuang:4, fuxi:3, yunxiao:1, pangu:1, wen_zhong:1,
-  jade_disc_fate:16, kaiti_axe:11, chaos_bell:10, hongmeng_ruler:9, chaos_green_lotus:9,
-  annihilation_mill:6, zhuxian_sword_map:5, zi_jin_gourd:5, qian_kun_ding:5, xuanyuan_sword:1,
-  array_jiuqu:11, art_shift_formation:8, art_divine_focus:5, art_weak_curse:4,
-  art_battle_drum:2, guard_dinghai:1,
+  laojun:27, hongjun:25, nuwa:21, luohou:16, yuanshi:14, yuhuang:8, tieshan:8,
+  tongtian:10, xifang:7, sun_wukong:3, hong_haier:2, donghuang:3, fuxi:2,
+  jade_disc_fate:16, kaiti_axe:10, chaos_bell:14, hongmeng_ruler:8, chaos_green_lotus:7,
+  annihilation_mill:7, zhuxian_sword_map:5, zi_jin_gourd:3, qian_kun_ding:4, jin_gang_zhuo:1,
+  array_jiuqu:10, art_shift_formation:7, art_divine_focus:5, art_weak_curse:2,
+  art_battle_drum:1, array_wuxing:1,
 };
 
 // The historical pairs depend only on identities. Allocate the table once,
@@ -1233,8 +1233,9 @@ function buildHeroCache(s: SaveSlotData, profile: StageProfile): Map<string, Her
     let frontSuitability = def.role === 'tank' ? 115 : def.role === 'warrior' ? 68 : -15;
     if (id === 'pangu') frontSuitability += 38;
     else if (id === 'ao_bing') frontSuitability += 26;
+    else if (id === 'donghuang' || id === 'xingtian') frontSuitability += 44;
     else if (id === 'zhu_bajie' || id === 'sha_wujing') frontSuitability += 32;
-    else if (id === 'zhao_gongming' || id === 'niu_mowang' || id === 'xingtian') frontSuitability += 22;
+    else if (id === 'zhao_gongming' || id === 'niu_mowang') frontSuitability += 22;
     else if (id === 'nezha' || id === 'sun_wukong') frontSuitability += 16;
     else if (id === 'hou_yi') frontSuitability -= 130;
     else if (PURE_HEALERS[id]) frontSuitability -= 75;
@@ -2283,12 +2284,18 @@ function buildOwnedRecommendation(
   if(!excludeTeam && profile.endlessFloor>=181 && profile.endlessFloor<=410){
     let best=-Infinity;
     for(const note of FIELD_NOTES){
+      // Two of 48 targeted replays against Pangu exceeded 1,000 rounds.
+      if(note.id==='peak_curse' && profile.endlessFloor===374)continue;
       if(!note.formation.every(id=>s.roster[id]?.awakened && s.roster[id].level===growthCap('deity')) ||
          !note.treasures.every(id=>s.treasures[id]?.level===growthCap('treasure')) ||
          !note.scrolls.every(id=>s.unlockedScrolls.includes(id)))continue;
       const counter=mode==='stage_counter' && (profile.burnCasters>=2 ? note.formation.some(id=>id==='tieshan') :
         profile.hasBacklineSnipers && note.formation.some(id=>id==='pangu'));
-      const score=note.tour+note.summit+Number(counter)*.5;
+      // Within the early course prefer a relevant response if the
+      // measured records differ by at most two wins out of 120.
+      const score=profile.endlessFloor<=260
+        ? note.tour+Number(counter)*2.5+note.summit/400
+        : note.summit+Number(counter)*2.5+note.tour/400;
       if(score>best){best=score;measured=note;}
     }
   }

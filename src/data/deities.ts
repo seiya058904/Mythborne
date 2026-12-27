@@ -3,6 +3,11 @@ import { AWAKENING_GIFTS, CHAMPIONS } from './ascendantSkills';
 import { scaledText } from './scaledText';
 
 export const DAO_TEAM_RAGE = 12;
+export const WUKONG = { burnPct:20, missingHpScale:2.5 } as const;
+export const DEMON = { attack:10, penalty:10, soul:25, perRound:5, cap:5 } as const;
+export function demonFury(round:number) {
+  return Math.min(DEMON.cap,Math.max(0,round-1))*DEMON.perRound;
+}
 
 export const RARITY_INFO: Record<
   Rarity,
@@ -97,7 +102,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2820, atk: 198, def: 208, spd: 90, crit: 0.16, critDmg: 1.65 },
     passive: {
       name: '混沌真身',
-      desc: '开场获得气血上限30%护盾。每轮首次扛住招式直伤，回复12点怒气并获得1层开天劲，每层增攻8%、减伤4%，最多4层。持盾期间减伤24%，并抵挡首次眩晕或封法。位于前排且持盾时，每轮替同列后排承受1次单体招式，并为其叠加1层蓄势（下次绝技/专属威力+8%）。',
+      desc: '开场获得气血上限30%护盾。每轮首次扛住招式直伤，回复12点怒气并获得1层开天劲，每层增攻14%、减伤4%，直击无视目标15%防御，最多4层。持盾期间减伤24%，并抵挡首次眩晕或封法。位于前排且持盾时，每轮替同列后排承受1次单体招式，并为其叠加1层蓄势（下次绝技/专属威力+8%）。',
       key: 'pangu_bastion',
     },
     basic: {
@@ -108,7 +113,7 @@ export const DEITIES: Record<string, DeityDef> = {
       target: 'front_enemy',
       rageGain: 34,
       rageCost: 0,
-      power: 1.08,
+      power: 1.38,
       selfShieldMaxHpRatio: 0.16,
       vfx: 'basic_slash',
       propId: 'prop_pangu_axe',
@@ -121,9 +126,9 @@ export const DEITIES: Record<string, DeityDef> = {
       target: 'all_enemies',
       rageGain: 0,
       rageCost: 100,
-      power: 2.5,
+      power: 2.86,
       ignoreShield: true,
-      shieldRatio: 1.15,
+      shieldRatio: 1.4,
       vfx: 'pangu_axe',
       propId: 'prop_pangu_axe',
     },
@@ -138,7 +143,7 @@ export const DEITIES: Record<string, DeityDef> = {
         target: 'enemy_row',
         rageGain: 0,
         rageCost: 0,
-        power: 2.48,
+        power: 2.78,
         shieldBreakerMult: 1.8,
         breakArray: true,
         selfShieldMaxHpRatio: 0.34,
@@ -168,7 +173,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1330, atk: 294, def: 87, spd: 124, crit: 0.30, critDmg: 2.01 },
     passive: {
       name: '七十二变',
-      desc: '每棒留下1层斗痕，持续5轮，最多5层。悟空后续直击每层增伤20%。前两层每层无视9%防御，叠到3层后改为无视75%。每损失1%气血，招式再增伤1%。每场首次受致命伤时以毫毛替身，恢复38%气血和35点怒气。',
+      desc: `每棒留下1层斗痕，持续5轮，最多5层。悟空后续直击每层增伤42%。前两层每层无视30%防御，叠到3层后改为无视80%。每损失1%气血，招式增伤${WUKONG.missingHpScale}%。每场首次受致命伤时以毫毛替身，恢复50%气血和55点怒气。`,
       key: 'wukong_72',
     },
     basic: {
@@ -179,7 +184,7 @@ export const DEITIES: Record<string, DeityDef> = {
       target: 'front_enemy',
       rageGain: 35,
       rageCost: 0,
-      power: 1.18,
+      power: 1.32,
       vfx: 'basic_slash',
       propId: 'prop_jingu_bang',
       statuses: [{ kind: 'atk_up', turns: 2, value: 0.15, onSelf: true, chance: 0.5 }],
@@ -187,7 +192,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'wukong_ult',
       name: '法天象地·擎天一棒',
-      desc: '连击前排3次，共造成{power}火伤，破盾伤害+70%，75%概率眩晕1轮。若当前气血高于上限10%，先燃耗10%气血上限，再按残血比例增伤。',
+      desc: `连击前排3次，共造成{power}火伤，破盾伤害+70%，75%概率眩晕1轮。出招前消耗气血上限的${WUKONG.burnPct}%，再按残血比例增伤。气血不高于${WUKONG.burnPct}%时免消耗。`,
       kind: 'ultimate',
       target: 'front_enemy',
       rageGain: 0,
@@ -210,7 +215,7 @@ export const DEITIES: Record<string, DeityDef> = {
         target: 'enemy_col',
         rageGain: 0,
         rageCost: 0,
-        power: 2.6,
+        power: 2.91,
         hits: 2,
         pierceFront: true,
         executeThreshold: 0.45,
@@ -240,7 +245,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1640, atk: 234, def: 102, spd: 132, crit: 0.26, critDmg: 1.75 },
     passive: {
       name: '莲花化身',
-      desc: '免疫灼烧。每场首次致命伤时莲花重生，恢复34%气血、35怒，战至结束增攻35%。暴击后自身速度提高18%，攻击提高12%，持续2轮。暴击后若目标仍在阵，追加72%攻击力的火伤，每轮至多1次。',
+      desc: '免疫灼烧。每场首次致命伤时莲花重生，恢复34%气血、35怒，战至结束增攻45%。暴击后自身速度提高18%，攻击提高12%，持续2轮。暴击后若目标仍在阵，追加110%攻击力的火伤，每轮至多1次。',
       key: 'nezha_lotus',
     },
     basic: {
@@ -315,7 +320,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1560, atk: 252, def: 98, spd: 136, crit: 0.34, critDmg: 1.9 },
     passive: {
       name: '法天象眼',
-      desc: '无视目标25%防御。攻击带减益或护盾的敌人时暴击率提高20%。',
+      desc: '无视目标75%防御。攻击带减益或护盾的敌人时暴击率提高20%。',
       key: 'yangjian_pupil',
     },
     basic: {
@@ -389,7 +394,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2060, atk: 228, def: 132, spd: 106, crit: 0.22, critDmg: 1.75 },
     passive: {
       name: '猛志常在',
-      desc: '气血每损失1%，攻击提高0.6%。受击后有45%概率以112%攻击力反击。反击无视50%防御，并使对手破甲18%，持续2轮。气血不高于一半时必定反击，每轮限1次。',
+      desc: '气血每损失1%，攻击提高1.6%。受击后有65%概率以145%攻击力反击。直击无视50%防御，每损失1%气血再无视1%，合计最多75%。反击无视75%防御，并使对手破甲18%，持续2轮。气血不高于一半时必定反击，每轮限1次。',
       key: 'xingtian_fury',
     },
     basic: {
@@ -400,7 +405,7 @@ export const DEITIES: Record<string, DeityDef> = {
       target: 'front_enemy',
       rageGain: 35,
       rageCost: 0,
-      power: 1.15,
+      power: 1.45,
       lifesteal: 0.2,
       vfx: 'basic_slash',
     },
@@ -412,7 +417,7 @@ export const DEITIES: Record<string, DeityDef> = {
       target: 'enemy_row',
       rageGain: 0,
       rageCost: 100,
-      power: 3.05,
+      power: 3.75,
       lifesteal: 0.3,
       vfx: 'xingtian_cleave',
       statuses: [{ kind: 'undying', turns: 2, value: 1, onSelf: true }],
@@ -428,7 +433,7 @@ export const DEITIES: Record<string, DeityDef> = {
         target: 'enemy_col',
         rageGain: 0,
         rageCost: 0,
-        power: 2.75,
+        power: 3.55,
         pierceFront: true,
         breakArray: true,
         selfShieldMaxHpRatio: 0.22,
@@ -525,7 +530,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2580, atk: 149, def: 138, spd: 89, crit: 0.12, critDmg: 1.55 },
     passive: {
       name: '天蓬反震',
-      desc: '在前排受击时，以35%攻击力反击攻击者，施加18%破甲（2轮）并回复6点怒气，每轮至多2次。',
+      desc: '在前排受击时，以105%攻击力反击攻击者，施加18%破甲（2轮）并回复12点怒气，每轮至多2次。',
       key: 'bajie_counter',
     },
     basic: {
@@ -602,7 +607,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1630, atk: 334, def: 102, spd: 118, crit: 0.30, critDmg: 1.9 },
     passive: {
       name: '万剑剑印',
-      desc: '每次出招后叠1层剑势，每层自身攻击+12%，最多4层。剑印最多3层。其他金系队友命中带印敌人时续1层，每名敌人每轮限1次。绝技和专属引爆剑印，每层造成攻击力56%的真实伤害。',
+      desc: '开场获得1层剑势，每次出招后再叠1层，每层自身攻击+24%，最多4层。剑印最多3层。其他金系队友命中带印敌人时续1层，每名敌人每轮限1次。绝技和专属引爆剑印，每层造成攻击力85%的真实伤害。',
       key: 'tongtian_marks',
     },
     basic: {
@@ -613,7 +618,7 @@ export const DEITIES: Record<string, DeityDef> = {
       target: 'front_enemy',
       rageGain: 36,
       rageCost: 0,
-      power: 1.16,
+      power: 1.72,
       vfx: 'tongtian_swords',
       propId: 'prop_sword_qingping',
       statuses: [{ kind: 'sword_mark', turns: 4, value: 1, stacks: 1 }],
@@ -672,7 +677,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2110, atk: 289, def: 148, spd: 118, crit: 0.26, critDmg: 1.82 },
     passive: {
       name: '玉虚紫气',
-      desc: '开场全队回20点怒气。每次施法额外驱散每名目标1个增益。',
+      desc: '开场全队回30点怒气。每次施法额外驱散每名目标1个增益。',
       key: 'yuanshi_qi',
     },
     basic: {
@@ -683,7 +688,7 @@ export const DEITIES: Record<string, DeityDef> = {
       target: 'any_enemy',
       rageGain: 36,
       rageCost: 0,
-      power: 1.12,
+      power: 1.72,
       pierceFront: true,
       vfx: 'basic_spell',
       statuses: [{ kind: 'shock', turns: 2, value: 0.2 }],
@@ -697,8 +702,8 @@ export const DEITIES: Record<string, DeityDef> = {
       allyTarget: 'all',
       rageGain: 0,
       rageCost: 100,
-      power: 2.96,
-      secondaryPower: 2.43,
+      power: 3.58,
+      secondaryPower: 2.98,
       dispelCount: 2,
       vfx: 'yuanshi_banner',
       statuses: [
@@ -820,7 +825,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1640, atk: 218, def: 106, spd: 128, crit: 0.22, critDmg: 1.7 },
     passive: {
       name: '芭蕉阴风',
-      desc: '每招减速15%，并赠攻击最高的火系队友借风，均持续2轮。无火系则选其他能普攻伤敌的队友，再无则自用。下招消耗借风，引燃首个命中后存活的目标及其同列敌人2轮。绝技或专属技前，熄灭全队灼烧并引燃各自对位敌人2轮。',
+      desc: '每招减速12%，并赠攻击最高的火系队友借风，均持续2轮。无火系则选其他能普攻伤敌的队友，再无则自用。下招消耗借风，引燃首个命中后存活的目标及其同列敌人2轮。绝技或专属技前，熄灭全队灼烧并引燃各自对位敌人2轮。',
       key: 'tieshan_wind',
     },
     basic: {
@@ -839,16 +844,16 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'tieshan_ult',
       name: '太阴芭蕉·八万里飓风',
-      desc: '巨扇横卷全体，造成{power}木伤。驱散2个增益，削减30点怒气，降低目标20%攻击，持续2轮。',
+      desc: '巨扇横卷全体，造成{power}木伤。驱散2个增益，削减18点怒气，降低目标15%攻击，持续2轮。',
       kind: 'ultimate',
       target: 'all_enemies',
       rageGain: 0,
       rageCost: 100,
       power: 2.4,
       dispelCount: 2,
-      rageDrain: 30,
+      rageDrain: 18,
       vfx: 'jade_wind',
-      statuses: [{ kind: 'atk_down', turns: 2, value: 0.2 }],
+      statuses: [{ kind: 'atk_down', turns: 2, value: 0.15 }],
     },
     exclusive: {
       cost: 2,
@@ -856,7 +861,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'tieshan_ex',
         name: '一扇灭焰·破阵罡风',
-        desc: '灵风席卷全体，造成{power}木伤并破阵。驱散3个增益，削减28点怒气，降低目标22%速度，持续2轮。赠借风，下招引燃一列。',
+        desc: '灵风席卷全体，造成{power}木伤并破阵。驱散3个增益，削减16点怒气，降低目标16%速度，持续2轮。赠借风，下招引燃一列。',
         kind: 'exclusive',
         target: 'all_enemies',
         rageGain: 0,
@@ -864,9 +869,9 @@ export const DEITIES: Record<string, DeityDef> = {
         power: 1.95,
         breakArray: true,
         dispelCount: 3,
-        rageDrain: 28,
+        rageDrain: 16,
         vfx: 'jade_wind',
-        statuses: [{ kind: 'spd_down', turns: 2, value: 0.22 }],
+        statuses: [{ kind: 'spd_down', turns: 2, value: 0.16 }],
       },
     },
   },
@@ -956,7 +961,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1440, atk: 239, def: 86, spd: 138, crit: 0.25, critDmg: 1.75 },
     passive: {
       name: '风雷双翅',
-      desc: '命中已有潮湿或感电的敌人时，向另一名敌人传导34%攻击力的雷伤，每轮至多2次。',
+      desc: '对潮湿或感电目标的直击无视60%防御。命中这类敌人时，向另一名敌人传导34%攻击力的雷伤，每轮至多2次。',
       key: 'leizhenzi_wings',
     },
     basic: {
@@ -1023,7 +1028,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1450, atk: 196, def: 88, spd: 143, crit: 0.22, critDmg: 1.7 },
     passive: {
       name: '道友请留步',
-      desc: '每次施法有65%概率降低目标15%攻击，持续2轮。对已有破甲的敌人必定生效。',
+      desc: '每次施法有60%概率降低目标12%攻击，持续2轮。对已有破甲的敌人必定生效。',
       key: 'gongbao_curse',
     },
     basic: {
@@ -1042,14 +1047,14 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'gongbao_ult',
       name: '开天珠·祸水东引',
-      desc: '玄潮淹没一列，造成{power}水伤，窃取至多28点怒气，使目标防御降低22%、攻击降低20%，持续2轮。',
+      desc: '玄潮淹没一列，造成{power}水伤，窃取至多22点怒气，使目标防御降低22%、攻击降低20%，持续2轮。',
       kind: 'ultimate',
       target: 'enemy_col',
       rageGain: 0,
       rageCost: 100,
       power: 2.38,
       pierceFront: true,
-      rageDrain: 28,
+      rageDrain: 22,
       rageSteal: true,
       vfx: 'boss_tidal',
       statuses: [
@@ -1063,14 +1068,14 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'gongbao_ex',
         name: '道友请留步！',
-        desc: '优先锁定降攻、破甲种类更多的敌人。造成{power}水伤，窃取至多30点怒气，封法1轮，潮湿与25%破绽持续2轮。',
+        desc: '优先锁定降攻、破甲种类更多的敌人。造成{power}水伤，窃取至多22点怒气，封法1轮，潮湿与25%破绽持续2轮。',
         kind: 'exclusive',
         target: 'any_enemy',
         rageGain: 0,
         rageCost: 0,
         power: 1.85,
         pierceFront: true,
-        rageDrain: 30,
+        rageDrain: 22,
         rageSteal: true,
         vfx: 'yunxiao_dipper',
         statuses: [
@@ -1102,7 +1107,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2180, atk: 216, def: 138, spd: 116, crit: 0.16, critDmg: 1.55 },
     passive: {
       name: '造化生机',
-      desc: '【造化】每轮初为气血比例最低的队友恢复10%气血、净化1个减益并叠加1层造化（最多5层）：持有即减直伤8%，满3层轮末回血6%，满5层可耗尽全部层数免死并回30%气血。\n【补天契】自动与核心输出结契，每轮叠加1层（最多3层，每层直伤+12%）；满层受击存活且气血≤35%时，消耗2层为其净化1个减益并恢复18%气血。女娲离场则断契。',
+      desc: '【造化】每轮初为气血比例最低的队友恢复8%气血、净化1个减益并叠加1层造化（最多5层）：持有即减直伤6%，满3层轮末回血6%，满5层可耗尽全部层数免死并回30%气血。\n【补天契】自动与核心输出结契，每轮叠加1层（最多3层，每层直伤+9%）；满层受击存活且气血≤35%时，消耗2层为其净化1个减益并恢复18%气血。女娲离场则断契。',
       key: 'nuwa_nurture',
     },
     basic: {
@@ -1122,7 +1127,7 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'nuwa_ult',
       name: '五色石·补天圣佑',
-      desc: NUWA_PLAYER_REVIVAL + '全队获攻击力{healRatio}的治疗、攻击力{shieldRatio}的护盾，净化2个减益、造化+1，并增攻22%、暴击提升16%（2轮）。2轮内获得不屈，抵挡1次致命伤并恢复24%气血。',
+      desc: NUWA_PLAYER_REVIVAL + '全队获攻击力{healRatio}的治疗、攻击力{shieldRatio}的护盾，净化2个减益、造化+1，并增攻16%、暴击提升12%（2轮）。2轮内获得不屈，抵挡1次致命伤并恢复24%气血。',
       kind: 'ultimate',
       target: 'all_allies',
       rageGain: 0,
@@ -1135,8 +1140,8 @@ export const DEITIES: Record<string, DeityDef> = {
       propId: 'prop_five_stones',
       allyStatuses: [
         { kind: 'undying', turns: 2, value: 1 },
-        { kind: 'atk_up', turns: 2, value: 0.22 },
-        { kind: 'crit_up', turns: 2, value: 0.16 },
+        { kind: 'atk_up', turns: 2, value: 0.16 },
+        { kind: 'crit_up', turns: 2, value: 0.12 },
       ],
     },
     exclusive: {
@@ -1145,7 +1150,7 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'nuwa_ex',
         name: '炼石补天·娲皇赐生',
-        desc: '复活1名队友至55%气血、回复35点怒气并解封其专属牌。全队获攻击力{healRatio}的治疗、攻击力{shieldRatio}的护盾，净化2个减益、造化+1，增攻20%、减伤20%且每轮再生10%气血，持续2轮。',
+        desc: '复活1名队友至55%气血、回复35点怒气并解封其专属牌。全队获攻击力{healRatio}的治疗、攻击力{shieldRatio}的护盾，净化2个减益、造化+1，增攻15%、减伤16%且每轮再生8%气血，持续2轮。',
         kind: 'exclusive',
         target: 'all_allies',
         rageGain: 0,
@@ -1157,9 +1162,9 @@ export const DEITIES: Record<string, DeityDef> = {
         vfx: 'nuwa_stones',
         propId: 'prop_five_stones',
         allyStatuses: [
-          { kind: 'regen', turns: 2, value: 0.1 },
-          { kind: 'def_up', turns: 2, value: 0.2 },
-          { kind: 'atk_up', turns: 2, value: 0.2 },
+          { kind: 'regen', turns: 2, value: 0.08 },
+          { kind: 'def_up', turns: 2, value: 0.16 },
+          { kind: 'atk_up', turns: 2, value: 0.15 },
         ],
       },
     },
@@ -1180,7 +1185,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2120, atk: 226, def: 145, spd: 118, crit: 0.18, critDmg: 1.6 },
     passive: {
       name: '道法自然',
-      desc: '免疫封法。每轮打出的第一张神通或灵宝牌，直伤、治疗和护盾提高20%，神通牌的回怒也提高20%。每轮各打出1张即可成丹，限1次。先神通后灵宝，全队各清除1个减益。顺序相反，全队回12点怒气。成丹后全队增攻18%，持续2轮，并各得1层蓄势，下次绝技或专属技威力提高8%。',
+      desc: '免疫封法。每轮打出的第一张神通或灵宝牌，直伤、治疗和护盾提高20%，神通牌的回怒也提高20%。每轮各打出1张即可成丹，限1次。先神通后灵宝，全队各清除1个减益。顺序相反，全队回12点怒气。成丹后全队增攻12%，持续2轮，并各得1层蓄势，下次绝技或专属技威力提高8%。',
       key: 'laojun_dao',
     },
     basic: {
@@ -1199,20 +1204,20 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'laojun_ult',
       name: '一气化三清',
-      desc: '全队气血上限提高50%至战斗结束，不叠加。禁锢怒气最高的普通敌人1轮，令其无法行动。仅剩首领时改为降攻破甲。全队获老君攻击力{healRatio}的治疗，回复30点怒气、净化2个减益，增攻30%、减伤25%、暴击提升18%（2轮）；同时以阴阳逆气削弱敌方全体24%攻击与28%防御（2轮）。',
+      desc: '全队气血上限提高50%至战斗结束，不叠加。禁锢怒气最高的普通敌人1轮，令其无法行动。仅剩首领时改为降攻破甲。全队获老君攻击力{healRatio}的治疗，回复30点怒气、净化2个减益，增攻24%、减伤25%、暴击提升15%（2轮）；同时以阴阳逆气削弱敌方全体24%攻击与28%防御（2轮）。',
       kind: 'ultimate',
       target: 'all_allies',
       rageGain: 0,
       rageCost: 100,
       power: 0,
-      healRatio: 2.85,
+      healRatio: 2.5,
       rageGrant: 30,
       cleanseCount: 2,
       vfx: 'taiji_ink',
       allyStatuses: [
-        { kind: 'atk_up', turns: 2, value: 0.30 },
+        { kind: 'atk_up', turns: 2, value: 0.24 },
         { kind: 'def_up', turns: 2, value: 0.25 },
-        { kind: 'crit_up', turns: 2, value: 0.18 },
+        { kind: 'crit_up', turns: 2, value: 0.15 },
       ],
       statuses: [
         { kind: 'atk_down', turns: 2, value: 0.24 },
@@ -1225,20 +1230,20 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'laojun_ex',
         name: '兜率紫金丹·太极化劫',
-        desc: '赐全队紫金仙丹，获老君攻击力{healRatio}的治疗与攻击力{shieldRatio}的护盾，回复25点怒气、净化2个减益，并增攻24%、加速16%（2轮）；同时以阴阳逆转削减敌方全体18点怒气，施加28%破绽与20%减速（2轮）。',
+        desc: '赐全队紫金仙丹，获老君攻击力{healRatio}的治疗与攻击力{shieldRatio}的护盾，回复22点怒气、净化2个减益，并增攻20%、加速16%（2轮）；同时以阴阳逆转削减敌方全体18点怒气，施加28%破绽与20%减速（2轮）。',
         kind: 'exclusive',
         target: 'all_allies',
         rageGain: 0,
         rageCost: 0,
         power: 0,
-        healRatio: 1.6,
-        shieldRatio: 1.2,
-        rageGrant: 25,
+        healRatio: 1.34,
+        shieldRatio: 1.0,
+        rageGrant: 22,
         rageDrain: 18,
         cleanseCount: 2,
         vfx: 'taiji_ink',
         allyStatuses: [
-          { kind: 'atk_up', turns: 2, value: 0.24 },
+          { kind: 'atk_up', turns: 2, value: 0.20 },
           { kind: 'spd_up', turns: 2, value: 0.16 },
         ],
         statuses: [
@@ -1479,32 +1484,32 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1680, atk: 194, def: 108, spd: 122, crit: 0.18, critDmg: 1.6 },
     passive: {
       name: '封神运筹',
-      desc: '全队速度+8%。每打出1张专属牌，为气血比例最低的队友回复8点怒气；每轮首张专属牌额外为出招者叠加1层蓄势（本次专属威力+8%）。',
+      desc: '全队速度+6%。每打出1张专属牌，为气血比例最低的队友回复5点怒气；每轮首张专属牌额外为出招者叠加1层蓄势（本次专属威力+8%）。',
       key: 'ziya_tactics',
     },
     basic: {
       id: 'ziya_basic',
       name: '打神鞭策',
-      desc: '鞭击前排，造成{power}金伤，破甲18%持续2轮。为其他未满怒的队友中怒气最高者回复12点怒气。',
+      desc: '鞭击前排，造成{power}金伤，破甲18%持续2轮。为其他未满怒的队友中怒气最高者回复9点怒气。',
       kind: 'basic',
       target: 'front_enemy',
       rageGain: 38,
       rageCost: 0,
       power: 1.04,
-      rageGrant: 12,
+      rageGrant: 9,
       vfx: 'ziya_whip',
       statuses: [{ kind: 'def_down', turns: 2, value: 0.18 }],
     },
     ultimate: {
       id: 'ziya_ult',
       name: '封神榜·敕封诸神',
-      desc: '展开封神榜，全队回复32点怒气，获得相当于姜子牙攻击力{shieldRatio}的护盾。攻击提高24%，速度提高18%，持续2轮。',
+      desc: '展开封神榜，全队回复24点怒气，获得相当于姜子牙攻击力{shieldRatio}的护盾。攻击提高24%，速度提高18%，持续2轮。',
       kind: 'ultimate',
       target: 'all_allies',
       rageGain: 0,
       rageCost: 100,
       power: 0,
-      rageGrant: 32,
+      rageGrant: 24,
       shieldRatio: 1.35,
       vfx: 'ziya_whip',
       allyStatuses: [
@@ -1518,13 +1523,13 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'ziya_ex',
         name: '戊己杏黄旗·阵前点将',
-        desc: '戊己杏黄旗护佑全队。施加相当于姜子牙攻击力{shieldRatio}的护盾，回复26点怒气。增攻20%，减伤16%，持续2轮。',
+        desc: '戊己杏黄旗护佑全队。施加相当于姜子牙攻击力{shieldRatio}的护盾，回复16点怒气。增攻20%，减伤16%，持续2轮。',
         kind: 'exclusive',
         target: 'all_allies',
         rageGain: 0,
         rageCost: 0,
         power: 0,
-        rageGrant: 26,
+        rageGrant: 16,
         shieldRatio: 1.05,
         vfx: 'ziya_whip',
         allyStatuses: [
@@ -1551,7 +1556,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2010, atk: 162, def: 142, spd: 104, crit: 0.12, critDmg: 1.5 },
     passive: {
       name: '禅心定水',
-      desc: '轮初自净1个减益，获8%气血护盾。招式成功净化时赠2轮净衣，挡1次敌将减益并返还2轮戒印。队友消印可驱散1个增益并窃取至多25怒。每轮首名遭招式破盾仍存活的伤员恢复22%已损气血、蓄势1层、增攻15%（2轮）。',
+      desc: '轮初自净1个减益，获8%气血护盾。招式成功净化时赠2轮净衣，挡1次敌将减益并返还2轮戒印。队友消印可驱散1个增益并窃取至多25怒。每轮首名遭招式破盾仍存活的伤员恢复16%已损气血、蓄势1层、增攻15%（2轮）。',
       key: 'wujing_calm',
     },
     basic: {
@@ -1571,15 +1576,15 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'wujing_ult',
       name: '九骷佛珠·流沙护界',
-      desc: '流沙净界展开，全队获得相当于沙悟净攻击力{shieldRatio}的护盾，净化3个减益并回复20点怒气，减伤25%持续2轮。',
+      desc: '流沙净界展开，全队获得相当于沙悟净攻击力{shieldRatio}的护盾，净化3个减益并回复13点怒气，减伤25%持续2轮。',
       kind: 'ultimate',
       target: 'all_allies',
       rageGain: 0,
       rageCost: 100,
       power: 0,
-      shieldRatio: 2.15,
+      shieldRatio: 1.8,
       cleanseCount: 3,
-      rageGrant: 20,
+      rageGrant: 13,
       vfx: 'wujing_sand',
       allyStatuses: [{ kind: 'def_up', turns: 2, value: 0.25 }],
     },
@@ -1589,15 +1594,15 @@ export const DEITIES: Record<string, DeityDef> = {
       skill: {
         id: 'wujing_ex',
         name: '弱水三千·净世盾阵',
-        desc: '全队获得相当于沙悟净攻击力{shieldRatio}的护盾，净化3个减益，回复15点怒气，减伤20%持续2轮。净化成功者获2轮净衣，挡1次减益并返还戒印。',
+        desc: '全队获得相当于沙悟净攻击力{shieldRatio}的护盾，净化3个减益，回复8点怒气，减伤20%持续2轮。净化成功者获2轮净衣，挡1次减益并返还戒印。',
         kind: 'exclusive',
         target: 'all_allies',
         rageGain: 0,
         rageCost: 0,
         power: 0,
-        shieldRatio: 1.3,
+        shieldRatio: 1.15,
         cleanseCount: 3,
-        rageGrant: 15,
+        rageGrant: 8,
         vfx: 'wujing_sand',
         allyStatuses: [{ kind: 'def_up', turns: 2, value: 0.2 }],
       },
@@ -1683,7 +1688,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2200, atk: 300, def: 134, spd: 120, crit: .21, critDmg: 1.7 },
     passive: {
       name: '同心愿', key: 'xifang_lotus',
-      desc: '每轮开始，为气血比例最低的两名友方各加二圣攻击力100%的护盾，持续2轮。其中气血不超过一半的，还会净化1个减益并回复15点怒气。',
+      desc: '每轮开始，为气血比例最低的两名友方各回复24点怒气，施加二圣攻击力150%的护盾，持续2轮。气血不超过一半时，护盾提高至220%，并净化1个减益。',
     },
     basic: {
       id: 'xifang_basic', name: '七宝拂尘', kind: 'basic', target: 'any_enemy',
@@ -1714,26 +1719,26 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2300, atk: 320, def: 198, spd: 113, crit: .22, critDmg: 1.7 },
     passive: {
       name: '太古钟魂', key: 'donghuang_bell',
-      desc: '受到招式直伤后若仍存活，将实际承伤（含护盾）的50%以真伤反震给攻击者，每轮至多4次。',
+      desc: '受到招式直伤后若仍存活，将实际承伤（含护盾）的50%以真伤反震给攻击者，并削减其12点怒气，每轮至多4次。',
     },
     basic: {
       id: 'donghuang_basic', name: '日轮击', kind: 'basic', target: 'front_enemy',
-      desc: '以大日之力对前排单体造成{power}火伤。',
-      rageGain: 40, rageCost: 0, power: 1.64, vfx: 'basic_slash',
+      desc: '以大日之力对前排单体造成{power}火伤，削减15点怒气。',
+      rageGain: 40, rageDrain: 15, rageCost: 0, power: 1.64, vfx: 'basic_slash',
     },
     exclusive: {
       cost: 2, subtitle: '横扫一排·金乌护身',
       skill: {
         id: 'donghuang_ex', name: '金乌巡天', kind: 'exclusive', target: 'enemy_row',
         desc: '对一排敌人造成{power}火伤，自身获气血上限{selfShieldMaxHpRatio}的护盾和嘲讽，持续2轮。',
-        rageGain: 0, rageCost: 0, power: 2.55, selfShieldMaxHpRatio: .25, vfx: 'crimson_fire',
+        rageGain: 0, rageCost: 0, power: 2.94, selfShieldMaxHpRatio: .32, vfx: 'crimson_fire',
         statuses: [{kind:'taunt',turns:2,value:1,onSelf:true}],
       },
     },
     ultimate: {
       id: 'donghuang_ult', name: '东皇钟·镇八荒', kind: 'ultimate', target: 'all_enemies',
       desc: '钟鸣八荒，对敌方全体造成{power}火伤，削减25点怒气并封法1轮。',
-      rageGain: 0, rageCost: 100, power: 2.35, rageDrain: 25, vfx: 'golden_bell',
+      rageGain: 0, rageCost: 100, power: 2.96, rageDrain: 25, vfx: 'golden_bell',
       statuses: [{kind:'seal',turns:1,value:1}],
     },
   },
@@ -1745,7 +1750,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2060, atk: 278, def: 137, spd: 121, crit: .18, critDmg: 1.65 },
     passive: {
       name: '统御三界', key: 'yuhuang_edict',
-      desc: '每轮开始全队回复8怒，敌方攻击最高者降低20%攻击，持续1轮。',
+      desc: '每轮开始全队回复7怒，敌方攻击最高者降低20%攻击，持续1轮。',
     },
     basic: {
       id: 'yuhuang_basic', name: '天威', kind: 'basic', target: 'any_enemy',
@@ -1777,7 +1782,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1560, atk: 340, def: 90, spd: 170, crit: .30, critDmg: 1.8 },
     passive: {
       name: '扶摇九万里', key: 'kunpeng_wings',
-      desc: '速度高于目标时，招式与反击无视其55%防御。每点速度提供0.2%闪避，最高50%。未眩晕时可闪避招式直击并以普攻威力反击，每轮至多闪避2次。',
+      desc: '速度高于目标时，招式与反击无视其80%防御。每点速度提供0.22%闪避，最高50%。未眩晕时可闪避招式直击并以普攻威力反击，每轮至多闪避2次。',
     },
     basic: {
       id: 'kunpeng_basic', name: '扶摇', kind: 'basic', target: 'back_enemy',
@@ -1809,7 +1814,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2430, atk: 312, def: 168, spd: 128, crit: .24, critDmg: 1.8 },
     passive: {
       name: '大道衍化', key: 'hongjun_dao',
-      desc: `每轮开始叠1层天道，最多5层。每层自身增攻10%，其他队友增攻8%，全队气血上限及当前气血提高4%，持续至战斗结束。满层当轮起，每轮开始全队回${DAO_TEAM_RAGE}怒。`,
+      desc: `每轮开始叠1层天道，最多5层。每层自身增攻10%，其他队友增攻6%，全队气血上限及当前气血提高4%，持续至战斗结束。满层当轮起，每轮开始全队回${DAO_TEAM_RAGE}怒。`,
     },
     basic: {
       id: 'hongjun_basic', name: '紫霄一指', kind: 'basic', target: 'any_enemy',
@@ -1841,24 +1846,24 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1850, atk: 365, def: 106, spd: 124, crit: .32, critDmg: 1.94 },
     passive: {
       name: '以杀证道', key: 'luohou_slaughter',
-      desc: '招式无视75%防御。亲手击杀敌人或其他队友阵亡时，后续招式伤害提高20%，持续至战斗结束。每名单位只计1次，最多5层。在场时，其他队友受到的治疗、护体和八卦阵减伤各降低30%，不影响护盾和复活。',
+      desc: `在场时全队攻击提高${DEMON.attack}%，其他队友受到的治疗、护体和八卦阵减伤各降低${DEMON.penalty}%，不影响护盾和复活。罗睺招式无视75%防御，第2轮起每轮增伤${DEMON.perRound}%，最多${DEMON.perRound*DEMON.cap}%。亲手击杀敌人或队友阵亡时，后续招式再增伤${DEMON.soul}%，每人只计1次，最多${DEMON.cap}层。`,
     },
     basic: {
       id: 'luohou_basic', name: '弑神枪', kind: 'basic', target: 'front_enemy',
       desc: '贯刺前排单体，造成{power}火伤，吸血40%。',
-      rageGain: 38, rageCost: 0, power: 1.8, lifesteal: .40, vfx: 'basic_slash', propId: 'prop_godslayer',
+      rageGain: 38, rageCost: 0, power: 2.35, lifesteal: .40, vfx: 'basic_slash', propId: 'prop_godslayer',
     },
     ultimate: {
       id: 'luohou_ult', name: '灭世黑莲', kind: 'ultimate', target: 'all_enemies',
       desc: '黑莲怒放，对敌方全体造成{power}火伤，吸血60%。',
-      rageGain: 0, rageCost: 100, power: 3.45, lifesteal: .60, vfx: 'boss_chaos_lotus', propId: 'prop_chaos_lotus',
+      rageGain: 0, rageCost: 100, power: 4.35, lifesteal: .60, vfx: 'boss_chaos_lotus', propId: 'prop_chaos_lotus',
     },
     exclusive: {
       cost: 2, subtitle: '横扫破阵·噬血',
       skill: {
         id: 'luohou_array', name: '弑神破军', kind: 'exclusive', target: 'enemy_row',
         desc: '对敌方一排造成{power}穿盾火伤，吸血50%，击破敌方主阵。',
-        rageGain: 0, rageCost: 0, power: 2.85, lifesteal: .50, breakArray: true, ignoreShield: true, vfx: 'xingtian_cleave', propId: 'prop_godslayer',
+        rageGain: 0, rageCost: 0, power: 3.6, lifesteal: .50, breakArray: true, ignoreShield: true, vfx: 'xingtian_cleave', propId: 'prop_godslayer',
       },
     },
   },

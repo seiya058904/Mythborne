@@ -325,6 +325,22 @@ describe('契约、斗痕与战场贡献',()=>{
     expect(eventsOf(events,'status').some(e=>e.label==='补天·破界')).toBe(false);
     expect(getStatus(hero,'heartlink')?.stacks).toBe(3);
     expect(getStatus(hero,'reserve')).toBeDefined();
+    expect(eventsOf(events,'status').some(e=>e.pulse?.kind==='vow')).toBe(false);
+  });
+  it('悟空先按上限燃血一次，再按缺血增伤，低血仍可出棒',()=>{
+    const hit=(hp:number,kind:'basic'|'ultimate')=>{
+      const {state,hero}=stage(['sun_wukong']);
+      hero.maxHp=10000;
+      hero.hp=hp;
+      const {direct,cast}=action(state,hero,kind);
+      expect(cast.fuel).toBe(kind==='ultimate'&&hp>2000 ? 2000 : undefined);
+      return direct[0].amount;
+    };
+    expect(hit(5000,'basic')/hit(10000,'basic')).toBeCloseTo(2.25,2);
+    const fromFull=hit(10000,'ultimate');
+    expect(hit(7000,'ultimate')/fromFull).toBeCloseTo(2.25/1.5,2);
+    expect(hit(2000,'ultimate')/fromFull).toBeCloseTo(3/1.5,2);
+    expect(hit(2001,'ultimate')/fromFull).toBeCloseTo(3.49975/1.5,2);
   });
   it('pays once, then marks each surviving foe after contact, without triggering its own death save',()=>{
     const {state,hero,foes}=stage(['sun_wukong']);
@@ -336,8 +352,8 @@ describe('契约、斗痕与战场贡献',()=>{
     expect(direct[1].amount/direct[0].amount).toBeGreaterThan(1.1);
     expect(direct[2].amount/direct[0].amount).toBeGreaterThan(1.2);
     const foeDef = foes[0].def;
-    expect(direct[1].amount/direct[0].amount).toBeCloseTo(1.2*(260+foeDef)/(260+foeDef*0.91), 2);
-    expect(direct[2].amount/direct[0].amount).toBeCloseTo(1.4*(260+foeDef)/(260+foeDef*0.82), 2);
+    expect(direct[1].amount/direct[0].amount).toBeCloseTo(1.42*(260+foeDef)/(260+foeDef*.70), 2);
+    expect(direct[2].amount/direct[0].amount).toBeCloseTo(1.84*(260+foeDef)/(260+foeDef*.40), 2);
     hero.hp=price;
     const second=action(state,hero);
     expect(second.cast.fuel).toBeUndefined();
@@ -1129,7 +1145,7 @@ describe('V4 • Build around the team', () => {
     hero.spd = 999;
     const before=getEffectiveAtk(state,hero);
     const {bonus} = action(state,hero);
-    expect(bonus.find(d=>d.bonusLabel==='剑印')?.amount).toBe(Math.round(before*.56*3));
+    expect(bonus.find(d=>d.bonusLabel==='剑印')?.amount).toBe(Math.round(before*.85*3));
     expect(getEffectiveAtk(state,hero)).toBeGreaterThan(before);
   });
 
@@ -1242,7 +1258,7 @@ describe('V4 • Build around the team', () => {
 
   it('skips full rage to bring a second ally to its ultimate before that ally acts', () => {
     const {state,hero,allies:[,full,ready]} = stage(['jiang_ziya','hou_yi','baize'], [3], {basic:true});
-    full.rage = 100; ready.rage = 88;
+    full.rage = 100; ready.rage = 91;
     const {events,rage} = action(state,hero,'basic');
     expect(rage.find(e=>e.targetUid===ready.uid)?.value).toBe(100);
     expect(eventsOf(events,'cast').find(e=>e.casterUid===ready.uid)?.skillKind).toBe('ultimate');
@@ -1322,7 +1338,7 @@ describe('V4 • 五色造化', () => {
       const regen = eventsOf(events,'heal').filter(e=>e.targetUid===hero.uid && e.sourceUid===nuwa.uid);
       expect(regen.map(e=>e.amount)).toEqual(n>=3 ? [Math.round(hero.maxHp*.06)] : []);
     }
-    expect(Math.abs(strikes[1]-strikes[0]*.92)).toBeLessThanOrEqual(1);
+    expect(Math.abs(strikes[1]-strikes[0]*.94)).toBeLessThanOrEqual(1);
     expect(new Set(strikes.slice(1)).size).toBe(1);
   });
 

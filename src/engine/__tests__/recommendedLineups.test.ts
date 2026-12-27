@@ -31,9 +31,9 @@ describe('军师荐阵 · 当前招式与历史样本', () => {
       for (const old of HERO_EMPIRICAL[id]?.tags ?? []) expect(tags.has(old), id + ' ' + old).toBe(true);
     }
     for (const id of ['fuxi', 'yuhuang', 'donghuang']) expect(lineupTags(id).has('rage_drain')).toBe(true);
-    for (const id of ['guanyin', 'sha_wujing', 'yuhuang', 'hongjun']) expect(lineupTags(id).has('rage_battery')).toBe(true);
+    for (const id of ['guanyin', 'sha_wujing', 'yuhuang', 'hongjun', 'xifang', 'ao_bing']) expect(lineupTags(id).has('rage_battery')).toBe(true);
     expect(lineupTags('luohou').has('shield_break')).toBe(true);
-    for (const [id, tag] of [['hongjun','shield_break'], ['xifang','rage_battery'], ['yunxiao','rage_battery']] as const) {
+    for (const [id, tag] of [['hongjun','shield_break'], ['yunxiao','rage_battery']] as const) {
       expect(lineupTags(id, true).has(tag)).toBe(true);
       expect(lineupTags(id, false).has(tag)).toBe(false);
     }

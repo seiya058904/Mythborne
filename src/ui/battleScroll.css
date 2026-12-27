@@ -14,6 +14,7 @@
 }
 #action-scroll.rival { --wash:#ffa387; --glint:20.24%; --trail:59.92%; }
 #action-scroll[hidden] { display:none; }
+#action-scroll[hidden].preparing { display:block; visibility:hidden; opacity:0; }
 .action-spool {
   display:grid; position:absolute; inset:0 9%;
   grid-template-columns:auto minmax(11em,1fr) minmax(6%,22%) auto 5.4em;

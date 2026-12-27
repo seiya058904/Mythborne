@@ -417,8 +417,9 @@ export class HandFanController {
     }
     this.state=s;
     this.active=!busy && !auto && s.phase==='player_planning';
-    if(!this.active) this.cancel();
-    host.inert=!this.active||!!this.flight;
+    if(!this.active && (this.drag || this.hover || this.armed)) this.cancel();
+    const inert=!this.active || !!this.flight;
+    if(host.inert!==inert)host.inert=inert;
     // During a round the engine has already drawn the future hand. Keep the
     // previous set completely inert until the draw event has finished.
     if(busy) return;
@@ -447,6 +448,10 @@ export class HandFanController {
     if(!hand.length)return;
     const width=host.clientWidth;
     const fitted=fitHandToHost(board,width);
+    const newcomers=hand.filter(card=>!this.shown.has(card.uid));
+    // Finish geometry reads before changing the fan's inherited properties.
+    const origin=newcomers.length && !this.reduced && speed<3
+      ? document.getElementById('btn-open-draw-pile')?.getBoundingClientRect() : undefined;
     // In the usual case inherit the live arena dimensions, including when
     // the round is resolving and render() is intentionally paused.
     host.style.setProperty('--fan-w',fitted===board?'':fitted.handW+'px');
@@ -458,9 +463,6 @@ export class HandFanController {
     host.classList.toggle('dense',hand.length>1 && this.step<Math.max(55,board.handW*.71));
     host.classList.toggle('overlapped',hand.length>1 && this.step<board.handW*.98);
     host.style.setProperty('--fan-step',`${this.step}px`);
-    const newcomers=entries.filter(e=>!this.shown.has(e.c.uid));
-    const origin=newcomers.length && !this.reduced && speed<3
-      ? document.getElementById('btn-open-draw-pile')?.getBoundingClientRect() : undefined;
     const from=origin ? {x:origin.left+origin.width/2-window.innerWidth/2,
       y:origin.top+origin.height/2-(window.innerHeight-board.fanHeight/2-(board.stack?54:10))}:null;
     let refreshPortraits=false;
@@ -497,7 +499,7 @@ export class HandFanController {
       if(this.shown.has(c.uid))continue;
       this.shown.add(c.uid);
       if(from && !this.reduced && speed<3) {
-        const at=newcomers.findIndex(e=>e.c.uid===c.uid);
+        const at=newcomers.findIndex(e=>e.uid===c.uid);
         // Flip at the thin edge. Sharing one clock with the back also keeps
         // the text readable throughout the landing, even on a narrow hand.
         const back=atlas('card_back').cloneNode() as HTMLImageElement;

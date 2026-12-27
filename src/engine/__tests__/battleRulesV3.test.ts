@@ -68,17 +68,17 @@ describe('Impact order and actual battle contribution', () => {
     expect(rear.rear / front.rear).toBeCloseTo(1.14 * (260 + 650) / (260 + 650 * .4), 1);
   });
 
-  it('悟空第三棒留下斗痕，第四棒起才无视75%防御', () => {
+  it('悟空第三棒留下斗痕，第四棒起才无视80%防御', () => {
     const hit = (stacks:number) => {
       const {state, allies:[hero], foes:[foe]} = fixture(['sun_wukong']);
       hero.crit=0;
       foe.def=900;
-      if(stacks) foe.statuses.push({id:'duel',kind:'duel',sourceId:hero.uid,turns:5,stacks,value:.2});
+      if(stacks) foe.statuses.push({id:'duel',kind:'duel',sourceId:hero.uid,turns:5,stacks,value:.42});
       return executeArenaRound(state).filter(e=>e.type==='damage')[0].amount;
     };
     const unmarked = hit(0);
-    for (const [stacks,penetration] of [[2,.18],[3,.75],[5,.75]]) {
-      expect(hit(stacks)/unmarked).toBeCloseTo((1 + stacks*.2)*(260+900)/(260+900*(1-penetration)),1);
+    for (const [stacks,penetration] of [[2,.60],[3,.80],[5,.80]]) {
+      expect(hit(stacks)/unmarked).toBeCloseTo((1 + stacks*.42)*(260+900)/(260+900*(1-penetration)),1);
     }
   });
 
@@ -173,7 +173,7 @@ describe('Impact order and actual battle contribution', () => {
       expect(events[impact]).toMatchObject({ effective: 1, hpAfter: 0 });
       expect(events[impact + 1]).toMatchObject(guardian
         ? { type: 'guardian_triggered', savedUid: hero.uid, savedHp: Math.round(hero.maxHp * 0.35) }
-        : { type: 'death_intercept', targetUid: hero.uid, healAmount: Math.round(hero.maxHp * 0.38) });
+        : { type: 'death_intercept', targetUid: hero.uid, healAmount: Math.round(hero.maxHp * 0.50) });
       expect(hero.alive).toBe(true);
       expect(hero.passiveUsed).toBe(!guardian);
       if (guardian) {
@@ -309,7 +309,7 @@ describe('Turn economy, status lifetimes and reactions', () => {
     expect(hits.filter((e) => e.isReaction)).toHaveLength(5);
     const direct = hits.filter((e) => !e.isReaction);
     expect(direct).toHaveLength(5);
-    expect(direct[0].amount / direct[4].amount).toBeCloseTo(2.96 / 2.43, 2);
+    expect(direct[0].amount / direct[4].amount).toBeCloseTo(3.58 / 2.98, 2);
   });
 
   it('allows only one reaction per attacker and target, but a single bolt can arc to another target', () => {
@@ -458,7 +458,7 @@ describe('Displayed values and their combat sources', () => {
     const { state, allies: [hero, ally] } = fixture(['pangu', 'zhu_bajie'], { skill: 4 });
     hero.rage = 100;
     const before = getShieldTotal(hero);
-    const expected = Math.round(getEffectiveAtk(state, hero) * 1.15 * getSkillMultiplier(4));
+    const expected = Math.round(getEffectiveAtk(state, hero) * 1.4 * getSkillMultiplier(4));
     const events = executeArenaRound(state);
     expect(events.filter((e) => e.type === 'shield' && e.sourceUid === hero.uid)).toMatchObject([
       { amount: expected, shieldAfter: before + expected },

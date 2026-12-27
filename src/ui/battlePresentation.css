@@ -1,3 +1,8 @@
+/* Isolate layout invalidation without clipping plate extensions or sparks. */
+#cinematic-banner-host, #fx-text-layer, #battle-units-layer, #action-scroll {
+  contain:size layout style;
+}
+#fx-text-layer .float-text, #action-scroll .sum-value { contain:layout style; }
 #cinematic-banner-host {
   position: absolute; inset: 0; pointer-events: none; z-index: 52;
   --progress: 0; --intro: 0; --outro: 0; --swing: 0; --flare: 0;
@@ -27,7 +32,15 @@
 }
 /* All movement is evaluated on the action clock, including the glyphs.
    The two controls for speed and pause stay on screen during an ultimate. */
-.skirmish.has-cinema :is(#battle-units-layer,#battle-intent-layer,#action-scroll,.war-wing,.battle-hand-dock) {
+/* Hide the whole composited plate layer without inheriting visibility
+   through every status, glyph and track. Keep hidden buttons unfocusable. */
+@supports (interactivity: inert) {
+  .skirmish.has-cinema > #battle-units-layer { opacity:0; interactivity:inert; }
+}
+@supports not (interactivity: inert) {
+  .skirmish.has-cinema > #battle-units-layer { visibility:hidden; }
+}
+.skirmish.has-cinema > :is(#battle-intent-layer,#action-scroll,.war-wing,.compact-wing,.battle-hand-dock:not(.arena-executing)) {
   visibility: hidden;
 }
 .skirmish.has-cinema .war-court {
@@ -276,11 +289,11 @@
   --tone:#a63609; --swatch:0%;
 }
 #fx-text-layer .ft-shield {
-  --metal:#fcffff 15%,#9cdfff 47%,#54c2fa 51%,#9ffaff 89%;
+  --metal:#fcffff 15%,#ccfaff 40%,#8fddff 48%,#49baff 53%,#91faff 86%,#d4ffff;
   --tone:#114771; --swatch:20%;
 }
 #fx-text-layer .ft-heal {
-  --metal:#f3ffdf 15%,#93ffe2 39%,#30dba6 57%,#96ffd2 86%;
+  --metal:#f8ffe9 15%,#c3ffd4 39%,#77ffbc 49%,#30dba6 55%,#a4ffdb 86%;
   --tone:#114936; --swatch:40%;
 }
 #fx-text-layer .ft-chain, #fx-text-layer .ft-status {
@@ -288,6 +301,30 @@
   --tone:#6c2d70; --swatch:60%;
 }
 #fx-text-layer .ft-buff { --swatch:40%; }
+/* One small, clocked wisp per receipt. Never changes the measured box. */
+#fx-text-layer [data-mote]:not([data-grade]):not(.ft-caption) b::before {
+  content:""; pointer-events:none; position:absolute; top:4%; right:-.29em;
+  width:.46em; height:.46em; background:#fffacd;
+  opacity:var(--strike-ray,0);
+  translate:0 calc((1 - var(--strike-ray,0)) * -.36em);
+  clip-path:polygon(40% 0,60% 0,60% 30%,100% 40%,100% 60%,60% 65%,60% 100%,40% 100%,40% 65%,0 60%,0 40%,40% 35%);
+}
+#fx-text-layer .ft-heal[data-mote] b::before {
+  background:linear-gradient(135deg,#efffc8 48%,#82ff99 49% 64%,#23eda9 65%);
+  clip-path:polygon(0 100%,12% 40%,32% 40%,32% 20%,65% 20%,65% 0,100% 0,100% 55%,80% 55%,80% 80%,45% 80%);
+}
+#fx-text-layer .ft-shield[data-mote] b::before {
+  background:linear-gradient(120deg,#f2ffff 45%,#76edff 46% 73%,#41abff 74%);
+  clip-path:polygon(50% 0,100% 20%,100% 65%,50% 100%,0 65%,0 20%);
+}
+#fx-text-layer :is(.ft-buff,.ft-status)[data-mote] b::before {
+  background:#94ffd6; right:-.55em; top:28%;
+  clip-path:polygon(50% 0,100% 45%,100% 80%,50% 40%,0 80%,0 45%);
+}
+#fx-text-layer .ft-status[data-mote] b::before {
+  background:#f6afff; rotate:180deg;
+  translate:0 calc((1 - var(--strike-ray,0)) * .36em);
+}
 #fx-text-layer .float-text[data-fracture] { --swatch:20%; }
 #fx-text-layer .float-text[data-close][data-stroke="ultimate"] { --swatch:100%; }
 #fx-text-layer .float-text[data-force] { z-index:3; }

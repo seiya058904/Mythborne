@@ -9,6 +9,7 @@ interface Pane {
   width:number;
   hand?:HTMLElement|null;
   ctx?:CanvasRenderingContext2D;
+  duplicate?:Pane;
 }
 
 /**
@@ -21,6 +22,7 @@ export class PortraitGallery {
   private panes=new Map<HTMLCanvasElement,Pane>();
   private visible=new Set<Pane>();
   private batch:Pane[]=[];
+  private tiles=new Map<string,Pane>();
   private next=0;
   private pose=new Float32Array(POSE_FLOATS);
   private program!:WebGLProgram;
@@ -104,7 +106,17 @@ export class PortraitGallery {
         pane.canvas.height=h;
         pane.ctx=ctx;
       }
-      batch.push(pane);
+      // A formation and the picker can show the same portrait. Their
+      // rig, atlas origin and clock are identical. Render that tile once.
+      const first=this.tiles.get(pane.artId);
+      if(first) {
+        pane.duplicate=first.duplicate;
+        first.duplicate=pane;
+      } else {
+        pane.duplicate=undefined;
+        this.tiles.set(pane.artId,pane);
+        batch.push(pane);
+      }
     }
     if(!batch.length)return;
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
@@ -130,10 +142,12 @@ export class PortraitGallery {
         gl.drawArrays(gl.TRIANGLES,0,3);
       }
       for(let i=0;i<n;i++) {
-        const pane=batch[first+i];
-        pane.ctx!.drawImage(canvas,i%cols*w,Math.floor(i/cols)*h,w,h,0,0,w,h);
+        for(let pane:Pane|undefined=batch[first+i];pane;pane=pane.duplicate){
+          pane.ctx!.drawImage(canvas,i%cols*w,Math.floor(i/cols)*h,w,h,0,0,w,h);
+        }
       }
     }
     batch.length=0;
+    this.tiles.clear();
   }
 }

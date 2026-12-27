@@ -204,6 +204,7 @@ class CastInscription {
   private page=-1;
   private layout='';
   private amountShown=-1;
+  private lastCount=-1;
   private notesKey='';
   private total?:Total;
   private lastPulse='';
@@ -227,9 +228,9 @@ class CastInscription {
   receive(total:Total,time:number,ratio:number) {
     this.counter.receive(total.label,total.value,time);
     this.total=total;
-    this.root.dataset.hue=total.hue;
+    if(this.root.dataset.hue!==total.hue)this.root.dataset.hue=total.hue;
     const grade=total.label==='总伤害' ? impactGrade(ratio,0) : 'gold';
-    this.root.dataset.grade=grade;
+    if(this.root.dataset.grade!==grade)this.root.dataset.grade=grade;
     this.root.classList.toggle('resonant',grade!=='gold');
     if(total.label==='总伤害') {
       // Give above-par attacks a firmer landing. The type stays in
@@ -237,8 +238,10 @@ class CastInscription {
       const weight=impactWeight(ratio,0);
       this.root.style.setProperty('--impact',weight.toFixed(2));
     } else this.root.style.removeProperty('--impact');
-    this.caption.textContent=this.settled ? total.label : total.label.slice(1);
-    this.reach.textContent=total.focus;
+    const caption=this.settled ? total.label : total.label.slice(1);
+    if(this.caption.textContent!==caption)this.caption.textContent=caption;
+    if(this.reach.textContent!==total.focus)this.reach.textContent=total.focus;
+    this.lastCount=-1;
     const key=total.notes.map(n=>n.hue+n.name).join('|');
     if(this.notesKey!==key) {
       this.notesKey=key;
@@ -256,11 +259,16 @@ class CastInscription {
       this.caption.textContent=this.total.label;
     }
     const amount=this.counter.sample(time,reduced||this.settled);
-    if(amount!==this.amountShown){
+    // Reflow only the changing figure. Never delay a new receipt, the
+    // terminal amount or a reduced-motion frame on a high-refresh display.
+    if(amount!==this.amountShown && (amount===this.total.value || time-this.lastCount>=1/60)){
+      this.lastCount=time;
       const figure=fmt(amount);
       if(figure.length!==this.amount.textContent?.length)
         this.root.style.setProperty('--places',String(figure.length));
-      this.amount.textContent=figure;
+      // Preserve the arc canvas and its cached drawing state across sums.
+      if(this.amount.firstChild?.nodeType===3)this.amount.firstChild.textContent=figure;
+      else this.amount.prepend(figure);
       this.amount.dataset.amount=figure;
       this.amountShown=amount;
     }
@@ -331,13 +339,22 @@ export class BattleScroll {
     }
     const el = this.host;
     if (!el) return;
-    if (!visible || brief?.phase === 'cut') {
+    // Lay out the next ribbon once under the middle of the opaque cut-in.
+    // Keep it hidden until windup. A skipped intro takes the normal path.
+    const preparing=brief?.phase==='cut' && brief.progress>=.32 && brief.strong;
+    if (!preparing && (!visible || brief?.phase === 'cut')) {
       if (!el.hidden) el.hidden = true;
+      if(this.current!==undefined)el.classList.remove('preparing');
       this.current = undefined;
       return;
     }
     // Keep the last words through recoil and the short tail of a final strike.
+    if (!preparing && el.classList.contains('preparing')) {
+      el.classList.remove('preparing');
+      el.hidden=false;
+    }
     if (!brief) return;
+    if (preparing && this.current===brief.id) return;
     const { cast, currentTargetUid, phase, progress } = brief;
     const read=brief.landed ?? brief.delivered;
     const fresh = brief.id !== this.current;
@@ -357,7 +374,8 @@ export class BattleScroll {
         <div class="action-outcome"></div>
         <div class="action-victims"></div>
       </div>`;
-      el.hidden = false;
+      el.hidden = preparing;
+      if(preparing)el.classList.add('preparing');
       this.current = brief.id;
       this.inscription=undefined;
       this.final=false;
@@ -420,6 +438,8 @@ export class BattleScroll {
       }
     }
     this.inscription?.draw(gl,brief,reduced);
+    // Windup will set the initial transform when the scroll is revealed.
+    if(preparing)return;
     const travel = reduced ? 1 : phase === 'windup' ? progress * .27 :
       phase === 'swing' ? .27 + .73 * progress : 1;
     const rise = phase === 'windup' && !reduced ? Math.min(1, .32 + progress * 2) : 1;

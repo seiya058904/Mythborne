@@ -51,10 +51,10 @@ SETUP = """async ({mode,quiet})=>{
    const head=r.findIndex(x=>x.type==='cast'&&x.casterUid===actor.uid), tail=r.findIndex((x,i)=>i>head&&x.type==='cast');
    const turn=r.slice(head,tail),avoid=turn.some(x=>x.dodged);
    const counters=turn.filter(x=>x.isCounter), damage=turn.filter(x=>x.type==='damage'&&!x.isCounter).reduce((sum,x)=>sum+x.amount,0);
-   const heal=turn.filter(x=>x.type==='heal').map(x=>x.amount);
+   const heal=turn.filter(x=>x.type==='heal'&&x.sourceUid===actor.uid&&x.targetUid===actor.uid).map(x=>x.amount);
    const revive=r.some(x=>x.revive&&x.targetUid===actor.uid);
    if(n===3201)list.push({kind:turn[0]?.skillName,targets:turn[0]?.targetUids,damage,heal,units:s.units.map(x=>[x.deityId,x.slot,x.awakened,x.maxHp])});
-   if(wide?damage>=1e6:fallen?avoid&&revive:hundred?damage>=1e5:returning?avoid&&counters.filter(x=>x.sourceUid.includes('kunpeng')).length===2:avoid&&counters.length>=1) {seed=n;break}
+   if(wide?damage>=1e6:fallen?avoid&&revive:hundred?damage>=1e5:returning?avoid&&counters.filter(x=>x.sourceUid.includes('kunpeng')).length===2:avoid&&counters.length>=1&&heal.length===2) {seed=n;break}
  }
  if(!seed)return {failed:true,mode,list};
  const prev=app.battleState;
@@ -122,14 +122,16 @@ SETUP = """async ({mode,quiet})=>{
    const words=[...app.fxTextLayer.children].filter(el=>el.style.display!=='none'&&!el.hidden&&Number(el.style.opacity||1)>.28).map(el=>el.textContent);
    const plates=target.map(id=>{
      const el=app.battleUnitDomMap.get(id);
-     return [id,+el?.querySelector('.bu-hp-num>span')?.textContent,+el?.style.getPropertyValue('--hp'),el?.classList.contains('is-gone'),el?.querySelector('.bu-band')?.textContent,el?.style.display,el?.querySelector('.bu-hp-num em')?.textContent||''];
+     return [id,+el?.querySelector('.bu-hp-num>span')?.textContent,+el?.querySelector('.bu-hp-fill')?.style.getPropertyValue('--hp'),el?.classList.contains('is-gone'),el?.querySelector('.bu-band')?.textContent,el?.style.display,el?.querySelector('.bu-hp-num em')?.textContent||''];
    });
    const snap={label,sum,words,plates,link};
    const text=JSON.stringify(snap);
    if(text!==last||current.length){
      const lines=el=>{
        if(!el)return;
-       const r=document.createRange();r.selectNodeContents(el);
+       // The decorative arc is a second box, not a second line of text.
+       if(el.firstChild?.nodeType!==Node.TEXT_NODE)return [];
+       const r=document.createRange();r.selectNodeContents(el.firstChild);
        return Array.from(r.getClientRects(),q=>[q.x,q.y,q.width,q.height].map(round));
      };
      const refs=[...app.fxTextLayer.children].filter(el=>target.includes(el.dataset.target)).map(el=>{

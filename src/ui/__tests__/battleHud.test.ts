@@ -17,13 +17,17 @@ const status = (kind:StatusKind, stacks=1):StatusEffect => ({
 function plate(changes:Partial<VisibleUnit>,lane=226,lateral=false) {
   const tracks:Record<string,string> = {};
   const classList = { toggle() {} };
-  const parts:Record<string,{innerHTML:string;classList:typeof classList}> = {};
+  const style={setProperty(key:string,value:string) { tracks[key]=value; }};
+  const parts:Record<string,{innerHTML:string;classList:typeof classList;style:typeof style}> = {};
   const el = {
     classList,
     closest() { return {style:{getPropertyValue:()=>lane+'px'},classList:{contains:(key:string)=>lateral&&key==='lateral'}}; },
-    querySelector(key:string) { return parts[key] ??= {innerHTML:'',classList}; },
+    querySelector(key:string) { return parts[key] ??= {innerHTML:'',classList,style}; },
     setAttribute(key:string,value:string) { tracks[key]=value; },
-    style:{ setProperty(key:string,value:string) { tracks[key]=value; } },
+    style:{ setProperty(key:string,value:string) {
+      if (['--hp','--guard','--rage'].includes(key)) throw Error('Track values belong on fills');
+      tracks[key]=value;
+    } },
   };
   syncUnitPlate(el as unknown as HTMLElement,unit,{ ...unit,shield:0,...changes },
     {playerArray:null,enemyArray:null,playerGuardian:null});
@@ -126,8 +130,8 @@ describe('战场状态与血牌',()=>{
     }
     const text=rows.map(row=>row.replace(/<[^>]+>/g,''));
     expect(text[0]).toMatch(/护盾 15,128.*余 3 轮.*100%/s);
-    expect(text[1]).toMatch(/补天契 · 3\/3 层.*女娲在阵时生效，不可驱散.*当前直伤 \+36%.*满契急救.*女娲证道后.*满契且蓄势/s);
-    expect(rows[1]).toMatch(/当前直伤.*<details class="pact-rules">.*<summary>.*展开.*35%.*18%.*35 怒.*70%.*22 怒.*\+100%/s);
+    expect(text[1]).toMatch(/补天契 · 3\/3 层.*女娲在阵时生效，不可驱散.*当前直伤 \+27%.*满契急救.*女娲证道后.*满契且蓄势/s);
+    expect(rows[1]).toMatch(/当前直伤.*<details class="pact-rules">.*<summary>.*展开.*35%.*18%.*35 怒.*70%.*12 怒.*\+60%/s);
     expect(text[1]).not.toMatch(/余 \d+ 轮/);
     expect(text[2]).toMatch(/护体.*余 2 轮.*受到伤害降低 24%/s);
     expect(text[3]).toMatch(/眩晕.*余 1 轮.*无法行动/s);
@@ -151,7 +155,7 @@ describe('战场状态与血牌',()=>{
     const text=html.replace(/<[^>]+>/g,'');
     expect(text).toMatch(/每层.*5\.5%.*施加时攻击力限制.*灵宝增幅/);
     expect(text).toContain('雷震子的传导与土系「震岳崩岩」。水雷感电需要潮湿');
-    expect(text).toMatch(/增伤 60%，无视 75% 防御。前两层每层无视 9%，3 层起无视 75%/);
+    expect(text).toMatch(/增伤 126%，无视 80% 防御。前两层每层无视 30%，3 层起无视 80%/);
   });
   it('shows a single source inline and keeps per-source amounts for combined or capped bonuses',()=>{
     const statuses:StatusEffect[]=[

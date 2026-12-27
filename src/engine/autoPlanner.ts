@@ -298,13 +298,15 @@ function deferredUltimate(state: BattleState, caster: BattleUnit) {
 function chooseExchange(state: BattleState, plan: AutoPlan, singles: Map<string, number>, reserveUid?: string) {
   if (state.tuckUsedThisRound || !state.spirit || !drawableCount(state) ||
       plan.value >= LIKELY_WIN / 2 || state.cardsPlayedThisRound + plan.sequence.length >= PLAYS_PER_ROUND) return;
-  // Let an established pair start before cycling a spare card. A real
-  // play can reveal a draw or change a target, and still leaves a chance
-  // to exchange before the second play. Avoid planning a full hand twice.
-  if (plan.sequence.length >= 2) return;
   const first = state.hand.find(c => c.uid === plan.sequence[0]);
   if (first && (state.pendingDraws || TREASURES[first.sourceId]?.active.drawCards ||
       SECRET_SCROLLS[first.sourceId]?.artEffect?.kind === 'spirit_draw')) return;
+  // A two-card line can use the entire spirit pool. Exchange before
+  // committing to it when a newly revealed card could replace a costly
+  // play or answer a lethal intent. A cheap, safe chain can start now.
+  if (plan.sequence.length >= 2 &&
+      (state.hand.length < HAND_LIMIT || !state.hand.some(c => plan.sequence.includes(c.uid) && c.cost >= 2)) &&
+      !state.units.some(u => u.alive && (u.team === 'enemy' ? u.intent?.actionKind === 'ultimate' : u.hp < .35*u.maxHp))) return;
   let weakest = Infinity;
   for (const card of state.hand) {
     if (plan.sequence.includes(card.uid) || card.uid === reserveUid) continue;
@@ -550,7 +552,11 @@ export function* searchTurn(
       }
     }
     if (plan.value > LIKELY_WIN) break;
-    frontier = [...next.values()].sort((a, b) => b.priority - a.priority || a.mask - b.mask).slice(0, BEAM_WIDTH);
+    frontier = [...next.values()].sort((a, b) => b.priority - a.priority || a.mask - b.mask);
+    if (frontier.length > BEAM_WIDTH) {
+      const width = risk || frontier.some(c => pendingChain(c.state)) ? 9 : BEAM_WIDTH;
+      if (frontier.length > width) frontier.length = width;
+    }
   }
   const reserveUid = finalists && advance ? yield* lookAhead(finalists, plan, advance, risk, play) : undefined;
   chooseExchange(state, plan, singles, reserveUid);

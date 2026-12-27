@@ -18,7 +18,7 @@ it('敌方女娲的意图和档案只展示在场队友能获得的绝技效果'
   fallen.alive = false;
   executeArenaRound(state);
   expect(mother.intent?.actionKind).toBe('ultimate');
-  const expected = '全队获攻击力210%的治疗、攻击力125%的护盾，净化2个减益、造化+1，并增攻22%、暴击提升16%（2轮）。2轮内获得不屈，抵挡1次致命伤并恢复24%气血。';
+  const expected = '全队获攻击力210%的治疗、攻击力125%的护盾，净化2个减益、造化+1，并增攻16%、暴击提升12%（2轮）。2轮内获得不屈，抵挡1次致命伤并恢复24%气血。';
   expect(mother.intent?.desc).toBe(expected);
   const html = battleDossier(mother, { ...mother, shield:0 }, { cardFrames:{} } as GlEngine);
   expect(html.replace(/<[^>]+>/g, '')).toContain(expected);

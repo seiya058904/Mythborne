@@ -1,4 +1,4 @@
-import { DAO_TEAM_RAGE, DEITIES, getSkillMultiplier, PLAYABLE_DEITY_IDS } from '../data/deities';
+import { DEITIES, getSkillMultiplier, PLAYABLE_DEITY_IDS } from '../data/deities';
 import type { OwnedDeity, SkillSpec, StatusGrantSpec } from '../types';
 import { computeDeityStats } from './progression';
 import { RESERVE } from './battleLinks';
@@ -25,7 +25,42 @@ const partialShield:Partial<Record<string,number>>={
   xifang:.201,donghuang:.178,yuhuang:.161,kunpeng:.218,
 };
 
-function effect(s:SkillSpec,crit:number) {
+// Keep the V7.1 growth targets for tuned inputs. Rules, descriptions,
+// forecasts and the planner use the live kits.
+const reference: Partial<Record<string, Partial<SkillSpec>>> = {
+  tongtian_basic:{power:1.16}, yuanshi_basic:{power:1.12}, yuanshi_ult:{power:2.96,secondaryPower:2.43},
+  luohou_basic:{power:1.8},luohou_ult:{power:3.45},luohou_array:{power:2.85},
+  pangu_basic:{power:1.08},pangu_ult:{power:2.5,shieldRatio:1.15},pangu_ex:{power:2.48},
+  donghuang_ex:{power:2.55,selfShieldMaxHpRatio:.25}, xingtian_basic:{power:1.15},
+  gongbao_ult:{rageDrain:28},gongbao_ex:{rageDrain:30},
+  laojun_ult:{healRatio:2.85,rageGrant:30,allyStatuses:[
+    {kind:'atk_up',turns:2,value:.30},{kind:'def_up',turns:2,value:.25},{kind:'crit_up',turns:2,value:.18},
+  ]},
+  laojun_ex:{healRatio:1.6,shieldRatio:1.2,rageGrant:25,rageDrain:18,allyStatuses:[
+    {kind:'atk_up',turns:2,value:.24},{kind:'spd_up',turns:2,value:.16},
+  ]},
+  ziya_ult:{rageGrant:32}, ziya_ex:{rageGrant:26},
+  wujing_ult:{shieldRatio:2.15,rageGrant:20}, wujing_ex:{shieldRatio:1.3,rageGrant:15},
+  tieshan_ult:{rageDrain:30,statuses:[{kind:'atk_down',turns:2,value:.20}]},
+  tieshan_ex:{rageDrain:28,statuses:[{kind:'spd_down',turns:2,value:.22}]},
+  donghuang_basic:{rageDrain:0}, donghuang_ult:{power:2.35},
+  wukong_basic:{power:1.18}, wukong_ex:{power:2.6},
+  ziya_basic:{rageGrant:12}, xingtian_ex:{power:2.75}, xingtian_ult:{power:3.05},
+  nuwa_ult:{allyStatuses:[
+    {kind:'undying',turns:2,value:1},{kind:'atk_up',turns:2,value:.22},{kind:'crit_up',turns:2,value:.16},
+  ]},
+  nuwa_ex:{allyStatuses:[
+    {kind:'regen',turns:2,value:.10},{kind:'def_up',turns:2,value:.20},{kind:'atk_up',turns:2,value:.20},
+  ]},
+};
+
+export function ratingSkill(skill:SkillSpec):SkillSpec {
+  const target=reference[skill.id];
+  return target ? {...skill,...target} : skill;
+}
+
+function effect(skill:SkillSpec,crit:number) {
+  const s=ratingSkill(skill);
   const v=empty();
   const targets=(s.target==='all_enemies' || (s.target==='all_allies' && s.power===0))?2.2:s.target==='enemy_row'?1.68:s.target==='enemy_col'?1.46:1;
   // An offensive skill defaults to the whole party for secondary benefits,
@@ -106,7 +141,7 @@ function traits(id:string,awakened:boolean,crit:number,hpPerAtk:number,speed:num
       const dao=[1,2,3,4].reduce((s,n)=>s+Math.min(5,n+2*w),0)/4;
       v.strike=crit*(4*.10*dao+w*.15);
       v.aid=2.55*dao*(.04*hpPerAtk+.08*4);
-      v.cycle=w*(15+DAO_TEAM_RAGE*2)*2.55/50;
+      v.cycle=w*(15+12*2)*2.55/50;
       break;
     }
     case 'luohou': {
@@ -153,6 +188,14 @@ function traits(id:string,awakened:boolean,crit:number,hpPerAtk:number,speed:num
   }
   return v;
 }
+
+// V7.2 + V7.2.1 substitutions repeatedly undervalued these team effects.
+// Credit only part of the measured gap to the body, never to the card.
+const teamCredit: Partial<Record<string, [keyof Profile, number]>> = {
+  luohou:['aid', .04], laojun:['cycle', .07], nuwa:['aid', .07], tieshan:['control', .08],
+  jiang_ziya:['cycle', .08], shen_gongbao:['control', .05], sha_wujing:['aid', .05],
+  yunxiao:['control', .04], guanyin:['aid', .03],
+};
 
 export function assess(o:OwnedDeity) {
   const d=DEITIES[o.id],a=computeDeityStats(o);
@@ -237,7 +280,18 @@ export function assess(o:OwnedDeity) {
   native.strike+=penetrating;
   sustained+=penetrating;
   const guard=a.hp*.395+a.def*2.2;
-  const body=Math.round(guard+sustained);
+  // Only a fraction of refunded spirit buys an extra play before the
+  // hand or play limit binds. Value it on the same scale as saved turns.
+  const refund=o.id==='laojun' ? peer*scale*.88*w*.40 : 0;
+  native.cycle+=refund;
+  let body=Math.round(guard+sustained+refund);
+  const credit=teamCredit[o.id];
+  if(credit){
+    const [axis,rate]=credit;
+    const extra=Math.round((body+tactic)*rate);
+    native[axis]+=extra;
+    body+=extra;
+  }
   const profile=empty();
   let assigned=0;
   for(const k of AXES) {

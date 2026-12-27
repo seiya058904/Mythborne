@@ -1,0 +1,90 @@
+[
+  {
+    "formation": [
+      "laojun",
+      "donghuang",
+      "yuanshi",
+      "hongjun",
+      "luohou",
+      "nuwa"
+    ],
+    "treasures": [
+      "zi_jin_gourd",
+      "annihilation_mill",
+      "jade_disc_fate",
+      "chaos_bell"
+    ],
+    "scrolls": [
+      "art_divine_focus",
+      "art_battle_drum",
+      "array_jiuqu",
+      "art_shift_formation"
+    ]
+  },
+  {
+    "formation": [
+      "luohou",
+      "pangu",
+      "hongjun",
+      "yuanshi",
+      "nuwa",
+      "laojun"
+    ],
+    "treasures": [
+      "kaiti_axe",
+      "annihilation_mill",
+      "jade_disc_fate",
+      "chaos_bell"
+    ],
+    "scrolls": [
+      "art_divine_focus",
+      "art_battle_drum",
+      "art_shift_formation",
+      "art_weak_curse"
+    ]
+  },
+  {
+    "formation": [
+      "laojun",
+      "tieshan",
+      "yuanshi",
+      "hongjun",
+      "luohou",
+      "nuwa"
+    ],
+    "treasures": [
+      "zi_jin_gourd",
+      "annihilation_mill",
+      "jade_disc_fate",
+      "chaos_bell"
+    ],
+    "scrolls": [
+      "art_divine_focus",
+      "art_battle_drum",
+      "array_jiuqu",
+      "art_shift_formation"
+    ]
+  },
+  {
+    "formation": [
+      "yuanshi",
+      "tieshan",
+      "laojun",
+      "nuwa",
+      "baize",
+      "tongtian"
+    ],
+    "treasures": [
+      "zi_jin_gourd",
+      "annihilation_mill",
+      "jade_disc_fate",
+      "chaos_bell"
+    ],
+    "scrolls": [
+      "art_divine_focus",
+      "art_battle_drum",
+      "array_jiuqu",
+      "art_weak_curse"
+    ]
+  }
+]

@@ -12,9 +12,10 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import assert from 'node:assert/strict';
 import { REPO_ROOT, buildSave, resolveStage, mulberry32 } from './v61_sim/helpers.mjs';
 
-const revision = 'ce0fc93';
+const revision = process.env.MYTH_PLANNER_BASE || 'ce0fc93';
+const engineRevision = process.env.MYTH_PLANNER_ENGINE;
 const planner = 'src/engine/autoPlanner.ts', helper = 'src/engine/battleSummaryHelpers.ts';
-const output = resolve(REPO_ROOT, 'output/v71/planner');
+const output = resolve(REPO_ROOT, process.env.MYTH_PLANNER_DIR || 'output/v71/planner');
 const hash = s => createHash('sha256').update(s).digest('hex');
 const files = new Map();
 async function bundle(previous, mode) {
@@ -26,10 +27,13 @@ async function bundle(previous, mode) {
     plugins: [{name:'snapshot', setup(b) {
       b.onLoad({filter: /\.ts$/}, ({path}) => {
         const key = relative(REPO_ROOT, path).replaceAll('\\','/');
-        const fromGit = key === 'src/data/fieldNotes.ts' ||
-          (previous && (key === helper || mode !== 'profile' && key === planner));
-        const id = (fromGit ? revision : 'current') + ':' + key;
-        if (!files.has(id)) files.set(id, fromGit ? execFileSync('git', ['show', id], {cwd:REPO_ROOT}) : readFileSync(path));
+        // Revisit an earlier release on its own combat rules. Keep the
+        // opposing teams and the sampling frame identical on both sides.
+        const rev = key === 'src/data/fieldNotes.ts' ? process.env.MYTH_PLANNER_TEAMS || revision :
+          key === helper || key === planner ? (previous && (key === helper || mode !== 'profile') ? revision : undefined) :
+          key.startsWith('src/') ? engineRevision : undefined;
+        const id = (rev || 'current') + ':' + key;
+        if (!files.has(id)) files.set(id, rev ? execFileSync('git', ['show', id], {cwd:REPO_ROOT}) : readFileSync(path));
         sources[key] = hash(files.get(id));
         return {contents: files.get(id), loader:'ts'};
       });
@@ -39,7 +43,7 @@ async function bundle(previous, mode) {
 }
 
 function fixtures(e, n, mode) {
-  const rng = mulberry32(mode === 'pilot' ? 711314 : mode === 'profile' ? 711538 : 711956);
+  const rng = mulberry32(Number(process.env.MYTH_PLANNER_SEED) || (mode === 'pilot' ? 711314 : mode === 'profile' ? 711538 : 711956));
   function pick(list, size = 1) {
     const pool = [...list];
     return Array.from({length:size}, () => pool.splice(Math.floor(rng()*pool.length),1)[0]);
@@ -126,7 +130,7 @@ if (isMainThread) {
   const [mode,size,tag] = process.argv.slice(2);
   assert(['pilot','holdout','profile'].includes(mode) && /^[1-9]\d*$/.test(size) &&
     Number(size)>=12 && /^[a-z0-9_-]+$/.test(tag ?? ''));
-  const start = performance.now(), workers = mode==='profile' ? 1 : 3;
+  const start = performance.now(), workers = mode==='profile' ? 1 : Number(process.env.MYTH_WORKERS || 3);
   const a = await bundle(true,mode), b=await bundle(false,mode);
   const jobs=fixtures(await import(a.url), Number(size), mode);
   const results=await Promise.all(Array.from({length:workers},(_,i)=>new Promise((done,fail)=>{
@@ -138,7 +142,8 @@ if (isMainThread) {
   for(const band of new Set(rows.map(r=>r.band))) groups[band]=score(rows.filter(r=>r.band===band));
   const perf=Object.fromEntries(['old','new'].map((col,i)=>[col,Object.fromEntries(['game','decision'].map(k=>
     [k,timing(results.flatMap(r=>r.perf[i][k]))]))]));
-  const summary={revision, mode, workers, node:process.version, esbuild:version, groups, perf,
+  const summary={revision, engineRevision, mode, seedOverride:process.env.MYTH_PLANNER_SEED, teams:process.env.MYTH_PLANNER_TEAMS,
+    workers, node:process.version, esbuild:version, groups, perf,
     seconds:round((performance.now()-start)/1000), sources:{old:a.sources,new:b.sources}};
   mkdirSync(output,{recursive:true});
   writeFileSync(resolve(output,tag+'-pairs.json'),JSON.stringify(rows),{flag:'wx'});

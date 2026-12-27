@@ -108,7 +108,7 @@ body.calm .paper-modal[open] { animation:none; transition:none; }
   body:not(.calm) .profile-crew>span,body:not(.calm) .profile-relics>span {
     transition:transform .195s cubic-bezier(.17,.78,.33,1.35),border-color .17s;
   }
-  body:not(.calm) .profile-cast span:hover { transform:translateY(-3px) scale(1.095); border-color:#ffdd83; z-index:1; }
+  body:not(.calm) .profile-cast span:hover { transform-origin:bottom; transform:scale(1.095); border-color:#ffdd83; z-index:1; }
 }
 .profile-relics { margin-top:4px; gap:1.5em; }
 .profile-relics>span { width:15.3%; max-width:55px; }

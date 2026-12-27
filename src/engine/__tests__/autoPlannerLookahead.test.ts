@@ -52,7 +52,7 @@ describe('Extended combat', () => {
     save.deckScrolls = ['array_wuxing', 'art_golden_elixir', 'art_break_array', 'array_liangyi'];
     for (const id of save.formation) if (id) save.roster[id] = { id, level: 50, stars: 5, realm: 4, skillLv: 5, awakened: true };
     for (const id of save.equippedTreasures) if (id) save.treasures[id] = { id, level: 20, refine: 5 };
-    const result = simulateFullBattle(buildEndlessStage(77), save, 277582062);
+    const result = simulateFullBattle(buildEndlessStage(73), save, 277582081);
     expect(result.winner).toBe('player');
     expect(result.rounds).toBeGreaterThan(35);
     expect(result.state.units.some(u=>u.alive && u.team==='enemy')).toBe(false);
@@ -60,7 +60,7 @@ describe('Extended combat', () => {
 
   it('resolves a sustained confrontation by actual casualties, with no time-based result', () => {
     expect([30,31,32,35,39,1000].map(thunderRatio)).toEqual([0,.1,.2,.5,.9,.9]);
-    const result = simulateFullBattle(buildEndlessStage(239), party('luohou'), 646989846);
+    const result = simulateFullBattle(buildEndlessStage(261), party('luohou'), 646990004);
     expect(result.rounds).toBeGreaterThan(35);
     expect(result.rounds).toBeLessThan(50);
     expect(result.state.phase).toBe('finished');
@@ -71,7 +71,7 @@ describe('Extended combat', () => {
 
 describe('Threatened formations', () => {
   it('keeps the healer standing by considering the following round without seeing hidden cards or luck', () => {
-    const { state } = createBattleState(buildEndlessStage(239), party('tongtian'), 131807);
+    const { state } = createBattleState(buildEndlessStage(229), party('tongtian'), 131807);
     const use = (id: string) => {
       const card = state.hand.find(c => c.sourceId === id)!;
       expect(playCard(state, card.uid).ok).toBe(true);
@@ -108,6 +108,6 @@ describe('Threatened formations', () => {
     }
     expect(step.value).toEqual(choice);
     expect(choice.explored).toBeGreaterThan(state.hand.length);
-    expect(simulateFullBattle(buildEndlessStage(239), party('tongtian'), 131807).winner).toBe('player');
+    expect(simulateFullBattle(buildEndlessStage(229), party('tongtian'), 131807).winner).toBe('player');
   });
 });

@@ -5,6 +5,7 @@ interface ArcState {
   host: HTMLElement;
   ctx: CanvasRenderingContext2D;
   frame: number;
+  grade: keyof typeof colors;
   light: string;
   turn: string;
   spread: string;
@@ -108,6 +109,55 @@ function lightning(c:CanvasRenderingContext2D,age:number,grade:keyof typeof colo
   }
 }
 
+// The contact strikes from above and splits along the baseline. Snap
+// the return stroke to a new path once, then let the remaining sparks fall.
+// All coordinates are local to the ink, outside the face of the digits.
+function contact(c:CanvasRenderingContext2D,age:number,grade:keyof typeof colors) {
+  const echo=age>=.108;
+  const u=echo?(age-.108)/.202:age/.108;
+  const side=echo?1:-1;
+  const tint=grade==='violet'?'#85dfff':grade==='prism'?'#ffba56':'#75edff';
+  const knee=echo?8:-4;
+  c.beginPath();
+  c.moveTo(133*side,-61);
+  c.lineTo(108*side,-40);
+  c.lineTo((115+knee)*side,-38);
+  c.lineTo(96*side,-18);
+  c.lineTo(108*side,-21);
+  c.lineTo(89*side,10);
+  c.lineTo(98*side,8);
+  c.lineTo(76*side,34);
+  c.lineTo(52*side,30+knee);
+  c.lineTo(40*side,39);
+  c.lineTo((4-33*u)*side,37);
+  c.moveTo(103*side,-7);
+  c.lineTo(119*side,-12);
+  c.lineTo(116*side,-1);
+  c.lineTo(135*side,4);
+  c.moveTo(76*side,34);
+  c.lineTo(87*side,48);
+  c.lineTo(69*side,46);
+  c.lineTo(60*side,57);
+  c.strokeStyle=tint;
+  c.lineWidth=10;
+  c.globalAlpha=(1-u)*.24;
+  c.stroke();
+  c.lineWidth=4;
+  c.globalAlpha=(1-u)*.95;
+  c.stroke();
+  c.lineWidth=1.65;
+  c.strokeStyle='#fdffee';
+  c.stroke();
+  c.fillStyle='#ffffe1';
+  for(let i=0;i<7;i++) {
+    const x=Math.round(76+u*(i*15-49))*side;
+    const y=Math.round(34-u*(i%3*11+9)+u*u*31);
+    const size=i%2?2:4;
+    c.fillRect(x,y,size,size);
+  }
+  c.globalAlpha=1;
+}
+
 export function drawArc(el:HTMLElement,age:number,quiet:boolean,width?:number) {
   const grade=(el.dataset.grade||el.parentElement?.parentElement?.dataset.grade) as keyof typeof colors;
   const duration=grade==='storm'?2.08:grade==='prism'?1.75:1.34;
@@ -124,7 +174,7 @@ export function drawArc(el:HTMLElement,age:number,quiet:boolean,width?:number) {
   }
   const narrow=width===undefined ? typeof window!=='undefined' && window.innerWidth<720 : width<720;
   let arc=arcs.get(el);
-  if(!arc) {
+  if(!arc || !arc.host.parentElement) {
     const host=el.querySelector<HTMLElement>('.damage-arc');
     if(!host)return;
     const layer=document.createElement('canvas');
@@ -138,15 +188,16 @@ export function drawArc(el:HTMLElement,age:number,quiet:boolean,width?:number) {
     ctx.setTransform(scale,0,0,scale,140*scale,65*scale);
     ctx.lineJoin=ctx.lineCap='round';
     host.append(layer);
-    arc={host,ctx,frame:-1,light:'',turn:'',spread:'',drift:''};
+    arc={host,ctx,grade,frame:-1,light:'',turn:'',spread:'',drift:''};
     arcs.set(el,arc);
   }
   const rate=el.dataset.pinned || narrow ? 30 : 48;
   const frame=Math.floor(age*rate);
-  if(arc.frame===frame)return;
+  if(arc.frame===frame && arc.grade===grade)return;
+  arc.grade=grade;
   arc.frame=frame;
   const t=age/duration,phase=Math.sin(18*age);
-  const strength=Math.min(1,age/.09,(1-t)*3);
+  const strength=Math.min(1,.36+age/.062,(1-t)*3);
   const light=(strength*(.94+.06*phase)).toFixed(2);
   const turn=(phase*6-8*t).toFixed(1)+'deg';
   const spread=(.72+.28*Math.min(1,age/.138)+.038*t).toFixed(3);
@@ -159,6 +210,7 @@ export function drawArc(el:HTMLElement,age:number,quiet:boolean,width?:number) {
   if(arc.drift!==drift){s.setProperty('--arc-drift',drift);arc.drift=drift;}
   arc.ctx.clearRect(-140,-65,280,130);
   lightning(arc.ctx,age,grade);
+  if(age<.31) contact(arc.ctx,age,grade);
 }
 
 /** Exercise the same small SVG, gilt text and particle paths during the

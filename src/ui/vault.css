@@ -219,7 +219,7 @@
 }
 .open-pair .summon b { font:400 clamp(24px,min(2.61vw,4.5vh),51px)/1.1 var(--brush); }
 .open-pair .summon span { color:var(--moon); font-size:var(--library-font); white-space:nowrap; display:inline-flex; gap:.21em; align-items:center; padding-inline-start:.72em; border-left:1px solid #eac281aa; }
-.open-pair .summon:hover:enabled { filter:brightness(1.23) drop-shadow(0 0 12px #ff812a36); transform:translateY(-2px); }
+.open-pair .summon:hover:enabled { filter:brightness(1.23) drop-shadow(0 0 12px #ff812a36); }
 .vault.revealing { grid-template-columns:minmax(0,1fr) minmax(300px,45vw) minmax(0,1fr); }
 .revealing .open-controls { gap:.75em; }
 .revealing .exhibit #showpiece-slot { height:78%; margin-top:4cqh; }

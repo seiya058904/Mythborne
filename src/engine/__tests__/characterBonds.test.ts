@@ -54,7 +54,7 @@ describe('named formation bonds',()=>{
     const {s,state,allies,stage}=fixture(['yuanshi','tongtian','laojun','yang_jian']);
     for(const u of allies) {
       const base=computeDeityStats(s.roster[u.deityId]);
-      const mult=u.deityId==='yang_jian'?1:1.2;
+      const mult=u.deityId==='yang_jian'?1:1.3;
       expect([u.atk,u.def,u.maxHp]).toEqual([base.atk,base.def,base.hp].map(v=>Math.round(v*mult)));
     }
     expect(getSynergyTier(state.playerSynergies,'sanqing')).toBe(1);
@@ -63,10 +63,10 @@ describe('named formation bonds',()=>{
     expect(createBattleState(stage,s).state.playerSynergies).toEqual([]);
     expect(formationPower(s).characterBonds).toEqual([]);
   });
-  it('routes 60% of Nuwa overhealing a third ally to Pangu, credited only to Nuwa',()=>{
+  it('routes 90% of Nuwa overhealing a third ally to Pangu, credited only to Nuwa',()=>{
     const {allies:[other,pangu,nuwa],events}=fixture(['yang_jian','pangu','nuwa']);
-    const overflow=Math.round(other.maxHp*.10);
-    const extra=Math.round(overflow*.60);
+    const overflow=Math.round(other.maxHp*.08);
+    const extra=Math.round(overflow*.90);
     expect(nuwa.statsShielded).toBe(extra);
     expect(getShieldTotal(pangu)).toBe(Math.round(pangu.maxHp*.3)+extra);
     expect(getShieldTotal(other)).toBe(0);

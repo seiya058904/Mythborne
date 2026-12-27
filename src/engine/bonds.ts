@@ -2,7 +2,7 @@ import type { ActiveSynergy, BondId, FactionId } from '../types';
 
 // Percentages are shared by the simulation and the formation preview.
 export const BOND = {
-  sanqing: 20, overflow: 60, pursuit: 90, ignition: 50, guard: 10, finish: 25,
+  sanqing: 30, overflow: 90, pursuit: 90, ignition: 50, guard: 10, finish: 25,
   zixiaoRage: 15, daomoCrit: 10,
 } as const;
 

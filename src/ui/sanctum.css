@@ -72,13 +72,13 @@
   filter:drop-shadow(0 5px 6px #120609bf); text-shadow:0 2px 0 #711607,0 3px 6px #7f1f0e;
   padding-top:6.3%;
 }
-.title-stage .enter-world:hover:enabled { transform:translateY(-2px); filter:brightness(1.16) drop-shadow(0 0 12px #e09b4a6c); }
+.title-stage .enter-world:hover:enabled { filter:brightness(1.16) drop-shadow(0 0 12px #e09b4a6c); }
 .title-stage .enter-world:active:enabled { transform:translateY(2px) scale(.971); }
 .home-commands .enter-world span { font:400 min(3.3vw,5.75vh)/1 var(--brush); letter-spacing:.16em; padding-left:.16em; }
 .home-commands .enter-world small { color:#ffdf9b; font-size:var(--stage-type); line-height:1.36; letter-spacing:.13em; }
 .home-links { display:grid; grid-template-columns:repeat(3,1fr); padding-inline:1.7%; gap:5%; }
 .home-links button { display:grid; place-items:center; color:var(--silk); text-shadow:0 1px 2px #081113; }
-.home-links button:is(:hover,:focus-visible):enabled { transform:translateY(-3px); }
+.home-links button:is(:hover,:focus-visible):enabled { color:#fff3ca; }
 .home-links .ornate {
   position:relative; width:min(6.18vw,10.66vh); height:auto; aspect-ratio:1; transition:transform .24s;
   background:var(--medallions) 0 0/300% 100% no-repeat; image-rendering:auto;

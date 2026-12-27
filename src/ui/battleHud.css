@@ -202,8 +202,8 @@
 .endangered .bu-plate { border-color:#ff8150; box-shadow:0 0 0 1px #a43011d9,0 1px 6px #ff441780; }
 .bu-hp-track .bu-shield-fill {
   /* Keep the lower half of the life bar visible when guard exceeds HP. */
-  width:calc(var(--guard) * 100%); height:48%; box-shadow:0 1px #103356;
-  transition:width calc(.17s / var(--rate,1)) ease-out;
+  clip-path:inset(0 calc((1 - var(--guard)) * 100%) 0 0); height:48%; box-shadow:0 1px #103356;
+  transition:clip-path calc(.17s / var(--rate,1)) ease-out;
   background:#3eaefc url(data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%208%208%22%3E%3Cpath%20d=%22M5%200l-5%208M13%200L8%208%22%20stroke=%22%23d2fbff%22%20stroke-width=%223%22/%3E%3C/svg%3E) repeat-x 0 0/auto 100%;
 }
 .bu-rage-track { height:clamp(2px,.43vh,9px); background:#3a332c; }
@@ -370,7 +370,11 @@
   font-size:clamp(20px,1.47vw,29px); min-height:44px; letter-spacing:0; cursor:default; padding:3px 0;
 }
 .battle-hand-dock.arena-executing { opacity:0; transform:translateY(54%); transition-duration:.19s,.15s; }
-#ui-layer .arena-executing,#ui-layer .arena-executing * { pointer-events:none!important; }
+/* The dock is inert while resolving. Avoid a second subtree-wide
+   pointer-event change when it slides away. */
+@supports not (interactivity:inert) {
+  #ui-layer .arena-executing,#ui-layer .arena-executing * { pointer-events:none!important; }
+}
 .hand-fan-stage { z-index:1; position:relative; width:100%; height:100%; perspective:980px; }
 .hand-empty-hint { position:absolute; bottom:21%; width:100%; text-align:center; font-size:var(--small); color:var(--paper); }
 #card-preview-callout-host { position:absolute; inset:0; z-index:24; pointer-events:none; }
@@ -716,7 +720,7 @@
 .skirmish:not(.lateral) .bu-legend b { text-shadow:0 1px #000; }
 @container plate (max-width:123px) {
   .skirmish:not(.lateral) .bu-legend b {
-    position:absolute; left:max(0px,calc(50% - var(--card-w)/2 - 10px)); bottom:calc(100% - 1px);
+    position:absolute; left:max(-2px,calc(50% - var(--card-w)/2 - 15px)); bottom:calc(100% - 1px);
     writing-mode:vertical-rl; padding:3px 1px; line-height:1.1; letter-spacing:.04em; font-size:clamp(11px,.89vw,15px); color:#ffefc6;
     background:linear-gradient(#194436,#092f29); border-top:1px solid #ffdf92;
     border-radius:5px 5px 0 0; box-shadow:0 0 0 1px #a6793edb,1px 1px 3px #03101182;

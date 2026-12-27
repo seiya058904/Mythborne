@@ -302,14 +302,35 @@ describe('Full rage and exclusive timing', () => {
 });
 
 describe('V7 status timing on seeded endless encounters', () => {
-  function trial(floor: number, seed: number, formation: string[], treasures: SaveSlotData['equippedTreasures'], scrolls: string[]) {
+  function opening(floor: number, seed: number, formation: string[], treasures: SaveSlotData['equippedTreasures'], scrolls: string[]) {
     const save = createFreshSave(0);
     save.formation = formation;
     save.equippedTreasures = treasures;
     save.deckScrolls = scrolls;
     for (const id of formation) save.roster[id] = { id, level: 50, realm: 4, stars: 5, skillLv: 5, awakened: true };
     for (const id of treasures) if (id) save.treasures[id] = { id, level: 20, refine: 5 };
-    const { state } = createBattleState(buildEndlessStage(floor), save, seed);
+    return createBattleState(buildEndlessStage(floor), save, seed).state;
+  }
+
+  it('can exchange a spare before an expensive pair without seeing the draw or discarding either play', () => {
+    const state=opening(100, 347063933,
+      ['xingtian','luohou','sha_wujing','ao_bing','leizhenzi','laojun'],
+      ['jin_jiao_scissors','qian_kun_ding','pangu_banner','jade_disc_fate'],
+      ['art_divine_focus','art_shift_formation','array_jiuqu','art_weak_curse']);
+    const plan=planAutoTurn(state);
+    expect(plan.sequence).toHaveLength(2);
+    expect(plan.sequence).not.toContain(plan.tuckUid);
+    expect(state.hand.find(c=>c.uid===plan.tuckUid)?.sourceId).toBe('array_jiuqu');
+    const hidden=structuredClone(state);
+    hidden.drawPile.reverse();
+    expect(planAutoTurn(hidden)).toEqual(plan);
+    expect(tuckCard(state,plan.tuckUid!).ok).toBe(true);
+    expect(planAutoTurn(state).tuckUid).toBeUndefined();
+    expect(state.cardsPlayedThisRound).toBe(0);
+  });
+
+  function trial(...args:Parameters<typeof opening>) {
+    const state=opening(...args);
     return () => {
       const held = state.hand.map(c => c.sourceId);
       const played = [];
@@ -346,17 +367,18 @@ describe('V7 status timing on seeded endless encounters', () => {
   });
 
   it('lets the existing fire relay run before deploying the saved treasure after the array', () => {
-    const round = trial(75, 1563,
+    const round = trial(75, 4345,
       ['niu_mowang', 'nezha', 'zhao_gongming', 'tieshan', 'hong_haier', 'jiang_ziya'],
       ['feng_huo_banner', 'zi_jin_gourd', 'jade_disc_fate', 'annihilation_mill'],
       ['array_wuxing', 'art_battle_drum', 'art_break_array', 'guard_jinguang']);
     round();
     const second = round();
     expect(second.held).toContain('annihilation_mill');
-    expect(second.played).toEqual(['nezha', 'hong_haier']);
+    expect(second.played).toEqual(['jade_disc_fate', 'zi_jin_gourd', 'jiang_ziya']);
     for (const kind of ['tailwind', 'kindling']) {
       expect(second.events).toContainEqual(expect.objectContaining({ type: 'status', kind, applied: false }));
     }
-    expect(round().played).toEqual(['array_wuxing', 'annihilation_mill']);
+    expect(round().played).toEqual(['array_wuxing', 'zhao_gongming']);
+    expect(round().played).toEqual(['annihilation_mill']);
   });
 });

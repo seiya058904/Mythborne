@@ -48,7 +48,7 @@ def walk(browser,origin,dest,w,h):
     click('#btn-auto-form')
     snap('owned')
     for mode in ['stage_counter','meta_top']:click('[data-rec-mode='+mode+']')
-    click('[data-rec-idx="9"]')
+    click(f'[data-rec-idx="{p.locator("[data-rec-idx]").count()-1}"]')
     click('[data-rec-idx="0"]')
     click('[data-rec-view=ideal]')
     assert not p.locator('[data-plan=adopt]').count()

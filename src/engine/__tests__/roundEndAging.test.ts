@@ -22,14 +22,17 @@ describe('轮末再生与跨单位护盾', () => {
       expect(playCard(state,card.uid).ok).toBe(true);
       const before = nuwa.statsShielded;
       const events = executeArenaRound(state);
+      // At 8% regeneration the hit on the first slot now consumes part
+      // of the heal before the remaining 90% share reaches Pangu.
+      const converted = ids[0]==='pangu' ? 1526 : 1504;
       const tick = events.findIndex(e => e.type==='shield' && e.targetUid===pangu.uid &&
-        e.sourceUid===nuwa.uid && e.amount===1272);
+        e.sourceUid===nuwa.uid && e.amount===converted);
       const aged = events.findIndex(e => e.type==='status' && e.targetUid===pangu.uid &&
         e.kind==='regen' && !e.applied && !e.label);
       expect(tick).toBeGreaterThan(-1);
       expect(aged).toBeGreaterThan(tick);
       expect(aged).toBeLessThan(events.findIndex(e => e.type==='round_start' && e.round===2));
-      const share = {sourceId:nuwa.uid,amount:1272,turns:1};
+      const share = {sourceId:nuwa.uid,amount:converted,turns:1};
       expect(getStatus(pangu,'shield')?.shares).toContainEqual(share);
       const expired = events[aged];
       if (expired.type!=='status') throw Error('Missing status snapshot');
@@ -40,7 +43,7 @@ describe('轮末再生与跨单位护盾', () => {
       const yang = ally('yang_jian');
       yang.statuses = yang.statuses.filter(s=>s.kind!=='regen');
       executeArenaRound(state);
-      expect(getStatus(pangu,'shield')?.shares?.filter(s=>s.sourceId===nuwa.uid && s.amount===1272) ?? []).toHaveLength(0);
+      expect(getStatus(pangu,'shield')?.shares?.filter(s=>s.sourceId===nuwa.uid && s.amount===converted) ?? []).toHaveLength(0);
       // Read the real final report, even when the enemy survives this round.
       let end;
       for (let i = 0; !end && i < 100; i++) {

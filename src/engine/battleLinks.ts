@@ -1,5 +1,5 @@
-import { DEITIES, getSkillMultiplier } from '../data/deities';
-import type { BattleEvent, BattleState, BattleUnit, SkillPulse, StatusEffect, StatusKind } from '../types';
+import { DEITIES, getSkillMultiplier, WUKONG } from '../data/deities';
+import type { BattleEvent, BattleState, BattleUnit, SkillPulse, SkillSpec, StatusEffect, StatusKind } from '../types';
 
 function targetReachWeight(target: string): number {
   if (target === 'all_enemies') return 1.42;
@@ -10,19 +10,22 @@ function targetReachWeight(target: string): number {
 
 // A shared valuation of actual focused pressure for choosing a beneficiary.
 // No displayed power, random rolls, temporary buffs or enemy information.
-export function corePressure(id:string, atk:number, crit:number, critDmg:number, skillLv:number) {
-  const {basic,ultimate,exclusive}=DEITIES[id];
-  const peak=Math.max(ultimate.power,exclusive.skill.power);
-  const reach=.55*targetReachWeight(ultimate.target)+.45*targetReachWeight(exclusive.skill.target);
+export function corePressure(id:string, atk:number, crit:number, critDmg:number, skillLv:number, rating?:(skill:SkillSpec)=>SkillSpec) {
+  const def=DEITIES[id];
+  const basic=rating ? rating(def.basic) : def.basic;
+  const ultimate=rating ? rating(def.ultimate) : def.ultimate;
+  const exclusive=rating ? rating(def.exclusive.skill) : def.exclusive.skill;
+  const peak=Math.max(ultimate.power,exclusive.power);
+  const reach=.55*targetReachWeight(ultimate.target)+.45*targetReachWeight(exclusive.target);
   return atk * getSkillMultiplier(skillLv) * (1+crit*(critDmg-1)) *
     (.45*basic.power+.55*peak) * reach * (1+Number(!!ultimate.ignoreShield)*.07);
 }
 
-export const LINK = {bonus:.12, max:3, threshold:.35, rescue:.18, healthy:.70, rage:22, release:1, rescueRage:35};
-export const DUEL = {bonus:.20, defPen:.09, max:5, price:.10};
+export const LINK = {bonus:.09, max:3, threshold:.35, rescue:.18, healthy:.70, rage:12, release:.60, rescueRage:35};
+export const DUEL = {bonus:.42, defPen:.30, max:5, price:WUKONG.burnPct/100};
 /** The third mark opens the guard for subsequent hits, never for the hit that applied it. */
 export function duelPenetration(stacks: number) {
-  return stacks >= 3 ? .75 : stacks * DUEL.defPen;
+  return stacks >= 3 ? .80 : stacks * DUEL.defPen;
 }
 export const RESERVE = {bonus:.08, max:3};
 

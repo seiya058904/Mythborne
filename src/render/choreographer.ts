@@ -119,6 +119,7 @@ export interface FloatingCallout {
   waveAt?: number;
   /** Simultaneous, unguarded blows on a single target. */
   strikes?: { amount:number; crit:boolean }[];
+  openingImpact?: {relative:number; wound:number};
   trueDamage?: boolean;
   revealAfter?: number;
   readUntil?: number;
@@ -1008,6 +1009,7 @@ export class BattleChoreographer {
       if (c!==hits[0]) { this.showText(cb,c); continue; }
       this.showText(cb,{...c,strikes,value,label,text:label+' '+value,
         cls:critical?'ft-crit':c.cls,emphasis:critical?'critical':c.emphasis,
+        openingImpact:{relative:c.relative??0,wound:c.wound??0},
         relative:Math.max(c.relative??0,hits[1].relative??0),
         wound:Math.max(c.wound??0,hits[1].wound??0)});
     }

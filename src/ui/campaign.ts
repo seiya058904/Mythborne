@@ -608,6 +608,7 @@ export class CampaignView {
     const {save:s,gl,settings}=host;
     const stage=this.current(s), deck=deckCost(s);
     this.backdrop=stage.scene;
+    void gl.prepareRealm(stage.scene).catch(()=>{}); // Explicit launch retries a failed preview.
     const compact = [['route','选关'],['squad','阵容'],['enemy','敌情']];
     const d=s.formation.filter(Boolean).length;
     return `<main class="workbench campaign interactive${this.recommender?' choosing':''}" data-pane="${this.pane}">

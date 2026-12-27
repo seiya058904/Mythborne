@@ -109,8 +109,17 @@ def run(web, dest):
                 final={uid:txt for _,src,uid,txt in data['wards'] if src.endswith('nuwa')}
                 amounts=[int(row[4].split('+')[-1]) for row in data['events']
                          if row[1] and row[1].endswith('nuwa') and row[3]=='ft-shield']
-                assert final['p_1_pangu']=='盾×7 +27040' and len(final)==6
-                assert sum(int(v.split('+')[-1]) for v in final.values())==sum(amounts)==68000
+                # The bond ratio changes the six surplus heals. Check every
+                # rendered recipient against its own engine events.
+                assert len(final)==6 and len(amounts)==12
+                for uid,txt in final.items():
+                    hits=[int(row[4].split('+')[-1]) for row in data['events']
+                          if row[1] and row[1].endswith('nuwa') and row[2]==uid and row[3]=='ft-shield']
+                    assert int(txt.split('+')[-1])==sum(hits)
+                    if uid=='p_1_pangu':
+                        assert len(hits)==7 and txt.startswith('盾×7 +')
+                assert sum(int(v.split('+')[-1]) for v in final.values())==sum(amounts)
+                print('wards',sum(amounts),final['p_1_pangu'],flush=True)
             p.close()
         browser.close()
 

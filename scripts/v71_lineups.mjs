@@ -11,7 +11,9 @@ import assert from 'node:assert/strict';
 const [mode, dir='output/v71/lineups'] = process.argv.slice(2);
 const save = (key, data) => writeFileSync(`${dir}/${key}.json`, JSON.stringify(data), {flag:'wx'});
 const load = key => JSON.parse(readFileSync(`${dir}/${key}.json`, 'utf8'));
-const baseline='ce0fc93';
+const baseline=process.env.MYTH_LINEUP_BASE||'ce0fc93';
+const v72=baseline==='ea3c0ab';
+const calibrated=process.env.MYTH_CALIBRATED==='721';
 async function compile(ref='', filter=/[\\/]src[\\/].*\.ts$/) {
   const plugins = ref ? [{name:'historical',setup(b) {
     b.onLoad({filter},({path}) => ({
@@ -49,7 +51,7 @@ function battle(e,s,[floor,seed]) {
 }
 async function play(bundle, jobs) {
   const start=performance.now();
-  const n=Math.min(4,Number(process.env.MYTH_WORKERS??4),jobs.length);
+  const n=Math.min(v72?10:4,Number(process.env.MYTH_WORKERS??4),jobs.length);
   const queue=jobs.flatMap(({matches,...job},i)=>Array.from({length:Math.ceil(matches.length/4)},(_,b)=>
     ({...job,i,b,matches:matches.slice(b*4,b*4+4)})));
   const records=jobs.map(j=>({...j,runs:[]}));
@@ -165,7 +167,11 @@ function summarize(rows) {
   return result;
 }
 function price(rows,e,base) {
-  return rows.map(r=>({...r,power:[base,e].map(m=>m.formationPower(full(m,r.t,r.level)).total)}));
+  return rows.map(r=>{
+    const power=[base,e].map(m=>m.formationPower(full(m,r.t,r.level)).total);
+    if(v72 && !calibrated && (r.level!==50 || !r.t.formation.includes('laojun')))assert.equal(power[1],power[0]);
+    return {...r,power};
+  });
 }
 async function lab() {
   const active=await import(await compile()),base=await import(await compile(baseline));
@@ -242,7 +248,7 @@ async function limited() {
 
 const modes=['best_owned','stage_counter'];
 function profiles(e,pilot,challenge) {
-  const rng=mulberry32(challenge?790118:pilot?744321:733115);
+  const rng=mulberry32(Number(process.env.MYTH_ADVICE_SEED)||(challenge?790118:pilot?744321:733115));
   const pickMap=(map,n)=>Object.fromEntries(sample(rng,Object.entries(map),n));
   const groups=[];
   for(let i=0;i<12;i++) {
@@ -309,13 +315,28 @@ function speed(engines){
   }
   return result;
 }
+// Different recommendation methods often return the exact same loadout.
+// Reuse only identical input saves and identical floor/seed schedules.
+async function replayAdvice(bundle,jobs){
+  const unique=new Map();
+  const keys=jobs.map(({s,matches})=>{
+    const key=JSON.stringify([s,matches]);
+    if(!unique.has(key))unique.set(key,unique.size);
+    return key;
+  });
+  const distinct=await play(bundle,[...unique.keys()].map(key=>{
+    const [s,matches]=JSON.parse(key);
+    return {s,matches};
+  }));
+  return jobs.map((job,i)=>({...job,runs:distinct[unique.get(keys[i])].runs}));
+}
 async function advice(pilot,challenge) {
   const eBundle=await compile(),base=await compile(baseline);
   const e=await import(eBundle),engines=[await import(base),e];
   const jobs=[];
   for(const [profile,{s,floors}] of profiles(e,pilot,challenge).entries())for(const [idx,floor]of floors.entries()) {
     const st=resolveStage(e,floor);
-    const seed=(challenge?792000000:pilot?757000000:761000000)+profile*1000+idx*10;
+    const seed=(Number(process.env.MYTH_ADVICE_SEED)*1000||(challenge?792000000:pilot?757000000:761000000))+profile*1000+idx*10;
     const matches=Array.from({length:pilot?4:8},(_,j)=>[floor,seed+j]);
     for(const mode of modes)for(const [variant,m] of engines.entries()){
       const before=structuredClone(s);
@@ -331,18 +352,50 @@ async function advice(pilot,challenge) {
   }
   const timing=speed(engines);
   console.log('ms',timing);
-  const rows=await play(pilot?base:eBundle,jobs);
+  const rows=await replayAdvice(pilot?base:eBundle,jobs);
   const result=adviceStats(rows);
   console.log(JSON.stringify(result));
-  save(challenge?'challenge':pilot?'pilot':'advice',{result,timing,rows});
+  save(challenge?'challenge':pilot?'pilot':'advice',{result,timing,rows,seed:process.env.MYTH_ADVICE_SEED});
+}
+// In addition to the recommendation-only contrast, replay V7.1 recommendations
+// with their original combat rules. Both use the exact same stored matches.
+async function versions(){
+  const base=await compile(baseline);
+  const runs=['advice','challenge'].flatMap(k=>load(k).rows);
+  const old=await replayAdvice(base,runs.filter(r=>r.variant===0));
+  const pairs=old.flatMap((r,i)=>[r,runs[i*2+1]]);
+  const result=adviceStats(pairs);
+  console.log(JSON.stringify(result));
+  save('versions',{old,result});
 }
 async function ratings(replica) {
   const bundle=await compile(),e=await import(bundle),base=await import(await compile(baseline));
-  const origin=await import(await compile('92a9496'));
+  const origin=v72?base:await import(await compile('92a9496'));
   let audited=0;
   for(let level=1;level<=50;level++)for(const o of Object.values(full(e,{},level).roster))for(const awakened of [true,false]){
     const x={...o,awakened};
-    assert.deepEqual(e.assess(x),origin.assess(x));
+    const expected=origin.assess(x);
+    if(calibrated){
+      assert(v72);
+      const actual=e.assess(x);
+      const rate=({luohou:4,laojun:7,nuwa:7,tieshan:8,jiang_ziya:8,shen_gongbao:5,sha_wujing:5,yunxiao:4,guanyin:3})[x.id]??0;
+      const prior=actual.total/(1+rate/100);
+      assert.equal(actual.tactic,expected.tactic);
+      assert.equal(sum(Object.values(actual.profile)),actual.total);
+      if(x.id==='laojun' && awakened){
+        assert(prior>expected.total && prior<expected.total*1.05);
+        if(level===50)assert.equal(actual.total,91025);
+      }else assert.equal(actual.total,expected.total+Math.round(expected.total*rate/100));
+    }else if(v72 && x.id==='laojun' && awakened){
+      const actual=e.assess(x);
+      const extra=actual.total-expected.total;
+      assert(extra>0 && extra<expected.total*.05);
+      assert.equal(actual.tactic,expected.tactic);
+      assert.equal(actual.body,expected.body+extra);
+      if(level===50)assert.equal(actual.total,85070);
+    }else{
+      assert.deepEqual(e.assess(x),expected);
+    }
     audited++;
   }
   const jobs=[],rng=mulberry32(replica?879413:761130),pool=items(e);
@@ -372,11 +425,47 @@ async function ratings(replica) {
   for (const [k,v] of Object.entries(summarize(rows)))console.log(k,v.accuracy,v.ranked.slice(0,5));
 }
 
+// Keep the four signatures intact. Screen formation, treasure and scroll
+// variants before evaluating the winners on the separate public course.
+async function refine() {
+  const bundle=await compile(),base=await import(await compile(baseline));
+  const original=base.FIELD_NOTES.map(team);
+  const relics=[...original.map(t=>t.treasures),['kaiti_axe','hongmeng_ruler','jade_disc_fate','chaos_bell'],
+    ['zi_jin_gourd','chaos_green_lotus','jade_disc_fate','chaos_bell']];
+  const candidates=[];
+  for(const [i,note] of base.FIELD_NOTES.entries()){
+    const unique=new Set();
+    const variants=[note.formation];
+    for(let a=0;a<6;a++)for(let b=a+1;b<6;b++){
+      const f=note.formation.slice();
+      [f[a],f[b]]=[f[b],f[a]];
+      if(i===0 && f.indexOf('luohou')!==3+f.indexOf('donghuang'))continue;
+      if(i===1 && f.indexOf('nuwa')!==3+f.indexOf('pangu'))continue;
+      variants.push(f);
+    }
+    for(const formation of variants)for(const treasures of relics)for(const {scrolls} of original){
+      const t={formation,treasures,scrolls};
+      const key=JSON.stringify(t);
+      if(unique.has(key))continue;
+      unique.add(key);
+      candidates.push({id:note.id,t});
+    }
+  }
+  let pool=candidates;
+  for(const [round,n] of [7,24,56].entries()){
+    const matches=Array.from({length:n},(_,i)=>[224+(i*39+round*11)%133,782920000+round*10000+i*211]);
+    const trials=await play(bundle,pool.map(x=>({...x,matches})));
+    save('screen'+round,trials);
+    pool=Object.values(Object.groupBy(trials,t=>t.id)).flatMap(group=>
+      group.sort((a,b)=>score(b)-score(a)).slice(0,[8,3,1][round]).map(({t,id})=>({t,id})));
+  }
+  save('chosen',pool);
+}
 async function final() {
   const bundle=await compile(),base=await import(await compile(baseline));
-  const search=load('search3');
-  const contested=load('frontier').filter(r=>r.kind==='formation').sort((a,b)=>wins(b)-wins(a));
-  const teams=[
+  const search=v72?[]:load('search3');
+  const contested=v72?[]:load('frontier').filter(r=>r.kind==='formation').sort((a,b)=>wins(b)-wins(a));
+  const teams=v72?(mode==='rerate'?load('chosen'):base.FIELD_NOTES.map(r=>({id:r.id,t:team(r),prior:true}))):[
     ...base.FIELD_NOTES.map(r=>({id:r.id,t:team(r),prior:true})),
     {id:'wind',t:search[0].t},
     {id:'cover',t:search[1].t},
@@ -388,12 +477,16 @@ async function final() {
     ...Array.from({length:150},(_,i)=>[261+i,743420000+i*17]),
   ];
   const rows=await play(bundle,teams.map(x=>({...x,matches})));
-  save('final',rows);
+  save(mode==='rerate'?'rerated':'final',rows);
   for(const r of rows)console.log(r.id,wins(r),tour(r),wins(r)-tour(r));
 }
 const tour=r=>wins({runs:r.runs.slice(0,120)});
 function selections(e) {
-  const rows=load('final');
+  const rows=v72?load('rerated').map((r,i)=>{
+    const old=load('final')[i];
+    assert.equal(old.id,r.id);
+    return wins(r)>wins(old)?r:old;
+  }):load('final');
   const selected=e.recommendLineups(full(e),e.buildEndlessStage(310),'meta_top')
     .filter(rec=>rec.id.startsWith('meta_peak_')).map((rec,i)=>{
       assert.deepEqual(rec.playable,rec.ideal);
@@ -405,16 +498,27 @@ function selections(e) {
       assert.equal(note.name,rec.title);
       return {id:r.id,t,name:rec.title};
     });
-  assert.equal(selected.length,4);
-  assert.equal(new Set(selected.map(r=>r.id)).size,4);
+  assert.equal(selected.length,e.FIELD_NOTES.length);
+  assert.equal(new Set(selected.map(r=>r.id)).size,selected.length);
   return selected;
+}
+// Each release plays its published teams. All use the same unseen seeds,
+// including 32 consecutive floors with a fresh battle at each floor.
+async function climb(){
+  const bundle=await compile(process.env.MYTH_CLIMB_REF),e=await import(bundle);
+  const matches=Array.from({length:128},(_,i)=>[i<96?181+(i*43)%230:261+i-96,(Number(process.env.MYTH_CLIMB_SEED)||1721560000)+i*233]);
+  const rows=await play(bundle,e.FIELD_NOTES.map(note=>({id:note.id,t:team(note),matches})));
+  save('climb',rows);
+  for(const r of rows)console.log(r.id,wins({runs:r.runs.slice(0,96)}),wins({runs:r.runs.slice(96)}),
+    'first loss',r.matches.slice(96).find((_,i)=>!r.runs[i+96][0])?.[0]??'none');
 }
 async function verify(){
   const bundle=await compile(),e=await import(bundle);
   const selected=selections(e);
   const matches=Array.from({length:96},(_,i)=>[181+(i*37)%230,754121000+i*277]);
   const previous=load('final').filter(x=>x.prior).sort((a,b)=>wins(b)-wins(a))[0];
-  if(!selected.some(x=>x.id===previous.id))selected.push({id:previous.id,t:previous.t,name:'V7.0'});
+  if(v72)selected.push(...load('final').map(({id,t})=>({id:'prior_'+id,t})));
+  else if(!selected.some(x=>x.id===previous.id))selected.push({id:previous.id,t:previous.t,name:v72?'V7.1':'V7.0'});
   const rows=await play(bundle,selected.map(x=>({...x,matches})));
   save('verify',rows);
   for(const r of rows)console.log(r.id,wins(r));
@@ -422,12 +526,14 @@ async function verify(){
 async function summary() {
   const e=await import(await compile()),picks=selections(e);
   const counts=name=>sum(load(name).map(r=>r.runs.length));
-  const search=['search0','search1','search2','search3','frontier','limited0','limited1'];
+  const search=v72?[]:['search0','search1','search2','search3','frontier','limited0','limited1'];
   const {rows,audited}=load('ratings'),replica=load('replica').rows;
   const name=id=>(e.DEITIES[id]??e.TREASURES[id]??e.SECRET_SCROLLS[id]).name;
   const names=t=>Object.fromEntries(Object.entries(t).map(([k,v])=>[k,v.map(name)]));
   const checks=load('verify'),prior=(await import(await compile(baseline))).FIELD_NOTES;
-  const lineups=load('final').map(row=>{
+  const lineups=load(v72?'rerated':'final').map((candidate,i)=>{
+    const old=load('final')[i];
+    const row=v72 && wins(old)>=wins(candidate)?old:candidate;
     const pick=picks.find(x=>x.id===row.id),verify=checks.find(r=>r.id===row.id);
     return {id:row.id,name:pick?.name??prior.find(p=>p.id===row.id)?.name??row.id,
       previous:!!row.prior,selected:!!pick,tour:tour(row),summit:wins(row)-tour(row),wins:wins(row),
@@ -446,13 +552,25 @@ async function summary() {
 
 if (isMainThread) {
   mkdirSync(dir,{recursive:true});
-  if(mode==='search')await search();
+  if(mode==='peak721') {
+    const {study}=await import('./v721_peak.mjs');
+    await study({compile,items,team,full,play,save,load,wins,score,sample,mulberry32,dir});
+  }
+  else if(mode==='search')await search();
   else if(mode==='frontier')await frontier();
   else if(mode==='limited')await limited();
   else if(['pilot','advice','challenge'].includes(mode))await advice(mode==='pilot',mode==='challenge');
+  else if(mode==='versions')await versions();
   else if(mode==='lab')await lab();
   else if(mode==='ratings'||mode==='replica')await ratings(mode==='replica');
-  else if(mode==='final')await final();
+  else if(mode==='refine')await refine();
+  else if(mode==='final'||mode==='rerate')await final();
+  else if(mode==='lifts') {
+    for(const [key,r] of Object.entries(summarize([...load('ratings').rows,...load('replica').rows.map(x=>({...x,b:x.b+6}))]))){
+      console.log(key,r.accuracy,r.ranked.map(x=>x.id+':'+Math.round(100*x.lift)).join(', '));
+    }
+  }
+  else if(mode==='climb')await climb();
   else if(mode==='verify')await verify();
   else if(mode==='summary')await summary();
   else throw Error(mode);
@@ -461,6 +579,14 @@ if (isMainThread) {
   parentPort.on('message',j=>{
     if(!j)return parentPort.close();
     const s=j.s??full(engine,j.t,j.level);
-    parentPort.postMessage({i:j.i,b:j.b,runs:j.matches.map(m=>battle(engine,s,m))});
+    const runs=j.matches.map(m=>{
+      try{return battle(engine,s,m);}
+      catch(err){
+        if(!j.peakStudy||!/^Unresolved simulation .* at round 1001$/.test(err.message))throw err;
+        console.warn('Unresolved',JSON.stringify({t:j.t,match:m}));
+        return [0,0,1001];
+      }
+    });
+    parentPort.postMessage({i:j.i,b:j.b,runs});
   });
 }

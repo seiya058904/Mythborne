@@ -14,7 +14,7 @@ export const CHAMPIONS: Record<string, DeityDef> = {
     baseStats: { hp: 2260, atk: 177, def: 167, spd: 105, crit: .14, critDmg: 1.58 },
     passive: {
       key: 'ao_bing_scales', name: '龙鳞护心',
-      desc: '每轮开始，给同列的另一名队友施加敖丙气血上限12%的护盾（2轮）并叠加1层蓄势（下次绝技/专属威力+8%）。同列无人则护住自己。',
+      desc: '每轮开始，给同列的另一名队友施加敖丙气血上限20%的护盾（2轮），回复12点怒气并叠加1层蓄势（下次绝技/专属威力+8%）。同列无人则护住自己。',
     },
     basic: {
       id: 'ao_bing_basic', name: '寒鳞枪', kind: 'basic', target: 'front_enemy',
@@ -82,7 +82,7 @@ export const CHAMPIONS: Record<string, DeityDef> = {
     baseStats: { hp: 2110, atk: 231, def: 129, spd: 102, crit: .19, critDmg: 1.74 },
     passive: {
       key: 'niu_mowang_shatter', name: '撞阵蛮力',
-      desc: '每轮首次用招式击破护盾时，回复20点怒气。目标若未倒下，追加牛魔王攻击力80%的真实伤害。',
+      desc: '直击前排无视65%防御，每招对每名命中的前排敌人削减20点怒气。每轮首次用招式击破护盾时，回复20点怒气。目标若未倒下，追加牛魔王攻击力80%的真实伤害。',
     },
     basic: {
       id: 'niu_mowang_basic', name: '混铁棍·撼地', kind: 'basic', target: 'front_enemy',
@@ -175,7 +175,7 @@ export const AWAKENING_GIFTS: Record<string, { name: string; desc: string }> = {
   },
   nuwa: {
     name: '五色还魂',
-    desc: '绝技改为复活全员至60%气血，专属技仍救1人至55%气血并额外叠1层补天契。复活各回35怒。造化免死时同列队友得2层造化。\n满契轮初气血≥70%时回22怒，触发补天契救援时回35怒，均得1层蓄势。满契且蓄势时，攻击型绝技或专属技消耗2层契，本招穿盾，契约直伤加成改为100%。',
+    desc: '绝技改为复活全员至60%气血，专属技仍救1人至55%气血并额外叠1层补天契。复活各回35怒。造化免死时同列队友得2层造化。\n满契轮初气血≥70%时回12怒，触发补天契救援时回35怒，均得1层蓄势。满契且蓄势时，攻击型绝技或专属技消耗2层契，本招穿盾，契约直伤加成改为60%。',
   },
   fuxi: {
     name: '河图归位',

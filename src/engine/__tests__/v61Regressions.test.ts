@@ -439,11 +439,11 @@ describe('V6.1 Task 3 & Task 4: Balance mechanics, power calibration & copy accu
     expect(nuwaCard.desc).toContain('复活1名队友至55%气血');
     expect(nuwaCard.desc).toContain('额外叠1层补天契');
 
-    // Nuwa ultimate grants atk_up 0.22 + crit_up 0.16 and keeps statsDealt === 0
+    // Nuwa ultimate grants atk_up 0.16 + crit_up 0.12 and keeps statsDealt === 0
     nuwa.rage = 100;
     executeArenaRound(state);
-    expect(getStatus(tongtian, 'atk_up')?.value).toBe(0.22);
-    expect(getStatus(tongtian, 'crit_up')?.value).toBe(0.16);
+    expect(getStatus(tongtian, 'atk_up')?.value).toBe(0.16);
+    expect(getStatus(tongtian, 'crit_up')?.value).toBe(0.12);
     expect(nuwa.statsDealt).toBe(0);
     expect(assess({ id: 'nuwa', level: 50, realm: 4, stars: 5, skillLv: 5, awakened: true }).profile.strike).toBe(0);
 
@@ -476,9 +476,9 @@ describe('V6.1 Task 3 & Task 4: Balance mechanics, power calibration & copy accu
     ]);
     lj.allies[0].rage = 100;
     executeArenaRound(lj.state);
-    expect(getStatus(lj.allies[1], 'atk_up')?.value).toBe(0.30);
+    expect(getStatus(lj.allies[1], 'atk_up')?.value).toBe(0.24);
     expect(getStatus(lj.allies[1], 'def_up')?.value).toBe(0.25);
-    expect(getStatus(lj.allies[1], 'crit_up')?.value).toBe(0.18);
+    expect(getStatus(lj.allies[1], 'crit_up')?.value).toBe(0.15);
     for (const foe of lj.foes) {
       expect(getStatus(foe, 'atk_down')?.value).toBe(0.24);
       expect(getStatus(foe, 'def_down')?.value).toBe(0.28);
@@ -618,7 +618,7 @@ describe('V6.1 Task 3 & Task 4: Balance mechanics, power calibration & copy accu
     fLao.state.spirit = 8;
     expect(drawAndPlay(fLao.state, 'art_aegis_bell').res.ok).toBe(true);
     expect(drawAndPlay(fLao.state, 'fantian_yin').res.ok).toBe(true);
-    expect(getStatus(fLao.allies[1], 'atk_up')?.value).toBe(0.18);
+    expect(getStatus(fLao.allies[1], 'atk_up')?.value).toBe(0.12);
     expect(getStatus(fLao.allies[1], 'reserve')?.stacks).toBeGreaterThanOrEqual(1);
   });
 

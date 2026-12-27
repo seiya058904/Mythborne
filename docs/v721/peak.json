@@ -1,0 +1,1866 @@
+{
+  "teams": [
+    {
+      "formation": [
+        "laojun",
+        "donghuang",
+        "yuanshi",
+        "hongjun",
+        "luohou",
+        "nuwa"
+      ],
+      "treasures": [
+        "zi_jin_gourd",
+        "annihilation_mill",
+        "jade_disc_fate",
+        "chaos_bell"
+      ],
+      "scrolls": [
+        "art_divine_focus",
+        "art_battle_drum",
+        "array_jiuqu",
+        "art_shift_formation"
+      ]
+    },
+    {
+      "formation": [
+        "luohou",
+        "pangu",
+        "hongjun",
+        "yuanshi",
+        "nuwa",
+        "laojun"
+      ],
+      "treasures": [
+        "kaiti_axe",
+        "annihilation_mill",
+        "jade_disc_fate",
+        "chaos_bell"
+      ],
+      "scrolls": [
+        "art_divine_focus",
+        "art_battle_drum",
+        "art_shift_formation",
+        "art_weak_curse"
+      ]
+    },
+    {
+      "formation": [
+        "laojun",
+        "tieshan",
+        "yuanshi",
+        "hongjun",
+        "luohou",
+        "nuwa"
+      ],
+      "treasures": [
+        "zi_jin_gourd",
+        "annihilation_mill",
+        "jade_disc_fate",
+        "chaos_bell"
+      ],
+      "scrolls": [
+        "art_divine_focus",
+        "art_battle_drum",
+        "array_jiuqu",
+        "art_shift_formation"
+      ]
+    },
+    {
+      "formation": [
+        "yuanshi",
+        "tieshan",
+        "laojun",
+        "nuwa",
+        "baize",
+        "tongtian"
+      ],
+      "treasures": [
+        "zi_jin_gourd",
+        "annihilation_mill",
+        "jade_disc_fate",
+        "chaos_bell"
+      ],
+      "scrolls": [
+        "art_divine_focus",
+        "art_battle_drum",
+        "array_jiuqu",
+        "art_weak_curse"
+      ]
+    },
+    {
+      "formation": [
+        "laojun",
+        "tongtian",
+        "yuanshi",
+        "hongjun",
+        "luohou",
+        "nuwa"
+      ],
+      "treasures": [
+        "zi_jin_gourd",
+        "annihilation_mill",
+        "jade_disc_fate",
+        "chaos_bell"
+      ],
+      "scrolls": [
+        "art_divine_focus",
+        "art_battle_drum",
+        "array_jiuqu",
+        "art_shift_formation"
+      ]
+    },
+    {
+      "formation": [
+        "luohou",
+        "tongtian",
+        "laojun",
+        "hongjun",
+        "yuanshi",
+        "nuwa"
+      ],
+      "treasures": [
+        "zi_jin_gourd",
+        "annihilation_mill",
+        "jade_disc_fate",
+        "chaos_bell"
+      ],
+      "scrolls": [
+        "art_divine_focus",
+        "art_battle_drum",
+        "array_jiuqu",
+        "art_shift_formation"
+      ]
+    },
+    {
+      "formation": [
+        "laojun",
+        "donghuang",
+        "luohou",
+        "hongjun",
+        "yuanshi",
+        "nuwa"
+      ],
+      "treasures": [
+        "zi_jin_gourd",
+        "annihilation_mill",
+        "jade_disc_fate",
+        "hongmeng_ruler"
+      ],
+      "scrolls": [
+        "art_divine_focus",
+        "art_battle_drum",
+        "array_jiuqu",
+        "art_break_array"
+      ]
+    },
+    {
+      "formation": [
+        "laojun",
+        "shen_gongbao",
+        "yuanshi",
+        "hongjun",
+        "luohou",
+        "nuwa"
+      ],
+      "treasures": [
+        "zi_jin_gourd",
+        "annihilation_mill",
+        "jade_disc_fate",
+        "chaos_bell"
+      ],
+      "scrolls": [
+        "art_divine_focus",
+        "art_battle_drum",
+        "array_jiuqu",
+        "art_shift_formation"
+      ]
+    },
+    {
+      "formation": [
+        "luohou",
+        "tongtian",
+        "laojun",
+        "hongjun",
+        "yuanshi",
+        "nuwa"
+      ],
+      "treasures": [
+        "zi_jin_gourd",
+        "zhuxian_sword_map",
+        "jade_disc_fate",
+        "chaos_bell"
+      ],
+      "scrolls": [
+        "art_divine_focus",
+        "art_battle_drum",
+        "array_jiuqu",
+        "art_shift_formation"
+      ]
+    },
+    {
+      "formation": [
+        "luohou",
+        "tongtian",
+        "laojun",
+        "hongjun",
+        "yuanshi",
+        "nuwa"
+      ],
+      "treasures": [
+        "zi_jin_gourd",
+        "annihilation_mill",
+        "jade_disc_fate",
+        "chaos_bell"
+      ],
+      "scrolls": [
+        "guard_dinghai",
+        "art_battle_drum",
+        "array_jiuqu",
+        "art_shift_formation"
+      ]
+    }
+  ],
+  "counts": {
+    "seats": {
+      "builds": 888,
+      "battles": 3552,
+      "unresolved": 6
+    },
+    "frontier": {
+      "builds": 47,
+      "battles": 752,
+      "unresolved": 0
+    },
+    "singles": {
+      "builds": 304,
+      "battles": 1824,
+      "unresolved": 0
+    },
+    "crosses": {
+      "builds": 224,
+      "battles": 1792,
+      "unresolved": 0
+    },
+    "shortlist": {
+      "builds": 44,
+      "battles": 1056,
+      "unresolved": 0
+    },
+    "resonance": {
+      "builds": 93,
+      "battles": 744,
+      "unresolved": 0
+    },
+    "reseat": {
+      "builds": 720,
+      "battles": 2160,
+      "unresolved": 0
+    },
+    "trials": {
+      "builds": 30,
+      "battles": 960,
+      "unresolved": 0
+    },
+    "equipment": {
+      "builds": 95,
+      "battles": 760,
+      "unresolved": 0
+    },
+    "decider": {
+      "builds": 19,
+      "battles": 532,
+      "unresolved": 0
+    },
+    "standard": {
+      "builds": 8,
+      "battles": 2160,
+      "unresolved": 0
+    },
+    "fresh": {
+      "builds": 6,
+      "battles": 2700,
+      "unresolved": 0
+    },
+    "extraStandard": {
+      "builds": 2,
+      "battles": 540,
+      "unresolved": 0
+    },
+    "extraFresh": {
+      "builds": 2,
+      "battles": 900,
+      "unresolved": 0
+    },
+    "repeat": {
+      "builds": 4,
+      "battles": 1800,
+      "unresolved": 1
+    },
+    "stall": {
+      "builds": 4,
+      "battles": 192,
+      "unresolved": 2
+    }
+  },
+  "standard": {
+    "0": {
+      "wins": 246,
+      "n": 270,
+      "unresolved": 0,
+      "meanRounds": 23.8,
+      "maxRounds": 72,
+      "tour": {
+        "wins": 120,
+        "n": 120,
+        "unresolved": 0,
+        "meanRounds": 12.47,
+        "maxRounds": 21
+      },
+      "summit": {
+        "wins": 126,
+        "n": 150,
+        "unresolved": 0,
+        "meanRounds": 32.87,
+        "maxRounds": 72
+      }
+    },
+    "1": {
+      "wins": 198,
+      "n": 270,
+      "unresolved": 0,
+      "meanRounds": 17.97,
+      "maxRounds": 50,
+      "tour": {
+        "wins": 119,
+        "n": 120,
+        "unresolved": 0,
+        "meanRounds": 12.04,
+        "maxRounds": 22
+      },
+      "summit": {
+        "wins": 79,
+        "n": 150,
+        "unresolved": 0,
+        "meanRounds": 22.72,
+        "maxRounds": 50
+      }
+    },
+    "2": {
+      "wins": 220,
+      "n": 270,
+      "unresolved": 0,
+      "meanRounds": 26.57,
+      "maxRounds": 426,
+      "tour": {
+        "wins": 120,
+        "n": 120,
+        "unresolved": 0,
+        "meanRounds": 13.81,
+        "maxRounds": 25
+      },
+      "summit": {
+        "wins": 100,
+        "n": 150,
+        "unresolved": 0,
+        "meanRounds": 36.79,
+        "maxRounds": 426
+      }
+    },
+    "3": {
+      "wins": 155,
+      "n": 270,
+      "unresolved": 0,
+      "meanRounds": 16.72,
+      "maxRounds": 48,
+      "tour": {
+        "wins": 117,
+        "n": 120,
+        "unresolved": 0,
+        "meanRounds": 14.05,
+        "maxRounds": 27
+      },
+      "summit": {
+        "wins": 38,
+        "n": 150,
+        "unresolved": 0,
+        "meanRounds": 18.86,
+        "maxRounds": 48
+      }
+    },
+    "4": {
+      "wins": 210,
+      "n": 270,
+      "unresolved": 0,
+      "meanRounds": 18.72,
+      "maxRounds": 77,
+      "tour": {
+        "wins": 119,
+        "n": 120,
+        "unresolved": 0,
+        "meanRounds": 11.22,
+        "maxRounds": 25
+      },
+      "summit": {
+        "wins": 91,
+        "n": 150,
+        "unresolved": 0,
+        "meanRounds": 24.71,
+        "maxRounds": 77
+      }
+    },
+    "5": {
+      "wins": 221,
+      "n": 270,
+      "unresolved": 0,
+      "meanRounds": 19.13,
+      "maxRounds": 57,
+      "tour": {
+        "wins": 119,
+        "n": 120,
+        "unresolved": 0,
+        "meanRounds": 11.15,
+        "maxRounds": 20
+      },
+      "summit": {
+        "wins": 102,
+        "n": 150,
+        "unresolved": 0,
+        "meanRounds": 25.51,
+        "maxRounds": 57
+      }
+    },
+    "6": {
+      "wins": 235,
+      "n": 270,
+      "unresolved": 0,
+      "meanRounds": 20.8,
+      "maxRounds": 53,
+      "tour": {
+        "wins": 120,
+        "n": 120,
+        "unresolved": 0,
+        "meanRounds": 11.62,
+        "maxRounds": 24
+      },
+      "summit": {
+        "wins": 115,
+        "n": 150,
+        "unresolved": 0,
+        "meanRounds": 28.15,
+        "maxRounds": 53
+      }
+    },
+    "7": {
+      "wins": 241,
+      "n": 270,
+      "unresolved": 0,
+      "meanRounds": 18.76,
+      "maxRounds": 61,
+      "tour": {
+        "wins": 120,
+        "n": 120,
+        "unresolved": 0,
+        "meanRounds": 10.61,
+        "maxRounds": 22
+      },
+      "summit": {
+        "wins": 121,
+        "n": 150,
+        "unresolved": 0,
+        "meanRounds": 25.27,
+        "maxRounds": 61
+      }
+    },
+    "8": {
+      "wins": 199,
+      "n": 270,
+      "unresolved": 0,
+      "meanRounds": 19.46,
+      "maxRounds": 65,
+      "tour": {
+        "wins": 118,
+        "n": 120,
+        "unresolved": 0,
+        "meanRounds": 11.84,
+        "maxRounds": 21
+      },
+      "summit": {
+        "wins": 81,
+        "n": 150,
+        "unresolved": 0,
+        "meanRounds": 25.55,
+        "maxRounds": 65
+      }
+    },
+    "9": {
+      "wins": 211,
+      "n": 270,
+      "unresolved": 0,
+      "meanRounds": 20.05,
+      "maxRounds": 68,
+      "tour": {
+        "wins": 118,
+        "n": 120,
+        "unresolved": 0,
+        "meanRounds": 11.6,
+        "maxRounds": 23
+      },
+      "summit": {
+        "wins": 93,
+        "n": 150,
+        "unresolved": 0,
+        "meanRounds": 26.81,
+        "maxRounds": 68
+      }
+    }
+  },
+  "fresh": {
+    "0": {
+      "wins": 370,
+      "n": 450,
+      "unresolved": 0,
+      "meanRounds": 33.69,
+      "maxRounds": 168,
+      "bands": [
+        {
+          "wins": 146,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 22.96,
+          "maxRounds": 42
+        },
+        {
+          "wins": 137,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 32.72,
+          "maxRounds": 61
+        },
+        {
+          "wins": 87,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 45.39,
+          "maxRounds": 168
+        }
+      ],
+      "paired": {
+        "4": {
+          "gain": 97,
+          "loss": 14,
+          "valid": 450,
+          "delta": 18.44,
+          "ci95": [
+            12.67,
+            24.67
+          ]
+        },
+        "5": {
+          "gain": 104,
+          "loss": 12,
+          "valid": 450,
+          "delta": 20.44,
+          "ci95": [
+            14.89,
+            26.22
+          ]
+        },
+        "6": {
+          "gain": 76,
+          "loss": 29,
+          "valid": 450,
+          "delta": 10.44,
+          "ci95": [
+            4.67,
+            16.22
+          ]
+        },
+        "7": {
+          "gain": 38,
+          "loss": 38,
+          "valid": 450,
+          "delta": 0.0,
+          "ci95": [
+            -5.12,
+            5.11
+          ]
+        },
+        "2": {
+          "gain": 78,
+          "loss": 16,
+          "valid": 450,
+          "delta": 13.78,
+          "ci95": [
+            8.44,
+            19.11
+          ]
+        },
+        "8": {
+          "gain": 127,
+          "loss": 7,
+          "valid": 450,
+          "delta": 26.67,
+          "ci95": [
+            20.67,
+            32.67
+          ]
+        },
+        "9": {
+          "gain": 116,
+          "loss": 9,
+          "valid": 450,
+          "delta": 23.78,
+          "ci95": [
+            17.78,
+            30.22
+          ]
+        }
+      }
+    },
+    "4": {
+      "wins": 287,
+      "n": 450,
+      "unresolved": 0,
+      "meanRounds": 25.93,
+      "maxRounds": 80,
+      "bands": [
+        {
+          "wins": 144,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 20.83,
+          "maxRounds": 36
+        },
+        {
+          "wins": 106,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 27.42,
+          "maxRounds": 56
+        },
+        {
+          "wins": 37,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 29.54,
+          "maxRounds": 80
+        }
+      ],
+      "paired": {
+        "0": {
+          "gain": 14,
+          "loss": 97,
+          "valid": 450,
+          "delta": -18.44,
+          "ci95": [
+            -24.67,
+            -12.67
+          ]
+        },
+        "5": {
+          "gain": 38,
+          "loss": 29,
+          "valid": 450,
+          "delta": 2.0,
+          "ci95": [
+            -1.78,
+            5.78
+          ]
+        },
+        "6": {
+          "gain": 38,
+          "loss": 74,
+          "valid": 450,
+          "delta": -8.0,
+          "ci95": [
+            -14.0,
+            -2.22
+          ]
+        },
+        "7": {
+          "gain": 5,
+          "loss": 88,
+          "valid": 450,
+          "delta": -18.44,
+          "ci95": [
+            -23.56,
+            -13.56
+          ]
+        },
+        "2": {
+          "gain": 38,
+          "loss": 59,
+          "valid": 450,
+          "delta": -4.67,
+          "ci95": [
+            -10.22,
+            0.67
+          ]
+        },
+        "8": {
+          "gain": 55,
+          "loss": 18,
+          "valid": 450,
+          "delta": 8.22,
+          "ci95": [
+            4.22,
+            12.22
+          ]
+        },
+        "9": {
+          "gain": 49,
+          "loss": 25,
+          "valid": 450,
+          "delta": 5.33,
+          "ci95": [
+            1.11,
+            9.56
+          ]
+        }
+      }
+    },
+    "5": {
+      "wins": 278,
+      "n": 450,
+      "unresolved": 0,
+      "meanRounds": 25.51,
+      "maxRounds": 75,
+      "bands": [
+        {
+          "wins": 138,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 20.58,
+          "maxRounds": 37
+        },
+        {
+          "wins": 112,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 28.21,
+          "maxRounds": 55
+        },
+        {
+          "wins": 28,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 27.74,
+          "maxRounds": 75
+        }
+      ],
+      "paired": {
+        "0": {
+          "gain": 12,
+          "loss": 104,
+          "valid": 450,
+          "delta": -20.44,
+          "ci95": [
+            -26.22,
+            -14.89
+          ]
+        },
+        "4": {
+          "gain": 29,
+          "loss": 38,
+          "valid": 450,
+          "delta": -2.0,
+          "ci95": [
+            -5.78,
+            1.78
+          ]
+        },
+        "6": {
+          "gain": 39,
+          "loss": 84,
+          "valid": 450,
+          "delta": -10.0,
+          "ci95": [
+            -16.22,
+            -4.0
+          ]
+        },
+        "7": {
+          "gain": 7,
+          "loss": 99,
+          "valid": 450,
+          "delta": -20.44,
+          "ci95": [
+            -25.78,
+            -15.33
+          ]
+        },
+        "2": {
+          "gain": 34,
+          "loss": 64,
+          "valid": 450,
+          "delta": -6.67,
+          "ci95": [
+            -12.22,
+            -1.11
+          ]
+        },
+        "8": {
+          "gain": 44,
+          "loss": 16,
+          "valid": 450,
+          "delta": 6.22,
+          "ci95": [
+            2.67,
+            10.0
+          ]
+        },
+        "9": {
+          "gain": 35,
+          "loss": 20,
+          "valid": 450,
+          "delta": 3.33,
+          "ci95": [
+            -0.22,
+            6.89
+          ]
+        }
+      }
+    },
+    "6": {
+      "wins": 323,
+      "n": 450,
+      "unresolved": 0,
+      "meanRounds": 27.56,
+      "maxRounds": 53,
+      "bands": [
+        {
+          "wins": 140,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 21.62,
+          "maxRounds": 43
+        },
+        {
+          "wins": 116,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 28.47,
+          "maxRounds": 50
+        },
+        {
+          "wins": 67,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 32.59,
+          "maxRounds": 53
+        }
+      ],
+      "paired": {
+        "0": {
+          "gain": 29,
+          "loss": 76,
+          "valid": 450,
+          "delta": -10.44,
+          "ci95": [
+            -16.22,
+            -4.67
+          ]
+        },
+        "4": {
+          "gain": 74,
+          "loss": 38,
+          "valid": 450,
+          "delta": 8.0,
+          "ci95": [
+            2.22,
+            14.0
+          ]
+        },
+        "5": {
+          "gain": 84,
+          "loss": 39,
+          "valid": 450,
+          "delta": 10.0,
+          "ci95": [
+            4.0,
+            16.22
+          ]
+        },
+        "7": {
+          "gain": 29,
+          "loss": 76,
+          "valid": 450,
+          "delta": -10.44,
+          "ci95": [
+            -16.22,
+            -4.67
+          ]
+        },
+        "2": {
+          "gain": 73,
+          "loss": 58,
+          "valid": 450,
+          "delta": 3.33,
+          "ci95": [
+            -3.56,
+            10.0
+          ]
+        },
+        "8": {
+          "gain": 99,
+          "loss": 26,
+          "valid": 450,
+          "delta": 16.22,
+          "ci95": [
+            10.44,
+            22.44
+          ]
+        },
+        "9": {
+          "gain": 92,
+          "loss": 32,
+          "valid": 450,
+          "delta": 13.33,
+          "ci95": [
+            7.33,
+            19.78
+          ]
+        }
+      }
+    },
+    "7": {
+      "wins": 370,
+      "n": 450,
+      "unresolved": 0,
+      "meanRounds": 24.85,
+      "maxRounds": 78,
+      "bands": [
+        {
+          "wins": 148,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 18.43,
+          "maxRounds": 47
+        },
+        {
+          "wins": 134,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 24.91,
+          "maxRounds": 48
+        },
+        {
+          "wins": 88,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 31.21,
+          "maxRounds": 78
+        }
+      ],
+      "paired": {
+        "0": {
+          "gain": 38,
+          "loss": 38,
+          "valid": 450,
+          "delta": 0.0,
+          "ci95": [
+            -5.11,
+            5.12
+          ]
+        },
+        "4": {
+          "gain": 88,
+          "loss": 5,
+          "valid": 450,
+          "delta": 18.44,
+          "ci95": [
+            13.56,
+            23.56
+          ]
+        },
+        "5": {
+          "gain": 99,
+          "loss": 7,
+          "valid": 450,
+          "delta": 20.44,
+          "ci95": [
+            15.33,
+            25.78
+          ]
+        },
+        "6": {
+          "gain": 76,
+          "loss": 29,
+          "valid": 450,
+          "delta": 10.44,
+          "ci95": [
+            4.67,
+            16.22
+          ]
+        },
+        "2": {
+          "gain": 80,
+          "loss": 18,
+          "valid": 450,
+          "delta": 13.78,
+          "ci95": [
+            8.22,
+            19.34
+          ]
+        },
+        "8": {
+          "gain": 122,
+          "loss": 2,
+          "valid": 450,
+          "delta": 26.67,
+          "ci95": [
+            21.33,
+            32.22
+          ]
+        },
+        "9": {
+          "gain": 112,
+          "loss": 5,
+          "valid": 450,
+          "delta": 23.78,
+          "ci95": [
+            18.44,
+            29.56
+          ]
+        }
+      }
+    },
+    "2": {
+      "wins": 308,
+      "n": 450,
+      "unresolved": 0,
+      "meanRounds": 40.93,
+      "maxRounds": 603,
+      "bands": [
+        {
+          "wins": 143,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 25.81,
+          "maxRounds": 59
+        },
+        {
+          "wins": 120,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 40.26,
+          "maxRounds": 218
+        },
+        {
+          "wins": 45,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 56.73,
+          "maxRounds": 603
+        }
+      ],
+      "paired": {
+        "0": {
+          "gain": 16,
+          "loss": 78,
+          "valid": 450,
+          "delta": -13.78,
+          "ci95": [
+            -19.11,
+            -8.44
+          ]
+        },
+        "4": {
+          "gain": 59,
+          "loss": 38,
+          "valid": 450,
+          "delta": 4.67,
+          "ci95": [
+            -0.67,
+            10.22
+          ]
+        },
+        "5": {
+          "gain": 64,
+          "loss": 34,
+          "valid": 450,
+          "delta": 6.67,
+          "ci95": [
+            1.11,
+            12.22
+          ]
+        },
+        "6": {
+          "gain": 58,
+          "loss": 73,
+          "valid": 450,
+          "delta": -3.33,
+          "ci95": [
+            -10.0,
+            3.56
+          ]
+        },
+        "7": {
+          "gain": 18,
+          "loss": 80,
+          "valid": 450,
+          "delta": -13.78,
+          "ci95": [
+            -19.34,
+            -8.22
+          ]
+        },
+        "8": {
+          "gain": 83,
+          "loss": 25,
+          "valid": 450,
+          "delta": 12.89,
+          "ci95": [
+            7.78,
+            18.22
+          ]
+        },
+        "9": {
+          "gain": 71,
+          "loss": 26,
+          "valid": 450,
+          "delta": 10.0,
+          "ci95": [
+            4.88,
+            15.33
+          ]
+        }
+      }
+    },
+    "8": {
+      "wins": 250,
+      "n": 450,
+      "unresolved": 0,
+      "meanRounds": 25.28,
+      "maxRounds": 74,
+      "bands": [
+        {
+          "wins": 138,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 21.78,
+          "maxRounds": 39
+        },
+        {
+          "wins": 93,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 28.61,
+          "maxRounds": 51
+        },
+        {
+          "wins": 19,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 25.45,
+          "maxRounds": 74
+        }
+      ],
+      "paired": {
+        "0": {
+          "gain": 7,
+          "loss": 127,
+          "valid": 450,
+          "delta": -26.67,
+          "ci95": [
+            -32.67,
+            -20.67
+          ]
+        },
+        "4": {
+          "gain": 18,
+          "loss": 55,
+          "valid": 450,
+          "delta": -8.22,
+          "ci95": [
+            -12.22,
+            -4.22
+          ]
+        },
+        "5": {
+          "gain": 16,
+          "loss": 44,
+          "valid": 450,
+          "delta": -6.22,
+          "ci95": [
+            -10.0,
+            -2.67
+          ]
+        },
+        "6": {
+          "gain": 26,
+          "loss": 99,
+          "valid": 450,
+          "delta": -16.22,
+          "ci95": [
+            -22.44,
+            -10.44
+          ]
+        },
+        "7": {
+          "gain": 2,
+          "loss": 122,
+          "valid": 450,
+          "delta": -26.67,
+          "ci95": [
+            -32.22,
+            -21.33
+          ]
+        },
+        "2": {
+          "gain": 25,
+          "loss": 83,
+          "valid": 450,
+          "delta": -12.89,
+          "ci95": [
+            -18.22,
+            -7.78
+          ]
+        },
+        "9": {
+          "gain": 25,
+          "loss": 38,
+          "valid": 450,
+          "delta": -2.89,
+          "ci95": [
+            -6.67,
+            0.67
+          ]
+        }
+      }
+    },
+    "9": {
+      "wins": 263,
+      "n": 450,
+      "unresolved": 0,
+      "meanRounds": 26.76,
+      "maxRounds": 76,
+      "bands": [
+        {
+          "wins": 140,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 21.93,
+          "maxRounds": 42
+        },
+        {
+          "wins": 106,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 29.45,
+          "maxRounds": 58
+        },
+        {
+          "wins": 17,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 28.89,
+          "maxRounds": 76
+        }
+      ],
+      "paired": {
+        "0": {
+          "gain": 9,
+          "loss": 116,
+          "valid": 450,
+          "delta": -23.78,
+          "ci95": [
+            -30.22,
+            -17.78
+          ]
+        },
+        "4": {
+          "gain": 25,
+          "loss": 49,
+          "valid": 450,
+          "delta": -5.33,
+          "ci95": [
+            -9.56,
+            -1.11
+          ]
+        },
+        "5": {
+          "gain": 20,
+          "loss": 35,
+          "valid": 450,
+          "delta": -3.33,
+          "ci95": [
+            -6.89,
+            0.22
+          ]
+        },
+        "6": {
+          "gain": 32,
+          "loss": 92,
+          "valid": 450,
+          "delta": -13.33,
+          "ci95": [
+            -19.78,
+            -7.33
+          ]
+        },
+        "7": {
+          "gain": 5,
+          "loss": 112,
+          "valid": 450,
+          "delta": -23.78,
+          "ci95": [
+            -29.56,
+            -18.44
+          ]
+        },
+        "2": {
+          "gain": 26,
+          "loss": 71,
+          "valid": 450,
+          "delta": -10.0,
+          "ci95": [
+            -15.33,
+            -4.88
+          ]
+        },
+        "8": {
+          "gain": 38,
+          "loss": 25,
+          "valid": 450,
+          "delta": 2.89,
+          "ci95": [
+            -0.67,
+            6.67
+          ]
+        }
+      }
+    }
+  },
+  "repeat": {
+    "0": {
+      "wins": 377,
+      "n": 450,
+      "unresolved": 0,
+      "meanRounds": 32.93,
+      "maxRounds": 75,
+      "bands": [
+        {
+          "wins": 147,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 23.15,
+          "maxRounds": 40
+        },
+        {
+          "wins": 140,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 32.6,
+          "maxRounds": 67
+        },
+        {
+          "wins": 90,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 43.05,
+          "maxRounds": 75
+        }
+      ],
+      "paired": {
+        "4": {
+          "gain": 108,
+          "loss": 9,
+          "valid": 450,
+          "delta": 22.0,
+          "ci95": [
+            16.44,
+            27.78
+          ]
+        },
+        "5": {
+          "gain": 111,
+          "loss": 13,
+          "valid": 450,
+          "delta": 21.78,
+          "ci95": [
+            15.78,
+            27.78
+          ]
+        },
+        "7": {
+          "gain": 40,
+          "loss": 36,
+          "valid": 449,
+          "delta": 0.89,
+          "ci95": [
+            -4.25,
+            6.03
+          ]
+        }
+      }
+    },
+    "4": {
+      "wins": 278,
+      "n": 450,
+      "unresolved": 0,
+      "meanRounds": 25.08,
+      "maxRounds": 76,
+      "bands": [
+        {
+          "wins": 139,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 20.07,
+          "maxRounds": 35
+        },
+        {
+          "wins": 108,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 26.79,
+          "maxRounds": 50
+        },
+        {
+          "wins": 31,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 28.38,
+          "maxRounds": 76
+        }
+      ],
+      "paired": {
+        "0": {
+          "gain": 9,
+          "loss": 108,
+          "valid": 450,
+          "delta": -22.0,
+          "ci95": [
+            -27.78,
+            -16.44
+          ]
+        },
+        "5": {
+          "gain": 31,
+          "loss": 32,
+          "valid": 450,
+          "delta": -0.22,
+          "ci95": [
+            -3.33,
+            2.89
+          ]
+        },
+        "7": {
+          "gain": 4,
+          "loss": 99,
+          "valid": 449,
+          "delta": -21.16,
+          "ci95": [
+            -26.44,
+            -16.22
+          ]
+        }
+      }
+    },
+    "5": {
+      "wins": 279,
+      "n": 450,
+      "unresolved": 0,
+      "meanRounds": 25.61,
+      "maxRounds": 71,
+      "bands": [
+        {
+          "wins": 138,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 20.12,
+          "maxRounds": 38
+        },
+        {
+          "wins": 106,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 28.15,
+          "maxRounds": 57
+        },
+        {
+          "wins": 35,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 28.56,
+          "maxRounds": 71
+        }
+      ],
+      "paired": {
+        "0": {
+          "gain": 13,
+          "loss": 111,
+          "valid": 450,
+          "delta": -21.78,
+          "ci95": [
+            -27.78,
+            -15.78
+          ]
+        },
+        "4": {
+          "gain": 32,
+          "loss": 31,
+          "valid": 450,
+          "delta": 0.22,
+          "ci95": [
+            -2.89,
+            3.33
+          ]
+        },
+        "7": {
+          "gain": 5,
+          "loss": 99,
+          "valid": 449,
+          "delta": -20.94,
+          "ci95": [
+            -26.0,
+            -16.22
+          ]
+        }
+      }
+    },
+    "7": {
+      "wins": 373,
+      "n": 450,
+      "unresolved": 1,
+      "meanRounds": 24.63,
+      "maxRounds": 66,
+      "bands": [
+        {
+          "wins": 146,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 18.27,
+          "maxRounds": 40
+        },
+        {
+          "wins": 135,
+          "n": 150,
+          "unresolved": 0,
+          "meanRounds": 24.56,
+          "maxRounds": 48
+        },
+        {
+          "wins": 92,
+          "n": 150,
+          "unresolved": 1,
+          "meanRounds": 31.09,
+          "maxRounds": 66
+        }
+      ],
+      "paired": {
+        "0": {
+          "gain": 36,
+          "loss": 40,
+          "valid": 449,
+          "delta": -0.89,
+          "ci95": [
+            -6.03,
+            4.25
+          ]
+        },
+        "4": {
+          "gain": 99,
+          "loss": 4,
+          "valid": 449,
+          "delta": 21.16,
+          "ci95": [
+            16.22,
+            26.44
+          ]
+        },
+        "5": {
+          "gain": 99,
+          "loss": 5,
+          "valid": 449,
+          "delta": 20.94,
+          "ci95": [
+            16.22,
+            26.0
+          ]
+        }
+      }
+    }
+  },
+  "stall": {
+    "0": {
+      "wins": 0,
+      "n": 48,
+      "unresolved": 0,
+      "meanRounds": 38.46,
+      "maxRounds": 41
+    },
+    "4": {
+      "wins": 0,
+      "n": 48,
+      "unresolved": 0,
+      "meanRounds": 33.29,
+      "maxRounds": 38
+    },
+    "5": {
+      "wins": 0,
+      "n": 48,
+      "unresolved": 0,
+      "meanRounds": 32.56,
+      "maxRounds": 43
+    },
+    "7": {
+      "wins": 18,
+      "n": 48,
+      "unresolved": 2,
+      "meanRounds": 44.02,
+      "maxRounds": 75
+    }
+  },
+  "pooled": {
+    "0": {
+      "wins": 747,
+      "n": 900,
+      "unresolved": 0,
+      "meanRounds": 33.31,
+      "maxRounds": 168,
+      "bands": [
+        {
+          "wins": 293,
+          "n": 300,
+          "unresolved": 0,
+          "meanRounds": 23.06,
+          "maxRounds": 42
+        },
+        {
+          "wins": 277,
+          "n": 300,
+          "unresolved": 0,
+          "meanRounds": 32.66,
+          "maxRounds": 67
+        },
+        {
+          "wins": 177,
+          "n": 300,
+          "unresolved": 0,
+          "meanRounds": 44.22,
+          "maxRounds": 168
+        }
+      ],
+      "paired": {
+        "4": {
+          "gain": 205,
+          "loss": 23,
+          "valid": 900,
+          "delta": 20.22,
+          "ci95": [
+            15.0,
+            25.67
+          ]
+        },
+        "5": {
+          "gain": 215,
+          "loss": 25,
+          "valid": 900,
+          "delta": 21.11,
+          "ci95": [
+            15.89,
+            26.56
+          ]
+        },
+        "7": {
+          "gain": 78,
+          "loss": 74,
+          "valid": 899,
+          "delta": 0.44,
+          "ci95": [
+            -4.44,
+            5.22
+          ]
+        }
+      }
+    },
+    "4": {
+      "wins": 565,
+      "n": 900,
+      "unresolved": 0,
+      "meanRounds": 25.51,
+      "maxRounds": 80,
+      "bands": [
+        {
+          "wins": 283,
+          "n": 300,
+          "unresolved": 0,
+          "meanRounds": 20.45,
+          "maxRounds": 36
+        },
+        {
+          "wins": 214,
+          "n": 300,
+          "unresolved": 0,
+          "meanRounds": 27.11,
+          "maxRounds": 56
+        },
+        {
+          "wins": 68,
+          "n": 300,
+          "unresolved": 0,
+          "meanRounds": 28.96,
+          "maxRounds": 80
+        }
+      ],
+      "paired": {
+        "0": {
+          "gain": 23,
+          "loss": 205,
+          "valid": 900,
+          "delta": -20.22,
+          "ci95": [
+            -25.67,
+            -15.0
+          ]
+        },
+        "5": {
+          "gain": 69,
+          "loss": 61,
+          "valid": 900,
+          "delta": 0.89,
+          "ci95": [
+            -1.67,
+            3.22
+          ]
+        },
+        "7": {
+          "gain": 9,
+          "loss": 187,
+          "valid": 899,
+          "delta": -19.8,
+          "ci95": [
+            -24.33,
+            -15.38
+          ]
+        }
+      }
+    },
+    "5": {
+      "wins": 557,
+      "n": 900,
+      "unresolved": 0,
+      "meanRounds": 25.56,
+      "maxRounds": 75,
+      "bands": [
+        {
+          "wins": 276,
+          "n": 300,
+          "unresolved": 0,
+          "meanRounds": 20.35,
+          "maxRounds": 38
+        },
+        {
+          "wins": 218,
+          "n": 300,
+          "unresolved": 0,
+          "meanRounds": 28.18,
+          "maxRounds": 57
+        },
+        {
+          "wins": 63,
+          "n": 300,
+          "unresolved": 0,
+          "meanRounds": 28.15,
+          "maxRounds": 75
+        }
+      ],
+      "paired": {
+        "0": {
+          "gain": 25,
+          "loss": 215,
+          "valid": 900,
+          "delta": -21.11,
+          "ci95": [
+            -26.56,
+            -15.89
+          ]
+        },
+        "4": {
+          "gain": 61,
+          "loss": 69,
+          "valid": 900,
+          "delta": -0.89,
+          "ci95": [
+            -3.22,
+            1.67
+          ]
+        },
+        "7": {
+          "gain": 12,
+          "loss": 198,
+          "valid": 899,
+          "delta": -20.69,
+          "ci95": [
+            -25.25,
+            -16.37
+          ]
+        }
+      }
+    },
+    "7": {
+      "wins": 743,
+      "n": 900,
+      "unresolved": 1,
+      "meanRounds": 24.74,
+      "maxRounds": 78,
+      "bands": [
+        {
+          "wins": 294,
+          "n": 300,
+          "unresolved": 0,
+          "meanRounds": 18.35,
+          "maxRounds": 47
+        },
+        {
+          "wins": 269,
+          "n": 300,
+          "unresolved": 0,
+          "meanRounds": 24.73,
+          "maxRounds": 48
+        },
+        {
+          "wins": 180,
+          "n": 300,
+          "unresolved": 1,
+          "meanRounds": 31.15,
+          "maxRounds": 78
+        }
+      ],
+      "paired": {
+        "0": {
+          "gain": 74,
+          "loss": 78,
+          "valid": 899,
+          "delta": -0.44,
+          "ci95": [
+            -5.22,
+            4.44
+          ]
+        },
+        "4": {
+          "gain": 187,
+          "loss": 9,
+          "valid": 899,
+          "delta": 19.8,
+          "ci95": [
+            15.38,
+            24.33
+          ]
+        },
+        "5": {
+          "gain": 198,
+          "loss": 12,
+          "valid": 899,
+          "delta": 20.69,
+          "ci95": [
+            16.37,
+            25.25
+          ]
+        }
+      }
+    }
+  }
+}

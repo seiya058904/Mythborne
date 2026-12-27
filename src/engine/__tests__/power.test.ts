@@ -11,16 +11,16 @@ import { cardPower, formationPower, tacticPower } from '../power';
 import { createFreshSave } from '../saveManager';
 
 describe('战力只读估算',()=>{
-  it('matches the trained launch roster at 92a9496, independently of battle fitting',()=>{
+  it('locks trained hero estimates after the team utility calibration',()=>{
     const launch={
-      hongjun:92387, luohou:91187, tongtian:89758, yuanshi:84874,
-      laojun:82808, xifang:80404, pangu:79402, donghuang:76520,
-      sun_wukong:75570, hong_haier:75270, nuwa:74485, kunpeng:74478,
+      hongjun:92387, luohou:94834, tongtian:89758, yuanshi:84874,
+      laojun:91025, xifang:80404, pangu:79402, donghuang:76520,
+      sun_wukong:75570, hong_haier:75270, nuwa:79699, kunpeng:74478,
       fuxi:71743, yuhuang:71032, yang_jian:68589, baize:68412,
-      nezha:68255, niu_mowang:66881, xingtian:64017, tieshan:64013,
+      nezha:68255, niu_mowang:66881, xingtian:64017, tieshan:69134,
       tang_sanzang:63944, hou_yi:63799, zhao_gongming:62547, wen_zhong:61985,
-      guanyin:60716, yunxiao:60237, sha_wujing:58410, jiang_ziya:56820,
-      ao_bing:56290, zhu_bajie:54119, leizhenzi:53659, shen_gongbao:51864,
+      guanyin:62537, yunxiao:62646, sha_wujing:61331, jiang_ziya:61366,
+      ao_bing:56290, zhu_bajie:54119, leizhenzi:53659, shen_gongbao:54457,
     };
     expect(Object.fromEntries(PLAYABLE_DEITY_IDS.map(id=>[id,assess({
       id,level:50,realm:4,stars:5,skillLv:5,awakened:true,
@@ -110,7 +110,7 @@ describe('战力只读估算',()=>{
     s.formation[0]=s.formation[3]=null;
     expect(links()).not.toContain('闻仲 · 感电封法');
   });
-  it('reconciles five channels across the whole roster and preserves overlapping tiers',()=>{
+  it('reconciles five channels across the whole roster and keeps adjacent rarity bands close',()=>{
     const tiers:Record<string,number[]>={};
     for(const id of PLAYABLE_DEITY_IDS){
       const trained={id,level:50,realm:4,stars:5,skillLv:5,awakened:true};
@@ -127,7 +127,10 @@ describe('战力只读估算',()=>{
     }
     const avg=(x:number[])=>x.reduce((a,b)=>a+b)/x.length;
     expect(avg(tiers.太初)).toBeGreaterThan(avg(tiers.天曜));
-    expect(Math.max(...tiers.天曜)).toBeGreaterThan(Math.min(...tiers.太初));
+    // Restoration puts Nuwa above the strongest 天曜. Keep the gap
+    // small. A trained 神品 support should still approach 天曜.
+    expect(Math.max(...tiers.天曜)).toBeGreaterThan(Math.min(...tiers.太初)*.95);
+    expect(Math.max(...tiers.神品)).toBeGreaterThan(Math.min(...tiers.天曜)*.98);
     expect(avg(tiers.天曜)).toBeGreaterThan(avg(tiers.神品));
   });
   it('values the actual core, columns and cross-hero primers, even across intentional gaps',()=>{

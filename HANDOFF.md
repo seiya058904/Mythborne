@@ -1,4 +1,22 @@
-# Mythborne V7.1 · 封神录
+# Mythborne V7.2.1 · 封神录
+
+## 2026-12-27 V7.2.1 六阵追加复验
+
+见[双祖三清与东皇阵](docs/v721-peak.md)。最新本地网页为 `output/v721/peak-web`，离线包在 `output/v721/peak-delivery`。战斗规则未变。以下四阵版及其交付目录保留为对照。
+
+## 2026-12-27 V7.2.1
+
+本地版本基于 V7.2 工作树。见 [总报告](docs/v721.md) 和 [32 人实测](docs/v721/heroes.csv)。正式网页目录为 `output/v721/game`，离线目录为 `output/v721/delivery`。本轮的 `release` 和 `standalone` 是罗睺光环定稿前的候选。`web` 和 `offline` 是第二轮性能调整前的候选。`production` 和 `package` 是悟空定稿前的候选。保留 `output/v721/src` 作为 V7.2 源码快照，`output/v72/release` 作为浏览器对照。战力实验原始数据沿用 `output/v72`，复验入口见报告。存档格式未改变。线上版本由 main 的 Pages 工作流部署。
+
+罗睺使用神将专属光环，首领独立。保留队友受疗、护体和八卦减伤代价。场上攻击、随轮增伤、击杀或同伴阵亡增伤分别计算。推荐阵容顺序与前后排须同步核对 `FIELD_NOTES` 及同赛程胜场。
+
+## 2026-12-27 V7.2
+
+本地 7.2.0 基于 `ea3c0ab`。见 [V7.2 总报告](docs/v72.md)。网页产物在 `output/v72/release`，离线包在 `output/v72/standalone`。保留 V7.1 产物与跨版本对照材料。
+
+- 调整角色实战需要同步技能说明、预览和测试。显示战力变更需先获玩家同意。本轮仅获准调整证道老君，满养成 82,808 → 85,070。全阵估值保留原尺度，实际锁定、出牌和推荐用当前规则。
+- 保留战场数字字形，像素表现用于周围的局部电弧和粒子。固定时钟的视觉检查与真实时间的帧间隔测试分开执行。
+- 复测保留 `output/v72`、`output/playwright/v72`、`output/playwright/v71/v72release`、`output/playwright/refine/v72release` 及 `output/v7/speed/v72release`。
 
 ## 2026-12-27 V7.1
 

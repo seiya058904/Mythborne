@@ -84,8 +84,10 @@
 .fighter.moving { opacity:.4; }
 .moving-card { position:fixed; top:0; left:0; width:88px; pointer-events:none; filter:drop-shadow(0 4px 5px #0009); z-index:20; }
 @media(hover:hover) {
-  .campaign button:hover:enabled { filter:brightness(1.16); border-color:var(--gold); }
-  .squad-field .fighter:hover:enabled { transform:translateY(-3px); }
+  .campaign button:not(.fighter):hover:enabled { filter:brightness(1.16); border-color:var(--gold); }
+  /* The pointer must stay inside the same hit box even on its last pixel.
+     Keep the two-pixel gilt rim still while the layers inside it move. */
+  .squad-field .fighter:hover:enabled:not(.aimed) { filter:brightness(1.16); }
 }
 
 .relic-rack { padding:3px; }
@@ -219,7 +221,10 @@
   position:absolute; inset:0; opacity:.67; image-rendering:pixelated; pointer-events:none;
   mask-image:linear-gradient(#000 28%,#0009 79%,transparent); transition:transform .43s,opacity .24s;
 }
-.fighter:is(:focus-visible,:hover) .fief { transform:scale(1.09) translateY(-2%); opacity:.95; }
+@media(hover:hover) {
+  body:not(.calm) .fighter:enabled:hover .fief { transform:scale(1.09) translateY(-2%); opacity:.95; }
+}
+body:not(.calm) .fighter:focus-visible .fief { transform:scale(1.09) translateY(-2%); opacity:.95; }
 .fighter:has(.fief) .hero-name b { color:color-mix(in srgb,var(--tier),#ffedce 62%); }
 .fighter:has(.fief) .war-portrait { box-shadow:inset 0 2px color-mix(in srgb,var(--tier),#ffeec2 32%); }
 

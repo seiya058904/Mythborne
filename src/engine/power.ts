@@ -1,13 +1,13 @@
 import { scrollAdjustment, treasureAdjustment } from './powerCalibration';
 import { MAX_HEROES, MAX_RELICS, MAX_SCROLLS } from './limits';
-import { DEITIES } from '../data/deities';
+import { DEITIES, DEMON } from '../data/deities';
 import { SECRET_SCROLLS } from '../data/scrolls';
 import { computeResonance, getTreasureActiveMultiplier, getTreasurePassiveValue, TREASURES, TREASURE_TIER_INFO } from '../data/treasures';
 import type { CombatCardCategory, OwnedDeity, OwnedTreasure, SaveSlotData, TargetPattern } from '../types';
 import { bondStats, characterBondPower, computeSynergies } from './bonds';
 import { hasCard, slotsOf, type Collection } from './loadout';
-import { assess } from './skillValue';
-import { corePressure, LINK, suppliesShields } from './battleLinks';
+import { assess, ratingSkill } from './skillValue';
+import { corePressure, suppliesShields } from './battleLinks';
 import { computeDeityStats } from './progression';
 
 /** Display estimates only. Combat, unlocks and card play never consume these numbers.
@@ -73,8 +73,12 @@ export function tacticPower(s:SaveSlotData,category:CombatCardCategory,id:string
   return cardPower(s,category==='deity'||category==='treasure'?category:'scroll',id).tactic;
 }
 
-// Count opportunities across different heroes. A catalyst can pay out once
-// per round, so do not score its Cartesian product with every possible finisher.
+// Keep the V7.1 scale. Show the actual beneficiary independently of the
+// reference skills used for the amount. Combat and drafting use live skills.
+const pactWeight = {bonus:.12, max:3, release:1};
+
+// A catalyst pays out once per round, even with multiple finishers.
+
 function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>, relics:string[], scrolls:string[]) {
   const links:{name:string;score:number}[]=[];
   const bonds=computeSynergies(heroes);
@@ -84,7 +88,8 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
     const slot=s.formation.indexOf(id);
     return {id,name:d.name,slot,role:d.role,spd:a.spd,atk:a.atk,crit:a.crit,body:bodies.get(id)!,
       critRoom:(1-a.crit)*(a.critDmg-1),
-      pressure:corePressure(id,a.atk,a.crit,a.critDmg,o.skillLv),
+      pressure:corePressure(id,a.atk,a.crit,a.critDmg,o.skillLv,ratingSkill),
+      livePressure:corePressure(id,a.atk,a.crit,a.critDmg,o.skillLv),
       seeds:skills.map(sk=>sk.statuses?.filter(st=>!st.onSelf).map(st=>st.kind)??[]),
       element:skills.some(sk=>sk.power>0)?d.element:null};
   });
@@ -92,11 +97,12 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
   const mother=members.find(m=>m.id==='nuwa');
   const core=members.filter(m=>m!==mother&&m.pressure>0).sort((a,b)=>b.pressure-a.pressure)[0];
   if(mother&&core) {
+    const beneficiary=members.filter(m=>m!==mother).sort((a,b)=>b.livePressure-a.livePressure)[0];
     const fit=Math.min(1,core.pressure/core.body*3);
-    add('补天契 · '+core.name, Math.min(mother.body,core.body)*LINK.bonus*2*fit);
+    add('补天契 · '+beneficiary.name, Math.min(mother.body,core.body)*pactWeight.bonus*2*fit);
     if (s.roster.nuwa.awakened) {
       // One eligible finisher, discounted for the two spent layers and reserve.
-      add('补天破界 · '+core.name, Math.min(mother.body,core.body)*(LINK.release-LINK.max*LINK.bonus)*.17*fit);
+      add('补天破界 · '+beneficiary.name, Math.min(mother.body,core.body)*(pactWeight.release-pactWeight.max*pactWeight.bonus)*.17*fit);
     }
   }
   // Single-card estimates assume 2.55 recipients of a group effect. Count
@@ -105,7 +111,8 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
   if (members.length>=3) for (const source of members) {
     const def=DEITIES[source.id];
     let bonus=0, opening=0;
-    for(const skill of [def.ultimate,def.exclusive.skill]) {
+    for(const cast of [def.ultimate,def.exclusive.skill]) {
+      const skill=ratingSkill(cast);
       const whole=skill.target==='all_allies'||skill.allyTarget==='all';
       const buffs=whole ? skill.allyStatuses ?? [] : [];
       const gain=buffs.reduce((v,b)=>v+(b.onSelf||b.primaryOnly?0:
@@ -131,6 +138,8 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
     // solo skill profile. A low-level carrier cannot inherit a maxed ally.
     if(members.length>3){
       const peers=members.reduce((v,m)=>v+(m===source?0:Math.min(source.body,m.body)),0)*extra;
+      if(source.id==='luohou')
+        add('魔威 · 同阵增攻',peers*DEMON.attack/100*.12);
       if(source.id==='hongjun'){
         const layers=s.roster.hongjun.awakened?4.25:2.5;
         add('天道 · 同阵增益',peers*layers*(.08*.12+.04*.1));

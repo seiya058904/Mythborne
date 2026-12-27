@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CAMPAIGN_STAGES } from '../../data/campaign';
 import { deityAspect } from '../../data/apotheosis';
 import { CHAMPIONS } from '../../data/ascendantSkills';
-import { DEITIES, SUMMON_DEITY_IDS } from '../../data/deities';
+import { demonFury, DEITIES, SUMMON_DEITY_IDS } from '../../data/deities';
 import type { BattleState, BattleUnit, StatusKind } from '../../types';
 import { createBattleState, executeArenaRound, getEffectiveAtk, getStatus, playCard, previewCardPlay } from '../battleEngine';
 import { createFreshSave } from '../saveManager';
@@ -51,13 +51,14 @@ describe('紫霄道魔',()=>{
   it('紫霄只给四人开局怒，双祖只提高彼此暴击',()=>{
     const {state,allies,save}=battle(['hongjun','luohou','tongtian','yuanshi','laojun','pangu']);
     expect(state.playerSynergies.map(b=>b.id).sort()).toEqual(['daomo','sanqing','zixiao']);
-    expect(allies.map(u=>u.rage)).toEqual([35,20,35,35,35,20]);
+    expect(allies.map(u=>u.rage)).toEqual([45,30,45,45,45,30]);
     for(const [i,u] of allies.entries()) {
       expect(u.crit).toBeCloseTo(computeDeityStats(save.roster[u.deityId]).crit+(i<2?.10:0));
     }
     const short=battle(['hongjun','tongtian','yuanshi']);
+    expect(short.allies[1].swordWill).toBe(1);
     expect(short.state.playerSynergies).toHaveLength(0);
-    expect(short.allies.map(u=>u.rage)).toEqual([20,20,20]);
+    expect(short.allies.map(u=>u.rage)).toEqual([30,30,30]);
   });
 
   it.each([false,true])('天道按轮增长，最大气血与现量同帧，老君延寿独立加算，证道=%s',awakened=>{
@@ -66,7 +67,7 @@ describe('紫霄道魔',()=>{
     const max=computeDeityStats(save.roster.hongjun).hp;
     expect(hero.daoStacks).toBe(opening);
     expect(allies.map(u=>u.rage)).toEqual(awakened?[15,15]:[0,0]);
-    expect(getEffectiveAtk(state,allies[1])).toBe(Math.round(allies[1].atk*(1+.08*opening)));
+    expect(getEffectiveAtk(state,allies[1])).toBe(Math.round(allies[1].atk*(1+.06*opening)));
     expect(getEffectiveAtk(state,hero)).toBe(Math.round(hero.atk*(1+.1*opening)));
     expect(hero.maxHp).toBe(max+Math.round(max*.04*opening));
     expect(hero.hp).toBe(hero.maxHp);
@@ -100,7 +101,6 @@ describe('紫霄道魔',()=>{
     friend.hp=300;
     const first=executeArenaRound(state);
     expect(first.filter(e=>e.type==='heal').filter(e=>e.sourceUid===hero.uid).map(e=>e.targetUid)).toEqual([friend.uid]);
-    // The enemy also earns 12 rage on a hit. Inspect our two recipients.
     const received=(events:typeof first)=>events.filter(e=>e.type==='rage')
       .filter(e=>e.delta===12&&(e.targetUid===hero.uid||e.targetUid===friend.uid)).map(e=>e.targetUid);
     expect(hero.daoStacks).toBe(4);
@@ -274,7 +274,20 @@ describe('以杀证道',()=>{
     }
   });
 
-  it('证道满血复生只触发一次，与五层魔威相加至250%，不叠乘',()=>{
+  it('同阵增攻随生死即时生效，敌我分离，首领不带光环，逐轮增伤封顶',()=>{
+    const {state,hero,allies:[,demon],foes:[foe]}=battle(['yang_jian','luohou'],false,[3],'boss_luohou');
+    for(const u of [hero,demon,foe]) u.atk=1000;
+    expect(getEffectiveAtk(state,hero)).toBe(1100);
+    expect(getEffectiveAtk(state,demon)).toBe(1100);
+    expect(getEffectiveAtk(state,foe)).toBe(1000);
+    demon.alive=false;
+    expect(getEffectiveAtk(state,hero)).toBe(1000);
+    demon.alive=true;
+    expect(getEffectiveAtk(state,hero)).toBe(1100);
+    expect([1,2,3,6,31].map(demonFury)).toEqual([0,5,10,25,25]);
+  });
+
+  it('证道满血复生只触发一次，第三轮与五层魔威相加至285%，不叠乘',()=>{
     const {state,hero,foes:[foe]}=battle(['luohou'],true);
     hero.crit=0;
     foe.atk=1e6;
@@ -290,7 +303,7 @@ describe('以杀证道',()=>{
     const next=executeArenaRound(state);
     expect(next.some(e=>e.type==='death_intercept')).toBe(false);
     expect(next.some(e=>e.type==='death' && e.targetUid===hero.uid)).toBe(true);
-    expect(Math.abs(next.filter(e=>e.type==='damage')[0].amount-normal*2.5)).toBeLessThanOrEqual(2);
+    expect(Math.abs(next.filter(e=>e.type==='damage')[0].amount-normal*2.85/1.05)).toBeLessThanOrEqual(2);
   });
 
   it('在场时队友受疗和护体效果降低，离场时原有增益恢复，自身无代价',()=>{
@@ -308,10 +321,10 @@ describe('以杀证道',()=>{
     absent.units[1].alive=false;
     const withAura=executeArenaRound(state);
     const without=executeArenaRound(absent);
-    expect(withAura.filter(e=>e.type==='heal').map(e=>e.amount)).toEqual([700,1000]);
+    expect(withAura.filter(e=>e.type==='heal').map(e=>e.amount)).toEqual([900,1000]);
     expect(without.filter(e=>e.type==='heal').map(e=>e.amount)).toEqual([1000]);
     const amount=without.filter(e=>e.type==='damage')[0].amount;
-    expect(Math.abs(withAura.filter(e=>e.type==='damage')[0].amount-amount*1.30)).toBeLessThanOrEqual(2);
+    expect(Math.abs(withAura.filter(e=>e.type==='damage')[0].amount-amount*1.10)).toBeLessThanOrEqual(2);
     expect(getStatus(hero,'def_up')?.value).toBe(.5);
   });
 

@@ -47,7 +47,8 @@ const TITLE_ART: Record<string,string> = {
   scene_sanctum_fg: 'scenes/sanctum_fg.png',
   scene_sanctum_ink: 'scenes/sanctum_ink.png',
 };
-const printedKeys = new Set(['cards_atlas','cards_prime_atlas','treasures_atlas','props_atlas','card_back','aureoles','invocations']);
+const printedKeys = new Set(['cards_atlas','cards_prime_atlas','treasures_atlas','props_atlas','card_back','aureoles','invocations',
+  'scene_sanctum_far','scene_sanctum_mid','scene_sanctum_fg']);
 export function requestTitleArt() {
   for (const key of printedKeys) {
     if (TITLE_ART[key]) void printedImage('./assets/'+TITLE_ART[key]).decode().catch(()=>{});
@@ -406,7 +407,7 @@ export class GlEngine {
   private readonly scratchTint = new Float32Array(4);
   private readonly scratchPlate = new Float32Array(4);
   private readonly scratchSpline = new Float32Array(4);
-  private panelAssetsPromise: Promise<void> | null = null;
+  private readonly panels = new Map<'vault'|'ascension',Promise<void>>();
 
   // Offscreen FBO
   private sceneFbo: WebGLFramebuffer | null = null;
@@ -496,7 +497,8 @@ export class GlEngine {
       this.restoringBattle ||= this.battleAssetsLoaded;
       this.battleAssetsLoaded = false;
       this.battleAssetsPromise = null;
-      this.panelAssetsPromise = null;
+      const requestedPanels=[...this.panels.keys()];
+      this.panels.clear();
       this.battleProgramsReady = false;
       this.progSilk = null;
       this.progCards = [];
@@ -511,12 +513,16 @@ export class GlEngine {
         if ('close' in source) source.close();
       }
       this.sources.clear();
+      this.realmJobs.clear();
+      this.realms.clear();
+      this.paintedRealm=undefined;
+      this.partialRealm=undefined;
       this.artworkBytes=this.residentBytes=0;
       void (async () => {
         this.initGeometry();
         this.resize();
         await this.loadAllAssets();
-        await this.loadPanelAssets();
+        await Promise.all(requestedPanels.map(panel=>this.loadPanelAssets(panel)));
         // Keep the clock paused until all previously available battle
         // layers and effects are resident again, including the new programs.
         if (this.restoringBattle) {
@@ -881,9 +887,67 @@ export class GlEngine {
     this.highWater=Math.max(this.highWater,this.artworkBytes+w*h*4);
   }
 
-  // Retain just the next campaign backdrop decoded. Other realms keep
-  // browser-managed compressed sources until selected.
+  // Keep the requested backdrop and the last painting until the first
+  // frame of its replacement. Let the browser cache older compressed art.
   private firstRealm?: SceneId;
+  private paintedRealm?: SceneId;
+  private partialRealm?: SceneId;
+  private readonly realmJobs=new Map<SceneId,Promise<void>>();
+  private readonly realms=new Set<SceneId>();
+
+  public hasRealm(id:SceneId) { return this.realms.has(id); }
+
+  private releaseRealm(id:SceneId) {
+    this.realms.delete(id);
+    this.realmJobs.delete(id);
+    for(const layer of ['far','mid','ink','fg']){
+      const key='scene_'+id+'_'+layer;
+      const source=this.sources.get(key);
+      if(source && 'close' in source)source.close();
+      this.sources.delete(key);
+    }
+  }
+
+  private trimRealms() {
+    for(const id of this.realms){
+      if(this.realms.size+(this.partialRealm?1:0)<=2)break;
+      if(id===this.paintedRealm || id===this.firstRealm)continue;
+      this.releaseRealm(id);
+    }
+  }
+
+  /** A failed background must neither block a different chapter nor replace
+   * the last complete painting with a half-decoded one. */
+  public prepareRealm(id:SceneId):Promise<void> {
+    this.firstRealm=id;
+    // Reuse successful layers on immediate retry. A player who changes
+    // chapters should never retain several incomplete backgrounds.
+    if(this.partialRealm && this.partialRealm!==id)this.releaseRealm(this.partialRealm);
+    this.partialRealm=undefined;
+    const job=this.realmJobs.get(id);
+    if(job)return job;
+    const generation=this.generation;
+    const layers=['far','mid','fg','ink'].map(layer=>{
+      const key='scene_'+id+'_'+layer;
+      if(!this.sources.has(key))return this.loadTexture(key,'./assets/scenes/'+id+'_'+layer+'.png');
+    });
+    const ready=Promise.allSettled(layers).then(results=>{
+      if(generation!==this.generation)return;
+      const failure=results.find(r=>r.status==='rejected');
+      if(failure){
+        this.realmJobs.delete(id);
+        if(id===this.firstRealm){
+          this.partialRealm=id;
+          this.trimRealms();
+        }else this.releaseRealm(id);
+        throw failure.reason;
+      }
+      this.realms.add(id);
+      this.trimRealms();
+    });
+    this.realmJobs.set(id,ready);
+    return ready;
+  }
 
   private async loadTexture(key: string, url: string): Promise<void> {
     // ImageBitmap from an HTMLImageElement may synchronously decode a whole
@@ -898,11 +962,9 @@ export class GlEngine {
     const retained = cropped || panel || scene || key==='portal' || key==='votives';
     // Straight-alpha PNGs are also used as data (masks, ink, relief).
     // Decode straight from bytes without a canvas round trip or alpha loss.
-    const hot = !scene || key.startsWith('scene_sanctum_') ||
-      (this.firstRealm && key.startsWith('scene_'+this.firstRealm+'_'));
     const shared = printedKeys.has(key) ? printedImage(url) : undefined;
     if (shared) await shared.decode();
-    if (hot && typeof createImageBitmap === 'function') {
+    if (typeof createImageBitmap === 'function') {
       const input = shared ?? await (await fetchAsset(url)).blob();
       const bitmap = await createImageBitmap(input,{premultiplyAlpha:plate||weapon?'premultiply':'none'}).catch(()=>null);
       if (bitmap) {
@@ -938,7 +1000,7 @@ export class GlEngine {
     // every scene and every large actor. Only a 768x512 slice is used by
     // any given sky. All crop coordinates remain in native source pixels.
     if(retained){
-      if (hot && !shared) await img.decode();
+      if (!shared) await img.decode();
       if (generation===this.generation) this.sources.set(key,img);
       return;
     }
@@ -1168,33 +1230,38 @@ export class GlEngine {
   }
 
   /** Preload non-battle UI panels (vault / ascension) without blocking battle launch. */
-  public loadPanelAssets(): Promise<void> {
-    if (this.panelAssetsPromise) return this.panelAssetsPromise;
+  public loadPanelAssets(panel:'vault'|'ascension'): Promise<void> {
+    const previous=this.panels.get(panel);
+    if(previous)return previous;
     const generation=this.generation;
     const jobs: Promise<void>[] = [];
-    for (const key of ['ascension', 'skyarchive', 'caskets', 'invocations']) {
+    for (const key of panel==='ascension'?['ascension']:['skyarchive','caskets','invocations']) {
       if (!this.sources.has(key) && !this.textures.has(key)) {
         jobs.push(this.loadTexture(key, `./assets/ui/${key}.png`));
       }
     }
-    this.panelAssetsPromise = Promise.allSettled(jobs).then(results=>{
+    const ready=Promise.allSettled(jobs).then(results=>{
       const failed=results.find(v=>v.status==='rejected');
       if(failed)throw failed.reason;
     }).catch((err) => {
-      if(generation===this.generation) this.panelAssetsPromise = null;
+      if(generation===this.generation)this.panels.delete(panel);
       throw err;
     });
-    return this.panelAssetsPromise;
+    this.panels.set(panel,ready);
+    return ready;
   }
 
   /** Background decoders share the same queue as an explicit launch. */
-  public loadBattleAssets(foreground=false, firstRealm?: SceneId): Promise<void> {
+  public async loadBattleAssets(foreground=false, firstRealm=this.firstRealm): Promise<void> {
+    await Promise.all([this.loadEffects(foreground),firstRealm && this.prepareRealm(firstRealm)]);
+  }
+
+  private loadEffects(foreground:boolean): Promise<void> {
     if (this.battleAssetsLoaded) return Promise.resolve();
     if (this.battleAssetsPromise) {
       if (foreground) this.promoteBattle?.();
       return this.battleAssetsPromise;
     }
-    this.firstRealm=firstRealm ?? this.firstRealm;
     const requested = new Promise<void>(resolve=>{this.promoteBattle=resolve;});
     if(foreground || this.restoringBattle) this.promoteBattle?.();
     const generation=this.generation;
@@ -1203,16 +1270,6 @@ export class GlEngine {
       const bs = this.battleShaders!;
       if (this.generation!==generation) return;
       const progJob = this.upgradeBattlePrograms(bs);
-      const realmJobs: Promise<void>[] = [];
-      for (const realm of Object.keys(REALM)) {
-        if (realm === 'sanctum') continue;
-        for (const layer of ['far', 'mid', 'fg', 'ink']) {
-          const key = `scene_${realm}_${layer}`;
-          if (!this.sources.has(key) && !this.textures.has(key)) {
-            realmJobs.push(this.loadTexture(key, `./assets/scenes/${realm}_${layer}.png`));
-          }
-        }
-      }
       const queue: [string,string][] = [];
       for (const key of Object.keys(battleSheets)) {
         if (!this.sources.has(key) && !this.textures.has(key)) {
@@ -1239,7 +1296,7 @@ export class GlEngine {
       const battleJobs = Array.from({length:compact?1:2},consume);
       // Add at most two decoders when the player opens campaign. All workers
       // consume the same queue and must settle before retrying a failed load.
-      const main = Promise.allSettled([progJob,...realmJobs,...battleJobs]);
+      const main = Promise.allSettled([progJob,...battleJobs]);
       const boost = Promise.race([requested,main]).then(done=>
         Promise.allSettled(!done && queue.length ? [consume(),consume()] : []));
       const jobs = (await Promise.all([main,boost])).flat();
@@ -1551,12 +1608,14 @@ export class GlEngine {
     this.worldScale = zoom;
     this.worldX = (1 - zoom) * this.width * 0.5 + camOffX + camShakeX;
     this.worldY = (1 - zoom) * this.height * 0.5 + camOffY + camShakeY;
-    // During a slow or failed first transfer, retain the fully painted
-    // court behind campaign controls instead of flashing the clear colour.
-    if (!this.battleAssetsLoaded && ['far','mid','fg','ink'].some(layer=>!this.sources.has('scene_'+scene+'_'+layer))) {
-      this.drawSanctum(time,pointerX,pointerY,'campaign');
-      return;
+    if (!this.hasRealm(scene)) {
+      if(!this.paintedRealm) {
+        this.drawSanctum(time,pointerX,pointerY,'campaign');
+        return;
+      }
+      scene=this.paintedRealm;
     }
+    this.paintedRealm=scene;
     this.drawLandscape(scene, time, pointerX, pointerY, zoom,
       camOffX + camShakeX, camOffY + camShakeY, exposure, sky);
     if (this.width < this.height * 1.4) {
@@ -1577,6 +1636,7 @@ export class GlEngine {
     behindCards = false,
   ): void {
     const narrow = this.width < this.height * 1.4;
+    if (!this.hasRealm(scene) && this.paintedRealm) scene=this.paintedRealm;
     if (narrow !== behindCards || this.activeSceneKey !== 'scene_'+scene) return;
     const fgTex = this.resident(`scene_${scene}_fg`);
     if (!fgTex) return;

@@ -58,10 +58,11 @@ describe('神将五维、图鉴和战术牌库使用同一份估值',()=>{
     }
     for(const id of ['hongjun','luohou']){
       expect(deityPowerAxes(save,id)).toContain(id==='hongjun'?'每轮叠天道':'队友受疗减弱');
+      if(id==='luohou') expect(deityPowerAxes(save,id)).toContain('全队增攻');
       save.roster[id]={id,level:50,stars:5,realm:4,skillLv:5,awakened:true};
       const summary=assess(save.roster[id]);
       expect(deityPowerAxes(save,id)).toContain(id==='hongjun'?'满层绝技与专属穿盾':'满血复生');
-      expect(summary.profile.aid>0).toBe(id==='hongjun');
+      expect(summary.profile.aid).toBeGreaterThan(0);
       expect(entry(save,'deity',id).power).toBe(summary.total);
     }
   });

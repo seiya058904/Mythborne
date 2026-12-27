@@ -334,7 +334,7 @@ export class MythborneApp {
   private loadVault(): Promise<VaultChunk> {
     if (this.vaultMod) return Promise.resolve(this.vaultMod);
     if (!this.vaultModPromise) {
-      this.vaultModPromise = Promise.all([import('./vault'), import('./vaultScene'), this.gl.loadPanelAssets()]).then(([v, s]) => {
+      this.vaultModPromise = Promise.all([import('./vault'), import('./vaultScene'), this.gl.loadPanelAssets('vault')]).then(([v, s]) => {
         this.vaultMod = { Vault: v.Vault, drawVault: s.drawVault };
         if (!this.packSession) this.packSession = new v.Vault();
         return this.vaultMod;
@@ -349,7 +349,7 @@ export class MythborneApp {
   private loadAscension(): Promise<AscensionChunk> {
     if (this.ascensionMod) return Promise.resolve(this.ascensionMod);
     if (!this.ascensionModPromise) {
-      this.ascensionModPromise = Promise.all([import('./ascension'),this.gl.loadPanelAssets()]).then(([m]) => {
+      this.ascensionModPromise = Promise.all([import('./ascension'),this.gl.loadPanelAssets('ascension')]).then(([m]) => {
         this.ascensionMod = m;
         return m;
       }).catch(error => {
@@ -515,12 +515,10 @@ export class MythborneApp {
     if(connection?.saveData)return;
     const jobs = [
       () => this.loadCampaign(), () => this.loadCollection(),
-      () => this.loadVault(),
-      () => this.loadSettlement(), () => this.loadAscension(),
+      () => this.loadSettlement(), () => this.loadVault(),
     ];
     void this.gl.prepareBattleShaders().catch(()=>{});
     void this.loadBattle().catch(()=>{});
-    void this.gl.loadPanelAssets().catch(()=>{});
     // Warm CSS images through the same loader as their destination.
     // A detached Image can otherwise fetch them again on first paint.
     const preview=document.querySelector<HTMLElement>('.court-primer');
@@ -528,7 +526,10 @@ export class MythborneApp {
     const next = () => {
       if (!jobs.length || this.screen==='battle') return;
       requestAnimationFrame(()=>{
-        const run = () => { void jobs.shift()!().catch(()=>{}).finally(next); };
+        const run = () => {
+          if (this.screen==='battle') return;
+          void jobs.shift()!().catch(()=>{}).finally(next);
+        };
         if ('requestIdleCallback' in window) requestIdleCallback(run,{timeout:350});
         else setTimeout(run,32);
       });
@@ -733,8 +734,8 @@ export class MythborneApp {
     const st = this.battleState!;
     const hud = this.battleMod!.hud;
     const unit = st.units.find(u => u.uid === this.inspectedBattleUid);
-    if (unit) return hud.battleDossier(unit, this.getDisplayUnit(unit), this.gl, st, other=>this.getDisplayUnit(other).alive);
     const snap = this.choreo.isBusy() ? this.presentationSnap : null;
+    if (unit) return hud.battleDossier(unit, this.getDisplayUnit(unit), this.gl, snap ? {...st,round:snap.round} : st, other=>this.getDisplayUnit(other).alive);
     return hud.battleOrders(snap ? { ...st, round: snap.round } : st, this.getDisplayArraysAndGuardian(st), st.units.map(u => this.getDisplayUnit(u)), this.battleStage!, this.gl);
   }
 
@@ -912,6 +913,10 @@ export class MythborneApp {
     this.rite = undefined;
     this.screen = next;
     if (next === 'title') this.arrangeShowcase();
+    // Only the roster can open a rite. Keep its atlas out of the first
+    // battle queue, while sharing the load with an immediate tap.
+    if (next === 'roster' && !(navigator as Navigator & {connection?: {saveData?: boolean}}).connection?.saveData)
+      void this.loadAscension().catch(()=>{});
     if (next === 'campaign') {
       void this.gl.loadBattleAssets(true,this.campaign!.current(this.save).scene).catch(() => {});
       void this.loadBattle().then((mod) => {
@@ -970,7 +975,7 @@ export class MythborneApp {
       return;
     }
 
-    if (!this.battleMod || !this.settlementMod || !this.gl.battleAssetsLoaded) {
+    if (!this.battleMod || !this.settlementMod || !this.gl.battleAssetsLoaded || !this.gl.hasRealm(stage.scene)) {
       const seq = ++this.navSeq;
       const button = document.querySelector<HTMLButtonElement>('#btn-launch-battle');
       if (button) {
@@ -980,7 +985,7 @@ export class MythborneApp {
       const hint = window.setTimeout(()=>{
         if (seq === this.navSeq) this.showToast('正在布置战场…');
       }, 240);
-      void Promise.all([this.loadBattle(), this.loadSettlement(), this.gl.loadBattleAssets(true)]).finally(()=>{
+      void Promise.all([this.loadBattle(), this.loadSettlement(), this.gl.loadBattleAssets(true,stage.scene)]).finally(()=>{
         clearTimeout(hint);
         if (button) {
           button.disabled = false;
@@ -988,6 +993,11 @@ export class MythborneApp {
         }
       }).then(() => {
         if (seq !== this.navSeq) return;
+        if (!this.gl.isReady() || !this.gl.hasRealm(stage.scene) || !this.gl.battleAssetsLoaded) {
+          releaseCommitGuard();
+          this.showToast('战场载入中断，请重试');
+          return;
+        }
         this.beginBattle(stage, seed);
       }, () => {
         if (seq === this.navSeq) {
@@ -1662,12 +1672,17 @@ export class MythborneApp {
 
       const live = this.choreo.isBusy() && this.presentationSnap ? this.presentationSnap.units : this.actors;
       this.choreo.advanceUnits(this.battleVisuals, uid => live.get(uid)?.alive ?? false);
-      if (this.hudDirty) this.syncBattleHud();
+      // Accumulate snapshots during the cut-in. Resolve once, before the
+      // first visible frame. Dock interlocks above still update immediately.
+      if (this.hudDirty && !this.skirmishEl?.classList.contains('has-cinema')) this.syncBattleHud();
 
       // One upload in a light frame, never while a strong hit is landing.
       // Missing artwork keeps its normal on-demand path.
       const warm = this.battleWarmQueue[0];
-      if (warm?.steps.length && !this.battleResult && this.modal === 'none' &&
+      // The renderer may still need the current sky and portrait on the
+      // opening frame. Never compete with those uploads for the next cast.
+      const banner = this.choreo.activeBanner;
+      if (warm?.steps.length && (!banner || banner.timer < banner.maxTimer * .9) && !this.battleResult && this.modal === 'none' &&
           playback.battleSpeed !== 3 && !playback.skipUltCutscene && !this.choreo.inContact &&
           (!this.choreo.highlighting || this.choreo.activeBanner?.casterUid) && performance.now() - frameStart < 3) {
         warm.steps.shift()!();
@@ -2213,7 +2228,9 @@ export class MythborneApp {
   private syncBattleOverlayPositions(): void {
     if (!this.battleState || !this.battleMod) return;
     const hud = this.skirmishEl;
-    if (!hud) return;
+    // The full-screen cut-in hides every plate. Reconcile the current
+    // snapshot in a single pass on the frame that reveals the board.
+    if (!hud || hud.classList.contains('has-cinema')) return;
     hud.classList.toggle('focusing', this.choreo.highlighting);
     const { width: w, height: h } = this.gl;
     const zoom = this.choreo.camZoom;

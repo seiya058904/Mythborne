@@ -29,6 +29,7 @@ describe('shield contact callouts',()=>{
     const settings={battleSpeed} as SettingsData;
     p.callout(host as unknown as HTMLElement,{...anchor,anchor,targetUid:'e',value:'-6565',
       cls:'ft-crit',text:'2084+暴4481 -6565',stroke:'ultimate',label:'2084+暴4481',
+      openingImpact:{relative:.9,wound:.1},relative:2.4,
       revealAfter:.12,readUntil:2,strikes:[{amount:2084,crit:false},{amount:4481,crit:true}]},390,844);
     const [mark]=host.children;
     p.sync(null,gl,settings,.05);
@@ -36,8 +37,13 @@ describe('shield contact callouts',()=>{
     p.sync(null,gl,settings,.1);
     expect(mark.querySelector('b')?.textContent).toBe('-2084');
     expect(mark.className).not.toContain('ft-crit');
+    expect(mark.dataset.grade).toBeUndefined();
     p.sync(null,gl,settings,.34);
     expect(mark.dataset.pair).toBe('sum');
+    const flash=mark.properties['--strike-ray'];
+    p.sync(null,gl,{...settings,battleSpeed:battleSpeed===1?2:1},0);
+    expect(mark.properties['--strike-ray']).toBe(flash);
+    expect(mark.dataset.grade).toBe('prism');
     expect(mark.className).toContain('ft-crit');
     expect(mark.querySelector('b')?.textContent).toBe('-6565');
     expect(mark.querySelector('span')?.textContent).toBe('2084+暴4481');

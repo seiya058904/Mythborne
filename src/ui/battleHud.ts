@@ -1,6 +1,6 @@
 import { deityAspect } from '../data/apotheosis';
 import { AWAKENING_GIFTS, BOSS_DRAIN_LIMIT, CREATION_MAX } from '../data/ascendantSkills';
-import { awakeningGift, DEITIES, DEITY_PATH_INFO, ELEMENT_INFO, getBattleSkillDescription, getPassiveDescription } from '../data/deities';
+import { awakeningGift, DEITIES, DEMON, demonFury, DEITY_PATH_INFO, ELEMENT_INFO, getBattleSkillDescription, getPassiveDescription } from '../data/deities';
 import { SECRET_SCROLLS } from '../data/scrolls';
 import { TREASURES, formatTreasurePassiveValue } from '../data/treasures';
 import { DUEL, duelPenetration, LINK, RESERVE } from '../engine/battleLinks';
@@ -177,7 +177,7 @@ function statusDetail(s:StatusEffect,state?:BattleState) {
     case 'burn': detail='每轮末每层造成目标气血上限 5.5% 的基础真伤，受施加时攻击力限制，可由灵宝增幅。可触发熔甲或崩岩。'; break;
     case 'shock': detail='可触发雷震子的传导与土系「震岳崩岩」。水雷感电需要潮湿。'; break;
     case 'wet': detail='可触发雷系「水雷感电」与木系「灵木滋养」'; break;
-    case 'sword_mark': detail='通天的绝技或专属技可引爆剑印，每层造成其攻击力 56% 的真实伤害'; break;
+    case 'sword_mark': detail='通天的绝技或专属技可引爆剑印，每层造成其攻击力 85% 的真实伤害'; break;
     case 'weak_spot': detail=`受到的直接伤害 +${percent(value)}%`; break;
     case 'atk_up': detail=`攻击力 +${percent(value)}%`; break;
     case 'atk_down': detail=`攻击力 -${percent(value)}%`; break;
@@ -396,7 +396,15 @@ export function syncUnitPlate(el:HTMLElement,u:BattleUnit,d:VisibleUnit,eff:Live
   const hpEl=el.querySelector<HTMLElement>('.bu-hp-num');
   const guard=d.alive && d.hp>0 ? d.shield : 0;
   const hpLen=String(d.hp).length+(guard?1+String(guard).length:0);
-  markup(hpEl,`<span>${d.hp}</span>${guard?`<em>${icon('shield')}+${guard}</em>`:''}`);
+  // Retain the glyph and shield nodes while only their values change.
+  // Rebuild on guard entry/exit, when the icon actually changes.
+  if(hpEl?.firstElementChild && (hpEl.childElementCount===2)===!!guard){
+    const hp=hpEl.firstElementChild;
+    if(hp.textContent!==String(d.hp))hp.textContent=String(d.hp);
+    const shield=guard ? hpEl.lastElementChild?.lastChild : null;
+    if(shield && shield.textContent!=='+'+guard)shield.textContent='+'+guard;
+    cache.delete(hpEl);
+  }else markup(hpEl,`<span>${d.hp}</span>${guard?`<em>${icon('shield')}+${guard}</em>`:''}`);
   hpEl?.classList.toggle('dense',hpLen>=10);
   hpEl?.classList.toggle('ultra-dense',hpLen>=12);
   el.classList.toggle('has-shield',!!guard);
@@ -406,9 +414,11 @@ export function syncUnitPlate(el:HTMLElement,u:BattleUnit,d:VisibleUnit,eff:Live
   el.classList.toggle('is-gone',!d.alive);
   const summary=groups.map(g=>` · ${g.name} ${g.list.length} 项 · ${g.list.map(statusLabel).join('、')}`).join('');
   el.setAttribute('aria-label',`${u.team==='player'?'我方':'敌方'} · ${DEITIES[u.deityId].name} · 气血 ${d.hp} · 护盾 ${guard} · 怒气 ${d.rage}${d.intent?' · '+d.intent.skillName+' · '+intentSummary(d.intent):''}${life?' · 造化 '+life+'层':''}${enduring(d)}${summary}`);
-  el.style.setProperty('--hp',String(clampHp(d.hp,max)));
-  el.style.setProperty('--guard',String(clampHp(guard,max)));
-  el.style.setProperty('--rage',String(clampHp(d.rage,100)));
+  // Each fraction has one consumer. Avoid inheriting a new custom
+  // property through the name, status icons and intent on every hit.
+  el.querySelector<HTMLElement>('.bu-hp-fill')?.style.setProperty('--hp',String(clampHp(d.hp,max)));
+  el.querySelector<HTMLElement>('.bu-shield-fill')?.style.setProperty('--guard',String(clampHp(guard,max)));
+  el.querySelector<HTMLElement>('.bu-rage-fill')?.style.setProperty('--rage',String(clampHp(d.rage,100)));
 }
 const percent=(v:number)=>Math.round(100*v);
 const clampHp=(hp:number,max:number)=>Math.max(0,Math.min(1,hp/Math.max(1,max)));
@@ -522,17 +532,18 @@ export function battleDossier(u:BattleUnit,d:VisibleUnit,gl:GlEngine,st?:BattleS
     ? (u.team==='player' ? st.zhaoWealthStacks : st.enemyWealthStacks??0) : null;
   const wealthTag=wealth!==null?`<div class="effect-line long"><strong class="effect-name">${icon('star')}财气 ${wealth}/6 层</strong>
     <span class="effect-rule">全队增攻 +${Math.min(18,Math.floor(wealth/2)*6)}%（满 2 层可供专属技赐予不屈）</span></div>`:'';
-  const malice=u.deityId!=='luohou' && st?.units.some(other=>other.team===u.team && other.deityId==='luohou' && alive(other));
+  const malice=st?.units.some(other=>other.team===u.team && other.deityId==='luohou' && alive(other));
   const lasting=[
-    d.daoStacks&&['天道 '+d.daoStacks+'/5','攻击 +'+d.daoStacks*(u.deityId==='hongjun'?10:8)+'% · 气血上限 +'+fmt(d.daoVitality??0)],
-    d.demonCount&&['魔威 '+d.demonCount+'/5','伤害 +'+20*d.demonCount+'%'],
+    d.daoStacks&&['天道 '+d.daoStacks+'/5','攻击 +'+d.daoStacks*(u.deityId==='hongjun'?10:6)+'% · 气血上限 +'+fmt(d.daoVitality??0)],
+    u.deityId==='luohou'&&st&&['以杀证道','本轮增伤 +'+demonFury(st.round)+'%'],
+    d.demonCount&&['魔威 '+d.demonCount+'/'+DEMON.cap,'伤害 +'+DEMON.soul*d.demonCount+'%'],
     d.demonReborn&&['无相重生','已满血复生 · 伤害 +50%'],
-    d.swordWill&&['剑势 '+d.swordWill+'/4','攻击 +'+d.swordWill*12+'%'],
-    d.bastion&&['开天劲 '+d.bastion+'/4','攻击 +'+d.bastion*8+'% · 减伤 '+d.bastion*4+'%'],
+    d.swordWill&&['剑势 '+d.swordWill+'/4','攻击 +'+d.swordWill*24+'%'],
+    d.bastion&&['开天劲 '+d.bastion+'/4','攻击 +'+d.bastion*14+'% · 减伤 '+d.bastion*4+'% · 穿防 '+d.bastion*15+'%'],
     d.vitalityBonus&&['老君延寿','气血上限 +'+fmt(d.vitalityBonus)],
   ].map(pair=>pair?`<div class="effect-line long"><strong class="effect-name">${icon('star')}${pair[0]}</strong><span class="effect-rule">${pair[1]} · 本场有效</span></div>`:'').join('');
   const creation=d.creationStacks?`<div class="effect-line long"><strong class="effect-name">${icon('heart')}造化 ${d.creationStacks}/${CREATION_MAX}</strong>
-    <span class="effect-rule">直伤减 8%${d.creationStacks>=3?' · 轮末回血 6%':' · 3 层回春'}${d.creationStacks===CREATION_MAX?' · 可抵挡致命伤并回血 30%':' · 满层免死'}</span></div>`:'';
+    <span class="effect-rule">直伤减 6%${d.creationStacks>=3?' · 轮末回血 6%':' · 3 层回春'}${d.creationStacks===CREATION_MAX?' · 可抵挡致命伤并回血 30%':' · 满层免死'}</span></div>`:'';
   const bossRule=u.isBoss?`<div class="battle-alert"><b>首领霸体</b><p>① 眩晕/封法转为降攻 20% + 破甲 15%（2 轮） · ② 每轮至多削怒 ${BOSS_DRAIN_LIMIT} 点 · ③ 半血进入第二阶段获得 16% 护盾并永久增攻 15%</p></div>`:'';
   return `<div class="dossier-top">${portrait(gl,'deity',u.deityId,'card',u.awakened)}
     <section><h3>${v.name} <small>${u.level} 级${d.alive?'':' · 已离场'}</small></h3>
@@ -544,7 +555,7 @@ export function battleDossier(u:BattleUnit,d:VisibleUnit,gl:GlEngine,st?:BattleS
       <span>基础攻击 <b>${u.atk}</b></span><span>防御 <b>${u.def}</b></span><span>速度 <b>${u.spd}</b></span>
     </div></div>
     ${d.intent&&d.alive?liveIntent(d.intent):''}
-    ${malice?'<div class="battle-alert"><b>魔祖在场</b><p>受到的治疗和防御增益减少 30%，罗睺离场时解除。</p></div>':''}
+    ${malice?`<div class="battle-alert"><b>魔祖在场</b><p>全队攻击 +${DEMON.attack}%，罗睺以外的队友受疗、护体和八卦阵减伤效果降低 ${DEMON.penalty}%。罗睺离场时解除。</p></div>`:''}
     ${lasting||creation||wealthTag||shield?`<div class="status-ledger">${lasting}${creation}${wealthTag}${shield?statusDetail(shield,st):''}</div>`:''}
     ${chips?`<div class="status-pair">${chips}</div>`:''}
     ${bossRule}

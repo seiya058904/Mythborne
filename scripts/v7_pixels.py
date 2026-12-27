@@ -21,6 +21,7 @@ DRAW = """async () => {
  g.drawPostProcess([],[.5,.5],0,0,[1,1,1]);
  capture('title');
  const stage=a.campaign.current(a.save);
+ await g.prepareRealm?.(stage.scene);
  a.startBattle(stage,3201);
  a.arrival.finish();
  a.time=3.45; a.portraitTime=2.65;
@@ -28,6 +29,7 @@ DRAW = """async () => {
  a.fx.clear();
  const s=a.battleState;
  for(const scene of ['east_sea','flame_mountain','heaven_gate','sword_array','primordial_chaos']){
+   await g.prepareRealm?.(scene);
    s.scene=scene;
    a.fx.sky=()=>({tone:[.45,.57,.98],weight:.74,time:1.2,aspect:g.width/g.height,
     grade:.7,mode:2,reflection:.66,startX:.2,startY:.45,endX:.74,endY:.25,windup:.9,launch:.72,impact:.65,finish:.15});

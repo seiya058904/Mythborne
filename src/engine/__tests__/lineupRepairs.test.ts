@@ -65,8 +65,20 @@ describe('recommended lineup repairs',()=>{
     expect(stageChoice(228)).toContain('pangu');
     const partial=owned(['luohou','hongjun']);
     const chosen=recommendLineups(partial,buildEndlessStage(210),'best_owned')[0];
-    expect(chosen.playable.formation).toEqual(FIELD_NOTES[3].formation);
+    expect(chosen.playable.formation).toEqual(FIELD_NOTES.find(n=>n.id==='peak_sages')!.formation);
     expect(chosen.tierTag).toContain('天机阵谱');
+  });
+  it('keeps both leading teams and offers the complete Sanqing when the other supports are missing',()=>{
+    const deep=buildEndlessStage(365);
+    const first=(missing:string[])=>recommendLineups(owned(missing),deep,'best_owned')[0].playable;
+    expect(first([]).formation).toContain('donghuang');
+    expect(first(['donghuang']).formation).toEqual(['laojun','shen_gongbao','yuanshi','hongjun','luohou','nuwa']);
+    expect(recommendLineups(owned(['donghuang']),buildEndlessStage(374),'best_owned')[0].playable.formation)
+      .not.toContain('shen_gongbao');
+    const tri=first(['donghuang','shen_gongbao','tieshan']);
+    expect(tri.formation).toEqual(expect.arrayContaining(['laojun','yuanshi','tongtian','hongjun','luohou','nuwa']));
+    expect(tri.equippedTreasures).toEqual(['zi_jin_gourd','annihilation_mill','jade_disc_fate','chaos_bell']);
+    expect(tri.deckScrolls).toEqual(['art_divine_focus','art_battle_drum','array_jiuqu','art_shift_formation']);
   });
   it('replaces the only team heal with a trained healer, not just a same-class mage',()=>{
     const s = owned(['laojun']);

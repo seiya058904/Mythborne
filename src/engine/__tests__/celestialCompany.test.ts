@@ -65,15 +65,15 @@ describe('三十二将',()=>{
 });
 
 describe('西方二圣与玉皇大帝',()=>{
-  it('同心愿开场只护住两位友军，满血不额外回怒',()=>{
+  it('同心愿开场给两名满血友军加盾，各回复24怒',()=>{
     const {state,hero,allies,entry}=arena('xifang',undefined,1,false,'yang_jian');
-    expect(allies.map(getShieldTotal)).toEqual([getEffectiveAtk(state,hero),getEffectiveAtk(state,hero)]);
-    expect(entry.some(e=>e.type==='rage'&&e.delta===15)).toBe(false);
+    expect(allies.map(getShieldTotal)).toEqual(Array(2).fill(Math.round(getEffectiveAtk(state,hero)*1.5)));
+    expect(entry.filter(e=>e.type==='rage'&&e.delta===24)).toHaveLength(2);
   });
 
   it('七宝拂尘出手攻击，另一人给最低血比友方护盾',()=>{
     const {state,hero,allies:[,ally],foes:[foe]}=arena('xifang',undefined,1,false,'yang_jian');
-    expect(getShieldTotal(hero)).toBe(getEffectiveAtk(state,hero));
+    expect(getShieldTotal(hero)).toBe(Math.round(getEffectiveAtk(state,hero)*1.5));
     ally.hp=1;
     const events=executeArenaRound(state);
     const hit=events.findIndex(e=>e.type==='damage'&&e.sourceUid===hero.uid&&e.targetUid===foe.uid);
@@ -115,7 +115,7 @@ describe('西方二圣与玉皇大帝',()=>{
 
   it('玉皇统御不跨队，强技增攻、减攻、蓄势均有实际目标',()=>{
     const {state,hero,allies,foes}=arena('yuhuang',['enemy_yaksha','luohou'],1,true,'yang_jian');
-    expect(allies.map(u=>u.rage)).toEqual([8,8]);
+    expect(allies.map(u=>u.rage)).toEqual([7,7]);
     expect(getStatus(foes[1],'atk_down')?.sourceId).toBe(hero.uid);
     expect(getStatus(foes[0],'atk_down')).toBeUndefined();
     expect(play(state).beneficiaryUids).toEqual(allies.map(u=>u.uid));
@@ -245,11 +245,12 @@ describe('东皇钟与鲲鹏反击',()=>{
     const {hero,state,foes:[foe]}=arena('kunpeng',['donghuang'],8);
     play(state);
     hero.spd=250;
+    hero.rage=35;
     const hits=executeArenaRound(state).filter(e=>e.type==='damage');
     const miss=hits.findIndex(e=>e.dodged);
     expect(miss).toBeGreaterThanOrEqual(0);
     expect(hits.slice(miss+1).map(e=>[e.sourceUid,e.targetUid,e.isCounter])).toEqual([[hero.uid,foe.uid,true],[hero.uid,foe.uid,true]]);
     expect(getStatus(hero,'spd_up')).toBeUndefined();
-    expect(hero.rage).toBe(6);
+    expect(hero.rage).toBe(35+6-12);
   });
 });
