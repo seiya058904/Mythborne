@@ -8,6 +8,11 @@
   background:var(--paper-art) center/100% 100% no-repeat;
   filter:drop-shadow(0 14px 18px #000a);
 }
+.paper-pending .paper-frame {
+  background:#f4edde;
+  border-radius:12px;
+  box-shadow:inset 0 0 0 3px #a78a55;
+}
 .preference-scroll {
   --pearl:radial-gradient(circle at 33% 24%,#fffef4,#f4cc7b 59%,#ad7026 93%);
   aspect-ratio:1672/941;

@@ -327,7 +327,7 @@
   --tone:#ab114f;
 }
 #fx-text-layer .float-text[data-grade="storm"] {
-  --metal:#fff9eb 7%,#ffdf97 17%,#6ea9ff 23%,#261655 35%,#07081e 49%,#180c30 60%,#403079 73%,#16092c 82%,#ffca67 92%,#ffecd9;
+  --metal:#403079 73%,#16092c 82%,#ffca67 92%,#ffecd9;
   --tone:#5c301d;
 }
 #fx-text-layer .float-text[data-grade]:not(.ft-minor) b {
@@ -345,9 +345,13 @@
     radial-gradient(circle closest-side,#fffadf 0 7%,#a59bff77 14%,transparent 25%),
     radial-gradient(circle closest-side,#c9dfff 0 6%,#a684ff5c 13%,transparent 20%),
     radial-gradient(ellipse 12% 16% at 64% 43%,#abcfff 1%,#8c56db88 38%,transparent),
+    /* Preserve all ten color stops. Each fade ends where the next ramp
+       starts, avoiding a long GPU raster stall on the first storm crit. */
+    linear-gradient(166deg,#fff9eb 7%,#ffdf97 17%,#6ea9ff 23%,transparent 35%),
+    linear-gradient(166deg,#261655 35%,#07081e 49%,#180c30 60%,transparent 73%),
     linear-gradient(166deg,var(--metal));
-  background-size:.232em .259em,.321em .217em,100% 100%,100% 100%;
-  background-position:0 0,.099em .127em,center,center;
+  background-size:.232em .259em,.321em .217em,100% 100%,100% 100%,100% 100%,100% 100%;
+  background-position:0 0,.099em .127em,center,center,center,center;
 }
 [data-grade="violet"] .damage-arc::before { filter:hue-rotate(78deg); }
 #fx-text-layer [data-grade="storm"][data-pinned] b { scale:.89 1; }
@@ -505,7 +509,7 @@
   /* Avoid per-frame offscreen brightness filter passes on mobile floating numerals. */
   #fx-text-layer .float-text b[data-face]:not([data-accent])::after { filter:none; }
 }
-@media(width<570px),(height<465px){
+@media(width<570px),(height<=520px){
   #fx-text-layer .float-text[data-pinned]:not(.ft-minor) span:not([data-full]) {
     font-size:clamp(11px,3.06vw,13px); letter-spacing:-.02em;
   }

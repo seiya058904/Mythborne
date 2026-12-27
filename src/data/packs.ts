@@ -43,10 +43,12 @@ export const PACK_TIERS: Record<'bronze' | 'epic' | 'primordial', PackTierDef> =
 
 export const HERO_PITY = { gold: 5, red: 60 } as const;
 export const ORIGIN_TARGETS = [
-  { id: 'luohou', goal: 900, share: 0.015 },
-  { id: 'hongjun', goal: 1500, share: 0.01 },
+  { id: 'luohou', goal: 750, share: 0.020 },
+  { id: 'hongjun', goal: 1260, share: 0.014 },
 ] as const;
-export const ORIGIN_LIMIT = ORIGIN_TARGETS[ORIGIN_TARGETS.length - 1].goal;
+// Keep earned progress in old saves even when it exceeds the new last target.
+export const ORIGIN_LIMIT = 1500;
+const lastGoal = ORIGIN_TARGETS[ORIGIN_TARGETS.length - 1].goal;
 
 // Fixed weights use V7.0 launch ranks, independent of later rating changes. A missing
 // ordinary card gains one point, less than the gap to its next neighbour.
@@ -143,7 +145,7 @@ export function rollPackCards(
   // One step per pack, including gifts. A due first copy occupies the first
   // draw, so everyone can check its exact odds before spending.
   const due = nextTarget(tier, progress.originProgress, ownedIds);
-  const nextOriginProgress = Math.min(ORIGIN_LIMIT, progress.originProgress + tier.originStep);
+  const nextOriginProgress = Math.max(progress.originProgress, Math.min(lastGoal, progress.originProgress + tier.originStep));
   let maxRarInPack: Rarity = 0;
 
   for (let i = 0; i < tier.cardsPerPack; i++) {

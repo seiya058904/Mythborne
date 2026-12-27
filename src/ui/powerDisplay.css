@@ -372,3 +372,31 @@
   background:linear-gradient(#fff9d5 29%,#ffe690 49%,#f7a244 55%,#ffe899 83%);
   background-clip:text; color:transparent; filter:drop-shadow(0 2px #78301b);
 }
+
+
+/* One folded imprint at the bottom of the existing paper scroll. */
+.sheet-power .field-notes { grid-column:1/-1; min-width:0; border-top:1px solid #9663305e; }
+.field-notes summary {
+  display:flex; align-items:center; gap:.65em; cursor:pointer; color:#633f1e;
+  padding:10px 3px; font-weight:700; min-height:44px; list-style:none;
+}
+.field-notes summary::-webkit-details-marker { display:none; }
+.field-notes summary::after { content:'＋'; margin-left:auto; color:#854027; }
+.field-notes details[open]>summary::after,.field-notes[open]>summary::after { content:'−'; }
+.field-notes summary b {
+  font:700 1.16em/1.5 serif; width:1.55em; text-align:center; border-radius:4px;
+  color:#ffebbd; background:#953523; box-shadow:inset 0 0 0 2px #953523,inset 0 0 0 3px #f6d194;
+  transform:rotate(-6deg);
+}
+.sheet-power .field-notes>div { max-width:40em; margin:0 auto; }
+.sheet-power .field-notes h3 { color:#7c3323; text-align:center; letter-spacing:.25em; font-size:1.55em; }
+.sheet-power .field-notes h4 { color:#144e42; margin:1.15em 0 .3em; font-size:1.07em; }
+.sheet-power .field-notes p,.sheet-power .field-notes dl {
+  color:#49341f; font-size:max(14px,.94em); line-height:1.75; margin:.45em 0 .85em;
+}
+.field-notes details { border-block-start:1px solid #96633058; }
+.field-notes details summary { color:#174c3c; }
+.field-notes summary small { color:#8a2d1d; white-space:nowrap; }
+.field-notes dl { display:grid; grid-template-columns:3em 1fr; gap:.25em; }
+.field-notes dt { color:#853420; font-weight:bold; }
+.field-notes dd { margin:0; }

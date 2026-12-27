@@ -11,6 +11,52 @@ import { cardPower, formationPower, tacticPower } from '../power';
 import { createFreshSave } from '../saveManager';
 
 describe('战力只读估算',()=>{
+  it('matches the trained launch roster at 92a9496, independently of battle fitting',()=>{
+    const launch={
+      hongjun:92387, luohou:91187, tongtian:89758, yuanshi:84874,
+      laojun:82808, xifang:80404, pangu:79402, donghuang:76520,
+      sun_wukong:75570, hong_haier:75270, nuwa:74485, kunpeng:74478,
+      fuxi:71743, yuhuang:71032, yang_jian:68589, baize:68412,
+      nezha:68255, niu_mowang:66881, xingtian:64017, tieshan:64013,
+      tang_sanzang:63944, hou_yi:63799, zhao_gongming:62547, wen_zhong:61985,
+      guanyin:60716, yunxiao:60237, sha_wujing:58410, jiang_ziya:56820,
+      ao_bing:56290, zhu_bajie:54119, leizhenzi:53659, shen_gongbao:51864,
+    };
+    expect(Object.fromEntries(PLAYABLE_DEITY_IDS.map(id=>[id,assess({
+      id,level:50,realm:4,stars:5,skillLv:5,awakened:true,
+    }).total]))).toEqual(launch);
+  });
+  it('requires a protected backliner and a real alchemy pair, each counted once',()=>{
+    const s=createFreshSave(0);
+    for(const id of ['donghuang','laojun','nuwa'])
+      s.roster[id]={id,level:50,realm:4,stars:5,skillLv:5,awakened:true};
+    s.formation=['donghuang','laojun',null,'nuwa',null,null];
+    s.treasures.chaos_bell={id:'chaos_bell',level:20,refine:5};
+    s.equippedTreasures=['chaos_bell',null,null,null];
+    s.deckScrolls=['array_jiuqu','guard_tishen'];
+    const count=(tag:string)=>formationPower(s).links.filter(l=>l.name.startsWith(tag)).length;
+    expect(count('混沌钟鸣')).toBe(1);
+    expect(count('老君炼丹')).toBe(0);
+    s.formation=['donghuang','laojun',null,null,'nuwa',null];
+    s.deckScrolls.push('art_shift_formation','art_weak_curse');
+    expect(count('混沌钟鸣')).toBe(0);
+    expect(count('老君炼丹')).toBe(1);
+  });
+  it('scales group benefits with trained recipients without granting a solo bonus',()=>{
+    const s=createFreshSave(0);
+    const ids=['hongjun','laojun','tieshan','nuwa','yuanshi','tongtian'];
+    for(const id of ids) s.roster[id]={id,level:50,realm:4,stars:5,skillLv:5,awakened:true};
+    const aura=()=>formationPower(s).links.find(l=>l.name.includes('天道 · 同阵增益'))?.score??0;
+    s.formation=ids.slice(0,2);
+    expect(aura()).toBe(0);
+    s.formation=ids;
+    const trained=aura();
+    s.roster.tongtian={id:'tongtian',level:1,realm:0,stars:1,skillLv:1};
+    expect(aura()).toBeGreaterThan(0);
+    expect(aura()).toBeLessThan(trained);
+    s.roster.hongjun.awakened=false;
+    expect(aura()).toBeLessThan(trained);
+  });
   it('counts a single collector for each status, excluding non-attacking healers',()=>{
     const s=createFreshSave(0);
     const heroes=['hong_haier','nuwa','tang_sanzang','tieshan','sha_wujing','nezha'];

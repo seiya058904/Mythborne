@@ -160,3 +160,24 @@ export function drawArc(el:HTMLElement,age:number,quiet:boolean) {
   arc.ctx.clearRect(-140,-65,280,130);
   lightning(arc.ctx,age,grade);
 }
+
+/** Exercise the same small SVG, gilt text and particle paths during the
+ * existing HUD warm-up. Do not make the first landed crit pay for them. */
+export function warmImpacts(layer:HTMLElement) {
+  const host=document.createElement('div');
+  host.className='battle-primer';
+  host.inert=true;
+  host.setAttribute('aria-hidden','true');
+  for(const [i,grade] of ['violet','prism','storm'].entries()){
+    const item=document.createElement('div');
+    item.className='float-text ft-crit ft-major';
+    item.style.cssText='left:50%;top:'+(27+22*i)+'%;--number:32px';
+    item.dataset.grade=grade;
+    item.innerHTML='<b data-face="-9800">-9800<i class="damage-arc"></i></b>';
+    drawArc(item,.14,false);
+    host.append(item);
+  }
+  layer.append(host);
+  // Leave time for the external SVG image to be decoded and rasterized.
+  setTimeout(()=>host.remove(),450);
+}

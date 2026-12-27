@@ -366,10 +366,10 @@ export class SkillTrack {
   waveAt(rank: number) { return this.arrivals[rank] ?? this.onset; }
   get sweepTime() {
     // Spend more of the beat with all six plates readable together.
-    return this.volley ? this.waveAt(this.damagedUids.size-1)+.8 : 0;
+    return this.volley ? this.waveAt(this.damagedUids.size-1)+.54 : 0;
   }
   get readingTime() {
-    return this.tail + Math.min(1, Math.sqrt(this.force / 65000)) * (this.cast.skillKind==='ultimate' ? .92 : .75);
+    return this.tail + Math.min(1, Math.sqrt(this.force / 65000)) * (this.cast.skillKind==='ultimate' ? .75 : .67);
   }
   private readonly tail: number;
   private force = 0;
@@ -447,7 +447,10 @@ export class SkillTrack {
       this.strong ? heavy ? .528 : .479 : heavy ? .391 : this.technique.delivery === 'thrust' ? .342 : .369;
     this.launchAt = this.windupAt + gather + (ultimate && this.volley ? .21 : 0);
     this.firstContact = this.contactAt = this.launchAt + swing;
-    this.tail = this.strong ? 2.08 : this.close ? .4 : .34;
+    // The scroll reserves its own time after the final receipt. Keep the
+    // physical recoil here, with extra room for revivals and heavy blows.
+    this.tail = this.strong ? (this.revivalTargets.size ? 1.84 : this.groupSupport ? 1.66 :
+      heavy || ultimate ? 1.57 : 1.41) : this.close ? .4 : .34;
   }
 
   get atContact(): boolean { return this.phase === 'approach' && this.time >= this.contactAt; }

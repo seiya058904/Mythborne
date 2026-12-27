@@ -7,7 +7,7 @@ import { assess } from '../../engine/skillValue';
 import { cardPower,formationPower,tacticPower } from '../../engine/power';
 import { ALL_TREASURE_IDS } from '../../data/treasures';
 import { ALL_SCROLL_IDS } from '../../data/scrolls';
-import { deityAdjustment, treasureAdjustment, scrollAdjustment } from '../../engine/powerCalibration';
+import { treasureAdjustment, scrollAdjustment } from '../../engine/powerCalibration';
 import type { GlEngine } from '../../render/glEngine';
 import { deityPowerAxes,partyPreview,powerLedger,squadSeal } from '../powerDisplay';
 import { entry } from '../catalogue';
@@ -16,7 +16,6 @@ import { fmt } from '../insignia';
 describe('神将五维、图鉴和战术牌库使用同一份估值',()=>{
   it('校准表覆盖完整图鉴，并保留机制估值的主要权重',()=>{
     for(const [data,ids,cap] of [
-      [deityAdjustment,PLAYABLE_DEITY_IDS,15],
       [treasureAdjustment,ALL_TREASURE_IDS,36],
       [scrollAdjustment,ALL_SCROLL_IDS,22],
     ] as const){

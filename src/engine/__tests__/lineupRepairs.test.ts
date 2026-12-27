@@ -1,3 +1,4 @@
+import { FIELD_NOTES } from '../../data/fieldNotes';
 import { describe, expect, it } from 'vitest';
 import { buildEndlessStage } from '../../data/campaign';
 import { DEITIES, PLAYABLE_DEITY_IDS } from '../../data/deities';
@@ -30,7 +31,7 @@ describe('recommended lineup repairs',()=>{
     const original = structuredClone(s);
     for(const rec of recommendLineups(s,stage,'meta_top')) {
       expect(rec.playable).toEqual(rec.ideal);
-      expect(rec.tierTag).toContain('V6.1 原阵记录');
+      expect(rec.tierTag).toContain(rec.id.startsWith('meta_peak_')?'满练度 · 无尽181–260重抽测':'V6.1 原阵记录');
     }
     for(const mode of ['best_owned','stage_counter'] as const)
       for(const rec of recommendLineups(s,stage,mode))
@@ -50,7 +51,7 @@ describe('recommended lineup repairs',()=>{
     expect(next.substitutions[0].substituteId).not.toBe(first);
     expect(capable(next.substitutions[0].substituteId!)).toBe(true);
   });
-  it.each(EMPIRICAL_META_LINEUPS)('repairs only the missing slots of $name, then enters a real battle',meta=>{
+  it.each([...FIELD_NOTES,...EMPIRICAL_META_LINEUPS])('repairs only the missing slots of $name, then enters a real battle',meta=>{
     const missing = [meta.formation[0],meta.treasures[0],meta.scrolls[0]];
     const s = owned(missing);
     const rec = recommendLineups(s,stage,'meta_top').find(r=>r.id==='meta_'+meta.id)!;

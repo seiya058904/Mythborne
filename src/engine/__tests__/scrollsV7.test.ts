@@ -63,7 +63,7 @@ describe('V7 秘卷与旧卡位',()=>{
       art_spirit_breath:0,art_shift_formation:1,art_aegis_bell:1,art_golden_elixir:2,
       art_break_array:2,art_battle_drum:2,art_weak_curse:1,art_divine_focus:1,
       array_zhuxian:2,array_bagua:2,array_liangyi:2,array_wuxing:2,array_jiuqu:3,
-      guard_jinguang:1,guard_dinghai:2,guard_qimen:1,guard_qingxin:1,guard_tishen:2,
+      guard_jinguang:1,guard_dinghai:2,guard_qimen:1,guard_qingxin:1,guard_tishen:1,
     });
     expect(cards.filter(c=>c.reusable).map(c=>c.id).sort()).toEqual(['art_divine_focus','art_shift_formation']);
     expect(SECRET_SCROLLS.art_aegis_bell.name).toBe('噬血诀');

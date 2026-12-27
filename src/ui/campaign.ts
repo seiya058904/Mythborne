@@ -248,7 +248,7 @@ export class CampaignView {
     const modes: Array<[RecommendationMode, string]> = [
       ['best_owned', '按练度'],
       ['stage_counter', '针对本关'],
-      ['meta_top', '经典阵容'],
+      ['meta_top', '巅峰与经典'],
     ];
 
     return `<div class="rec-panel">
@@ -257,19 +257,19 @@ export class CampaignView {
         <button class="plain" data-plan="cancel">返回布阵</button>
       </div>
       <div class="rec-modes" role="tablist" aria-label="荐阵模式">${modes.map(([k, label]) =>
-        `<button role="tab" data-rec-mode="${k}" aria-pressed="${state.mode === k}">${label}</button>`).join('')}
+        `<button role="tab" data-rec-mode="${k}" aria-selected="${state.mode === k}">${label}</button>`).join('')}
       </div>
-      ${recs.length > 1 ? `<div class="rec-archetypes" aria-label="可选方案">${recs.map((item, i) =>
+      ${recs.length > 1 ? `<div class="rec-archetypes" data-scroll="choices-${state.mode}" aria-label="可选方案">${recs.map((item, i) =>
         `<button data-rec-idx="${i}" aria-pressed="${i === index}">${esc(item.shortTitle)}</button>`).join('')}</div>` : ''}
       <div class="rec-overview">
-        ${partyPreview(s, adoptDraft)}
+        ${partyPreview(s, adoptDraft, viewingIdeal ? '替补后' : '全阵')}
         <div class="rec-meta-row">
           ${rec.tierTag ? `<span class="rec-tier">${esc(rec.tierTag)}</span>` : ''}
           ${rec.ownershipNote ? `<span class="rec-own ${hasMissing ? 'has-gap' : 'is-complete'}">${esc(rec.ownershipNote)}</span>` : ''}
         </div>
         ${state.mode === 'meta_top' && hasMissing ? `<div class="rec-view-toggle" aria-label="方案视角">
-          <button data-rec-view="playable" aria-pressed="${!viewingIdeal}">平替可上阵</button>
-          <button data-rec-view="ideal" aria-pressed="${viewingIdeal}">理论满配原阵</button>
+          <button data-rec-view="playable" aria-pressed="${!viewingIdeal}">可用阵容</button>
+          <button data-rec-view="ideal" aria-pressed="${viewingIdeal}">查看原阵</button>
         </div>` : ''}
         ${badges.length ? `<details class="rec-reasons"><summary>搭配亮点 · ${badges.length} 项</summary><div class="rec-badges">${badges.map(b =>
           `<span class="rec-badge tone-${b.tone}">${esc(b.label)}</span>`).join('')}</div></details>` : ''}
@@ -279,7 +279,7 @@ export class CampaignView {
         <div class="rec-sec-head">
           <h4>上阵神将</h4>
           <div class="rec-scope" aria-label="采用范围">
-            <button data-rec-scope="full" aria-pressed="${state.scope === 'full'}">全套将宝卷</button>
+            <button data-rec-scope="full" aria-pressed="${state.scope === 'full'}">采用全套</button>
             <button data-rec-scope="formation_only" aria-pressed="${state.scope === 'formation_only'}">仅调神将</button>
           </div>
         </div>
@@ -298,8 +298,8 @@ export class CampaignView {
               ? `data-inspect-missing="deity:${id}"`
               : (!id && sub ? `data-inspect-missing="deity:${sub.idealId}"` : 'disabled');
             const subLabel = missingIdeal
-              ? (sub?.substituteId ? `未得 → 替:${cardName('deity', sub.substituteId)}` : '未得 · 暂空')
-              : (!viewingIdeal && sub && id ? `替·${cardName('deity', sub.idealId)}` : '');
+              ? (sub?.substituteId ? `换用${cardName('deity', sub.substituteId)}` : '暂时空缺')
+              : (!viewingIdeal && sub && id ? `替下${cardName('deity', sub.idealId)}` : '');
             return `<button class="fighter ${o ? '' : 'vacant'} ${missingIdeal ? 'is-missing' : ''} ${changedTag ? 'is-changed' : ''}"
                 ${inspectAttr} style="--tier:${o?.color || '#c4a165'}" aria-label="${pos} ${d?.name || '空位'}${missingIdeal ? ' 未获得，点击查看图鉴' : ''}">
               ${changedTag ? `<span class="rec-change-tag ${changedTag === '新' ? 'is-new' : 'is-move'}">${changedTag}</span>` : ''}
@@ -316,7 +316,7 @@ export class CampaignView {
 
       <section class="rec-section ${state.scope === 'formation_only' ? 'is-muted' : ''}">
         <div class="rec-sec-head">
-          <h4>灵宝 4 件 <small>${esc(res.title.replace(/ \([0-4]-[0-4]-[0-4]\)$/, ''))}</small></h4>
+          <h4>灵宝 ${shown.equippedTreasures.filter(Boolean).length} 件 <small>${esc(res.title.replace(/ \([0-4]-[0-4]-[0-4]\)$/, ''))}</small></h4>
           ${state.scope === 'formation_only' ? '<small class="rec-skip-tag">本次保留原灵宝</small>' : ''}
         </div>
         <div class="rec-gear-grid relics">
@@ -331,8 +331,8 @@ export class CampaignView {
                 style="--tint:${t ? DEITY_PATH_INFO[t.path].color : '#9c8357'}">
               ${tid && t ? `<span class="rec-gear-art">${portrait(gl, 'treasure', tid, 'relic')}</span>
                 <span class="rec-gear-info"><b>${esc(t.name)}</b><small>${missingIdeal
-                  ? (sub?.substituteId ? `未得→${cardName('treasure', sub.substituteId)}` : '未得')
-                  : `${DEITY_PATH_INFO[t.path].short}·${s.treasures[tid]?.level ?? 1}级${sub ? ' · 平替' : isNew ? ' · 新' : ''}`}</small></span>` :
+                  ? (sub?.substituteId ? `换用${cardName('treasure', sub.substituteId)}` : '未得')
+                  : `${DEITY_PATH_INFO[t.path].short}·${s.treasures[tid]?.level ?? 1}级${sub ? ' · 替补' : isNew ? ' · 新' : ''}`}</small></span>` :
                 `<span class="rec-gear-info"><b>空位</b><small>灵宝${i + 1}</small></span>`}
             </button>`;
           }).join('')}
@@ -341,7 +341,7 @@ export class CampaignView {
 
       <section class="rec-section ${state.scope === 'formation_only' ? 'is-muted' : ''}">
         <div class="rec-sec-head">
-          <h4>秘卷 ${shown.deckScrolls.length} 张 <small>均耗 ${deckInfo.average} 灵力 · 低费 ${deckInfo.cheap} 张</small></h4>
+          <h4>秘卷 ${shown.deckScrolls.length} 张 <small>全牌库平均 ${deckInfo.average} 灵力 · 低费 ${deckInfo.cheap} 张</small></h4>
           ${state.scope === 'formation_only' ? '<small class="rec-skip-tag">本次保留原秘卷</small>' : ''}
         </div>
         <div class="rec-gear-grid scrolls">
@@ -359,8 +359,8 @@ export class CampaignView {
                 style="--tint:${sc ? SCROLL_CATEGORY_INFO[sc.category].color : '#7c8b8d'}">
               ${sid && sc ? `<span class="rec-gear-art">${portrait(gl, 'scroll', sid)}</span>
                 <span class="rec-gear-info"><b>${esc(sc.name)}</b><small>${missingIdeal
-                  ? (sub?.substituteId ? `未得→${cardName('scroll', sub.substituteId)}` : '未解锁')
-                  : `${SCROLL_CATEGORY_INFO[sc.category].shortName}·${sc.cost}灵${sub ? ' · 平替' : isNew ? ' · 新' : ''}`}</small></span>` :
+                  ? (sub?.substituteId ? `换用${cardName('scroll', sub.substituteId)}` : '未解锁')
+                  : `${SCROLL_CATEGORY_INFO[sc.category].shortName}·${sc.cost}灵${sub ? ' · 替补' : isNew ? ' · 新' : ''}`}</small></span>` :
                 `<span class="rec-gear-info"><b>空位</b><small>秘卷${i + 1}</small></span>`}
             </button>`;
           }).join('')}
@@ -368,7 +368,7 @@ export class CampaignView {
       </section>
 
       ${hasMissing ? `<details class="rec-subs" ${rec.substitutions.length <= 4 ? 'open' : ''}>
-        <summary>缺卡平替说明（${rec.substitutions.length} 项 · 点缺卡查获取）</summary>
+        <summary>替补清单（${rec.substitutions.length} 项 · 点卡名看出处）</summary>
         <ul>${rec.substitutions.map(sub => `<li>
           <button class="quiet rec-missing-link" data-inspect-missing="${sub.kind}:${sub.idealId}">${esc(cardName(sub.kind, sub.idealId))}</button>
           <span>→ <b>${esc(sub.substituteId ? cardName(sub.kind, sub.substituteId) : '暂空')}</b> · ${esc(sub.reason)}</span>
@@ -382,7 +382,7 @@ export class CampaignView {
       </section>
 
       <div class="rec-footer">
-        ${viewingIdeal ? `<p class="rec-ideal-hint">当前预览理论满配（缺 ${rec.substitutions.length} 项），确认将按平替方案上阵 <button class="quiet" data-rec-view="playable">核对平替 ›</button></p>` : ''}
+        ${viewingIdeal ? `<p class="rec-ideal-hint">原阵缺 ${rec.substitutions.length} 项，${state.scope==='formation_only'?'仅调整神将':'按可用阵容上阵'} <button class="quiet" data-rec-view="playable">查看替补 ›</button></p>` : ''}
         <div class="pair">
           <button class="plain" data-plan="cancel">取消</button>
           <button class="imperial" data-plan="adopt" ${adoptIdentical ? 'disabled' : ''}>${esc(adoptLabel)}</button>

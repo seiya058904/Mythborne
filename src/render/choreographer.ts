@@ -901,7 +901,8 @@ export class BattleChoreographer {
           c.driftX=dx/Math.max(1,Math.hypot(dx,dy))*Math.min(11,(this.arena?.unitW??80)*.072);
         }
         c.revealAfter=Math.max(0,a.waveAt(rank)-elapsed);
-        c.readUntil=a.sweepTime+1.97-Math.max(a.waveAt(rank),elapsed);
+        // Let the next wind-up start while the full spread is still legible.
+        c.readUntil=a.waveAt(a.damagedUids.size-1)+2.77-Math.max(a.waveAt(rank),elapsed);
       }
     }
     const x = (c.x - this.screenW * 0.5) * this.camZoom + this.screenW * 0.5 + this.camOffX;

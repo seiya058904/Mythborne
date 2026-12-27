@@ -1,3 +1,4 @@
+import { FIELD_NOTES } from '../../data/fieldNotes';
 import { describe, expect, it } from 'vitest';
 import { buildEndlessStage, CAMPAIGN_STAGES } from '../../data/campaign';
 import { PLAYABLE_DEITY_IDS } from '../../data/deities';
@@ -126,7 +127,7 @@ describe('V6.1 实证军师荐阵（Lineup Recommender）', () => {
           const recs = recommendLineups(save, stage, mode);
           expect(recs.length).toBeGreaterThanOrEqual(1);
           if (mode === 'meta_top') {
-            expect(recs).toHaveLength(EMPIRICAL_META_LINEUPS.length);
+            expect(recs).toHaveLength(EMPIRICAL_META_LINEUPS.length+FIELD_NOTES.length);
           }
 
           for (const rec of recs) {
@@ -155,7 +156,7 @@ describe('V6.1 实证军师荐阵（Lineup Recommender）', () => {
     const fresh = createFreshSave(0);
     const stage = CAMPAIGN_STAGES[8]; // 3-3
     const metas = recommendLineups(fresh, stage, 'meta_top');
-    expect(metas).toHaveLength(6);
+    expect(metas).toHaveLength(6+FIELD_NOTES.length);
 
     for (const rec of metas) {
       const missingDeities = rec.ideal.formation.filter((id) => id && !hasCard(fresh, 'deity', id)).length;

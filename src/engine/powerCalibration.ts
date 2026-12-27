@@ -1,14 +1,4 @@
 // Percentage adjustments from scripts/v7_sim/refine_fit.py on 92a9496. Display only.
-export const deityAdjustment: Record<string,number> = {
-  ao_bing:-2, baize:1, donghuang:-5, fuxi:4,
-  guanyin:4, hong_haier:2, hongjun:3, hou_yi:-4,
-  jiang_ziya:15, kunpeng:-11, laojun:10, leizhenzi:0,
-  luohou:-7, nezha:-2, niu_mowang:-4, nuwa:2,
-  pangu:-6, sha_wujing:4, shen_gongbao:12, sun_wukong:-11,
-  tang_sanzang:1, tieshan:15, tongtian:-8, wen_zhong:8,
-  xifang:-10, xingtian:-7, yang_jian:-5, yuanshi:-1,
-  yuhuang:6, yunxiao:8, zhao_gongming:2, zhu_bajie:-1,
-};
 export const treasureAdjustment: Record<string,number> = {
   annihilation_mill:7, ba_jiao_fan:28, chaos_bell:2, chaos_green_lotus:-7,
   dinghai_pearls:14, fantian_yin:19, feng_huo_banner:22, hongmeng_ruler:-20,

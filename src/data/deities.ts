@@ -97,7 +97,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2820, atk: 198, def: 208, spd: 90, crit: 0.16, critDmg: 1.65 },
     passive: {
       name: '混沌真身',
-      desc: '开场获得气血上限30%护盾。每轮首次承受直接攻击获得1层开天劲，每层增攻8%、减伤4%，最多4层。持盾期间减伤24%，并抵挡首次眩晕或封法。位于前排且持盾时，每轮替同列后排承受1次单体招式，并为其叠加1层蓄势（下次绝技/专属威力+8%）。',
+      desc: '开场获得气血上限30%护盾。每轮首次扛住招式直伤，回复12点怒气并获得1层开天劲，每层增攻8%、减伤4%，最多4层。持盾期间减伤24%，并抵挡首次眩晕或封法。位于前排且持盾时，每轮替同列后排承受1次单体招式，并为其叠加1层蓄势（下次绝技/专属威力+8%）。',
       key: 'pangu_bastion',
     },
     basic: {
@@ -168,7 +168,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1330, atk: 294, def: 87, spd: 124, crit: 0.30, critDmg: 2.01 },
     passive: {
       name: '七十二变',
-      desc: '每棒留1层斗痕，持续5轮。每层令悟空后续直击增伤20%、无视3%防御，最多5层。每损失1%气血，招式伤害再提高1%。每场首次致命伤触发毫毛替身，恢复38%气血和35点怒气。',
+      desc: '每棒留1层斗痕，持续5轮。每层令悟空后续直击增伤20%、无视9%防御，最多5层。每损失1%气血，招式伤害再提高1%。每场首次致命伤触发毫毛替身，恢复38%气血和35点怒气。',
       key: 'wukong_72',
     },
     basic: {
@@ -389,7 +389,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2060, atk: 228, def: 132, spd: 106, crit: 0.22, critDmg: 1.75 },
     passive: {
       name: '猛志常在',
-      desc: '每损失10%气血，攻击+6%。受击有45%概率以78%攻击力反击并破甲18%（2轮），半血及以下必反，每轮限1次。',
+      desc: '气血每损失1%，攻击提高0.6%。受击后有45%概率以112%攻击力反击。反击无视50%防御，并使对手破甲18%，持续2轮。气血不高于一半时必定反击，每轮限1次。',
       key: 'xingtian_fury',
     },
     basic: {
@@ -602,7 +602,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1630, atk: 334, def: 102, spd: 118, crit: 0.30, critDmg: 1.9 },
     passive: {
       name: '万剑剑印',
-      desc: '每次出招后叠1层剑势，每层自身攻击+12%，最多4层。其他金系队友命中有剑印的敌人可续1层，每敌每轮1次。最多3层，绝技与专属引爆，每层造成42%攻击力的真实伤害。',
+      desc: '每次出招后叠1层剑势，每层自身攻击+12%，最多4层。剑印最多3层。其他金系队友命中带印敌人时续1层，每名敌人每轮限1次。绝技和专属引爆剑印，每层造成攻击力56%的真实伤害。',
       key: 'tongtian_marks',
     },
     basic: {
@@ -1180,7 +1180,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2120, atk: 226, def: 145, spd: 118, crit: 0.18, critDmg: 1.6 },
     passive: {
       name: '道法自然',
-      desc: '免疫封法。每轮首张打出的神通牌或灵宝牌，其直接伤害、治疗、护盾及神通回怒效果提高20%。每轮首次依次打出神通与灵宝各1张时触发炼丹：先神通后灵宝则全队净化1个减益，先灵宝后神通则全队回复12点怒气；成丹时全队额外增攻18%（2轮）并各叠加1层蓄势（下次绝技/专属威力+8%）。',
+      desc: '免疫封法。每轮打出的第一张神通或灵宝牌，直伤、治疗和护盾提高20%，神通牌的回怒也提高20%。每轮各打出1张即可成丹，限1次。先神通后灵宝，全队各清除1个减益。顺序相反，全队回12点怒气。成丹后全队增攻18%，持续2轮，并各得1层蓄势，下次绝技或专属技威力提高8%。',
       key: 'laojun_dao',
     },
     basic: {
@@ -1683,7 +1683,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2200, atk: 300, def: 134, spd: 120, crit: .21, critDmg: 1.7 },
     passive: {
       name: '同心愿', key: 'xifang_lotus',
-      desc: '每轮开始，为气血比例最低的友方施加二圣攻击力100%的护盾，持续2轮。',
+      desc: '每轮开始，为气血比例最低的两名友方各加二圣攻击力100%的护盾，持续2轮。其中气血不超过一半的，还会净化1个减益并回复15点怒气。',
     },
     basic: {
       id: 'xifang_basic', name: '七宝拂尘', kind: 'basic', target: 'any_enemy',
@@ -1777,7 +1777,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1560, atk: 340, def: 90, spd: 170, crit: .30, critDmg: 1.8 },
     passive: {
       name: '扶摇九万里', key: 'kunpeng_wings',
-      desc: '每点速度提供0.2%闪避，最高50%。未眩晕时可闪避敌方招式直击，并以普攻威力反击，每轮至多闪避2次。',
+      desc: '速度高于目标时，招式与反击无视其55%防御。每点速度提供0.2%闪避，最高50%。未眩晕时可闪避招式直击并以普攻威力反击，每轮至多闪避2次。',
     },
     basic: {
       id: 'kunpeng_basic', name: '扶摇', kind: 'basic', target: 'back_enemy',
@@ -1789,7 +1789,7 @@ export const DEITIES: Record<string, DeityDef> = {
       cost: 2, subtitle: '贯列破甲·双翼垂云',
       skill: {
         id: 'kunpeng_ex', name: '垂天之翼', kind: 'exclusive', target: 'enemy_col',
-        desc: '掠过一列敌人，造成{power}水伤，降低35%防御，持续2轮。',
+        desc: '突袭敌人最多的一列。人数相同时，优先选后排气血与护盾合计不超过气血上限35%的一列，其次选有后排辅助的一列。造成{power}水伤，降低35%防御，持续2轮。',
         rageGain: 0, rageCost: 0, power: 2.95, vfx: 'jade_wind',
         statuses: [{kind:'def_down',turns:2,value:.35}],
       },
@@ -1841,7 +1841,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 1850, atk: 365, def: 106, spd: 124, crit: .32, critDmg: 1.94 },
     passive: {
       name: '以杀证道', key: 'luohou_slaughter',
-      desc: '招式无视60%防御。亲手击杀敌人或其他队友阵亡时，后续招式伤害提高20%，持续至战斗结束。每名单位只计1次，最多5层。在场时，其他队友受疗和防御增益降低30%。',
+      desc: '招式无视75%防御。亲手击杀敌人或其他队友阵亡时，后续招式伤害提高20%，持续至战斗结束。每名单位只计1次，最多5层。在场时，其他队友受到的治疗、护体和八卦阵减伤各降低30%，不影响护盾和复活。',
     },
     basic: {
       id: 'luohou_basic', name: '弑神枪', kind: 'basic', target: 'front_enemy',

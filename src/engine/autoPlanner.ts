@@ -133,7 +133,9 @@ function unitValue(state: BattleState, u: BattleUnit, urgency: number): number {
     value += (u.creationStacks * .018 + (u.creationStacks >= 3 ? .05 : 0))*protection;
     if (u.creationStacks >= CREATION_MAX) value += hp < .45 ? .36 : .15;
   }
-  value += u.rage / 100 * .16 + (u.rage >= 100 ? (boss ? .25 : .09) : 0);
+  // Only a living, unsealed caster can cash in a full rage bar.
+  const ready = u.rage >= 100 && !getStatus(u,'seal') && !getStatus(u,'stun');
+  value += u.rage / 100 * .16 + (ready ? (boss ? .25 : .09) : 0);
   for (const s of u.statuses) {
     if (!s.turns) continue;
     // Only persistent effects survive into this evaluation (the engine ticks durations).
@@ -300,7 +302,10 @@ function chooseExchange(state: BattleState, plan: AutoPlan, singles: Map<string,
     const covered = caster && (caster.plannedAction === 'ultimate' || getStatus(caster, 'stun'));
     const protect = reserveCost(state, card);
     if (protect > .7) continue;
-    const value = (singles.get(card.uid) ?? -.12) + protect - (covered ? .14 : 0);
+    // A dormant guardian cannot trigger on this intent. Prefer cycling it
+    // to burying a live attack, even when both are unaffordable this turn.
+    const dormant = card.category==='guardian' && !possibleGuardian(state,card);
+    const value = (singles.get(card.uid) ?? -.12) + protect - (covered ? .14 : 0) - (dormant ? .18 : 0);
     if (value < weakest) {
       weakest = value;
       plan.tuckUid = card.uid;
@@ -344,7 +349,8 @@ function* lookAhead(
     plan.explored++;
     yield;
     if (line === lines[0] && count === teamSize && firstSurvival === teamSize) return;
-    if (value > best + .25 && allies(line.arena) >= firstSurvival && count > survivors) {
+    if (allies(line.arena) >= firstSurvival && (count > survivors && value > best - .35 ||
+        count === survivors && value > best + .25)) {
       best = value;
       survivors = count;
       plan.sequence = line.sequence;
@@ -388,9 +394,11 @@ export function* searchTurn(
       pressure += u.atk * (1 + enemyAttackBonus(state.round));
     }
   }
-  const finalists = advance && cards.length > 1 && threats > 1 && pressure > 0
+  const finalists = advance && cards.length > 1 && (pressure > 0 && threats > 1 || risk && threats > 0)
     ? new Map<number, Finalist>() : null;
-  const reserve = 1 - thunderRatio(state.round);
+  // Saving a charge has little value when a lethal intent or thunder
+  // will deny its owner the next turn. Keep the same search budget.
+  const reserve = (1 - thunderRatio(state.round)) * (risk && state.round >= THUNDER_START_ROUND - 3 ? .76 : 1);
   const marshal = initial.units.find(u => u.team === 'player' && u.alive && u.deityId === 'jiang_ziya');
   const evaluate = (s: BattleState, sequence: string[]) => {
     const arena = s.winner ? s : publicPosition(s, risk);

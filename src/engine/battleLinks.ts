@@ -19,7 +19,7 @@ export function corePressure(id:string, atk:number, crit:number, critDmg:number,
 }
 
 export const LINK = {bonus:.12, max:3, threshold:.35, rescue:.18, healthy:.70, rage:22, release:1, rescueRage:35};
-export const DUEL = {bonus:.20, defPen:.03, max:5, price:.10};
+export const DUEL = {bonus:.20, defPen:.09, max:5, price:.10};
 export const RESERVE = {bonus:.08, max:3};
 
 // Repeatable sources only. One-off guardian shields are too hand-dependent

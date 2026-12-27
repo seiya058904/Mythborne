@@ -321,7 +321,7 @@ export class BattleScroll {
   // more room than one strike, especially after a late party-wide transfer.
   readingTime(events:Receipts,caster:string,gl:Pick<GlEngine,'width'|'height'>) {
     const {notes,value}=closeOfCast(events,caster);
-    return value ? Math.min(4.2,Math.max(1.54,notePages(notes,gl.width,gl.height).length*.98)) : 0;
+    return value ? Math.min(4.2,Math.max(1.32,notePages(notes,gl.width,gl.height).length*.98)) : 0;
   }
 
   sync(gl: GlEngine, units: readonly Identity[], brief: ActionBrief | null, visible: boolean, reduced: boolean) {

@@ -65,6 +65,12 @@ describe('三十二将',()=>{
 });
 
 describe('西方二圣与玉皇大帝',()=>{
+  it('同心愿开场只护住两位友军，满血不额外回怒',()=>{
+    const {state,hero,allies,entry}=arena('xifang',undefined,1,false,'yang_jian');
+    expect(allies.map(getShieldTotal)).toEqual([getEffectiveAtk(state,hero),getEffectiveAtk(state,hero)]);
+    expect(entry.some(e=>e.type==='rage'&&e.delta===15)).toBe(false);
+  });
+
   it('七宝拂尘出手攻击，另一人给最低血比友方护盾',()=>{
     const {state,hero,allies:[,ally],foes:[foe]}=arena('xifang',undefined,1,false,'yang_jian');
     expect(getShieldTotal(hero)).toBe(getEffectiveAtk(state,hero));
@@ -157,6 +163,36 @@ describe('东皇钟与鲲鹏反击',()=>{
         amount:Math.round(hits[i].shieldAbsorbed*(awakened?.80:.50))});
     }
     expect(hero.rage).toBe(awakened ? 48 : 0);
+  });
+
+  it.each([false,true])('仅证道东皇在首次反震时护住同列后排，证道=%s',awakened=>{
+    const {state,hero,allies:[,ally]}=arena('donghuang',invaders,4,awakened,'yang_jian');
+    ally.slot=3;
+    play(state);
+    const events=executeArenaRound(state);
+    const wards=events.filter(e=>e.type==='shield'&&e.sourceUid===hero.uid&&e.targetUid===ally.uid);
+    expect(wards).toHaveLength(awakened?1:0);
+    if(awakened)expect(wards[0]).toMatchObject({amount:Math.round(hero.maxHp*.16)});
+  });
+
+  it('开天劲已满仍可受击回怒，多次承伤只触发一次',()=>{
+    const {state,hero}=arena('pangu',invaders);
+    hero.bastion=4;
+    const events=executeArenaRound(state);
+    expect(hero.bastion).toBe(4);
+    expect(events.filter(e=>e.type==='rage'&&e.targetUid===hero.uid&&e.delta===12)).toHaveLength(1);
+  });
+
+  it('鲲鹏同人数先收残血后排，护盾足够就优先追击辅助',()=>{
+    const foes=[...invaders];
+    foes[3]='guanyin';
+    const {state,foes:units}=arena('kunpeng',foes);
+    const low=units[4];
+    low.hp=1;
+    const targets=()=>previewCardPlay(state,state.hand[0].uid).targetUids;
+    expect(targets()).toContain(low.uid);
+    grant(low,'shield',low.maxHp);
+    expect(targets()).toContain(units[3].uid);
   });
 
   it('东皇钟群体封法削怒，首领按霸体规则转为减益',()=>{

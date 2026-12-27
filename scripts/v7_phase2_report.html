@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light">
+<title>封神录 · 第二阶段精修与实战阵谱</title>
+<style>
+@font-face{font-family:Ma;src:url(@@BRUSH@@)}
+@font-face{font-family:MaX;src:url(@@EXTRA@@)}
+:root{--ink:#102f30;--deep:#071d21;--jade:#116858;--paper:#f6f1e6;--sand:#eae1ce;--gold:#debb78;--seal:#a13b28;--line:#c8b89788;--brush:Ma,MaX,KaiTi,serif;--base:"Microsoft YaHei UI","PingFang SC",sans-serif}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:65px}body,h1,h2,h3,h4,ul,figure,p,dl,dd{margin:0}
+body{background:var(--paper);color:var(--ink);font:16px/1.8 var(--base);font-variant-numeric:tabular-nums}
+button,input,select{font-family:inherit;color:inherit;font-size:14px}button,select,summary{cursor:pointer}
+a{color:inherit;text-decoration:none}a:hover,summary:hover{color:var(--seal)}
+button,a,input,summary,select{touch-action:manipulation}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #cf7a24;outline-offset:2px}
+button{border:0;background:none}img{display:block;max-width:100%}strong{font-weight:700}
+.wrap{width:min(1136px,89vw);margin:auto}.top{background:var(--deep);color:#fff5db;position:relative;isolation:isolate;overflow:hidden}
+.top:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#061b1efc 15%,#071e21 32%,#071d21b0 46%,transparent 67%),linear-gradient(0deg,#071d21 0%,transparent 20%,transparent 86%,#071d21a1)}
+.cover{position:absolute;right:max(-1vw,calc(50vw - 730px));top:49%;transform:translateY(-48%);width:clamp(960px,103vw,1500px);max-width:none;z-index:-2;mask-image:linear-gradient(90deg,transparent 37%,#000 59%)}
+.head{display:flex;align-items:center;gap:12px;color:var(--gold);font:bold 12px Georgia;letter-spacing:3.5px}.head:before,.head:after{content:"";height:1px;background:currentColor;opacity:.55;width:34px}
+.head:after{width:70px}.top .wrap{padding-top:clamp(40px,6vw,87px);padding-bottom:60px}
+h1{font:clamp(102px,10vw,150px)/1.15 var(--brush);letter-spacing:.015em;display:flex;align-items:center;margin:24px 0 5px -6px;color:#f8db97;text-shadow:0 5px #301f0e}
+h1 i{font:23px/1.08 var(--brush);writing-mode:vertical-rl;color:#fdf0cc;background:var(--seal);padding:6px 3px;box-shadow:0 0 0 2px var(--seal),inset 0 0 0 1px #ffe1ac;transform:rotate(4deg);margin-left:8px;text-shadow:none}
+.subtitle{font:clamp(30px,3vw,44px)/1.45 var(--brush);margin-bottom:15px}
+.lead{max-width:min(44vw,523px);color:#d6ded1;line-height:1.9;letter-spacing:.025em}
+.skip{display:inline-flex;align-items:center;gap:15px;color:#fff2d2;border-bottom:1px solid var(--gold);margin-top:22px;font-weight:bold;font-size:15px;line-height:2.25}.skip:hover{color:var(--gold)}.skip+.skip{margin-left:26px;font-weight:400}
+.more{color:var(--gold);font:20px Georgia}
+.metrics{background:#0d302e;color:#f7ecd6;border-top:1px solid #bfa56e63;border-bottom:4px double #bfa56e}
+.metrics .wrap{display:grid;grid-template-columns:repeat(4,1fr);padding:30px 0}
+.metrics article{padding:0 1.6vw;border-left:1px solid #d5b66b61}.metrics article:first-child{border:0;padding-left:0}
+.metrics span{font-size:14px;letter-spacing:.08em}.metrics b{display:block;color:#f4d99a;font:42px/1.35 Georgia,var(--base);white-space:nowrap}.metrics small{color:#b9cec4}
+nav{position:sticky;top:0;z-index:6;background:#f8f4eaed;border-bottom:1px solid var(--line);backdrop-filter:blur(10px)}
+nav .wrap{display:flex;gap:29px;justify-content:space-between;overflow:auto;scrollbar-width:none}
+nav a{flex:none;line-height:58px;border-bottom:3px solid transparent;font-size:15px;letter-spacing:.03em;font-weight:bold}
+nav a.sel{color:var(--seal);border-bottom-color:var(--seal)}.mark{font:25px/56px var(--brush);color:var(--seal)}
+main>section{padding:74px 0 82px}main>section+section{border-top:1px solid var(--line)}
+.tan{background:linear-gradient(155deg,#ece1cc,#f6f0e3 73%)}.night{color:#f5eddd;background:radial-gradient(ellipse at 72% 35%,#153e3b,transparent 56%),#071f23;--line:#d6bc8155;--jade:#9fdac3}
+.eyebrow{display:flex;gap:12px;align-items:center;font-size:14px;font-weight:bold;color:var(--seal);letter-spacing:.16em;margin-bottom:14px}
+.eyebrow:after{content:"";width:85px;height:1px;background:currentColor;opacity:.45}
+.eyebrow b{font:19px/1.5 var(--brush);display:inline-grid;place-items:center;color:var(--paper);background:var(--seal);width:31px;height:31px;padding-left:2px;outline:1px solid var(--seal);outline-offset:2px}
+.night .eyebrow{color:var(--gold)}
+h2{font:clamp(37px,4.34vw,65px)/1.23 var(--brush);letter-spacing:.02em;margin-bottom:15px;text-wrap:balance}
+h3{font:32px/1.3 var(--brush);margin:28px 0 14px}h4{font-size:17px;margin:20px 0 6px;color:var(--jade)}
+p+p{margin-top:12px}.deck{max-width:56em;font-size:17px;line-height:1.95;color:#405752;margin-bottom:26px}
+.night .deck{color:#bed2c9}.note,figcaption,.small{font-size:14px;color:#58655d;line-height:1.8;margin:10px 0}
+.night .note,.night figcaption,.night .small{color:#bdcbbe}
+.hint{margin-top:22px;border-left:3px solid var(--seal);background:#a1763710;padding:14px 20px;color:#544634;font-size:15px}
+.hint b,.verm{color:var(--seal)}.night .hint{color:#e6dcc6;border-left-color:var(--gold);background:#d0bb8910}
+.night .hint b,.night h3{color:#f4d797}
+.split{display:grid;grid-template-columns:1.04fr 1fr;gap:44px;align-items:start}.split>*{min-width:0}
+.rows{display:grid;gap:1px;border-top:1px solid var(--line)}.row{display:grid;grid-template-columns:105px 1fr;gap:18px;padding:16px 0;border-bottom:1px solid var(--line)}
+.row strong{color:var(--jade)}.row span{font-size:15px}
+.tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:22px 0 18px}
+.tools button,select,input{padding:8px 14px;border-radius:3px;line-height:1.65;border:1px solid #b7a47d;background:transparent}
+input{width:145px;max-width:100%}.tools span{font-size:13px}
+.tools button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+.tools button:hover{border-color:#a44932}.night button[aria-pressed=true]{background:#f2d497;color:#182e28;border-color:#f2d497}
+.chart{background:#fffaf09c;padding:23px 25px;border:1px solid var(--line);box-shadow:0 5px 0 #98836017}
+.key{display:flex;gap:20px;align-items:center;font-size:13px;margin-bottom:10px}
+.key span:before{content:"";display:inline-block;width:14px;height:8px;background:var(--jade);margin-right:7px}
+.key span:first-child:before,.old{background:#a17b51}
+.meter{display:grid;grid-template-columns:8.5em 1fr;align-items:center;padding:12px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.3}
+.meter i{display:block;height:9px;min-width:1px}.new{background:var(--jade)}.meter div div{display:grid;grid-template-columns:minmax(0,1fr) 55px;align-items:center;text-align:right;gap:6px;padding:2px 0}
+.val{font-weight:bold;font-size:14px}.muted{color:#715a41}
+.trace{display:flex;gap:2px;height:78px;align-items:end;background:repeating-linear-gradient(to top,transparent 0 24px,#8f87602a 25px 26px);border-bottom:1px solid var(--line)}
+.trace i{flex:1;min-width:1px}.ticks{display:flex;justify-content:space-between;font:13px/2 Georgia}
+.frame{width:100%;cursor:zoom-in;padding:0;border:1px solid var(--line);background:#071b1c;display:block}.frame img{width:100%;height:auto}
+.twins{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.twins figcaption{text-align:center}.pair-demo{display:grid;grid-template-columns:1.1fr .9fr;gap:44px;align-items:start}
+.pair-demo.land{display:block}.pair-demo.land .twins{grid-template-columns:repeat(2,minmax(0,1fr))}.pair-demo.land .story{display:grid;grid-template-columns:1fr 1fr;gap:30px}
+.story h3{margin-top:0}.story .story2{margin-top:28px}.land .story .story2{margin-top:0}
+.tablebox{overflow:auto;scrollbar-width:thin;border-top:2px solid var(--jade);margin:15px 0 10px}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px;line-height:1.58;white-space:nowrap;text-align:right}
+th,td{padding:11px 12px;border-bottom:1px solid var(--line)}th{color:var(--jade);background:#c5ad781c}
+td:first-child,th:first-child{text-align:left;padding-left:8px}
+tbody tr:hover{background:#ab985b15}
+.detail-table{max-height:480px}
+.detail-table th{position:sticky;top:0;z-index:2;background:#eae4d4}
+.detail-table :is(th,td):first-child{position:sticky;left:0;background:#f4efdf;font-weight:bold;z-index:1}
+.detail-table th:first-child{z-index:3;background:#eae4d4}
+.pos{color:var(--jade);font-weight:bold}.neg{color:var(--seal)}
+.sbar{display:inline-block;width:105px;text-align:left;margin-left:10px;background:linear-gradient(to right,transparent 49%,#937743 49% 50%,transparent 50%);height:10px;position:relative}
+.sbar i{position:absolute;top:1px;height:8px;background:var(--jade)}.sbar i.left{background:#be634e}
+details{border-bottom:1px solid var(--line);padding:12px 0}
+summary{font-weight:bold;line-height:1.8;padding:4px 0}
+details[open] summary{margin-bottom:9px;color:var(--seal)}
+ol{padding-left:1.5em}.rankers{display:grid;grid-template-columns:repeat(5,1fr);gap:15px;margin:22px 0}
+.rankers div{padding:12px 0;border-top:1px solid var(--line)}.rankers b{display:block;font:24px/1.65 var(--brush);color:var(--ink)}.rankers small{font-size:14px;display:block}
+.rankers em{font:32px Georgia;color:var(--seal);margin-right:6px}
+.layout{border-top:1px solid var(--line);padding:23px 0;display:grid;grid-template-columns:.78fr 1fr;gap:32px}
+.formation{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;background:radial-gradient(ellipse,#38665666,transparent 70%);padding:14px 0}
+.formation b{font:clamp(19px,2.1vw,30px)/2.3 var(--brush);text-align:center;color:#f4d697;border:1px solid #ac905e91;background:#081b1d91;white-space:nowrap}
+.formation b:nth-child(n+4){color:#d3ebe2;border-color:#86beab88}
+.layout .row{grid-template-columns:62px 1fr}.layout h3{margin-top:0}.builds{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.builds button{font-size:16px;font-weight:bold;padding:14px 8px}.builds small{font-size:13px;font-weight:400;display:block}
+.guide{display:grid;grid-template-columns:1.25fr 1fr;gap:48px}.guide img{max-width:100%}
+.cases{display:grid;grid-template-columns:1fr 1fr;gap:0 26px}.cases article{border-block-start:1px solid var(--line);padding:16px 0}
+.cases article p{font-size:15px;line-height:1.7}.cases article b{color:var(--jade);display:block}
+.cases article del{color:#865e46;text-decoration-color:#ae79688c;font-size:14px}
+footer{background:var(--deep);color:#d7dacc;padding:42px 0 46px;overflow-wrap:anywhere;font-size:14px}
+footer .wrap>div{display:flex;align-items:center;justify-content:space-between}footer strong{font:32px var(--brush);color:var(--gold)}
+footer summary:hover,footer details[open] summary{color:var(--gold)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+dialog{background:#061e21;border:1px solid #99805f;padding:12px;max-width:96vw;color:white}
+dialog::backdrop{background:#030b0dda}dialog button{font-size:16px;padding:6px 14px;color:#ffe0a5;float:right}dialog img{max-height:82vh;max-width:90vw;object-fit:contain}
+@media(max-width:960px){
+ .top .wrap{padding:48px 0}.lead{max-width:51vw}.top:after{background:linear-gradient(90deg,#071d21 23%,#071d21d6 44%,transparent 79%)}
+ .cover{right:-9%}.metrics b{font-size:34px}.metrics article{padding:0 10px}
+ .split,.guide,.pair-demo{gap:25px}.wrap{width:92vw}.rankers{grid-template-columns:repeat(3,1fr)}
+ .meter{grid-template-columns:7.2em 1fr}.chart{padding:15px}
+}
+@media(max-width:760px){
+ .top .wrap{padding:42px 0 32px}.wrap{width:89vw}body{font-size:15px}
+ .head{font-size:10px;letter-spacing:2px}.head:before{width:18px}.head:after{display:none}
+ .cover{width:min(136vw,930px);min-width:420px;top:0;right:-12%;transform:translateY(-10%);mask-image:linear-gradient(90deg,transparent 42%,#000 61%)}
+ .top:after{background:linear-gradient(0deg,#071d21 0%,#071d21 39%,#071d21c0 50%,transparent 72%),linear-gradient(90deg,#071d21 20%,#071d21c9 41%,transparent 72%)}
+ h1{font-size:15vw;margin:34px 0 6px -4px}h1 i{font-size:15px;margin-left:2px}
+ .subtitle{width:46%;font-size:clamp(24px,5vw,39px);line-height:1.27;margin-bottom:clamp(58px,12vw,110px)}
+ .lead{max-width:none;font-size:14px}.skip{margin-top:13px}.metrics .wrap{grid-template-columns:repeat(2,1fr);gap:20px 0;padding:22px 0}
+ .metrics article:nth-child(odd){padding-left:0;border:0}.metrics article{padding-left:16px;padding-right:0}
+ .metrics span{font-size:13px}.metrics small{font-size:12px;display:block}.metrics b{font-size:clamp(27px,7.2vw,34px)}
+ nav .wrap{width:auto;padding-inline:5.5vw;gap:25px}.mark{display:none}nav a{font-size:14px;line-height:48px}
+ main>section{padding:46px 0}h2{font-size:36px}h3{font-size:27px}.deck{font-size:16px}h2,h3{text-wrap:balance}
+ .split,.guide,.pair-demo,.layout,.cases,.pair-demo.land .story{grid-template-columns:1fr;gap:19px}
+ .pair-demo.land .twins{grid-template-columns:1fr}.twins{gap:8px}
+ .tools{gap:6px}.tools button,select,input{padding:8px 10px}.rankers{grid-template-columns:1fr 1fr;gap:8px}
+ .row{grid-template-columns:5.2em 1fr;gap:12px;font-size:14px}.row span{font-size:14px}
+ .layout .row{grid-template-columns:3em 1fr}.builds{grid-template-columns:1fr 1fr}
+ .formation{gap:5px}.formation b{font-size:5vw}.cases{gap:0}.hint{padding:12px 15px}
+ td,th{padding:10px 9px;font-size:13px}.key{font-size:12px}.meter{font-size:13px}.chart{padding:13px}
+}
+@media(max-width:376px){
+ .subtitle{font-size:6.05vw;margin-bottom:50px}.head{letter-spacing:1px;font-size:9px;gap:6px}
+ .metrics b{font-size:7vw}.metrics span{font-size:12px}.metrics article{padding-left:9px}
+ .skip{font-size:14px;gap:8px}.skip+.skip{margin-left:16px}.builds button{font-size:14px;padding-inline:3px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{nav,.tools:not(.builds),dialog{display:none}.tablebox{max-height:none;overflow:visible}main>section{break-inside:auto}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style></head>
+<body id="start">
+<header class="top"><img class="cover" data-photo="home" alt=""><div class="wrap">
+<div class="head">MYTHBORNE　/　VOL. II</div>
+<h1>封神录<i>二卷</i></h1>
+<p class="subtitle">第二阶段精修与实战阵谱</p>
+<p class="lead">从首页第一帧，到无尽试炼第 410 重。沿用原版单卡战力，重看每位神将在战场上能为队友做什么。</p>
+<a class="skip" href="#teams">翻阅巅峰阵谱 <span class="more">↘</span></a><a class="skip" href="#roster">查将、宝、卷 <span class="more">↘</span></a>
+</div></header>
+<div class="metrics"><div class="wrap" id="metrics"></div></div>
+<nav><div class="wrap"><a class="mark" href="#start">封神录</a><a href="#warm">首屏</a><a href="#play">演武</a><a href="#roster">战力</a><a href="#mind">出牌与荐阵</a><a href="#teams">阵谱</a><a href="#rolls">寻仙</a><a href="#words">界面与文案</a><a href="#audit">验收</a></div></nav>
+<main>
+<section id="warm"><div class="wrap">
+<div class="eyebrow"><b>壹</b> 启卷 · 冷启动</div>
+<h2>封神录亮起之后</h2>
+<p class="deck" id="coldlead"></p>
+<div class="tools" id="device"><button>竖屏模拟 · 4 倍节流</button><button>桌面 · 不节流</button></div>
+<div class="split"><div class="chart">
+<div class="key"><span>第一阶段</span><span>本轮</span>单位为毫秒</div><div id="bars"></div>
+<p class="small">每行单独缩放，越短越好。首页出现计入开场等待，战斗就绪从首页出现起计。</p>
+<h4>首页前 2.2 秒，卡顿出现在哪里</h4><div id="trace"></div>
+<p class="small">两次代表记录按相同比例绘制，每格显示该 50 毫秒内结束的最长一帧。长帧跨过多格时，中间没有新帧。</p>
+</div><div>
+<h3 style="margin-top:0">第一下点击，拆开看</h3>
+<div id="views"></div><p class="note">计时从页面收到点击开始，到内容可见后的下一次动画帧。这是绘制机会的近似值。图中“立即进设置”还包含自动化定位、等待按钮稳定和派发输入的时间。</p>
+<div class="rows">
+<div class="row"><strong>开场期间</strong><span>设置脚本与卷轴底图并行准备，底图未就绪时用纸色托住正文。开场遮罩退去前先绘制首页，并预绘暴击字形与电弧。</span></div>
+<div class="row"><strong>看首页时</strong><span>把模块初始化分散到空闲帧。战斗图集改由浏览器从二进制数据异步解码。触控端先用一条队列，桌面先用两条。</span></div>
+<div class="row"><strong>准备出征</strong><span>进入战役后再加两条解码队列。点击出征时防止重复提交，等待超过 240 毫秒给出提示。失败后可在原页重试。</span></div>
+</div></div></div>
+<div class="hint" id="coldnote"></div>
+</div></section>
+<section class="night" id="play"><div class="wrap">
+<div class="eyebrow"><b>贰</b> 演武 · 从命中到下一招</div>
+<h2>收招快一点，数字多留一眼</h2>
+<p class="deck">雷震子一招命中六人、共十二击。窄屏从第一名受击者就按群攻预留空间，多段小计跟着目标，整招合计留在卷轴。横屏高度不足时，收紧数字上浮幅度和电弧范围。</p>
+<div class="tools" id="battleChoice"><button>竖屏</button><button>横屏</button><button>桌面</button><span>点画面可放大</span></div>
+<div class="pair-demo" id="demo"><div class="twins" id="fightShots"></div>
+<div class="story"><div><h3>六人连放绝技</h3><p id="chain"></p><div id="cadence"></div>
+<p class="note">同一后期档，固定种子 3201。压力场景仅把首轮我方怒气设满。计时取相邻起手，包含完整演出。第六人之后不再接招，故有五段间隔。</p></div>
+<div class="story2"><h3>保留命中与停顿</h3>
+<p>单体专属技、重击、群体援护和复活分别留出收势时间。群攻数字保留到最后一次命中后约 2.77 秒的演出时钟，可与下一名神将的蓄力重叠。多页战报按页数另外留时。</p>
+<p id="spacing"></p><p class="note">1 倍速截取相近演出时刻。间距取同一高度相邻数字外框的最小水平距离，不包括外发光。两版取样可能相差数帧，不能据此推断整场无重叠。</p></div>
+</div></div>
+<h3>完整战斗也记最慢一帧</h3>
+<p>桌面 1 倍速下，五段起手间隔共缩短 3.29 秒。竖屏 2 倍速下，六人满怒打完一场从 28.35 秒缩短到 26.55 秒。进入战场之前仍会有一次较慢的绘制。</p>
+<div id="battlePerf"></div><p class="note" id="battleDesc"></p>
+<details><summary>进场速度、显存与复测条件</summary><div id="loadPerf"></div>
+<p class="note">竖屏常规局点出征后，进场等待从 35 毫秒增至 309 毫秒。计入启动和前面的操作，仍提前 388 毫秒进入战场。两段时间分别列出。导航开始到进场包含打开设置、空槽导入与选关。显存为渲染器估算的纹理峰值，未含浏览器解码缓存。自动战斗和压力场次每端各一次，不能把单场差异当作稳定帧率提升。</p></details>
+</div></section>
+<section id="roster"><div class="wrap">
+<div class="eyebrow"><b>叁</b> 点将 · 单卡与全阵</div>
+<h2>单卡战力回到首发版</h2>
+<p class="deck">32 将逐一核对 1 至 50 级与两种形态。与 <code>92a9496</code> 的 3,200 份结果逐项相同，包括分项、专属牌和总战力。满练前三仍是鸿钧 92,387、罗睺 91,187、通天 89,758。养成属性照常参与计算。</p>
+<div class="split"><div>
+<h3>八位神将，八处实战改动</h3>
+<div id="changes" class="rows"></div></div>
+<div><h3>谁更容易帮队伍赢</h3>
+<p>固定五位队友、四件灵宝和四张秘卷，轮换一个阵位。下列名次按同组胜率差排列，兼看 25 级初相与 50 级证道。</p>
+<div class="rankers" id="heroes"></div>
+<div class="rows" id="roles"></div>
+<p class="note">贡献榜只看满练组。输出按每局每轮有效伤害计算，治疗与施盾合计不等同于挡下的伤害。挡伤、增伤和控场各用战报独立统计，量纲不同，不能相加。</p>
+</div></div>
+<h3>只改一项，带来多少胜场</h3>
+<p id="isolated"></p><div id="mechanics"></div>
+<p class="note">每组保留同样的队友、关卡、种子和出牌算法，只把表中这一项换回第一阶段规则，再跑一次。敌我若有同名角色，双方都用同一规则。分级列给出各档胜场变化。每轮伤害按单局先除以轮数，再跨局取平均，只统计该神将。样本取自下方轮换和评分实验，不能与整版结果相加。</p>
+<div class="hint"><b>伤害更高，胜负未必改变</b>　悟空每轮伤害提高 17.5%，288 场只多赢 2 场。刑天每轮多打 5.9%，胜场反而少了 2 场。草人费用更低，320 局中却有 6 场转胜、9 场转败。保留降费给手动救场留出灵力，自动出牌的收益仍需观察。</div>
+<h3>换位实录 · 全部 74 项</h3>
+<p>“同组差”比较本轮候选与同阵位全部可选项的平均胜率。正值代表这批搭配中更容易赢。“前后胜率”包含队友、对手和出牌变化，不能直接算作某一张卡的强化幅度。</p>
+<div class="tools" id="items"><button>神将 32</button><button>灵宝 24</button><button>秘卷 18</button>
+<select aria-label="排序" id="order"><option value="lift">按同组差</option><option value="win">按新胜率</option><option value="power">按单卡战力</option></select>
+<input id="filter" type="search" placeholder="输入名称" aria-label="搜索候选名称"><span id="count" aria-live="polite"></span>
+</div>
+<div id="board"></div>
+<p class="note">按等级分栏的是各组新胜率。候选若已在固定队伍中，该组不再重复上场，因此各行样本数不同。手机可左右滑动表格。</p>
+<div class="hint"><b>换宝和换卷时</b>　造化玉碟、开天斧、三十六品混沌青莲在轮换组领先。秘卷里九曲黄河阵和移形换影排在前两位。对手锁列时移形更有用，靠减攻减防撑过首轮可选九曲。下方阵谱还给出固定整队后的换牌实测。</div>
+<h3>全阵战力能选对更强的组合吗</h3>
+<div id="ranking"></div>
+<div class="hint"><b>保留的取舍</b>　还原单卡后，同列护盾、群体增攻与回怒、老君成丹的费用和循环条件都计入全阵。换将判断好于只恢复单卡，仍低于第一阶段按实战重排单卡的结果。替身草人诀降到 1 灵力并上调战术估值，秘卷排序小幅退步，不能只看战力决定带哪张。</div>
+<p class="note">另取 10,080 场独立对局，战斗规则固定为本轮。每个同组候选跑相同的 8 场，比较胜场不同的两项。高战力一方胜场更多算命中，战力同分计半次。配对共享队友与敌人，不能当作相互独立的概率样本。</p>
+</div></section>
+<section class="tan" id="mind"><div class="wrap">
+<div class="eyebrow"><b>肆</b> 谋局 · 自动与手动</div>
+<h2>哪一步真正改变了胜负</h2>
+<p class="deck">分别比较整版、只换出牌、只换荐阵。选择阵容影响最大，自动出牌单独带来的胜场变化小得多。</p>
+<div id="compare"></div>
+<div class="split"><div>
+<h3>出牌先保住下一轮</h3>
+<p>有人濒危或遇到首领时，比较最多三条接近的出牌路线。先看这轮会不会丢人，再看下一轮的存活和局势。雷劫前少留一次性牌，满怒却被封法或眩晕的目标不再按能立即开大计价。</p>
+<p>免费换牌优先考虑这轮难以触发的护法。搜索仍限制在 48 次评估，预测时不看抽牌顺序、随机种子和敌方暗牌。测试会在访问这些字段时直接报错。</p>
+<div class="hint"><b>净增 10 胜</b>　只换出牌算法，38 场从败转胜，28 场从胜转败。差距小，尚不足以断言普遍领先。全版本比较包含机制和卡牌变动。</div>
+</div><div>
+<h3>荐阵按实际家底安排</h3><p>高层不再把证道女娲和老君一律当成重复治疗。炼丹考虑神通与灵宝能否同轮打出，阵法只能同时生效一个。针对本关时，锁列、首领群攻、护盾和净化需求会影响带牌。</p>
+<p id="advisory"></p>
+<p class="note">8 组收藏，包含全收集、缺双祖、六种部分收集与部分低练度。无尽 112、149、186、223、260 重，每组每层 10 个种子。两个模式复用题目，分别报告。最小收藏组两模式合计从 43 胜变 42 胜。</p></div></div>
+</div></section>
+<section class="night" id="teams"><div class="wrap">
+<div class="eyebrow"><b>伍</b> 天机 · 无尽阵谱</div>
+<h2>借风稳守，移星冲高</h2>
+<p class="deck">铁扇阵在 181 至 260 重的 120 场抽测中全胜。再上探 261 至 410 重，盘古带移形换影多赢了 14 场。以下四阵可在「出征 → 布阵 → 推荐阵容 → 巅峰与经典」直接选择。</p>
+<div class="tools builds" id="builds"></div>
+<div id="team" aria-live="polite"></div>
+<p class="note">满级证道，灵宝 20 级，正式自动出牌。先做三轮组合与站位搜索，再按两段共 270 场排序。最后从游戏荐阵入口取出四套原阵，各用 240 个新种子再次确认。每层单独开战，未模拟连续爬塔的通关门槛。</p>
+<div class="split"><div><h3>同一阵，只换一张</h3><div id="swap"></div>
+<p class="note">借风魔焰固定其余位置，261 至 410 重逐层同种子实战。移形换影的效果依赖敌方锁定方式，换走老君会失去该队主要治疗与炼丹。不可把这些差异套到所有阵容。</p></div>
+<div><h3>开牌前先看这三件事</h3><div class="rows">
+<div class="row"><strong>敌方锁谁</strong><span>锁列和锁格可以用移形换影躲开。锁将仍会追着人打，护盾更可靠。</span></div>
+<div class="row"><strong>哪位要开大</strong><span>多人只差 30 怒时，天鼓催征能同时推满。已满怒的主攻打专属会保留怒气，却会替掉本轮绝技。</span></div>
+<div class="row"><strong>老君怎么配</strong><span>要全队回 12 怒，先灵宝后神通。要各清 1 个减益，次序倒过来。每轮一次，护法和阵法不能代替神通。</span></div>
+</div></div></div>
+<div class="hint"><b>起步建议</b>　1-1 先结缘悟空，优先培养主攻和能保住全队的人。未集齐双祖可试老君、女娲配通天。无尽第 1 重解锁九曲后再试控怒。后期有了足够道源，再按队伍缺口决定证道顺序。这些是搭配建议，未做全流程最速通关比较。</div>
+</div></section>
+<section id="rolls"><div class="wrap">
+<div class="eyebrow"><b>陆</b> 寻仙 · 双祖与资源</div>
+<h2>更早集齐，双祖仍稀有</h2>
+<p class="deck">空册起步，只开洪荒圣卷。新旧版本各跑一万次，集齐双祖的中位数从 116 卷降至 97 卷，均值从 112.54 卷降至 93.63 卷。多数玩家仍靠定向保底集齐。</p>
+<div class="split">
+<div><h3>定向保底与集齐花费</h3>
+<div id="cost" class="chart"></div>
+<p class="note">全买洪荒圣卷，每卷 420 灵玉、5 张、13 点进度。两项目标共享进度。买够 97 卷最多花 40,740 灵玉，较原来少 7,980。已收录的目标会跳过。</p>
+</div><div><h3>只靠首通，何时能凑齐</h3>
+<div class="rows">
+<div class="row"><strong>通关 5-3</strong><span>从新档顺序打完主线，开掉所有赠卷，7,465 灵玉全投洪荒圣卷，累计 300 点。</span></div>
+<div class="row"><strong>罗睺魔祖</strong><span>第 11 重累计 765 点，达到 750。原来要到第 14 重才够 900 点。</span></div>
+<div class="row"><strong>鸿钧道祖</strong><span>第 19 重累计 1,309 点，达到 1,260。原来要到第 22 重才够 1,500 点。</span></div>
+</div><p class="note">这是预算推算。只计初始资源、各关首次奖励及赠卷，排除复刷、自然提前抽中和其他灵玉消费。未假定新档一定有足够战力连续通关。</p></div></div>
+<h3>概率面板与正式抽取逐项对照</h3>
+<p>同品质普通神将沿用首发权重，未收录加一点。洪荒基础概率不变，罗睺和鸿钧在自然洪荒中分别占 2% 和 1.4%。每 5 张至少一张神品、每 60 张至少一张洪荒的普通保底不会抬高双祖概率。</p>
+<div id="chance"></div>
+<p class="note">每种卷用空册无保底状态独立抽取首张 30 万次。抽取顺序在翻牌排序之前记录。道源是每整卷另判，三档各开 2 万卷。小概率只有数十次命中，抽样误差可见。</p>
+<details><summary>查看每位可招募神将的首张概率与实测</summary><div id="perHero"></div></details>
+<details><summary>三种宝匣、抽牌、暴击、闪避与随机目标</summary><div id="treasureRolls"></div>
+<p class="note">每种宝匣各取 30 万次首件，分母与上表相同。每 6 件出先天至宝及以上，20 件出混沌至宝。定下品阶后，若还有新品，72% 的机会只从未收录池抽，余下 28% 从全池抽。</p><div id="rng"></div>
+<p class="note">20,000 个独立种子，分别验证开手和首轮。鲲鹏初速 150，我方先行动，普攻提速至 188，再承受敌人攻击。赵公明每次四击，目标为三个同规格、不会中途倒下的敌人。</p></details>
+<div class="hint"><b>培养仍需规划</b>　双祖各自从 1 级到 50 级需要 15,680 修为，证道各需 15 道源。其他神将升满需要 7,840 修为。只算固定首通，未消耗时第 36 重累积 15 道源，第 81 重累积 30。保留培养费用，降低的是首次收录门槛。</div>
+</div></section>
+<section id="words" class="tan"><div class="wrap">
+<div class="eyebrow"><b>柒</b> 典藏 · 游戏里的新入口</div>
+<h2>战力卷底，藏着四阵天机</h2>
+<div class="guide"><div>
+<p class="deck">点首页「全阵战力」，滑到卷底，展开「藏 · 卷底有字」。再点阵名就能看到前后排、四件灵宝、四张秘卷和打法。无需解锁，也不影响存档。</p>
+<p>游戏里的阵谱和荐阵共用同一套站位。缺卡时可切换原阵和可用阵容，预览显示替补后的战力。只想调整神将，就保留自己的灵宝和秘卷。</p>
+<h3>看清条件与效果</h3>
+<div class="cases" id="copy"></div>
+<p class="note">上方为改动前的片段或简述，下面为新版表达。新手提示、战场状态、觉醒说明、战力明细与获得途径一起核对。没有逐字改写每条原文。</p>
+</div>
+<div class="twins"><figure><button class="frame"><img data-photo="secret" loading="lazy" alt="天机阵谱首阵"></button><figcaption>战力卷底 · 天机阵谱</figcaption></figure>
+<figure><button class="frame"><img data-photo="lineup" loading="lazy" alt="原阵与替补预览"></button><figcaption>巅峰与经典 · 原阵视角</figcaption></figure></div>
+</div>
+<h3>从首页到出征</h3>
+<div class="tools" id="gallery"><button>设置</button><button>寻仙</button><button>修行</button><button>布阵</button><button>战场</button><button>首页</button></div>
+<figure><button class="frame"><img id="screen" alt="游戏内实际画面" style="max-height:560px;object-fit:contain"></button><figcaption id="caption"></figcaption></figure>
+</div></section>
+<section id="audit"><div class="wrap">
+<div class="eyebrow"><b>捌</b> 核验 · 复现与边界</div>
+<h2>哪些已经验证，哪些仍待实机</h2>
+<div class="split"><div id="proof" class="rows"></div>
+<div><p class="deck">浏览器用隔离配置，导入只在空槽进行。桌面显卡的触控模拟无法代替实体手机的显存、散热、触控延迟或浏览器合成差异。</p>
+<p>冷启动每版本每设备开 5 次全新浏览器进程。3 次先静置首页，另 2 次立即打开设置。系统文件缓存、显卡驱动缓存和局域网以外的网络条件未受控。战斗测试使用高画质，触控 DPR 2、无 CPU 节流，截图为 DPR 1。</p>
+<p class="hint" id="pending"></p>
+</div></div>
+<details><summary>对照分组与验证方式</summary>
+<p>战力基准取 92a9496。性能基线为第一阶段 opt2，实战旧引擎取 faed56f。神将单卡核对使用两个完整引擎的同一输入，覆盖 1 至 50 级的初相与证道，也包含正常玩法无法提前证道的组合。第一阶段的装备校准保留，V6.1 经典阵容只保留带版本的历史标记。</p>
+<p>先做 12,096 场探索，再换种子做 12,096 对前后比较。每类每档 12 个阵容块，固定其余位置。旧引擎先用独立对局找难度附近的四档无尽关卡，每档两个种子。使用正式战斗逻辑与自动出牌。胜场差同时包含敌我双方变动。</p>
+<p>出牌实验固定新战斗规则，仅切换决策模块。荐阵实验采用两版各自的首选可上阵方案，统一在新引擎执行。全阵估值另用 10 个新阵容块每档每类。只复原单卡一列使用第一阶段全阵公式和恢复后的单卡输入。</p>
+<p>高层搜索从前期轮换表现较好的阵容起步，在 20 位神将、10 件灵宝、12 张秘卷的池子内随机换位与换牌。三轮分别评估 180、128、80 套候选，筛选时兼顾胜负、剩余气血和胜局轮数。复验包含站位近邻与对照阵，可能出现重复组合。四套原阵的最后复查来自实际推荐结果，没有穷举所有合法牌组。</p>
+</details>
+<details><summary>构建、证据目录与离线包校验值</summary><div id="manifest"></div></details>
+</div></section>
+</main>
+<footer><div class="wrap"><div><strong>封神录</strong><a href="#start">回到卷首 ↑</a></div>
+<p>第二阶段精修记录　·　本地构建与离线验证　·　未发布</p>
+<details><summary>字体与素材</summary><p>报告内图片来自本地游戏运行截图。第三方素材归属见项目 THIRD_PARTY_LICENSES.md。</p><pre>@@OFL@@</pre></details>
+</div></footer>
+<dialog id="zoom"><button aria-label="关闭大图">关闭　×</button><img alt="放大游戏画面"></dialog>
+<script>
+const D=@@DATA@@;
+const $=id=>document.getElementById(id), html=(id,s)=>$(id).innerHTML=s, fmt=x=>x.toLocaleString('zh-CN'), num=x=>Number(x.toFixed(2)), pc=x=>num(100*x)+'%', signed=x=>(x>0?'+':'')+num(x), gap=(a,b)=>num((b-a)*100);
+const names=Object.fromEntries(D.lines.map(x=>[x.id,x.name]));
+const table=(head,rows,deep=false)=>'<div tabindex="0" class="tablebox '+(deep?'detail-table':'')+'"><table><thead><tr>'+head.map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(line=>'<tr>'+line.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+const rows=a=>a.map(([k,v])=>'<div class="row"><strong>'+k+'</strong><span>'+v+'</span></div>').join('');
+function tabs(id,fn,init=0){
+ const buttons=[...$(id).querySelectorAll('button')];
+ function pick(i){buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)));fn(i)}
+ buttons.forEach((b,i)=>b.onclick=()=>pick(i));pick(init)
+}
+function bars(title,a,b){
+ return '<div class="meter"><strong>'+title+'</strong><div>'+[a,b].map((v,i)=>'<div><i class="'+(i?'new':'old')+'" style="width:'+100*v/Math.max(a,b)+'%"></i><span class="'+(i?'val':'muted')+'">'+fmt(v)+'</span></div>').join('')+'</div></div>'
+}
+const [A,B]=D.cold[0],diff=D.rotation.wins[1]-D.rotation.wins[0];
+html('metrics',[
+ ['首页最慢一帧',B.peak+' ms','竖屏节流，原 '+A.peak+' ms'],
+ ['单卡基准复原','3,200 / 3,200','32 将 × 50 级 × 2 形态'],
+ ['同种子多赢','+'+diff+' 场','新旧各 12,096 场'],
+ ['双祖集齐中位数','97 卷','仅开洪荒圣卷，原 116 卷']
+].map(([title,value,detail])=>'<article><span>'+title+'</span><b>'+value+'</b><small>'+detail+'</small></article>').join(''));
+html('coldlead','竖屏节流模拟中，首页出现后最慢一帧从 '+A.peak+' 毫秒缩到 '+B.peak+' 毫秒。开场多用了 '+(B.ready-A.ready)+' 毫秒。立即打开设置时，等待主要减少在点击事件送达之前。');
+tabs('device',i=>{
+ const [a,b]=D.cold[i];
+ html('bars',[['开场到首页','ready'],['首页最慢一帧','peak'],['立即进设置','immediate'],['战斗资源就绪','battle']].map(([label,key])=>bars(label,a[key],b[key])).join(''));
+ html('trace',[a,b].map((v,j)=>'<div class="trace">'+v.sample.map((x,k)=>'<i title="'+k*50+' ms  ·  '+x+' ms" class="'+(j?'new':'old')+'" style="height:'+Math.max(0,x/600*100)+'%"></i>').join('')+'</div>').join('')+'<div class="ticks"><span>0</span><span>1.1 s</span><span>2.2 s</span></div>');
+ html('views',table(['首次打开','原来 / ms','本轮 / ms'],['设置','神将','寻仙','出征'].map((name,j)=>[name,a.panel[j],b.panel[j]])));
+ html('coldnote','<b>'+['390 × 844，DPR 2，CPU 四倍节流','1440 × 810，DPR 1，未节流'][i]+'</b>　首页静置时，超过 33.4 毫秒的帧数中位数从 '+a.long+' 次变为 '+b.long+' 次。其他页面首次点击后的开销未普遍下降。冷启动走本机 HTTP，未覆盖公网弱网和实体手机。')
+});
+const shots=(photo,caption)=>'<figure><button class="frame"><img src="'+D.photos[photo]+'" alt="'+caption+'"></button><figcaption>'+caption+'</figcaption></figure>';
+tabs('battleChoice',i=>{
+ const w=[390,844,1440][i];$('demo').classList.toggle('land',i!==0);
+ html('fightShots',shots('old'+w,'原来 · '+w+' px')+shots('live'+w,'本轮 · '+w+' px'));
+ const oldGap=D.spacing['old'+w],newGap=D.spacing['live'+w];
+ html('spacing',w+' 像素宽的画面里，六个伤害数字之间的最窄空隙'+(oldGap===newGap?'保持在 '+oldGap:'从 '+oldGap+' 增至 '+newGap)+' 像素。');
+ const [a,b]=D.battles[i?3:2],sum=x=>x.gaps.reduce((s,v)=>s+v,0);
+ html('chain','2 倍速下，五段间隔合计从 '+num(sum(a)/1000)+' 秒缩到 '+num(sum(b)/1000)+' 秒，减少 '+pc(1-sum(b)/sum(a))+'。'+(i===1?'横屏仅取画面，时间来自桌面。':''));
+ html('cadence',table(['出招者','原来 / ms','本轮 / ms'],['雷震子','孙悟空','女娲','闻仲','敖丙'].map((x,j)=>[x,a.gaps[j],b.gaps[j]])))
+});
+const labels=['竖屏 · 常规 2×','桌面 · 常规 2×','竖屏 · 满怒 2×','桌面 · 满怒 2×','桌面 · 满怒 1×'];
+const cmp=(a,b,key)=>a[key]+' → '+b[key];
+html('battlePerf',table(['场景','全程 / 秒','P99 / ms','最慢帧 / ms','进场后最慢帧 / ms','超过 33.4 ms'],D.battles.map(([a,b],i)=>[labels[i],...['sec','p99','peak','inArena','late'].map(k=>cmp(a,b,k))])));
+html('battleDesc','前值为第一阶段。P99 表示 99% 的帧间隔不超过此值。常规战斗都在第 3 轮获胜，出牌从 6 张变为 5 张，时长变化包含策略差异。满怒对照的起手名单、胜负、回合和出牌数相同。出征到结算包含加载。单列的进场后最慢帧从战场出现后开始计。修复前的竖屏常规局，闻仲打出雷暴暴击时曾停顿 '+D.storm+' 毫秒。保留十处原色，分三层绘制渐变，复测整段战斗最长 '+D.battles[0][1].inArena+' 毫秒。');
+html('loadPerf',table(['场景','点击到进场 / ms','导航到进场 / ms','纹理峰值 / MiB'],D.battles.map(([a,b],i)=>[labels[i],...['entry','arrival','gpu'].map(k=>cmp(a,b,k))])));
+
+const changes=[
+ ['罗睺','招式直伤无视防御，从 60% 提至 75%。吸血仍按实际扣血结算。'],
+ ['鲲鹏','快过目标时，招式和反击无视 55% 防御。专属先打人多的一列，再看后排残血与辅助。'],
+ ['孙悟空','每层斗痕的穿防从 3% 提至 9%，五层合计 45%。只计算目标身上的斗痕。'],
+ ['通天','引爆一层剑印的真伤从攻击力的 42% 提至 56%。仍最多三层。'],
+ ['刑天','反击倍率从 78% 提至 112%，无视一半防御。半血及以下仍受每轮次数限制。'],
+ ['盘古','每轮首次扛住招式直伤回 12 怒。护盾承受也算，开天劲满层后仍回怒。'],
+ ['东皇','证道后站前排，每轮首次反震给身后同列队友加自身气血上限 16% 的盾。'],
+ ['西方二圣','轮初从护一人改为护两人，半血及以下的目标另清一个减益并回 15 怒。']
+];
+html('changes',rows(changes));
+const net=r=>r.up-r.down;
+html('isolated','八位神将和一张护法牌合计 '+fmt(D.effect.reduce((a,r)=>a+r.n,0))+' 对实战。替身草人诀由 2 灵力降至 1 灵力，仍是一次性护法。单项对照看改动本身，下一张表看整版表现。');
+html('mechanics',table(['改动项','对局组数','旧规则胜场','新规则胜场','负转胜','胜转负','25 级','50 级','胜场变化','每轮伤害变化'],D.effect.map(r=>[r.name,r.n,...r.wins,r.up,r.down,...r.bands.map(b=>signed(net(b))),'<strong class="'+(net(r)<0?'neg':'pos')+'">'+signed(net(r))+'</strong>',r.output===null?'—':signed(r.output)+'%'])));
+const heroes=D.lines.filter(x=>x.kind==='formation').sort((a,b)=>b.lift-a.lift);
+html('heroes',heroes.slice(0,5).map((r,i)=>'<div><em>0'+(i+1)+'</em><b>'+r.name+'</b><small>+'+r.lift+' 点</small></div>').join(''));
+html('roles',rows(['输出','治疗与施盾','实际挡伤','为队友增伤','控场'].map((title,j)=>{
+ const list=[...heroes].sort((a,b)=>b.stats[j]-a.stats[j]);
+ return [title,list.slice(0,3).map(x=>x.name).join('、')+'<br><small>首位每轮 '+fmt(list[0].stats[j])+'</small>']
+}).concat([['资源周转','老君可返灵、炼丹，鸿钧满层后每轮回怒。两者同阵，留意神通与灵宝先后。']])));
+let kind=0;
+function board(){
+ const key=['formation','treasures','scrolls'][kind];
+ const list=D.lines.filter(x=>x.kind===key&&x.name.includes($('filter').value.trim()));
+ const value=x=>$('order').value==='win'?x.wins[1]/x.n:$('order').value==='power'?x.power:x.lift;
+ list.sort((a,b)=>value(b)-value(a));
+ $('count').textContent=list.length+' 项';
+ const single=kind===0;
+ html('board',list.length?table(['名称',...(single?['前版战力','恢复后']:[]),'同组差 / 百分点','前后胜率','25 级','50 级','对局组数'],list.map(x=>{
+ const lift=x.lift,w=Math.min(50,Math.abs(lift)*1.65);
+ return [x.name,...(single?[fmt(x.prev),'<b>'+fmt(x.power)+'</b>']:[]),'<span class="'+(lift<0?'neg':'pos')+'">'+signed(lift)+'</span><span aria-hidden="true" class="sbar"><i class="'+(lift<0?'left':'')+'" style="width:'+w+'%;left:'+(lift<0?50-w:50)+'%"></i></span>',
+ x.wins.map(n=>pc(n/x.n)).join(' → '),...x.bands.map(r=>pc(r.wins[1]/r.n)),x.n]
+ }),true):'<p class="hint">这一类里没有找到，换个名字试试。</p>')
+}
+$('filter').oninput=$('order').onchange=board;
+tabs('items',i=>{kind=i;$('filter').value='';$('order').options[2].disabled=i!==0;$('order').value='lift';board()});
+html('ranking',table(['换位种类','可比配对','首发公式','第一阶段','只恢复单卡','本轮全阵'],D.ranking.map((r,i)=>[['神将','灵宝','秘卷'][i],fmt(r[0]),...r.slice(1).map(x=>x+'%')])));
+html('compare',table(['对照切换项','同种子组数','前版胜场','本轮胜场','胜率变化','负转胜','胜转负'],[D.rotation,D.pilot,...D.advice].map((r,i)=>[
+ ['版本整体','仅出牌算法','按练度荐阵','针对本关荐阵'][i],fmt(r.n),fmt(r.wins[0]),fmt(r.wins[1]),r.wins.map(n=>pc(n/r.n)).join(' → '),r.up,r.down
+])));
+html('advisory','本机在 Node 中生成一组推荐方案的耗时中位数从 '+D.adv_ms[0]+' 毫秒变为 '+D.adv_ms[1]+' 毫秒。推荐不在玩家设备上现跑模拟战。');
+const tactics=['先看敌方锁定。留一张移形换影应付锁列，再借老君的灵宝与神通组合给主力补怒。盘古站前排中间护住罗睺。','铁扇把借风送给罗睺。先压住敌人的攻击与防御，再让罗睺打出第一段火伤，联动同列引燃。','罗睺在场会压低其他队友的受疗量，护盾不受影响。用二圣兜住低血队友，把紧急净化留给最危险的一轮。','只需一位始祖。天鼓接通天绝技，借攻击加成引爆剑印。可作为没抽到罗睺时的替代。'];
+html('builds',D.decks.map((d,i)=>'<button>0'+(i+1)+'　'+d.name.replace(' · ','')+'<small>'+ (d.wins[0]+d.wins[1])+' / 270 胜</small></button>').join(''));
+tabs('builds',i=>{
+ const d=D.decks[i], [u,t,s]=d.cards;
+ html('team','<div class="layout"><div><h3>'+d.name+'</h3><p class="note">上行为前排，下行为后排，均从左到右。</p><div class="formation">'+u.map(x=>'<b>'+x+'</b>').join('')+'</div><p>'+tactics[i]+'</p></div><div>'+rows([['灵宝',t.join(' · ')],['秘卷',s.join(' · ')]])+table(['试炼区间','胜场','胜率'],['181–260 重','261–410 重','新种子复查'].map((k,j)=>[k,d.wins[j]+' / '+[120,150,240][j],pc(d.wins[j]/[120,150,240][j])]))+'</div></div>')
+});
+const compare=[['铁扇公主','pangu'],['老君','xifang'],['罗睺','tongtian'],['紫金红葫芦','kaiti_axe'],['混沌钟','chaos_green_lotus'],['九曲黄河阵','art_shift_formation'],['落魂咒','guard_tishen'],['天鼓催征','array_wuxing']];
+html('swap',table(['借风原阵 '+D.summit[1]+' 胜','换后胜场','相差'],compare.map(([caption,k])=>[caption+' → '+names[k],D.summit[k],signed(D.summit[k]-D.summit[1])])));
+const odds=D.odds;
+html('cost','<div class="key"><span>第一阶段</span><span>本轮</span>单位为卷</div>'+['罗睺 · 最迟','鸿钧 · 最迟','集齐 · 平均'].map((k,j)=>bars(k,...odds.cycles.map(a=>num(j===2?a[j].mean:a[j].max)))).join('')+
+table(['单张自然概率','原来','本轮'],[['罗睺魔祖','0.024%','0.032%'],['鸿钧道祖','0.016%','0.0224%']]));
+const packs=['玄鹤灵卷','紫霄仙卷','洪荒圣卷'],keys=['bronze','epic','primordial'];
+const probability=p=>Number((100*p).toFixed(4))+'%';
+function measured(x){return probability(x.chance)+' / '+probability(x.k/odds.n)}
+html('chance',table(['理论 / 实测','自然洪荒','罗睺','鸿钧','每卷道源'],keys.map((key,i)=>{
+ const rolls=odds.heroes[key].filter(x=>x.rarity===4),sum=k=>rolls.reduce((v,x)=>v+x[k],0);
+ return [packs[i],measured({chance:sum('chance'),k:sum('k')}),...rolls.slice(-2).map(measured),odds.bonus[key].map(pc).join(' / ')]
+})));
+html('perHero',table(['理论 / 实测',...packs],odds.heroes.primordial.map(x=>[names[x.id],...keys.map(k=>measured(odds.heroes[k].find(y=>x.id===y.id)))]),true));
+html('treasureRolls',table(['理论 / 实测','后天灵宝','先天灵宝','先天至宝','混沌至宝'],Object.values(odds.relics).map((v,i)=>[['后天秘匣','先天宝匣','鸿蒙混沌匣'][i],...['postnatal','innate','supreme','chaos'].map(key=>measured({chance:v.weights[key]/100,k:v.k[key]||0}))])));
+const {size,counts,deck}=D.rng, hand=Object.values(deck);
+html('rng',table(['场景','理论','实测'],[
+ ['每张进开手','4 / 14',pc(Math.min(...hand)/size)+' – '+pc(Math.max(...hand)/size)],
+ ['悟空暴击','30%',pc(counts.crit/size)],['悟空普攻增攻','50%',pc(counts.buff/size)],
+ ['鲲鹏闪避','37.6%',pc(counts.dodge/counts.hits)],
+ ['神珠三目标','各 1/3',counts.targets.map(x=>pc(x/(size*4))).join(' · ')]
+]));
+html('copy',[
+ ['荐阵','已齐套 · 可直接满配上阵','已集齐 · 按当前练度上阵'],
+ ['缺卡','未得 → 替：白泽','换用白泽'],
+ ['战力','全阵','查看原阵时标明「替补后」'],
+ ['剑印','可被通天绝技/专属引爆，每层造成穿防真伤','通天的绝技或专属技可引爆剑印，每层造成其攻击力 56% 的真实伤害'],
+ ['战斗提示','每轮保留手牌并补至 4 张','没打出的牌会保留，轮初补至 4 张。'],
+ ['寻宝','未收录卡牌更易获得','定下品阶后，若还有未收录的灵宝，72% 的机会只从新品里抽，其余从该品阶全部灵宝里抽。']
+].map(([t,a,b])=>'<article><b>'+t+'</b><del>'+a+'</del><p>'+b+'</p></article>').join(''));
+tabs('gallery',i=>{
+ $('screen').src=D.photos[['settings','packs','collection','plan','hand','home'][i]];
+ $('caption').textContent=['844 × 390 · 设置卷轴','1440 × 810 · 寻仙与保底','390 × 844 · 修行预览','1440 × 810 · 选关与阵容','1440 × 810 · 手动开局','1440 × 810 · 首页'][i]
+});
+html('proof',rows([['自动化',D.tests+' 项测试通过。生产构建、类型检查及离线封装通过。'],
+ ['界面',D.pages+' 次页面截图检查，桌面、竖屏与横屏未检出所查按钮、标题和控件横向溢出。'],
+ ['画质','相同时间与输入下，16 组 WebGL 画面逐像素一致。手牌画布平均绝对误差最大值为 '+num(D.hand)+'。'],
+ ['战斗','极速与局内切速回放的结算和奖励一致。另测手动换牌、出牌、暂停与恢复。'],
+ ['雷劫','新版轮换有 '+fmt(D.thunder)+' 局到达第 31 轮，最晚结束在第 '+D.maxRound+' 轮。保留轮末雷劫、每人三次复活上限和真实胜负。'],
+ ['存档','复核旧进度、空位与空牌组、导入、防覆盖和奖励去重。断图重试与显卡上下文丢失恢复后未重复开战。'],
+ ['离线','断网 Chrome 启动 '+D.offline.coldMs+' 毫秒，通关、下一关、重载均通过。外部请求和页面错误均为零。']]));
+html('pending','<b>还没有消失的问题</b>　首页在节流模拟中仍有百毫秒量级长帧。首次立即出征可能等待资源。战力预测仍有错位，悟空、刑天在随机换将组里低于组均值。没有在实体手机、Safari 或外网部署环境做本轮验证。');
+html('manifest','<pre>'+[
+ 'Chrome '+A.version+' · AMD Radeon RX 7900 XT · Windows','构建 '+D.build,'离线包 SHA-256 '+D.pack,
+ '战斗数据　output/phase2/{holdout,isolated,isolated2,pilot2,advisor,tour,summit,confirm,rating,odds,battleRng}.json',
+ '首访与界面　output/playwright/phase2/{before,checked,menus,old,shots}',
+ '对照战斗　output/playwright/refine/phase2-*.json',
+ '本轮图像与计时取自最终构建。雷暴字面修复前的诊断对照见 phase2-ship-touch.json。',
+ '长局规则测试因招式调整更换两组固定种子，保留超过 35 轮的真实胜局与败局。','完整复现说明　docs/phase2.md'
+].join('\n')+'</pre>');
+document.querySelectorAll('[data-photo]').forEach(img=>img.src=D.photos[img.dataset.photo]);
+document.addEventListener('click',e=>{
+ const img=e.target.closest('.frame')?.querySelector('img');
+ if(img){$('zoom').querySelector('img').src=img.src;$('zoom').showModal()}
+ else if(e.target.closest('#zoom')&&!e.target.matches('img'))$('zoom').close()
+});
+const links=[...document.querySelectorAll('nav a:not(.mark)')];
+function locate(){
+ const n=links.filter(l=>$(l.hash.slice(1)).getBoundingClientRect().top<120).at(-1);
+ if(n&&!n.classList.contains('sel')){
+  const menu=n.parentElement;
+  if(menu.scrollWidth>menu.clientWidth)menu.scrollLeft+=n.getBoundingClientRect().left+n.offsetWidth/2-innerWidth/2;
+ }
+ links.forEach(l=>l.classList.toggle('sel',l===n))
+}
+addEventListener('scroll',locate,{passive:true});locate();
+</script></body></html>

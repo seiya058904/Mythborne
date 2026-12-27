@@ -60,7 +60,7 @@ describe('寻仙 · 单张概率与定向保底', () => {
         const redRate = pack.weights[4]/100;
         expect(roll(1-redRate*.005).pulls.every(p=>p.deityId==='hongjun')).toBe(true);
         expect(roll(1-redRate*.02).pulls.every(p=>p.deityId==='luohou')).toBe(true);
-        expect(roll(1-redRate*.026).pulls.some(p=>primary(p.deityId))).toBe(false);
+        expect(roll(1-redRate*.035).pulls.some(p=>primary(p.deityId))).toBe(false);
       }
     });
 

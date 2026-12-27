@@ -1,5 +1,6 @@
 import { joinGrowth, type GrowthRun } from './growthRun';
 import { PowerDigits } from './powerDigits';
+import { FIELD_NOTES } from '../data/fieldNotes';
 import { DEITIES } from '../data/deities';
 import { SECRET_SCROLLS, SCROLL_CATEGORY_INFO } from '../data/scrolls';
 import { computeSynergies } from '../engine/battleSummaryHelpers';
@@ -28,11 +29,11 @@ export const POWER_AXES = [
 const playHints:Record<string,[string,string?]>={
   hongjun:['每轮叠天道，全队增攻增血，满层回怒','开局全队回怒，满层绝技与专属穿盾'],
   luohou:['击杀或队友阵亡增伤，队友受疗减弱','首次倒下满血复生，复生后伤害更高'],
-  xifang:['接引护全队，准提攻敌阵','绝技与专属给全队净衣并回复12怒'],
-  donghuang:['站前排，受击反震，绝技封法削怒','反震更强，每次反震还会回怒'],
+  xifang:['轮初护住两人，半血及以下再净化回怒','绝技与专属给全队净衣并回复12怒'],
+  donghuang:['站前排，受击反震，绝技封法削怒','反震还会回怒，站前排能护住身后队友'],
   yuhuang:['压低敌方攻势，给队友增攻回怒','绝技与专属给全队蓄势，为下招增威'],
-  kunpeng:['速度越快越能闪避，闪避后反击','闪避后连击两次，盯住同一敌人'],
-  pangu:['前排持盾，替身后队友挡单体攻击','持盾减伤，带开天斧能耗盾增伤'],
+  kunpeng:['快过对手就能穿防，闪避后反击','闪避后连击两次，盯住同一敌人'],
+  pangu:['扛住直伤回怒，前排持盾能替身后挡招','持盾减伤，带开天斧能耗盾增伤'],
   nuwa:['守住主攻，造化满五层能救命','绝技救全队，满契配蓄势可穿盾'],
   laojun:['神通接灵宝能净化，反过来回怒'],
   tongtian:['金系队友能续剑印，绝技来引爆','金系续印，引爆时贯穿同列'],
@@ -41,7 +42,7 @@ const playHints:Record<string,[string,string?]>={
   sun_wukong:['盯住一个敌人，斗痕越多打得越痛','三棒能转火，打完第三棒全队得盾'],
   yang_jian:['后排有盾也挡不住天眼绝技','优先拦截绝技，还能打到同列另一个'],
   nezha:['先点火，专属横扫灼烧最多的一排'],
-  xingtian:['放在前排，半血以下受击必反'],
+  xingtian:['站前排，半血及以下受击必反'],
   hou_yi:['站后排蓄势，用专属收掉后排残敌'],
   zhu_bajie:['站前排反击破甲，专属帮同列净化'],
   ao_bing:['站在主攻同列，轮初给盾和蓄势'],
@@ -111,22 +112,49 @@ export function squadSeal(s:SaveSlotData) {
     <i class="dragon-gem" aria-hidden="true"></i><span>全阵战力</span><strong data-squad-total>${v}</strong></button>`;
 }
 
-export function powerCompare(before:number,after:number,unchanged='持平',changeLabel='') {
+export function powerCompare(before:number,after:number,unchanged='持平',changeLabel='',scope='全阵') {
   const delta=after-before;
   return `<div class="power-compare">
-    ${changeLabel?`<span>预计全阵战力</span><small>${changeLabel}</small>`:'<span>全阵</span>'}
+    ${changeLabel?`<span>预计全阵战力</span><small>${changeLabel}</small>`:`<span>${scope}</span>`}
     <div class="power-pair"><del>${fmt(before)}</del><i>→</i><b>${fmt(after)}</b></div>
     <em class="${delta===0?'':delta>0?'positive':'negative'}">${delta?signed(delta):unchanged}</em>
   </div>`;
 }
 
-export function partyPreview(current:SaveSlotData,draft:SaveSlotData) {
+export function partyPreview(current:SaveSlotData,draft:SaveSlotData,scope='全阵') {
   const before=computeSynergies(current.formation), after=computeSynergies(draft.formation);
   const lost=before.filter(b=>!after.some(a=>a.id===b.id));
   const gained=after.filter(a=>!before.some(b=>b.id===a.id));
-  return powerCompare(formationPower(current).total,formationPower(draft).total) +
+  return powerCompare(formationPower(current).total,formationPower(draft).total,'持平','',scope) +
     lost.map(b=>`<p class="negative">换下${b.members.filter(id=>!draft.formation.includes(id)).map(id=>DEITIES[id].name).join('、')}，${b.name}失效</p>`).join('') +
     gained.map(b=>`<p class="positive">激活${b.name} · ${b.bonusText}</p>`).join('');
+}
+
+function secretLedger() {
+  const names=(ids:readonly string[], entries:Record<string,{name:string}>)=>ids.map(id=>entries[id].name).join('、');
+  return `<details class="field-notes">
+    <summary><b>藏</b> 卷底有字 · 天机阵谱</summary>
+    <div>
+      <h3>天机阵谱</h3>
+      <p>无尽试炼，满级证道、灵宝满级，自动出牌。每阵先在181至260重抽战120场，再从261重逐层试到410重，每层一场。按两段总胜场排，实战还要看对手和练度。</p>
+      <p>打开「布阵」的「推荐阵容」，选「巅峰与经典」，就能用这些阵。缺卡会安排替补，战绩只算原阵。</p>
+      ${FIELD_NOTES.map((t,i)=>`<details>
+        <summary><strong>${'壹贰叁肆'[i]}　${t.name}</strong><small>${t.tour+t.summit} 胜</small></summary>
+        <p>前段 ${t.tour} 胜，后段 ${t.summit} 胜。每排从左到右。</p>
+        <dl>${[
+          ['前排',names(t.formation.slice(0,3),DEITIES)],['后排',names(t.formation.slice(3),DEITIES)],
+          ['灵宝',names(t.treasures,TREASURES)],['秘卷',names(t.scrolls,SECRET_SCROLLS)],
+        ].map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+        <p>${t.tip}</p>
+      </details>`).join('')}
+      <h4>五席点将</h4>
+      <p>在25级初相与50级证道的换将试阵中，按胜率高出同组平均的幅度，前五依次为太上老君、鸿钧道祖、女娲、罗睺魔祖、元始天尊。缺续航看前三，缺破阵看罗睺，敌方增益多就上元始。</p>
+      <h4>炉中有先后</h4>
+      <p>老君在场，每轮能成丹一次。急着放绝技，先灵宝后神通，全队回12点怒气。怕减益拖住队友，就倒过来打，全队各清1个减益。阵法和护法都不能代替神通。</p>
+      <h4>初入无尽</h4>
+      <p>先用首通结缘的悟空打前排，先练主攻和治疗。过无尽第1重后试试九曲黄河阵。若敌方总能抢先开大，可留天鼓催征，等多人差30点怒气以内再打。</p>
+    </div>
+  </details>`;
 }
 
 export function powerLedger(s:SaveSlotData,gl:GlEngine) {
@@ -188,8 +216,9 @@ export function powerLedger(s:SaveSlotData,gl:GlEngine) {
           <span><small>${owner}${category==='deity'?' · 专属牌':category==='treasure'?' · 宝术牌':''}</small>${name}</span>
           <b>${fmt(cardPower(s,category,id).tactic)}</b></div>`;
       }).join('')}</div>
-      <p>神将专属牌与灵宝主动牌计入单卡战力。汇总全阵时统一归入「战术牌库」，不会重复计算。</p>
+      <p>神将专属牌和灵宝主动牌都算入单卡战力。计算全阵时，两者只在「战术牌库」里算一次。</p>
     </section>
+    ${secretLedger()}
   </div>`;
 }
 

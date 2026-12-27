@@ -278,32 +278,46 @@ describe('寻仙与重复收藏', () => {
     expect(complete.roster.hongjun ?? complete.roster.luohou).toBeUndefined();
   });
 
+  it('honours both overdue ancestors in order and preserves earned progress across reloads',()=>{
+    const s=loadOrCreateSlot(0);
+    s.originProgress=1400;
+    expect(saveSlot(s)).toBe(true);
+    for(const id of ['luohou','hongjun']){
+      const old=loadSlot(0)!;
+      expect(old.originProgress).toBe(1400);
+      expect(heroOdds(old,'bronze').rates.find(x=>x.chance===1)?.id).toBe(id);
+      const roll=openBoosterPack(old,'bronze',()=>0);
+      expect(roll.pulls?.filter(x=>x.pityTarget).map(x=>x.deityId)).toEqual([id]);
+    }
+    expect(loadSlot(0)!.originProgress).toBe(1400);
+  });
+
   it('records free and paid progress per hero pack without counting relics, failed purchases or other slots', () => {
     const s=loadOrCreateSlot(0);
-    s.originProgress=884;
+    s.originProgress=734;
     s.jade=0;
     openTreasureVault(s,'postnatal',()=>0);
-    expect(s.originProgress).toBe(884);
+    expect(s.originProgress).toBe(734);
     openBoosterPack(s,'primordial',()=>0);
     const before=structuredClone(s);
-    expect(before.originProgress).toBe(897);
+    expect(before.originProgress).toBe(747);
     expect(openBoosterPack(s,'primordial',()=>0).ok).toBe(false);
     expect(s).toEqual(before);
     expect(openBoosterPack(s,'bronze',()=>0).pulls).toContainEqual({
       deityId:'luohou',isNew:true,growthGained:0,rarity:4,pityTarget:true,
     });
     const midway=loadSlot(0)!;
-    expect(midway.originProgress).toBe(900);
+    expect(midway.originProgress).toBe(750);
     expect(midway.roster.luohou.level).toBe(1);
     expect(midway.roster.boss_luohou).toBeUndefined();
-    midway.originProgress=1499;
+    midway.originProgress=1259;
     midway.jade=420;
     expect(openBoosterPack(midway,'primordial',()=>0).pulls!.filter(p=>p.pityTarget).map(p=>p.deityId))
       .toEqual(['hongjun']);
     const complete=loadSlot(0)!;
-    expect(complete).toMatchObject({jade:0,originProgress:1500,roster:{hongjun:{level:1},luohou:{level:1}}});
+    expect(complete).toMatchObject({jade:0,originProgress:1260,roster:{hongjun:{level:1},luohou:{level:1}}});
     expect(openBoosterPack(complete,'bronze',()=>0).pulls!.some(p=>p.pityTarget)).toBe(false);
-    expect(loadSlot(0)!.originProgress).toBe(1500);
+    expect(loadSlot(0)!.originProgress).toBe(1260);
     expect(loadOrCreateSlot(1).originProgress).toBe(0);
   });
 

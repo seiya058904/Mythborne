@@ -248,11 +248,11 @@ describe('以杀证道',()=>{
     expect(hero.demonSouls).toBeUndefined();
   });
 
-  it('弑神破军打同一排并破敌阵，三招无视六成防御',()=>{
+  it('弑神破军打同一排并破敌阵，三招无视75%防御',()=>{
     const {hero,state,foes}=battle(['luohou'],false,[3,4,0]);
     hero.crit=0;
-    for (const u of foes) u.def=650;
-    // At 60% penetration an enemy with 650 defence retains 260, reducing
+    for (const u of foes) u.def=1040;
+    // At 75% penetration an enemy with 1040 defence retains 260, reducing
     // damage by exactly half compared with the same unarmoured formation.
     for (const kind of ['basic','exclusive','ultimate']) {
       const compare=(unarmoured:boolean)=>{

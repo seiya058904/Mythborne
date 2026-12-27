@@ -336,8 +336,8 @@ describe('契约、斗痕与战场贡献',()=>{
     expect(direct[1].amount/direct[0].amount).toBeGreaterThan(1.1);
     expect(direct[2].amount/direct[0].amount).toBeGreaterThan(1.2);
     const foeDef = foes[0].def;
-    expect(direct[1].amount/direct[0].amount).toBeCloseTo(1.2*(260+foeDef)/(260+foeDef*0.97), 2);
-    expect(direct[2].amount/direct[0].amount).toBeCloseTo(1.4*(260+foeDef)/(260+foeDef*0.94), 2);
+    expect(direct[1].amount/direct[0].amount).toBeCloseTo(1.2*(260+foeDef)/(260+foeDef*0.91), 2);
+    expect(direct[2].amount/direct[0].amount).toBeCloseTo(1.4*(260+foeDef)/(260+foeDef*0.82), 2);
     hero.hp=price;
     const second=action(state,hero);
     expect(second.cast.fuel).toBeUndefined();
@@ -1129,7 +1129,7 @@ describe('V4 • Build around the team', () => {
     hero.spd = 999;
     const before=getEffectiveAtk(state,hero);
     const {bonus} = action(state,hero);
-    expect(bonus.find(d=>d.bonusLabel==='剑印')?.amount).toBe(Math.round(before*.42*3));
+    expect(bonus.find(d=>d.bonusLabel==='剑印')?.amount).toBe(Math.round(before*.56*3));
     expect(getEffectiveAtk(state,hero)).toBeGreaterThan(before);
   });
 

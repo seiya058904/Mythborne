@@ -428,6 +428,7 @@ export class GlEngine {
   private uploads = 0;
   public battleAssetsLoaded = false;
   private battleAssetsPromise: Promise<void> | null = null;
+  private promoteBattle?: () => void;
   public cardFrames: Record<string, AtlasFrame> = {};
   public cardAtlasW = 590;
   public cardAtlasH = 572;
@@ -441,6 +442,7 @@ export class GlEngine {
   private ready = false;
   private contextLost = false;
   private restoringBattle = false;
+  private generation = 0;
   private gpuRenderer = 'Unknown WebGL2';
 
   // PerfGuard & Telemetry
@@ -481,6 +483,7 @@ export class GlEngine {
     document.addEventListener('visibilitychange', () => { this.skipInterval = true; });
     canvas.addEventListener('webglcontextrestored', () => {
       this.contextLost = false;
+      this.generation++;
       this.skipInterval = true;
       // A restored context has the same dimensions but no surviving objects.
       // Reset these handles before ensureFbo's same-size fast path.
@@ -513,6 +516,7 @@ export class GlEngine {
         this.initGeometry();
         this.resize();
         await this.loadAllAssets();
+        await this.loadPanelAssets();
         // Keep the clock paused until all previously available battle
         // layers and effects are resident again, including the new programs.
         if (this.restoringBattle) {
@@ -903,6 +907,37 @@ export class GlEngine {
   }
 
   private async loadTexture(key: string, url: string): Promise<void> {
+    // ImageBitmap from an HTMLImageElement may synchronously decode a whole
+    // sheet on the UI thread. Blob input lets the browser schedule its decoder.
+    const generation = this.generation;
+    const weapon=this.battleShaders?.armourySheets.some(sheet=>sheet===key) ?? false;
+    const plate = key in battleSheets;
+    const material = plate && battleSheets[key as BattleSheet][2];
+    const cropped = material===3 || material===2 || material===1;
+    if ((plate || weapon) && typeof createImageBitmap === 'function') {
+      const blob = await (await fetchAsset(url)).blob();
+      const bitmap = await createImageBitmap(blob,{premultiplyAlpha:'premultiply'}).catch(()=>null);
+      if (bitmap) {
+        if (generation!==this.generation) { bitmap.close(); return; }
+        if (weapon) {
+          const ratio=this.initialTier==='high'?.745:.61;
+          const scaled=await createImageBitmap(bitmap,{
+            resizeWidth:Math.round(bitmap.width*ratio),resizeHeight:Math.round(bitmap.height*ratio),
+            resizeQuality:'high',premultiplyAlpha:'premultiply',
+          }).catch(()=>null);
+          try {
+            if (generation===this.generation)
+              this.upload(key,key,scaled ?? this.raster(bitmap,0,0,bitmap.width,bitmap.height,ratio),false);
+          } finally { scaled?.close(); bitmap.close(); }
+        }
+        else if (cropped) this.sources.set(key,bitmap);
+        else {
+          try { this.upload(key,key,bitmap,false); }
+          finally { bitmap.close(); }
+        }
+        return;
+      }
+    }
     const img = new Image();
     img.decoding = 'async';
     await new Promise<void>((resolve, reject) => {
@@ -910,30 +945,25 @@ export class GlEngine {
       img.onerror = () => reject(new Error(`Failed to load texture ${url}`));
       img.src = assetUrl(url);
     });
+    if (generation!==this.generation) return;
     // Keep the browser's decoded sources, not a permanent GPU copy of
     // every scene and every large actor. Only a 768x512 slice is used by
     // any given sky. All crop coordinates remain in native source pixels.
-    const plate = key in battleSheets;
-    const material = plate && battleSheets[key as BattleSheet][2];
-    if(material===3 || material===2 || material===1){
-      // onload alone only guarantees compressed bytes. Deferring a whole
-      // sheet's decode until drawImage stalls the first cast by several frames.
-      // Keep a decoded source but only upload the visible subrect to WebGL.
-      const bitmap = typeof createImageBitmap === 'function'
-        ? await createImageBitmap(img).catch(()=>undefined) : undefined;
-      if (!bitmap) await img.decode();
-      this.sources.set(key, bitmap ?? img);
+    if(cropped){
+      await img.decode();
+      if (generation===this.generation) this.sources.set(key,img);
       return;
     }
-    if((key.startsWith('scene_') && key!=='scene_life') ||
-        ['portal','skyarchive','caskets','ascension','invocations','votives'].includes(key)){
-      this.sources.set(key,img);
+    const panel = ['skyarchive','caskets','ascension','invocations'].includes(key);
+    if(panel || (key.startsWith('scene_') && key!=='scene_life') || key==='portal' || key==='votives'){
+      if (panel) await img.decode();
+      if (generation===this.generation) this.sources.set(key,img);
       return;
     }
     // onload only guarantees encoded bytes. Let the decoder work in parallel
     // instead of forcing a synchronous PNG decode inside texImage2D/drawImage.
     await img.decode();
-    const weapon=this.battleShaders?.armourySheets.some(sheet=>sheet===key) ?? false;
+    if(generation!==this.generation)return;
     if(weapon){
       // Portrait cuts still use full resolution. A pole in battle normally
       // spans 200-550 CSS px. Keep enough texels for the large finishing blow.
@@ -1167,6 +1197,7 @@ export class GlEngine {
   /** Preload non-battle UI panels (vault / ascension) without blocking battle launch. */
   public loadPanelAssets(): Promise<void> {
     if (this.panelAssetsPromise) return this.panelAssetsPromise;
+    const generation=this.generation;
     const jobs: Promise<void>[] = [];
     for (const key of ['ascension', 'skyarchive', 'caskets', 'invocations']) {
       if (!this.sources.has(key) && !this.textures.has(key)) {
@@ -1174,7 +1205,7 @@ export class GlEngine {
       }
     }
     this.panelAssetsPromise = Promise.all(jobs).then(() => undefined).catch((err) => {
-      this.panelAssetsPromise = null;
+      if(generation===this.generation) this.panelAssetsPromise = null;
       throw err;
     });
     return this.panelAssetsPromise;
@@ -1182,12 +1213,18 @@ export class GlEngine {
 
   /** P1-4: Load battle-only WebP sheets, armoury sheets, and battle realms
    * after #opening closes so Title boot stays fast. */
-  public loadBattleAssets(): Promise<void> {
+  public loadBattleAssets(foreground=false): Promise<void> {
     if (this.battleAssetsLoaded) return Promise.resolve();
-    if (this.battleAssetsPromise) return this.battleAssetsPromise;
-    void this.loadPanelAssets().catch(() => {});
+    if (this.battleAssetsPromise) {
+      if (foreground) this.promoteBattle?.();
+      return this.battleAssetsPromise;
+    }
+    const requested = new Promise<void>(resolve=>{this.promoteBattle=resolve;});
+    if(foreground || this.restoringBattle) this.promoteBattle?.();
+    const generation=this.generation;
     this.battleAssetsPromise = (async () => {
       const bs = this.battleShaders ??= await import('./battleShaders');
+      if (this.generation!==generation) return;
       const progJob = this.upgradeBattlePrograms(bs);
       const realmJobs: Promise<void>[] = [];
       for (const realm of Object.keys(REALM)) {
@@ -1199,24 +1236,40 @@ export class GlEngine {
           }
         }
       }
-      const battleJobs: Promise<void>[] = [];
+      const queue: [string,string][] = [];
       for (const key of Object.keys(battleSheets)) {
         if (!this.sources.has(key) && !this.textures.has(key)) {
-          battleJobs.push(this.loadTexture(key, `./assets/ui/${key}.webp`));
+          queue.push([key, `./assets/ui/${key}.webp`]);
         }
       }
       for (const key of bs.armourySheets) {
         if (!this.sources.has(key) && !this.textures.has(key)) {
-          battleJobs.push(this.loadTexture(key, `./assets/ui/${key}.png`));
+          queue.push([key, `./assets/ui/${key}.png`]);
         }
       }
-      // A retry must not race an earlier attempt still uploading its sheets.
-      const jobs = await Promise.allSettled([progJob, ...realmJobs, ...battleJobs]);
+      // Bound simultaneous decodes and spread atlas uploads over frames.
+      const consume = async () => {
+        while(queue.length && !this.contextLost && this.generation===generation){
+          const [key,url] = queue.shift()!;
+          await this.loadTexture(key,url);
+          if (queue.length && !document.hidden && !this.restoringBattle)
+            await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+        }
+      };
+      const compact=matchMedia('(pointer: coarse)').matches || this.initialTier==='medium';
+      const battleJobs = Array.from({length:compact?1:2},consume);
+      // Add at most two decoders when the player opens campaign. All workers
+      // consume the same queue and must settle before retrying a failed load.
+      const main = Promise.allSettled([progJob,...realmJobs,...battleJobs]);
+      const boost = Promise.race([requested,main]).then(done=>
+        Promise.allSettled(!done && queue.length ? [consume(),consume()] : []));
+      const jobs = (await Promise.all([main,boost])).flat();
+      if (generation===this.generation) this.promoteBattle=undefined;
       const failed = jobs.find(job => job.status === 'rejected');
       if (failed?.status === 'rejected') throw failed.reason;
-      if (!this.contextLost) this.battleAssetsLoaded = true;
+      if (!this.contextLost && this.generation===generation) this.battleAssetsLoaded = true;
     })().catch((err) => {
-      this.battleAssetsPromise = null;
+      if (this.generation===generation) this.battleAssetsPromise = null;
       throw err;
     });
     return this.battleAssetsPromise;

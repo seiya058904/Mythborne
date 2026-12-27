@@ -1,4 +1,5 @@
 import { MAX_HEROES, MAX_RELICS, MAX_SCROLLS } from '../engine/limits';
+import { FIELD_NOTES, type FieldNote } from './fieldNotes';
 import { ASCENSIONS } from './apotheosis';
 import { DEITIES, getSkillMultiplier } from './deities';
 import { formatScrollUnlockSource, SECRET_SCROLLS } from './scrolls';
@@ -1121,6 +1122,13 @@ function estimatedScores(id: string, share: Profile) {
     control: 100 * share.control, survival: 100 * share.guard, sustain: 100 * share.aid };
 }
 
+// Rounded in-block win differences from the first paired rotation, in points.
+// Use only the positive signal, before the player's actual growth multiplier.
+const rotationLift: Readonly<Record<string, number>> = {
+  hongjun:26, laojun:24, nuwa:15, yuanshi:12, fuxi:12, tieshan:10, tongtian:10,
+  hong_haier:9, pangu:8, luohou:5, yuhuang:5, xifang:3,
+};
+
 function buildHeroCache(s: SaveSlotData, profile: StageProfile): Map<string, HeroCacheEntry> {
   const map = new Map<string, HeroCacheEntry>();
   const ownedList = Object.values(s.roster).filter((o) => DEITIES[o.id]?.playable);
@@ -1164,7 +1172,8 @@ function buildHeroCache(s: SaveSlotData, profile: StageProfile): Map<string, Her
     }
 
     const healer = healsTeam(id);
-    const baseQuality = (38 + envScore) * Math.pow(Math.min(1.38, Math.max(0.18, relGrowth)), 1.35);
+    const field = (rotationLift[id] ?? 0) * (profile.endlessFloor >= 45 ? 1.15 : .58);
+    const baseQuality = (38 + envScore + field) * Math.pow(Math.min(1.38, Math.max(0.18, relGrowth)), 1.35);
 
     const tagSet = lineupTags(id, owned.awakened);
     let counterAffinity = 0;
@@ -1336,7 +1345,10 @@ function scoreHeroSetFast(
     // Match the existing two-anchor credit, awarded only once.
     if (profile.endlessFloor > 0 && healerOverlap === 1) score += 18;
     if (pureHealerCount >= 2) score -= (pureHealerCount - 1) * 62;
-    else if (healerOverlap >= 2) score -= 46;
+    else if (healerOverlap >= 2) {
+      // Rebirth and alchemy cover different risks in a long fight.
+      score += nuwaAwakened && profile.endlessFloor >= 30 ? 24 : -46;
+    }
     if (pureDefenderCount >= 2) score -= (pureDefenderCount - 1) * 48;
     if (lowBurstCount >= 3) score -= (lowBurstCount - 2) * (profile.endlessFloor >= 30 ? 50 : 30);
     if (highBurstCount < 2) score -= (2 - highBurstCount) * (profile.endlessFloor >= 30 ? 46 : 24);
@@ -1504,6 +1516,10 @@ function optimizeTreasures(
       if (def.active.ignoreShield && profile.hasHeavyShields) sc += 13 * counterScale;
       if (def.active.cleanseCount && profile.hasHeavyDebuff) sc += 8 * counterScale;
     }
+    if (profile.endlessFloor >= 30) {
+      if (tid === 'chaos_bell') sc += 36 * ready;
+      if (tid === 'hongmeng_ruler' || tid === 'zi_jin_gourd') sc += 20 * ready;
+    }
     if (tid === 'chaos_green_lotus' && reactions.length > 0) sc += 18 + reactions.length * 5;
     if (tid === 'dinghai_pearls' && hasWaterThunder) sc += 18;
     if (tid === 'feng_huo_banner') sc += hasBurn ? 14 : -14;
@@ -1669,6 +1685,12 @@ function optimizeScrolls(
     if (!def) return 0;
     let sc = locked ? cardPower(s,'scroll',id).tactic * .25 - 35 : SCROLL_EMPIRICAL[id]?.utilityScore ?? 0;
 
+    if (isHighEndless) {
+      if (id === 'array_jiuqu') sc += 39;
+      if (id === 'art_shift_formation' && profile.hasColumnLock) sc += 29;
+      if (id === 'art_battle_drum') sc += heroes.includes('laojun') ? 56 : 28;
+      if (id === 'art_weak_curse' && heroes.includes('laojun')) sc += profile.hasBoss ? 64 : 44;
+    }
     if (id === 'array_wuxing') sc += reactions.length > 0 ? 28 + reactions.length * 6 : -14;
     if (id === 'array_zhuxian') sc += pathCounts.immortal >= 2 ? 20 : pathCounts.immortal === 1 ? 6 : -8;
     if (id === 'array_bagua') sc += pathCounts.martial >= 2 ? 16 : -10;
@@ -1729,7 +1751,7 @@ function optimizeScrolls(
       else if (def.category === 'guardian') guardians++;
     }
     if (arrays === 1) sum += 14;
-    else if (locked && arrays >= 2) sum -= (arrays-1)*44;
+    else if ((locked || isHighEndless) && arrays >= 2) sum -= (arrays-1)*44;
     else if (arrays === 2) sum += 4;
     else if (arrays > 2) sum -= (arrays - 2) * 42;
 
@@ -2342,7 +2364,7 @@ function buildOwnedRecommendation(
 
 function pickHeroSubstitute(
   cache: Map<string, HeroCacheEntry>,
-  meta: EmpiricalMetaLineup,
+  meta: EmpiricalMetaLineup | FieldNote,
   slot: number,
   used: Set<string>,
 ): { id: string | null; reason: string } {
@@ -2371,7 +2393,7 @@ function pickHeroSubstitute(
     fit += (detectTeamReactions([...remaining,h.id]).length - reactions) * 6;
     // Legacy alternatives can break a close tie, never skip ownership,
     // training and the actual job that has been left vacant.
-    if (meta.substitutes[slot]?.some(opt=>opt.id===h.id)) fit += 3;
+    if ('substitutes' in meta && meta.substitutes[slot]?.some(opt=>opt.id===h.id)) fit += 3;
     const score = h.baseQuality*.72 + 32*h.readiness + (fit+h.counterAffinity)*Math.min(1,h.growthRatio);
     if (score>bestScore) {best=h;bestScore=score;}
   }
@@ -2389,7 +2411,7 @@ function buildMetaRecommendation(
   s: SaveSlotData,
   st: StageDef,
   cache: Map<string, HeroCacheEntry>,
-  meta: EmpiricalMetaLineup,
+  meta: EmpiricalMetaLineup | FieldNote,
   profile: StageProfile,
 ): LineupRecommendation {
   const ideal: LineupLoadout = {
@@ -2483,7 +2505,7 @@ function buildMetaRecommendation(
 
   const ownershipNote =
     totalMissing === 0
-      ? '已齐套 · 可直接满配上阵'
+      ? '已集齐 · 按当前练度上阵'
       : [
           missingDeities ? `缺 ${missingDeities} 将` : '',
           missingRelics ? `缺 ${missingRelics} 宝` : '',
@@ -2502,7 +2524,8 @@ function buildMetaRecommendation(
     mode: 'meta_top',
     title: repaired ? `${meta.shortName}替补 · ${actualName}` : meta.name,
     shortTitle: meta.shortName,
-    tierTag: repaired ? '原阵缺卡 · 按现有阵容调整' : `V6.1 原阵记录 · 胜率 ${(meta.heldOutWr * 100).toFixed(1)}% · 无尽 ${meta.maxFloorGe50Wr} 层`,
+    tierTag: repaired ? '原阵缺卡 · 按现有阵容调整' : 'tour' in meta ?
+      `满练度 · 无尽181–260重抽测 ${meta.tour}胜 / 120场` : `V6.1 原阵记录 · 胜率 ${(meta.heldOutWr * 100).toFixed(1)}% · 无尽 ${meta.maxFloorGe50Wr} 层`,
     ownershipNote,
     ideal,
     playable,
@@ -2525,7 +2548,7 @@ export function recommendLineups(
   const cache = buildHeroCache(s, profile);
 
   if (mode === 'meta_top') {
-    return EMPIRICAL_META_LINEUPS.map((meta) => buildMetaRecommendation(s, st, cache, meta, profile));
+    return [...FIELD_NOTES,...EMPIRICAL_META_LINEUPS].map((meta) => buildMetaRecommendation(s, st, cache, meta, profile));
   }
 
   const ownedCount = cache.size;

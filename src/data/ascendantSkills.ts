@@ -151,7 +151,7 @@ export const AWAKENING_GIFTS: Record<string, { name: string; desc: string }> = {
   },
   donghuang: {
     name: '混沌钟鸣',
-    desc: '反震提升至承伤的80%，每次反震回复12怒。',
+    desc: '反震提升至承伤的80%，每次反震回复12怒。站在前排时，每轮首次反震为同列后排加盾，盾值为东皇气血上限的16%，持续2轮。',
   },
   yuhuang: {
     name: '天条',

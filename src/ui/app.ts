@@ -1,4 +1,7 @@
 /// <reference types="vite/client" />
+import './battlePresentation.css';
+import { warmImpacts } from './impactArc';
+import { assetUrl } from '../assets';
 import { battleLayout, type BattleLayout } from './battleLayout';
 import type { AscensionRite } from './ascension';
 import type { BattleArrival } from './battleArrival';
@@ -305,6 +308,9 @@ export class MythborneApp {
           this.campaign.reset(this.save);
         }
         return this.campaign;
+      }).catch(error => {
+        this.campaignModPromise = null;
+        throw error;
       });
     }
     return this.campaignModPromise;
@@ -316,6 +322,9 @@ export class MythborneApp {
       this.collectionModPromise = import('./collection').then(({ CollectionView }) => {
         if (!this.book) this.book = new CollectionView();
         return this.book;
+      }).catch(error => {
+        this.collectionModPromise = null;
+        throw error;
       });
     }
     return this.collectionModPromise;
@@ -324,10 +333,13 @@ export class MythborneApp {
   private loadVault(): Promise<VaultChunk> {
     if (this.vaultMod) return Promise.resolve(this.vaultMod);
     if (!this.vaultModPromise) {
-      this.vaultModPromise = Promise.all([import('./vault'), import('./vaultScene')]).then(([v, s]) => {
+      this.vaultModPromise = Promise.all([import('./vault'), import('./vaultScene'), this.gl.loadPanelAssets()]).then(([v, s]) => {
         this.vaultMod = { Vault: v.Vault, drawVault: s.drawVault };
         if (!this.packSession) this.packSession = new v.Vault();
         return this.vaultMod;
+      }).catch(error => {
+        this.vaultModPromise = null;
+        throw error;
       });
     }
     return this.vaultModPromise;
@@ -336,9 +348,12 @@ export class MythborneApp {
   private loadAscension(): Promise<AscensionChunk> {
     if (this.ascensionMod) return Promise.resolve(this.ascensionMod);
     if (!this.ascensionModPromise) {
-      this.ascensionModPromise = import('./ascension').then((m) => {
+      this.ascensionModPromise = Promise.all([import('./ascension'),this.gl.loadPanelAssets()]).then(([m]) => {
         this.ascensionMod = m;
         return m;
+      }).catch(error => {
+        this.ascensionModPromise = null;
+        throw error;
       });
     }
     return this.ascensionModPromise;
@@ -401,8 +416,13 @@ export class MythborneApp {
           });
           this.handFan.setReducedMotion(this.settings.reducedMotion);
         }
-        void handFan.warmHandAtlases();
-        this.primeBattleSurfaces();
+        // Give chunk evaluation and the first HUD layout separate frames.
+        requestAnimationFrame(()=>{
+          void handFan.warmHandAtlases();
+          requestAnimationFrame(()=>{
+            if(this.screen!=='battle') this.primeBattleSurfaces();
+          });
+        });
         return mod;
       }, error => {
         this.battleModPromise = null;
@@ -469,40 +489,45 @@ export class MythborneApp {
     </div>`;
     shell.append(primer);
     this.battlePrimerEl = primer;
-    if(this.fxTextLayer && !this.settings.reducedMotion)this.presentation.warmImpacts(this.fxTextLayer);
     this.battlePrimerTimer = window.setTimeout(() => this.clearBattlePrimer(), 450);
   }
 
-  /** Silently preload lazy chunks & deferred battle textures right after Title Ready
-   * so navigation & battle launch feel instant while keeping cold boot lean. */
   private loadPanel(): Promise<GamePanel> {
     if (this.panel) return Promise.resolve(this.panel);
     if (!this.panelModPromise) {
       this.panelModPromise = import('./panels').then(({ GamePanel }) => {
         this.panel = new GamePanel();
         return this.panel;
+      }).catch(error => {
+        this.panelModPromise = null;
+        throw error;
       });
     }
     return this.panelModPromise;
   }
 
   private schedulePreload(): void {
-    const startHigh = () => {
-      void this.gl.loadBattleAssets().catch(() => {});
-      void this.loadCampaign().catch(() => {});
-      void this.loadBattle().catch(() => {});
-      void this.loadSettlement().catch(() => {});
-      void this.loadPanel().catch(() => {});
+    // Only one speculative module group per idle turn. Explicit navigation
+    // shares its promise and can always overtake the queue.
+    const connection = (navigator as Navigator & {connection?: {saveData?: boolean}}).connection;
+    const jobs = [
+      () => this.loadCampaign(), () => this.loadCollection(),
+      () => this.loadVault(), () => this.loadSettlement(),
+      () => this.loadBattle(), () => this.loadAscension(),
+    ];
+    if (!connection?.saveData) {
+      void this.gl.loadPanelAssets().catch(()=>{});
+      void this.gl.loadBattleAssets().catch(()=>{});
+    } else return;
+    const next = () => {
+      if (!jobs.length || this.screen==='battle') return;
+      requestAnimationFrame(()=>{
+        const run = () => { void jobs.shift()!().catch(()=>{}).finally(next); };
+        if ('requestIdleCallback' in window) requestIdleCallback(run,{timeout:350});
+        else setTimeout(run,32);
+      });
     };
-    const startLow = () => {
-      void this.loadCollection().catch(() => {});
-      void this.loadVault().catch(() => {});
-      void this.loadAscension().catch(() => {});
-    };
-    setTimeout(startHigh, 0);
-    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
-    if (ric) ric(startLow, { timeout: 1200 });
-    else setTimeout(startLow, 120);
+    next();
   }
 
   public async init(onRecovery?: ConstructorParameters<typeof GlEngine>[2]): Promise<void> {
@@ -520,17 +545,42 @@ export class MythborneApp {
 
     this.gl = new GlEngine(canvas, this.settings, onRecovery);
     this.bindGlobalEvents();
+    // Settings and slots share one texture. Overlap their decode and code
+    // loading with the mandatory title atlases, bounded on slow connections.
+    const paper = new Image();
+    paper.src = assetUrl('./assets/ui/preference-scroll.webp');
+    document.body.classList.add('paper-pending');
+    const panels = Promise.allSettled([
+      paper.decode().then(()=>document.body.classList.remove('paper-pending')), this.loadPanel(),
+    ]);
     this.renderUi();
 
     const preview = document.createElement('div');
+    // Large SVG and gradient masks incur a first-raster pipeline cost.
+    // Paint only those samples during the opening, before the title moves.
+    const layer = this.fxTextLayer;
+    const parent = layer.parentNode!;
+    const anchor = layer.nextSibling;
+    if (!this.battleSettings.reducedMotion) {
+      document.getElementById('opening')!.append(layer);
+      warmImpacts(layer);
+    }
     try {
       await this.gl.loadAllAssets(() => this.prepareCourt(preview));
     } finally {
+      if (layer.parentNode!==parent) {
+        layer.replaceChildren();
+        parent.insertBefore(layer,anchor);
+      }
       preview.remove();
     }
-    this.coldStartMs = Math.round(performance.now() - this.bootT0);
     this.renderUi();
-
+    this.renderWebGL();
+    if (!document.hidden) {
+      await Promise.race([panels, new Promise(resolve=>setTimeout(resolve,80))]);
+      await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+    }
+    this.coldStartMs = Math.round(performance.now() - this.bootT0);
     this.lastRaf = performance.now();
     requestAnimationFrame((now) => this.loop(now));
     this.schedulePreload();
@@ -677,12 +727,17 @@ export class MythborneApp {
     this.clearIntent();
     this.handFan?.cancel();
     this.handFan?.setPaused(true);
+    this.navSeq++;
     this.modal = tab;
     if (this.panel) {
       this.panel.show(tab, this);
     } else {
       void this.loadPanel().then((p) => {
         if (this.modal === tab) p.show(tab, this);
+      }).catch(() => {
+        if (this.modal !== tab) return;
+        this.dismissPanel();
+        this.showToast('面板未能打开，请重试');
       });
     }
   }
@@ -748,7 +803,7 @@ export class MythborneApp {
         if (seq !== this.navSeq) return;
         this.packSession!.mode = kind;
         this.navigate('packs');
-      });
+      },()=>this.navigationFailed(seq));
       return;
     }
     this.packSession.mode = kind;
@@ -765,7 +820,7 @@ export class MythborneApp {
     if (this.campaign) go(this.campaign);
     else {
       const seq = ++this.navSeq;
-      void this.loadCampaign().then(camp => { if (seq === this.navSeq) go(camp); });
+      void this.loadCampaign().then(camp => { if (seq === this.navSeq) go(camp); },()=>this.navigationFailed(seq));
     }
   }
 
@@ -775,7 +830,7 @@ export class MythborneApp {
       const seq = ++this.navSeq;
       void this.loadAscension().then(() => {
         if (seq === this.navSeq) this.showDestiny(id, mode);
-      });
+      },()=>this.navigationFailed(seq));
       return;
     }
     this.power.clear();
@@ -795,6 +850,13 @@ export class MythborneApp {
     this.seekStage(id);
   }
 
+  private navigationFailed(seq: number) {
+    if (seq === this.navSeq) {
+      releaseCommitGuard();
+      this.showToast('画卷未能载入，请重试');
+    }
+  }
+
   public seekStage(id: string) {
     if (this.campaign) {
       this.campaign.prepare(id, 'formation');
@@ -806,21 +868,21 @@ export class MythborneApp {
       if (seq !== this.navSeq) return;
       camp.prepare(id, 'formation');
       this.navigate('campaign');
-    });
+    },()=>this.navigationFailed(seq));
   }
 
   public navigate(next: ScreenId, options?: Parameters<CollectionView['open']>[2]): void {
     const seq = ++this.navSeq;
     if (next === 'campaign' && !this.campaign) {
-      void this.loadCampaign().then(() => { if (seq === this.navSeq) this.navigate(next, options); });
+      void this.loadCampaign().then(() => { if (seq === this.navSeq) this.navigate(next, options); },()=>this.navigationFailed(seq));
       return;
     }
     if ((next === 'roster' || next === 'treasures' || next === 'scrolls') && !this.book) {
-      void this.loadCollection().then(() => { if (seq === this.navSeq) this.navigate(next, options); });
+      void this.loadCollection().then(() => { if (seq === this.navSeq) this.navigate(next, options); },()=>this.navigationFailed(seq));
       return;
     }
     if (next === 'packs' && !this.packSession) {
-      void this.loadVault().then(() => { if (seq === this.navSeq) this.navigate(next, options); });
+      void this.loadVault().then(() => { if (seq === this.navSeq) this.navigate(next, options); },()=>this.navigationFailed(seq));
       return;
     }
 
@@ -836,7 +898,7 @@ export class MythborneApp {
     this.screen = next;
     if (next === 'title') this.arrangeShowcase();
     if (next === 'campaign') {
-      void this.gl.loadBattleAssets().catch(() => {});
+      void this.gl.loadBattleAssets(true).catch(() => {});
       void this.loadBattle().then((mod) => {
         if (this.screen !== 'campaign') return;
         const stage = this.campaign!.current(this.save);
@@ -894,7 +956,21 @@ export class MythborneApp {
 
     if (!this.battleMod || !this.settlementMod || !this.gl.battleAssetsLoaded) {
       const seq = ++this.navSeq;
-      void Promise.all([this.loadBattle(), this.loadSettlement(), this.gl.loadBattleAssets()]).then(() => {
+      const button = document.querySelector<HTMLButtonElement>('#btn-launch-battle');
+      if (button) {
+        button.disabled = true;
+        button.setAttribute('aria-busy','true');
+      }
+      const hint = window.setTimeout(()=>{
+        if (seq === this.navSeq) this.showToast('正在布置战场…');
+      }, 240);
+      void Promise.all([this.loadBattle(), this.loadSettlement(), this.gl.loadBattleAssets(true)]).finally(()=>{
+        clearTimeout(hint);
+        if (button) {
+          button.disabled = false;
+          button.removeAttribute('aria-busy');
+        }
+      }).then(() => {
         if (seq !== this.navSeq) return;
         this.beginBattle(stage, seed);
       }, () => {

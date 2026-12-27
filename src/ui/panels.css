@@ -4,7 +4,7 @@
 }
 .paper-modal::backdrop { background:rgba(2,11,20,.82); }
 .paper-modal[open] { animation:paper-in .23s cubic-bezier(.25,.7,.22,1.1); }
-@keyframes paper-in { from { opacity:0; transform:translateY(14px) scale(.982); } }
+@keyframes paper-in { from { opacity:.72; transform:translateY(8px) scale(.99); } }
 body.calm .paper-modal[open] { animation:none; transition:none; }
 .paper-card {
   display:grid; grid-template-rows:15% minmax(0,1fr) 15%; height:min(96dvh,76cqw,1080px);

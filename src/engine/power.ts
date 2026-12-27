@@ -60,7 +60,7 @@ const scrollValue:Record<string,number>={
   art_spirit_breath:314,art_shift_formation:378,art_aegis_bell:332,art_golden_elixir:340,
   art_break_array:350,art_battle_drum:420,art_weak_curse:374,art_divine_focus:448,
   array_zhuxian:381,array_bagua:321,array_liangyi:308,array_wuxing:365,array_jiuqu:438,
-  guard_jinguang:283,guard_dinghai:352,guard_qimen:278,guard_qingxin:292,guard_tishen:325,
+  guard_jinguang:283,guard_dinghai:352,guard_qimen:278,guard_qingxin:292,guard_tishen:355,
 };
 
 export function cardPower(s:SaveSlotData,kind:Collection,id:string):PowerParts {
@@ -99,6 +99,42 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
       add('补天破界 · '+core.name, Math.min(mother.body,core.body)*(LINK.release-LINK.max*LINK.bonus)*.17*fit);
     }
   }
+  // Single-card estimates assume 2.55 recipients of a group effect. Count
+  // only additional allies, capped by both caster and recipient investment.
+  // Rotate ultimates and exclusives instead of pricing both on the same turn.
+  if (members.length>=3) for (const source of members) {
+    const def=DEITIES[source.id];
+    let bonus=0;
+    for(const skill of [def.ultimate,def.exclusive.skill]) {
+      if(skill.target!=='all_allies' && skill.allyTarget!=='all') continue;
+      const buffs=skill.allyStatuses ?? [];
+      const gain=buffs.reduce((v,b)=>v+(b.onSelf||b.primaryOnly?0:
+        b.kind==='atk_up'||b.kind==='crit_up'?b.value:0),0);
+      const cycle=(skill.rageGrant??0)/100;
+      if(!gain && !cycle)continue;
+      for(const peer of members) {
+        if(peer===source)continue;
+        const share=Math.min(source.body,peer.body);
+        const offense=peer.pressure>0?Math.min(1,peer.pressure*3/peer.body):0;
+        bonus+=share*(gain*offense*.22+cycle*.16);
+      }
+    }
+    const extra=(members.length-2.55)/(members.length-1);
+    add(source.name+' · 全队助阵',bonus*.5*extra);
+    // Team effects beyond the three recipients already approximated by the
+    // solo skill profile. A low-level carrier cannot inherit a maxed ally.
+    if(members.length>3){
+      const peers=members.reduce((v,m)=>v+(m===source?0:Math.min(source.body,m.body)),0)*extra;
+      if(source.id==='hongjun'){
+        const layers=s.roster.hongjun.awakened?4.25:2.5;
+        add('天道 · 同阵增益',peers*layers*(.08*.12+.04*.1));
+      }
+      if(source.id==='nuwa' && s.roster.nuwa.awakened)
+        add('五色石 · 同阵复生',peers*.6*.085);
+      if(source.id==='tieshan' && s.roster.tieshan.awakened)
+        add('太阴借风 · 转赠全队',peers*.054);
+    }
+  }
   const pangu=members.find(m=>m.id==='pangu');
   if (pangu && s.roster.pangu.awakened && relics.includes('kaiti_axe')) {
     add('化盾开天 · 盘古',pangu.body*.14);
@@ -135,6 +171,8 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
     if(other) {
       const pair=Math.min(a.body,other.body);
       if(a.id==='pangu'&&a.slot<3)add('擎天代受 · '+other.name,pair*(other.role==='tank'?.028:.073));
+      if(a.id==='donghuang' && a.slot<3 && s.roster.donghuang.awakened)
+        add('混沌钟鸣 · '+other.name,pair*.061);
       if(a.id==='ao_bing')add('龙鳞 · '+other.name,pair*.045);
       if(a.id==='zhu_bajie')add('八戒同列净厄 · '+other.name,pair*.023);
     }
@@ -158,6 +196,20 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
     add(description,peak);
   }
   add('前排坚守',cover);
+  // One alchemy pair per round. Its two card types must be affordable
+  // together. Cycling both halves makes the pairing repeatable.
+  const brewer=members.find(m=>m.id==='laojun');
+  if (brewer && relics.length) {
+    const arts=scrolls.map(k=>SECRET_SCROLLS[k]).filter(s=>s.category==='art');
+    let best=0;
+    for(const art of arts)for(const id of relics) {
+      const spell=TREASURES[id].active;
+      const refund=s.roster.laojun.awakened && Math.max(art.cost,spell.cost)>0 ? 1 : 0;
+      if(art.cost+spell.cost>4+refund)continue;
+      best=Math.max(best,(art.reusable && spell.reusable ? .11 : .065)*Math.min(1,heroes.length/5));
+    }
+    add('老君炼丹 · 神通与宝术',brewer.body*best);
+  }
   // A solo carrier already has the item rating. Value the additional
   // beneficiaries of team passives, with one shared trigger per round.
   if (heroes.length>1) {

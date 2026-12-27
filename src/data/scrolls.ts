@@ -394,7 +394,7 @@ export const SECRET_SCROLLS: Record<string, SecretScrollDef> = {
     id: 'guard_tishen',
     name: '替身草人诀',
     category: 'guardian',
-    cost: 2,
+    cost: 1,
     reusable: false,
     unlockSource: 'stage:4-3',
     artId: 'guard_tishen',

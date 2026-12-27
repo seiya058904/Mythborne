@@ -177,7 +177,7 @@ function statusDetail(s:StatusEffect,state?:BattleState) {
     case 'burn': detail='每轮末每层造成目标气血上限 5.5% 的基础真伤，受施加时攻击力限制，可由灵宝增幅。可触发熔甲或崩岩。'; break;
     case 'shock': detail='可触发雷震子的传导与土系「震岳崩岩」。水雷感电需要潮湿。'; break;
     case 'wet': detail='可触发雷系「水雷感电」与木系「灵木滋养」'; break;
-    case 'sword_mark': detail='可被通天绝技/专属引爆，每层造成穿防真伤'; break;
+    case 'sword_mark': detail='通天的绝技或专属技可引爆剑印，每层造成其攻击力 56% 的真实伤害'; break;
     case 'weak_spot': detail=`受到的直接伤害 +${percent(value)}%`; break;
     case 'atk_up': detail=`攻击力 +${percent(value)}%`; break;
     case 'atk_down': detail=`攻击力 -${percent(value)}%`; break;
@@ -508,7 +508,7 @@ export function battleOrders(s:BattleState,eff:LiveEffects,units:VisibleUnit[],s
           <small>${formatTreasurePassiveValue(t,a.level,a.refine)}</small></section>`;
       }).join('')||'未携带灵宝'}</div>
     </div>
-    <p class="hint">每轮保留手牌并补至 ${HAND_LIMIT} 张，最多打 ${PLAYS_PER_ROUND} 张，可免费换 1 张。专属替代本轮行动并保留怒气。手动时点选或向上拖动出牌。</p>`;
+    <p class="hint">没打出的牌会保留，轮初补至 ${HAND_LIMIT} 张。每轮最多打 ${PLAYS_PER_ROUND} 张，还能免费换 1 张。专属技会替代本轮行动，保留怒气。点选或上拖即可出牌。</p>`;
 }
 
 export function battleDossier(u:BattleUnit,d:VisibleUnit,gl:GlEngine,st?:BattleState,alive=(other:BattleUnit)=>other.alive) {

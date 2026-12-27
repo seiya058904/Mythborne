@@ -89,7 +89,9 @@ V7.0 brings new full-screen openings for all 32 heroes, in both forms, for signa
 
 [Six new heroes](docs/v7-primordial.md) bring the roster to 32. The final study includes matched trials for all 24 treasures and 18 scrolls. Battles continue until one side falls. Starting on round 31, enemy attack bonuses double from 10% up to 5,120%. Lightning bypasses shields and armor at the end of each round, taking 10% of each surviving ally’s maximum health at first and rising by ten percentage points per round to 90%. Each fallen hero can return up to three times per battle. In the earlier **26-hero** experiment, wins rose from 8,161 in V6.1 to 8,605 across the same 14,580 scenarios. See the [paired study](docs/v7-mechanics.md), [combat effects](docs/v7-status-study.md), [planner tests](scripts/v7_planner/verification.md) and [previous V6.1 research](docs/v61-research.md).
 
-[Performance and rating report](Mythborne-V7.0-Performance.html) · Open the HTML locally for paired Chrome traces, held-out team comparisons and per-card results at two progression levels. The recalibration changes displayed estimates and may affect suggestions. Combat rules and skill strengths are unchanged.
+[Second refinement report](Mythborne-V7.0-Phase-II.html) · Open locally to compare cold starts, combat timing, skill changes, recruitment odds and all 74 roster, treasure and scroll options. This build restores launch hero ratings and adjusts combat mechanics and formation estimates. Expand the foot of the team power panel to find four tested lineups. See the [reproduction notes](docs/phase2.md).
+
+[First refinement report](Mythborne-V7.0-Performance.html) · Historical Chrome traces and the earlier rating study. That version changed displayed estimates and kept the launch combat rules.
 
 [Download the V7 field guide](https://raw.githubusercontent.com/seiya058904/Mythborne/main/Mythborne-V7.0-Research-Report.html) and open it locally to play 19 recordings, compare UI revisions and inspect every hero's signature and ultimate. The self-contained guide is separate from the game download.
 

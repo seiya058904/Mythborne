@@ -10,7 +10,6 @@ import { impactGrade, impactWeight } from '../render/impactScale';
 import { drawArc } from './impactArc';
 import type { GlEngine } from '../render/glEngine';
 import type { SettingsData } from '../types';
-import './battlePresentation.css';
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(n, hi));
 
@@ -76,6 +75,7 @@ interface FloatingNumber {
   lastOpacity?: string;
   lastBurnish?: string;
   lastStrike?: string;
+  wave?: boolean;
   lastFollow?: string;
   lastAnswer?: string;
   lastRespEntry?: string;
@@ -95,27 +95,6 @@ const project = (p: Point, lens: Lens, width: number, height: number) => ({
 // Cut-in animation progress comes entirely from the combat clock. Switching
 // speed, pausing, and returning from a hidden tab preserve the current pose.
 export class BattlePresentation {
-  /** Exercise the same small SVG, gilt text and particle paths during the
-   * existing HUD warm-up. Do not make the first landed crit pay for them. */
-  warmImpacts(layer:HTMLElement) {
-    const host=document.createElement('div');
-    host.className='battle-primer';
-    host.inert=true;
-    host.setAttribute('aria-hidden','true');
-    for(const [i,grade] of ['violet','prism','storm'].entries()){
-      const item=document.createElement('div');
-      item.className='float-text ft-crit ft-major';
-      item.style.cssText='left:50%;top:'+(27+22*i)+'%;--number:32px';
-      item.dataset.grade=grade;
-      item.innerHTML='<b data-face="-9800">-9800<i class="damage-arc"></i></b>';
-      drawArc(item,.14,false);
-      host.append(item);
-    }
-    layer.append(host);
-    // Leave time for the external SVG image to be decoded and rasterized.
-    setTimeout(()=>host.remove(),450);
-  }
-
   // CSS rasterizes its own image resources independently of WebGL textures.
   // Keep only the portraits participating in this battle.
   private brushes = new Map<string, HTMLImageElement>();
@@ -811,7 +790,7 @@ export class BattlePresentation {
     // Cap simultaneous CPU-rastered lightning arcs to 2 on narrow mobile AoEs,
     // prioritizing highest grade/damage so neighboring columns stay crisp and fast.
     let showArc = charged;
-    if (showArc && width < 720 && c.anchor) {
+    if (showArc && (width < 720 || height <= 520) && c.anchor) {
       const activeArcs: FloatingNumber[] = [];
       for (const n of this.numbers) {
         if (n !== prevNum && n.charged && n.pin && n.age < n.life * .85) activeArcs.push(n);
@@ -827,7 +806,7 @@ export class BattlePresentation {
         }
       }
     }
-    const life = Math.max(c.readUntil??0, !c.turboSlot && c.closing && (c.stroke==='ultimate' || c.stroke==='exclusive') ? 2.65 : calloutLifetime(major, minor))
+    const life = Math.max(c.readUntil??0, !c.turboSlot && c.closing && (c.stroke==='ultimate' || c.stroke==='exclusive') ? 2.02 : calloutLifetime(major, minor))
       + (grade==='storm' ? .48 : burst ? .28 : !c.turboSlot && wound>=.5 ? .28*wound : 0);
 
     // Multi-hit combos update their existing DOM cluster in-place instead of
@@ -930,7 +909,7 @@ export class BattlePresentation {
     // so same-tick true damage and shield breaks stay attached to the hit.
     const afterContact = c.revealAfter ?? (!previous && !c.turboSlot && (c.stroke==='ultimate' || c.stroke==='exclusive') ? .106 : 0);
     if(afterContact) el.style.opacity = '0';
-    const number: FloatingNumber = { element: el, x: previous && !c.anchor ? previous.x : c.x, y: previous && !c.anchor ? previous.y : c.y,
+    const number: FloatingNumber = { element: el, wave:!!c.readUntil, x: previous && !c.anchor ? previous.x : c.x, y: previous && !c.anchor ? previous.y : c.y,
       captionTeam: c.captionTeam, follow, response, force, wound, burst, charged: showArc, gradeRank, total,
       driftX:c.driftX, raiseOverWeapon: c.raiseOverWeapon, turboSlot: c.turboSlot, unitSlot: c.unitSlot,
       pin: c.anchor && { world: c.anchor, left: 0, top: 0, offsetX: 0, offsetY: 0, maxLift: 0 },
@@ -1003,12 +982,15 @@ export class BattlePresentation {
       }
       const room = lane - (digits.dataset.accent ? 12 : 0);
       let activePinned = 0;
-      if (width < 570 && !number.captionTeam) {
+      if ((width < 570 || height <= 520) && !number.captionTeam) {
         for (const other of this.numbers) {
           if (other.pin && !other.captionTeam && other.age < other.life * .85) activePinned++;
         }
       }
-      const crowdedAoe = activePinned >= 2;
+      // The first two receipts in a wave also need to fit the same lane
+      // budget as the later arrivals. Use the known layout of this cast.
+      const crowdedAoe = activePinned >= 2 || !!(number.pin && !number.captionTeam &&
+        (width < 570 || height <= 520) && number.wave);
       el.classList.toggle('ft-aoe', crowdedAoe);
       const roomy=number.charged && !number.follow && !number.response && board.unitH>73 && !crowdedAoe;
       const cap=(roomy ? el.dataset.grade==='storm'?.47:number.burst?.39:.349 : number.burst ? .36 : el.classList.contains('ft-crit') ? .335 : force ? .295 : .336) * (crowdedAoe ? .89 : 1);

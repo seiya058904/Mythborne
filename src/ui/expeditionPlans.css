@@ -45,7 +45,8 @@
 .campaign .scroll-picker .scroll-filters button {
   border-radius:6px; border-color:var(--plan-line); color:#f4e6c9; background:#081e20;
 }
-.campaign .rec-panel :is(.rec-modes,.rec-view-toggle,.rec-scope) button[aria-pressed=true],
+.campaign .rec-panel .rec-modes button[aria-selected=true],
+.campaign .rec-panel :is(.rec-view-toggle,.rec-scope) button[aria-pressed=true],
 .campaign .scroll-picker .scroll-filters button[aria-pressed=true] {
   background:var(--silk-glaze); color:#fff4cf; border-color:#e7c27f;
   box-shadow:inset 0 0 0 1px #052820,inset 0 0 0 2px #f9d39566;

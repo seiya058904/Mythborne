@@ -1,7 +1,7 @@
 import { cardPower } from '../engine/power';
 import { powerMark } from './powerDisplay';
 import { DEITIES, DEITY_PATH_INFO, RARITY_INFO } from '../data/deities';
-import { HERO_PITY, ORIGIN_LIMIT, PACK_TIERS, heroOdds } from '../data/packs';
+import { HERO_PITY, PACK_TIERS, heroOdds } from '../data/packs';
 import { TREASURES, TREASURE_PACK_TIERS, TREASURE_TIER_INFO, TREASURE_TIER_ORDER } from '../data/treasures';
 import { sourceChance, openBoosterPack, openTreasureVault } from '../engine/saveManager';
 import type { SaveSlotData } from '../types';
@@ -31,17 +31,17 @@ function heroRates({rates,targets}:HeroOdds) {
     <summary>各神将概率 <span>下一张</span></summary>
     <p>所选卷首张的实际概率，含当前保底。翻牌顺序与抽取顺序可能不同。</p>
     <p>自然抽到洪荒时，${shares}。普通保底和未收录优先均不提高这两位的概率。</p>
-    <p>其余神将同品内按权重抽取，未收录者权重略高。重复卡转为修为。</p>
+    <p>同品质的其他神将中，未收录者的抽取概率会略微提高。抽到重复神将会转为修为。</p>
     ${([4,3,2] as const).map(rank=>`<h4>${RARITY_INFO[rank].name}</h4>
       <dl>${rates.filter(r=>r.rarity===rank).sort((a,b)=>Number(special.has(b.id))-Number(special.has(a.id))).map(r=>
         `<div data-hero-odds="${r.id}"><dt>${DEITIES[r.id].name}</dt><dd>${chanceText(r.chance)}</dd></div>`
       ).join('')}</dl>`).join('')}
-    <p>三种卷自更新起共享定向进度。达标时，首张必得未收录目标。概率最多保留四位小数。</p>
+    <p>赠卷也计进度。两位都已达标且未收录时，先给罗睺，下一卷再给鸿钧。概率最多保留四位小数。</p>
   </details>`;
 }
 
 function targetProgress({progress,gain,targets,rates}:HeroOdds) {
-  const step=Math.min(gain,ORIGIN_LIMIT-progress);
+  const step=Math.max(0,Math.min(gain,targets[targets.length-1].goal-progress));
   return `<section class="target-pity">
     <h4>定向保底 <span>进度 ${fmt(progress)} · ${step?`本卷 +${step}`:'已满'}</span></h4>
     ${targets.map(({id,goal,owned})=>{
@@ -261,8 +261,8 @@ export class Vault {
         ${odds?`<small>三卷共享，抽到同品及以上重置。</small>
           ${targetProgress(odds)}`:''}
         </section>
-        ${hero?'':`<small>同卡池共享保底，抽到该品阶或更高品阶后重置。</small>
-        <p class="caption">未收录卡牌更易获得，重复卡自动转为修为。</p>`}
+        ${hero?'':`<small>三种宝匣共享保底。抽到该品阶或更高品阶后重置。</small>
+        <p class="caption">定下品阶后，若还有未收录的灵宝，72% 的机会只从新品里抽，其余从该品阶全部灵宝里抽。重复灵宝转为修为。</p>`}
       </div>
       <button class="plain" data-rules>返回${hero?'启卷':'启匣'}</button>
     </aside>`;
