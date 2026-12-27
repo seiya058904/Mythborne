@@ -82,7 +82,7 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
     const d=DEITIES[id],o=s.roster[id],a=bondStats(bonds,id,computeDeityStats(o));
     const skills=[d.basic,d.ultimate,d.exclusive.skill];
     const slot=s.formation.indexOf(id);
-    return {id,name:d.name,slot,role:d.role,spd:a.spd,body:bodies.get(id)!,
+    return {id,name:d.name,slot,role:d.role,spd:a.spd,atk:a.atk,crit:a.crit,body:bodies.get(id)!,
       critRoom:(1-a.crit)*(a.critDmg-1),
       pressure:corePressure(id,a.atk,a.crit,a.critDmg,o.skillLv),
       seeds:skills.map(sk=>sk.statuses?.filter(st=>!st.onSelf).map(st=>st.kind)??[]),
@@ -104,23 +104,29 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
   // Rotate ultimates and exclusives instead of pricing both on the same turn.
   if (members.length>=3) for (const source of members) {
     const def=DEITIES[source.id];
-    let bonus=0;
+    let bonus=0, opening=0;
     for(const skill of [def.ultimate,def.exclusive.skill]) {
-      if(skill.target!=='all_allies' && skill.allyTarget!=='all') continue;
-      const buffs=skill.allyStatuses ?? [];
+      const whole=skill.target==='all_allies'||skill.allyTarget==='all';
+      const buffs=whole ? skill.allyStatuses ?? [] : [];
       const gain=buffs.reduce((v,b)=>v+(b.onSelf||b.primaryOnly?0:
         b.kind==='atk_up'||b.kind==='crit_up'?b.value:0),0);
-      const cycle=(skill.rageGrant??0)/100;
-      if(!gain && !cycle)continue;
+      const cycle=whole?(skill.rageGrant??0)/100:0;
+      // A party can exploit defense breaks together. A self-buff or an
+      // effect on the primary target alone is not a field-wide opening.
+      const breach=skill.target==='all_enemies' ? (skill.statuses??[]).reduce((v,b)=>v+
+        (!b.onSelf&&!b.primaryOnly&&(b.kind==='def_down'||b.kind==='weak_spot')?b.value*(b.chance??1):0),0):0;
+      if(!gain&&!cycle&&!breach)continue;
       for(const peer of members) {
         if(peer===source)continue;
         const share=Math.min(source.body,peer.body);
         const offense=peer.pressure>0?Math.min(1,peer.pressure*3/peer.body):0;
         bonus+=share*(gain*offense*.22+cycle*.16);
+        opening+=share*offense*breach*.18;
       }
     }
     const extra=(members.length-2.55)/(members.length-1);
     add(source.name+' · 全队助阵',bonus*.5*extra);
+    add(source.name+' · 破防合击',opening*.5*extra);
     // Team effects beyond the three recipients already approximated by the
     // solo skill profile. A low-level carrier cannot inherit a maxed ally.
     if(members.length>3){
@@ -133,6 +139,14 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
         add('五色石 · 同阵复生',peers*.6*.085);
       if(source.id==='tieshan' && s.roster.tieshan.awakened)
         add('太阴借风 · 转赠全队',peers*.054);
+      if(source.id==='laojun')
+        add('延寿 · 全队气血',peers*.50*.12);
+      if(source.id==='yuhuang'){
+        const gift=s.roster.yuhuang.awakened;
+        add(gift?'统御三界 · 回怒蓄势':'统御三界 · 全队回怒',peers*(.08*3*.16+(gift ? .08*.20 : 0)));
+      }
+      if(source.id==='fuxi' && (s.roster.fuxi.awakened || scrolls.some(id=>SECRET_SCROLLS[id].category==='array')))
+        add('先天卦象 · 阵中暴击',peers*.12*(s.roster.fuxi.awakened ? .32 : .20));
     }
   }
   const pangu=members.find(m=>m.id==='pangu');
@@ -146,11 +160,21 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
   // A single mark can be collected only once. Give credit for having an
   // eligible striker, never once for every possible pair in a six-person team.
   const child=members.find(m=>m.id==='hong_haier');
-  if (child && members.some(m=>m!==child && DEITIES[m.id].basic.power>0)) {
-    const fan=heroes.includes('tieshan');
-    const fuel=heroes.includes('nezha') || relics.includes('feng_huo_banner');
-    add(fan?'借风引火 · 铁扇与红孩儿':'火引 · 红孩儿',child.body*(.085+Number(fan)*.046+Number(fuel)*.034));
+  const fan=members.find(m=>m.id==='tieshan');
+  if(fan) {
+    const carrier=members.filter(m=>m!==fan&&DEITIES[m.id].basic.power>0)
+      .sort((a,b)=>Number(b.element==='fire')-Number(a.element==='fire')||b.atk-a.atk||a.slot-b.slot)[0];
+    if(carrier)add('借风引燃 · '+carrier.name,Math.min(fan.body,carrier.body)*.14);
   }
+  if (child && members.some(m=>m!==child && DEITIES[m.id].basic.power>0)) {
+    const fuel=heroes.includes('nezha') || relics.includes('feng_huo_banner');
+    add(fan?'借风引火 · 铁扇与红孩儿':'火引 · 红孩儿',child.body*(.085+Number(!!fan)*.046+Number(fuel)*.034));
+  }
+  const marshal=members.find(m=>m.id==='wen_zhong');
+  if(marshal&&members.some(m=>m!==marshal&&m.seeds.some(seed=>seed.includes('wet'))))
+    add('闻仲 · 水雷回怒',marshal.body*.12);
+  if(marshal&&s.roster.wen_zhong.awakened&&members.some(m=>m!==marshal&&m.seeds.some(seed=>seed.includes('shock'))))
+    add('闻仲 · 感电封法',marshal.body*.14);
   const wards=members.filter(m=>(m.id==='tang_sanzang'||m.id==='sha_wujing'||
     (m.id==='xifang'&&s.roster[m.id].awakened))&&members.some(other=>other!==m&&DEITIES[other.id].basic.power>0));
   if (wards.length) {
@@ -210,8 +234,8 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
     }
     add('老君炼丹 · 神通与宝术',brewer.body*best);
   }
-  // A solo carrier already has the item rating. Value the additional
-  // beneficiaries of team passives, with one shared trigger per round.
+  // A solo carrier already has the item rating. Credit extra beneficiaries:
+  // one refund per round, one formation at a time, one focus recipient.
   if (heroes.length>1) {
     const peers=members.reduce((sum,m)=>sum+m.body,0)*(1-1/heroes.length);
     for(const id of relics) {
@@ -221,11 +245,17 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
       switch(def.passiveKey){
         case 'primordial_cycle': share=.36*val; break;
         case 'rage_accel': share=.12*val; break;
-        case 'low_hp_surge': share=.042*val; break;
+        case 'low_hp_surge': share=.042*val+.20*.08; break;
         case 'chaos_domination': share=.058*val; break;
-        case 'merit_blessing': share=.041*val; break;
+        case 'merit_blessing': share=.071*val; break;
+        case 'kill_momentum': share=.012*Math.min(1,members.filter(m=>m.pressure>0).length/4); break;
+        case 'sword_intent_stack': share=.055*val; break;
+        case 'crit_follow_spark':
+          share=.025*val*Math.min(1,members.reduce((v,m)=>v+(m.pressure?m.crit:0),0)/2); break;
         case 'element_reaction_mastery':
           share=.066*val*Math.min(1,reactions/2); break;
+        case 'water_thunder_boost':
+          share=.04*val*members.filter(m=>m.element==='water'||m.element==='thunder').length/heroes.length; break;
         case 'first_card_refund': {
           const costs=[...heroes.map(k=>DEITIES[k].exclusive.cost),
             ...relics.map(k=>TREASURES[k].active!.cost),...scrolls.map(k=>SECRET_SCROLLS[k].cost)];
@@ -234,6 +264,17 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
         }
       }
       add(def.name+' · '+def.passiveName,peers*share);
+    }
+    const field=scrolls.includes('array_jiuqu');
+    if(field)add('九曲黄河阵 · 压制攻防',peers*.010);
+    else if(reactions && scrolls.includes('array_wuxing'))
+      add('五行造化阵 · 反应回怒',peers*.003*Math.min(1,reactions/2));
+    if(scrolls.includes('art_battle_drum'))add('天鼓催征 · 振奋全队',peers*.006);
+    if(scrolls.includes('art_weak_curse'))add('落魂咒 · 削弱攻防',peers*(field ? .003 : .005));
+    if(scrolls.includes('art_shift_formation'))add('移形换影 · 换位护盾',peers*.005);
+    if(scrolls.includes('art_divine_focus')){
+      const focus=members.filter(m=>m.pressure>0).sort((a,b)=>b.atk-a.atk||a.slot-b.slot)[0];
+      if(focus)add('兵主加持 · '+focus.name,Math.min(focus.body,focus.pressure*3)*.018);
     }
   }
   return links;

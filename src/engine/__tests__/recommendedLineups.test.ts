@@ -74,4 +74,26 @@ describe('军师荐阵 · 当前招式与历史样本', () => {
     expect(threat(27, 'xifang').hasHeavyShields).toBe(true);
     expect(threat(31, 'donghuang').hasHeavyDebuff).toBe(true);
   });
+  it('distinguishes opening arrays and single-target ultimates from phase changes and area attacks',()=>{
+    const gate=CAMPAIGN_STAGES.find(st=>st.id==='3-3')!;
+    expect(analyzeStage(gate).hasEnemyArray).toBe(true);
+    expect(analyzeStage({...gate,enemyArrayId:undefined}).hasEnemyArray).toBe(false);
+    expect(analyzeStage(gate).hasAoEBossUlt).toBe(false);
+    expect(analyzeStage(finalStage).hasAoEBossUlt).toBe(true);
+    expect(analyzeStage(finalStage).hasEnemyArray).toBe(true);
+    const fire=buildEndlessStage(226);
+    expect(analyzeStage(fire).burnCasters).toBeGreaterThanOrEqual(2);
+    expect(analyzeStage({...fire,enemies:[]}).burnCasters).toBe(0);
+  });
+  it('does not advertise backline cover across an empty column',()=>{
+    const s=trained(['pangu','nuwa']);
+    const profile=analyzeStage(buildEndlessStage(4));
+    const labels=()=>extractSynergyBadges(s,{
+      formation:s.formation,equippedTreasures:[null,null,null,null],deckScrolls:[],
+    },profile).map(b=>b.label);
+    s.formation=['pangu',null,null,null,'nuwa',null];
+    expect(labels()).not.toContain('护后防切');
+    s.formation=['pangu',null,null,'nuwa',null,null];
+    expect(labels()).toContain('护后防切');
+  });
 });

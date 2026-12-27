@@ -31,12 +31,42 @@ describe('recommended lineup repairs',()=>{
     const original = structuredClone(s);
     for(const rec of recommendLineups(s,stage,'meta_top')) {
       expect(rec.playable).toEqual(rec.ideal);
-      expect(rec.tierTag).toContain(rec.id.startsWith('meta_peak_')?'满练度 · 无尽181–260重抽测':'V6.1 原阵记录');
+      const note=FIELD_NOTES.find(n=>'meta_'+n.id===rec.id);
+      expect(rec.tierTag).toContain(note?`满练度 · 无尽181–410重抽测 ${note.tour+note.summit}胜 / 270场`:'V6.1 原阵记录');
+      if(note)expect(rec.rationale.caution).toBe(note.tip);
     }
     for(const mode of ['best_owned','stage_counter'] as const)
       for(const rec of recommendLineups(s,stage,mode))
         expect(JSON.stringify(rec)).not.toMatch(/实证最优|胜率|100%/);
     expect(s).toEqual(original);
+  });
+  it('only uses full-training results for a complete, trained build in the studied band',()=>{
+    const s=owned(),st=buildEndlessStage(250),first=FIELD_NOTES[0];
+    const best=()=>recommendLineups(s,st,'best_owned')[0];
+    const exact={formation:first.formation,equippedTreasures:first.treasures,deckScrolls:first.scrolls};
+    expect(best().playable).toEqual(exact);
+    expect(best().tierTag).toContain('天机阵谱');
+    expect(recommendLineups(s,buildEndlessStage(125),'best_owned')[0].tierTag).not.toContain('天机阵谱');
+    expect(recommendLineups(s,buildEndlessStage(415),'best_owned')[0].tierTag).not.toContain('天机阵谱');
+    s.roster.donghuang.awakened=false;
+    expect(best().playable).not.toEqual(exact);
+    s.roster.donghuang.awakened=true;
+    s.treasures.chaos_bell.level=10;
+    expect(best().tierTag).not.toContain('天机阵谱');
+    s.treasures.chaos_bell.level=20;
+    s.unlockedScrolls=s.unlockedScrolls.filter(id=>id!=='art_battle_drum');
+    expect(best().tierTag).not.toContain('天机阵谱');
+    expect(best().playable.deckScrolls).not.toContain('art_battle_drum');
+  });
+  it('breaks a tie by the threats actually present, and keeps a team without either ancestor',()=>{
+    const s=owned(['donghuang']);
+    const stageChoice=(floor:number)=>recommendLineups(s,buildEndlessStage(floor),'stage_counter')[0].playable.formation;
+    expect(stageChoice(226)).toContain('tieshan');
+    expect(stageChoice(228)).toContain('pangu');
+    const partial=owned(['luohou','hongjun']);
+    const chosen=recommendLineups(partial,buildEndlessStage(210),'best_owned')[0];
+    expect(chosen.playable.formation).toEqual(FIELD_NOTES[3].formation);
+    expect(chosen.tierTag).toContain('天机阵谱');
   });
   it('replaces the only team heal with a trained healer, not just a same-class mage',()=>{
     const s = owned(['laojun']);

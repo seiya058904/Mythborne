@@ -1,35 +1,35 @@
 /** Shared with the roster repairer. Formation order is front, then back, left to right.
- * Replays: scripts/v7_sim/phase2.mjs search tour, summit summit, verify confirm. */
-const relics = ['kaiti_axe','annihilation_mill','jade_disc_fate','chaos_bell'] as const;
-const arts = ['art_divine_focus','art_battle_drum','array_jiuqu','art_weak_curse'] as const;
-const core = ['nuwa','pangu','hongjun','yuanshi','luohou','laojun'] as const;
+ * Replays: scripts/v71_lineups.mjs final + verify. Each floor is an independent battle. */
+const relics = ['zi_jin_gourd','annihilation_mill','jade_disc_fate','chaos_bell'] as const;
+const arts = ['art_divine_focus','art_battle_drum','array_jiuqu','art_shift_formation'] as const;
 
 export const FIELD_NOTES = [
   {
-    id:'peak_shift', name:'开天 · 移星换斗', shortName:'开天移星',
-    formation:core, treasures:relics,
+    id:'peak_bell', name:'东皇 · 钟鸣镇阵', shortName:'东皇镇阵',
+    formation:['laojun','donghuang','yuanshi','hongjun','luohou','nuwa'],
+    treasures:relics, scrolls:arts, tour:120, summit:94,
+    tip:'让东皇站在罗睺前面。每轮首次反震，东皇会给罗睺加盾。敌人快满怒时，东皇的绝技能削怒、封法。',
+  },
+  {
+    id:'peak_cover', name:'开天 · 护佑女娲', shortName:'盘古护娲',
+    formation:['luohou','pangu','hongjun','yuanshi','nuwa','laojun'],
+    treasures:['kaiti_axe','annihilation_mill','jade_disc_fate','chaos_bell'],
     scrolls:['art_divine_focus','art_battle_drum','art_shift_formation','art_weak_curse'],
-    tour:117, summit:70,
-    tip:'先看敌人锁定的目标。锁格、锁列时用移形换影避开重击。锁将会追人，换位只能借盾。',
+    tour:119, summit:70,
+    tip:'女娲被单体招式盯上时，先让盘古留盾代受。等危险过去，再用开天斧把盾化成伤害。群攻和整列攻击不能代受。',
   },
   {
     id:'peak_wind', name:'借风 · 魔焰燎原', shortName:'借风魔焰',
-    formation:['nuwa','tieshan','yuanshi','hongjun','luohou','laojun'],
-    treasures:['zi_jin_gourd','annihilation_mill','jade_disc_fate','chaos_bell'], scrolls:arts,
-    tour:120, summit:56,
-    tip:'铁扇借风给罗睺。罗睺下招命中后，首个存活的目标和同列敌人都会起火。敌人抱团时，先用九曲压住攻防。',
+    formation:['laojun','tieshan','yuanshi','hongjun','luohou','nuwa'],
+    treasures:relics, scrolls:arts, tour:120, summit:69,
+    tip:'铁扇借风给罗睺，罗睺下招能点燃一列。队友身上有火时，让铁扇用绝技或专属技把火送回去。',
   },
   {
-    id:'peak_lotus', name:'莲台 · 双圣护道', shortName:'双圣护道',
-    formation:['nuwa','laojun','hongjun','yuanshi','xifang','luohou'],
-    treasures:relics, scrolls:arts, tour:118, summit:50,
-    tip:'西方二圣开盾护住前排。罗睺在场会降低队友的受疗，护盾量不受影响。首领将放绝技时，留好护盾。',
-  },
-  {
-    id:'peak_blade', name:'开天 · 万剑归宗', shortName:'开天万剑',
-    formation:['nuwa','pangu','hongjun','yuanshi','tongtian','laojun'],
-    treasures:relics, scrolls:arts, tour:118, summit:44,
-    tip:'还没抽到罗睺，可先用通天。用天鼓催征补怒，趁增攻还在，让通天接绝技。',
+    id:'peak_sages', name:'三清 · 白泽观阵', shortName:'三清白泽',
+    formation:['yuanshi','tieshan','laojun','nuwa','baize','tongtian'],
+    treasures:relics, scrolls:['art_divine_focus','art_battle_drum','array_jiuqu','art_weak_curse'],
+    tour:117, summit:36,
+    tip:'缺鸿钧或罗睺，可以试试三清。白泽在场时，每轮每名带破绽的敌人，第一次被我方招式命中必暴。尽量让主攻先打。',
   },
 ] as const;
 export type FieldNote = typeof FIELD_NOTES[number];
