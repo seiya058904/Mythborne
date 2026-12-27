@@ -1745,6 +1745,7 @@ export class MythborneApp {
       const st = this.battleState;
       const shakeX = this.fx.shakeX;
       const shakeY = this.fx.shakeY;
+      const focus=this.choreo.stageFocus;
       gl.drawParallaxBattlefield(
         st.scene,
         this.time,
@@ -1756,6 +1757,7 @@ export class MythborneApp {
         this.choreo.camOffX,
         this.choreo.camOffY,
         this.fx.sky(this.choreo.camZoom, this.choreo.camOffX, this.choreo.camOffY),
+        1-.305*focus,
       );
 
       // Ground Lights + Persistent Formation Arrays + Anchor Tethers
@@ -1797,7 +1799,8 @@ export class MythborneApp {
       dangerSlots.clear();
       const shown = this.choreo.isBusy() ? this.presentationSnap?.units : undefined;
       const displayedIntent = this.battleMod.intent.displayedIntent;
-      for (const e of st.units) {
+      // Below the frame shader threshold there is no intent outline to project.
+      if (focus < .945) for (const e of st.units) {
         if (e.team !== 'enemy') continue;
         const de = shown?.get(e.uid) ?? e;
         if (de.alive && de.intent?.isDanger) {
@@ -1818,7 +1821,7 @@ export class MythborneApp {
         const elemCol = hexToRgb01(ELEMENT_INFO[def.element].color);
         const isAnchor = dispAG.playerArray?.anchorUid === u.uid || dispAG.enemyArray?.anchorUid === u.uid || this.hoveredCardPreview?.anchorUid === u.uid;
         const isDim = this.choreo.dimFor(u.uid);
-        const accent = 1 - isDim;
+        const accent = (1 - isDim) * (1 - focus);
         const szMult = (u.isBoss ? 1.12 : this.board.split && (u.team === 'player' ? du.slot >= 3 : du.slot < 3) ? .954 : 1) * (1 + v.scalePulse) * this.choreo.camZoom;
         const drawX = (v.x - gl.width * 0.5) * this.choreo.camZoom + gl.width * 0.5 + this.choreo.camOffX + shakeX;
         const drawY = (v.y - gl.height * 0.5) * this.choreo.camZoom + gl.height * 0.5 + this.choreo.camOffY + shakeY;
@@ -1874,7 +1877,7 @@ export class MythborneApp {
           hover: this.inspectedBattleUid === u.uid ? 0.9 : 0,
           seed: v.seed,
           hitFlash: v.hitFlash,
-          activeGlow: accent * (du.plannedAction === 'exclusive' ? 0.95 : du.plannedAction === 'ultimate' ? 0.55 : arriving?.light ?? 0),
+          activeGlow: (motion ? focus*.94 : 0) + accent * (du.plannedAction === 'exclusive' ? 0.95 : du.plannedAction === 'ultimate' ? 0.55 : arriving?.light ?? 0),
           telegraph: u.team === 'enemy' && du.intent?.isDanger ? 0.85 * accent : 0,
           dangerGlow: u.team === 'player' && dangerSlots.has(du.slot) ? 0.9 * accent : 0,
           anchorGlow: isAnchor ? accent : 0,

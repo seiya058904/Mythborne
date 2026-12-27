@@ -1546,6 +1546,7 @@ export class GlEngine {
     camOffX = 0,
     camOffY = 0,
     sky?: BattleSky,
+    exposure = 1,
   ): void {
     this.worldScale = zoom;
     this.worldX = (1 - zoom) * this.width * 0.5 + camOffX + camShakeX;
@@ -1557,7 +1558,7 @@ export class GlEngine {
       return;
     }
     this.drawLandscape(scene, time, pointerX, pointerY, zoom,
-      camOffX + camShakeX, camOffY + camShakeY, 1, sky);
+      camOffX + camShakeX, camOffY + camShakeY, exposure, sky);
     if (this.width < this.height * 1.4) {
       this.drawParallaxForeground(scene, time, camShakeX, camShakeY, pointerX, pointerY, zoom, camOffX, camOffY, true);
     }

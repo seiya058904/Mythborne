@@ -4,7 +4,6 @@ import { add, Brush, GOLD, IVORY, RED } from './battleBrush';
 import { clamp, lerpPoint, smooth, type MotionFrame, type Point, type RGB, type SkillTrack } from './battleMotion';
 import { apparitionPose } from './battleVision';
 import { cardLayout } from './cardStage';
-import type { FloatingCallout } from './choreographer';
 import type { GlEngine } from './glEngine';
 
 interface Flight {
@@ -21,7 +20,6 @@ const ensembles = ['yuanshi','fuxi','tieshan','leizhenzi','baize','pangu','hongj
  * return target in the list of cards being struck by an area attack. */
 export class BattleRelay {
   readonly flights: Flight[] = [];
-  readonly captions: FloatingCallout[] = [];
   readonly pending: { ev: BattleEvent; at: number; next?: BattleEvent }[] = [];
   private readonly arrivals = new Map<BattleEvent,number>();
   private readonly transfers = new Set<BattleEvent>();

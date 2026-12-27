@@ -275,6 +275,7 @@ export class SkillTrack {
   readonly selfBoosts = new Set<Status['kind']>();
   readonly supportEvents?: Set<BattleEvent>;
   readonly supportCues = new Set<string>();
+  supportRank = 0;
   relay?: import('./battleRelay').BattleRelay;
   readonly responded = new Set<string>();
   readonly hits: Damage[];

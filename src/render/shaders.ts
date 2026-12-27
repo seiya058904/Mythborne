@@ -1309,9 +1309,12 @@ ${CARD_SLAB_AND_DISSOLVE_GLSL}
       if (u_rarity < 2.5) prismCol = mix(prismCol, vec3(0.76, 0.54, 1.0), 0.38);
       float lattice = (mod(px.x + px.y, 7.0) < 1.0 || mod(px.x - px.y, 7.0) < 1.0) ? 1.0 : 0.0;
       float vSpark = 0.0;
-      if (u_rarity >= 3.0) {
+      // Leave the colour film and portrait intact. Taper only the secondary
+      // moving crystal highlights on cards outside the action.
+      float sparkle = u_stageLight.r > 0.0 ? 1.0-smoothstep(.16,.365,u_dim) : 1.0;
+      if (u_rarity >= 3.0 && sparkle > .001) {
         float vc = voronoiCrystal(uv * 3.6 + L * 0.45 + vec2(t * 0.035, -t * 0.025));
-        vSpark = pow(1.0 - smoothstep(0.0, 0.15, vc), 3.2) * (u_rarity >= 4.0 ? 0.52 : 0.28);
+        vSpark = sparkle * pow(1.0 - smoothstep(0.0, 0.15, vc), 3.2) * (u_rarity >= 4.0 ? 0.52 : 0.28);
       }
       float holoStr = holoMask * lumGuard * (0.18 + (u_rarity - 2.0) * 0.11 + 0.14 * u_hover);
       col = mix(col, col * 0.76 + prismCol * (0.42 + lum * 0.42), holoStr * 0.52);

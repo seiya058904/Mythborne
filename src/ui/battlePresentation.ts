@@ -77,7 +77,7 @@ interface FloatingNumber {
   lastStrike?: string;
   wave?: boolean;
   pair?: {digits:HTMLElement; total:string; first:string; secondCrit:boolean; landed:boolean};
-  guard?: HTMLElement;
+  ward?: { el: HTMLElement; count: number; total: number; pending: boolean };
   lastFollow?: string;
   lastAnswer?: string;
   lastRespEntry?: string;
@@ -158,7 +158,6 @@ export class BattlePresentation {
   private skirmish?: HTMLElement | null;
   private hits = new Map<string, { count: number; total: number; x: number; y: number; element: HTMLElement }>();
   private leadingBonus = new Map<string, FloatingNumber>();
-  private lastHealing?: HTMLElement;
   private captions = new Map<string, FloatingNumber>();
   private readonly numbers = new Set<FloatingNumber>();
 
@@ -201,7 +200,6 @@ export class BattlePresentation {
   clear(keepCache = false): void {
     this.leadingBonus.clear();
     this.captions.clear();
-    this.lastHealing = undefined;
     this.hits.clear();
     this.host?.replaceChildren();
     this.host?.classList.remove('unfolding-relic');
@@ -223,7 +221,6 @@ export class BattlePresentation {
   beginAction(): void {
     this.leadingBonus.clear();
     this.captions.clear();
-    this.lastHealing = undefined;
     this.hits.clear();
     // On narrow mobile screens, smoothly clear older multi-target readouts from
     // the previous action once they have been legible long enough, so back-to-back
@@ -297,9 +294,9 @@ export class BattlePresentation {
         if(n.pair.secondCrit)n.element.className=n.element.className.replace('ft-heavy','ft-crit');
         n.pair.landed=true;
       }
-      if(n.guard && n.age>=.22) {
-        n.guard.style.opacity='1';
-        n.guard=undefined;
+      if(n.ward?.pending && n.age>=.22) {
+        n.ward.el.style.opacity='1';
+        n.ward.pending=false;
       }
       if (n.pages?.length) {
         const page=Math.floor(n.age/.97)%n.pages.length;
@@ -669,23 +666,30 @@ export class BattlePresentation {
         }
       }
     }
-    if (c.pairedWithHeal && c.targetUid && this.lastHealing?.dataset.target === c.targetUid) {
-      const ward = document.createElement('small');
-      ward.textContent = `护盾 ${c.value}`;
-      this.lastHealing.append(ward);
-      for (const n of this.numbers) if (n.element === this.lastHealing) {
-        if(n.age<.22) {
-          ward.style.opacity='0';
-          n.guard=ward;
+    // Group wards and heals can be separated by a different hero's
+    // passive. Keep one receipt per beneficiary, within this action only.
+    const aid=(c.cls==='ft-heal'||c.cls==='ft-shield') && c.value?.startsWith('+');
+    let earlierWard: { count: number; total: number } | undefined;
+    if (aid && c.targetUid && (c.anchor || c.pairedWithHeal)) {
+      const shield=c.cls==='ft-shield';
+      const key=(shield?'ft-heal-':'ft-shield-')+c.targetUid;
+      const other=this.hits.get(key);
+      if (other) for (const n of this.numbers) {
+        if (n.element!==other.element || !c.pairedWithHeal && !n.pin) continue;
+        if (shield) {
+          this.addWard(n,Number(c.value),1,width,height);
+          return;
         }
-        n.height += width <= 470 || height <= 415 ? 3 : width < 700 ? 19 : 26;
-        n.width = Math.max(n.width, (width <= 470 || height <= 415 ? 11 : 14) * ward.textContent.length * .83);
+        // Don't discard a counter or a status attached to an earlier ward.
+        if (n.response || n.follow) break;
+        earlierWard=other;
+        this.hits.delete(key);
+        this.numbers.delete(n);
+        n.element.remove?.();
+        break;
       }
-      this.lastHealing = undefined;
-      return;
     }
     const el = document.createElement('div');
-    this.lastHealing = c.cls === 'ft-heal' ? el : undefined;
     // Only direct life loss drives the impact. A broken guard can carry a
     // much larger absorbed value, and the displayed amount may include overkill.
     const damage=c.value?.startsWith('-') && !['ft-dot','ft-chain','ft-shield'].includes(c.cls);
@@ -716,7 +720,6 @@ export class BattlePresentation {
     if(c.anchor)el.dataset.pinned='1';
     if(damage && (force>.55 || wound>=.5))el.dataset.force='1';
     if (c.targetUid) el.dataset.target = c.targetUid;
-    const aid=(c.cls==='ft-heal'||c.cls==='ft-shield') && c.value?.startsWith('+') && !c.pairedWithHeal;
     const hit = wardHit && !c.reflected ? wardKey : c.targetUid && (aid || c.value?.startsWith('-') && !['ft-chain', 'ft-dot'].includes(c.cls)
       && !c.label?.startsWith('反震')) ? `${aid?c.cls:'hit'}-${c.targetUid}` : undefined;
     const previous = hit && this.hits.get(hit);
@@ -919,6 +922,7 @@ export class BattlePresentation {
       prevNum.charged = showArc;
       prevNum.gradeRank = Math.max(prevNum.gradeRank ?? 0, gradeRank);
       prevNum.total = total;
+      if(earlierWard)this.addWard(prevNum,earlierWard.total,earlierWard.count,width,height);
       prevNum.lastTransform = prevNum.lastOpacity = prevNum.lastBurnish = prevNum.lastStrike = undefined;
       if (prevNum.pin && !prevNum.turboSlot) {
         prevNum.x = prevNum.pin.left - prevNum.pin.offsetX;
@@ -975,6 +979,8 @@ export class BattlePresentation {
       if(!c.strikes[0].crit && c.strikes[1].crit)el.className=el.className.replace('ft-crit','ft-heavy');
       number.pair={digits:text,total:valueText,first:'-'+c.strikes[0].amount,secondCrit:c.strikes[1].crit,landed:false};
     }
+    if (prevNum?.ward && aid) this.addWard(number,prevNum.ward.total,prevNum.ward.count,width,height);
+    if (earlierWard) this.addWard(number,earlierWard.total,earlierWard.count,width,height);
     this.place(number, width, height);
     if(number.pair) {
       if(text.firstChild?.nodeType===3) text.firstChild.textContent=number.pair.first;
@@ -988,6 +994,25 @@ export class BattlePresentation {
     }
     layer.append(el);
     if (hit) this.hits.set(hit, { count, total, x: number.x, y: number.y, element: el });
+  }
+
+  private addWard(n: FloatingNumber, amount: number, count: number, width: number, height: number) {
+    const small=width<=470 || height<=415;
+    if (!n.ward) {
+      const el=document.createElement('small');
+      el.className='ft-ward';
+      n.ward={el,count:0,total:0,pending:n.age<.22};
+      if(n.ward.pending) el.style.opacity='0';
+      n.element.append(el);
+      n.height+=small?3:width<700?19:26;
+    }
+    const w=n.ward;
+    w.count+=count;
+    w.total+=amount;
+    w.el.textContent=(w.count===1?'护盾':'盾×'+w.count)+' +'+w.total;
+    n.width=Math.max(n.width,(small?11:14)*w.el.textContent.length*.83);
+    // Let the last instalment settle without restarting the heal animation.
+    n.life=Math.max(n.life,n.age+1.06);
   }
 
   private fitFollow(n: FloatingNumber, width: number, height: number) {

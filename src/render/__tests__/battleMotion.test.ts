@@ -1273,6 +1273,10 @@ describe('Causal battle choreography', () => {
       const read=s.director.brief?.revealed;
       expect(s.director.hitstopTimer).toBeLessThan(.04);
       if(read)shown.add(read.length);
+      if (read?.length===1) {
+        expect(s.director.stageFocus).toBeGreaterThan(.85);
+        expect(s.director.dimFor(read[0])).toBeLessThan(s.director.dimFor('rl'));
+      }
     }
     const amounts=s.callouts.filter(c=>c.stroke==='ultimate');
     const arrivals=amounts.map(c=>c.waveAt!+c.revealAfter!);
@@ -1291,6 +1295,26 @@ describe('Causal battle choreography', () => {
     expect(Math.min(...amounts.map(c=>c.waveAt!+c.readUntil!))).toBeGreaterThan(times[5]+2.7);
     expect([...shown]).toEqual([0,1,3,4,6]);
     expect(notes).toEqual([0,2,3,5,-1]);
+    expect(s.dispatched).toEqual(events);
+  });
+
+  it('keeps unreached ailments out of the running totals even without a relay',()=>{
+    const ids=['target','left','right'];
+    const events:BattleEvent[]=[{...cast('pangu'),targetUids:ids}];
+    for(const targetUid of ids) events.push(hit(targetUid),{type:'status',targetUid,kind:'spd_down',label:'缓速',applied:true});
+    const s=timeline(events);
+    ids.forEach((id,i)=>s.visuals.set(id,visual(420+220*i,220)));
+    const statuses=new Set<number>();
+    while(s.director.isBusy() && s.time()<10){
+      s.step();
+      const b=s.director.brief;
+      if (!b?.revealed) continue;
+      expect(s.director.brief?.landed).toBe(b.landed);
+      for(const e of b.landed!) expect(b.revealed).toContain(e.targetUid);
+      statuses.add(b.landed!.filter(e=>e.type==='status').length);
+    }
+    expect(statuses).toContain(1);
+    expect(statuses).toContain(3);
     expect(s.dispatched).toEqual(events);
   });
 

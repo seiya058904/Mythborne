@@ -42,6 +42,26 @@ describe('shield contact callouts',()=>{
     expect(mark.querySelector('b')?.textContent).toBe('-6565');
     expect(mark.querySelector('span')?.textContent).toBe('2084+暴4481');
   });
+  it('keeps a passive ward, intervening allies and the final heal on the correct card',()=>{
+    const p=new BattlePresentation(),host=new Mark('div'),layer=host as unknown as HTMLElement;
+    const grant=(targetUid:string,cls:string,value:string)=>{
+      const anchor={x:targetUid==='left'?88:195,y:414};
+      p.callout(layer,{...anchor,anchor,targetUid,cls,value,text:'',label:cls==='ft-heal'?'治疗':'护盾'},390,844);
+    };
+    grant('left','ft-heal','+8793');
+    grant('centre','ft-shield','+2982');
+    grant('left','ft-shield','+8192');
+    grant('centre','ft-heal','+11145');
+    for (const amount of [1571,8192,3071,3963,2365,4896]) grant('centre','ft-shield','+'+amount);
+    const left=host.children[0],hero=host.children[2];
+    expect(host.children).toHaveLength(3);
+    expect(left.querySelector('small')?.textContent).toBe('护盾 +8192');
+    expect(hero.querySelector('b')?.textContent).toBe('+11145');
+    expect(hero.querySelector('small')?.textContent).toBe('盾×7 +27040');
+    expect(hero.querySelector('small')?.style).toHaveProperty('opacity','0');
+    p.sync(null,{width:390,height:844} as GlEngine,{battleSpeed:1} as SettingsData,.23);
+    expect(hero.querySelector('small')?.style).toHaveProperty('opacity','1');
+  });
   it('keeps repeated leading true damage separate from the direct subtotal',()=>{
     const p=new BattlePresentation(),host=new Mark('div'),layer=host as unknown as HTMLElement;
     const anchor={x:195,y:220},base={...anchor,anchor,unitSlot:anchor,targetUid:'e',text:''};

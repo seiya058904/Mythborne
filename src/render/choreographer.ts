@@ -42,7 +42,10 @@ export interface ActionBrief {
   finalProgress?: number;
   phase: 'cut' | 'windup' | 'swing' | 'between' | 'recovery';
   progress: number;
+  /** Dispatched receipts retain the original engine order. */
   delivered: readonly ActionFeedback[];
+  /** The subset already on screen while a shock wave is travelling. */
+  landed?: readonly ActionFeedback[];
   /** Ordered recipients whose numbers have brightened so far. */
   revealed?: readonly string[];
 }
@@ -169,6 +172,7 @@ export class BattleChoreographer {
   private castingId = 0;
   private castHeader?: ActionBrief['cast'];
   private delivered: ActionFeedback[] = [];
+  private waveBrief?: { source: ActionFeedback[]; visible: string[]; landed: ActionFeedback[] };
   private sealedAt?:number;
   private readUntil=0;
   public get brief(): ActionBrief | null {
@@ -180,14 +184,28 @@ export class BattleChoreographer {
       phase === 'windup' ? (a.time - a.windupAt) / (a.launchAt - a.windupAt) :
       phase === 'swing' ? (a.time - a.launchAt) / (a.contactAt - a.launchAt) :
       phase === 'recovery' ? (a.time - a.contactAt - a.sweepTime) / a.readingTime : 1;
-    const revealed=a.volley && phase==='recovery' ?
-      a.waveOrder.filter((_,i)=>a.time-a.contactAt>=a.waveAt(i)) : undefined;
+    let revealed: string[] | undefined;
+    let delivered=this.delivered;
+    if (a.volley && phase==='recovery' && !this.effects?.turbo) {
+      let count=0;
+      while (count<a.waveOrder.length && a.time-a.contactAt>=a.waveAt(count)) count++;
+      // Status and rage changes share the victim's impact clock. Cache
+      // the public view between contacts so the ribbon never sees ahead.
+      if (this.waveBrief?.source!==delivered || this.waveBrief.visible.length!==count) {
+        const visible=a.waveOrder.slice(0,count);
+        const landed=a.pendingPlates.size ?
+          delivered.filter(e=>!a.pendingPlates.get(e.targetUid)?.includes(e)) : delivered;
+        this.waveBrief={source:delivered,visible,landed};
+      }
+      revealed=this.waveBrief.visible;
+      delivered=this.waveBrief.landed;
+    }
     return {
       id: this.castingId, cast: this.castHeader, strong: a.strong, awakened: a.awakened,
       finalProgress:this.sealedAt===undefined ? undefined :
         clamp((a.time-this.sealedAt)/Math.max(.01,this.readUntil-this.sealedAt)),
       phase, time:a.time, progress: clamp(progress), currentTargetUid: revealed?.at(-1) ?? a.targetUid, index: a.index, revealed,
-      count: a.index + (a.phase === 'approach' ? 0 : 1), delivered: this.delivered,
+      count: a.index + (a.phase === 'approach' ? 0 : 1), delivered:this.delivered, landed:delivered,
     };
   }
   private relic?: RelicCast;
@@ -201,6 +219,7 @@ export class BattleChoreographer {
   private screenW = 0;
   private screenH = 0;
   public arena?: ArenaShape;
+  private readonly waveCaptions: FloatingCallout[] = [];
   private readonly waveText = new Map<string,FloatingCallout[]>();
   private floatLanes = new Map<string, { idx: number; last: number }>();
   private recentHeal?: Extract<BattleEvent, { type: 'heal' }>;
@@ -216,6 +235,12 @@ export class BattleChoreographer {
   public pinSelfPlate(uid: string): boolean {
     const a = this.action;
     return !!a?.close && a.cast.casterUid === uid && a.targetUid !== uid;
+  }
+  /** Fade planning cues back in as the weapon returns home. */
+  public get stageFocus(): number {
+    const f=this.effects?.actionFrame;
+    if (!f || f.reduced || this.effects?.turbo || !f.action.strong) return 0;
+    return f.windup*(1-f.recover);
   }
   /** Keep the engraved rim and its board reflection on the same exposure.
    * Ease out the current victim as the spear approaches it. */
@@ -233,7 +258,17 @@ export class BattleChoreographer {
     const a=f.action;
     const leader=uid===a.cast.casterUid;
     const struck=a.damagedUids.has(uid) || a.recipientUids.includes(uid);
-    const exposure=leader ? .09 : struck ? .25-.175*smooth(f.launch) : .5;
+    let exposure=leader ? .015 : struck ? .29-.246*smooth(f.launch) : .5;
+    if (!leader && struck) {
+      const rank=a.volley?a.waveOrder.indexOf(uid):-1;
+      if (rank>=0) {
+        // A narrow leading light travels with each projectile. Keep a
+        // softer fill under landed receipts until the last one arrives.
+        const age=a.time-a.contactAt-a.waveAt(rank);
+        exposure=.45-.434*smooth((age+.225)/.225)+.206*smooth((age-.127)/.365);
+      } else if (a.groupSupport && !a.responded.has(uid)) exposure=.37;
+      else if (!a.volley && !a.support && a.targetUid && uid!==a.targetUid) exposure=.34;
+    }
     return Math.max(base,exposure*f.windup*(1-f.recover));
   }
   public formationCenter(team: 'player' | 'enemy'): { cx: number; cy: number } {
@@ -262,6 +297,7 @@ export class BattleChoreographer {
     this.action = null;
     this.castHeader = undefined;
     this.delivered = [];
+    this.waveBrief = undefined;
     this.relic = undefined;
     if (this.effects) {
       this.effects.actionFrame = null;
@@ -281,6 +317,7 @@ export class BattleChoreographer {
     this.recentHeal = undefined;
     this.floatLanes.clear();
     this.waveText.clear();
+    this.waveCaptions.length=0;
   }
 
   public enqueue(events: BattleEvent[]): void {
@@ -480,6 +517,7 @@ export class BattleChoreographer {
     this.sealedAt=undefined;
     this.readUntil=0;
     this.delivered = [];
+    this.waveBrief = undefined;
     const v = visuals.get(ev.casterUid);
     const def = DEITIES[ev.deityId];
     this.trailTime = this.elapsed;
@@ -658,18 +696,18 @@ export class BattleChoreographer {
     const previousTime=a.time;
     a.advance(dt);
     this.presentWave(a,cb,fx.turbo,visuals);
-    if (a.relay) {
-      const age = a.time-a.contactAt;
-      if (fx.turbo || age >= a.waveAt(a.waveOrder.length-1)) {
-        for (const caption of a.relay.captions) {
-          if (this.arena && caption.captionTeam) {
-            caption.anchor = formationCaption(this.arena,caption.captionTeam,!!caption.raiseOverWeapon);
-            Object.assign(caption,caption.anchor);
-          }
-          this.callout(cb,caption);
+    const age=a.time-a.contactAt;
+    if (this.waveCaptions.length && (fx.turbo || age>=a.waveAt(a.waveOrder.length-1))) {
+      for (const caption of this.waveCaptions) {
+        if (this.arena && caption.captionTeam) {
+          caption.anchor = formationCaption(this.arena,caption.captionTeam,!!caption.raiseOverWeapon);
+          Object.assign(caption,caption.anchor);
         }
-        a.relay.captions.length = 0;
+        this.callout(cb,caption);
       }
+      this.waveCaptions.length = 0;
+    }
+    if (a.relay) {
       const pending = a.relay.pending;
       if (pending.length && (fx.turbo || age >= pending[0].at)) {
         const wait = this.waitTimer;
@@ -1542,8 +1580,15 @@ export class BattleChoreographer {
         // cadence only for the text, never for a relay or an engine tick.
         let revealAfter=0;
         if (a && group && !turbo && !a.relay?.handles(ev) && !repeat && !paired) {
-          const rank=a.supportCues.size - Number(a.supportCues.has('heal')) - Number(a.supportCues.has('shield'));
-          revealAfter=Math.min(.23,rank*(speed===2?.051:.038));
+          // A passive ward can precede that ally's heal by just one
+          // event. Reserve its row without flashing a stand-alone number.
+          const other=(heal?'shield:':'heal:')+ev.targetUid;
+          if (!a.supportCues.has(other)) revealAfter=Math.min(.23,a.supportRank++*(speed===2?.051:.038));
+          if (!heal) for (let i=0;i<2;i++) {
+            const next=this.queue[i];
+            if (!next || !a.supportEvents?.has(next)) break;
+            if (next.type==='heal' && next.targetUid===ev.targetUid && next.amount>0) revealAfter=.22;
+          }
         }
         this.unitCallout(cb, tv, ev.targetUid, heal ? 'ft-heal' : 'ft-shield',
           revival ? '复活归阵' : heal ? '治疗' : '护盾', '+' + ev.amount, major ? 'major' : 'normal',
@@ -1616,7 +1661,7 @@ export class BattleChoreographer {
             const label = detail !== ev.label ? detail : batchStatusLabels[ev.label] ?? ev.label;
             const caption: FloatingCallout = { text: groupSize + ' 人 · ' + label, ...anchor, anchor, captionTeam: team, raiseOverWeapon,
               cls: buff ? 'ft-buff' : 'ft-status', emphasis: 'minor' };
-            if (a?.volley && a.relay && a.pendingPlates.size && !buff) a.relay.captions.push(caption);
+            if (a?.volley && a.pendingPlates.size && !buff) this.waveCaptions.push(caption);
             else this.callout(cb,caption);
           } else {
             const mark = ev.kind === 'sword_mark' && ev.applied && this.action?.strong &&

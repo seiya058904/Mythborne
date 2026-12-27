@@ -338,7 +338,8 @@ export class BattleScroll {
     }
     // Keep the last words through recoil and the short tail of a final strike.
     if (!brief) return;
-    const { cast, delivered, currentTargetUid, phase, progress } = brief;
+    const { cast, currentTargetUid, phase, progress } = brief;
+    const read=brief.landed ?? brief.delivered;
     const fresh = brief.id !== this.current;
     if (fresh) {
       const unit = units.find(u => u.uid === cast.casterUid);
@@ -364,13 +365,11 @@ export class BattleScroll {
     }
     const visibleCount=brief.revealed?.length??-1;
     const final=brief.finalProgress!==undefined;
-    if (fresh || this.accounted !== delivered || this.aim !== currentTargetUid || this.revealed!==visibleCount || this.final!==final) {
+    if (fresh || this.accounted !== read || this.aim !== currentTargetUid || this.revealed!==visibleCount || this.final!==final) {
       this.final=final;
       this.revealed=visibleCount;
       this.aim = currentTargetUid;
-      this.accounted = delivered;
-      const read=brief.revealed && !final
-        ? delivered.filter(e=>e.type!=='damage'||brief.revealed!.includes(e.targetUid)) : delivered;
+      this.accounted = read;
       if(brief.strong && read.length) {
         const total=closeOfCast(read,cast.casterUid);
         if(total.value){
