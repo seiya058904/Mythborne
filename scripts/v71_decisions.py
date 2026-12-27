@@ -91,4 +91,70 @@ def run(web,dest):
         browser.close()
         assert all(results),results
 
-if __name__=='__main__':run(Path(sys.argv[1]),Path(sys.argv[2]))
+
+def profile_card_changes(old,new,out):
+    # Isolate synchronous UI work from touch latency and paint. Same real
+    # handler as the tap test, without synthetic waits or screenshots.
+    assert not out.exists()
+    trials=[]
+    with sync_playwright() as pw:
+        for turn in range(2):
+            for key,web in [('old',old),('new',new)][::1 if not turn else -1]:
+                with local_web(web.resolve()) as url:
+                    b=pw.chromium.launch(channel='chrome',args=['--enable-webgl','--ignore-gpu-blocklist'])
+                    p=b.new_page(viewport=dict(width=390,height=844),device_scale_factor=2,
+                                 is_mobile=True,has_touch=True,locale='zh-CN')
+                    p.context.new_cdp_session(p).send('Emulation.setCPUThrottlingRate',dict(rate=4))
+                    errors=[]
+                    p.on('pageerror',lambda e:errors.append(str(e)))
+                    p.goto(url,wait_until='domcontentloaded')
+                    p.wait_for_function('window.__MYTHBORNE__?.gl.isReady()&&!document.querySelector("#opening").open')
+                    def tap(sel):
+                        p.locator(sel+':visible').first.tap()
+                    tap('[data-open-modal=settings]')
+                    tap('[data-manage]')
+                    assert '空白存档' in p.locator('.profile').nth(1).inner_text()
+                    with p.expect_file_chooser() as pick:tap('[data-import="1"]')
+                    pick.value.set_files('docs/Mythborne-V5-Endgame.json')
+                    tap('[data-accept]')
+                    p.wait_for_function('__MYTHBORNE__.save.slotIndex===1')
+                    tap('[data-nav=campaign]')
+                    p.wait_for_function('__MYTHBORNE__.gl.battleAssetsLoaded')
+                    p.wait_for_timeout(420)
+                    before=p.evaluate(READ)
+                    times=p.evaluate('''async()=>{
+                      const c=__MYTHBORNE__.campaign, orig=c.activeRecommendation;
+                      const rows=[];
+                      let resolveMs=0;
+                      c.activeRecommendation=function(...args){
+                        const t=performance.now(),r=orig.apply(this,args);
+                        resolveMs+=performance.now()-t;
+                        return r;
+                      };
+                      for(const mode of ['best_owned','stage_counter','meta_top']){
+                        for(let i=0;i<=8;i++){
+                          const sel=i?'[data-rec-scope='+(i%2?'formation_only':'full')+']':
+                            mode==='best_owned'?'#btn-auto-form':'[data-rec-mode='+mode+']';
+                          await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+                          const btn=document.querySelector(sel);
+                          if(!btn?.offsetWidth)throw Error(sel);
+                          resolveMs=0;
+                          const t=performance.now();
+                          btn.click();
+                          const end=performance.now();
+                          if(!document.querySelector('.rec-footer')?.offsetWidth)throw Error('missing action');
+                          rows.push([mode,i,resolveMs,end-t,performance.now()-t]);
+                        }
+                      }
+                      return rows;
+                    }''')
+                    assert p.evaluate(READ)==before and not errors
+                    trials.append(dict(build=key,turn=turn,times=times,version=b.version))
+                    print(key,turn,len(times),flush=True)
+                    b.close()
+    out.write_text(json.dumps(trials,indent=1),encoding='utf8')
+
+
+if __name__=='__main__':
+    if sys.argv[1]=='--compare':profile_card_changes(*map(Path,sys.argv[2:]))
+    else:run(Path(sys.argv[1]),Path(sys.argv[2]))
