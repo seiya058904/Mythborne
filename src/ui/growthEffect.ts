@@ -43,7 +43,8 @@ export class GrowthEffect {
     const quiet=document.body.classList.contains('calm')||matchMedia('(prefers-reduced-motion: reduce)').matches;
     const receipt=document.createElement('div');
     const power=gains.find(g=>g.label==='战力');
-    const delta=power?fmt(power.after-power.before):'';
+    const change=power?power.after-power.before:0;
+    const delta=(change<0?'−':'+')+fmt(Math.abs(change));
     const chain=option.count>1;
     const levels=`${option.level} → ${option.target} 级`;
     const rankText=major?option.rewards[0]:'';
@@ -60,7 +61,7 @@ export class GrowthEffect {
     receipt.innerHTML=`${quiet?'':celestialMarks(option,rank)}
       <div class="reward-banner">
         ${headline(title)}
-        <p>${single?`<span>${major?levels:'全阵不变'}</span>`:power?`单卡 <strong>+${delta}</strong>`:''}</p>
+        <p>${single?`<span>${major?levels:'全阵不变'}</span>`:power?`${option.kind==='deity'?'单将':'战术指数'} <strong>${delta}</strong>`:''}</p>
         <div class="favor">${boost}</div>
       </div>
       ${quiet?'':Array.from({length:crossed?34:12},(_,i)=>

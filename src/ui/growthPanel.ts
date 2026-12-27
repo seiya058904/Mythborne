@@ -56,7 +56,7 @@ function powerChange(label:string, values?:GrowthOption['party'], note='') {
 function preview(q:GrowthOption, s:SaveSlotData) {
   const deployed=(q.kind==='deity'?s.formation:s.equippedTreasures).includes(q.id);
   const note=deployed?'':q.kind==='deity'?'未上阵':'未装备';
-  return powerChange('单卡战力',q.gains.find(g=>g.label==='战力'))+powerChange('全阵战力',q.party,note);
+  return powerChange(q.kind==='deity'?'单将战力':'战术指数',q.gains.find(g=>g.label==='战力'))+powerChange('全阵战力',q.party,note);
 }
 function cta(q:GrowthOption) {
   return q.level===q.cap?'已圆满':`<b>${q.shortfall?'修为还差':q.title}</b><span>${token('gold')}${fmt(q.shortfall||q.cost)}</span>`;

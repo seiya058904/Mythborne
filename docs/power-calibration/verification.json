@@ -1,0 +1,1481 @@
+{
+  "provenance": {
+    "main": {
+      "path": "output/power-calibration/ecf547d987c33437.jsonl",
+      "sha256": "823c99c1c97c4ceb055970c1139a3bbf62fa372b4643cb6962bc36536d812c42"
+    },
+    "bridge": {
+      "path": "output/power-bridge/6a2691810b3c362b.jsonl",
+      "sha256": "4952886d21cb43e7d0dcd27decaca709f827f1fc84a52e6e3efa0cbaea8c514e"
+    },
+    "elite": {
+      "path": "output/power-elite/2e190ab21902e4cb.jsonl",
+      "sha256": "55b7f25a058c4f04a99fecccfab52c823164df85c3c97f081d0cb78fb781f91a"
+    },
+    "field": {
+      "path": "output/power-field/0354f41436074b35.jsonl",
+      "sha256": "349b77ec75a9f51098bd927ac105ab2657ab2806fe20b70bfe1b164cb06d3476"
+    },
+    "previous": {
+      "path": "output/power-version/b36c042957a44912.jsonl",
+      "sha256": "db8f9c132b6079cbb3d99cc021b5c12576f227611c87aec9c28932f4e8297769"
+    },
+    "precise": {
+      "path": "output/power-precise/89350962b520bfd0.jsonl",
+      "sha256": "c87ab00c3bd1196ceccfba93bf5f3a7201b9346dd0198cf83d11a31988695717"
+    },
+    "fieldConfirmed": {
+      "path": "output/power-confirmed/d56b7964250c3c9b.jsonl",
+      "sha256": "66960cf8a007d6d86748949d31c3739aaab5243d244466aa914db073379b5100"
+    }
+  },
+  "main": {
+    "trainingGroups": 1722,
+    "holdGroups": 425,
+    "observedBattles": 260184,
+    "pilotBattles": 27870,
+    "longest": 36,
+    "modelSlope": 5.241366471466092,
+    "holdout": {
+      "battles": 62064,
+      "builds": 850,
+      "estimable": 849,
+      "stable": 0,
+      "stableWithin5": 0,
+      "within5": 190,
+      "medianAbsError": 0.12130598619386551,
+      "p90AbsError": 0.3363378191575463,
+      "spearman": 0.9890034560790757,
+      "brier": 0.11283491668231722,
+      "winRate": 0.4734467646300593,
+      "winsBy20Rate": 0.38187999484403196,
+      "winsPer100Rounds": 4.16547942564469,
+      "pairedSigns": 0.8060453400503779,
+      "rankedPairs": 397,
+      "decisiveSigns": 0.9371980676328503,
+      "decisivePairs": 207,
+      "difficulty": {
+        "-65": {
+          "n": 9470,
+          "win": 0.9013727560718057,
+          "predicted": 0.8590664291620408,
+          "winsPer100Rounds": 8.699285590534329
+        },
+        "-36": {
+          "n": 8632,
+          "win": 0.7619323447636701,
+          "predicted": 0.7117786033866205,
+          "winsPer100Rounds": 6.229281506317364
+        },
+        "-18": {
+          "n": 8620,
+          "win": 0.6226218097447795,
+          "predicted": 0.5902866921787269,
+          "winsPer100Rounds": 4.790595544130248
+        },
+        "0": {
+          "n": 9470,
+          "win": 0.4530095036958817,
+          "predicted": 0.46005055663849265,
+          "winsPer100Rounds": 3.5339473120582565
+        },
+        "18": {
+          "n": 8632,
+          "win": 0.3030583873957368,
+          "predicted": 0.3360059093169291,
+          "winsPer100Rounds": 2.527292049077384
+        },
+        "36": {
+          "n": 8620,
+          "win": 0.17146171693735499,
+          "predicted": 0.22202702404124536,
+          "winsPer100Rounds": 1.6194953047784972
+        },
+        "65": {
+          "n": 8620,
+          "win": 0.060324825986078884,
+          "predicted": 0.09832606327790455,
+          "winsPer100Rounds": 0.7073578822793247
+        }
+      },
+      "opponentFamilies": {
+        "16": {
+          "n": 3860,
+          "win": 0.6044041450777202,
+          "predicted": 0.6006721657031163
+        },
+        "17": {
+          "n": 3918,
+          "win": 0.5068912710566615,
+          "predicted": 0.5046467828856408
+        },
+        "18": {
+          "n": 3888,
+          "win": 0.7337962962962963,
+          "predicted": 0.7138512656916188
+        },
+        "19": {
+          "n": 3870,
+          "win": 0.48372093023255813,
+          "predicted": 0.49829191559852276
+        },
+        "20": {
+          "n": 3866,
+          "win": 0.3760993274702535,
+          "predicted": 0.38577196505860134
+        },
+        "21": {
+          "n": 3866,
+          "win": 0.13166063114330057,
+          "predicted": 0.169565125743215
+        },
+        "22": {
+          "n": 3858,
+          "win": 0.6251944012441679,
+          "predicted": 0.6239392304730792
+        },
+        "23": {
+          "n": 3884,
+          "win": 0.470648815653965,
+          "predicted": 0.4853699580836614
+        },
+        "24": {
+          "n": 3876,
+          "win": 0.40944272445820434,
+          "predicted": 0.3795198824026706
+        },
+        "25": {
+          "n": 3878,
+          "win": 0.42444559051057246,
+          "predicted": 0.44237036031907795
+        },
+        "26": {
+          "n": 3882,
+          "win": 0.2336424523441525,
+          "predicted": 0.21408381621059566
+        },
+        "27": {
+          "n": 3898,
+          "win": 0.6480246280143663,
+          "predicted": 0.6919583546336937
+        },
+        "28": {
+          "n": 3898,
+          "win": 0.6095433555669574,
+          "predicted": 0.5795497478981606
+        },
+        "29": {
+          "n": 3882,
+          "win": 0.4641937145801133,
+          "predicted": 0.44159813958507305
+        },
+        "30": {
+          "n": 3900,
+          "win": 0.30974358974358973,
+          "predicted": 0.3117776613404334
+        },
+        "31": {
+          "n": 3840,
+          "win": 0.54296875,
+          "predicted": 0.5320720783637605
+        }
+      }
+    },
+    "preview": false,
+    "bridge": {
+      "fingerprint": "6a2691810b3c362b67e5745a5f465b893393d361ff63dc6660fa195dffed7389",
+      "groups": 235,
+      "battles": 19740
+    },
+    "elite": {
+      "fingerprint": "2e190ab21902e4cb1a5f9f51b15fd9c74a11c1a218efbad254f818a16a6e7423",
+      "groups": 54,
+      "battles": 4536
+    },
+    "holdoutByInvestment": {
+      "early": {
+        "battles": 7344,
+        "builds": 102,
+        "estimable": 102,
+        "stable": 0,
+        "stableWithin5": 0,
+        "within5": 26,
+        "medianAbsError": 0.14095672593406192,
+        "p90AbsError": 0.2758548013825953,
+        "spearman": 0.9718825541819192,
+        "brier": 0.11293006174708496,
+        "winRate": 0.4851579520697168,
+        "winsBy20Rate": 0.4422657952069717,
+        "winsPer100Rounds": 5.3288863629565375,
+        "pairedSigns": 0.8297872340425532,
+        "rankedPairs": 47,
+        "decisiveSigns": 1.0,
+        "decisivePairs": 22
+      },
+      "mid": {
+        "battles": 23472,
+        "builds": 326,
+        "estimable": 326,
+        "stable": 0,
+        "stableWithin5": 0,
+        "within5": 77,
+        "medianAbsError": 0.10357503711256938,
+        "p90AbsError": 0.3393734949475163,
+        "spearman": 0.9721409685300698,
+        "brier": 0.1055698696262787,
+        "winRate": 0.48968984321745057,
+        "winsBy20Rate": 0.40039195637355146,
+        "winsPer100Rounds": 4.314143514521856,
+        "pairedSigns": 0.8211920529801324,
+        "rankedPairs": 151,
+        "decisiveSigns": 0.9473684210526315,
+        "decisivePairs": 95
+      },
+      "max": {
+        "battles": 31248,
+        "builds": 422,
+        "estimable": 421,
+        "stable": 0,
+        "stableWithin5": 0,
+        "within5": 87,
+        "medianAbsError": 0.12657910945968956,
+        "p90AbsError": 0.34103871145285775,
+        "spearman": 0.9663221050097194,
+        "brier": 0.11826971056172332,
+        "winRate": 0.45849334357398874,
+        "winsBy20Rate": 0.3537826420890937,
+        "winsPer100Rounds": 3.8500090022545943,
+        "pairedSigns": 0.7889447236180904,
+        "rankedPairs": 199,
+        "decisiveSigns": 0.9111111111111111,
+        "decisivePairs": 90
+      },
+      "random": {
+        "battles": 25344,
+        "builds": 352,
+        "estimable": 351,
+        "stable": 0,
+        "stableWithin5": 0,
+        "within5": 66,
+        "medianAbsError": 0.13962733087817433,
+        "p90AbsError": 0.3707484722639554,
+        "spearman": 0.9866963370458236,
+        "brier": 0.11845500558543832,
+        "winRate": 0.4641335227272727,
+        "winsBy20Rate": 0.3687657828282828,
+        "winsPer100Rounds": 4.005570954758126,
+        "pairedSigns": 0.7950310559006211,
+        "rankedPairs": 161,
+        "decisiveSigns": 0.9090909090909091,
+        "decisivePairs": 88
+      },
+      "swaps": {
+        "battles": 34992,
+        "builds": 486,
+        "estimable": 486,
+        "stable": 0,
+        "stableWithin5": 0,
+        "within5": 121,
+        "medianAbsError": 0.10956409423039347,
+        "p90AbsError": 0.28787818760368844,
+        "spearman": 0.9831362080968586,
+        "brier": 0.10524663379453579,
+        "winRate": 0.482996113397348,
+        "winsBy20Rate": 0.39143232738911754,
+        "winsPer100Rounds": 4.235807750818916,
+        "pairedSigns": 0.8173913043478261,
+        "rankedPairs": 230,
+        "decisiveSigns": 0.9734513274336283,
+        "decisivePairs": 113
+      }
+    },
+    "stableTarget": {
+      "target": 0.05,
+      "observedCount": 0,
+      "pass": false
+    },
+    "legacyHoldout": {
+      "medianAbsError": 0.2639695252899852,
+      "p90AbsError": 0.6447435129995013,
+      "spearman": 0.9685164756348418,
+      "pairedSigns": 0.760705289672544
+    }
+  },
+  "field": {
+    "trainingGroups": 0,
+    "holdGroups": 6,
+    "observedBattles": 5184,
+    "pilotBattles": 90,
+    "longest": 36,
+    "modelSlope": 5.241366471466092,
+    "holdout": {
+      "battles": 2592,
+      "builds": 12,
+      "estimable": 6,
+      "stable": 0,
+      "stableWithin5": 0,
+      "within5": 0,
+      "medianAbsError": 0.24402602688875497,
+      "p90AbsError": 0.5737162008168971,
+      "spearman": 0.942857142857143,
+      "brier": 0.01724788409810319,
+      "winRate": 0.9810956790123457,
+      "winsBy20Rate": 0.9810956790123457,
+      "winsPer100Rounds": 16.049226885452825,
+      "pairedSigns": 1.0,
+      "rankedPairs": 4,
+      "decisiveSigns": 1.0,
+      "decisivePairs": 2,
+      "difficulty": {
+        "-65": {
+          "n": 372,
+          "win": 0.9973118279569892,
+          "predicted": 0.9999247767654935,
+          "winsPer100Rounds": 26.035087719298247
+        },
+        "-36": {
+          "n": 372,
+          "win": 1.0,
+          "predicted": 0.9996580540004324,
+          "winsPer100Rounds": 21.779859484777518
+        },
+        "-18": {
+          "n": 372,
+          "win": 1.0,
+          "predicted": 0.999128900549314,
+          "winsPer100Rounds": 19.155509783728114
+        },
+        "0": {
+          "n": 372,
+          "win": 0.9919354838709677,
+          "predicted": 0.9977937702676565,
+          "winsPer100Rounds": 17.340225563909776
+        },
+        "18": {
+          "n": 372,
+          "win": 0.9731182795698925,
+          "predicted": 0.9946435151635699,
+          "winsPer100Rounds": 14.48
+        },
+        "36": {
+          "n": 360,
+          "win": 0.9777777777777777,
+          "predicted": 0.9888481186397741,
+          "winsPer100Rounds": 12.917431192660551
+        },
+        "65": {
+          "n": 372,
+          "win": 0.9274193548387096,
+          "predicted": 0.9610677115747247,
+          "winsPer100Rounds": 10.09657594381036
+        }
+      },
+      "opponentFamilies": {
+        "16": {
+          "n": 160,
+          "win": 1.0,
+          "predicted": 0.9984539471526501
+        },
+        "17": {
+          "n": 168,
+          "win": 0.9821428571428571,
+          "predicted": 0.9968226237571729
+        },
+        "18": {
+          "n": 160,
+          "win": 1.0,
+          "predicted": 0.9995012442116223
+        },
+        "19": {
+          "n": 158,
+          "win": 0.9936708860759493,
+          "predicted": 0.9976756515948269
+        },
+        "20": {
+          "n": 164,
+          "win": 0.9573170731707317,
+          "predicted": 0.9923099407398942
+        },
+        "21": {
+          "n": 164,
+          "win": 0.9695121951219512,
+          "predicted": 0.954975502335197
+        },
+        "22": {
+          "n": 162,
+          "win": 0.9876543209876543,
+          "predicted": 0.9987334960908528
+        },
+        "23": {
+          "n": 162,
+          "win": 0.9506172839506173,
+          "predicted": 0.9961498634575751
+        },
+        "24": {
+          "n": 160,
+          "win": 0.96875,
+          "predicted": 0.990869393043029
+        },
+        "25": {
+          "n": 164,
+          "win": 0.9878048780487805,
+          "predicted": 0.9946605695029315
+        },
+        "26": {
+          "n": 160,
+          "win": 0.98125,
+          "predicted": 0.9701091349713874
+        },
+        "27": {
+          "n": 166,
+          "win": 0.9819277108433735,
+          "predicted": 0.9993359110358981
+        },
+        "28": {
+          "n": 160,
+          "win": 1.0,
+          "predicted": 0.9982776706637345
+        },
+        "29": {
+          "n": 164,
+          "win": 0.975609756097561,
+          "predicted": 0.9947925341483165
+        },
+        "30": {
+          "n": 162,
+          "win": 0.9691358024691358,
+          "predicted": 0.985875017176919
+        },
+        "31": {
+          "n": 158,
+          "win": 0.9936708860759493,
+          "predicted": 0.9972115795648179
+        }
+      }
+    },
+    "preview": false,
+    "native": [
+      {
+        "group": "native:peak_trinity",
+        "variant": 0,
+        "n": 216,
+        "wins": 207,
+        "winsPer100Rounds": 4.166666666666667,
+        "prediction": 112764197
+      },
+      {
+        "group": "native:peak_trinity",
+        "variant": 1,
+        "n": 216,
+        "wins": 199,
+        "winsPer100Rounds": 4.168412232928362,
+        "prediction": 114982495
+      },
+      {
+        "group": "native:peak_bell",
+        "variant": 0,
+        "n": 216,
+        "wins": 207,
+        "winsPer100Rounds": 3.758169934640523,
+        "prediction": 105297538
+      },
+      {
+        "group": "native:peak_bell",
+        "variant": 1,
+        "n": 216,
+        "wins": 203,
+        "winsPer100Rounds": 3.7809647979139505,
+        "prediction": 86068693
+      },
+      {
+        "group": "native:peak_curse",
+        "variant": 0,
+        "n": 216,
+        "wins": 172,
+        "winsPer100Rounds": 3.897575345569907,
+        "prediction": 65877825
+      },
+      {
+        "group": "native:peak_curse",
+        "variant": 1,
+        "n": 216,
+        "wins": 162,
+        "winsPer100Rounds": 3.8099717779868296,
+        "prediction": 62592514
+      },
+      {
+        "group": "native:peak_wind",
+        "variant": 0,
+        "n": 216,
+        "wins": 177,
+        "winsPer100Rounds": 3.3586337760910814,
+        "prediction": 73493904
+      },
+      {
+        "group": "native:peak_wind",
+        "variant": 1,
+        "n": 216,
+        "wins": 174,
+        "winsPer100Rounds": 3.3964473941050164,
+        "prediction": 68848538
+      },
+      {
+        "group": "native:peak_cover",
+        "variant": 0,
+        "n": 216,
+        "wins": 128,
+        "winsPer100Rounds": 3.379984156324267,
+        "prediction": 68611833
+      },
+      {
+        "group": "native:peak_cover",
+        "variant": 1,
+        "n": 216,
+        "wins": 99,
+        "winsPer100Rounds": 3.267326732673267,
+        "prediction": 55551787
+      },
+      {
+        "group": "native:peak_sages",
+        "variant": 0,
+        "n": 216,
+        "wins": 154,
+        "winsPer100Rounds": 3.654485049833887,
+        "prediction": 46783952
+      },
+      {
+        "group": "native:peak_sages",
+        "variant": 1,
+        "n": 216,
+        "wins": 118,
+        "winsPer100Rounds": 3.397638928879931,
+        "prediction": 36504904
+      }
+    ],
+    "nativeBands": [
+      {
+        "group": "native:peak_trinity",
+        "variant": 0,
+        "floorLow": 180,
+        "floorHigh": 259,
+        "n": 49,
+        "wins": 49,
+        "winsPer100Rounds": 10.79295154185022
+      },
+      {
+        "group": "native:peak_trinity",
+        "variant": 0,
+        "floorLow": 260,
+        "floorHigh": 359,
+        "n": 66,
+        "wins": 66,
+        "winsPer100Rounds": 4.641350210970464
+      },
+      {
+        "group": "native:peak_trinity",
+        "variant": 0,
+        "floorLow": 360,
+        "floorHigh": 499,
+        "n": 101,
+        "wins": 92,
+        "winsPer100Rounds": 2.975420439844761
+      },
+      {
+        "group": "native:peak_trinity",
+        "variant": 1,
+        "floorLow": 180,
+        "floorHigh": 259,
+        "n": 49,
+        "wins": 49,
+        "winsPer100Rounds": 10.583153347732182
+      },
+      {
+        "group": "native:peak_trinity",
+        "variant": 1,
+        "floorLow": 260,
+        "floorHigh": 359,
+        "n": 66,
+        "wins": 64,
+        "winsPer100Rounds": 4.671532846715328
+      },
+      {
+        "group": "native:peak_trinity",
+        "variant": 1,
+        "floorLow": 360,
+        "floorHigh": 499,
+        "n": 101,
+        "wins": 86,
+        "winsPer100Rounds": 2.9241754505270316
+      },
+      {
+        "group": "native:peak_bell",
+        "variant": 0,
+        "floorLow": 180,
+        "floorHigh": 259,
+        "n": 49,
+        "wins": 49,
+        "winsPer100Rounds": 8.81294964028777
+      },
+      {
+        "group": "native:peak_bell",
+        "variant": 0,
+        "floorLow": 260,
+        "floorHigh": 359,
+        "n": 66,
+        "wins": 66,
+        "winsPer100Rounds": 3.9615846338535414
+      },
+      {
+        "group": "native:peak_bell",
+        "variant": 0,
+        "floorLow": 360,
+        "floorHigh": 499,
+        "n": 101,
+        "wins": 92,
+        "winsPer100Rounds": 2.799756542909312
+      },
+      {
+        "group": "native:peak_bell",
+        "variant": 1,
+        "floorLow": 180,
+        "floorHigh": 259,
+        "n": 49,
+        "wins": 49,
+        "winsPer100Rounds": 8.81294964028777
+      },
+      {
+        "group": "native:peak_bell",
+        "variant": 1,
+        "floorLow": 260,
+        "floorHigh": 359,
+        "n": 66,
+        "wins": 65,
+        "winsPer100Rounds": 3.8968824940047964
+      },
+      {
+        "group": "native:peak_bell",
+        "variant": 1,
+        "floorLow": 360,
+        "floorHigh": 499,
+        "n": 101,
+        "wins": 89,
+        "winsPer100Rounds": 2.8298887122416536
+      },
+      {
+        "group": "native:peak_curse",
+        "variant": 0,
+        "floorLow": 180,
+        "floorHigh": 259,
+        "n": 49,
+        "wins": 49,
+        "winsPer100Rounds": 9.859154929577464
+      },
+      {
+        "group": "native:peak_curse",
+        "variant": 0,
+        "floorLow": 260,
+        "floorHigh": 359,
+        "n": 66,
+        "wins": 64,
+        "winsPer100Rounds": 4.815650865312265
+      },
+      {
+        "group": "native:peak_curse",
+        "variant": 0,
+        "floorLow": 360,
+        "floorHigh": 499,
+        "n": 101,
+        "wins": 59,
+        "winsPer100Rounds": 2.280633938925396
+      },
+      {
+        "group": "native:peak_curse",
+        "variant": 1,
+        "floorLow": 180,
+        "floorHigh": 259,
+        "n": 49,
+        "wins": 49,
+        "winsPer100Rounds": 10.144927536231885
+      },
+      {
+        "group": "native:peak_curse",
+        "variant": 1,
+        "floorLow": 260,
+        "floorHigh": 359,
+        "n": 66,
+        "wins": 60,
+        "winsPer100Rounds": 4.640371229698376
+      },
+      {
+        "group": "native:peak_curse",
+        "variant": 1,
+        "floorLow": 360,
+        "floorHigh": 499,
+        "n": 101,
+        "wins": 53,
+        "winsPer100Rounds": 2.1405492730210014
+      },
+      {
+        "group": "native:peak_wind",
+        "variant": 0,
+        "floorLow": 180,
+        "floorHigh": 259,
+        "n": 49,
+        "wins": 49,
+        "winsPer100Rounds": 7.84
+      },
+      {
+        "group": "native:peak_wind",
+        "variant": 0,
+        "floorLow": 260,
+        "floorHigh": 359,
+        "n": 66,
+        "wins": 64,
+        "winsPer100Rounds": 3.6845135290731146
+      },
+      {
+        "group": "native:peak_wind",
+        "variant": 0,
+        "floorLow": 360,
+        "floorHigh": 499,
+        "n": 101,
+        "wins": 64,
+        "winsPer100Rounds": 2.200825309491059
+      },
+      {
+        "group": "native:peak_wind",
+        "variant": 1,
+        "floorLow": 180,
+        "floorHigh": 259,
+        "n": 49,
+        "wins": 49,
+        "winsPer100Rounds": 7.903225806451613
+      },
+      {
+        "group": "native:peak_wind",
+        "variant": 1,
+        "floorLow": 260,
+        "floorHigh": 359,
+        "n": 66,
+        "wins": 60,
+        "winsPer100Rounds": 3.5650623885918002
+      },
+      {
+        "group": "native:peak_wind",
+        "variant": 1,
+        "floorLow": 360,
+        "floorHigh": 499,
+        "n": 101,
+        "wins": 65,
+        "winsPer100Rounds": 2.3049645390070923
+      },
+      {
+        "group": "native:peak_cover",
+        "variant": 0,
+        "floorLow": 180,
+        "floorHigh": 259,
+        "n": 49,
+        "wins": 49,
+        "winsPer100Rounds": 8.765652951699463
+      },
+      {
+        "group": "native:peak_cover",
+        "variant": 0,
+        "floorLow": 260,
+        "floorHigh": 359,
+        "n": 66,
+        "wins": 51,
+        "winsPer100Rounds": 3.8202247191011236
+      },
+      {
+        "group": "native:peak_cover",
+        "variant": 0,
+        "floorLow": 360,
+        "floorHigh": 499,
+        "n": 101,
+        "wins": 28,
+        "winsPer100Rounds": 1.479133650290544
+      },
+      {
+        "group": "native:peak_cover",
+        "variant": 1,
+        "floorLow": 180,
+        "floorHigh": 259,
+        "n": 49,
+        "wins": 46,
+        "winsPer100Rounds": 8.013937282229966
+      },
+      {
+        "group": "native:peak_cover",
+        "variant": 1,
+        "floorLow": 260,
+        "floorHigh": 359,
+        "n": 66,
+        "wins": 34,
+        "winsPer100Rounds": 3.183520599250936
+      },
+      {
+        "group": "native:peak_cover",
+        "variant": 1,
+        "floorLow": 360,
+        "floorHigh": 499,
+        "n": 101,
+        "wins": 19,
+        "winsPer100Rounds": 1.3688760806916427
+      },
+      {
+        "group": "native:peak_sages",
+        "variant": 0,
+        "floorLow": 180,
+        "floorHigh": 259,
+        "n": 49,
+        "wins": 49,
+        "winsPer100Rounds": 8.925318761384336
+      },
+      {
+        "group": "native:peak_sages",
+        "variant": 0,
+        "floorLow": 260,
+        "floorHigh": 359,
+        "n": 66,
+        "wins": 60,
+        "winsPer100Rounds": 3.8860103626943006
+      },
+      {
+        "group": "native:peak_sages",
+        "variant": 0,
+        "floorLow": 360,
+        "floorHigh": 499,
+        "n": 101,
+        "wins": 45,
+        "winsPer100Rounds": 2.1216407355021216
+      },
+      {
+        "group": "native:peak_sages",
+        "variant": 1,
+        "floorLow": 180,
+        "floorHigh": 259,
+        "n": 49,
+        "wins": 48,
+        "winsPer100Rounds": 7.441860465116279
+      },
+      {
+        "group": "native:peak_sages",
+        "variant": 1,
+        "floorLow": 260,
+        "floorHigh": 359,
+        "n": 66,
+        "wins": 41,
+        "winsPer100Rounds": 3.2334384858044163
+      },
+      {
+        "group": "native:peak_sages",
+        "variant": 1,
+        "floorLow": 360,
+        "floorHigh": 499,
+        "n": 101,
+        "wins": 29,
+        "winsPer100Rounds": 1.858974358974359
+      }
+    ],
+    "holdoutByInvestment": {
+      "max": {
+        "battles": 2592,
+        "builds": 12,
+        "estimable": 6,
+        "stable": 0,
+        "stableWithin5": 0,
+        "within5": 0,
+        "medianAbsError": 0.24402602688875497,
+        "p90AbsError": 0.5737162008168971,
+        "spearman": 0.942857142857143,
+        "brier": 0.01724788409810319,
+        "winRate": 0.9810956790123457,
+        "winsBy20Rate": 0.9810956790123457,
+        "winsPer100Rounds": 16.049226885452825,
+        "pairedSigns": 1.0,
+        "rankedPairs": 4,
+        "decisiveSigns": 1.0,
+        "decisivePairs": 2
+      }
+    },
+    "stableTarget": {
+      "target": 0.05,
+      "observedCount": 0,
+      "pass": false
+    },
+    "baseline": "b36c042957a44912e6d93d791de9682e10609bcf5c4d86b66e0842c46c82de17"
+  },
+  "precise": {
+    "trainingGroups": 0,
+    "holdGroups": 6,
+    "observedBattles": 9216,
+    "pilotBattles": 210,
+    "longest": 35,
+    "modelSlope": 5.241366471466092,
+    "holdout": {
+      "battles": 9216,
+      "builds": 12,
+      "estimable": 12,
+      "stable": 12,
+      "stableWithin5": 0,
+      "within5": 0,
+      "medianAbsError": 0.23101938574424324,
+      "p90AbsError": 0.3853591301145005,
+      "spearman": 0.8811188811188813,
+      "brier": 0.23522168048286396,
+      "winRate": 0.5260416666666666,
+      "winsBy20Rate": 0.23502604166666666,
+      "winsPer100Rounds": 3.216155075992278,
+      "pairedSigns": 0.8333333333333334,
+      "rankedPairs": 6,
+      "decisiveSigns": 0.8,
+      "decisivePairs": 5,
+      "difficulty": {
+        "-36": {
+          "n": 1320,
+          "win": 0.7765151515151515,
+          "predicted": 0.6486082386452444,
+          "winsPer100Rounds": 4.665877640203933
+        },
+        "-24": {
+          "n": 1320,
+          "win": 0.7022727272727273,
+          "predicted": 0.5571356648868931,
+          "winsPer100Rounds": 4.1236654804270465
+        },
+        "-12": {
+          "n": 1320,
+          "win": 0.593939393939394,
+          "predicted": 0.46839223226775484,
+          "winsPer100Rounds": 3.488475571771825
+        },
+        "0": {
+          "n": 1320,
+          "win": 0.5136363636363637,
+          "predicted": 0.38013446276765217,
+          "winsPer100Rounds": 3.097163217760724
+        },
+        "12": {
+          "n": 1308,
+          "win": 0.4334862385321101,
+          "predicted": 0.2986089570597565,
+          "winsPer100Rounds": 2.6577294459548138
+        },
+        "24": {
+          "n": 1308,
+          "win": 0.35856269113149847,
+          "predicted": 0.2317870350718668,
+          "winsPer100Rounds": 2.2779153917140222
+        },
+        "36": {
+          "n": 1320,
+          "win": 0.3015151515151515,
+          "predicted": 0.17290792357368848,
+          "winsPer100Rounds": 1.9897015447682846
+        }
+      },
+      "opponentFamilies": {
+        "16": {
+          "n": 576,
+          "win": 0.8940972222222222,
+          "predicted": 0.5308527242267888
+        },
+        "17": {
+          "n": 576,
+          "win": 0.2638888888888889,
+          "predicted": 0.42069641678600606
+        },
+        "18": {
+          "n": 576,
+          "win": 0.9392361111111112,
+          "predicted": 0.6929379950342464
+        },
+        "19": {
+          "n": 576,
+          "win": 0.4079861111111111,
+          "predicted": 0.41220725161866156
+        },
+        "20": {
+          "n": 576,
+          "win": 0.3836805555555556,
+          "predicted": 0.28303821407224605
+        },
+        "21": {
+          "n": 576,
+          "win": 0.3663194444444444,
+          "predicted": 0.09682435218639401
+        },
+        "22": {
+          "n": 576,
+          "win": 0.6145833333333334,
+          "predicted": 0.5598670496442013
+        },
+        "23": {
+          "n": 576,
+          "win": 0.5138888888888888,
+          "predicted": 0.3934564688413518
+        },
+        "24": {
+          "n": 576,
+          "win": 0.2204861111111111,
+          "predicted": 0.27243146204889473
+        },
+        "25": {
+          "n": 576,
+          "win": 0.7829861111111112,
+          "predicted": 0.3440225365267337
+        },
+        "26": {
+          "n": 576,
+          "win": 0.2951388888888889,
+          "predicted": 0.12821671872509371
+        },
+        "27": {
+          "n": 576,
+          "win": 0.4375,
+          "predicted": 0.6512261721387982
+        },
+        "28": {
+          "n": 576,
+          "win": 0.7743055555555556,
+          "predicted": 0.5119223366217991
+        },
+        "29": {
+          "n": 576,
+          "win": 0.5572916666666666,
+          "predicted": 0.3478719590968621
+        },
+        "30": {
+          "n": 576,
+          "win": 0.109375,
+          "predicted": 0.21548001697288197
+        },
+        "31": {
+          "n": 576,
+          "win": 0.8559027777777778,
+          "predicted": 0.4473400041649273
+        }
+      }
+    },
+    "preview": false,
+    "native": [],
+    "nativeBands": [],
+    "holdoutByInvestment": {
+      "max": {
+        "battles": 9216,
+        "builds": 12,
+        "estimable": 12,
+        "stable": 12,
+        "stableWithin5": 0,
+        "within5": 0,
+        "medianAbsError": 0.23101938574424324,
+        "p90AbsError": 0.3853591301145005,
+        "spearman": 0.8811188811188813,
+        "brier": 0.23522168048286396,
+        "winRate": 0.5260416666666666,
+        "winsBy20Rate": 0.23502604166666666,
+        "winsPer100Rounds": 3.216155075992278,
+        "pairedSigns": 0.8333333333333334,
+        "rankedPairs": 6,
+        "decisiveSigns": 0.8,
+        "decisivePairs": 5
+      }
+    },
+    "stableTarget": {
+      "target": 0.05,
+      "observedCount": 12,
+      "pass": false
+    }
+  },
+  "fieldConfirmed": {
+    "trainingGroups": 0,
+    "holdGroups": 6,
+    "observedBattles": 9216,
+    "pilotBattles": 210,
+    "longest": 35,
+    "modelSlope": 5.241366471466092,
+    "holdout": {
+      "battles": 9216,
+      "builds": 12,
+      "estimable": 12,
+      "stable": 12,
+      "stableWithin5": 12,
+      "within5": 12,
+      "medianAbsError": 0.016222415219389854,
+      "p90AbsError": 0.027330044580599115,
+      "spearman": 1.0,
+      "brier": 0.1908407660381349,
+      "winRate": 0.5305989583333334,
+      "winsBy20Rate": 0.23426649305555555,
+      "winsPer100Rounds": 3.229129521771861,
+      "pairedSigns": 1.0,
+      "rankedPairs": 6,
+      "decisiveSigns": 1.0,
+      "decisivePairs": 4,
+      "difficulty": {
+        "-36": {
+          "n": 1320,
+          "win": 0.7712121212121212,
+          "predicted": 0.8049460248143816,
+          "winsPer100Rounds": 4.614478038166901
+        },
+        "-24": {
+          "n": 1320,
+          "win": 0.6886363636363636,
+          "predicted": 0.7269313119686333,
+          "winsPer100Rounds": 4.04971932638332
+        },
+        "-12": {
+          "n": 1320,
+          "win": 0.6106060606060606,
+          "predicted": 0.6370232201000814,
+          "winsPer100Rounds": 3.544726888908435
+        },
+        "0": {
+          "n": 1320,
+          "win": 0.5068181818181818,
+          "predicted": 0.5332809951691109,
+          "winsPer100Rounds": 3.068103645952763
+        },
+        "12": {
+          "n": 1308,
+          "win": 0.4426605504587156,
+          "predicted": 0.4250865041933773,
+          "winsPer100Rounds": 2.6821698244313708
+        },
+        "24": {
+          "n": 1308,
+          "win": 0.36926605504587157,
+          "predicted": 0.32295466600276546,
+          "winsPer100Rounds": 2.34488785318963
+        },
+        "36": {
+          "n": 1320,
+          "win": 0.32272727272727275,
+          "predicted": 0.22930492449868894,
+          "winsPer100Rounds": 2.1090152977870193
+        }
+      },
+      "opponentFamilies": {
+        "16": {
+          "n": 576,
+          "win": 0.9027777777777778,
+          "predicted": 0.7047071872164871
+        },
+        "17": {
+          "n": 576,
+          "win": 0.2829861111111111,
+          "predicted": 0.5814137433981441
+        },
+        "18": {
+          "n": 576,
+          "win": 0.9322916666666666,
+          "predicted": 0.8488319652954144
+        },
+        "19": {
+          "n": 576,
+          "win": 0.3854166666666667,
+          "predicted": 0.5704473661214591
+        },
+        "20": {
+          "n": 576,
+          "win": 0.4010416666666667,
+          "predicted": 0.3985469376939166
+        },
+        "21": {
+          "n": 576,
+          "win": 0.3559027777777778,
+          "predicted": 0.10880948355450462
+        },
+        "22": {
+          "n": 576,
+          "win": 0.6128472222222222,
+          "predicted": 0.7328024843673908
+        },
+        "23": {
+          "n": 576,
+          "win": 0.5121527777777778,
+          "predicted": 0.5469167691435403
+        },
+        "24": {
+          "n": 576,
+          "win": 0.24479166666666666,
+          "predicted": 0.38356933566089935
+        },
+        "25": {
+          "n": 576,
+          "win": 0.7725694444444444,
+          "predicted": 0.48358326266815843
+        },
+        "26": {
+          "n": 576,
+          "win": 0.3246527777777778,
+          "predicted": 0.1588627052032393
+        },
+        "27": {
+          "n": 576,
+          "win": 0.4340277777777778,
+          "predicted": 0.8157371639225794
+        },
+        "28": {
+          "n": 576,
+          "win": 0.8038194444444444,
+          "predicted": 0.6856448058269773
+        },
+        "29": {
+          "n": 576,
+          "win": 0.5625,
+          "predicted": 0.4881062415365739
+        },
+        "30": {
+          "n": 576,
+          "win": 0.10243055555555555,
+          "predicted": 0.2964214356504569
+        },
+        "31": {
+          "n": 576,
+          "win": 0.859375,
+          "predicted": 0.6122657788231355
+        }
+      }
+    },
+    "preview": false,
+    "unanchoredHoldout": {
+      "battles": 9216,
+      "builds": 12,
+      "estimable": 12,
+      "stable": 12,
+      "stableWithin5": 0,
+      "within5": 0,
+      "medianAbsError": 0.2360420494872306,
+      "p90AbsError": 0.38674262799414405,
+      "spearman": 0.8811188811188813,
+      "brier": 0.23844263765921075,
+      "winRate": 0.5305989583333334,
+      "winsBy20Rate": 0.23426649305555555,
+      "winsPer100Rounds": 3.229129521771861,
+      "pairedSigns": 0.8333333333333334,
+      "rankedPairs": 6,
+      "decisiveSigns": 0.75,
+      "decisivePairs": 4,
+      "difficulty": {
+        "-36": {
+          "n": 1320,
+          "win": 0.7712121212121212,
+          "predicted": 0.6486082386452444,
+          "winsPer100Rounds": 4.614478038166901
+        },
+        "-24": {
+          "n": 1320,
+          "win": 0.6886363636363636,
+          "predicted": 0.5571356648868931,
+          "winsPer100Rounds": 4.04971932638332
+        },
+        "-12": {
+          "n": 1320,
+          "win": 0.6106060606060606,
+          "predicted": 0.46839223226775484,
+          "winsPer100Rounds": 3.544726888908435
+        },
+        "0": {
+          "n": 1320,
+          "win": 0.5068181818181818,
+          "predicted": 0.38013446276765217,
+          "winsPer100Rounds": 3.068103645952763
+        },
+        "12": {
+          "n": 1308,
+          "win": 0.4426605504587156,
+          "predicted": 0.2986089570597565,
+          "winsPer100Rounds": 2.6821698244313708
+        },
+        "24": {
+          "n": 1308,
+          "win": 0.36926605504587157,
+          "predicted": 0.2317870350718668,
+          "winsPer100Rounds": 2.34488785318963
+        },
+        "36": {
+          "n": 1320,
+          "win": 0.32272727272727275,
+          "predicted": 0.17290792357368848,
+          "winsPer100Rounds": 2.1090152977870193
+        }
+      },
+      "opponentFamilies": {
+        "16": {
+          "n": 576,
+          "win": 0.9027777777777778,
+          "predicted": 0.5308527242267888
+        },
+        "17": {
+          "n": 576,
+          "win": 0.2829861111111111,
+          "predicted": 0.42069641678600606
+        },
+        "18": {
+          "n": 576,
+          "win": 0.9322916666666666,
+          "predicted": 0.6929379950342464
+        },
+        "19": {
+          "n": 576,
+          "win": 0.3854166666666667,
+          "predicted": 0.41220725161866156
+        },
+        "20": {
+          "n": 576,
+          "win": 0.4010416666666667,
+          "predicted": 0.28303821407224605
+        },
+        "21": {
+          "n": 576,
+          "win": 0.3559027777777778,
+          "predicted": 0.09682435218639401
+        },
+        "22": {
+          "n": 576,
+          "win": 0.6128472222222222,
+          "predicted": 0.5598670496442013
+        },
+        "23": {
+          "n": 576,
+          "win": 0.5121527777777778,
+          "predicted": 0.3934564688413518
+        },
+        "24": {
+          "n": 576,
+          "win": 0.24479166666666666,
+          "predicted": 0.27243146204889473
+        },
+        "25": {
+          "n": 576,
+          "win": 0.7725694444444444,
+          "predicted": 0.3440225365267337
+        },
+        "26": {
+          "n": 576,
+          "win": 0.3246527777777778,
+          "predicted": 0.12821671872509371
+        },
+        "27": {
+          "n": 576,
+          "win": 0.4340277777777778,
+          "predicted": 0.6512261721387982
+        },
+        "28": {
+          "n": 576,
+          "win": 0.8038194444444444,
+          "predicted": 0.5119223366217991
+        },
+        "29": {
+          "n": 576,
+          "win": 0.5625,
+          "predicted": 0.3478719590968621
+        },
+        "30": {
+          "n": 576,
+          "win": 0.10243055555555555,
+          "predicted": 0.21548001697288197
+        },
+        "31": {
+          "n": 576,
+          "win": 0.859375,
+          "predicted": 0.4473400041649273
+        }
+      }
+    },
+    "anchorCalibrationBattles": 9216,
+    "fieldConfirmation": "d56b7964250c3c9be4831be5766b7ce83ab26b52aaa5f04b4c532059760a1b81",
+    "native": [],
+    "nativeBands": [],
+    "holdoutByInvestment": {
+      "max": {
+        "battles": 9216,
+        "builds": 12,
+        "estimable": 12,
+        "stable": 12,
+        "stableWithin5": 12,
+        "within5": 12,
+        "medianAbsError": 0.016222415219389854,
+        "p90AbsError": 0.027330044580599115,
+        "spearman": 1.0,
+        "brier": 0.1908407660381349,
+        "winRate": 0.5305989583333334,
+        "winsBy20Rate": 0.23426649305555555,
+        "winsPer100Rounds": 3.229129521771861,
+        "pairedSigns": 1.0,
+        "rankedPairs": 6,
+        "decisiveSigns": 1.0,
+        "decisivePairs": 4
+      }
+    },
+    "stableTarget": {
+      "target": 0.05,
+      "observedCount": 12,
+      "pass": true
+    }
+  },
+  "displayCoefficientsSha256": "2b0a65f83abad758038dc03fec6b088654994fd5fb5c742c939638e10bee318d",
+  "displayRevision": {
+    "curve": "legacy-scale-v1",
+    "curveSha256": "f97392e076c896453e79de0b80c395beb76a4eb64c4586a49400a4d732144ad2",
+    "coefficientsSha256": "b733c572c5bf33199f3368e3c628ccc79ab469c5fe7f9917424271e2884d5121",
+    "existingBattleDataReused": true,
+    "displayBoundaryAudit": "output/power-display-audit.json",
+    "displayBoundaryCases": 3876,
+    "displayBoundaryWorstPercentagePoints": 3.49,
+    "showcaseBuild": "output/power-display-web"
+  },
+  "peakSeatV1": {
+    "protocol": "peak-seat-v1",
+    "fingerprint": "7e66f8175b46ff5b522a59698ce226ab697413f3b6e72ca3be6c693800aaf9c1",
+    "seed": 64728951,
+    "modelSource": "ecf547d987c334372e875e58047b93ad68b3d2940c20f6c8e9234b5e839f8a65",
+    "sha256": "7ce8cef0e4fcadb36f2be61dac01a2ccba2a4ced5479232d3d842492a751df7b",
+    "contexts": 128,
+    "count": 32,
+    "calibrationBattles": 12490,
+    "validationBattles": 10150,
+    "pilotBattles": 3018,
+    "extraSources": [
+      "126366c351bb595ec7657390b6e8daf937474b1f8bf0f51fde0a273b2b8154d5"
+    ],
+    "replaced": [
+      {
+        "group": "peak:laojun:trinity",
+        "originalBattles": 144,
+        "wideBattles": 256
+      }
+    ],
+    "refinedSource": "c2c9bcc2de1cb32dd945e6403e89a88713e19985f1d728f2f5fc73a997fe33df",
+    "refinedIds": [
+      "donghuang",
+      "hong_haier",
+      "tieshan",
+      "xingtian"
+    ],
+    "medianError": 0.05766594566725989,
+    "p90Error": 0.11150790716093607,
+    "within5": 10,
+    "stable": 0,
+    "rankCorrelation": 0.9512463343108503,
+    "censored": [],
+    "files": [
+      {
+        "path": "output/power-seat-v1/7e66f8175b46ff5b.jsonl",
+        "sha256": "7ce8cef0e4fcadb36f2be61dac01a2ccba2a4ced5479232d3d842492a751df7b"
+      },
+      {
+        "path": "output/power-seat-wide/126366c351bb595e.jsonl",
+        "sha256": "ab9cd4b545fb5a918a551cc3cabb1617eb0a72a7992f1d84d02826da6cdf87d1"
+      },
+      {
+        "path": "output/power-seat-refine/c2c9bcc2de1cb32d.jsonl",
+        "sha256": "22acf9b36e6266ac2a617d79b0c2eaae76e5027c103258a5197580b3c1e4eb1e"
+      }
+    ],
+    "displaySha256": "500aa084ee382a424f68bfbe577120be8a675def24f56ab4ce5c6eab211b0d2f"
+  }
+}

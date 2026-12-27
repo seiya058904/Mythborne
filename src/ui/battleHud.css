@@ -392,7 +392,6 @@
 .card-preview-callout header { padding-bottom:6px; border-bottom:1px solid #b594565c; }
 .card-preview-callout header>b { flex:1; font-size:1.18em; line-height:1.14; color:#ffe7b0; }
 .card-preview-callout header>span:last-child { color:var(--pale); font-size:var(--small); text-align:right; line-height:1.32; }
-.card-preview-callout .preview-rating { display:block; font-variant-numeric:tabular-nums; }
 .card-preview-callout .preview-copy { overflow:auto; min-height:0; scrollbar-width:thin; line-height:1.47; }
 .card-preview-callout .preview-copy p { margin:0; }
 .card-preview-callout .preview-copy p>b:first-child { color:var(--gold); }
@@ -711,7 +710,6 @@
 }
 .shallow .card-preview-callout header { padding-bottom:4px; }
 .shallow .card-preview-callout .seal { writing-mode:horizontal-tb; font-size:13px; }
-.shallow .card-preview-callout .preview-rating { display:inline-block; margin-left:.8em; }
 .shallow .card-preview-callout .preview-copy { line-height:1.36; }
 .shallow .card-preview-callout .prepare-card button { min-height:35px; }
 .skirmish.narrow .bu-plate { gap:1px; width:var(--plate-cap); padding:2px 3px; bottom:-5px; }

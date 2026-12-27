@@ -2146,13 +2146,18 @@ export class SoundEngine {
         return;
       }
       if (sequence === 'bolt') {
-        const pitch = 1440 + Math.min(index,6)*304;
+        if (!index) {
+          this.playSolidImpactThumpInto(.21,0,68,bus);
+          this.playJadeQingInto(528,.32,.084,.012,bus,3200);
+        }
+        const pitch = [1056,1320,1584,2112,2376,2640][index%6];
         this.weaponWind(bus,0,.073/this.settings.battleSpeed,pitch,4900,.24,index%2 ? -.23 : .23);
         this.playJadeQingInto(pitch,.083,.062,.007,bus,4700);
         if (last) {
           const thunder = this.buffers.get('skill_thunder');
           if (thunder) this.playSampleInto(thunder,bus,.39,.92,0,5200,.54);
-          this.playSolidImpactThumpInto(.28,.012,98,bus);
+          this.playSolidImpactThumpInto(.28,.012,82,bus);
+          this.playJadeQingInto(792,.41,.072,.056,bus,3400);
         }
         return;
       }

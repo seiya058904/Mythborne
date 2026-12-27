@@ -1,4 +1,5 @@
-import { DEITIES, getSkillMultiplier, PLAYABLE_DEITY_IDS } from '../data/deities';
+import { PEAK_DEITY_POWER } from './peakPowerCalibration';
+import { DEITIES, getSkillMultiplier } from '../data/deities';
 import type { OwnedDeity, SkillSpec, StatusGrantSpec } from '../types';
 import { computeDeityStats } from './progression';
 import { RESERVE } from './battleLinks';
@@ -14,53 +15,7 @@ const empty=():Profile=>({strike:0,guard:0,aid:0,control:0,cycle:0});
 // Self-max-HP guard ratios already scale with `worth.guard`, so use a bounded
 // reference factor (`REF_GUARD_HP`) instead of `a.hp / a.atk` to avoid quadratic hp²/atk inflation.
 const REF_GUARD_HP = 3.0;
-// A faster first action does not buy a second turn. Stop the initiative
-// premium at the speed needed to outspeed the fastest other unbuffed hero.
-const initiativeCap=1+PLAYABLE_DEITY_IDS.map(id=>DEITIES[id].baseStats.spd).sort((a,b)=>b-a)[1];
-
-// In the four new kits, impactR measured the share of attack and counter
-// damage spent on shields still standing after a hit (64 same-slot trials
-// each). Retain half for weakening the shield. Count breaks at full value.
-const partialShield:Partial<Record<string,number>>={
-  xifang:.201,donghuang:.178,yuhuang:.161,kunpeng:.218,
-};
-
-// Keep the V7.1 growth targets for tuned inputs. Rules, descriptions,
-// forecasts and the planner use the live kits.
-const reference: Partial<Record<string, Partial<SkillSpec>>> = {
-  tongtian_basic:{power:1.16}, yuanshi_basic:{power:1.12}, yuanshi_ult:{power:2.96,secondaryPower:2.43},
-  luohou_basic:{power:1.8},luohou_ult:{power:3.45},luohou_array:{power:2.85},
-  pangu_basic:{power:1.08},pangu_ult:{power:2.5,shieldRatio:1.15},pangu_ex:{power:2.48},
-  donghuang_ex:{power:2.55,selfShieldMaxHpRatio:.25}, xingtian_basic:{power:1.15},
-  gongbao_ult:{rageDrain:28},gongbao_ex:{rageDrain:30},
-  laojun_ult:{healRatio:2.85,rageGrant:30,allyStatuses:[
-    {kind:'atk_up',turns:2,value:.30},{kind:'def_up',turns:2,value:.25},{kind:'crit_up',turns:2,value:.18},
-  ]},
-  laojun_ex:{healRatio:1.6,shieldRatio:1.2,rageGrant:25,rageDrain:18,allyStatuses:[
-    {kind:'atk_up',turns:2,value:.24},{kind:'spd_up',turns:2,value:.16},
-  ]},
-  ziya_ult:{rageGrant:32}, ziya_ex:{rageGrant:26},
-  wujing_ult:{shieldRatio:2.15,rageGrant:20}, wujing_ex:{shieldRatio:1.3,rageGrant:15},
-  tieshan_ult:{rageDrain:30,statuses:[{kind:'atk_down',turns:2,value:.20}]},
-  tieshan_ex:{rageDrain:28,statuses:[{kind:'spd_down',turns:2,value:.22}]},
-  donghuang_basic:{rageDrain:0}, donghuang_ult:{power:2.35},
-  wukong_basic:{power:1.18}, wukong_ex:{power:2.6},
-  ziya_basic:{rageGrant:12}, xingtian_ex:{power:2.75}, xingtian_ult:{power:3.05},
-  nuwa_ult:{allyStatuses:[
-    {kind:'undying',turns:2,value:1},{kind:'atk_up',turns:2,value:.22},{kind:'crit_up',turns:2,value:.16},
-  ]},
-  nuwa_ex:{allyStatuses:[
-    {kind:'regen',turns:2,value:.10},{kind:'def_up',turns:2,value:.20},{kind:'atk_up',turns:2,value:.20},
-  ]},
-};
-
-export function ratingSkill(skill:SkillSpec):SkillSpec {
-  const target=reference[skill.id];
-  return target ? {...skill,...target} : skill;
-}
-
-function effect(skill:SkillSpec,crit:number) {
-  const s=ratingSkill(skill);
+function effect(s:SkillSpec,crit:number) {
   const v=empty();
   const targets=(s.target==='all_enemies' || (s.target==='all_allies' && s.power===0))?2.2:s.target==='enemy_row'?1.68:s.target==='enemy_col'?1.46:1;
   // An offensive skill defaults to the whole party for secondary benefits,
@@ -113,7 +68,7 @@ function traits(id:string,awakened:boolean,crit:number,hpPerAtk:number,speed:num
       // A fresh lotus can overlap a shield already protecting this ally.
       v.aid=4*.8*.65+w*2.55*.52;
       v.control=w*2.55*.32;
-      v.cycle=w*12*2*2.55/50;
+      v.cycle=w*20*2*2.55/50;
       break;
     case 'donghuang': {
       // Reflection is based on damage actually sustained, not caster ATK.
@@ -132,39 +87,37 @@ function traits(id:string,awakened:boolean,crit:number,hpPerAtk:number,speed:num
       const rate=Math.min(.50,speed*.002*1.125);
       const dodges=Math.min(2,4*.88*rate);
       v.guard=dodges;
-      v.strike=dodges*DEITIES[id].basic.power*(1+w*.95);
+      v.strike=dodges*DEITIES[id].basic.power*(1+w*2);
       break;
     }
     case 'hongjun': {
       // Per-cast exposure in the opening four actions. Awakening starts two
       // layers higher; both forms cap at five. Life is granted, not healing.
       const dao=[1,2,3,4].reduce((s,n)=>s+Math.min(5,n+2*w),0)/4;
-      v.strike=crit*(4*.10*dao+w*.15);
-      v.aid=2.55*dao*(.04*hpPerAtk+.08*4);
-      v.cycle=w*(15+12*2)*2.55/50;
+      v.strike=crit*(4*.15*dao+w*.15);
+      v.aid=2.55*dao*(.08*hpPerAtk+.10*4);
+      v.cycle=w*(25+20*2)*2.55/50;
       break;
     }
     case 'luohou': {
       // Do not value an end-of-battle kill as a full fight of extra damage.
-      // traceD: 781 casts, .93 souls and 8% post-rebirth, versus 2.86
-      // souls at battle end. Apply the aura cost only to allied recovery
-      // and defensive buffs, not the independent self-heal or shields.
-      const souls=.93, reborn=.08*w;
-      v.strike=4*crit*(.6+.20*souls+.50*reborn);
-      v.guard=REF_GUARD_HP*(.25*w-.30*(.20+.20));
+      v.strike=4*crit*(.6+.25+.50*w);
+      v.guard=REF_GUARD_HP*w;
+      v.cycle=w*(100+2*18)/50;
+      v.aid=2.55*.20*4+w*.40*hpPerAtk;
       break;
     }
     case 'pangu': // starting shield, mitigation, cover, then shield-scaled axe
-      v.guard=REF_GUARD_HP*(.30*2.2+.04*2)+1.55; v.aid=1.15; v.strike=w*hpPerAtk*.50*.34*1.85+.08*2*3;break;
+      v.guard=REF_GUARD_HP*(.30*2.2+.04*2)+1.55; v.aid=1.15+w*hpPerAtk*(.15+.27); v.strike=w*hpPerAtk*.80*.34*1.85+.08*2*3;break;
     case 'nuwa': // five stones, maintaining a carry, timely returns
       v.aid=hpPerAtk*(.1*2.2+.06*1.6+.18*.45+.3*.32+.55*(.46+.58)+w*(.05*.58+.60*.65))+.95;
       v.cycle=w*(22*1.45+35*.45)/50+(.35*.45+w*.35*.7);v.aid+=.12*2*4*1.6+w*.28;break;
     case 'fuxi':v.control=.24*3.3+35/54;v.aid=.12*4*2.55+.15*2+w*1.15;v.cycle=.62+w*.7;break;
     case 'laojun':v.control=1.12*.8;v.guard=.32;v.cycle=4*.20+1.25+w*1.55;v.aid=1.05+.55;break;
-    case 'yuanshi':v.cycle=20*5/65+w*(16*4/70+12*5/130);v.control=.22*4+w*.42;break;
+    case 'yuanshi':v.cycle=(36+14*w)*5/65+w*(12*4/70+18*5/130);v.control=.22*4+w*.42;break;
     case 'tongtian':v.strike=.42*(4.3+w*2.2)+.12*1.5*4*crit;v.control=.36;break;
-    case 'sun_wukong':v.guard=REF_GUARD_HP*(.38*.64-.10);v.strike=crit*((1+.20*1.8)*1.3-1)*4+w*.32;
-      v.cycle=.35*.64;v.aid=w*.90*1.9;break;
+    case 'sun_wukong':v.guard=REF_GUARD_HP*(.38*.64-.10);v.strike=crit*((1+.20*1.8)*1.3-1)*4+w*1.35*2;
+      v.cycle=.35*.64;v.aid=w*1.65*1.9;break;
     case 'nezha':v.guard=.48+.34*.62*REF_GUARD_HP;v.strike=(.12*4+.72*1.6+.35*.62)*crit;v.cycle=.18*2+.35*.62;v.aid=w*(.25*hpPerAtk*.62+.7);break;
     case 'yang_jian':v.strike=crit*(.25*3.8+.20*3)+w*.65*1.2;v.control=w*(.45+.58+.3);break;
     case 'xingtian':v.strike=crit*(.78*(1.8+.75*w)+.6*.33*4);v.control=.18*2*(1+.3*w);v.guard=w*1.1;v.cycle=w*.84;break;
@@ -189,115 +142,48 @@ function traits(id:string,awakened:boolean,crit:number,hpPerAtk:number,speed:num
   return v;
 }
 
-// V7.2 + V7.2.1 substitutions repeatedly undervalued these team effects.
-// Credit only part of the measured gap to the body, never to the card.
-const teamCredit: Partial<Record<string, [keyof Profile, number]>> = {
-  luohou:['aid', .04], laojun:['cycle', .07], nuwa:['aid', .07], tieshan:['control', .08],
-  jiang_ziya:['cycle', .08], shen_gongbao:['control', .05], sha_wujing:['aid', .05],
-  yunxiao:['control', .04], guanyin:['aid', .03],
-};
 
+// Only the official peak and actual progression determine personal power.
+// Use geometric HP/attack growth and give skill growth a quarter share.
+export function deityTotal(o:OwnedDeity) {
+  const peak=PEAK_DEITY_POWER[o.id];
+  if (!peak || !DEITIES[o.id]?.playable) return 0;
+  const stats=computeDeityStats(o);
+  const max=computeDeityStats({id:o.id,level:50,realm:4,stars:5,skillLv:5,awakened:true});
+  const ratio=Math.sqrt(stats.hp*stats.atk/(max.hp*max.atk));
+  const skill=getSkillMultiplier(o.skillLv)/getSkillMultiplier(5);
+  return Math.round(peak*ratio*(.75+.25*skill));
+}
+
+// Axes describe the live kit. They allocate the rating, never change it.
 export function assess(o:OwnedDeity) {
-  const d=DEITIES[o.id],a=computeDeityStats(o);
+  const total=deityTotal(o);
+  const profile=empty();
+  if (!total) return {body:0,tactic:0,total,profile};
+  const d=DEITIES[o.id], a=computeDeityStats(o);
   const crit=1+a.crit*(a.critDmg-1);
-  const hpPerAtk=a.hp/a.atk;
   const basic=effect(d.basic,crit), ultimate=effect(d.ultimate,crit);
   const card=effect(d.exclusive.skill,crit);
-  const gift=traits(o.id,!!o.awakened,crit,hpPerAtk,a.spd);
-  const active=empty(),native=empty();
-  const access=(d.exclusive.reusable?1.06:.92)*(1-.086*(d.exclusive.cost-1));
+  const gift=traits(o.id,!!o.awakened,crit,a.hp/a.atk,a.spd);
   const ult=Math.min(1.26,3.1*d.basic.rageGain/100);
-  let use=0,order=0;
-  for(const k of AXES) {
-    native[k]=basic[k]*(3-ult)+ultimate[k]*ult+gift[k];
-    active[k]=card[k]*access;
-    use+=native[k];order+=active[k];
+  const access=(d.exclusive.reusable?1.06:.92)*(1-.086*(d.exclusive.cost-1));
+  let weight=0;
+  for(const k of AXES){
+    profile[k]=basic[k]*(3-ult)+ultimate[k]*ult+card[k]*access+gift[k];
+    if(k==='guard') profile[k]+=a.hp/a.atk*.38;
+    weight+=profile[k];
   }
-  // A turn of control, a % save or a borrowed crit derives value from the
-  // unit it affects. Use a peer at the same growth, not the caster's ATK.
-  const peer=a.atk/d.baseStats.atk*220;
-  const armour=a.def/d.baseStats.def*100;
-  const initiative=Math.min(a.spd,initiativeCap+a.spd-d.baseStats.spd);
-  const scale=getSkillMultiplier(o.skillLv)*(1+.0019*initiative);
-  const worth:Profile={
-    strike:a.atk*(1-.5*(partialShield[o.id]??0)),guard:a.hp/10.6,aid:.34*a.atk+.66*peer,
-    control:peer,cycle:peer,
-  };
-  // Consecutive opportunities compete for the same enemy and lost HP.
-  // Keep a separate term for distinct channels which can resolve together.
-  const value=(capacity:Profile,n:number,weight:number) => {
-    let budget=0;
-    for (const k of AXES) {
-      capacity[k]=scale*worth[k]*weight*(capacity[k]/(n+9)+.245*capacity[k]/(capacity[k]+5));
-      budget+=capacity[k];
-    }
-    return budget;
-  };
-  let sustained=value(native,use,5.38);
-  const tactic=Math.round(value(active,order,2.32));
-  // A saved action cannot be replaced by more healing. Credit the fraction of
-  // a teammate turn preserved, separately from recovered HP (already in aid).
-  const w=Number(!!o.awakened);
-  const savedTurns = ({
-    nuwa:.42+.36+.13+w*.52, // team undying, revival, creation, multiple returns
-    guanyin:.44+w*.13,      // delayed revival with overflow protection
-    tang_sanzang:.42+w*.74, // prevent lost action, then immediate death intercept
-    zhao_gongming:.22+w*.14, // base exclusive investiture + awakened wealth cadence
-  } as Record<string,number>)[o.id]??0;
-  // The first exposed hit per opponent is a guaranteed critical hit. Its
-  // benefit is the ally's extra damage above their ordinary critical chance.
-  const peerCrit=.18+(o.stars-1)*.025+o.realm*.015;
-  const peerCritDmg=1.55+(o.stars-1)*.06+(o.skillLv-1)*.04;
-  const exposed=o.id==='baize'&&w ? 4*.82*(1-peerCrit)*(peerCritDmg-1):0;
-  // A larger health pool only matters when refilled and then used. The
-  // increase is once per fight; healRatio already prices the heal itself.
-  const extraCapacity=o.id==='laojun'?a.hp*.50*2.55*.12:0;
-  const tempo=peer*scale*(.88*savedTurns+.58*exposed)+extraCapacity;
-  native.aid+=tempo;
-  sustained+=tempo;
-  // Of 64 paired battles, 16 reached rebirth and all 16 acted afterwards.
-  // Cap saved attacks at two. The life restored itself is scored in traits.
-  if(o.id==='luohou'&&w){
-    const secondWind=peer*scale*.88*.25*2;
-    native.guard+=secondWind;
-    sustained+=secondWind;
+  let left=total;
+  for(const k of AXES){
+    profile[k]=Math.round(profile[k]*total/weight);
+    left-=profile[k];
   }
-  // The armour bypass is worth more against high DEF. Discount the theoretical
-  // advantage for exposed targets, wasted last hits and missed conditions.
-  const pierce=1+1.45*armour/(armour+520);
-  const trueHits=({
-    hou_yi:w*1.3*1.25*pierce, // wound cap raised to 175% ATK (discounted for single/col target cap)
-    hong_haier:(.35*2.2*.6+w*.35*3.6)*pierce, // second burn via ally, then awakened detonation
-    tongtian:.42*(4.3+w*2.2)*(pierce-1),
-    niu_mowang:.8*(.8+w*1.5)*(pierce-1),
-    yang_jian:w*.65*1.3*(pierce-1),
-    pangu:w*hpPerAtk*.50*.22*1.8*(pierce-1),
-  } as Record<string,number>)[o.id]??0;
-  // Traits cover four ordinary attacks. Charge only the *extra* exposure
-  // on the finisher beyond that average, not the full multiplier twice.
-  const duelPressure=o.id==='sun_wukong'?d.ultimate.power*((1+.2*2.6)*1.35-(1+.2*1.8)*1.3)*.28:0;
-  const penetrating=a.atk*scale*(.42*trueHits+duelPressure);
-  native.strike+=penetrating;
-  sustained+=penetrating;
-  const guard=a.hp*.395+a.def*2.2;
-  // Only a fraction of refunded spirit buys an extra play before the
-  // hand or play limit binds. Value it on the same scale as saved turns.
-  const refund=o.id==='laojun' ? peer*scale*.88*w*.40 : 0;
-  native.cycle+=refund;
-  let body=Math.round(guard+sustained+refund);
-  const credit=teamCredit[o.id];
-  if(credit){
-    const [axis,rate]=credit;
-    const extra=Math.round((body+tactic)*rate);
-    native[axis]+=extra;
-    body+=extra;
-  }
-  const profile=empty();
-  let assigned=0;
-  for(const k of AXES) {
-    profile[k]=Math.round(native[k]+active[k]+(k==='guard'?guard:0));
-    assigned+=profile[k];
-  }
-  profile.guard+=body+tactic-assigned;
-  return {body,tactic,total:body+tactic,profile};
+  profile.guard+=left;
+  return {...deityParts(total),profile};
+}
+
+// The exclusive is included in the hero's rating. Split it out only for deck accounting.
+export function deityParts(total:number) {
+  const tactic=Math.round(total/5);
+  return {body:total-tactic,tactic,total};
 }

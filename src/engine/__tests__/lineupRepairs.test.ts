@@ -1,3 +1,4 @@
+import { formationPower } from '../power';
 import { FIELD_NOTES } from '../../data/fieldNotes';
 import { describe, expect, it } from 'vitest';
 import { buildEndlessStage } from '../../data/campaign';
@@ -26,13 +27,14 @@ function owned(missing: string[] = []) {
 }
 
 describe('recommended lineup repairs',()=>{
-  it('preserves every complete preset, labels historical rates, and never edits the save',()=>{
+  it('preserves every complete preset, omits historical rates, and never edits the save',()=>{
     const s = owned();
     const original = structuredClone(s);
     for(const rec of recommendLineups(s,stage,'meta_top')) {
       expect(rec.playable).toEqual(rec.ideal);
       const note=FIELD_NOTES.find(n=>'meta_'+n.id===rec.id);
-      expect(rec.tierTag).toContain(note?`满练度 · 无尽181–410重抽测 ${note.tour+note.summit}胜 / 270场`:'V6.1 原阵记录');
+      expect(rec.tierTag).toContain(note?'天机阵谱':'经典阵容');
+      expect(rec.tierTag).not.toMatch(/胜率|实测|抽测/);
       if(note)expect(rec.rationale.caution).toBe(note.tip);
     }
     for(const mode of ['best_owned','stage_counter'] as const)
@@ -40,17 +42,22 @@ describe('recommended lineup repairs',()=>{
         expect(JSON.stringify(rec)).not.toMatch(/实证最优|胜率|100%/);
     expect(s).toEqual(original);
   });
-  it('only uses full-training results for a complete, trained build in the studied band',()=>{
-    const s=owned(),st=buildEndlessStage(250),first=FIELD_NOTES[0];
+  function strongest(s: ReturnType<typeof owned>) {
+    const score=(n:typeof FIELD_NOTES[number])=>formationPower({...s, formation:[...n.formation],
+      equippedTreasures:[...n.treasures],deckScrolls:[...n.scrolls]}).total;
+    return FIELD_NOTES.filter(n=>n.formation.every(id=>s.roster[id])).sort((a,b)=>score(b)-score(a))[0];
+  }
+  it('selects by official power only among complete trained presets in range',()=>{
+    const s=owned(),st=buildEndlessStage(250),first=strongest(s);
     const best=()=>recommendLineups(s,st,'best_owned')[0];
     const exact={formation:first.formation,equippedTreasures:first.treasures,deckScrolls:first.scrolls};
     expect(best().playable).toEqual(exact);
     expect(best().tierTag).toContain('天机阵谱');
     expect(recommendLineups(s,buildEndlessStage(125),'best_owned')[0].tierTag).not.toContain('天机阵谱');
     expect(recommendLineups(s,buildEndlessStage(415),'best_owned')[0].tierTag).not.toContain('天机阵谱');
-    s.roster.donghuang.awakened=false;
+    s.roster[first.formation[0]].awakened=false;
     expect(best().playable).not.toEqual(exact);
-    s.roster.donghuang.awakened=true;
+    s.roster[first.formation[0]].awakened=true;
     s.treasures.chaos_bell.level=10;
     expect(best().tierTag).not.toContain('天机阵谱');
     s.treasures.chaos_bell.level=20;
@@ -58,23 +65,26 @@ describe('recommended lineup repairs',()=>{
     expect(best().tierTag).not.toContain('天机阵谱');
     expect(best().playable.deckScrolls).not.toContain('art_battle_drum');
   });
-  it('breaks a tie by the threats actually present, and keeps a team without either ancestor',()=>{
-    const s=owned(['donghuang']);
+  it('prioritizes the threats actually present, and keeps a team without either ancestor',()=>{
+    const s=owned(['donghuang','xifang']);
     const stageChoice=(floor:number)=>recommendLineups(s,buildEndlessStage(floor),'stage_counter')[0].playable.formation;
     expect(stageChoice(226)).toContain('tieshan');
     expect(stageChoice(228)).toContain('pangu');
     const partial=owned(['luohou','hongjun']);
     const chosen=recommendLineups(partial,buildEndlessStage(210),'best_owned')[0];
-    expect(chosen.playable.formation).toEqual(FIELD_NOTES.find(n=>n.id==='peak_sages')!.formation);
+    expect(chosen.playable.formation).toEqual(strongest(partial).formation);
+    const noLotus=owned(['luohou','hongjun','xifang']);
+    expect(recommendLineups(noLotus,buildEndlessStage(210),'best_owned')[0].playable.formation)
+      .toEqual(FIELD_NOTES.find(n=>n.id==='peak_sages')!.formation);
     expect(chosen.tierTag).toContain('天机阵谱');
   });
   it('keeps both leading teams and offers the complete Sanqing when the other supports are missing',()=>{
     const deep=buildEndlessStage(365);
     const first=(missing:string[])=>recommendLineups(owned(missing),deep,'best_owned')[0].playable;
-    expect(first([]).formation).toContain('donghuang');
-    expect(first(['donghuang']).formation).toEqual(['laojun','shen_gongbao','yuanshi','hongjun','luohou','nuwa']);
-    expect(recommendLineups(owned(['donghuang']),buildEndlessStage(374),'best_owned')[0].playable.formation)
-      .not.toContain('shen_gongbao');
+    for(const missing of [[],['tongtian'],['donghuang'],['donghuang','tongtian','tieshan']])
+      expect(first(missing).formation).toEqual(strongest(owned(missing)).formation);
+    expect(recommendLineups(owned(['donghuang','tongtian','tieshan','pangu']),buildEndlessStage(374),'best_owned')[0].playable.formation)
+      .toContain('shen_gongbao');
     const tri=first(['donghuang','shen_gongbao','tieshan']);
     expect(tri.formation).toEqual(expect.arrayContaining(['laojun','yuanshi','tongtian','hongjun','luohou','nuwa']));
     expect(tri.equippedTreasures).toEqual(['zi_jin_gourd','annihilation_mill','jade_disc_fate','chaos_bell']);

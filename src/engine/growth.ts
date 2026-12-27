@@ -135,3 +135,63 @@ export function milestoneLabel(kind:GrowthKind,level:number) {
   if(kind==='treasure') return `${rank} 阶`;
   return level===growthCap(kind)?'圆满':REALM_NAMES[rank-1];
 }
+
+type TrainingStep = {kind:GrowthKind;id:string;level:number;target:number};
+export interface TrainingPlan { reserves:boolean; cost:number; steps:TrainingStep[] }
+
+// Spend on the lowest fraction of the level cap first. Never cross from
+// active slots to reserves in the same purchase, or spend awakening currency.
+export function teamTraining(s:SaveSlotData):TrainingPlan|null {
+  if(!Number.isSafeInteger(s.gold)||s.gold<=0)return null;
+  const steps:TrainingStep[]=[];
+  function collect(kind:GrowthKind,ids:(string|null)[]) {
+    for(const id of new Set(ids)) {
+      if(!id)continue;
+      const item=(kind==='deity'?s.roster:s.treasures)[id];
+      if(item && item.level<growthCap(kind))steps.push({kind,id,level:item.level,target:item.level});
+    }
+  }
+  collect('deity',s.formation);
+  collect('treasure',s.equippedTreasures);
+  const reserves=!steps.length;
+  if(reserves) {
+    if(!s.formation.some(Boolean))return null;
+    collect('deity',Object.keys(s.roster));
+    collect('treasure',Object.keys(s.treasures));
+  }
+  let cost=0;
+  if(reserves) {
+    for(const step of steps) {
+      step.target=growthCap(step.kind);
+      cost+=growthTotalCost(step.kind,step.id,step.level,step.target);
+    }
+    if(cost>s.gold)return null;
+  } else for(;;) {
+    let next:TrainingStep|undefined;
+    for(const step of steps) {
+      const price=growthCost(step.kind,step.target,step.id);
+      if(price<=0 || price>s.gold-cost)continue;
+      if(!next || step.target/growthCap(step.kind)<next.target/growthCap(next.kind))next=step;
+    }
+    if(!next)break;
+    cost+=growthCost(next.kind,next.target,next.id);
+    next.target++;
+  }
+  return cost?{cost,reserves,steps:steps.filter(x=>x.target>x.level)}:null;
+}
+
+export function trainTeam(s:SaveSlotData,plan:TrainingPlan,persist:(s:SaveSlotData)=>boolean) {
+  if(JSON.stringify(teamTraining(s))!==JSON.stringify(plan))return false;
+  const before={gold:s.gold,roster:s.roster,treasures:s.treasures};
+  const draft={...s,roster:{...s.roster},treasures:{...s.treasures}};
+  for(const {kind,id,level,target} of plan.steps) {
+    if(kind==='deity')draft.roster[id]={...draft.roster[id]};
+    else draft.treasures[id]={...draft.treasures[id]};
+    if(!advanceGrowth(draft,kind,id,target-level))return false;
+  }
+  if(s.gold-draft.gold!==plan.cost)return false;
+  Object.assign(s,{gold:draft.gold,roster:draft.roster,treasures:draft.treasures});
+  if(persist(s))return true;
+  Object.assign(s,before);
+  return false;
+}

@@ -68,7 +68,7 @@ describe('named formation bonds',()=>{
     const overflow=Math.round(other.maxHp*.08);
     const extra=Math.round(overflow*.90);
     expect(nuwa.statsShielded).toBe(extra);
-    expect(getShieldTotal(pangu)).toBe(Math.round(pangu.maxHp*.3)+extra);
+    expect(getShieldTotal(pangu)).toBe(Math.round(pangu.maxHp*.45)+extra);
     expect(getShieldTotal(other)).toBe(0);
     expect(events.filter(e=>e.type==='shield'&&e.sourceUid===nuwa.uid)).toMatchObject([{targetUid:pangu.uid,amount:extra}]);
   });

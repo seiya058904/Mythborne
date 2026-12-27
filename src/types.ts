@@ -568,6 +568,7 @@ export interface EnemyIntent {
 
 export interface BattleUnit {
   /** Actual returns after death, shared by every rescuer for this battle only. */
+  thunderFallen?: boolean;
   revivals?: number;
   daoStacks?: number;
   daoVitality?: number;
@@ -657,6 +658,7 @@ interface CardContribution {
 }
 
 export interface BattleSummaryReport extends CardContribution {
+  judgment?: 'health' | 'lot';
   winner: 'player' | 'enemy';
   rounds: number;
   cardsPlayed: number;
@@ -793,6 +795,7 @@ export type BattleEvent =
 export interface BattleState extends CardContribution {
   stageId: string;
   scene: SceneId;
+  judgment?: 'health' | 'lot';
   seed: number;
   rngState: number;
   round: number;

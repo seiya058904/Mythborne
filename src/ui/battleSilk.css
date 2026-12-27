@@ -18,6 +18,8 @@
 }
 .skirmish #battle-round-pill { color:#f6dfac; border-color:#b397614d; font-family:var(--font-display); }
 .skirmish #battle-round-pill[data-pressure] {
+  background:linear-gradient(115deg,#371039,#781f25);
+  box-shadow:inset 0 0 0 1px #eab76099,0 0 10px #b9533340;
   line-height:1.07;
   text-align:center;
 }
@@ -203,7 +205,6 @@
   color:#ffecba; text-shadow:0 1px 2px #0a150c; text-wrap:balance;
 }
 .skirmish .card-preview-callout header>span:last-child { color:#d9deca; }
-.skirmish .card-preview-callout .preview-rating { color:var(--war-gold); }
 .skirmish .card-preview-callout .preview-copy {
   overflow:auto; min-height:0; overscroll-behavior:contain; touch-action:pan-y;
   scrollbar-color:#bd9f5e99 transparent; color:#f0ead6;

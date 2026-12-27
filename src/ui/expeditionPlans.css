@@ -301,3 +301,12 @@
   /* The complete replacement list remains in the fold below both rows. */
   .campaign.choosing .rec-field .sub-pill { display:none; }
 }
+
+.campaign .training-plan {
+  margin:6px 0; padding:0 10px; color:var(--war-ivory,#ffecc6);
+  background:linear-gradient(105deg,#102e30,#142630); border:1px solid #c79c5b88; border-radius:6px;
+}
+.training-plan summary { cursor:pointer; padding:10px 0; color:#ffda8a; }
+.training-plan summary span { float:right; font-size:.9em; }
+.training-plan .training-levels { display:grid; grid-template-columns:repeat(auto-fit,minmax(135px,1fr)); gap:6px; font-size:13px; }
+.training-plan button { width:100%; margin:8px 0; }

@@ -1,4 +1,3 @@
-import { scrollAdjustment, treasureAdjustment } from './powerCalibration';
 import { MAX_HEROES, MAX_RELICS, MAX_SCROLLS } from './limits';
 import { DEITIES, DEMON } from '../data/deities';
 import { SECRET_SCROLLS } from '../data/scrolls';
@@ -6,7 +5,7 @@ import { computeResonance, getTreasureActiveMultiplier, getTreasurePassiveValue,
 import type { CombatCardCategory, OwnedDeity, OwnedTreasure, SaveSlotData, TargetPattern } from '../types';
 import { bondStats, characterBondPower, computeSynergies } from './bonds';
 import { hasCard, slotsOf, type Collection } from './loadout';
-import { assess, ratingSkill } from './skillValue';
+import { deityTotal, deityParts } from './skillValue';
 import { corePressure, suppliesShields } from './battleLinks';
 import { computeDeityStats } from './progression';
 
@@ -25,7 +24,7 @@ const parts = (body:number,tactic:number):PowerParts => {
 };
 
 export function deityPower(o:OwnedDeity):PowerParts {
-  return DEITIES[o.id]?.playable ? assess(o) : parts(0,0);
+  return deityParts(deityTotal(o));
 }
 
 function reach(target:TargetPattern) {
@@ -37,7 +36,7 @@ function reach(target:TargetPattern) {
 export function treasurePower(o:OwnedTreasure): PowerParts {
   const def=TREASURES[o.id];
   if (!def?.active) return parts(0,0);
-  const grade=[300,460,680,960][TREASURE_TIER_INFO[def.tier].rank]*(1+(treasureAdjustment[o.id]??0)/100);
+  const grade=[300,460,680,960][TREASURE_TIER_INFO[def.tier].rank];
   const active=def.active;
   const scale=getTreasureActiveMultiplier(o.level,o.refine);
   const passive=getTreasurePassiveValue(def,o.level,o.refine)/def.passiveVal;
@@ -52,44 +51,33 @@ export function treasurePower(o:OwnedTreasure): PowerParts {
   return parts(grade*bodyFactor*passive,grade*action*(effect?scale:1));
 }
 
-// A short tactical reserve for each hand-authored effect, in the same units as
-// basic actives. Includes cost, repeatability and situational trigger restrictions.
-const scrollValue:Record<string,number>={
-  // First-pass V7 slot replacements (gearC, 192 paired runs per scroll).
-  // Retain some situational value when the relevant threat was absent.
-  art_spirit_breath:314,art_shift_formation:378,art_aegis_bell:332,art_golden_elixir:340,
-  art_break_array:350,art_battle_drum:420,art_weak_curse:374,art_divine_focus:448,
-  array_zhuxian:381,array_bagua:321,array_liangyi:308,array_wuxing:365,array_jiuqu:438,
-  guard_jinguang:283,guard_dinghai:352,guard_qimen:278,guard_qingxin:292,guard_tishen:355,
-};
-
 export function cardPower(s:SaveSlotData,kind:Collection,id:string):PowerParts {
   if(kind==='deity')return deityPower(s.roster[id]??{id,level:1,realm:0,stars:1,skillLv:1});
   if(kind==='treasure')return treasurePower(s.treasures[id]??{id,level:1,refine:1});
-  return parts(0,Object.hasOwn(scrollValue,id)?scrollValue[id]*(1+(scrollAdjustment[id]??0)/100):0);
+  const scroll=SECRET_SCROLLS[id];
+  if(!scroll)return parts(0,0);
+  const value={art:360,array:390,guardian:310}[scroll.category];
+  return parts(0,value+Number(!!scroll.reusable)*60-20*scroll.cost);
 }
 
 export function tacticPower(s:SaveSlotData,category:CombatCardCategory,id:string) {
   return cardPower(s,category==='deity'||category==='treasure'?category:'scroll',id).tactic;
 }
 
-// Keep the V7.1 scale. Show the actual beneficiary independently of the
-// reference skills used for the amount. Combat and drafting use live skills.
 const pactWeight = {bonus:.12, max:3, release:1};
 
 // A catalyst pays out once per round, even with multiple finishers.
 
-function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>, relics:string[], scrolls:string[]) {
+function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>, relics:string[], scrolls:string[],disabledBond?:string) {
   const links:{name:string;score:number}[]=[];
-  const bonds=computeSynergies(heroes);
+  const bonds=computeSynergies(heroes).filter(b=>b.id!==disabledBond);
   const members=heroes.map(id=>{
     const d=DEITIES[id],o=s.roster[id],a=bondStats(bonds,id,computeDeityStats(o));
     const skills=[d.basic,d.ultimate,d.exclusive.skill];
     const slot=s.formation.indexOf(id);
     return {id,name:d.name,slot,role:d.role,spd:a.spd,atk:a.atk,crit:a.crit,body:bodies.get(id)!,
       critRoom:(1-a.crit)*(a.critDmg-1),
-      pressure:corePressure(id,a.atk,a.crit,a.critDmg,o.skillLv,ratingSkill),
-      livePressure:corePressure(id,a.atk,a.crit,a.critDmg,o.skillLv),
+      pressure:corePressure(id,a.atk,a.crit,a.critDmg,o.skillLv),
       seeds:skills.map(sk=>sk.statuses?.filter(st=>!st.onSelf).map(st=>st.kind)??[]),
       element:skills.some(sk=>sk.power>0)?d.element:null};
   });
@@ -97,7 +85,7 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
   const mother=members.find(m=>m.id==='nuwa');
   const core=members.filter(m=>m!==mother&&m.pressure>0).sort((a,b)=>b.pressure-a.pressure)[0];
   if(mother&&core) {
-    const beneficiary=members.filter(m=>m!==mother).sort((a,b)=>b.livePressure-a.livePressure)[0];
+    const beneficiary=core;
     const fit=Math.min(1,core.pressure/core.body*3);
     add('补天契 · '+beneficiary.name, Math.min(mother.body,core.body)*pactWeight.bonus*2*fit);
     if (s.roster.nuwa.awakened) {
@@ -111,8 +99,7 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
   if (members.length>=3) for (const source of members) {
     const def=DEITIES[source.id];
     let bonus=0, opening=0;
-    for(const cast of [def.ultimate,def.exclusive.skill]) {
-      const skill=ratingSkill(cast);
+    for(const skill of [def.ultimate,def.exclusive.skill]) {
       const whole=skill.target==='all_allies'||skill.allyTarget==='all';
       const buffs=whole ? skill.allyStatuses ?? [] : [];
       const gain=buffs.reduce((v,b)=>v+(b.onSelf||b.primaryOnly?0:
@@ -142,14 +129,14 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
         add('魔威 · 同阵增攻',peers*DEMON.attack/100*.12);
       if(source.id==='hongjun'){
         const layers=s.roster.hongjun.awakened?4.25:2.5;
-        add('天道 · 同阵增益',peers*layers*(.08*.12+.04*.1));
+        add('天道 · 同阵增益',peers*layers*(.10*.12+.08*.1));
       }
       if(source.id==='nuwa' && s.roster.nuwa.awakened)
         add('五色石 · 同阵复生',peers*.6*.085);
       if(source.id==='tieshan' && s.roster.tieshan.awakened)
         add('太阴借风 · 转赠全队',peers*.054);
       if(source.id==='laojun')
-        add('延寿 · 全队气血',peers*.50*.12);
+        add('延寿 · 全队气血',peers*.22*.12);
       if(source.id==='yuhuang'){
         const gift=s.roster.yuhuang.awakened;
         add(gift?'统御三界 · 回怒蓄势':'统御三界 · 全队回怒',peers*(.08*3*.16+(gift ? .08*.20 : 0)));
@@ -289,12 +276,11 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
   return links;
 }
 
-export function formationPower(s:SaveSlotData) {
-  const valid=(kind:Collection,n:number)=>Array.from(new Set(slotsOf(s,kind).slice(0,n)
-    .filter((id):id is string=>!!id&&hasCard(s,kind,id))));
+export function formationPower(s:SaveSlotData,disabledBond?:string) {
+  const valid=(kind:Collection,n:number)=>selected(s,kind,slotsOf(s,kind),n);
   const heroes=valid('deity',MAX_HEROES);
-  const relics=valid('treasure',MAX_RELICS);
-  const scrolls=valid('scroll',MAX_SCROLLS);
+  const relics=heroes.length ? valid('treasure',MAX_RELICS) : [];
+  const scrolls=heroes.length ? valid('scroll',MAX_SCROLLS) : [];
   const paths=computeResonance(relics);
   let deities=0,treasures=0,exclusives=0,actives=0,manuscripts=0,attunement=0;
   const bodies=new Map<string,number>();
@@ -319,14 +305,40 @@ export function formationPower(s:SaveSlotData) {
   }
   for(const id of scrolls)manuscripts+=cardPower(s,'scroll',id).tactic;
   if(paths.triSynergyBonus)attunement+=deities*.032;
-  // Marginal path bonuses overlap the team's own buffs. Full credit
-  // swamped the measured difference between same-slot relics.
+  // Marginal path bonuses overlap the team's own buffs.
   const resonance=Math.round(attunement*.25);
-  const characterBonds=characterBondPower(heroes,bodies);
-  const links=partnerships(s,heroes,bodies,relics,scrolls);
+  const characterBonds=characterBondPower(heroes,bodies,disabledBond);
+  const links=partnerships(s,heroes,bodies,relics,scrolls,disabledBond);
   const bonds=[...characterBonds,...links].reduce((sum,b)=>sum+b.score,0);
   const deck=exclusives+actives+manuscripts;
   const total=deities+treasures+deck+resonance+bonds;
   return {total,deities,treasures,deck,exclusives,actives,manuscripts,resonance,bonds,links,characterBonds,inactive};
 }
 export type FormationPower=ReturnType<typeof formationPower>;
+
+function selected(save: SaveSlotData, kind: Collection, cards: readonly (string | null)[], max: number) {
+  return [...new Set(cards.slice(0, max).filter((id): id is string => !!id && hasCard(save, kind, id)))];
+}
+
+/** Each delta is a separate counterfactual against the same complete build. */
+export function formationImpact(save: SaveSlotData) {
+  const breakdown = formationPower(save);
+  const { total } = breakdown;
+  const delta = (draft: SaveSlotData) => total - formationPower(draft).total;
+  const heroes = selected(save, 'deity', save.formation, MAX_HEROES);
+  const relics = selected(save, 'treasure', save.equippedTreasures, MAX_RELICS);
+  const scrolls = selected(save, 'scroll', save.deckScrolls, MAX_SCROLLS);
+  const items = [
+    ...heroes.map(id => ({ id, name: DEITIES[id].name, kind: 'deity' as const,
+      delta: delta({ ...save, formation: save.formation.map(h => h === id ? null : h) }) })),
+    ...relics.map(id => ({ id, name: TREASURES[id].name, kind: 'treasure' as const,
+      delta: delta({ ...save,
+        equippedTreasures: save.equippedTreasures.map(h => h === id ? null : h) as SaveSlotData['equippedTreasures'],
+      }) })),
+    ...scrolls.map(id => ({ id, name: SECRET_SCROLLS[id].name, kind: 'scroll' as const,
+      delta: delta({ ...save, deckScrolls: save.deckScrolls.filter(h => h !== id) }) })),
+  ];
+  const bonds = computeSynergies(heroes).map(b => ({ id: b.id, name: b.name, description: b.bonusText,
+    delta: total - formationPower(save, b.id).total }));
+  return { total, items, bonds, breakdown };
+}

@@ -1,9 +1,11 @@
 {
   "name": "mythborne",
-  "version": "7.2.1",
+  "version": "7.3.0",
   "private": true,
   "type": "module",
   "scripts": {
+    "power:study": "node scripts/power-study.mjs",
+    "power:test": "node --test scripts/power-study.node-test.mjs && python -m unittest discover -s scripts -p power_study_test.py",
     "dev": "vite --port 5173",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 4173",

@@ -1,0 +1,2054 @@
+{
+  "train": [
+    {
+      "id": "endless-49",
+      "chapter": 6,
+      "stageNum": 49,
+      "name": "混沌无尽试炼 · 第49重天",
+      "scene": "sword_array",
+      "recommendedLv": 132,
+      "tacticalTip": "沧海引雷 · 首领亲自领阵。留意同列追击，先破阵再集火后排。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_wuxing",
+      "enemies": [
+        {
+          "deityId": "enemy_yaksha",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.9397288135593219,
+          "atkMult": 0.6228246575342465
+        },
+        {
+          "deityId": "boss_wenzhong",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.9459999999999998,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "enemy_chaos_fiend",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.7226371014492754,
+          "atkMult": 0.5701999999999999
+        },
+        {
+          "deityId": "sha_wujing",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.7161950248756219,
+          "atkMult": 0.309517037037037
+        },
+        {
+          "deityId": "leizhenzi",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.7079072222222222,
+          "atkMult": 0.2597482845188285
+        },
+        {
+          "deityId": "yunxiao",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6702641975308642,
+          "atkMult": 0.27535384615384617
+        }
+      ],
+      "rewards": {
+        "gold": 22210,
+        "jade": 1955,
+        "firstClearJade": 2770,
+        "firstClearPack": "epic",
+        "firstClearTreasurePack": "chaos_vault"
+      }
+    },
+    {
+      "id": "endless-50",
+      "chapter": 6,
+      "stageNum": 50,
+      "name": "混沌无尽试炼 · 第50重天",
+      "scene": "primordial_chaos",
+      "recommendedLv": 134,
+      "tacticalTip": "三昧连营 · 灼烧会蔓延到同列。分散主力，优先压制红孩儿。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_jiuqu",
+      "enemies": [
+        {
+          "deityId": "nezha",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.7878926829268292,
+          "atkMult": 0.26198564102564104
+        },
+        {
+          "deityId": "boss_luohou",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.9210000000000002,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "hong_haier",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.6778881012658228,
+          "atkMult": 0.25019315589353613
+        },
+        {
+          "deityId": "enemy_fire_demon",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.8823151515151513,
+          "atkMult": 0.5869317073170731
+        },
+        {
+          "deityId": "tieshan",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.6665917073170732,
+          "atkMult": 0.26983486238532106
+        },
+        {
+          "deityId": "sun_wukong",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.7359272180451127,
+          "atkMult": 0.24016
+        }
+      ],
+      "rewards": {
+        "gold": 22605,
+        "jade": 1990,
+        "firstClearJade": 2820,
+        "firstClearPack": "primordial",
+        "firstClearTreasurePack": "innate"
+      }
+    },
+    {
+      "id": "endless-51",
+      "chapter": 6,
+      "stageNum": 51,
+      "name": "混沌无尽试炼 · 第51重天",
+      "scene": "east_sea",
+      "recommendedLv": 136,
+      "tacticalTip": "两仪玄甲 · 首领亲自领阵。留意同列追击，先破阵再集火后排。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_bagua",
+      "enemies": [
+        {
+          "deityId": "enemy_yaksha",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.9397288135593219,
+          "atkMult": 0.6228246575342465
+        },
+        {
+          "deityId": "boss_aobing",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.9209999999999999,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "shen_gongbao",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.7055707586206896,
+          "atkMult": 0.28271999999999997
+        },
+        {
+          "deityId": "zhu_bajie",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.645984496124031,
+          "atkMult": 0.322994899328859
+        },
+        {
+          "deityId": "laojun",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.5992396226415094,
+          "atkMult": 0.2657713274336283
+        },
+        {
+          "deityId": "jiang_ziya",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6595090476190476,
+          "atkMult": 0.2840362886597938
+        }
+      ],
+      "rewards": {
+        "gold": 23000,
+        "jade": 2025,
+        "firstClearJade": 2870,
+        "firstClearPack": "epic",
+        "firstClearTreasurePack": "chaos_vault"
+      }
+    },
+    {
+      "id": "endless-52",
+      "chapter": 6,
+      "stageNum": 52,
+      "name": "混沌无尽试炼 · 第52重天",
+      "scene": "flame_mountain",
+      "recommendedLv": 138,
+      "tacticalTip": "穿云猎阵 · 杨戬和后羿直指后排。换位避开锁列，给治疗者留盾。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_zhuxian",
+      "enemies": [
+        {
+          "deityId": "xingtian",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.7084815533980583,
+          "atkMult": 0.2648
+        },
+        {
+          "deityId": "boss_niumowang",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.9459999999999998,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "hou_yi",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.6778881012658228,
+          "atkMult": 0.2601882352941176
+        },
+        {
+          "deityId": "sun_wukong",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.8786766917293234,
+          "atkMult": 0.24016
+        },
+        {
+          "deityId": "yang_jian",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.6818466666666667,
+          "atkMult": 0.25434666666666667
+        },
+        {
+          "deityId": "baize",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6665917073170732,
+          "atkMult": 0.29886344827586203
+        }
+      ],
+      "rewards": {
+        "gold": 23395,
+        "jade": 2060,
+        "firstClearJade": 2920,
+        "firstClearPack": "primordial",
+        "firstClearTreasurePack": "innate"
+      }
+    },
+    {
+      "id": "endless-53",
+      "chapter": 6,
+      "stageNum": 53,
+      "name": "混沌无尽试炼 · 第53重天",
+      "scene": "heaven_gate",
+      "recommendedLv": 140,
+      "tacticalTip": "逆流断法 · 云霄与赵公明连续削怒。用专属牌抢先出手。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_liangyi",
+      "enemies": [
+        {
+          "deityId": "niu_mowang",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.7011336492890995,
+          "atkMult": 0.2633745454545454
+        },
+        {
+          "deityId": "boss_lijing",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "yunxiao",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.6702641975308642,
+          "atkMult": 0.27535384615384617
+        },
+        {
+          "deityId": "enemy_yaksha",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.9397288135593219,
+          "atkMult": 0.6228246575342465
+        },
+        {
+          "deityId": "zhao_gongming",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.6342578260869565,
+          "atkMult": 0.27089777777777774
+        },
+        {
+          "deityId": "yuanshi",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6003302369668246,
+          "atkMult": 0.2416326643598616
+        }
+      ],
+      "rewards": {
+        "gold": 23790,
+        "jade": 2095,
+        "firstClearJade": 2970,
+        "firstClearPack": "epic",
+        "firstClearTreasurePack": "chaos_vault"
+      }
+    },
+    {
+      "id": "endless-54",
+      "chapter": 6,
+      "stageNum": 54,
+      "name": "混沌无尽试炼 · 第54重天",
+      "scene": "sword_array",
+      "recommendedLv": 142,
+      "tacticalTip": "补天灵契 · 女娲会与主攻结契。先切后排，阻止造化叠满。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_wuxing",
+      "enemies": [
+        {
+          "deityId": "pangu",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.6249134751773049,
+          "atkMult": 0.28143030303030303
+        },
+        {
+          "deityId": "boss_wenzhong",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "nuwa",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.5242862385321101,
+          "atkMult": 0.27089777777777774
+        },
+        {
+          "deityId": "nezha",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.7878926829268291,
+          "atkMult": 0.26198564102564104
+        },
+        {
+          "deityId": "leizhenzi",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.7079072222222222,
+          "atkMult": 0.2597482845188285
+        },
+        {
+          "deityId": "enemy_sky_guard",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6778881012658228,
+          "atkMult": 0.6320366197183097
+        }
+      ],
+      "rewards": {
+        "gold": 24185,
+        "jade": 2130,
+        "firstClearJade": 3020,
+        "firstClearPack": "primordial",
+        "firstClearTreasurePack": "innate"
+      }
+    },
+    {
+      "id": "endless-55",
+      "chapter": 6,
+      "stageNum": 55,
+      "name": "混沌无尽试炼 · 第55重天",
+      "scene": "primordial_chaos",
+      "recommendedLv": 144,
+      "tacticalTip": "金鸣剑雨 · 金系会续接剑印。优先清除剑印，压住通天的怒气。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_jiuqu",
+      "enemies": [
+        {
+          "deityId": "enemy_sky_guard",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.8026835443037975,
+          "atkMult": 0.6320366197183097
+        },
+        {
+          "deityId": "boss_luohou",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.9209999999999999,
+          "atkMult": 0.9459999999999998,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "tongtian",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.6684166871165644,
+          "atkMult": 0.2299659880239521
+        },
+        {
+          "deityId": "sun_wukong",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.8786766917293234,
+          "atkMult": 0.24016
+        },
+        {
+          "deityId": "hou_yi",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.6778881012658228,
+          "atkMult": 0.2601882352941176
+        },
+        {
+          "deityId": "jiang_ziya",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6595090476190476,
+          "atkMult": 0.2840362886597938
+        }
+      ],
+      "rewards": {
+        "gold": 24580,
+        "jade": 2165,
+        "firstClearJade": 3070,
+        "firstClearPack": "epic",
+        "firstClearTreasurePack": "chaos_vault"
+      }
+    },
+    {
+      "id": "endless-56",
+      "chapter": 6,
+      "stageNum": 56,
+      "name": "混沌无尽试炼 · 第56重天",
+      "scene": "east_sea",
+      "recommendedLv": 146,
+      "tacticalTip": "万妖蚀骨 · 申公豹叠减益，白泽乘势破法。保留群体净化。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_bagua",
+      "enemies": [
+        {
+          "deityId": "sha_wujing",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.7161950248756219,
+          "atkMult": 0.309517037037037
+        },
+        {
+          "deityId": "boss_aobing",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "shen_gongbao",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.7055707586206896,
+          "atkMult": 0.28271999999999997
+        },
+        {
+          "deityId": "xingtian",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.7084815533980583,
+          "atkMult": 0.2648
+        },
+        {
+          "deityId": "baize",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.6665917073170732,
+          "atkMult": 0.29886344827586203
+        },
+        {
+          "deityId": "tieshan",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6665917073170732,
+          "atkMult": 0.26983486238532106
+        }
+      ],
+      "rewards": {
+        "gold": 24975,
+        "jade": 2200,
+        "firstClearJade": 3120,
+        "firstClearPack": "primordial",
+        "firstClearTreasurePack": "innate"
+      }
+    },
+    {
+      "id": "endless-57",
+      "chapter": 6,
+      "stageNum": 57,
+      "name": "混沌无尽试炼 · 第57重天",
+      "scene": "flame_mountain",
+      "recommendedLv": 148,
+      "tacticalTip": "摧城破阵 · 首领亲自领阵。留意同列追击，先破阵再集火后排。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_zhuxian",
+      "enemies": [
+        {
+          "deityId": "xingtian",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.7084815533980584,
+          "atkMult": 0.2648
+        },
+        {
+          "deityId": "boss_niumowang",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "yuanshi",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.6003302369668246,
+          "atkMult": 0.24163266435986158
+        },
+        {
+          "deityId": "nezha",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.7878926829268291,
+          "atkMult": 0.26198564102564104
+        },
+        {
+          "deityId": "zhao_gongming",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.6342578260869565,
+          "atkMult": 0.27089777777777774
+        },
+        {
+          "deityId": "hong_haier",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6778881012658228,
+          "atkMult": 0.25019315589353613
+        }
+      ],
+      "rewards": {
+        "gold": 25370,
+        "jade": 2235,
+        "firstClearJade": 3170,
+        "firstClearPack": "epic",
+        "firstClearTreasurePack": "chaos_vault"
+      }
+    },
+    {
+      "id": "endless-58",
+      "chapter": 6,
+      "stageNum": 58,
+      "name": "混沌无尽试炼 · 第58重天",
+      "scene": "heaven_gate",
+      "recommendedLv": 150,
+      "tacticalTip": "莲台渡厄 · 观音菩萨会将溢出治疗转为护盾。集中火力逐个击破，避免平摊伤害。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_liangyi",
+      "enemies": [
+        {
+          "deityId": "zhu_bajie",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.645984496124031,
+          "atkMult": 0.322994899328859
+        },
+        {
+          "deityId": "boss_lijing",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.9460000000000001,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "guanyin",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.5647381215469613,
+          "atkMult": 0.26983486238532106
+        },
+        {
+          "deityId": "enemy_sky_guard",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.8026835443037976,
+          "atkMult": 0.6320366197183097
+        },
+        {
+          "deityId": "hou_yi",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.6778881012658228,
+          "atkMult": 0.2601882352941176
+        },
+        {
+          "deityId": "yunxiao",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6702641975308642,
+          "atkMult": 0.27535384615384617
+        }
+      ],
+      "rewards": {
+        "gold": 25765,
+        "jade": 2270,
+        "firstClearJade": 3220,
+        "firstClearPack": "primordial",
+        "firstClearTreasurePack": "innate"
+      }
+    },
+    {
+      "id": "endless-59",
+      "chapter": 6,
+      "stageNum": 59,
+      "name": "混沌无尽试炼 · 第59重天",
+      "scene": "sword_array",
+      "recommendedLv": 152,
+      "tacticalTip": "八卦天罚 · 伏羲强化阵眼，元始驱散增益。先破阵，再上护法。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_wuxing",
+      "enemies": [
+        {
+          "deityId": "enemy_chaos_fiend",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.8612753623188407,
+          "atkMult": 0.5701999999999999
+        },
+        {
+          "deityId": "boss_wenzhong",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.9210000000000002,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "fuxi",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.6314068817204301,
+          "atkMult": 0.26983486238532106
+        },
+        {
+          "deityId": "sun_wukong",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.8786766917293234,
+          "atkMult": 0.24016
+        },
+        {
+          "deityId": "yuanshi",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.6003302369668246,
+          "atkMult": 0.24163266435986158
+        },
+        {
+          "deityId": "leizhenzi",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.7079072222222222,
+          "atkMult": 0.2597482845188285
+        }
+      ],
+      "rewards": {
+        "gold": 26160,
+        "jade": 2305,
+        "firstClearJade": 3270,
+        "firstClearPack": "epic",
+        "firstClearTreasurePack": "chaos_vault"
+      }
+    },
+    {
+      "id": "endless-60",
+      "chapter": 6,
+      "stageNum": 60,
+      "name": "混沌无尽试炼 · 第60重天",
+      "scene": "primordial_chaos",
+      "recommendedLv": 154,
+      "tacticalTip": "龙鳞惊涛 · 敖丙护列，雷震子引雷传导。尽快打断水雷连击。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_jiuqu",
+      "enemies": [
+        {
+          "deityId": "ao_bing",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.6810407079646017,
+          "atkMult": 0.2964257627118644
+        },
+        {
+          "deityId": "boss_luohou",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "leizhenzi",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.7079072222222222,
+          "atkMult": 0.2597482845188285
+        },
+        {
+          "deityId": "enemy_yaksha",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.9397288135593219,
+          "atkMult": 0.6228246575342465
+        },
+        {
+          "deityId": "yunxiao",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.6702641975308642,
+          "atkMult": 0.27535384615384617
+        },
+        {
+          "deityId": "yang_jian",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6818466666666667,
+          "atkMult": 0.25434666666666667
+        }
+      ],
+      "rewards": {
+        "gold": 26555,
+        "jade": 2340,
+        "firstClearJade": 3320,
+        "firstClearPack": "primordial",
+        "firstClearTreasurePack": "innate"
+      }
+    },
+    {
+      "id": "endless-61",
+      "chapter": 6,
+      "stageNum": 61,
+      "name": "混沌无尽试炼 · 第61重天",
+      "scene": "east_sea",
+      "recommendedLv": 156,
+      "tacticalTip": "西行护法 · 唐僧每轮解控一次。错开眩晕与封法，压住悟空的第三棒。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_bagua",
+      "enemies": [
+        {
+          "deityId": "sun_wukong",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.8786766917293234,
+          "atkMult": 0.24016
+        },
+        {
+          "deityId": "boss_aobing",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.9460000000000001,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "tang_sanzang",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.5687550561797753,
+          "atkMult": 0.28537999999999997
+        },
+        {
+          "deityId": "zhu_bajie",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.6459844961240311,
+          "atkMult": 0.322994899328859
+        },
+        {
+          "deityId": "jiang_ziya",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.6595090476190477,
+          "atkMult": 0.2840362886597938
+        },
+        {
+          "deityId": "sha_wujing",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6118332338308458,
+          "atkMult": 0.309517037037037
+        }
+      ],
+      "rewards": {
+        "gold": 26950,
+        "jade": 2375,
+        "firstClearJade": 3370,
+        "firstClearPack": "epic",
+        "firstClearTreasurePack": "chaos_vault"
+      }
+    },
+    {
+      "id": "endless-62",
+      "chapter": 6,
+      "stageNum": 62,
+      "name": "混沌无尽试炼 · 第62重天",
+      "scene": "flame_mountain",
+      "recommendedLv": 158,
+      "tacticalTip": "焚金裂甲 · 先火后金触发熔甲。防住第一轮灼烧，再截击剑阵。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_zhuxian",
+      "enemies": [
+        {
+          "deityId": "enemy_fire_demon",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.8823151515151514,
+          "atkMult": 0.5869317073170731
+        },
+        {
+          "deityId": "boss_niumowang",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "hong_haier",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.6778881012658228,
+          "atkMult": 0.25019315589353613
+        },
+        {
+          "deityId": "nezha",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.7878926829268292,
+          "atkMult": 0.26198564102564104
+        },
+        {
+          "deityId": "tongtian",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.6684166871165644,
+          "atkMult": 0.2299659880239521
+        },
+        {
+          "deityId": "hou_yi",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6778881012658228,
+          "atkMult": 0.2601882352941176
+        }
+      ],
+      "rewards": {
+        "gold": 27345,
+        "jade": 2410,
+        "firstClearJade": 3420,
+        "firstClearPack": "primordial",
+        "firstClearTreasurePack": "innate"
+      }
+    },
+    {
+      "id": "endless-63",
+      "chapter": 6,
+      "stageNum": 63,
+      "name": "混沌无尽试炼 · 第63重天",
+      "scene": "heaven_gate",
+      "recommendedLv": 160,
+      "tacticalTip": "擎天反戈 · 持盾盘古会代受，半血刑天必反击。先驱散，再爆发。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_liangyi",
+      "enemies": [
+        {
+          "deityId": "pangu",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.624913475177305,
+          "atkMult": 0.28143030303030303
+        },
+        {
+          "deityId": "boss_lijing",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "baize",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.6665917073170733,
+          "atkMult": 0.29886344827586203
+        },
+        {
+          "deityId": "xingtian",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.7084815533980583,
+          "atkMult": 0.2648
+        },
+        {
+          "deityId": "laojun",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.5992396226415094,
+          "atkMult": 0.2657713274336283
+        },
+        {
+          "deityId": "shen_gongbao",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.7055707586206896,
+          "atkMult": 0.28271999999999997
+        }
+      ],
+      "rewards": {
+        "gold": 27740,
+        "jade": 2445,
+        "firstClearJade": 3470,
+        "firstClearPack": "epic",
+        "firstClearTreasurePack": "chaos_vault"
+      }
+    },
+    {
+      "id": "endless-64",
+      "chapter": 6,
+      "stageNum": 64,
+      "name": "混沌无尽试炼 · 第64重天",
+      "scene": "sword_array",
+      "recommendedLv": 162,
+      "tacticalTip": "风雷夺旗 · 铁扇会反送灼烧。避开火攻，防止雷与水连锁。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_wuxing",
+      "enemies": [
+        {
+          "deityId": "sha_wujing",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.7161950248756219,
+          "atkMult": 0.309517037037037
+        },
+        {
+          "deityId": "boss_wenzhong",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.9210000000000002,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "tieshan",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.6665917073170732,
+          "atkMult": 0.26983486238532106
+        },
+        {
+          "deityId": "enemy_thunder_warden",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.9135354838709676,
+          "atkMult": 0.5733906976744185
+        },
+        {
+          "deityId": "leizhenzi",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.7079072222222222,
+          "atkMult": 0.2597482845188285
+        },
+        {
+          "deityId": "fuxi",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6314068817204301,
+          "atkMult": 0.26983486238532106
+        }
+      ],
+      "rewards": {
+        "gold": 28135,
+        "jade": 2480,
+        "firstClearJade": 3520,
+        "firstClearPack": "primordial",
+        "firstClearTreasurePack": "innate"
+      }
+    }
+  ],
+  "hold": [
+    {
+      "id": "endless-65",
+      "chapter": 6,
+      "stageNum": 65,
+      "name": "混沌无尽试炼 · 第65重天",
+      "scene": "primordial_chaos",
+      "recommendedLv": 164,
+      "tacticalTip": "沧海引雷 · 先净化潮湿，防止闻仲借感电为全军回怒。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_jiuqu",
+      "enemies": [
+        {
+          "deityId": "enemy_yaksha",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.9397288135593219,
+          "atkMult": 0.6228246575342465
+        },
+        {
+          "deityId": "boss_luohou",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "wen_zhong",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.6447435028248587,
+          "atkMult": 0.26063189873417725
+        },
+        {
+          "deityId": "ao_bing",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.6810407079646017,
+          "atkMult": 0.2964257627118644
+        },
+        {
+          "deityId": "leizhenzi",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.7079072222222224,
+          "atkMult": 0.2597482845188285
+        },
+        {
+          "deityId": "yuhuang",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.60594213592233,
+          "atkMult": 0.24505899280575538
+        }
+      ],
+      "rewards": {
+        "gold": 28530,
+        "jade": 2515,
+        "firstClearJade": 3570,
+        "firstClearPack": "epic",
+        "firstClearTreasurePack": "chaos_vault"
+      }
+    },
+    {
+      "id": "endless-66",
+      "chapter": 6,
+      "stageNum": 66,
+      "name": "混沌无尽试炼 · 第66重天",
+      "scene": "east_sea",
+      "recommendedLv": 166,
+      "tacticalTip": "三昧连营 · 灼烧会蔓延到同列。分散主力，优先压制红孩儿。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_bagua",
+      "enemies": [
+        {
+          "deityId": "nezha",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.7878926829268292,
+          "atkMult": 0.26198564102564104
+        },
+        {
+          "deityId": "boss_aobing",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "hong_haier",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.6778881012658229,
+          "atkMult": 0.25019315589353613
+        },
+        {
+          "deityId": "xingtian",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.7084815533980583,
+          "atkMult": 0.2648
+        },
+        {
+          "deityId": "tieshan",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.6665917073170732,
+          "atkMult": 0.26983486238532106
+        },
+        {
+          "deityId": "sun_wukong",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.7359272180451127,
+          "atkMult": 0.24016
+        }
+      ],
+      "rewards": {
+        "gold": 28925,
+        "jade": 2550,
+        "firstClearJade": 3620,
+        "firstClearPack": "primordial",
+        "firstClearTreasurePack": "innate"
+      }
+    },
+    {
+      "id": "endless-67",
+      "chapter": 6,
+      "stageNum": 67,
+      "name": "混沌无尽试炼 · 第67重天",
+      "scene": "flame_mountain",
+      "recommendedLv": 168,
+      "tacticalTip": "两仪玄甲 · 先破盾，再打敖丙身后的同列目标。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_zhuxian",
+      "enemies": [
+        {
+          "deityId": "ao_bing",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.6810407079646016,
+          "atkMult": 0.2964257627118644
+        },
+        {
+          "deityId": "boss_niumowang",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "shen_gongbao",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.7055707586206896,
+          "atkMult": 0.28271999999999997
+        },
+        {
+          "deityId": "enemy_sky_guard",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.8026835443037975,
+          "atkMult": 0.6320366197183097
+        },
+        {
+          "deityId": "laojun",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.5992396226415094,
+          "atkMult": 0.2657713274336283
+        },
+        {
+          "deityId": "jiang_ziya",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6595090476190476,
+          "atkMult": 0.2840362886597938
+        }
+      ],
+      "rewards": {
+        "gold": 29320,
+        "jade": 2585,
+        "firstClearJade": 3670,
+        "firstClearPack": "epic",
+        "firstClearTreasurePack": "chaos_vault"
+      }
+    },
+    {
+      "id": "endless-68",
+      "chapter": 6,
+      "stageNum": 68,
+      "name": "混沌无尽试炼 · 第68重天",
+      "scene": "heaven_gate",
+      "recommendedLv": 170,
+      "tacticalTip": "穿云猎阵 · 杨戬和后羿直指后排。换位避开锁列，给治疗者留盾。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_liangyi",
+      "enemies": [
+        {
+          "deityId": "enemy_chaos_fiend",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.8612753623188406,
+          "atkMult": 0.5701999999999999
+        },
+        {
+          "deityId": "boss_lijing",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "hou_yi",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.6778881012658228,
+          "atkMult": 0.2601882352941176
+        },
+        {
+          "deityId": "sun_wukong",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.8786766917293234,
+          "atkMult": 0.24016
+        },
+        {
+          "deityId": "yang_jian",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.6818466666666667,
+          "atkMult": 0.25434666666666667
+        },
+        {
+          "deityId": "kunpeng",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6818466666666667,
+          "atkMult": 0.22864376470588235
+        }
+      ],
+      "rewards": {
+        "gold": 29715,
+        "jade": 2620,
+        "firstClearJade": 3720,
+        "firstClearPack": "primordial",
+        "firstClearTreasurePack": "innate"
+      }
+    },
+    {
+      "id": "endless-69",
+      "chapter": 6,
+      "stageNum": 69,
+      "name": "混沌无尽试炼 · 第69重天",
+      "scene": "sword_array",
+      "recommendedLv": 172,
+      "tacticalTip": "逆流断法 · 云霄与赵公明连续削怒。用专属牌抢先出手。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_wuxing",
+      "enemies": [
+        {
+          "deityId": "niu_mowang",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.7011336492890995,
+          "atkMult": 0.2633745454545454
+        },
+        {
+          "deityId": "boss_wenzhong",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.9209999999999999,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "yunxiao",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.6702641975308641,
+          "atkMult": 0.27535384615384617
+        },
+        {
+          "deityId": "sha_wujing",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.7161950248756219,
+          "atkMult": 0.309517037037037
+        },
+        {
+          "deityId": "zhao_gongming",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.6342578260869565,
+          "atkMult": 0.27089777777777774
+        },
+        {
+          "deityId": "yuanshi",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6003302369668246,
+          "atkMult": 0.24163266435986158
+        }
+      ],
+      "rewards": {
+        "gold": 30110,
+        "jade": 2655,
+        "firstClearJade": 3770,
+        "firstClearPack": "epic",
+        "firstClearTreasurePack": "chaos_vault"
+      }
+    },
+    {
+      "id": "endless-70",
+      "chapter": 6,
+      "stageNum": 70,
+      "name": "混沌无尽试炼 · 第70重天",
+      "scene": "primordial_chaos",
+      "recommendedLv": 174,
+      "tacticalTip": "补天灵契 · 女娲会与主攻结契。先切后排，阻止造化叠满。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_jiuqu",
+      "enemies": [
+        {
+          "deityId": "pangu",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.6249134751773049,
+          "atkMult": 0.28143030303030303
+        },
+        {
+          "deityId": "boss_luohou",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "nuwa",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.5242862385321101,
+          "atkMult": 0.27089777777777774
+        },
+        {
+          "deityId": "zhu_bajie",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.645984496124031,
+          "atkMult": 0.322994899328859
+        },
+        {
+          "deityId": "leizhenzi",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.7079072222222222,
+          "atkMult": 0.2597482845188285
+        },
+        {
+          "deityId": "hongjun",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.5698827983539094,
+          "atkMult": 0.23524923076923074
+        }
+      ],
+      "rewards": {
+        "gold": 30505,
+        "jade": 2690,
+        "firstClearJade": 3820,
+        "firstClearPack": "primordial",
+        "firstClearTreasurePack": "innate"
+      }
+    },
+    {
+      "id": "endless-71",
+      "chapter": 6,
+      "stageNum": 71,
+      "name": "混沌无尽试炼 · 第71重天",
+      "scene": "east_sea",
+      "recommendedLv": 176,
+      "tacticalTip": "金鸣剑雨 · 金系会续接剑印。优先清除剑印，压住通天的怒气。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_bagua",
+      "enemies": [
+        {
+          "deityId": "enemy_sky_guard",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.8026835443037975,
+          "atkMult": 0.6320366197183097
+        },
+        {
+          "deityId": "boss_aobing",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "tongtian",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.6684166871165644,
+          "atkMult": 0.2299659880239521
+        },
+        {
+          "deityId": "enemy_fire_demon",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.8823151515151514,
+          "atkMult": 0.586931707317073
+        },
+        {
+          "deityId": "hou_yi",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.6778881012658227,
+          "atkMult": 0.2601882352941176
+        },
+        {
+          "deityId": "jiang_ziya",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6595090476190476,
+          "atkMult": 0.2840362886597938
+        }
+      ],
+      "rewards": {
+        "gold": 30900,
+        "jade": 2725,
+        "firstClearJade": 3870,
+        "firstClearPack": "epic",
+        "firstClearTreasurePack": "chaos_vault"
+      }
+    },
+    {
+      "id": "endless-72",
+      "chapter": 6,
+      "stageNum": 72,
+      "name": "混沌无尽试炼 · 第72重天",
+      "scene": "flame_mountain",
+      "recommendedLv": 178,
+      "tacticalTip": "万妖蚀骨 · 申公豹叠减益，白泽乘势破法。保留群体净化。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_zhuxian",
+      "enemies": [
+        {
+          "deityId": "sha_wujing",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.7161950248756219,
+          "atkMult": 0.309517037037037
+        },
+        {
+          "deityId": "boss_niumowang",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.9459999999999998,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "shen_gongbao",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.7055707586206896,
+          "atkMult": 0.28271999999999997
+        },
+        {
+          "deityId": "enemy_chaos_fiend",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.8612753623188406,
+          "atkMult": 0.5701999999999999
+        },
+        {
+          "deityId": "baize",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.6665917073170731,
+          "atkMult": 0.29886344827586203
+        },
+        {
+          "deityId": "luohou",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6328246486486486,
+          "atkMult": 0.22360241095890412
+        }
+      ],
+      "rewards": {
+        "gold": 31295,
+        "jade": 2760,
+        "firstClearJade": 3920,
+        "firstClearPack": "primordial",
+        "firstClearTreasurePack": "innate"
+      }
+    },
+    {
+      "id": "endless-73",
+      "chapter": 6,
+      "stageNum": 73,
+      "name": "混沌无尽试炼 · 第73重天",
+      "scene": "heaven_gate",
+      "recommendedLv": 180,
+      "tacticalTip": "摧城破阵 · 牛魔王破盾追击。优先保护残血前排，别只依靠薄盾。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_liangyi",
+      "enemies": [
+        {
+          "deityId": "niu_mowang",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.7011336492890995,
+          "atkMult": 0.2633745454545454
+        },
+        {
+          "deityId": "boss_lijing",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "yuanshi",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.6003302369668246,
+          "atkMult": 0.24163266435986158
+        },
+        {
+          "deityId": "sun_wukong",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.8786766917293234,
+          "atkMult": 0.24016
+        },
+        {
+          "deityId": "zhao_gongming",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.6342578260869565,
+          "atkMult": 0.27089777777777774
+        },
+        {
+          "deityId": "hong_haier",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6778881012658228,
+          "atkMult": 0.25019315589353613
+        }
+      ],
+      "rewards": {
+        "gold": 31690,
+        "jade": 2795,
+        "firstClearJade": 3970,
+        "firstClearPack": "epic",
+        "firstClearTreasurePack": "chaos_vault"
+      }
+    },
+    {
+      "id": "endless-74",
+      "chapter": 6,
+      "stageNum": 74,
+      "name": "混沌无尽试炼 · 第74重天",
+      "scene": "sword_array",
+      "recommendedLv": 182,
+      "tacticalTip": "莲台渡厄 · 观音菩萨会将溢出治疗转为护盾。集中火力逐个击破，避免平摊伤害。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_wuxing",
+      "enemies": [
+        {
+          "deityId": "zhu_bajie",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.645984496124031,
+          "atkMult": 0.322994899328859
+        },
+        {
+          "deityId": "boss_wenzhong",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "guanyin",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.5647381215469613,
+          "atkMult": 0.26983486238532106
+        },
+        {
+          "deityId": "sha_wujing",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.7161950248756219,
+          "atkMult": 0.309517037037037
+        },
+        {
+          "deityId": "hou_yi",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.6778881012658228,
+          "atkMult": 0.2601882352941176
+        },
+        {
+          "deityId": "yunxiao",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6702641975308642,
+          "atkMult": 0.27535384615384617
+        }
+      ],
+      "rewards": {
+        "gold": 32085,
+        "jade": 2830,
+        "firstClearJade": 4020,
+        "firstClearPack": "primordial",
+        "firstClearTreasurePack": "innate"
+      }
+    },
+    {
+      "id": "endless-75",
+      "chapter": 6,
+      "stageNum": 75,
+      "name": "混沌无尽试炼 · 第75重天",
+      "scene": "primordial_chaos",
+      "recommendedLv": 184,
+      "tacticalTip": "八卦天罚 · 伏羲强化阵眼，元始驱散增益。先破阵，再上护法。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_jiuqu",
+      "enemies": [
+        {
+          "deityId": "pangu",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.6249134751773049,
+          "atkMult": 0.28143030303030303
+        },
+        {
+          "deityId": "boss_luohou",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "fuxi",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.6314068817204301,
+          "atkMult": 0.26983486238532106
+        },
+        {
+          "deityId": "sun_wukong",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.8786766917293234,
+          "atkMult": 0.24016
+        },
+        {
+          "deityId": "yuanshi",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.6003302369668245,
+          "atkMult": 0.24163266435986158
+        },
+        {
+          "deityId": "xifang",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.5908716363636364,
+          "atkMult": 0.2384576
+        }
+      ],
+      "rewards": {
+        "gold": 32480,
+        "jade": 2865,
+        "firstClearJade": 4070,
+        "firstClearPack": "epic",
+        "firstClearTreasurePack": "chaos_vault"
+      }
+    },
+    {
+      "id": "endless-76",
+      "chapter": 6,
+      "stageNum": 76,
+      "name": "混沌无尽试炼 · 第76重天",
+      "scene": "east_sea",
+      "recommendedLv": 186,
+      "tacticalTip": "龙鳞惊涛 · 首领亲自领阵。留意同列追击，先破阵再集火后排。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_bagua",
+      "enemies": [
+        {
+          "deityId": "enemy_yaksha",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.9397288135593219,
+          "atkMult": 0.6228246575342465
+        },
+        {
+          "deityId": "boss_aobing",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "leizhenzi",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.7079072222222222,
+          "atkMult": 0.2597482845188285
+        },
+        {
+          "deityId": "xingtian",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.7084815533980583,
+          "atkMult": 0.2648
+        },
+        {
+          "deityId": "yunxiao",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.6702641975308642,
+          "atkMult": 0.27535384615384617
+        },
+        {
+          "deityId": "yang_jian",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6818466666666667,
+          "atkMult": 0.25434666666666667
+        }
+      ],
+      "rewards": {
+        "gold": 32875,
+        "jade": 2900,
+        "firstClearJade": 4120,
+        "firstClearPack": "primordial",
+        "firstClearTreasurePack": "innate"
+      }
+    },
+    {
+      "id": "endless-77",
+      "chapter": 6,
+      "stageNum": 77,
+      "name": "混沌无尽试炼 · 第77重天",
+      "scene": "flame_mountain",
+      "recommendedLv": 188,
+      "tacticalTip": "西行护法 · 唐僧每轮解控一次。错开眩晕与封法，压住悟空的第三棒。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_zhuxian",
+      "enemies": [
+        {
+          "deityId": "sun_wukong",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.8786766917293234,
+          "atkMult": 0.24016
+        },
+        {
+          "deityId": "boss_niumowang",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "tang_sanzang",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.5687550561797753,
+          "atkMult": 0.28537999999999997
+        },
+        {
+          "deityId": "zhu_bajie",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.645984496124031,
+          "atkMult": 0.322994899328859
+        },
+        {
+          "deityId": "jiang_ziya",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.6595090476190476,
+          "atkMult": 0.2840362886597938
+        },
+        {
+          "deityId": "sha_wujing",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6118332338308458,
+          "atkMult": 0.309517037037037
+        }
+      ],
+      "rewards": {
+        "gold": 33270,
+        "jade": 2935,
+        "firstClearJade": 4170,
+        "firstClearPack": "epic",
+        "firstClearTreasurePack": "chaos_vault"
+      }
+    },
+    {
+      "id": "endless-78",
+      "chapter": 6,
+      "stageNum": 78,
+      "name": "混沌无尽试炼 · 第78重天",
+      "scene": "heaven_gate",
+      "recommendedLv": 190,
+      "tacticalTip": "焚金裂甲 · 先火后金触发熔甲。防住第一轮灼烧，再截击剑阵。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_liangyi",
+      "enemies": [
+        {
+          "deityId": "enemy_fire_demon",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.8823151515151514,
+          "atkMult": 0.5869317073170731
+        },
+        {
+          "deityId": "boss_lijing",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "hong_haier",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.6778881012658228,
+          "atkMult": 0.25019315589353613
+        },
+        {
+          "deityId": "enemy_sky_guard",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.8026835443037975,
+          "atkMult": 0.6320366197183097
+        },
+        {
+          "deityId": "tongtian",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.6684166871165644,
+          "atkMult": 0.2299659880239521
+        },
+        {
+          "deityId": "hou_yi",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6778881012658228,
+          "atkMult": 0.2601882352941176
+        }
+      ],
+      "rewards": {
+        "gold": 33665,
+        "jade": 2970,
+        "firstClearJade": 4220,
+        "firstClearPack": "primordial",
+        "firstClearTreasurePack": "innate"
+      }
+    },
+    {
+      "id": "endless-79",
+      "chapter": 6,
+      "stageNum": 79,
+      "name": "混沌无尽试炼 · 第79重天",
+      "scene": "sword_array",
+      "recommendedLv": 192,
+      "tacticalTip": "擎天反戈 · 持盾盘古会代受，半血刑天必反击。先驱散，再爆发。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_wuxing",
+      "enemies": [
+        {
+          "deityId": "pangu",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.6249134751773049,
+          "atkMult": 0.28143030303030303
+        },
+        {
+          "deityId": "boss_wenzhong",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "baize",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.6665917073170732,
+          "atkMult": 0.29886344827586203
+        },
+        {
+          "deityId": "xingtian",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.7084815533980583,
+          "atkMult": 0.2648
+        },
+        {
+          "deityId": "laojun",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.5992396226415093,
+          "atkMult": 0.2657713274336283
+        },
+        {
+          "deityId": "donghuang",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.5812302608695652,
+          "atkMult": 0.23324399999999998
+        }
+      ],
+      "rewards": {
+        "gold": 34060,
+        "jade": 3005,
+        "firstClearJade": 4270,
+        "firstClearPack": "epic",
+        "firstClearTreasurePack": "chaos_vault"
+      }
+    },
+    {
+      "id": "endless-80",
+      "chapter": 6,
+      "stageNum": 80,
+      "name": "混沌无尽试炼 · 第80重天",
+      "scene": "primordial_chaos",
+      "recommendedLv": 194,
+      "tacticalTip": "风雷夺旗 · 铁扇会反送灼烧。避开火攻，防止雷与水连锁。",
+      "bossMechanicSummary": "6人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。",
+      "enemyArrayId": "array_jiuqu",
+      "enemies": [
+        {
+          "deityId": "ao_bing",
+          "slot": 5,
+          "level": 60,
+          "hpMult": 0.6810407079646017,
+          "atkMult": 0.2964257627118644
+        },
+        {
+          "deityId": "boss_luohou",
+          "slot": 4,
+          "level": 61,
+          "hpMult": 0.921,
+          "atkMult": 0.946,
+          "isBoss": true,
+          "bossPhases": 2
+        },
+        {
+          "deityId": "tieshan",
+          "slot": 2,
+          "level": 60,
+          "hpMult": 0.6665917073170732,
+          "atkMult": 0.26983486238532106
+        },
+        {
+          "deityId": "enemy_thunder_warden",
+          "slot": 3,
+          "level": 60,
+          "hpMult": 0.9135354838709676,
+          "atkMult": 0.5733906976744185
+        },
+        {
+          "deityId": "wen_zhong",
+          "slot": 0,
+          "level": 60,
+          "hpMult": 0.6447435028248587,
+          "atkMult": 0.26063189873417725
+        },
+        {
+          "deityId": "fuxi",
+          "slot": 1,
+          "level": 60,
+          "hpMult": 0.6314068817204301,
+          "atkMult": 0.26983486238532106
+        }
+      ],
+      "rewards": {
+        "gold": 34455,
+        "jade": 3040,
+        "firstClearJade": 4320,
+        "firstClearPack": "primordial",
+        "firstClearTreasurePack": "innate"
+      }
+    }
+  ]
+}

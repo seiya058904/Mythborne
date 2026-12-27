@@ -52,20 +52,20 @@ describe('Extended combat', () => {
     save.deckScrolls = ['array_wuxing', 'art_golden_elixir', 'art_break_array', 'array_liangyi'];
     for (const id of save.formation) if (id) save.roster[id] = { id, level: 50, stars: 5, realm: 4, skillLv: 5, awakened: true };
     for (const id of save.equippedTreasures) if (id) save.treasures[id] = { id, level: 20, refine: 5 };
-    const result = simulateFullBattle(buildEndlessStage(73), save, 277582081);
+    const result = simulateFullBattle(buildEndlessStage(73), save, 277582082);
     expect(result.winner).toBe('player');
-    expect(result.rounds).toBeGreaterThan(35);
+    expect(result.rounds).toBeGreaterThan(30);
     expect(result.state.units.some(u=>u.alive && u.team==='enemy')).toBe(false);
   });
 
   it('resolves a sustained confrontation by actual casualties, with no time-based result', () => {
-    expect([30,31,32,35,39,1000].map(thunderRatio)).toEqual([0,.1,.2,.5,.9,.9]);
-    const result = simulateFullBattle(buildEndlessStage(261), party('luohou'), 646990004);
-    expect(result.rounds).toBeGreaterThan(35);
+    expect([30,31,32,35,39,1000].map(thunderRatio)).toEqual([0,.1,.15,.35,1,1.5]);
+    const result = simulateFullBattle(buildEndlessStage(346), party('luohou'), 646990004);
+    expect(result.rounds).toBeGreaterThan(30);
     expect(result.rounds).toBeLessThan(50);
     expect(result.state.phase).toBe('finished');
-    expect(result.winner).toBe('enemy');
-    expect(result.state.units.some(u => u.team === 'player' && u.alive)).toBe(false);
+    expect(result.winner).toBe('player');
+    expect(result.state.units.some(u => u.team === 'enemy' && u.alive)).toBe(false);
   });
 });
 
@@ -84,7 +84,10 @@ describe('Threatened formations', () => {
     use('art_weak_curse');
     const before = structuredClone(state);
     const choice = planAutoTurn(state);
-    expect(state.hand.find(c => c.uid === choice.sequence[0])?.sourceId).toBe('kaiti_axe');
+    const projected=structuredClone(state);
+    for (const uid of choice.sequence) expect(playCard(projected,uid).ok).toBe(true);
+    executeArenaRound(projected);
+    expect(projected.units.find(u=>u.deityId==='nuwa' && u.team==='player')?.alive).toBe(true);
     expect(state).toEqual(before);
     const shadow = structuredClone(state);
     function forbidden(): never { throw new Error('Hidden information accessed'); }

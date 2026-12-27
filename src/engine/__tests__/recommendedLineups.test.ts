@@ -1,7 +1,8 @@
+import { HERO_EMPIRICAL } from '../../../scripts/lineup-history';
 import { describe, expect, it } from 'vitest';
 import { buildEndlessStage, CAMPAIGN_STAGES } from '../../data/campaign';
 import { DEITIES, PLAYABLE_DEITY_IDS } from '../../data/deities';
-import { analyzeStage, extractSynergyBadges, HERO_EMPIRICAL, lineupTags, recommendLineups } from '../../data/recommendedLineups';
+import { analyzeStage, extractSynergyBadges, lineupTags, recommendLineups } from '../../data/recommendedLineups';
 import { createFreshSave } from '../saveManager';
 
 const newcomers = ['hongjun', 'luohou', 'xifang', 'donghuang', 'yuhuang', 'kunpeng'];

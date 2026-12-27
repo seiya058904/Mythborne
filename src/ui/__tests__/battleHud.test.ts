@@ -39,7 +39,7 @@ describe('战场状态与血牌',()=>{
     const card={...state.hand[0],category:'deity' as const,sourceId:'luohou',name:'弑神破军',desc:'对敌方一排造成火伤。'};
     const summaryText='覆盖罗睺本轮【普攻·弑神枪】 → 【弑神破军】（保留15怒）';
     const preview={playable:true,cardUid:card.uid,beneficiaryUids:[],targetUids:[],summaryText};
-    const html=currentCardDetail(card,preview,true,true,2739);
+    const html=currentCardDetail(card,preview,true,true);
     expect(html.replace(/<[^>]+>/g,'')).toContain(summaryText);
     for(const phrase of ['【普攻·弑神枪】','【弑神破军】','（保留15怒）']) {
       expect(html).toContain('<span>'+phrase+'</span>');
@@ -53,10 +53,10 @@ describe('战场状态与血牌',()=>{
       const trigger=w.guardianSpec!.triggerDesc;
       const card={...w,category:'guardian' as const,sourceId:w.id,uid:w.id,reusable:false};
       const preview={playable:true,cardUid:w.id,beneficiaryUids:[],targetUids:[],summaryText:'伏置护法：'+trigger};
-      const html=currentCardDetail(card,preview,true,true,352);
+      const html=currentCardDetail(card,preview,true,true);
       expect(html.split('触发。')).toHaveLength(2);
       expect(html).not.toContain('伏置护法：');
-      expect(currentCardDetail(card,{...preview,summaryText:'本轮回灵'},true,true,352)).toContain('本轮回灵');
+      expect(currentCardDetail(card,{...preview,summaryText:'本轮回灵'},true,true)).toContain('本轮回灵');
     }
   });
   it('keeps an exact guard value independent from remaining life',()=>{

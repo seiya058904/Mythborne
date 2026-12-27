@@ -94,7 +94,7 @@ describe('战报',()=>{
     report.rounds=32;
     expect(render()).toContain('敌方攻击已增加 20%');
     report.rounds=36;
-    expect(render()).toContain('本轮雷劫为气血上限的 60%');
+    expect(render()).toContain('本轮雷劫为气血上限的 45%');
     report.rounds=3;
     s.roster={nezha:s.roster.nezha};
     expect(render()).not.toContain('补充阵容');

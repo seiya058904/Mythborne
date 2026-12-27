@@ -1,4 +1,28 @@
-# Mythborne V7.2.1 · 封神录
+# Mythborne V7.3.0 · 封神录
+
+## 正式战力定稿 · V7.3.0
+
+[正式战力与验收](docs/official-power.md) 为当前版本。唯一正式满级证道数据在 src/engine/peakPowerCalibration.ts，成长和阵容共用。output/four 仅用于复核。以下旧榜与实验结论均为历史记录。
+
+## 历史阶段 · 双祖与 32 将定向强化
+
+[最终报告](docs/crown32.md)对应当时规则与九套阵谱。满级证道单将战力统一读取 `src/engine/peakPowerCalibration.ts`，鸿钧 99,000、罗睺 96,000，其余 30 人回到原始设计榜。整阵估算独立保留。研究产物在 `output/crown32`，本地验证包在其 `acceptance` 子目录。以下为历史版本。
+
+## 32 将实战调整（本地，未部署）
+
+[校准与验收](docs/balance32.md)记录本轮战斗规则、历史固定榜与图鉴显示的区别、同场复验及高层阵谱损失。当前本地验证包在 `output/scale32/acceptance`。下方旧报告的战斗记录及规则描述按各自版本理解。
+
+## 实战战力校准（本地）
+
+[运行手册](docs/power-study.md)与[评估报告](docs/power-calibration.md)记录神将同尺度席位标定、旧全阵显示映射、阵谱邻域校准和完整巅峰榜。全阵明细按各项单独移除或关停计算。战斗规则与存档格式沿用下方定稿。本机网页产物在 `output/power-seat-final-web`。保留报告引用的模拟缓存和旧版回放。
+
+## 2026-12-27 通天剑印独立化（本地，后续更新）
+
+[剑印复验](docs/sword.md)与[配对数据](docs/sword.csv)更新下方三清结论。三清同道只加属性，通天自行布印、引爆削怒。阵谱改用三清前排。网页构建为 output/sword/web，未部署。保留 output/sword/before 及两轮研究原始数据用于对照。
+
+## 2026-12-27 终局雷劫、三清与成长专项（本地）
+
+见[总报告](docs/judgment.md)、[逐将数据](docs/judgment/heroes.csv)与本地 `output/judgment/report.html`。网页构建为 `output/judgment/final-web`。未部署、未更新离线包。雷劫改为双方轮末清盾与永久雷亡，39 轮满额，50 轮兜底。三清联动引爆剑印削怒并续盾。阵谱沿用相同的 270 场公共赛程，双祖三清改为罗睺、通天、老君在前，鸿钧、元始、女娲在后。移除旧 374 重例外。布阵页按原价分开确认上阵与候补修行。存档结构未变。保留 `output/v721/peakrun`，实验脚本仍引用其中的阵容、反例与种子。
 
 ## 2026-12-27 V7.2.1 六阵追加复验
 

@@ -18,7 +18,6 @@ import { sanctum, showcaseLabel, type Showcase } from './sanctum';
 import { bindShowpiece, drawShowpiece } from './showpiece';
 import { alertDot, fmt, jewel, token } from './insignia';
 import { PowerDisplay, squadSeal } from './powerDisplay';
-import { tacticPower } from '../engine/power';
 import { availableGrowth } from '../engine/growth';
 import { accessibleStages, nextStage, stagePrizes } from '../engine/campaignPlan';
 import { getShieldTotal } from '../engine/battleSummaryHelpers';
@@ -1169,6 +1168,7 @@ export class MythborneApp {
     if (ev.type === 'damage') {
       const du = snap.units.get(ev.targetUid);
       if (du) {
+        if (ev.sourceUid==='env' && ev.bonusLabel==='雷劫') du.statuses=du.statuses.filter(s=>s.kind!=='shield');
         du.shield = ev.shieldAfter ?? Math.max(0, du.shield - ev.shieldAbsorbed);
         du.hp = ev.hpAfter ?? Math.max(0, du.hp - ev.amount);
         dirty = true;
@@ -2405,7 +2405,7 @@ export class MythborneApp {
       const card = st?.hand.find(c => c.uid === this.hoveredCardUid);
       const armed = this.handFan.isArmed();
       const show = !!(p && st && card && !this.battleAutoPlay && !this.choreo.isBusy());
-      if(show || host.firstChild) host.innerHTML = show ? this.battleMod.hud.currentCardDetail(card!, p!, armed, this.handFan.canExchange(), tacticPower(this.save, card!.category, card!.sourceId), !!this.battleState?.tuckUsedThisRound) : '';
+      if(show || host.firstChild) host.innerHTML = show ? this.battleMod.hud.currentCardDetail(card!, p!, armed, this.handFan.canExchange(), !!this.battleState?.tuckUsedThisRound) : '';
       host.onclick ??= e => {
         const op = (e.target as Element).closest<HTMLButtonElement>('[data-card-order]')?.dataset.cardOrder;
         if (op) this.handFan.command(op);

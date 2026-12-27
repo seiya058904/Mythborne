@@ -56,9 +56,9 @@ export function bondStats<T extends {atk:number; def:number; hp:number; crit?:nu
 
 // Value only the additional benefit for the actual recipients. Innate skill
 // combinations, formations and relic synergies have their own ledger entries.
-export function characterBondPower(heroes: string[], bodies: ReadonlyMap<string, number>) {
+export function characterBondPower(heroes: string[], bodies: ReadonlyMap<string, number>, disabledBond?:string) {
   const body = (id: string) => bodies.get(id) ?? 0;
-  return computeSynergies(heroes).map(b => {
+  return computeSynergies(heroes).filter(b=>b.id!==disabledBond).map(b => {
     const sum = b.members.reduce((n, id) => n + body(id), 0);
     function estimate(id: BondId) {
       switch (id) {

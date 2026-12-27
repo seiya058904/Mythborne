@@ -124,25 +124,25 @@ describe('Causal battle choreography', () => {
 
   it.each([[390,844],[1280,720]])('pins each bolt to its own plate at %ix%i, including lethal hits', (w,h)=>{
     const arena=battleLayout(w,h,false);
-    const units=Array.from({length:6},(_,slot)=>({team:'player',slot,uid:'u'+slot}));
+    const units=Array.from({length:12},(_,i)=>({team:i<6?'player' as const:'enemy' as const,slot:i%6,uid:'u'+i}));
     const events=units.map(u=>bolt(u.uid));
     const s=timeline(events,{units} as BattleState);
     s.director.arena=arena;
     for(const u of units) {
-      const {x,y}=arena.coordinates('player',u.slot);
+      const {x,y}=arena.coordinates(u.team,u.slot);
       s.visuals.set(u.uid,visual(x,y));
     }
     const beams:Parameters<FxSystem['spawnBeam']>[]=[];
     s.FX.spawnBeam=(...args)=>{beams.push(args);};
     for(let i=0;i<150 && s.director.isBusy();++i) {
       s.director.update(1/60,1,false,false,w,h,s.state,s.visuals,s.FX,s.callbacks);
-      expect(beams.length).toBe(s.dispatched.length*2);
+      expect(beams.length).toBe(s.dispatched.length*3);
       expect(s.callouts.length).toBe(s.dispatched.length);
     }
     expect(s.dispatched).toEqual(events);
     for(const [i,u] of units.entries()){
-      const {x,y}=arena.coordinates('player',u.slot);
-      const [,top,tx,ty]=beams[i*2];
+      const {x,y}=arena.coordinates(u.team,u.slot);
+      const [,top,tx,ty]=beams[i*3];
       expect(top).toBeGreaterThan(arena.top);
       expect(top).toBeLessThan(y-arena.unitH*.45);
       expect(Math.abs(tx-x)).toBeLessThan(arena.unitW*.4);

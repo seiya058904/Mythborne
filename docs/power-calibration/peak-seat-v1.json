@@ -1,0 +1,2793 @@
+{
+  "summary": {
+    "protocol": "peak-seat-v1",
+    "fingerprint": "7e66f8175b46ff5b522a59698ce226ab697413f3b6e72ca3be6c693800aaf9c1",
+    "seed": 64728951,
+    "modelSource": "ecf547d987c334372e875e58047b93ad68b3d2940c20f6c8e9234b5e839f8a65",
+    "sha256": "7ce8cef0e4fcadb36f2be61dac01a2ccba2a4ced5479232d3d842492a751df7b",
+    "contexts": 128,
+    "count": 32,
+    "calibrationBattles": 12490,
+    "validationBattles": 10150,
+    "pilotBattles": 3018,
+    "extraSources": [
+      "126366c351bb595ec7657390b6e8daf937474b1f8bf0f51fde0a273b2b8154d5"
+    ],
+    "replaced": [
+      {
+        "group": "peak:laojun:trinity",
+        "originalBattles": 144,
+        "wideBattles": 256
+      }
+    ],
+    "refinedSource": "c2c9bcc2de1cb32dd945e6403e89a88713e19985f1d728f2f5fc73a997fe33df",
+    "refinedIds": [
+      "donghuang",
+      "hong_haier",
+      "tieshan",
+      "xingtian"
+    ],
+    "medianError": 0.05766594566725989,
+    "p90Error": 0.11150790716093607,
+    "within5": 10,
+    "stable": 0,
+    "rankCorrelation": 0.9512463343108503,
+    "censored": []
+  },
+  "heroes": [
+    {
+      "rank": 1,
+      "id": "laojun",
+      "name": "太上老君",
+      "legacy": 91025,
+      "previousDisplay": 81668,
+      "previousEquivalent": 950667,
+      "display": 191191,
+      "measured": 176824,
+      "low95": 151757,
+      "high95": 206031,
+      "bias": 0.08125253313628612,
+      "neutralLift": 1.4072275803149434,
+      "adaptedLift": 2.607961816344879,
+      "leastShellLift": 0.841278804852438,
+      "greatestShellLift": 5.980308062887662,
+      "heldWinDeltaHard": 0.56988924196371,
+      "heldWinDeltaEasy": 0.22124474789915966,
+      "heldEfficiencyDelta": 2.5777155794966538
+    },
+    {
+      "rank": 2,
+      "id": "yuanshi",
+      "name": "元始天尊",
+      "legacy": 84874,
+      "previousDisplay": 81843,
+      "previousEquivalent": 964050,
+      "display": 149268,
+      "measured": 158477,
+      "low95": 135827,
+      "high95": 184905,
+      "bias": -0.058108782833539145,
+      "neutralLift": 1.0967878468671728,
+      "adaptedLift": 2.3271913060942424,
+      "leastShellLift": 0.6457932351729958,
+      "greatestShellLift": 2.828312136202379,
+      "heldWinDeltaHard": 0.6159590792838874,
+      "heldWinDeltaEasy": 0.2886679292929293,
+      "heldEfficiencyDelta": 4.344003673294294
+    },
+    {
+      "rank": 3,
+      "id": "hongjun",
+      "name": "鸿钧道祖",
+      "legacy": 92387,
+      "previousDisplay": 95000,
+      "previousEquivalent": 2556026,
+      "display": 132150,
+      "measured": 148400,
+      "low95": 124178,
+      "high95": 177347,
+      "bias": -0.10950487254045935,
+      "neutralLift": 1.7280028031394337,
+      "adaptedLift": 1.24244048441623,
+      "leastShellLift": 0.65372000991191,
+      "greatestShellLift": 2.9255061006328593,
+      "heldWinDeltaHard": 0.5434782608695652,
+      "heldWinDeltaEasy": 0.26564856711915535,
+      "heldEfficiencyDelta": 2.6777673320336803
+    },
+    {
+      "rank": 4,
+      "id": "nuwa",
+      "name": "女娲",
+      "legacy": 79699,
+      "previousDisplay": 92401,
+      "previousEquivalent": 2131965,
+      "display": 143923,
+      "measured": 132652,
+      "low95": 116081,
+      "high95": 151589,
+      "bias": 0.0849659892808113,
+      "neutralLift": 1.2849320538775597,
+      "adaptedLift": 1.1392150261410103,
+      "leastShellLift": 0.8620480829914539,
+      "greatestShellLift": 1.6028915705702067,
+      "heldWinDeltaHard": 0.6198921216083688,
+      "heldWinDeltaEasy": 0.22884615384615387,
+      "heldEfficiencyDelta": 1.856353996468025
+    },
+    {
+      "rank": 5,
+      "id": "tongtian",
+      "name": "通天教主",
+      "legacy": 89758,
+      "previousDisplay": 87204,
+      "previousEquivalent": 1459958,
+      "display": 120741,
+      "measured": 128483,
+      "low95": 111478,
+      "high95": 148082,
+      "bias": -0.06026000276855557,
+      "neutralLift": 1.3068535819222498,
+      "adaptedLift": 0.9877844767019823,
+      "leastShellLift": 0.4282012180158797,
+      "greatestShellLift": 1.7666179498899157,
+      "heldWinDeltaHard": 0.4803101503759399,
+      "heldWinDeltaEasy": 0.39309954751131226,
+      "heldEfficiencyDelta": 5.030907146118128
+    },
+    {
+      "rank": 6,
+      "id": "luohou",
+      "name": "罗睺魔祖",
+      "legacy": 94834,
+      "previousDisplay": 85877,
+      "previousEquivalent": 1320623,
+      "display": 110974,
+      "measured": 125660,
+      "low95": 109584,
+      "high95": 144094,
+      "bias": -0.11686906648125779,
+      "neutralLift": 1.2871781205953705,
+      "adaptedLift": 0.9177458302434793,
+      "leastShellLift": 0.8629740251831242,
+      "greatestShellLift": 1.5673154650480718,
+      "heldWinDeltaHard": 0.40006684491978617,
+      "heldWinDeltaEasy": 0.4188492063492064,
+      "heldEfficiencyDelta": 4.352742721595133
+    },
+    {
+      "rank": 7,
+      "id": "donghuang",
+      "name": "东皇太一",
+      "legacy": 76520,
+      "previousDisplay": 77624,
+      "previousEquivalent": 681975,
+      "display": 99984,
+      "measured": 110250,
+      "low95": 100528,
+      "high95": 120913,
+      "bias": -0.09311975469308362,
+      "neutralLift": 0.7760118435524239,
+      "adaptedLift": 0.9011336678929178,
+      "leastShellLift": 0.7743361995354905,
+      "greatestShellLift": 0.9261442467411136,
+      "heldWinDeltaHard": 0.4290338304174729,
+      "heldWinDeltaEasy": 0.23384067585844406,
+      "heldEfficiencyDelta": 1.6672508814398337
+    },
+    {
+      "rank": 8,
+      "id": "xifang",
+      "name": "西方二圣",
+      "legacy": 80404,
+      "previousDisplay": 87231,
+      "previousEquivalent": 1462885,
+      "display": 100989,
+      "measured": 108143,
+      "low95": 96285,
+      "high95": 121460,
+      "bias": -0.06615268172522158,
+      "neutralLift": 0.8109023089047747,
+      "adaptedLift": 0.7938993354539841,
+      "leastShellLift": 0.665800916950261,
+      "greatestShellLift": 0.9318483937647715,
+      "heldWinDeltaHard": 0.4311417748917749,
+      "heldWinDeltaEasy": 0.21031746031746032,
+      "heldEfficiencyDelta": 1.7309852551990987
+    },
+    {
+      "rank": 9,
+      "id": "yuhuang",
+      "name": "玉皇大帝",
+      "legacy": 71032,
+      "previousDisplay": 73644,
+      "previousEquivalent": 483350,
+      "display": 99048,
+      "measured": 101534,
+      "low95": 90298,
+      "high95": 114169,
+      "bias": -0.02448843363831772,
+      "neutralLift": 0.660515998508806,
+      "adaptedLift": 0.7245709036216976,
+      "leastShellLift": 0.5856712022531501,
+      "greatestShellLift": 0.7388935218005528,
+      "heldWinDeltaHard": 0.32735825069921176,
+      "heldWinDeltaEasy": 0.2392156862745098,
+      "heldEfficiencyDelta": 1.6334085670678506
+    },
+    {
+      "rank": 10,
+      "id": "wen_zhong",
+      "name": "闻仲",
+      "legacy": 61985,
+      "previousDisplay": 64715,
+      "previousEquivalent": 270699,
+      "display": 104295,
+      "measured": 101092,
+      "low95": 90350,
+      "high95": 113111,
+      "bias": 0.03167994426854362,
+      "neutralLift": 0.5735640237199082,
+      "adaptedLift": 0.804044057374282,
+      "leastShellLift": 0.2753157409533733,
+      "greatestShellLift": 1.0621422384809147,
+      "heldWinDeltaHard": 0.3300629290617849,
+      "heldWinDeltaEasy": 0.27997737556561086,
+      "heldEfficiencyDelta": 1.807662357456859
+    },
+    {
+      "rank": 11,
+      "id": "sun_wukong",
+      "name": "孙悟空",
+      "legacy": 75570,
+      "previousDisplay": 69845,
+      "previousEquivalent": 341830,
+      "display": 92365,
+      "measured": 96087,
+      "low95": 84075,
+      "high95": 109816,
+      "bias": -0.03873345878039456,
+      "neutralLift": 0.685292154888709,
+      "adaptedLift": 0.5217857907474568,
+      "leastShellLift": 0.31381438927943717,
+      "greatestShellLift": 0.8989537051671252,
+      "heldWinDeltaHard": 0.21293859649122807,
+      "heldWinDeltaEasy": 0.3197561919504644,
+      "heldEfficiencyDelta": 2.90232202950743
+    },
+    {
+      "rank": 12,
+      "id": "kunpeng",
+      "name": "鲲鹏",
+      "legacy": 74478,
+      "previousDisplay": 70563,
+      "previousEquivalent": 365470,
+      "display": 95179,
+      "measured": 94838,
+      "low95": 84534,
+      "high95": 106397,
+      "bias": 0.0036049069263376274,
+      "neutralLift": 0.7762264471410081,
+      "adaptedLift": 0.40656466743037434,
+      "leastShellLift": 0.3503484847429683,
+      "greatestShellLift": 0.9954463092073023,
+      "heldWinDeltaHard": 0.25023809523809526,
+      "heldWinDeltaEasy": 0.32325468648998057,
+      "heldEfficiencyDelta": 3.52423496615412
+    },
+    {
+      "rank": 13,
+      "id": "fuxi",
+      "name": "伏羲",
+      "legacy": 71743,
+      "previousDisplay": 70683,
+      "previousEquivalent": 369556,
+      "display": 87544,
+      "measured": 90659,
+      "low95": 78776,
+      "high95": 104334,
+      "bias": -0.034359665854162495,
+      "neutralLift": 0.6715700512636849,
+      "adaptedLift": 0.36582214950483355,
+      "leastShellLift": 0.0,
+      "greatestShellLift": 0.8654701440780037,
+      "heldWinDeltaHard": 0.19463410364145656,
+      "heldWinDeltaEasy": 0.2391917293233083,
+      "heldEfficiencyDelta": 2.254629881276542
+    },
+    {
+      "rank": 14,
+      "id": "yunxiao",
+      "name": "云霄仙子",
+      "legacy": 62646,
+      "previousDisplay": 69511,
+      "previousEquivalent": 331270,
+      "display": 84239,
+      "measured": 89057,
+      "low95": 80008,
+      "high95": 99128,
+      "bias": -0.054097500459847805,
+      "neutralLift": 0.5286419537336466,
+      "adaptedLift": 0.44120494427512386,
+      "leastShellLift": 0.19508177802870563,
+      "greatestShellLift": 0.7581224357384255,
+      "heldWinDeltaHard": 0.26295766590389014,
+      "heldWinDeltaEasy": 0.20339912280701755,
+      "heldEfficiencyDelta": 1.2052735692015186
+    },
+    {
+      "rank": 15,
+      "id": "pangu",
+      "name": "盘古",
+      "legacy": 79402,
+      "previousDisplay": 72566,
+      "previousEquivalent": 438882,
+      "display": 86028,
+      "measured": 83516,
+      "low95": 75170,
+      "high95": 92788,
+      "bias": 0.03007506443975761,
+      "neutralLift": 0.4115626380625231,
+      "adaptedLift": 0.37257484860701245,
+      "leastShellLift": 0.10207561807131806,
+      "greatestShellLift": 0.7094668316186696,
+      "heldWinDeltaHard": 0.22769993164730004,
+      "heldWinDeltaEasy": 0.15175070028011206,
+      "heldEfficiencyDelta": 1.4727742372155253
+    },
+    {
+      "rank": 16,
+      "id": "hong_haier",
+      "name": "红孩儿",
+      "legacy": 75270,
+      "previousDisplay": 52575,
+      "previousEquivalent": 183681,
+      "display": 78336,
+      "measured": 82867,
+      "low95": 76515,
+      "high95": 89746,
+      "bias": -0.054677235229315016,
+      "neutralLift": 0.2418342220888357,
+      "adaptedLift": 0.5360168606922473,
+      "leastShellLift": 0.13099726594736597,
+      "greatestShellLift": 0.6974119486820785,
+      "heldWinDeltaHard": 0.22143749456422906,
+      "heldWinDeltaEasy": 0.16371712269545086,
+      "heldEfficiencyDelta": 3.0785425349697695
+    },
+    {
+      "rank": 17,
+      "id": "niu_mowang",
+      "name": "牛魔王",
+      "legacy": 66881,
+      "previousDisplay": 55342,
+      "previousEquivalent": 202136,
+      "display": 76924,
+      "measured": 81581,
+      "low95": 72347,
+      "high95": 91993,
+      "bias": -0.057085747799876844,
+      "neutralLift": 0.2867975826076987,
+      "adaptedLift": 0.43669454548949677,
+      "leastShellLift": 0.22352704263277146,
+      "greatestShellLift": 0.5073352420823263,
+      "heldWinDeltaHard": 0.09172077922077922,
+      "heldWinDeltaEasy": 0.3025568181818182,
+      "heldEfficiencyDelta": 1.4904788236465136
+    },
+    {
+      "rank": 18,
+      "id": "tang_sanzang",
+      "name": "唐僧",
+      "legacy": 63944,
+      "previousDisplay": 71336,
+      "previousEquivalent": 392469,
+      "display": 83459,
+      "measured": 79304,
+      "low95": 70715,
+      "high95": 88936,
+      "bias": 0.05240109959694123,
+      "neutralLift": 0.4073626151694877,
+      "adaptedLift": 0.2413083085734415,
+      "leastShellLift": 0.17760440673484715,
+      "greatestShellLift": 0.46456707987887197,
+      "heldWinDeltaHard": 0.08709273182957393,
+      "heldWinDeltaEasy": 0.25453431372549024,
+      "heldEfficiencyDelta": 0.5190199513473052
+    },
+    {
+      "rank": 19,
+      "id": "sha_wujing",
+      "name": "沙悟净",
+      "legacy": 61331,
+      "previousDisplay": 55576,
+      "previousEquivalent": 203735,
+      "display": 76138,
+      "measured": 77062,
+      "low95": 69672,
+      "high95": 85236,
+      "bias": -0.011994001570961333,
+      "neutralLift": 0.2550841758451232,
+      "adaptedLift": 0.31433386662959745,
+      "leastShellLift": 0.13523820028295813,
+      "greatestShellLift": 0.3875821726790065,
+      "heldWinDeltaHard": 0.17726133515607195,
+      "heldWinDeltaEasy": 0.13680555555555557,
+      "heldEfficiencyDelta": 0.43768614217790286
+    },
+    {
+      "rank": 20,
+      "id": "jiang_ziya",
+      "name": "姜子牙",
+      "legacy": 61366,
+      "previousDisplay": 53128,
+      "previousEquivalent": 187300,
+      "display": 86161,
+      "measured": 76919,
+      "low95": 70134,
+      "high95": 84361,
+      "bias": 0.12015291344300887,
+      "neutralLift": 0.24723778186110115,
+      "adaptedLift": 0.31770062071404165,
+      "leastShellLift": 0.13888170468922034,
+      "greatestShellLift": 0.38401875840552535,
+      "heldWinDeltaHard": 0.09513888888888888,
+      "heldWinDeltaEasy": 0.21031454248366013,
+      "heldEfficiencyDelta": 1.3860994790048808
+    },
+    {
+      "rank": 21,
+      "id": "tieshan",
+      "name": "铁扇公主",
+      "legacy": 69134,
+      "previousDisplay": 58989,
+      "previousEquivalent": 227709,
+      "display": 83505,
+      "measured": 75112,
+      "low95": 69776,
+      "high95": 80857,
+      "bias": 0.11173046656321126,
+      "neutralLift": 0.2334329347795653,
+      "adaptedLift": 0.27058385065993645,
+      "leastShellLift": 0.1024802745878743,
+      "greatestShellLift": 0.4643194610999416,
+      "heldWinDeltaHard": 0.12874240121580546,
+      "heldWinDeltaEasy": 0.1889297385620915,
+      "heldEfficiencyDelta": 1.7340899334080264
+    },
+    {
+      "rank": 22,
+      "id": "zhao_gongming",
+      "name": "赵公明",
+      "legacy": 62547,
+      "previousDisplay": 50560,
+      "previousEquivalent": 170755,
+      "display": 73546,
+      "measured": 74397,
+      "low95": 66113,
+      "high95": 83720,
+      "bias": -0.011438509636352984,
+      "neutralLift": 0.21392989851086536,
+      "adaptedLift": 0.2665379470548492,
+      "leastShellLift": 0.19231255891204388,
+      "greatestShellLift": 0.29025217212474963,
+      "heldWinDeltaHard": 0.08939393939393939,
+      "heldWinDeltaEasy": 0.16199095022624435,
+      "heldEfficiencyDelta": 1.1633067137709951
+    },
+    {
+      "rank": 23,
+      "id": "shen_gongbao",
+      "name": "申公豹",
+      "legacy": 54457,
+      "previousDisplay": 46542,
+      "previousEquivalent": 147160,
+      "display": 80290,
+      "measured": 74245,
+      "low95": 68281,
+      "high95": 80729,
+      "bias": 0.08142640499097734,
+      "neutralLift": 0.19928331292495136,
+      "adaptedLift": 0.2767464278190186,
+      "leastShellLift": 0.19742225085676174,
+      "greatestShellLift": 0.32254555497689974,
+      "heldWinDeltaHard": 0.07268170426065163,
+      "heldWinDeltaEasy": 0.20023634453781514,
+      "heldEfficiencyDelta": 0.9789094351041989
+    },
+    {
+      "rank": 24,
+      "id": "nezha",
+      "name": "哪吒",
+      "legacy": 68255,
+      "previousDisplay": 49195,
+      "previousEquivalent": 162252,
+      "display": 70464,
+      "measured": 73755,
+      "low95": 65315,
+      "high95": 83287,
+      "bias": -0.044627567682435317,
+      "neutralLift": 0.14823844323216048,
+      "adaptedLift": 0.31599079757733106,
+      "leastShellLift": 0.060114129006720494,
+      "greatestShellLift": 0.4906672622666824,
+      "heldWinDeltaHard": 0.021739130434782608,
+      "heldWinDeltaEasy": 0.20710227272727272,
+      "heldEfficiencyDelta": 0.9014534954788227
+    },
+    {
+      "rank": 25,
+      "id": "baize",
+      "name": "白泽",
+      "legacy": 68412,
+      "previousDisplay": 60289,
+      "previousEquivalent": 237169,
+      "display": 64142,
+      "measured": 73088,
+      "low95": 64366,
+      "high95": 82991,
+      "bias": -0.12240029832048767,
+      "neutralLift": 0.1833851060181518,
+      "adaptedLift": 0.2538942856609474,
+      "leastShellLift": 0.10441307814051877,
+      "greatestShellLift": 0.42360762538265967,
+      "heldWinDeltaHard": 0.1347571828121027,
+      "heldWinDeltaEasy": 0.055341880341880346,
+      "heldEfficiencyDelta": 0.9026736564492741
+    },
+    {
+      "rank": 26,
+      "id": "guanyin",
+      "name": "观音菩萨",
+      "legacy": 62537,
+      "previousDisplay": 69880,
+      "previousEquivalent": 342943,
+      "display": 68767,
+      "measured": 72941,
+      "low95": 66611,
+      "high95": 79871,
+      "bias": -0.057223108500980634,
+      "neutralLift": 0.1537048611858766,
+      "adaptedLift": 0.280979132032505,
+      "leastShellLift": 0.10887353257427004,
+      "greatestShellLift": 0.3203414254717687,
+      "heldWinDeltaHard": 0.1060024072037802,
+      "heldWinDeltaEasy": 0.12692307692307692,
+      "heldEfficiencyDelta": 0.36401877290316703
+    },
+    {
+      "rank": 27,
+      "id": "yang_jian",
+      "name": "杨戬",
+      "legacy": 68589,
+      "previousDisplay": 51394,
+      "previousEquivalent": 176053,
+      "display": 78298,
+      "measured": 71886,
+      "low95": 64192,
+      "high95": 80502,
+      "bias": 0.08920069193609022,
+      "neutralLift": 0.18477524591419173,
+      "adaptedLift": 0.2115601631207191,
+      "leastShellLift": 0.09100495851210848,
+      "greatestShellLift": 0.286604952964982,
+      "heldWinDeltaHard": 0.08712121212121213,
+      "heldWinDeltaEasy": 0.12435897435897436,
+      "heldEfficiencyDelta": 0.9106460950602383
+    },
+    {
+      "rank": 28,
+      "id": "zhu_bajie",
+      "name": "猪八戒",
+      "legacy": 54119,
+      "previousDisplay": 50186,
+      "previousEquivalent": 168409,
+      "display": 64299,
+      "measured": 71779,
+      "low95": 63292,
+      "high95": 81404,
+      "bias": -0.10420387635863039,
+      "neutralLift": 0.14334631111335785,
+      "adaptedLift": 0.2517308880775551,
+      "leastShellLift": 0.0,
+      "greatestShellLift": 0.5668302161674248,
+      "heldWinDeltaHard": 0.1377425571504519,
+      "heldWinDeltaEasy": 0.054884453781512604,
+      "heldEfficiencyDelta": 0.1590411511042793
+    },
+    {
+      "rank": 29,
+      "id": "hou_yi",
+      "name": "后羿",
+      "legacy": 63799,
+      "previousDisplay": 51803,
+      "previousEquivalent": 178677,
+      "display": 63424,
+      "measured": 71029,
+      "low95": 63102,
+      "high95": 79953,
+      "bias": -0.10707486269561911,
+      "neutralLift": 0.1385323556351755,
+      "adaptedLift": 0.23091202230135247,
+      "leastShellLift": 0.059157337175179105,
+      "greatestShellLift": 0.2927976779752445,
+      "heldWinDeltaHard": 0.03422619047619047,
+      "heldWinDeltaEasy": 0.17549019607843136,
+      "heldEfficiencyDelta": 1.0024103689144708
+    },
+    {
+      "rank": 30,
+      "id": "leizhenzi",
+      "name": "雷震子",
+      "legacy": 53659,
+      "previousDisplay": 33147,
+      "previousEquivalent": 95649,
+      "display": 73480,
+      "measured": 69965,
+      "low95": 63441,
+      "high95": 77160,
+      "bias": 0.05024588327197872,
+      "neutralLift": 0.02838537364608168,
+      "adaptedLift": 0.322211878883951,
+      "leastShellLift": 0.0,
+      "greatestShellLift": 0.5115666566513362,
+      "heldWinDeltaHard": 0.07954545454545454,
+      "heldWinDeltaEasy": 0.07999465811965811,
+      "heldEfficiencyDelta": 0.8513193817450156
+    },
+    {
+      "rank": 31,
+      "id": "xingtian",
+      "name": "刑天",
+      "legacy": 64017,
+      "previousDisplay": 57685,
+      "previousEquivalent": 218405,
+      "display": 69492,
+      "measured": 64819,
+      "low95": 60470,
+      "high95": 69481,
+      "bias": 0.07209687539304607,
+      "neutralLift": 0.07757176455624472,
+      "adaptedLift": 0.08307148561782528,
+      "leastShellLift": -0.01884076518061083,
+      "greatestShellLift": 0.19556928307802746,
+      "heldWinDeltaHard": 0.03666666666666667,
+      "heldWinDeltaEasy": 0.07605552342394448,
+      "heldEfficiencyDelta": 1.102774346907501
+    },
+    {
+      "rank": 32,
+      "id": "ao_bing",
+      "name": "敖丙",
+      "legacy": 56290,
+      "previousDisplay": 37949,
+      "previousEquivalent": 113569,
+      "display": 63340,
+      "measured": 60415,
+      "low95": 53339,
+      "high95": 68429,
+      "bias": 0.048411227525011216,
+      "neutralLift": -0.0726122911223774,
+      "adaptedLift": 0.09325668710418061,
+      "leastShellLift": -0.07328305066092197,
+      "greatestShellLift": 0.2590201692734809,
+      "heldWinDeltaHard": -0.008210784313725492,
+      "heldWinDeltaEasy": 0.05158730158730159,
+      "heldEfficiencyDelta": -0.09969327725429136
+    }
+  ],
+  "contexts": {
+    "pangu": [
+      {
+        "case": "peak:pangu:balancedA",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.42163214786100367,
+          "se": 0.15873630782879997
+        },
+        "held": {
+          "lift": 0.40572716719182456,
+          "se": 0.11527453102504494
+        },
+        "heldLowWinDelta": 0.35294117647058826,
+        "heldHighWinDelta": 0.10526315789473684,
+        "heldWinsPer100RoundsDelta": 1.9559902200488997
+      },
+      {
+        "case": "peak:pangu:balancedB",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.36215743821358126,
+          "se": 0.11457998789499155
+        },
+        "held": {
+          "lift": 0.2836675221583307,
+          "se": 0.10761107815038974
+        },
+        "heldLowWinDelta": 0.26666666666666666,
+        "heldHighWinDelta": 0.14285714285714285,
+        "heldWinsPer100RoundsDelta": 1.2100251837030394
+      },
+      {
+        "case": "peak:pangu:shield",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.39823414426856996,
+          "se": 0.16641147138149645
+        },
+        "held": {
+          "lift": 0.5361815275215491,
+          "se": 0.11106267554191618
+        },
+        "heldLowWinDelta": 0.058823529411764705,
+        "heldHighWinDelta": 0.5263157894736842,
+        "heldWinsPer100RoundsDelta": 1.886639717079933
+      },
+      {
+        "case": "peak:pangu:longevity",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.25927452457625844,
+          "se": 0.12482522450320145
+        },
+        "held": {
+          "lift": 0.09719532731604108,
+          "se": 0.09466185228348446
+        },
+        "heldLowWinDelta": -0.07142857142857142,
+        "heldHighWinDelta": 0.13636363636363635,
+        "heldWinsPer100RoundsDelta": 0.8384418280302293
+      }
+    ],
+    "sun_wukong": [
+      {
+        "case": "peak:sun_wukong:balancedA",
+        "calibrationN": 35,
+        "holdN": 37,
+        "calibration": {
+          "lift": 0.20113542293512943,
+          "se": 0.1336975219992146
+        },
+        "held": {
+          "lift": 0.641303053000668,
+          "se": 0.17193799594829712
+        },
+        "heldLowWinDelta": 0.5882352941176471,
+        "heldHighWinDelta": 0.15,
+        "heldWinsPer100RoundsDelta": 2.881398252184769
+      },
+      {
+        "case": "peak:sun_wukong:balancedB",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.4389154513450695,
+          "se": 0.12492779982683015
+        },
+        "held": {
+          "lift": 0.4025748159301159,
+          "se": 0.11004284758243468
+        },
+        "heldLowWinDelta": 0.1875,
+        "heldHighWinDelta": 0.2631578947368421,
+        "heldWinsPer100RoundsDelta": 2.0497725448220496
+      },
+      {
+        "case": "peak:sun_wukong:hunt",
+        "calibrationN": 35,
+        "holdN": 37,
+        "calibration": {
+          "lift": 0.4376170992763426,
+          "se": 0.10552060646779236
+        },
+        "held": {
+          "lift": 0.5668343613340525,
+          "se": 0.104927297560349
+        },
+        "heldLowWinDelta": 0.3157894736842105,
+        "heldHighWinDelta": 0.3333333333333333,
+        "heldWinsPer100RoundsDelta": 5.144571740316421
+      },
+      {
+        "case": "peak:sun_wukong:pilgrimage",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.6479647094188095,
+          "se": 0.13036712463283132
+        },
+        "held": {
+          "lift": 0.2729346538286781,
+          "se": 0.1469853433559242
+        },
+        "heldLowWinDelta": 0.1875,
+        "heldHighWinDelta": 0.10526315789473684,
+        "heldWinsPer100RoundsDelta": 1.5335455807064806
+      }
+    ],
+    "nezha": [
+      {
+        "case": "peak:nezha:balancedA",
+        "calibrationN": 34,
+        "holdN": 38,
+        "calibration": {
+          "lift": 0.10056870533623252,
+          "se": 0.06711473883283994
+        },
+        "held": {
+          "lift": 0.2180813877855603,
+          "se": 0.1252724488357883
+        },
+        "heldLowWinDelta": 0.13333333333333333,
+        "heldHighWinDelta": 0.08695652173913043,
+        "heldWinsPer100RoundsDelta": 0.7042361217311517
+      },
+      {
+        "case": "peak:nezha:balancedB",
+        "calibrationN": 38,
+        "holdN": 34,
+        "calibration": {
+          "lift": 0.2102506083291087,
+          "se": 0.10289489082221409
+        },
+        "held": {
+          "lift": 0.05837657120236317,
+          "se": 0.13225417058228683
+        },
+        "heldLowWinDelta": 0.09090909090909091,
+        "heldHighWinDelta": 0.0,
+        "heldWinsPer100RoundsDelta": 0.5207843137254902
+      },
+      {
+        "case": "peak:nezha:fire",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.17133807802369327,
+          "se": 0.08844170096126551
+        },
+        "held": {
+          "lift": 0.39922384673739186,
+          "se": 0.14938100390710257
+        },
+        "heldLowWinDelta": 0.4166666666666667,
+        "heldHighWinDelta": 0.0,
+        "heldWinsPer100RoundsDelta": 1.7819499341238472
+      },
+      {
+        "case": "peak:nezha:hunt",
+        "calibrationN": 35,
+        "holdN": 37,
+        "calibration": {
+          "lift": 0.1608641154512136,
+          "se": 0.08399897851333875
+        },
+        "held": {
+          "lift": 0.14995583357517495,
+          "se": 0.077619130505131
+        },
+        "heldLowWinDelta": 0.1875,
+        "heldHighWinDelta": 0.0,
+        "heldWinsPer100RoundsDelta": 0.598843612334802
+      }
+    ],
+    "yang_jian": [
+      {
+        "case": "peak:yang_jian:balancedA",
+        "calibrationN": 35,
+        "holdN": 37,
+        "calibration": {
+          "lift": 0.2154440710750669,
+          "se": 0.12281784452863724
+        },
+        "held": {
+          "lift": 0.2520069296414662,
+          "se": 0.08682844300147753
+        },
+        "heldLowWinDelta": 0.2,
+        "heldHighWinDelta": 0.13636363636363635,
+        "heldWinsPer100RoundsDelta": 1.0397304832713754
+      },
+      {
+        "case": "peak:yang_jian:balancedB",
+        "calibrationN": 35,
+        "holdN": 37,
+        "calibration": {
+          "lift": 0.19058664317969587,
+          "se": 0.11095660011580087
+        },
+        "held": {
+          "lift": 0.08709925176462807,
+          "se": 0.08575911004349611
+        },
+        "heldLowWinDelta": 0.06666666666666667,
+        "heldHighWinDelta": 0.045454545454545456,
+        "heldWinsPer100RoundsDelta": 0.8255390779662624
+      },
+      {
+        "case": "peak:yang_jian:hunt",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.2482011151702066,
+          "se": 0.1037119695696265
+        },
+        "held": {
+          "lift": 0.2301577763361764,
+          "se": 0.161813691495433
+        },
+        "heldLowWinDelta": 0.23076923076923078,
+        "heldHighWinDelta": 0.0,
+        "heldWinsPer100RoundsDelta": 1.0989010989010988
+      },
+      {
+        "case": "peak:yang_jian:pilgrimage",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.4104686604637733,
+          "se": 0.13953152358509083
+        },
+        "held": {
+          "lift": 0.1536600637973864,
+          "se": 0.11087568304546266
+        },
+        "heldLowWinDelta": 0.0,
+        "heldHighWinDelta": 0.16666666666666666,
+        "heldWinsPer100RoundsDelta": 0.6784137201022165
+      }
+    ],
+    "xingtian": [
+      {
+        "case": "peak:xingtian:balancedA",
+        "calibrationN": 136,
+        "holdN": 64,
+        "calibration": {
+          "lift": 0.21267668162518483,
+          "se": 0.05798641577663019
+        },
+        "held": {
+          "lift": 0.0873891054781959,
+          "se": 0.07557962081212463
+        },
+        "heldLowWinDelta": 0.07142857142857142,
+        "heldHighWinDelta": 0.06,
+        "heldWinsPer100RoundsDelta": 0.7681600247460947
+      },
+      {
+        "case": "peak:xingtian:balancedB",
+        "calibrationN": 136,
+        "holdN": 64,
+        "calibration": {
+          "lift": 0.21688452161898963,
+          "se": 0.04750434530014054
+        },
+        "held": {
+          "lift": 0.06203118175043887,
+          "se": 0.054009836387663705
+        },
+        "heldLowWinDelta": 0.07894736842105263,
+        "heldHighWinDelta": 0.0,
+        "heldWinsPer100RoundsDelta": 0.5541081113262591
+      },
+      {
+        "case": "peak:xingtian:hunt",
+        "calibrationN": 136,
+        "holdN": 64,
+        "calibration": {
+          "lift": 0.1367446814135742,
+          "se": 0.048653342892528255
+        },
+        "held": {
+          "lift": 0.17862245945996147,
+          "se": 0.07306801648640919
+        },
+        "heldLowWinDelta": 0.15384615384615385,
+        "heldHighWinDelta": 0.12,
+        "heldWinsPer100RoundsDelta": 2.5187370233453183
+      },
+      {
+        "case": "peak:xingtian:shield",
+        "calibrationN": 136,
+        "holdN": 64,
+        "calibration": {
+          "lift": 0.02118205792942085,
+          "se": 0.04976265747273644
+        },
+        "held": {
+          "lift": -0.01902051371098512,
+          "se": 0.07823516085339434
+        },
+        "heldLowWinDelta": 0.0,
+        "heldHighWinDelta": -0.03333333333333333,
+        "heldWinsPer100RoundsDelta": 0.5700922282123329
+      }
+    ],
+    "hou_yi": [
+      {
+        "case": "peak:hou_yi:balancedA",
+        "calibrationN": 34,
+        "holdN": 38,
+        "calibration": {
+          "lift": 0.06896976877971905,
+          "se": 0.06610308074755634
+        },
+        "held": {
+          "lift": 0.20200642425341941,
+          "se": 0.11582764510954235
+        },
+        "heldLowWinDelta": 0.23529411764705882,
+        "heldHighWinDelta": 0.0,
+        "heldWinsPer100RoundsDelta": 0.47065537334054186
+      },
+      {
+        "case": "peak:hou_yi:balancedB",
+        "calibrationN": 34,
+        "holdN": 38,
+        "calibration": {
+          "lift": -0.07101957480234189,
+          "se": 0.1568802393618352
+        },
+        "held": {
+          "lift": 0.05747362704271586,
+          "se": 0.15117404900829978
+        },
+        "heldLowWinDelta": 0.0,
+        "heldHighWinDelta": 0.047619047619047616,
+        "heldWinsPer100RoundsDelta": 0.37464531332660034
+      },
+      {
+        "case": "peak:hou_yi:hunt",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.0,
+          "se": 0.137634619733957
+        },
+        "held": {
+          "lift": 0.2568086126624469,
+          "se": 0.10249832854135475
+        },
+        "heldLowWinDelta": 0.26666666666666666,
+        "heldHighWinDelta": 0.047619047619047616,
+        "heldWinsPer100RoundsDelta": 2.6578608247422677
+      },
+      {
+        "case": "peak:hou_yi:shield",
+        "calibrationN": 33,
+        "holdN": 39,
+        "calibration": {
+          "lift": 0.2240304719531876,
+          "se": 0.10084203360505786
+        },
+        "held": {
+          "lift": 0.1587021396745767,
+          "se": 0.10751145120923694
+        },
+        "heldLowWinDelta": 0.2,
+        "heldHighWinDelta": 0.041666666666666664,
+        "heldWinsPer100RoundsDelta": 0.5064799642484727
+      }
+    ],
+    "zhu_bajie": [
+      {
+        "case": "peak:zhu_bajie:balancedA",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.0,
+          "se": 0.12640083464024618
+        },
+        "held": {
+          "lift": 0.17311701404378566,
+          "se": 0.11278904761948741
+        },
+        "heldLowWinDelta": 0.0,
+        "heldHighWinDelta": 0.20833333333333334,
+        "heldWinsPer100RoundsDelta": 0.010872937788231951
+      },
+      {
+        "case": "peak:zhu_bajie:balancedB",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.22811836962674015,
+          "se": 0.09086736110257884
+        },
+        "held": {
+          "lift": 0.09480163250287132,
+          "se": 0.13272516426340641
+        },
+        "heldLowWinDelta": 0.058823529411764705,
+        "heldHighWinDelta": 0.05555555555555555,
+        "heldWinsPer100RoundsDelta": -0.43140171749273115
+      },
+      {
+        "case": "peak:zhu_bajie:pilgrimage",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.04868515490829406,
+          "se": 0.08367397701477362
+        },
+        "held": {
+          "lift": 0.4490546078976583,
+          "se": 0.1246389617082949
+        },
+        "heldLowWinDelta": 0.2857142857142857,
+        "heldHighWinDelta": 0.18181818181818182,
+        "heldWinsPer100RoundsDelta": 1.2116784550730735
+      },
+      {
+        "case": "peak:zhu_bajie:shield",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.0,
+          "se": 0.06667543580694207
+        },
+        "held": {
+          "lift": 0.0,
+          "se": 0.14169440128253655
+        },
+        "heldLowWinDelta": -0.125,
+        "heldHighWinDelta": 0.10526315789473684,
+        "heldWinsPer100RoundsDelta": -0.15498507095145708
+      }
+    ],
+    "tongtian": [
+      {
+        "case": "peak:tongtian:balancedA",
+        "calibrationN": 35,
+        "holdN": 37,
+        "calibration": {
+          "lift": 0.8291975470938158,
+          "se": 0.1367822549106217
+        },
+        "held": {
+          "lift": 0.7408332765590808,
+          "se": 0.11801143213224295
+        },
+        "heldLowWinDelta": 0.3076923076923077,
+        "heldHighWinDelta": 0.5416666666666666,
+        "heldWinsPer100RoundsDelta": 5.749526072037051
+      },
+      {
+        "case": "peak:tongtian:balancedB",
+        "calibrationN": 35,
+        "holdN": 37,
+        "calibration": {
+          "lift": 0.8483678255574123,
+          "se": 0.12296638398591607
+        },
+        "held": {
+          "lift": 0.9309357440484303,
+          "se": 0.1412229618096445
+        },
+        "heldLowWinDelta": 0.5294117647058824,
+        "heldHighWinDelta": 0.55,
+        "heldWinsPer100RoundsDelta": 8.662113337326351
+      },
+      {
+        "case": "peak:tongtian:trinity",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.9255669374334623,
+          "se": 0.15608339842783198
+        },
+        "held": {
+          "lift": 1.017625617505887,
+          "se": 0.19415143270976015
+        },
+        "heldLowWinDelta": 0.5,
+        "heldHighWinDelta": 0.6190476190476191,
+        "heldWinsPer100RoundsDelta": 3.120422090682801
+      },
+      {
+        "case": "peak:tongtian:pressure",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.19406992832001624,
+          "se": 0.10735934987730608
+        },
+        "held": {
+          "lift": 0.35641576296536126,
+          "se": 0.11125131857060745
+        },
+        "heldLowWinDelta": 0.23529411764705882,
+        "heldHighWinDelta": 0.21052631578947367,
+        "heldWinsPer100RoundsDelta": 2.5915670844263095
+      }
+    ],
+    "yuanshi": [
+      {
+        "case": "peak:yuanshi:balancedA",
+        "calibrationN": 35,
+        "holdN": 37,
+        "calibration": {
+          "lift": 0.36438804614811016,
+          "se": 0.10487141403715969
+        },
+        "held": {
+          "lift": 0.49822247782314477,
+          "se": 0.10683950556057503
+        },
+        "heldLowWinDelta": 0.08333333333333333,
+        "heldHighWinDelta": 0.36,
+        "heldWinsPer100RoundsDelta": 2.1128941441441444
+      },
+      {
+        "case": "peak:yuanshi:balancedB",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 1.0112057588304064,
+          "se": 0.15601139239168946
+        },
+        "held": {
+          "lift": 0.9825906761210472,
+          "se": 0.19710728633799746
+        },
+        "heldLowWinDelta": 0.1875,
+        "heldHighWinDelta": 0.6,
+        "heldWinsPer100RoundsDelta": 8.033585437764389
+      },
+      {
+        "case": "peak:yuanshi:trinity",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 1.3080650425463993,
+          "se": 0.22278004932359569
+        },
+        "held": {
+          "lift": 1.3424240105492329,
+          "se": 0.17905231883873382
+        },
+        "heldLowWinDelta": 0.6111111111111112,
+        "heldHighWinDelta": 0.7647058823529411,
+        "heldWinsPer100RoundsDelta": 2.988772336724474
+      },
+      {
+        "case": "peak:yuanshi:pressure",
+        "calibrationN": 38,
+        "holdN": 34,
+        "calibration": {
+          "lift": 0.9619493321895791,
+          "se": 0.14697238681619176
+        },
+        "held": {
+          "lift": 1.0618329823778496,
+          "se": 0.1293935083095042
+        },
+        "heldLowWinDelta": 0.2727272727272727,
+        "heldHighWinDelta": 0.7391304347826086,
+        "heldWinsPer100RoundsDelta": 4.2407627745441685
+      }
+    ],
+    "hong_haier": [
+      {
+        "case": "peak:hong_haier:balancedA",
+        "calibrationN": 136,
+        "holdN": 64,
+        "calibration": {
+          "lift": 0.20562873722356434,
+          "se": 0.05213241983421218
+        },
+        "held": {
+          "lift": 0.1230997797547273,
+          "se": 0.06188846927458853
+        },
+        "heldLowWinDelta": 0.08108108108108109,
+        "heldHighWinDelta": 0.1111111111111111,
+        "heldWinsPer100RoundsDelta": 2.414073769633086
+      },
+      {
+        "case": "peak:hong_haier:balancedB",
+        "calibrationN": 136,
+        "holdN": 64,
+        "calibration": {
+          "lift": 0.16657847008952897,
+          "se": 0.044620329282572466
+        },
+        "held": {
+          "lift": 0.3100792162921895,
+          "se": 0.08414802514410011
+        },
+        "heldLowWinDelta": 0.11764705882352941,
+        "heldHighWinDelta": 0.2127659574468085,
+        "heldWinsPer100RoundsDelta": 2.8274209158208894
+      },
+      {
+        "case": "peak:hong_haier:fire",
+        "calibrationN": 136,
+        "holdN": 64,
+        "calibration": {
+          "lift": 0.5782207570594875,
+          "se": 0.06015060756661916
+        },
+        "held": {
+          "lift": 0.5291047079313249,
+          "se": 0.08978876077174824
+        },
+        "heldLowWinDelta": 0.16666666666666666,
+        "heldHighWinDelta": 0.3695652173913043,
+        "heldWinsPer100RoundsDelta": 5.821382007822686
+      },
+      {
+        "case": "peak:hong_haier:longevity",
+        "calibrationN": 136,
+        "holdN": 64,
+        "calibration": {
+          "lift": 0.11622081590542166,
+          "se": 0.04949397359769885
+        },
+        "held": {
+          "lift": 0.3292805154255056,
+          "se": 0.0867001709718983
+        },
+        "heldLowWinDelta": 0.2894736842105263,
+        "heldHighWinDelta": 0.19230769230769232,
+        "heldWinsPer100RoundsDelta": 1.2512934466024166
+      }
+    ],
+    "tieshan": [
+      {
+        "case": "peak:tieshan:balancedA",
+        "calibrationN": 136,
+        "holdN": 64,
+        "calibration": {
+          "lift": 0.25983591142801776,
+          "se": 0.0525007117320804
+        },
+        "held": {
+          "lift": 0.21849129942177115,
+          "se": 0.0804520947822123
+        },
+        "heldLowWinDelta": 0.29411764705882354,
+        "heldHighWinDelta": 0.0851063829787234,
+        "heldWinsPer100RoundsDelta": 0.6806885084939283
+      },
+      {
+        "case": "peak:tieshan:balancedB",
+        "calibrationN": 136,
+        "holdN": 64,
+        "calibration": {
+          "lift": 0.35355296976413486,
+          "se": 0.05543903516117172
+        },
+        "held": {
+          "lift": 0.20111127187962952,
+          "se": 0.059698229567896
+        },
+        "heldLowWinDelta": 0.2916666666666667,
+        "heldHighWinDelta": 0.075,
+        "heldWinsPer100RoundsDelta": 1.2905136283351477
+      },
+      {
+        "case": "peak:tieshan:fire",
+        "calibrationN": 136,
+        "holdN": 64,
+        "calibration": {
+          "lift": 0.4484849700593845,
+          "se": 0.06103959100470791
+        },
+        "held": {
+          "lift": 0.3813906028683731,
+          "se": 0.09633478946133536
+        },
+        "heldLowWinDelta": 0.058823529411764705,
+        "heldHighWinDelta": 0.3191489361702128,
+        "heldWinsPer100RoundsDelta": 3.9330218068535823
+      },
+      {
+        "case": "peak:tieshan:pressure",
+        "calibrationN": 136,
+        "holdN": 64,
+        "calibration": {
+          "lift": 0.26035288062256967,
+          "se": 0.04865581710491966
+        },
+        "held": {
+          "lift": 0.09756243664853592,
+          "se": 0.05745902911754407
+        },
+        "heldLowWinDelta": 0.1111111111111111,
+        "heldHighWinDelta": 0.03571428571428571,
+        "heldWinsPer100RoundsDelta": 1.0321357899494474
+      }
+    ],
+    "yunxiao": [
+      {
+        "case": "peak:yunxiao:balancedA",
+        "calibrationN": 34,
+        "holdN": 38,
+        "calibration": {
+          "lift": 0.14168748476849746,
+          "se": 0.1199373154889251
+        },
+        "held": {
+          "lift": 0.28451301686933617,
+          "se": 0.09310632173787704
+        },
+        "heldLowWinDelta": 0.10526315789473684,
+        "heldHighWinDelta": 0.21052631578947367,
+        "heldWinsPer100RoundsDelta": 0.6496904811746762
+      },
+      {
+        "case": "peak:yunxiao:balancedB",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.5692218293483142,
+          "se": 0.111973584324352
+        },
+        "held": {
+          "lift": 0.5642464417402953,
+          "se": 0.11789412200028714
+        },
+        "heldLowWinDelta": 0.375,
+        "heldHighWinDelta": 0.25,
+        "heldWinsPer100RoundsDelta": 1.5373833290121857
+      },
+      {
+        "case": "peak:yunxiao:thunder",
+        "calibrationN": 35,
+        "holdN": 37,
+        "calibration": {
+          "lift": 0.5370993714145622,
+          "se": 0.12577692249611236
+        },
+        "held": {
+          "lift": 0.5527444445640062,
+          "se": 0.11848078227556151
+        },
+        "heldLowWinDelta": 0.2857142857142857,
+        "heldHighWinDelta": 0.391304347826087,
+        "heldWinsPer100RoundsDelta": 1.867730479550005
+      },
+      {
+        "case": "peak:yunxiao:pressure",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.10924670911255507,
+          "se": 0.13399794872455517
+        },
+        "held": {
+          "lift": 0.17821461653883386,
+          "se": 0.10585395582201991
+        },
+        "heldLowWinDelta": 0.047619047619047616,
+        "heldHighWinDelta": 0.2,
+        "heldWinsPer100RoundsDelta": 0.7662899870692081
+      }
+    ],
+    "leizhenzi": [
+      {
+        "case": "peak:leizhenzi:balancedA",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.04944122497089287,
+          "se": 0.1300596635628712
+        },
+        "held": {
+          "lift": 0.055979947743483915,
+          "se": 0.05484508967233838
+        },
+        "heldLowWinDelta": 0.05555555555555555,
+        "heldHighWinDelta": 0.0,
+        "heldWinsPer100RoundsDelta": 0.8439609902475622
+      },
+      {
+        "case": "peak:leizhenzi:balancedB",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.21409756895056908,
+          "se": 0.1079389241485339
+        },
+        "held": {
+          "lift": 0.0,
+          "se": 0.13380256671305993
+        },
+        "heldLowWinDelta": 0.0,
+        "heldHighWinDelta": 0.0,
+        "heldWinsPer100RoundsDelta": 0.15657423127711745
+      },
+      {
+        "case": "peak:leizhenzi:thunder",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.5968683716338794,
+          "se": 0.11748528758033454
+        },
+        "held": {
+          "lift": 0.41314663393510065,
+          "se": 0.1149018878118198
+        },
+        "heldLowWinDelta": 0.07692307692307693,
+        "heldHighWinDelta": 0.3181818181818182,
+        "heldWinsPer100RoundsDelta": 1.6393979629273745
+      },
+      {
+        "case": "peak:leizhenzi:pressure",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": -0.04971797249776522,
+          "se": 0.1329726537779504
+        },
+        "held": {
+          "lift": 0.14546536618061268,
+          "se": 0.07611022127276151
+        },
+        "heldLowWinDelta": 0.1875,
+        "heldHighWinDelta": 0.0,
+        "heldWinsPer100RoundsDelta": 0.7653443425280084
+      }
+    ],
+    "shen_gongbao": [
+      {
+        "case": "peak:shen_gongbao:balancedA",
+        "calibrationN": 35,
+        "holdN": 37,
+        "calibration": {
+          "lift": 0.20440560980361422,
+          "se": 0.11408566071489913
+        },
+        "held": {
+          "lift": 0.1832771563132254,
+          "se": 0.07955598606301383
+        },
+        "heldLowWinDelta": 0.1875,
+        "heldHighWinDelta": 0.047619047619047616,
+        "heldWinsPer100RoundsDelta": 0.711944057518326
+      },
+      {
+        "case": "peak:shen_gongbao:balancedB",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.33498674323838706,
+          "se": 0.10982190406912114
+        },
+        "held": {
+          "lift": 0.18017112197948748,
+          "se": 0.08149827514007996
+        },
+        "heldLowWinDelta": 0.17647058823529413,
+        "heldHighWinDelta": 0.05263157894736842,
+        "heldWinsPer100RoundsDelta": 1.1545801526717558
+      },
+      {
+        "case": "peak:shen_gongbao:pressure",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.33499709016073886,
+          "se": 0.10748777023189013
+        },
+        "held": {
+          "lift": 0.20907164707832493,
+          "se": 0.08120082471635023
+        },
+        "heldLowWinDelta": 0.14285714285714285,
+        "heldHighWinDelta": 0.14285714285714285,
+        "heldWinsPer100RoundsDelta": 0.5948722797396746
+      },
+      {
+        "case": "peak:shen_gongbao:fire",
+        "calibrationN": 34,
+        "holdN": 38,
+        "calibration": {
+          "lift": 0.2908124727573953,
+          "se": 0.136421082390249
+        },
+        "held": {
+          "lift": 0.2795583302643605,
+          "se": 0.09817400671470107
+        },
+        "heldLowWinDelta": 0.29411764705882354,
+        "heldHighWinDelta": 0.047619047619047616,
+        "heldWinsPer100RoundsDelta": 1.4542412504870392
+      }
+    ],
+    "nuwa": [
+      {
+        "case": "peak:nuwa:balancedA",
+        "calibrationN": 35,
+        "holdN": 37,
+        "calibration": {
+          "lift": 0.8452880180534343,
+          "se": 0.11541174293667732
+        },
+        "held": {
+          "lift": 0.696049606784066,
+          "se": 0.14080982177426138
+        },
+        "heldLowWinDelta": 0.16666666666666666,
+        "heldHighWinDelta": 0.5789473684210527,
+        "heldWinsPer100RoundsDelta": 0.923231575048939
+      },
+      {
+        "case": "peak:nuwa:balancedB",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.783126203054445,
+          "se": 0.12836271594331386
+        },
+        "held": {
+          "lift": 0.9566229695820785,
+          "se": 0.13657391024877577
+        },
+        "heldLowWinDelta": 0.13333333333333333,
+        "heldHighWinDelta": 0.8571428571428571,
+        "heldWinsPer100RoundsDelta": 1.7912172573189524
+      },
+      {
+        "case": "peak:nuwa:shield",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 1.0710022039567555,
+          "se": 0.1302325133447159
+        },
+        "held": {
+          "lift": 0.8992009012307722,
+          "se": 0.1489549120860274
+        },
+        "heldLowWinDelta": 0.3076923076923077,
+        "heldHighWinDelta": 0.6086956521739131,
+        "heldWinsPer100RoundsDelta": 1.7356520274537877
+      },
+      {
+        "case": "peak:nuwa:hunt",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.8003286152220275,
+          "se": 0.1933635301622298
+        },
+        "held": {
+          "lift": 0.6216770018251405,
+          "se": 0.11616376674406242
+        },
+        "heldLowWinDelta": 0.3076923076923077,
+        "heldHighWinDelta": 0.43478260869565216,
+        "heldWinsPer100RoundsDelta": 2.97531512605042
+      }
+    ],
+    "laojun": [
+      {
+        "case": "peak:laojun:balancedA",
+        "calibrationN": 35,
+        "holdN": 37,
+        "calibration": {
+          "lift": 0.8518128200957324,
+          "se": 0.12862839174482063
+        },
+        "held": {
+          "lift": 1.1464910745317578,
+          "se": 0.20901565544960307
+        },
+        "heldLowWinDelta": 0.125,
+        "heldHighWinDelta": 0.9523809523809523,
+        "heldWinsPer100RoundsDelta": 4.029581871622263
+      },
+      {
+        "case": "peak:laojun:balancedB",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.8597152174561074,
+          "se": 0.14083169975911028
+        },
+        "held": {
+          "lift": 0.6104603328555998,
+          "se": 0.12222774013368604
+        },
+        "heldLowWinDelta": 0.2857142857142857,
+        "heldHighWinDelta": 0.4090909090909091,
+        "heldWinsPer100RoundsDelta": 2.2018959786637433
+      },
+      {
+        "case": "peak:laojun:trinity",
+        "calibrationN": 64,
+        "holdN": 64,
+        "calibration": {
+          "lift": 2.1105914683549125,
+          "se": 0.146932187500248
+        },
+        "held": {
+          "lift": 1.9430930508845492,
+          "se": 0.1410586893837802
+        },
+        "heldLowWinDelta": 0.4117647058823529,
+        "heldHighWinDelta": 0.46808510638297873,
+        "heldWinsPer100RoundsDelta": 2.7987911426079015
+      },
+      {
+        "case": "peak:laojun:longevity",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.8135984278482633,
+          "se": 0.15776095187175676
+        },
+        "held": {
+          "lift": 0.6231929872982604,
+          "se": 0.13714328440214107
+        },
+        "heldLowWinDelta": 0.0625,
+        "heldHighWinDelta": 0.45,
+        "heldWinsPer100RoundsDelta": 1.280593325092707
+      }
+    ],
+    "fuxi": [
+      {
+        "case": "peak:fuxi:balancedA",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.37220399425749795,
+          "se": 0.09240429591398258
+        },
+        "held": {
+          "lift": 0.5730081764094943,
+          "se": 0.13031271047090395
+        },
+        "heldLowWinDelta": 0.2857142857142857,
+        "heldHighWinDelta": 0.23809523809523808,
+        "heldWinsPer100RoundsDelta": 1.8802784222737818
+      },
+      {
+        "case": "peak:fuxi:balancedB",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.16706936616179613,
+          "se": 0.07697740482441685
+        },
+        "held": {
+          "lift": 0.4545184940331417,
+          "se": 0.12098143809058849
+        },
+        "heldLowWinDelta": 0.25,
+        "heldHighWinDelta": 0.1875,
+        "heldWinsPer100RoundsDelta": 3.682939451440401
+      },
+      {
+        "case": "peak:fuxi:longevity",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.2397931681589771,
+          "se": 0.10473831495042933
+        },
+        "held": {
+          "lift": 0.0,
+          "se": 0.1918208683236462
+        },
+        "heldLowWinDelta": 0.05263157894736842,
+        "heldHighWinDelta": -0.058823529411764705,
+        "heldWinsPer100RoundsDelta": 0.9838998211091234
+      },
+      {
+        "case": "peak:fuxi:thunder",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.7321178951666556,
+          "se": 0.11043223556375516
+        },
+        "held": {
+          "lift": 0.6235131093044255,
+          "se": 0.11746119367486113
+        },
+        "heldLowWinDelta": 0.3684210526315789,
+        "heldHighWinDelta": 0.4117647058823529,
+        "heldWinsPer100RoundsDelta": 2.471401830282862
+      }
+    ],
+    "zhao_gongming": [
+      {
+        "case": "peak:zhao_gongming:balancedA",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.133574364744232,
+          "se": 0.11338278519902269
+        },
+        "held": {
+          "lift": 0.17589474812350003,
+          "se": 0.08723721209155098
+        },
+        "heldLowWinDelta": 0.17647058823529413,
+        "heldHighWinDelta": 0.0,
+        "heldWinsPer100RoundsDelta": 0.7270615902600768
+      },
+      {
+        "case": "peak:zhao_gongming:balancedB",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.2564010931913465,
+          "se": 0.10409992594584601
+        },
+        "held": {
+          "lift": 0.2118311453666144,
+          "se": 0.08424397609705986
+        },
+        "heldLowWinDelta": 0.11764705882352941,
+        "heldHighWinDelta": 0.16666666666666666,
+        "heldWinsPer100RoundsDelta": 1.9183078045222461
+      },
+      {
+        "case": "peak:zhao_gongming:longevity",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.22863984056652242,
+          "se": 0.11535401163122176
+        },
+        "held": {
+          "lift": 0.2177366227719819,
+          "se": 0.1329772376783998
+        },
+        "heldLowWinDelta": 0.15384615384615385,
+        "heldHighWinDelta": 0.09090909090909091,
+        "heldWinsPer100RoundsDelta": 0.17301583134238196
+      },
+      {
+        "case": "peak:zhao_gongming:hunt",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.19566716899015546,
+          "se": 0.12050190476875623
+        },
+        "held": {
+          "lift": 0.25483768153665975,
+          "se": 0.1601789664353423
+        },
+        "heldLowWinDelta": 0.2,
+        "heldHighWinDelta": 0.1,
+        "heldWinsPer100RoundsDelta": 1.8348416289592757
+      }
+    ],
+    "guanyin": [
+      {
+        "case": "peak:guanyin:balancedA",
+        "calibrationN": 38,
+        "holdN": 34,
+        "calibration": {
+          "lift": 0.20735668044594613,
+          "se": 0.0807514933579191
+        },
+        "held": {
+          "lift": 0.18261210049606813,
+          "se": 0.09594439075770853
+        },
+        "heldLowWinDelta": 0.06666666666666667,
+        "heldHighWinDelta": 0.10526315789473684,
+        "heldWinsPer100RoundsDelta": -0.0895214197966494
+      },
+      {
+        "case": "peak:guanyin:balancedB",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.1994717953084968,
+          "se": 0.09974613550609053
+        },
+        "held": {
+          "lift": 0.10334466451134672,
+          "se": 0.06831796672753249
+        },
+        "heldLowWinDelta": 0.07692307692307693,
+        "heldHighWinDelta": 0.045454545454545456,
+        "heldWinsPer100RoundsDelta": 0.18114238281968742
+      },
+      {
+        "case": "peak:guanyin:longevity",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.09108619489479963,
+          "se": 0.1124386124909771
+        },
+        "held": {
+          "lift": 0.2778903588131021,
+          "se": 0.10226377615054373
+        },
+        "heldLowWinDelta": 0.23076923076923078,
+        "heldHighWinDelta": 0.13043478260869565,
+        "heldWinsPer100RoundsDelta": 0.40777137693437226
+      },
+      {
+        "case": "peak:guanyin:pilgrimage",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.04758908428758479,
+          "se": 0.14265519715069933
+        },
+        "held": {
+          "lift": 0.21735910600520958,
+          "se": 0.09992556183198843
+        },
+        "heldLowWinDelta": 0.13333333333333333,
+        "heldHighWinDelta": 0.14285714285714285,
+        "heldWinsPer100RoundsDelta": 0.9566827516552578
+      }
+    ],
+    "jiang_ziya": [
+      {
+        "case": "peak:jiang_ziya:balancedA",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.169694506700516,
+          "se": 0.09787310400987133
+        },
+        "held": {
+          "lift": 0.31181584314659894,
+          "se": 0.09424376092794642
+        },
+        "heldLowWinDelta": 0.13333333333333333,
+        "heldHighWinDelta": 0.2,
+        "heldWinsPer100RoundsDelta": 1.4266192128065356
+      },
+      {
+        "case": "peak:jiang_ziya:balancedB",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.27415851723733553,
+          "se": 0.10207956218485201
+        },
+        "held": {
+          "lift": 0.13004682015054403,
+          "se": 0.06809332297605984
+        },
+        "heldLowWinDelta": 0.11764705882352941,
+        "heldHighWinDelta": 0.05555555555555555,
+        "heldWinsPer100RoundsDelta": 0.9191965336323493
+      },
+      {
+        "case": "peak:jiang_ziya:hunt",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.3273054323295841,
+          "se": 0.10072817601316089
+        },
+        "held": {
+          "lift": 0.22678511639046173,
+          "se": 0.10740732178693492
+        },
+        "heldLowWinDelta": 0.3125,
+        "heldHighWinDelta": 0.0,
+        "heldWinsPer100RoundsDelta": 2.8907813061098846
+      },
+      {
+        "case": "peak:jiang_ziya:trinity",
+        "calibrationN": 38,
+        "holdN": 34,
+        "calibration": {
+          "lift": 0.676341557674931,
+          "se": 0.1542612582107586
+        },
+        "held": {
+          "lift": 0.3249914108648442,
+          "se": 0.10230574368947287
+        },
+        "heldLowWinDelta": 0.2777777777777778,
+        "heldHighWinDelta": 0.125,
+        "heldWinsPer100RoundsDelta": 0.3078008634707543
+      }
+    ],
+    "sha_wujing": [
+      {
+        "case": "peak:sha_wujing:balancedA",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.19287763306850092,
+          "se": 0.11066457310128751
+        },
+        "held": {
+          "lift": 0.3275627884372443,
+          "se": 0.11377345333825702
+        },
+        "heldLowWinDelta": 0.2222222222222222,
+        "heldHighWinDelta": 0.16666666666666666,
+        "heldWinsPer100RoundsDelta": 0.2635351949204616
+      },
+      {
+        "case": "peak:sha_wujing:balancedB",
+        "calibrationN": 34,
+        "holdN": 38,
+        "calibration": {
+          "lift": 0.24457741807526423,
+          "se": 0.09942280720949041
+        },
+        "held": {
+          "lift": 0.12684249700485095,
+          "se": 0.09014633714183773
+        },
+        "heldLowWinDelta": 0.0,
+        "heldHighWinDelta": 0.13636363636363635,
+        "heldWinsPer100RoundsDelta": 0.6126989358696675
+      },
+      {
+        "case": "peak:sha_wujing:pilgrimage",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.3998155102339376,
+          "se": 0.11723549866770894
+        },
+        "held": {
+          "lift": 0.3051025231645106,
+          "se": 0.09401937047117066
+        },
+        "heldLowWinDelta": 0.125,
+        "heldHighWinDelta": 0.2631578947368421,
+        "heldWinsPer100RoundsDelta": 0.49154853645387364
+      },
+      {
+        "case": "peak:sha_wujing:longevity",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.11552862815439013,
+          "se": 0.11255312392682473
+        },
+        "held": {
+          "lift": 0.2415574207984763,
+          "se": 0.11144858770922918
+        },
+        "heldLowWinDelta": 0.2,
+        "heldHighWinDelta": 0.14285714285714285,
+        "heldWinsPer100RoundsDelta": 0.38296190146760867
+      }
+    ],
+    "baize": [
+      {
+        "case": "peak:baize:balancedA",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.0,
+          "se": 0.11163056313944161
+        },
+        "held": {
+          "lift": 0.13869849120370148,
+          "se": 0.13183728701460432
+        },
+        "heldLowWinDelta": 0.07692307692307693,
+        "heldHighWinDelta": 0.043478260869565216,
+        "heldWinsPer100RoundsDelta": 0.5100571757640573
+      },
+      {
+        "case": "peak:baize:balancedB",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.08374979661694937,
+          "se": 0.09991820204217114
+        },
+        "held": {
+          "lift": 0.19805963964985507,
+          "se": 0.1056615046055295
+        },
+        "heldLowWinDelta": 0.0,
+        "heldHighWinDelta": 0.21052631578947367,
+        "heldWinsPer100RoundsDelta": 1.5530713291041307
+      },
+      {
+        "case": "peak:baize:hunt",
+        "calibrationN": 34,
+        "holdN": 38,
+        "calibration": {
+          "lift": 0.18325776834410545,
+          "se": 0.10099858292588555
+        },
+        "held": {
+          "lift": 0.09931404285499656,
+          "se": 0.11949472226281763
+        },
+        "heldLowWinDelta": -0.13333333333333333,
+        "heldHighWinDelta": 0.17391304347826086,
+        "heldWinsPer100RoundsDelta": 0.8112094395280245
+      },
+      {
+        "case": "peak:baize:shield",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.0,
+          "se": 0.12741447630302496
+        },
+        "held": {
+          "lift": 0.3531942310477172,
+          "se": 0.15628819894418913
+        },
+        "heldLowWinDelta": 0.2777777777777778,
+        "heldHighWinDelta": 0.1111111111111111,
+        "heldWinsPer100RoundsDelta": 0.7363566814008842
+      }
+    ],
+    "xifang": [
+      {
+        "case": "peak:xifang:balancedA",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.4067392911420171,
+          "se": 0.10923212579578134
+        },
+        "held": {
+          "lift": 0.5665962330987169,
+          "se": 0.11930036029308552
+        },
+        "heldLowWinDelta": 0.2857142857142857,
+        "heldHighWinDelta": 0.38095238095238093,
+        "heldWinsPer100RoundsDelta": 1.76204523107178
+      },
+      {
+        "case": "peak:xifang:balancedB",
+        "calibrationN": 33,
+        "holdN": 39,
+        "calibration": {
+          "lift": 0.4698622931967362,
+          "se": 0.13167429473280903
+        },
+        "held": {
+          "lift": 0.6210542354380113,
+          "se": 0.10447822698942108
+        },
+        "heldLowWinDelta": 0.3888888888888889,
+        "heldHighWinDelta": 0.47619047619047616,
+        "heldWinsPer100RoundsDelta": 3.1577456221121354
+      },
+      {
+        "case": "peak:xifang:pressure",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.6327021074548158,
+          "se": 0.13547847417105147
+        },
+        "held": {
+          "lift": 0.6584772615750589,
+          "se": 0.11846093358596405
+        },
+        "heldLowWinDelta": 0.16666666666666666,
+        "heldHighWinDelta": 0.4583333333333333,
+        "heldWinsPer100RoundsDelta": 1.1711711711711712
+      },
+      {
+        "case": "peak:xifang:longevity",
+        "calibrationN": 38,
+        "holdN": 34,
+        "calibration": {
+          "lift": 0.5733607776376299,
+          "se": 0.11258749630662547
+        },
+        "held": {
+          "lift": 0.5103060389753455,
+          "se": 0.13035816332079958
+        },
+        "heldLowWinDelta": 0.0,
+        "heldHighWinDelta": 0.4090909090909091,
+        "heldWinsPer100RoundsDelta": 0.8329789964413086
+      }
+    ],
+    "donghuang": [
+      {
+        "case": "peak:donghuang:balancedA",
+        "calibrationN": 136,
+        "holdN": 64,
+        "calibration": {
+          "lift": 0.6652983072389023,
+          "se": 0.060497488836282906
+        },
+        "held": {
+          "lift": 0.5734263808896958,
+          "se": 0.08042137155934259
+        },
+        "heldLowWinDelta": 0.23809523809523808,
+        "heldHighWinDelta": 0.3953488372093023,
+        "heldWinsPer100RoundsDelta": 2.0512000880643204
+      },
+      {
+        "case": "peak:donghuang:balancedB",
+        "calibrationN": 136,
+        "holdN": 64,
+        "calibration": {
+          "lift": 0.37101156612864106,
+          "se": 0.05214914018347684
+        },
+        "held": {
+          "lift": 0.5753142455396008,
+          "se": 0.08937919091868822
+        },
+        "heldLowWinDelta": 0.42105263157894735,
+        "heldHighWinDelta": 0.35555555555555557,
+        "heldWinsPer100RoundsDelta": 2.1480575307320473
+      },
+      {
+        "case": "peak:donghuang:shield",
+        "calibrationN": 136,
+        "holdN": 64,
+        "calibration": {
+          "lift": 0.6328159466365255,
+          "se": 0.07419242764552197
+        },
+        "held": {
+          "lift": 0.6555202050372744,
+          "se": 0.11436285149301234
+        },
+        "heldLowWinDelta": 0.058823529411764705,
+        "heldHighWinDelta": 0.40425531914893614,
+        "heldWinsPer100RoundsDelta": 0.9666482924140354
+      },
+      {
+        "case": "peak:donghuang:pressure",
+        "calibrationN": 136,
+        "holdN": 64,
+        "calibration": {
+          "lift": 0.3735360718259715,
+          "se": 0.06111076194167169
+        },
+        "held": {
+          "lift": 0.6293805460613084,
+          "se": 0.08921943904196426
+        },
+        "heldLowWinDelta": 0.21739130434782608,
+        "heldHighWinDelta": 0.5609756097560976,
+        "heldWinsPer100RoundsDelta": 1.5030976145489312
+      }
+    ],
+    "yuhuang": [
+      {
+        "case": "peak:yuhuang:balancedA",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.41624874426607716,
+          "se": 0.12004647475933711
+        },
+        "held": {
+          "lift": 0.4610077891436051,
+          "se": 0.10697703364828254
+        },
+        "heldLowWinDelta": 0.35294117647058826,
+        "heldHighWinDelta": 0.16666666666666666,
+        "heldWinsPer100RoundsDelta": 1.8706128341713546
+      },
+      {
+        "case": "peak:yuhuang:balancedB",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.4721119392611679,
+          "se": 0.09980747190401217
+        },
+        "held": {
+          "lift": 0.5532490039406412,
+          "se": 0.11685321608415482
+        },
+        "heldLowWinDelta": 0.23529411764705882,
+        "heldHighWinDelta": 0.2777777777777778,
+        "heldWinsPer100RoundsDelta": 2.243214802707135
+      },
+      {
+        "case": "peak:yuhuang:shield",
+        "calibrationN": 34,
+        "holdN": 38,
+        "calibration": {
+          "lift": 0.622689537149058,
+          "se": 0.12866567044078858
+        },
+        "held": {
+          "lift": 0.538148431479895,
+          "se": 0.13849008274022073
+        },
+        "heldLowWinDelta": 0.13333333333333333,
+        "heldHighWinDelta": 0.391304347826087,
+        "heldWinsPer100RoundsDelta": 0.6979601503981998
+      },
+      {
+        "case": "peak:yuhuang:pilgrimage",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.4939900599011282,
+          "se": 0.13000937540821147
+        },
+        "held": {
+          "lift": 0.5518081045518604,
+          "se": 0.11405876509140014
+        },
+        "heldLowWinDelta": 0.23529411764705882,
+        "heldHighWinDelta": 0.47368421052631576,
+        "heldWinsPer100RoundsDelta": 1.7218464809947132
+      }
+    ],
+    "kunpeng": [
+      {
+        "case": "peak:kunpeng:balancedA",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.5683559765377448,
+          "se": 0.1050316759975923
+        },
+        "held": {
+          "lift": 0.4581145417157604,
+          "se": 0.11032581356909102
+        },
+        "heldLowWinDelta": 0.21428571428571427,
+        "heldHighWinDelta": 0.2857142857142857,
+        "heldWinsPer100RoundsDelta": 2.4059321716520516
+      },
+      {
+        "case": "peak:kunpeng:balancedB",
+        "calibrationN": 35,
+        "holdN": 37,
+        "calibration": {
+          "lift": 0.6051071664061509,
+          "se": 0.12511044965146914
+        },
+        "held": {
+          "lift": 0.6908677392099785,
+          "se": 0.13199193161053285
+        },
+        "heldLowWinDelta": 0.29411764705882354,
+        "heldHighWinDelta": 0.5,
+        "heldWinsPer100RoundsDelta": 6.251035251246066
+      },
+      {
+        "case": "peak:kunpeng:hunt",
+        "calibrationN": 38,
+        "holdN": 34,
+        "calibration": {
+          "lift": 0.46255673742952963,
+          "se": 0.1173889884371922
+        },
+        "held": {
+          "lift": 0.38193795490523774,
+          "se": 0.11812895507592579
+        },
+        "heldLowWinDelta": 0.38461538461538464,
+        "heldHighWinDelta": 0.09523809523809523,
+        "heldWinsPer100RoundsDelta": 4.02220306553689
+      },
+      {
+        "case": "peak:kunpeng:pressure",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.2096567507347329,
+          "se": 0.11766718450122439
+        },
+        "held": {
+          "lift": 0.300362695985398,
+          "se": 0.10744216884771722
+        },
+        "heldLowWinDelta": 0.4,
+        "heldHighWinDelta": 0.12,
+        "heldWinsPer100RoundsDelta": 1.4177693761814747
+      }
+    ],
+    "hongjun": [
+      {
+        "case": "peak:hongjun:balancedA",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.7956806654712003,
+          "se": 0.13026369808256047
+        },
+        "held": {
+          "lift": 0.6396442492905807,
+          "se": 0.11745744911054494
+        },
+        "heldLowWinDelta": 0.16666666666666666,
+        "heldHighWinDelta": 0.4782608695652174,
+        "heldWinsPer100RoundsDelta": 1.9158331179579111
+      },
+      {
+        "case": "peak:hongjun:balancedB",
+        "calibrationN": 35,
+        "holdN": 37,
+        "calibration": {
+          "lift": 0.8106550662225849,
+          "se": 0.13593116005515002
+        },
+        "held": {
+          "lift": 1.367495285758356,
+          "se": 0.16591202868926042
+        },
+        "heldLowWinDelta": 0.23529411764705882,
+        "heldHighWinDelta": 0.75,
+        "heldWinsPer100RoundsDelta": 5.28972805128462
+      },
+      {
+        "case": "peak:hongjun:trinity",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 1.0245305557294557,
+          "se": 0.17982652326941348
+        },
+        "held": {
+          "lift": 1.1121022478372575,
+          "se": 0.2544838310624732
+        },
+        "heldLowWinDelta": 0.3076923076923077,
+        "heldHighWinDelta": 0.6956521739130435,
+        "heldWinsPer100RoundsDelta": 2.6941721204861024
+      },
+      {
+        "case": "peak:hongjun:longevity",
+        "calibrationN": 35,
+        "holdN": 37,
+        "calibration": {
+          "lift": 0.5274922053177029,
+          "se": 0.16898978026925326
+        },
+        "held": {
+          "lift": 0.5030273016866218,
+          "se": 0.16176949661039333
+        },
+        "heldLowWinDelta": 0.35294117647058826,
+        "heldHighWinDelta": 0.25,
+        "heldWinsPer100RoundsDelta": 0.8113360384060877
+      }
+    ],
+    "luohou": [
+      {
+        "case": "peak:luohou:balancedA",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.739358023410726,
+          "se": 0.13080345496985116
+        },
+        "held": {
+          "lift": 0.9428607868385614,
+          "se": 0.1395716118245059
+        },
+        "heldLowWinDelta": 0.7142857142857143,
+        "heldHighWinDelta": 0.4090909090909091,
+        "heldWinsPer100RoundsDelta": 5.49364613880743
+      },
+      {
+        "case": "peak:luohou:balancedB",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.5761975806191262,
+          "se": 0.12518927339527958
+        },
+        "held": {
+          "lift": 0.7117768050786366,
+          "se": 0.12758581741630012
+        },
+        "heldLowWinDelta": 0.5,
+        "heldHighWinDelta": 0.25,
+        "heldWinsPer100RoundsDelta": 2.981533569768864
+      },
+      {
+        "case": "peak:luohou:trinity",
+        "calibrationN": 35,
+        "holdN": 37,
+        "calibration": {
+          "lift": 0.6158627979205118,
+          "se": 0.14988838599709994
+        },
+        "held": {
+          "lift": 0.6221741490547954,
+          "se": 0.16958394506064106
+        },
+        "heldLowWinDelta": 0.35,
+        "heldHighWinDelta": 0.35294117647058826,
+        "heldWinsPer100RoundsDelta": 1.6403088823219427
+      },
+      {
+        "case": "peak:luohou:fire",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.5283928619231806,
+          "se": 0.10811117315273303
+        },
+        "held": {
+          "lift": 0.680126750062632,
+          "se": 0.11629692982732896
+        },
+        "heldLowWinDelta": 0.1111111111111111,
+        "heldHighWinDelta": 0.5882352941176471,
+        "heldWinsPer100RoundsDelta": 7.295482295482296
+      }
+    ],
+    "ao_bing": [
+      {
+        "case": "peak:ao_bing:balancedA",
+        "calibrationN": 38,
+        "holdN": 34,
+        "calibration": {
+          "lift": 0.1197375780124399,
+          "se": 0.11659911325409429
+        },
+        "held": {
+          "lift": -0.07610710056098346,
+          "se": 0.1684296230832804
+        },
+        "heldLowWinDelta": -0.07142857142857142,
+        "heldHighWinDelta": 0.0,
+        "heldWinsPer100RoundsDelta": -0.39439337192146184
+      },
+      {
+        "case": "peak:ao_bing:balancedB",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.09692096359907332,
+          "se": 0.06330635230336565
+        },
+        "held": {
+          "lift": -0.07466002029000851,
+          "se": 0.12685589863663527
+        },
+        "heldLowWinDelta": 0.0,
+        "heldHighWinDelta": -0.041666666666666664,
+        "heldWinsPer100RoundsDelta": -0.305451127819549
+      },
+      {
+        "case": "peak:ao_bing:thunder",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.0,
+          "se": 0.1282116221020478
+        },
+        "held": {
+          "lift": -0.052011718983694166,
+          "se": 0.08923636886662366
+        },
+        "heldLowWinDelta": 0.0,
+        "heldHighWinDelta": -0.05,
+        "heldWinsPer100RoundsDelta": -0.23424608167316818
+      },
+      {
+        "case": "peak:ao_bing:shield",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.0,
+          "se": 0.1020314687006971
+        },
+        "held": {
+          "lift": 0.23033377500814023,
+          "se": 0.11045047111734643
+        },
+        "heldLowWinDelta": 0.2777777777777778,
+        "heldHighWinDelta": 0.058823529411764705,
+        "heldWinsPer100RoundsDelta": 0.5353174723970135
+      }
+    ],
+    "wen_zhong": [
+      {
+        "case": "peak:wen_zhong:balancedA",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.38609778011968654,
+          "se": 0.13141029583140415
+        },
+        "held": {
+          "lift": 0.24319378791610502,
+          "se": 0.10810209268211951
+        },
+        "heldLowWinDelta": 0.2,
+        "heldHighWinDelta": 0.1,
+        "heldWinsPer100RoundsDelta": 0.5201113228129479
+      },
+      {
+        "case": "peak:wen_zhong:balancedB",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.8804079806073974,
+          "se": 0.14862739792443783
+        },
+        "held": {
+          "lift": 0.663492462937151,
+          "se": 0.12320185098077172
+        },
+        "heldLowWinDelta": 0.38461538461538464,
+        "heldHighWinDelta": 0.391304347826087,
+        "heldWinsPer100RoundsDelta": 3.1460313605772567
+      },
+      {
+        "case": "peak:wen_zhong:thunder",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.5968375231339467,
+          "se": 0.11416116244344816
+        },
+        "held": {
+          "lift": 0.7237453640502851,
+          "se": 0.11266936378453858
+        },
+        "heldLowWinDelta": 0.23529411764705882,
+        "heldHighWinDelta": 0.5789473684210527,
+        "heldWinsPer100RoundsDelta": 1.9532214799795518
+      },
+      {
+        "case": "peak:wen_zhong:pressure",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.3481586035159827,
+          "se": 0.111383220651286
+        },
+        "held": {
+          "lift": 0.4563163227298084,
+          "se": 0.11404197957037435
+        },
+        "heldLowWinDelta": 0.3,
+        "heldHighWinDelta": 0.25,
+        "heldWinsPer100RoundsDelta": 1.6112852664576804
+      }
+    ],
+    "niu_mowang": [
+      {
+        "case": "peak:niu_mowang:balancedA",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.2624314981266185,
+          "se": 0.14309608096460139
+        },
+        "held": {
+          "lift": 0.30257556920724715,
+          "se": 0.1323942975584564
+        },
+        "heldLowWinDelta": 0.375,
+        "heldHighWinDelta": 0.0,
+        "heldWinsPer100RoundsDelta": 1.1583401938269997
+      },
+      {
+        "case": "peak:niu_mowang:balancedB",
+        "calibrationN": 37,
+        "holdN": 35,
+        "calibration": {
+          "lift": 0.0566793936802088,
+          "se": 0.05506673935409515
+        },
+        "held": {
+          "lift": 0.20173770633942745,
+          "se": 0.10139943161198184
+        },
+        "heldLowWinDelta": 0.2727272727272727,
+        "heldHighWinDelta": 0.08333333333333333,
+        "heldWinsPer100RoundsDelta": 0.8828061270733256
+      },
+      {
+        "case": "peak:niu_mowang:fire",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.31486309999055306,
+          "se": 0.12316541610984051
+        },
+        "held": {
+          "lift": 0.41034335149535384,
+          "se": 0.10848475897010887
+        },
+        "heldLowWinDelta": 0.5,
+        "heldHighWinDelta": 0.045454545454545456,
+        "heldWinsPer100RoundsDelta": 2.986398580721467
+      },
+      {
+        "case": "peak:niu_mowang:shield",
+        "calibrationN": 35,
+        "holdN": 37,
+        "calibration": {
+          "lift": 0.3599095993261603,
+          "se": 0.09929083705778224
+        },
+        "held": {
+          "lift": 0.3143466894493958,
+          "se": 0.14323536535212456
+        },
+        "heldLowWinDelta": 0.0625,
+        "heldHighWinDelta": 0.23809523809523808,
+        "heldWinsPer100RoundsDelta": 0.9343703929642619
+      }
+    ],
+    "tang_sanzang": [
+      {
+        "case": "peak:tang_sanzang:balancedA",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.3844085018894474,
+          "se": 0.10542688113191344
+        },
+        "held": {
+          "lift": 0.3018752441209718,
+          "se": 0.09959948915493064
+        },
+        "heldLowWinDelta": 0.17647058823529413,
+        "heldHighWinDelta": 0.15789473684210525,
+        "heldWinsPer100RoundsDelta": 0.5506011830354267
+      },
+      {
+        "case": "peak:tang_sanzang:balancedB",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.4042795419337022,
+          "se": 0.10824816981339247
+        },
+        "held": {
+          "lift": 0.3815596901826517,
+          "se": 0.10961202616050093
+        },
+        "heldLowWinDelta": 0.4,
+        "heldHighWinDelta": 0.047619047619047616,
+        "heldWinsPer100RoundsDelta": 1.0043786661001546
+      },
+      {
+        "case": "peak:tang_sanzang:pilgrimage",
+        "calibrationN": 35,
+        "holdN": 37,
+        "calibration": {
+          "lift": 0.47584374064547186,
+          "se": 0.14804846376373565
+        },
+        "held": {
+          "lift": 0.2688496108073446,
+          "se": 0.12056138533715659
+        },
+        "heldLowWinDelta": 0.375,
+        "heldHighWinDelta": 0.0,
+        "heldWinsPer100RoundsDelta": 0.3529411764705881
+      },
+      {
+        "case": "peak:tang_sanzang:longevity",
+        "calibrationN": 36,
+        "holdN": 36,
+        "calibration": {
+          "lift": 0.05553223188165379,
+          "se": 0.12331681682789929
+        },
+        "held": {
+          "lift": 0.16348221111764616,
+          "se": 0.13512147884953027
+        },
+        "heldLowWinDelta": 0.06666666666666667,
+        "heldHighWinDelta": 0.14285714285714285,
+        "heldWinsPer100RoundsDelta": 0.16815877978305127
+      }
+    ]
+  }
+}

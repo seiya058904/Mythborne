@@ -349,7 +349,7 @@ describe('V7 status timing on seeded endless encounters', () => {
   }
 
   it('lets the monk use a basic ward, then takes the returned mark next round', () => {
-    const round = trial(50, 947831,
+    const round = trial(55, 947831,
       ['pangu', 'sun_wukong', 'sha_wujing', 'tang_sanzang', 'hou_yi', 'yang_jian'],
       ['qian_kun_ding', 'kaiti_axe', 'xuanyuan_sword', 'chaos_bell'],
       ['array_bagua', 'art_divine_focus', 'art_battle_drum', 'guard_jinguang']);
@@ -366,7 +366,7 @@ describe('V7 status timing on seeded endless encounters', () => {
     }
   });
 
-  it('lets the existing fire relay run before deploying the saved treasure after the array', () => {
+  it('lets the existing fire relay run before deploying the saved treasure', () => {
     const round = trial(75, 4345,
       ['niu_mowang', 'nezha', 'zhao_gongming', 'tieshan', 'hong_haier', 'jiang_ziya'],
       ['feng_huo_banner', 'zi_jin_gourd', 'jade_disc_fate', 'annihilation_mill'],
@@ -374,11 +374,11 @@ describe('V7 status timing on seeded endless encounters', () => {
     round();
     const second = round();
     expect(second.held).toContain('annihilation_mill');
-    expect(second.played).toEqual(['jade_disc_fate', 'zi_jin_gourd', 'jiang_ziya']);
+    expect(second.played).toEqual(['jade_disc_fate', 'jiang_ziya', 'zi_jin_gourd']);
     for (const kind of ['tailwind', 'kindling']) {
       expect(second.events).toContainEqual(expect.objectContaining({ type: 'status', kind, applied: false }));
     }
-    expect(round().played).toEqual(['array_wuxing', 'zhao_gongming']);
-    expect(round().played).toEqual(['annihilation_mill']);
+    expect(round().played).toEqual(['zhao_gongming','annihilation_mill']);
+    expect(round().played).toEqual(['art_battle_drum','tieshan']);
   });
 });

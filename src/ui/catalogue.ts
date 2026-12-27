@@ -146,7 +146,7 @@ export function sheet(s: SaveSlotData, k: Collection, id: string): Sheet {
       skills: [
         skill('普攻', d.basic, `回怒 ${d.basic.rageGain}`),
         skill('绝技', d.ultimate, `${d.ultimate.rageCost} 怒气`),
-        skill('专属技', d.exclusive.skill, `${cycle(d.exclusive.cost,d.exclusive.reusable)} · 战力 ${fmt(cardPower(s,k,id).tactic)}`),
+        skill('专属技', d.exclusive.skill, `${cycle(d.exclusive.cost,d.exclusive.reusable)}`),
         { title: '被动', name: d.passive.name, desc: getPassiveDescription(d.passive,o.awakened), scaled: false },
         { title:o.awakened?'证道神通':'证道解锁',...awakeningGift(id,o.skillLv), scaled: false },
         { title: '五行', name: ELEMENT_INFO[d.element].name, desc: ELEMENT_INFO[d.element].desc, scaled: false },
@@ -165,7 +165,7 @@ export function sheet(s: SaveSlotData, k: Collection, id: string): Sheet {
     if (a.healMaxHpRatio) lines.push(`治疗 ${percent(a.healMaxHpRatio*mult)} 气血`);
     if (a.shieldMaxHpRatio) lines.push(`护盾 ${percent(a.shieldMaxHpRatio*mult)} 气血`);
     const skills: Capability[] = [
-      { title: '宝术', name: t.activeName, desc: getTreasureActiveDescription(t,level,refine), detail: lines.join(' · '), extra: `${cycle(a.cost,a.reusable)} · 战力 ${fmt(cardPower(s,k,id).tactic)}`, scaled: true },
+      { title: '宝术', name: t.activeName, desc: getTreasureActiveDescription(t,level,refine), detail: lines.join(' · '), extra: `${cycle(a.cost,a.reusable)}`, scaled: true },
       { title: '被动', name: t.passiveName, desc: t.passiveDesc, detail: passive, scaled: false },
     ];
     return { stats: [['灵力',a.cost],['等级',level],['炼阶',refine,`${refine} 阶`]], skills, lore: t.lore, source: '前往「寻仙 · 启灵宝」开启灵宝匣获得（重复自动转修为）。' };

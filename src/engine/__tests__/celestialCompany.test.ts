@@ -94,7 +94,7 @@ describe('西方二圣与玉皇大帝',()=>{
     for(const u of allies) {
       expect(getStatus(u,'atk_down')||getStatus(u,'spd_down')).toBeUndefined();
       expect(!!getStatus(u,'sutra')).toBe(awakened);
-      expect(events.some(e=>e.type==='rage'&&e.targetUid===u.uid&&e.delta===12)).toBe(awakened);
+      expect(events.some(e=>e.type==='rage'&&e.targetUid===u.uid&&e.delta===20)).toBe(awakened);
       expect(events.some(e=>e.type==='shield'&&e.sourceUid===hero.uid&&e.targetUid===u.uid)).toBe(true);
     }
     for(const u of foes)expect(getStatus(u,'atk_up')).toBeUndefined();
@@ -180,7 +180,7 @@ describe('东皇钟与鲲鹏反击',()=>{
     hero.bastion=4;
     const events=executeArenaRound(state);
     expect(hero.bastion).toBe(4);
-    expect(events.filter(e=>e.type==='rage'&&e.targetUid===hero.uid&&e.delta===12)).toHaveLength(1);
+    expect(events.filter(e=>e.type==='rage'&&e.targetUid===hero.uid&&e.delta===20)).toHaveLength(1);
   });
 
   it('鲲鹏同人数先收残血后排，护盾足够就优先追击辅助',()=>{
@@ -246,10 +246,12 @@ describe('东皇钟与鲲鹏反击',()=>{
     play(state);
     hero.spd=250;
     hero.rage=35;
+    hero.crit=0;
     const hits=executeArenaRound(state).filter(e=>e.type==='damage');
     const miss=hits.findIndex(e=>e.dodged);
     expect(miss).toBeGreaterThanOrEqual(0);
     expect(hits.slice(miss+1).map(e=>[e.sourceUid,e.targetUid,e.isCounter])).toEqual([[hero.uid,foe.uid,true],[hero.uid,foe.uid,true]]);
+    expect(Math.abs(hits[miss+2].amount-2*hits[miss+1].amount)).toBeLessThanOrEqual(2);
     expect(getStatus(hero,'spd_up')).toBeUndefined();
     expect(hero.rage).toBe(35+6-12);
   });

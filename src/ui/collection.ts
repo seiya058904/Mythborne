@@ -63,11 +63,14 @@ function attributeRows(s:SaveSlotData, o:Entry, stats:Sheet['stats']) {
 
 /** Both profiles use one scale so the lengths remain comparable across rows. */
 function compareAxes(s:SaveSlotData, a:string, b:string) {
-  const profile=(id:string)=>assess(s.roster[id] ?? {id,level:1,stars:1,realm:0,skillLv:1}).profile;
+  const profile=(id:string)=>{
+    const {profile,total}=assess(s.roster[id] ?? {id,level:1,stars:1,realm:0,skillLv:1});
+    return Object.fromEntries(POWER_AXES.map(({key})=>[key,100*profile[key]/total]));
+  };
   const left=profile(a), right=profile(b);
   const ceiling=Math.max(1,...POWER_AXES.flatMap(({key})=>[left[key],right[key]]));
-  const side=(value:number)=>`<b>${fmt(value)}</b><i aria-hidden="true" style="--length:${100*value/ceiling}%"></i>`;
-  return `<div class="axis-duel" role="group" aria-label="五维战力对比">${POWER_AXES.map(({key,label,color})=>
+  const side=(value:number)=>`<b>${Math.round(value)}%</b><i aria-hidden="true" style="--length:${100*value/ceiling}%"></i>`;
+  return `<div class="axis-duel" role="group" aria-label="技能倾向对比">${POWER_AXES.map(({key,label,color})=>
     `<div style="--pigment:${color}">${side(left[key])}<strong>${label}</strong>${side(right[key])}</div>`).join('')}</div>`;
 }
 
@@ -161,7 +164,7 @@ export class CollectionView {
     return `<div class="entry-title">
       <div class="item-title ${o.name.length>5?'long-name':o.name.length>3?'mid-name':''}"><h2>${o.name}</h2>${seal(o.owned ? (o.slot >= 0 ? wornLabel[this.kind] : '已获') : '未得')}
         </div>
-      <span class="card-rating"><span>${o.owned?'':'初始'}战力</span><b data-power>${fmt(o.power)}</b></span>
+      <span class="card-rating" title="${o.kind==='deity'?'满级证道后达到固定战力。实战表现会随站位和阵容变化。':'战术指数计入全阵战力，部分被动需要搭配对应牌组。'}"><span>${o.owned?'':'初始'}${o.kind==='deity'?'战力':'战术指数'}</span><b data-power>${fmt(o.power)}</b></span>
       <div class="rank-line"><span>${o.caption}</span>${o.grade ? `<span class="stars" aria-label="${this.kind==='deity'?`${o.grade}星`:`炼阶${o.grade}阶`}">${[1,2,3,4,5].map(n=>`<i class="${n<=o.grade?'lit':''}">${icon('star')}</i>`).join('')}</span>` : ''}</div>
     </div>`;
   }
@@ -216,7 +219,7 @@ export class CollectionView {
     const left = sheet(s,k,a), right = sheet(s,k,b);
     const row = (l: string,r: string) => `<div class="duet"><div>${l}</div><div>${r}</div></div>`;
     const hero = (o:Entry,side:string) => `<div class="duet-face" style="--tier:${o.color}">${portrait(gl,k,o.id,'relic',o.awakened)}</div>
-      <div class="face-label"><small>${side} · ${o.where || (o.owned?'已拥有':'未解锁')}</small><strong>${o.name}</strong>${powerMark(o.power)}</div>`;
+      <div class="face-label"><small>${side} · ${o.where || (o.owned?'已拥有':'未解锁')}</small><strong>${o.name}</strong>${powerMark(o.power,o.kind==='deity'?'战力':'战术指数')}</div>`;
     const summary = (o:Entry) => `<p>${o.caption}</p>${o.tags.join(' · ')}`;
     const stats = right.stats.map(([label,n,formatted],i) => {
       const [,v,display] = left.stats[i];

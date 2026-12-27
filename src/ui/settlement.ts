@@ -91,7 +91,7 @@ function advice(s:SaveSlotData,stage:StageDef,r:BattleSummaryReport,links:Map<st
       hint='五行造化阵与兵主加持已在牌库，可减少守御神将，让强攻和五行连携破盾。';
     }
     hint=`敌方攻击已增加 ${pressure}%。`+(r.rounds>=THUNDER_START_ROUND
-      ? `本轮雷劫为气血上限的 ${Math.round(thunderRatio(r.rounds)*100)}%，无视护盾。`
+      ? `本轮雷劫为气血上限的 ${Math.round(thunderRatio(r.rounds)*100)}%，双方清盾，雷劫阵亡无法复活。`
       : '')+hint;
   } else if(reserves>0) hint=`可从候补再选 ${reserves} 名神将上阵。`;
   const growth=[...dead,...r.unitReports.filter(u=>u.alive)]
@@ -203,6 +203,7 @@ export function settlement(s:SaveSlotData,gl:GlEngine,stage:StageDef,result:Resu
           <div class="verdict-crown" aria-hidden="true"><i></i>${Array.from({length:10},(_,i)=>`<b style="--ray:${(i*36)-18}deg;--wait:${285+i%3*61}ms"></b>`).join('')}</div>
           <h2>${label}</h2>
           <span>第 ${r.rounds} 轮　·　${survived} / ${r.unitReports.length} 名神将在阵</span>
+          ${r.judgment ? `<span>天道裁决 · ${r.judgment==='lot'?'双方血量持平，抽签定胜负':'按落雷前全队平均气血比例定胜负'}</span>` : ''}
           <div class="round-facts">${counts.map(([k,n])=>`<span>${k} <b>${n}</b></span>`).join('')}</div>
         </div>
         <section class="outcome-rewards">

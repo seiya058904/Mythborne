@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { deityAspect } from '../../data/apotheosis';
 import { PLAYABLE_DEITY_IDS, SUMMON_DEITY_IDS } from '../../data/deities';
 import { ALL_TREASURE_IDS } from '../../data/treasures';
-import { availableGrowth, forecastGrowth, purchaseGrowth } from '../growth';
+import { trainTeam, teamTraining, availableGrowth, forecastGrowth, purchaseGrowth } from '../growth';
 import { advanceGrowth, deityGrowthMultiplier, growthCost, growthTotalCost } from '../progression';
 import { createFreshSave, migrateSaveSlot } from '../saveManager';
 import { ascend, trialStatus } from '../trials';
@@ -124,4 +124,35 @@ describe('修行报价与证道门槛',()=>{
       expect(restored.daoSource).toBe(15);
     });
   }
+});
+
+describe('布阵修行',()=>{
+  it('预览不扣款，存档失败回滚，重复确认不二次扣款',()=>{
+    const s=createFreshSave(0),original=structuredClone(s);
+    const quote=teamTraining(s)!;
+    expect(quote.reserves).toBe(false);
+    expect(s).toEqual(original);
+    expect(trainTeam(s,quote,()=>false)).toBe(false);
+    expect(s).toEqual(original);
+    expect(trainTeam(s,quote,()=>true)).toBe(true);
+    expect(trainTeam(s,quote,()=>true)).toBe(false);
+    expect(s.gold).toBe(original.gold-quote.cost);
+    expect(s.formation).toEqual(original.formation);
+    for(const x of quote.steps)expect((x.kind==='deity'?s.roster:s.treasures)[x.id].level).toBe(x.target);
+  });
+  it('主队与候补分开购买，不自动消耗道源',()=>{
+    const s=createFreshSave(0);
+    s.formation[0]=null;
+    s.gold=500000;
+    s.daoSource=50;
+    expect(trainTeam(s,teamTraining(s)!,()=>true)).toBe(true);
+    expect(s.roster.nezha.level).toBe(2);
+    const bench=teamTraining(s)!;
+    expect(bench.reserves).toBe(true);
+    expect(trainTeam(s,bench,()=>true)).toBe(true);
+    expect(s.roster.nezha.level).toBe(50);
+    expect(s.roster.nezha.awakened).toBeFalsy();
+    expect(s.daoSource).toBe(50);
+    expect(teamTraining(s)).toBeNull();
+  });
 });

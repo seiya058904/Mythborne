@@ -11,13 +11,14 @@ export {
   earnsDuoRefund,
 } from '../../src/engine/battleEngine';
 
+// Archived research keeps the original display ledger for reproducible comparisons.
 export {
   deityPower,
   treasurePower,
   cardPower,
   tacticPower,
   formationPower,
-} from '../../src/engine/power';
+} from '../../src/engine/legacyPower';
 
 export { assess, AXES } from '../../src/engine/skillValue';
 export { corePressure, LINK, DUEL, RESERVE } from '../../src/engine/battleLinks';

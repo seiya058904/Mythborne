@@ -50,7 +50,7 @@ export const CHAMPIONS: Record<string, DeityDef> = {
     baseStats: { hp: 1770, atk: 237, def: 109, spd: 114, crit: .21, critDmg: 1.72 },
     passive: {
       key: 'wen_zhong_thunder', name: '雷部点将',
-      desc: '每轮己方首次触发水雷感电时，全队回复12点怒气。',
+      desc: '每轮己方首次触发水雷感电时，全队回复8点怒气。',
     },
     basic: {
       id: 'wen_zhong_basic', name: '惊雷鞭', kind: 'basic', target: 'any_enemy',
@@ -60,9 +60,9 @@ export const CHAMPIONS: Record<string, DeityDef> = {
     },
     ultimate: {
       id: 'wen_zhong_ult', name: '九天应元·普化神雷', kind: 'ultimate', target: 'all_enemies',
-      desc: '神雷轰击全体，造成{power}雷伤，对已有感电的目标增伤25%。削减16点怒气，施加感电2轮。',
+      desc: '神雷轰击全体，造成{power}雷伤，对已有感电的目标增伤25%。削减10点怒气，施加感电2轮。',
       rageGain: 0, rageCost: 100, power: 2.56, vfx: 'thunder_judgment', propId: 'prop_thunder_whip',
-      rageDrain: 16, bonusPerStatus: { kind: 'shock', mult: .25 }, statuses: [{ kind: 'shock', turns: 2, value: 1 }],
+      rageDrain: 10, bonusPerStatus: { kind: 'shock', mult: .25 }, statuses: [{ kind: 'shock', turns: 2, value: 1 }],
     },
     exclusive: {
       cost: 2, subtitle: '双鞭夺势 · 驱散眩晕',
@@ -114,7 +114,7 @@ export const CHAMPIONS: Record<string, DeityDef> = {
     baseStats: { hp: 1780, atk: 192, def: 111, spd: 113, crit: .14, critDmg: 1.55 },
     passive: {
       key: 'tang_sanzang_sutra', name: '清心梵音',
-      desc: '每轮为首名因眩晕或封法受阻的队友解控并蓄势1层（下次绝技或专属威力+8%，含自身）。治疗招式赠净衣，挡1次敌将减益并返还戒印，均持续2轮。下招命中消印可驱散1个增益并窃取至多25怒。',
+      desc: '每轮为首名因眩晕或封法受阻的队友解控并蓄势1层（下次绝技或专属威力+8%，含自身）。普攻赠2轮净衣，绝技赠1轮净衣，挡1次敌将减益并返还2轮戒印。下招命中消印可驱散1个增益并窃取至多25怒。',
     },
     basic: {
       id: 'tang_sanzang_basic', name: '紫金钵·甘露', kind: 'basic', target: 'lowest_ally',
@@ -124,9 +124,9 @@ export const CHAMPIONS: Record<string, DeityDef> = {
     },
     ultimate: {
       id: 'tang_sanzang_ult', name: '大乘心经·渡厄', kind: 'ultimate', target: 'all_allies',
-      desc: '经文护佑全队，以唐僧攻击力的{healRatio}治疗，净化2个减益，各蓄势1层并获2轮净衣与15%减伤。此后2轮，每轮末恢复各自气血上限的12%。',
+      desc: '经文护佑全队，以唐僧攻击力的{healRatio}治疗，净化2个减益，各蓄势1层并获1轮净衣与10%减伤。此后2轮，每轮末恢复各自气血上限的7%。',
       rageGain: 0, rageCost: 100, power: 0, vfx: 'golden_bell', propId: 'prop_khakkhara',
-      healRatio: 1.84, cleanseCount: 2, allyStatuses: [{ kind:'def_up', turns:2, value:.15 }, { kind: 'regen', turns: 2, value: .12 }, { kind:'sutra', turns:2, value:1 }],
+      healRatio: 1.84, cleanseCount: 2, allyStatuses: [{ kind:'def_up', turns:1, value:.10 }, { kind: 'regen', turns: 2, value: .07 }, { kind:'sutra', turns:1, value:1 }],
     },
     exclusive: {
       cost: 1, subtitle: '紧箍咒 · 封法破绽',
@@ -147,7 +147,7 @@ export const CHAMPIONS: Record<string, DeityDef> = {
 export const AWAKENING_GIFTS: Record<string, { name: string; desc: string }> = {
   xifang: {
     name: '莲开净土',
-    desc: '绝技和专属技为全队回复12点怒气并施加2轮净衣，各抵挡1次减益，给施术者留下戒印。',
+    desc: '绝技和专属技为全队回复20点怒气并施加2轮净衣，各抵挡1次减益，给施术者留下戒印。',
   },
   donghuang: {
     name: '混沌钟鸣',
@@ -159,19 +159,19 @@ export const AWAKENING_GIFTS: Record<string, { name: string; desc: string }> = {
   },
   kunpeng: {
     name: '逍遥游',
-    desc: '闪避后的普攻反击改为连击2次，第二击不另选目标。',
+    desc: '闪避后的普攻反击改为连击2次，第二击威力翻倍，不另选目标。',
   },
   hongjun: {
     name: '以身合道',
-    desc: '开战时全队回复15点怒气，额外获得2层天道。满5层后，绝技和专属技的直接伤害无视护盾。',
+    desc: '开战时全队回复25点怒气，额外获得2层天道。满5层后，绝技和专属技的直接伤害无视护盾。',
   },
   luohou: {
     name: '无相重生',
-    desc: '每场首次受到致命伤时满血复生。复生后伤害再提高50%，与以杀证道相加。',
+    desc: '每场首次受到致命伤时满血复生并回满怒气。每轮前2次吸血溢出时，为气血比例最低的另一名队友回复18怒并提供等量护盾，最多为罗睺气血上限的40%，持续2轮。复生后伤害再提高50%，与以杀证道相加。',
   },
   pangu: {
     name: '开天清浊',
-    desc: '绝技或专属技命中后，对存活目标追加出手护盾值50%的真伤，保留护盾。装备开天斧时改为耗尽出手护盾，追加其150%的穿盾真伤。',
+    desc: '开场获得2层开天劲，并为其他队友加盘古气血上限15%的护盾，持续2轮。每轮首次扛住招式直伤，自身获得22%气血上限的护盾，并为其他队友施加盘古气血上限27%的护盾，持续2轮。绝技或专属技命中后，对存活目标追加出手护盾值80%的真伤，保留护盾。装备开天斧时改为耗尽出手护盾，追加其150%的穿盾真伤。',
   },
   nuwa: {
     name: '五色还魂',
@@ -183,15 +183,15 @@ export const AWAKENING_GIFTS: Record<string, { name: string; desc: string }> = {
   },
   xingtian: {
     name: '断首犹战',
-    desc: '每场首次受伤后仍在阵且气血不高于50%时，净化自身全部减益、回满怒气并获得2轮不屈（抵挡1次致命伤并恢复24%气血）。此外，被动反击每轮上限提升至2次。',
+    desc: '每场首次受伤后仍在阵且气血不高于50%时，净化自身全部减益、回满怒气并获得2轮不屈（抵挡1次致命伤并恢复24%气血）。此外，被动反击每轮上限提升至2次，每次反击后自身回22怒。',
   },
   hou_yi: {
     name: '逐日穿心',
-    desc: '绝技对每名敌人的第三箭无视护盾。这一箭和专属技命中后，追加目标已损气血25%的穿盾真实伤害，最高为后羿攻击力的175%。',
+    desc: '绝技对每名敌人的第三箭无视护盾。这一箭和专属技命中后，追加目标已损气血35%的穿盾真实伤害，最高为后羿攻击力的650%。',
   },
   baize: {
     name: '万妖尽录',
-    desc: '每轮己方神将第一次用招式命中带破绽的敌人时，该段必定暴击。每名敌人独立计算。',
+    desc: '每轮己方神将第一次用招式命中带破绽的敌人时，该段必定暴击并增伤35%。每名敌人独立计算。',
   },
   ao_bing: {
     name: '逆鳞潮返',
@@ -203,19 +203,19 @@ export const AWAKENING_GIFTS: Record<string, { name: string; desc: string }> = {
   },
   yuanshi: {
     name: '万炁归宗',
-    desc: '绝技或专属技每驱散1个增益，全队回复8点怒气，每次出招至多24点。若未驱散，则改为全队回复12点怒气并给主目标施加40%破绽，持续2轮。',
+    desc: '开场全队回怒提高至50点。绝技或专属技每驱散1个增益，全队回复12点怒气，每次出招至多36点。若未驱散，则改为全队回复18点怒气并给主目标施加40%破绽，持续2轮。',
   },
   sun_wukong: {
     name: '余势追山',
-    desc: '绝技三棒途中击倒敌人，余棒转攻下一名敌人并先为其附加至多2层斗痕（5轮）。打出第三棒后，全队获得孙悟空攻击力90%的护盾，持续2轮。',
+    desc: '绝技三棒途中击倒敌人，余棒转攻下一名敌人并先为其附加至多2层斗痕（5轮）。第三棒命中时，对其余敌人各造成135%攻击力的真实伤害。打出第三棒后，全队获得孙悟空攻击力165%的护盾，持续2轮。',
   },
   nezha: {
     name: '莲火渡厄',
-    desc: '绝技或专属技命中已有灼烧的敌人时，净化全队1个减益，为气血比例最低的队友施加其气血上限25%的护盾，持续2轮。每次出招只触发1次。',
+    desc: '绝技或专属技命中灼烧敌人时（含本招点燃），净化全队1个减益，为气血比例最低的队友回复24点怒气并施加其气血上限40%的护盾，持续2轮。每次出招只触发1次。',
   },
   yang_jian: {
     name: '天眼截命',
-    desc: '绝技与专属技优先锁定本轮将施放绝技的敌人（后排优先），命中此类目标或首领时附加25%破绽2轮（拦截绝技时另削减45点怒气并封法1轮，首领转为降攻破甲）；此外，每次施放绝技或专属技命中后，向同列另一名存活敌人追加雷系真实伤害，威力随技能等级提升。',
+    desc: '绝技与专属技命中削20怒并降低目标24%攻击2轮，优先锁定本轮将施放绝技的敌人（后排优先），命中此类目标或首领时附加25%破绽2轮（拦截绝技时改为削减45点怒气并封法1轮，首领转为降攻破甲）；此外，每次施放绝技或专属技命中后，向同列另一名存活敌人追加雷系真实伤害，无视护盾并削25怒、降攻24%两轮。无同列敌人时仅将穿盾伤害打回存活的原目标，威力随技能等级提升。',
   },
   jiang_ziya: {
     name: '封神点将',
@@ -223,7 +223,7 @@ export const AWAKENING_GIFTS: Record<string, { name: string; desc: string }> = {
   },
   guanyin: {
     name: '观自在',
-    desc: '观音成功净化时，为目标恢复已损气血的35%并叠加1层蓄势（同一次净化移除多个减益只触发1次）。',
+    desc: '观音成功净化时，为目标恢复已损气血的22%并叠加1层蓄势（同一次净化移除多个减益只触发1次）。',
   },
   leizhenzi: {
     name: '风雷成网',
@@ -235,7 +235,7 @@ export const AWAKENING_GIFTS: Record<string, { name: string; desc: string }> = {
   },
   yunxiao: {
     name: '九曲移星',
-    desc: '每次以招式削减敌方怒气时，将实际削减量的一半转给另一名怒气最高且未满怒的队友。',
+    desc: '每次以招式削减敌方怒气时，将实际削减量的三分之一转给另一名怒气最高且未满怒的队友，每轮至多2次。',
   },
   zhao_gongming: {
     name: '玄坛散财',
@@ -243,23 +243,23 @@ export const AWAKENING_GIFTS: Record<string, { name: string; desc: string }> = {
   },
   shen_gongbao: {
     name: '北海牵魂',
-    desc: '施放绝技或专属技后，若主目标仍在阵，将其降攻、破甲和封法扩散给其余敌人，保留剩余轮数。首领的封法转为降攻破甲。',
+    desc: '施放绝技或专属技后，若主目标仍在阵，将其降攻、破甲和封法扩散给同排其他敌人，至多1轮。首领的封法转为降攻破甲。',
   },
   wen_zhong: {
     name: '雷狱问罪',
-    desc: '绝技或专属技每命中1名出招前已感电的敌人，闻仲回复12点怒气，封法该目标1轮。首领的封法转为降攻破甲。',
+    desc: '绝技或专属技每命中1名出招前已感电的敌人，闻仲回复6点怒气，封法该目标1轮。首领的封法转为降攻破甲。',
   },
   zhu_bajie: {
     name: '净坛吞厄',
-    desc: '在前排反击后，吞掉自身全部减益。每吞掉1个，恢复自身气血上限的12%，额外回复15点怒气。',
+    desc: '在前排反击后，吞掉自身全部减益。每吞掉1个，恢复自身气血上限的8%，额外回复10点怒气。',
   },
   sha_wujing: {
     name: '罗汉护渡',
-    desc: '每轮开始，自身护盾生效后，将当前护盾等量复制给气血比例最低的另一名队友（2轮），并为其叠加1层蓄势。',
+    desc: '每轮开始，自身护盾生效后，将当前护盾的35%复制给气血比例最低的另一名队友（2轮），并为其叠加1层蓄势。',
   },
   hong_haier: {
     name: '薪火不灭',
-    desc: '施放绝技或专属技后，立即对全体敌人按35%威力额外结算灼烧伤害1次。不消耗持续轮数，不触发轮末回怒。',
+    desc: '施放绝技或专属技后，立即对全体敌人按165%威力额外结算灼烧伤害1次。不消耗持续轮数，不触发轮末回怒。',
   },
   tieshan: {
     name: '太阴借风',

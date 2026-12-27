@@ -1,12 +1,12 @@
 import { deityAspect } from '../data/apotheosis';
 import { AWAKENING_GIFTS, BOSS_DRAIN_LIMIT, CREATION_MAX } from '../data/ascendantSkills';
-import { awakeningGift, DEITIES, DEMON, demonFury, DEITY_PATH_INFO, ELEMENT_INFO, getBattleSkillDescription, getPassiveDescription } from '../data/deities';
+import { awakeningGift, SWORD_DAMAGE_PERCENT, SWORD_DRAIN, DEITIES, DEMON, demonFury, DEITY_PATH_INFO, ELEMENT_INFO, getBattleSkillDescription, getPassiveDescription } from '../data/deities';
 import { SECRET_SCROLLS } from '../data/scrolls';
 import { TREASURES, formatTreasurePassiveValue } from '../data/treasures';
 import { DUEL, duelPenetration, LINK, RESERVE } from '../engine/battleLinks';
 import { HAND_LIMIT, PLAYS_PER_ROUND } from '../engine/handRules';
 import { isDebuff } from '../engine/status';
-import { THUNDER_START_ROUND, enemyAttackBonus, thunderRatio } from '../engine/limits';
+import { THUNDER_START_ROUND, recoveryFactor, enemyAttackBonus, thunderRatio } from '../engine/limits';
 import { BOND, hasBond } from '../engine/bonds';
 import type { GlEngine } from '../render/glEngine';
 import type { LifeTrail } from '../render/lifeTrail';
@@ -177,7 +177,7 @@ function statusDetail(s:StatusEffect,state?:BattleState) {
     case 'burn': detail='每轮末每层造成目标气血上限 5.5% 的基础真伤，受施加时攻击力限制，可由灵宝增幅。可触发熔甲或崩岩。'; break;
     case 'shock': detail='可触发雷震子的传导与土系「震岳崩岩」。水雷感电需要潮湿。'; break;
     case 'wet': detail='可触发雷系「水雷感电」与木系「灵木滋养」'; break;
-    case 'sword_mark': detail='通天的绝技或专属技可引爆剑印，每层造成其攻击力 85% 的真实伤害'; break;
+    case 'sword_mark': detail=`通天的绝技或专属技可引爆剑印，每层造成其攻击力 ${SWORD_DAMAGE_PERCENT}% 的真实伤害，引爆至少 2 层削 ${SWORD_DRAIN} 怒`; break;
     case 'weak_spot': detail=`受到的直接伤害 +${percent(value)}%`; break;
     case 'atk_up': detail=`攻击力 +${percent(value)}%`; break;
     case 'atk_down': detail=`攻击力 -${percent(value)}%`; break;
@@ -450,7 +450,7 @@ export function updateBoss(st:BattleState,visible:VisibleUnit[],trails?:Readonly
   markup(document.getElementById('boss-phase-txt'),maxPhase>1?`${b.bossPhase} 阶`:'');
 }
 
-export function currentCardDetail(c:CombatCardInstance,p:CardPlayPreview,armed:boolean,canTuck:boolean,power:number,used=false) {
+export function currentCardDetail(c:CombatCardInstance,p:CardPlayPreview,armed:boolean,canTuck:boolean,used=false) {
   const source=c.category==='treasure'?TREASURES[c.sourceId]?.name:
     c.category==='deity'?DEITIES[c.sourceId]?.name:undefined;
   const prefix=source&&!c.name.includes(source)&&!c.desc.includes(source)?source+' · ':'';
@@ -458,7 +458,7 @@ export function currentCardDetail(c:CombatCardInstance,p:CardPlayPreview,armed:b
   const summary=trigger && c.desc.includes(trigger) && p.summaryText.endsWith(trigger)?'':p.summaryText;
   const grouped=summary.replace(/【[^】]+】|（[^）]+）/gu,'<span>$&</span>');
   return `<section class="card-preview-callout ${p.playable?'':'locked'} ${armed?'armed':''}">
-    <header>${seal(kinds[c.category])}<b>${c.name}</b><span>${c.cost} 灵力 · ${c.reusable?'循环':'消耗'}<b class="preview-rating">战力 ${fmt(power)}</b></span></header>
+    <header>${seal(kinds[c.category])}<b>${c.name}</b><span>${c.cost} 灵力 · ${c.reusable?'循环':'消耗'}</span></header>
     <div class="preview-copy" tabindex="0">
       ${p.playable?'':'<strong>'+(p.reason||'暂时无法出牌')+'</strong>'}
       <p>${prefix?'<b>'+prefix+'</b>':''}${formatSkillText(c.desc)}</p>
@@ -486,8 +486,9 @@ export function battleOrders(s:BattleState,eff:LiveEffects,units:VisibleUnit[],s
   const zhaoPlayer=s.units.some(u=>u.team==='player'&&u.deityId==='zhao_gongming'&&u.alive);
   const zhaoEnemy=s.units.some(u=>u.team==='enemy'&&u.deityId==='zhao_gongming'&&u.alive);
   return `<div class="orders-intro"><b>${stage.chapter===6?'':stage.id+' · '}${stage.name}</b><p>${stage.tacticalTip}</p>
-    <p class="caution">第 ${THUNDER_START_ROUND} 轮起，轮末雷劫无视护盾和防御。我方每人损失气血上限的 10%，每轮多扣 10%，最高 90%。</p>
-    <p class="caution">${s.round>=THUNDER_START_ROUND?`本轮雷劫 ${Math.round(100*thunderRatio(s.round))}%，敌攻 +${Math.round(enemyAttackBonus(s.round)*100)}%。`:'同时敌攻 +10%，加成逐轮翻倍，最高 +5120%。'}</p>
+    <p class="caution">第 ${THUNDER_START_ROUND} 轮起，轮末雷劫清除双方护盾，按气血上限扣血，无法免死或复活雷劫亡者。第 39 轮禁疗、禁盾，雷劫达 100%。</p>
+    <p class="caution">同归于尽时，落雷前全队平均剩余气血比例更高者胜，阵亡计零。相同则双方各半机会。</p>
+    <p class="caution">${s.round>=THUNDER_START_ROUND?`本轮雷劫 ${Math.round(100*thunderRatio(s.round))}%，恢复与新盾 −${Math.round(100*(1-recoveryFactor(s.round)))}%，敌攻 +${Math.round(enemyAttackBonus(s.round)*100)}%。`:'同时敌攻 +10%，加成逐轮翻倍，最高 +5120%。'}</p>
     ${endlessDecay?`<p class="caution">无尽压制（第 ${s.round} 轮）：敌方随从治疗与护盾已衰减 ${endlessDecay}%</p>`:''}
     ${zhaoPlayer?`<p>我方赵公明财气：${s.zhaoWealthStacks}/6 层（全队增攻 +${Math.min(18,Math.floor(s.zhaoWealthStacks/2)*6)}%，满 2 层可供专属技赐予不屈）</p>`:''}
     ${zhaoEnemy?`<p class="caution">敌方赵公明财气：${s.enemyWealthStacks??0}/6 层（敌阵增攻 +${Math.min(18,Math.floor((s.enemyWealthStacks??0)/2)*6)}%）</p>`:''}</div>
@@ -534,12 +535,12 @@ export function battleDossier(u:BattleUnit,d:VisibleUnit,gl:GlEngine,st?:BattleS
     <span class="effect-rule">全队增攻 +${Math.min(18,Math.floor(wealth/2)*6)}%（满 2 层可供专属技赐予不屈）</span></div>`:'';
   const malice=st?.units.some(other=>other.team===u.team && other.deityId==='luohou' && alive(other));
   const lasting=[
-    d.daoStacks&&['天道 '+d.daoStacks+'/5','攻击 +'+d.daoStacks*(u.deityId==='hongjun'?10:6)+'% · 气血上限 +'+fmt(d.daoVitality??0)],
+    d.daoStacks&&['天道 '+d.daoStacks+'/5','攻击 +'+d.daoStacks*(u.deityId==='hongjun'?15:10)+'% · 气血上限 +'+fmt(d.daoVitality??0)],
     u.deityId==='luohou'&&st&&['以杀证道','本轮增伤 +'+demonFury(st.round)+'%'],
     d.demonCount&&['魔威 '+d.demonCount+'/'+DEMON.cap,'伤害 +'+DEMON.soul*d.demonCount+'%'],
     d.demonReborn&&['无相重生','已满血复生 · 伤害 +50%'],
-    d.swordWill&&['剑势 '+d.swordWill+'/4','攻击 +'+d.swordWill*24+'%'],
-    d.bastion&&['开天劲 '+d.bastion+'/4','攻击 +'+d.bastion*14+'% · 减伤 '+d.bastion*4+'% · 穿防 '+d.bastion*15+'%'],
+    d.swordWill&&['剑势 '+d.swordWill+'/4','攻击 +'+d.swordWill*18+'%'],
+    d.bastion&&['开天劲 '+d.bastion+'/4','攻击 +'+d.bastion*18+'% · 减伤 '+d.bastion*5+'% · 穿防 '+d.bastion*15+'%'],
     d.vitalityBonus&&['老君延寿','气血上限 +'+fmt(d.vitalityBonus)],
   ].map(pair=>pair?`<div class="effect-line long"><strong class="effect-name">${icon('star')}${pair[0]}</strong><span class="effect-rule">${pair[1]} · 本场有效</span></div>`:'').join('');
   const creation=d.creationStacks?`<div class="effect-line long"><strong class="effect-name">${icon('heart')}造化 ${d.creationStacks}/${CREATION_MAX}</strong>

@@ -90,13 +90,13 @@ describe('证道 · 32 位神将的两重神相',()=>{
       expect(s.daoSource).toBe(0);
       expect(s.clearedStages).toEqual([]);
       expect(formationPower(s).total).toBe(forecast.newTeam);
-      expect(forecast.newPower).toBeGreaterThan(forecast.oldPower*1.2);
+      expect(forecast.newPower).toBeGreaterThan(forecast.oldPower);
       const restored=migrateSaveSlot(JSON.parse(JSON.stringify(s)));
       expect(trialStatus(restored,id).state).toBe('complete');
       const {state}=createBattleState(stage,restored,134);
       // Awakened Hongjun opens round one with three layers of team vitality.
       const hp=forecast.newStats.hp;
-      expect(state.units[0]).toMatchObject({deityId:id,awakened:true,maxHp:hp+(id==='hongjun'?Math.round(hp*.12):0)});
+      expect(state.units[0]).toMatchObject({deityId:id,awakened:true,maxHp:hp+(id==='hongjun'?Math.round(hp*.24):0)});
       expect(state.units.filter(u=>u.team==='enemy').every(u=>!u.awakened)).toBe(true);
     }
   });

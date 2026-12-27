@@ -1,3 +1,4 @@
+import { PEAK_DEITY_POWER } from '../peakPowerCalibration';
 import { describe, expect, it } from 'vitest';
 import { CAMPAIGN_STAGES, buildEndlessStage } from '../../data/campaign';
 import { DEITIES, PLAYABLE_DEITY_IDS } from '../../data/deities';
@@ -106,7 +107,8 @@ describe('V6.1 Task 2: Audit bug regressions (MB-AUD-001..015)', () => {
     expect(eventsOf(events, 'status').some((e) => e.targetUid === aobing.uid && e.label === '流沙渡厄')).toBe(true);
     expect(eventsOf(events, 'damage').some((e) => e.sourceUid === aobing.uid && e.bonusLabel === '潮返')).toBe(true);
     expect(getStatus(aobing, 'reserve')?.stacks).toBeGreaterThanOrEqual(1);
-    expect(getStatus(aobing, 'atk_up')?.value).toBe(0.15);
+    expect(eventsOf(events, 'status').some(e=>e.targetUid===aobing.uid && e.statusesAfter?.some(s=>s.kind==='atk_up' && s.value===.10 && s.turns===1))).toBe(true);
+    expect(getStatus(aobing, 'atk_up')).toBeUndefined();
     expect(getStatus(ox, 'wet')).toBeDefined();
     expect(getStatus(ox, 'def_down')?.value).toBe(0.15);
   });
@@ -455,10 +457,10 @@ describe('V6.1 Task 3 & Task 4: Balance mechanics, power calibration & copy accu
     expect(getStatus(tongtian, 'reserve')?.stacks).toBeGreaterThanOrEqual(1);
   });
 
-  it('Origin Four-Saint buffs: Pangu 30% shield/24% DR/50% axe, Yuanshi team buffs+fallback rage, Laojun AoE debuffs+elixir, Nuwa +35 rage revive', () => {
-    // 1. Pangu opening shield 30%
+  it('Origin Four-Saint buffs: Pangu 45% shield/24% DR/50% axe, Yuanshi team buffs+fallback rage, Laojun AoE debuffs+elixir, Nuwa +35 rage revive', () => {
+    // 1. Pangu opening shield 45%
     const pg = makeFixture(['pangu'], [{ deityId: 'enemy_yaksha', slot: 3, level: 10, hpMult: 180, atkMult: 0.2 }]);
-    expect(getShieldTotal(pg.allies[0])).toBe(Math.round(pg.allies[0].maxHp * 0.30));
+    expect(getShieldTotal(pg.allies[0])).toBe(Math.round(pg.allies[0].maxHp * 0.45));
 
     // 2. Yuanshi ult grants full-team atk_up 0.20 + crit_up 0.15 + fallback +12 rage when no enemy buffs
     const ys = makeFixture(['yuanshi', 'tongtian'], [{ deityId: 'enemy_yaksha', slot: 3, level: 10, hpMult: 180, atkMult: 0.2 }]);
@@ -469,7 +471,7 @@ describe('V6.1 Task 3 & Task 4: Balance mechanics, power calibration & copy accu
     expect(getStatus(ys.allies[1], 'crit_up')?.value).toBe(0.15);
     expect(ys.allies[1].rage).toBeGreaterThanOrEqual(12);
 
-    // 3. Laojun ult buffs allies AND applies AoE atk_down 0.24 + def_down 0.28 to enemies
+    // 3. Laojun ult buffs allies AND applies AoE atk_down 0.14 + def_down 0.28 to enemies
     const lj = makeFixture(['laojun', 'tongtian'], [
       { deityId: 'enemy_yaksha', slot: 3, level: 10, hpMult: 180, atkMult: 0.2 },
       { deityId: 'enemy_yaksha', slot: 4, level: 10, hpMult: 180, atkMult: 0.2 },
@@ -477,14 +479,14 @@ describe('V6.1 Task 3 & Task 4: Balance mechanics, power calibration & copy accu
     lj.allies[0].rage = 100;
     executeArenaRound(lj.state);
     expect(getStatus(lj.allies[1], 'atk_up')?.value).toBe(0.24);
-    expect(getStatus(lj.allies[1], 'def_up')?.value).toBe(0.25);
+    expect(getStatus(lj.allies[1], 'def_up')?.value).toBe(0.15);
     expect(getStatus(lj.allies[1], 'crit_up')?.value).toBe(0.15);
     for (const foe of lj.foes) {
-      expect(getStatus(foe, 'atk_down')?.value).toBe(0.24);
+      expect(getStatus(foe, 'atk_down')?.value).toBe(0.14);
       expect(getStatus(foe, 'def_down')?.value).toBe(0.28);
     }
 
-    // 4. Nuwa awakened ult revives fallen ally to 45% HP + 35 rage
+    // 4. Nuwa awakened ult revives fallen ally to 60% HP + 35 rage
     const nw = makeFixture(['nuwa', 'tongtian'], [{ deityId: 'enemy_yaksha', slot: 3, level: 10, hpMult: 180, atkMult: 0.1 }]);
     nw.allies[1].alive = false;
     nw.allies[1].hp = 0;
@@ -554,10 +556,9 @@ describe('V6.1 Task 3 & Task 4: Balance mechanics, power calibration & copy accu
     expect(foes.filter((f) => getStatus(f, 'def_down')?.value === 0.18).length).toBeGreaterThanOrEqual(2);
   });
 
-  it('Zhu Bajie counter & ult break DEF, ult banks backline reserve, and power is calibrated to Gold tier', () => {
+  it('Zhu Bajie counter & ult break DEF, ult banks backline reserve, and power uses the published rating', () => {
     const p = assess({ id: 'zhu_bajie', level: 50, realm: 4, stars: 5, skillLv: 5, awakened: true });
-    expect(p.total).toBeGreaterThanOrEqual(53500);
-    expect(p.total).toBeLessThanOrEqual(56500);
+    expect(p.total).toBe(PEAK_DEITY_POWER.zhu_bajie);
 
     const { state, allies, foes } = makeFixture(
       ['zhu_bajie', null, null, 'hou_yi'],

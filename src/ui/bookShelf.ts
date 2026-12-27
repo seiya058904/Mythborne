@@ -25,7 +25,7 @@ export function findCards(items: Entry[], k: Collection, f: Filters) {
       dimensions.every(key=>!f[key] || value(o,key)===f[key]) &&
       (!query || [o.name,...o.tags,...o.keywords].some(v => v.toLowerCase().includes(query)));
   }).sort((a,b) => {
-    if (f.order==='战力') return b.power-a.power;
+    if (f.order==='战力'||f.order==='战术指数') return b.power-a.power;
     if (f.order==='等级') return b.level-a.level;
     if (f.order==='灵力') return a.rank-b.rank;
     if (f.order==='品阶') return b.rank-a.rank;
@@ -41,15 +41,16 @@ function specimen(o: Entry, gl: GlEngine, current: string, pin: string) {
     o.kind==='scroll'?scenes[SECRET_SCROLLS[o.id].category]:null;
   const sky=g?` style="background:url('${assetUrl('./assets/treasures_atlas.png')}') ${100*g.x/(width-g.w)}% ${100*g.y/(height-g.h)}% / ${100*width/g.w}% ${100*height/g.h}% no-repeat"`:'';
   const lv = o.level ? `${o.level}级` : o.kind==='scroll' ? o.tier.replace(' 灵力','') : '';
+  const rating=o.kind==='deity'?'战力':'战术指数';
   return `<button class="specimen ${o.awakened?'enlightened '+o.tier:''} ${o.owned?'':'unowned'} ${pin===o.id?'anchored':''}" style="--tier:${o.color}"
       data-candidate="${o.id}" aria-pressed="${o.id===current}"
-      aria-label="${o.name} · ${o.where||(o.owned?'已拥有':'未解锁')} ${o.tier} ${o.level?lv:''}${ready?' 可'+ready:''} · 战力 ${fmt(o.power)}${pin===o.id?' · 已固定':''}">
+      aria-label="${o.name} · ${o.where||(o.owned?'已拥有':'未解锁')} ${o.tier} ${o.level?lv:''}${ready?' 可'+ready:''} · ${rating} ${fmt(o.power)}${pin===o.id?' · 已固定':''}">
       <div class="mini-art"><div class="cameo"${sky}>${portrait(gl,o.kind,o.id,'relic',o.awakened)}</div>
         ${lv?`<span class="ordinal">${lv}</span>`:''}
         ${installed?`<span class="installed">${installed}</span>`:''}
         ${ready?`<span class="ready-actions ${ready==='突破'||ready==='进阶'||ready==='证道'?'ascend':''}" title="可${ready}">${alertDot('可'+ready)}<i>${ready}</i></span>`:''}
         ${pin===o.id?'<span class="pin-mark">固定</span>':''}
-      </div><b>${o.name}</b>${powerMark(o.power)}
+      </div><b>${o.name}</b>${powerMark(o.power,rating)}
     </button>`;
 }
 
@@ -70,7 +71,7 @@ export class BookShelf {
 
   private controls(k: Collection) {
     const f=this.filters;
-    const order = k==='scroll' ? ['排序','灵力','战力'] : ['排序','品阶','战力','等级'];
+    const order = k==='scroll' ? ['排序','灵力','战术指数'] : ['排序','品阶',k==='deity'?'战力':'战术指数','等级'];
     const equipped = '已'+wornLabel[k];
     const quick = ['全部','已拥有',equipped,k==='scroll'?'未选用':'可成长','未解锁'];
     const extended = ['全部','已拥有',equipped,'未选用',...(k==='scroll'?[]:['可成长',k==='deity'?'可突破':'可进阶']),...(k==='deity'?['可证道','已证道']:[]),'未解锁'];

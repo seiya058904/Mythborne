@@ -6,6 +6,7 @@ import { DEITIES, DEITY_PATH_INFO, ELEMENT_INFO } from '../data/deities';
 import { PACK_TIERS } from '../data/packs';
 import { SCROLL_CATEGORY_INFO, SECRET_SCROLLS } from '../data/scrolls';
 import { computeResonance, TREASURES, TREASURE_PACK_TIERS } from '../data/treasures';
+import { teamTraining, trainTeam } from '../engine/growth';
 import { firstSource } from '../engine/saveManager';
 import { accessibleStages, nextStage, stagePrizes } from '../engine/campaignPlan';
 import { analyzeStage, buildOwnedRationale, extractSynergyBadges, recommendLineups, type AdoptScope, type LineupLoadout, type LineupRecommendation, type RecommendationMode } from '../data/recommendedLineups';
@@ -14,7 +15,7 @@ import { computeSynergies, openingHandSize } from '../engine/battleSummaryHelper
 import { bondProgress } from '../engine/bonds';
 import { applyLineup, canUndoLineup, hasCard, propose, undoLineup, slotNames, slotsOf, type Collection } from '../engine/loadout';
 import { partyPreview, powerMark, squadSeal } from './powerDisplay';
-import { cardPower, formationPower } from '../engine/power';
+import { formationPower } from '../engine/power';
 import { applyPreset, saveCurrentAsPreset, saveSlot } from '../engine/saveManager';
 import type { GlEngine } from '../render/glEngine';
 import type { SaveSlotData, StageDef } from '../types';
@@ -403,6 +404,7 @@ export class CampaignView {
       return this.renderRecommender(s, gl, stage);
     }
     if(this.reserveId && s.formation.includes(this.reserveId)) this.reserveId='';
+    const training=teamTraining(s);
     const count=s.formation.filter(Boolean).length;
     const res=computeResonance(s.equippedTreasures);
     const bonds=bondProgress(s.formation);
@@ -416,15 +418,22 @@ export class CampaignView {
       <button class="plain" id="btn-auto-form" data-plan="suggest">推荐阵容</button></div>
       ${this.reserveOpen?this.reserves(s,gl):''}
       ${this.field(s,gl)}
+      ${training?`<details class="training-plan">
+        <summary>${training.reserves?'候补修行':'全队修行'}<span>预览 · ${training.steps.length} 项</span></summary>
+        <p>${training.reserves?'将其余神将与灵宝升至满级':'优先提升进度较低的上阵神将和灵宝'}，不消耗道源。</p>
+        <div class="training-levels">${training.steps.map(x=>`<span>${cardName(x.kind,x.id)} ${x.level} → ${x.target}</span>`).join('')}</div>
+        <p>修为 ${fmt(s.gold)} → ${fmt(s.gold-training.cost)}</p>
+        <button class="imperial" data-plan="train" data-quote="${esc(JSON.stringify(training))}">确认消耗 ${fmt(training.cost)} 修为</button>
+      </details>`:''}
       <button class="quiet bond-entry" data-camp-tab="synergy" data-bonds>
         <b>羁绊</b><span>${hint}</span><i aria-hidden="true">›</i></button>
       <div class="arrange-heading relic-tools"><h3>灵宝 <small>${s.equippedTreasures.filter(Boolean).length} / ${MAX_RELICS}</small></h3>
         <button class="quiet attunement" data-camp-tab="synergy">${res.title.split(' · ')[0]} ›</button></div>
       <div class="relic-rack">${slotsOf(s,'treasure').map((id,i)=>{
         const o=id?entry(s,'treasure',id):null;
-        return `<button ${actionButton('treasure',i)} title="${o?`${o.group.slice(0,2)} · ${o.level}级 · 战力 ${fmt(o.power)} · 点击更换`:'装备灵宝'}" aria-label="灵宝${i+1} ${o?.name||'空位'}" style="--tier:${o?.color||'#b98452'}">
+        return `<button ${actionButton('treasure',i)} title="${o?`${o.group.slice(0,2)} · ${o.level}级 · 战术指数 ${fmt(o.power)} · 点击更换`:'装备灵宝'}" aria-label="灵宝${i+1} ${o?.name||'空位'}" style="--tier:${o?.color||'#b98452'}">
           ${o?`<div class="relic-stand">${portrait(gl,'treasure',o.id,'relic')}</div><div class="relic-caption"><b style="--letters:${o.name.length}">${o.name}</b>
-            <small>${o.group.slice(0,2)} · ${o.level}级</small>${powerMark(o.power)}</div>${o.upgrades.length?alertDot(o.upgrades.join('、')):''}`:
+            <small>${o.group.slice(0,2)} · ${o.level}级</small>${powerMark(o.power,'战术指数')}</div>${o.upgrades.length?alertDot(o.upgrades.join('、')):''}`:
             `<div class="relic-stand vacant">${icon('plus')}</div><b>装备灵宝</b>`}</button>`;
       }).join('')}</div>`;
   }
@@ -432,7 +441,7 @@ export class CampaignView {
   private deck(s: SaveSlotData, gl: GlEngine) {
     const deck=deckCost(s);
     if (this.scrollSlot >= 0) return this.scrollPicker(s,gl);
-    return `<div class="arrange-heading"><h3>战术牌 <small>${deck.size} / ${MAX_DECK}</small></h3><span>牌库战力 <strong>${fmt(formationPower(s).deck)}</strong></span>${this.undoButton(s)}</div>
+    return `<div class="arrange-heading"><h3>战术牌 <small>${deck.size} / ${MAX_DECK}</small></h3>${this.undoButton(s)}</div>
       <p class="command-tip">起手 ${Math.min(deck.size,openingHandSize(deck.size))} 张 · 均耗 ${deck.average} 灵力 · 低费 ${deck.cheap} 张</p>
       ${(['scroll','deity','treasure'] as const).map((k,i)=>`<section class="card-row" data-kind="${k}">
         <h4>${['自选秘卷','神将专属','灵宝主动'][i]}${k==='scroll'?`<small>${s.deckScrolls.length} / ${MAX_SCROLLS}</small><button class="plain" data-edit-scroll="${s.deckScrolls.length<MAX_SCROLLS?s.deckScrolls.length:0}">更换秘卷</button>`:'<small>随'+kindLabel[k]+'入库</small>'}</h4>
@@ -445,7 +454,7 @@ export class CampaignView {
           const source=k==='scroll'?SCROLL_CATEGORY_INFO[sc.category].shortName:cardName(k,id);
           return `<button ${actionButton(k,slot)} style="--tint:${tint}">
             <span class="binding">${portrait(gl,k,id,'relic',s.roster[id]?.awakened)}</span><div>
-            <b>${title}</b><small>${source} · ${card.reusable?'循环':'消耗'}</small>${powerMark(cardPower(s,k,id).tactic)}
+            <b>${title}</b><small>${source} · ${card.reusable?'循环':'消耗'}</small>
             </div><em aria-label="${card.cost} 灵力">${card.cost}</em></button>`;
         }).join('')}</div></section>`).join('')}
       <p class="command-tip">循环牌进入弃牌堆，消耗牌本场移出。专属牌取代本轮自动行动并保留怒气。</p>`;
@@ -735,6 +744,15 @@ export class CampaignView {
           saveSlot(s);
           this.closeScrollPicker();
           update=selected ? cardName('scroll',selected)+' · 已入库' : '已移出秘卷';
+          break;
+        }
+        case 'train': {
+          const quote=teamTraining(s);
+          if(!quote || JSON.stringify(quote)!==b.quote || !trainTeam(s,quote,saveSlot)){
+            host.showToast('修行未完成，请检查存档后重试'); return;
+          }
+          protectCommit(e,'[data-plan="train"], [data-plan="launch"], [data-form-slot]');
+          update=quote.reserves?'候补修行完成':'全队修行完成';
           break;
         }
         case 'launch':

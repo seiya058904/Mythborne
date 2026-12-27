@@ -309,7 +309,7 @@ describe('Turn economy, status lifetimes and reactions', () => {
     expect(hits.filter((e) => e.isReaction)).toHaveLength(5);
     const direct = hits.filter((e) => !e.isReaction);
     expect(direct).toHaveLength(5);
-    expect(direct[0].amount / direct[4].amount).toBeCloseTo(3.58 / 2.98, 2);
+    expect(direct[0].amount / direct[4].amount).toBeCloseTo(3.95 / 3.22, 2);
   });
 
   it('allows only one reaction per attacker and target, but a single bolt can arc to another target', () => {
@@ -458,7 +458,7 @@ describe('Displayed values and their combat sources', () => {
     const { state, allies: [hero, ally] } = fixture(['pangu', 'zhu_bajie'], { skill: 4 });
     hero.rage = 100;
     const before = getShieldTotal(hero);
-    const expected = Math.round(getEffectiveAtk(state, hero) * 1.4 * getSkillMultiplier(4));
+    const expected = Math.round(getEffectiveAtk(state, hero) * 2.45 * getSkillMultiplier(4));
     const events = executeArenaRound(state);
     expect(events.filter((e) => e.type === 'shield' && e.sourceUid === hero.uid)).toMatchObject([
       { amount: expected, shieldAfter: before + expected },

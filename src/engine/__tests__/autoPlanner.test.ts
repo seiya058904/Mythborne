@@ -77,7 +77,7 @@ describe('Public-information turn search', () => {
     state.hand = deck.filter(c => c.category !== 'deity');
     state.drawPile = deck.filter(c => c.category === 'deity');
     state.spirit = 1;
-    state.units[0].hp = Math.floor(.26 * state.units[0].maxHp);
+    state.units[0].hp = Math.floor(.34 * state.units[0].maxHp);
     const boss = state.units.find(u => u.isBoss)!;
     boss.rage = 90;
     expect(boss.intent?.actionKind).toBe('basic');

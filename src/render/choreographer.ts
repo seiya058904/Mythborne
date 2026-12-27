@@ -1187,6 +1187,9 @@ export class BattleChoreographer {
       fx.spawnBeam(elbow,bend,x+w*.06*hand,foot,w*.19,[1,.65,.18,.94],.175,3.5);
       fx.spawnLight(tip,foot,w*.42,[.61,.24,.98,.46],.285);
       fx.spawnRing(tip,foot,w*.03,w*.29,[1,.74,.29,.9],.315,Math.max(2,w*.031),false,true,.38);
+      // A gold seal closes over the violet channel as the bolt lands.
+      fx.spawnRing(tip,foot,w*.47,w*.08,[1,.86,.54,.73],.24,Math.max(1,w*.019),false,true,.65);
+      fx.spawnBeam(tip,top,tip,foot,w*.08,[1,.96,.78,.91],.135,1.3);
       v.offsetY=Math.min(9,h*.069);
       v.scalePulse=-.042;
     }

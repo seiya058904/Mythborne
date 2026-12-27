@@ -15,7 +15,7 @@ export type TreasureLoadout = Pick<BattleState, 'equippedTreasureIds' | 'equippe
 
 /** Death intercepts never leave the field and therefore do not spend a revival. */
 export function canRevive(unit: BattleUnit): boolean {
-  return unit.team === 'player' && !unit.alive && (unit.revivals ?? 0) < 3;
+  return unit.team === 'player' && !unit.alive && !unit.thunderFallen && (unit.revivals ?? 0) < 3;
 }
 
 export function isFrontRow(unit: Pick<BattleUnit, 'team' | 'slot'>): boolean {

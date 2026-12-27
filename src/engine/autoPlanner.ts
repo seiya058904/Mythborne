@@ -1,5 +1,5 @@
 import { DEITIES } from '../data/deities';
-import { THUNDER_START_ROUND, thunderRatio, enemyAttackBonus } from './limits';
+import { THUNDER_START_ROUND, recoveryFactor, thunderRatio, enemyAttackBonus } from './limits';
 import { drawableCount, HAND_LIMIT, PLAYS_PER_ROUND } from './handRules';
 import { CREATION_MAX } from '../data/ascendantSkills';
 import { SECRET_SCROLLS } from '../data/scrolls';
@@ -48,7 +48,7 @@ function publicPosition(state: BattleState, adverse = false): Projection {
       awakened: u.team === 'player' && u.awakened === true,
       path: u.path, element: u.element, isBoss: u.isBoss, bossPhase: u.bossPhase, bossMaxPhases: u.bossMaxPhases,
       maxHp: u.maxHp, hp: u.hp, atk: u.atk, def: u.def, spd: u.spd, crit: u.crit, critDmg: u.critDmg,
-      rage: u.rage, alive: u.alive, revivals: u.revivals, statuses: u.statuses.map((s) => ({ ...s })),
+      rage: u.rage, alive: u.alive, revivals: u.revivals, thunderFallen:u.thunderFallen, statuses: u.statuses.map((s) => ({ ...s })),
       passiveUsed: u.passiveUsed, passiveStacks: u.passiveStacks, intent: u.intent,
       creationStacks: u.creationStacks, daoStacks: u.daoStacks, daoVitality: u.daoVitality, demonSouls: u.demonSouls,
       vitalityBonus: u.vitalityBonus, bastion: u.bastion, swordWill: u.swordWill,
@@ -225,7 +225,7 @@ function reserveCost(state: BattleState, card: CombatCardInstance) {
   let cost = 0.062 + 0.036 * card.cost;
   const skill = card.category === 'deity' ? DEITIES[card.sourceId].exclusive.skill : null;
   if ((skill?.id === 'nuwa_ex' || skill?.id === 'guanyin_ex') &&
-      !state.units.some(canRevive)) cost += 1.48;
+      (!recoveryFactor(state.round) || !state.units.some(canRevive))) cost += 1.48;
   const breaksArray = card.sourceId === 'art_break_array' || skill?.breakArray || TREASURES[card.sourceId]?.active.breakArray;
   // A phase change can put up fresh shields or an array. Keep the one-use
   // shield breaker in reserve when the current array is about to expire.
@@ -349,7 +349,7 @@ function rescueCard(s: BattleState) {
       else if (trigger === 'on_enemy_aoe') rank = 2;
     } else if (c.sourceId === 'art_golden_elixir' &&
         s.units.some(u => u.alive && u.team === 'player' && u.hp < .65 * u.maxHp)) rank = 3;
-    else if ((c.sourceId === 'nuwa' || c.sourceId === 'guanyin') && s.units.some(canRevive)) {
+    else if ((c.sourceId === 'nuwa' || c.sourceId === 'guanyin') && recoveryFactor(s.round) && s.units.some(canRevive)) {
       const owner = s.units.find(u => u.uid === c.ownerDeityUid);
       if (owner?.alive && owner.rage < 100 && !getStatus(owner, 'stun') && !getStatus(owner, 'seal')) rank = 5;
     }
@@ -448,7 +448,7 @@ export function* searchTurn(
     ? new Map<number, Finalist>() : null;
   // Saving a charge has little value when a lethal intent or thunder
   // will deny its owner the next turn. Keep the same search budget.
-  const reserve = (1 - thunderRatio(state.round)) * (risk && state.round >= THUNDER_START_ROUND - 3 ? .76 : 1);
+  const reserve = Math.max(0,1 - thunderRatio(state.round)) * (risk && state.round >= THUNDER_START_ROUND - 3 ? .76 : 1);
   const marshal = initial.units.find(u => u.team === 'player' && u.alive && u.deityId === 'jiang_ziya');
   const evaluate = (s: BattleState, sequence: string[]) => {
     const arena = s.winner ? s : publicPosition(s, risk);

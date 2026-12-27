@@ -1,4 +1,4 @@
-import { formationPower, tacticPower } from '../engine/power';
+import { formationPower } from '../engine/power';
 import { HAND_LIMIT, PLAYS_PER_ROUND } from '../engine/handRules';
 import { CAMPAIGN_STAGES } from '../data/campaign';
 import { deityAspect } from '../data/apotheosis';
@@ -200,14 +200,14 @@ function slotsPanel(app:MythborneApp, slots:(SaveSlotData|null)[], intent?:Confi
     }).join('')}</div><input type="file" id="backup-file" accept="application/json,.json" hidden>`;
 }
 
-export function pileContent(st:BattleState,s:SaveSlotData) {
+export function pileContent(st:BattleState) {
   // The draw pile is a visible multiset. Never expose the seeded draw order.
-  return `<p class="hint"><strong>牌库战力 ${fmt(formationPower(s).deck)}</strong>每轮留牌补至 ${HAND_LIMIT} 张，最多打 ${PLAYS_PER_ROUND} 张，免费换 1 张。满手时抽牌等本轮腾出位置。循环牌下轮起可洗回。</p>
+  return `<p class="hint">每轮留牌补至 ${HAND_LIMIT} 张，最多打 ${PLAYS_PER_ROUND} 张，免费换 1 张。满手时抽牌等本轮腾出位置。循环牌下轮起可洗回。</p>
     ${([['手牌',st.hand],['待抽',st.drawPile],['弃牌',st.discardPile],['消耗',st.exhaustPile],['封存',st.sealedPile]] as const).map(([label,cards])=>
       `<section class="pile"><h3>${label} · ${cards.length}</h3>
        ${[...cards].sort((a,b)=>a.cost-b.cost||a.name.localeCompare(b.name,'zh-CN')).map(c=>
         `<details><summary><span class="pile-cost">${c.cost} 灵力</span><b>${c.name}</b><small>${c.sealed?'复活后回到牌库顶':c.reusable?'可循环':'本场消耗'}</small></summary>
-          <p>单牌战力 ${fmt(tacticPower(s,c.category,c.sourceId))} · ${formatSkillText(c.desc)}</p></details>`).join('')}</section>`).join('')}`;
+          <p>${formatSkillText(c.desc)}</p></details>`).join('')}</section>`).join('')}`;
 }
 
 function download(data:string,index:number,suffix='') {
@@ -273,7 +273,7 @@ export class GamePanel {
       ${tab==='power' && app.screen!=='battle'?'<button data-arrange>调整阵容</button>':''}`;
     if (tab==='slots' && !this.intent) this.slots=listAllSlots();
     const inside=tab==='settings'?settingsPanel(app):tab==='slots'?slotsPanel(app,this.slots,this.intent):
-      tab==='power'?powerLedger(app.save,app.gl):tab==='piles'?pileContent(app.battleState!,app.save):tab==='orders'||tab==='inspect'?app.readBattle():
+      tab==='power'?powerLedger(app.save,app.gl):tab==='piles'?pileContent(app.battleState!):tab==='orders'||tab==='inspect'?app.readBattle():
       '<div class="retreat-note"><h3>要结束本次演武吗？</h3><p>撤退后无法领取本场奖励。</p><p>存档进度、神将与秘卷配置都会保留，可随时再战。</p></div>';
     d.innerHTML=tab==='settings'?inside:`<div class="paper-frame paper-card sheet-${tab}">
         ${paperHeader(tab)}
