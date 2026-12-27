@@ -3,6 +3,7 @@ import './ui/imperial.css';
 import './ui/silk.css';
 import { assetUrl } from './assets';
 import { astrolabe } from './ui/ornament';
+import { requestTitleArt } from './render/glEngine';
 import { MythborneApp } from './ui/app';
 
 for (const atlas of ['regalia', 'waves', 'icons', 'scroll', 'washes', 'dais', 'omens', 'jewels', 'register', 'dragoncase', 'aureoles', 'ascension', 'cirrus', 'ming', 'portal', 'lacquer', 'medallions', 'skyarchive', 'invocations', 'caskets', 'oracle', 'clasps', 'writ', 'votives', 'cinnabar', 'pillars', 'axes', 'dawn', 'enamel', 'glaives', 'tempest', 'inks', 'edicts', 'swords', 'poles', 'arsenal', 'crest', 'decrees']) {
@@ -44,6 +45,7 @@ function displayState(state: 'lost'|'ready'|'failed', error?: unknown) {
   }
 }
 
+requestTitleArt();
 const app = new MythborneApp();
 // Give the compositor a first frame even on synchronous WebGL drivers.
 function start() {

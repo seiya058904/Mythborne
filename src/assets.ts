@@ -16,3 +16,19 @@ export async function fetchAsset(path:string):Promise<Response> {
   if(!response.ok) throw new Error(`Asset ${path} returned ${response.status}`);
   return response;
 }
+
+// The hand, HUD and WebGL each use the same few PNGs. Share their
+// browser image requests even when the host has no persistent HTTP cache.
+const printedArt = new Map<string, HTMLImageElement>();
+export function printedImage(path: string): HTMLImageElement {
+  const url=assetUrl(path);
+  let img=printedArt.get(url);
+  if (!img) {
+    img=new Image();
+    img.decoding='async';
+    img.onerror=()=>printedArt.delete(url);
+    img.src=url;
+    printedArt.set(url,img);
+  }
+  return img;
+}

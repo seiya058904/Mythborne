@@ -410,20 +410,40 @@ void main() {
  * - Independent Merit seal badge (#FCEBA6 warm gold-white / vermilion seal corner) via u_merit
  * - Array Anchor golden rune border pulse via u_anchorGlow
  */
+// All four card materials use the same eight vec4s. Keep the array
+// layout in sync with the single per-card upload in GlEngine.drawCards.
+const CARD_INSTANCE = `
+uniform vec4 u_card[8];
+#define u_pos u_card[0].xy
+#define u_size u_card[0].zw
+#define u_tilt u_card[1].xy
+#define u_flip u_card[1].z
+#define u_roll u_card[1].w
+#define u_lift u_card[2].x
+#define u_alpha u_card[2].y
+#define u_noLight u_card[2].z
+#define u_dissolve u_card[2].w
+#define u_uvRect u_card[3].xyzw
+#define u_frameColor u_card[4].xyz
+#define u_seed u_card[4].w
+#define u_elemColor u_card[5].xyz
+#define u_rarity u_card[5].w
+#define u_hitFlash u_card[6].x
+#define u_activeGlow u_card[6].y
+#define u_telegraph u_card[6].z
+#define u_dim u_card[6].w
+#define u_hover u_card[7].x
+#define u_foilLight u_card[7].y
+#define u_danger u_card[7].z
+#define u_anchorGlow u_card[7].w
+`;
+
 export const CARD_VS = `#version 300 es
 precision highp float;
+${CARD_INSTANCE}
 layout(location = 0) in vec2 a_quad; // -0.5..0.5
 uniform vec2 u_res;
-uniform vec2 u_pos;
-uniform vec2 u_size;
-uniform vec2 u_tilt;    // radians (rotY, rotX)
-uniform float u_flip;   // radians around Y (0=front, PI=back)
-uniform float u_roll;   // Z rotation in radians
-uniform float u_lift;   // extra hover elevation scale
 uniform vec4 u_stageLight; // reflected RGB, source x in screen pixels. Black off stage.
-uniform float u_dissolve;
-uniform float u_noLight;
-uniform float u_alpha;
 flat out vec2 v_extrude;
 out vec2 v_localUv;     // 0..1 across full card
 out float v_facing;     // >0 front, <0 back
@@ -691,6 +711,7 @@ const CARD_FINISH_OVERLAYS_GLSL = `
 // deity front, treasure front, card back, and figure-only showpiece.
 export const CARD_FIGURE_FS = `#version 300 es
 precision highp float;
+${CARD_INSTANCE}
 flat in vec2 v_extrude;
 in vec2 v_localUv;
 in float v_facing;
@@ -698,13 +719,8 @@ in float v_spinEdge;
 
 uniform sampler2D u_atlasTex;
 uniform sampler2D u_maskTex;
-uniform vec4 u_uvRect;
 uniform float u_time;
-uniform vec2 u_tilt;
-uniform float u_hitFlash;
 uniform float u_reducedMotion;
-uniform float u_noLight;
-uniform float u_alpha;
 
 out vec4 fragColor;
 
@@ -777,6 +793,7 @@ void main() {
 
 export const CARD_BACK_FS = `#version 300 es
 precision highp float;
+${CARD_INSTANCE}
 flat in vec2 v_extrude;
 in vec2 v_localUv;
 in float v_facing;
@@ -784,19 +801,10 @@ in float v_spinEdge;
 
 uniform sampler2D u_backTex;
 uniform sampler2D u_backMaskTex;
-uniform float u_rarity;
 uniform float u_cardMode;
 uniform float u_time;
-uniform vec2 u_tilt;
-uniform float u_seed;
-uniform float u_hitFlash;
-uniform float u_dim;
-uniform float u_dissolve;
 uniform float u_reducedMotion;
-uniform vec3 u_frameColor;
-uniform float u_noLight;
 uniform vec4 u_stageLight;
-uniform float u_alpha;
 
 out vec4 fragColor;
 
@@ -904,6 +912,7 @@ ${CARD_SLAB_AND_DISSOLVE_GLSL}
 
 export const CARD_TREASURE_FS = `#version 300 es
 precision highp float;
+${CARD_INSTANCE}
 flat in vec2 v_extrude;
 in vec2 v_localUv;
 in float v_facing;
@@ -911,28 +920,12 @@ in float v_spinEdge;
 
 uniform sampler2D u_atlasTex;
 uniform sampler2D u_maskTex;
-uniform vec4 u_uvRect;
-uniform float u_rarity;
 uniform float u_cardMode;
 uniform float u_merit;
-uniform float u_anchorGlow;
 uniform float u_time;
-uniform vec2 u_tilt;
-uniform float u_hover;
-uniform float u_foilLight;
-uniform float u_seed;
-uniform float u_hitFlash;
-uniform float u_activeGlow;
-uniform float u_telegraph;
-uniform float u_dim;
-uniform float u_dissolve;
 uniform float u_reducedMotion;
-uniform vec3 u_frameColor;
-uniform float u_noLight;
 uniform vec4 u_stageLight;
 uniform float u_engraving;
-uniform float u_alpha;
-uniform float u_danger;
 
 out vec4 fragColor;
 
@@ -1118,6 +1111,7 @@ ${CARD_FINISH_OVERLAYS_GLSL}
 
 export const CARD_DEITY_FS = `#version 300 es
 precision highp float;
+${CARD_INSTANCE}
 flat in vec2 v_extrude;
 in vec2 v_localUv;
 in float v_facing;
@@ -1125,29 +1119,12 @@ in float v_spinEdge;
 
 uniform sampler2D u_atlasTex;
 uniform sampler2D u_maskTex;
-uniform vec4 u_uvRect;
-uniform float u_rarity;
 uniform float u_cardMode;
 uniform float u_merit;
-uniform float u_anchorGlow;
 uniform float u_time;
-uniform vec2 u_tilt;
-uniform float u_hover;
-uniform float u_foilLight;
-uniform float u_seed;
-uniform float u_hitFlash;
-uniform float u_activeGlow;
-uniform float u_telegraph;
-uniform float u_dim;
-uniform float u_dissolve;
 uniform float u_reducedMotion;
-uniform vec3 u_frameColor;
-uniform vec3 u_elemColor;
-uniform float u_noLight;
 uniform vec4 u_stageLight;
 uniform float u_engraving;
-uniform float u_alpha;
-uniform float u_danger;
 
 out vec4 fragColor;
 

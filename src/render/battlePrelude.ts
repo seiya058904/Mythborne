@@ -64,6 +64,15 @@ export function realmFor(id:string,awakened=false):['north-sea'|'genesis-sky'|'r
   return ['realms',element==='thunder'?0:element==='water'?1:element==='fire'?3:2];
 }
 
+/** Material 9 writes the supplied alpha over every pixel. Only omit the
+ * underlying scene while this exact material is ready and fully opaque. */
+export function coversBattlefield(gl:GlEngine,b:CinematicBanner) {
+  if(!b.deityId || (b.tag!=='ultimate' && b.tag!=='exclusive') ||
+      !poses.has(b.deityId) || paintingOpacity(1-b.timer/b.maxTimer)!==1)return false;
+  const [sheet,cell]=realmFor(b.deityId,!!b.awakened);
+  return gl.beginCoveredPainting(sheet,cell);
+}
+
 export function drawPrelude(gl:GlEngine,b:CinematicBanner,img:HTMLImageElement|ImageBitmap|undefined,reduced:boolean){
   const id=b.deityId!, key=closeUpId(b), pin=marks.get(key);
   if(!poses.has(id))return;

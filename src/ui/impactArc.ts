@@ -108,7 +108,7 @@ function lightning(c:CanvasRenderingContext2D,age:number,grade:keyof typeof colo
   }
 }
 
-export function drawArc(el:HTMLElement,age:number,quiet:boolean) {
+export function drawArc(el:HTMLElement,age:number,quiet:boolean,width?:number) {
   const grade=(el.dataset.grade||el.parentElement?.parentElement?.dataset.grade) as keyof typeof colors;
   const duration=grade==='storm'?2.08:grade==='prism'?1.75:1.34;
   if(quiet || age<0 || age>=duration || !colors[grade]) {
@@ -122,7 +122,7 @@ export function drawArc(el:HTMLElement,age:number,quiet:boolean) {
     }
     return;
   }
-  const narrow=typeof window!=='undefined' && window.innerWidth<720;
+  const narrow=width===undefined ? typeof window!=='undefined' && window.innerWidth<720 : width<720;
   let arc=arcs.get(el);
   if(!arc) {
     const host=el.querySelector<HTMLElement>('.damage-arc');

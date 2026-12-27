@@ -145,7 +145,7 @@ export class BookShelf {
     const bindList=()=>{
       const shelf=book.querySelector<HTMLElement>('.shelf')!;
       this.resize?.disconnect();
-      shelf.scrollTop=this.top;
+      if (this.top) shelf.scrollTop=this.top;
       const syncEdges=()=>{
         if(!shelf.clientHeight)return;
         this.top=shelf.scrollTop;
@@ -155,7 +155,8 @@ export class BookShelf {
       shelf.onscroll=syncEdges;
       this.resize=new ResizeObserver(syncEdges);
       this.resize.observe(shelf);
-      syncEdges();
+      // ResizeObserver delivers the initial geometry before paint. Avoid a
+      // synchronous layout while the rest of the collection is being built.
       const n=dimensions.filter(key=>this.filters[key]).length+
         Number(!!this.filters.status && ![...quick.querySelectorAll<HTMLElement>('[data-pick]')].some(b=>b.dataset.pick===this.filters.status));
       toggle.querySelector('i')!.textContent=n?String(n):'';

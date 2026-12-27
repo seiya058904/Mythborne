@@ -7,7 +7,7 @@ import type { GlEngine } from '../render/glEngine';
 import type { BattleState, CardPlayPreview, CombatCardInstance } from '../types';
 import { fanPose, type BattleLayout } from './battleLayout';
 import { CardTargetingArcOverlay,getCardAccentHex,getCardTierLabel,type CardFlightRect,type CardTargetPoint } from './cardFlight';
-import { assetUrl } from '../assets';
+import { printedImage } from '../assets';
 import grounds from './cardGrounds.json';
 import './handFan.css';
 
@@ -40,7 +40,6 @@ export function fitHandToHost(board:BattleLayout,width:number):BattleLayout {
 }
 // The frame is built once at 2x. Moving portraits sit behind its transparent
 // window, so a changing pose never rebuilds gradients, filters or clip paths.
-const artAtlases = new Map<string,HTMLImageElement>();
 const handAtlases=['cards_atlas','cards_prime_atlas','treasures_atlas','props_atlas','card_back'];
 const MAX_CARD_CACHE = 48;
 const cardCanvasCache = new Map<string,HTMLCanvasElement>();
@@ -52,15 +51,7 @@ function releasePainting(card: HTMLButtonElement) {
 }
 
 function atlas(path:string) {
-  let image=artAtlases.get(path);
-  if(!image) {
-    image=new Image();
-    image.decoding='async';
-    image.src=assetUrl('./assets/'+path+'.png');
-    void image.decode?.().catch(()=>{});
-    artAtlases.set(path,image);
-  }
-  return image;
+  return printedImage('./assets/'+path+'.png');
 }
 
 /** Pre-decode hand-card atlases off the critical battle-entry path so Frame 0
@@ -468,7 +459,8 @@ export class HandFanController {
     host.classList.toggle('overlapped',hand.length>1 && this.step<board.handW*.98);
     host.style.setProperty('--fan-step',`${this.step}px`);
     const newcomers=entries.filter(e=>!this.shown.has(e.c.uid));
-    const origin=document.getElementById('btn-open-draw-pile')?.getBoundingClientRect();
+    const origin=newcomers.length && !this.reduced && speed<3
+      ? document.getElementById('btn-open-draw-pile')?.getBoundingClientRect() : undefined;
     const from=origin ? {x:origin.left+origin.width/2-window.innerWidth/2,
       y:origin.top+origin.height/2-(window.innerHeight-board.fanHeight/2-(board.stack?54:10))}:null;
     let refreshPortraits=false;

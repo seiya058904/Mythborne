@@ -364,9 +364,16 @@ export class SkillTrack {
    * The game state and the original event stream stay untouched. */
   readonly pendingPlates = new Map<string, BattleEvent[]>();
   waveAt(rank: number) { return this.arrivals[rank] ?? this.onset; }
+  /** Keep simultaneous shock fronts physical, but let the eye follow
+   * adjacent receipts. The reading beat never delays the next attack. */
+  readoutDelay(rank: number) {
+    let next = -.116;
+    for (let i=0; i<=rank; i++) next=Math.max(this.waveAt(i),next+.116);
+    return Math.min(.29,next-this.waveAt(rank));
+  }
   get sweepTime() {
     // Spend more of the beat with all six plates readable together.
-    return this.volley ? this.waveAt(this.damagedUids.size-1)+.54 : 0;
+    return this.volley ? this.waveAt(this.damagedUids.size-1)+.32 : 0;
   }
   get readingTime() {
     return this.tail + Math.min(1, Math.sqrt(this.force / 65000)) * (this.cast.skillKind==='ultimate' ? .75 : .67);
@@ -449,8 +456,8 @@ export class SkillTrack {
     this.firstContact = this.contactAt = this.launchAt + swing;
     // The scroll reserves its own time after the final receipt. Keep the
     // physical recoil here, with extra room for revivals and heavy blows.
-    this.tail = this.strong ? (this.revivalTargets.size ? 1.84 : this.groupSupport ? 1.66 :
-      heavy || ultimate ? 1.57 : 1.41) : this.close ? .4 : .34;
+    this.tail = this.strong ? (this.revivalTargets.size ? 1.74 : this.groupSupport ? 1.46 :
+      heavy || ultimate ? 1.31 : 1.22) : this.close ? .4 : .34;
   }
 
   get atContact(): boolean { return this.phase === 'approach' && this.time >= this.contactAt; }

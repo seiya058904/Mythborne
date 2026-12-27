@@ -18,12 +18,41 @@ import { PortraitGallery } from './portraitGallery';
 import { CAMEO_FS } from './portraitShader';
 import { POSE_FLOATS, poseAt } from './portraitRig';
 import { CASE_VERTICES, PACK_FS, PACK_VS } from './reliquary';
-import { assetUrl, fetchAsset } from '../assets';
+import { assetUrl, fetchAsset, printedImage } from '../assets';
 import type { BattleSky, BattleSkyUniforms } from './battleSky';
 import { eyeMarks, breathAt } from './closeupGaze';
 import type { ElementType, SceneId, SettingsData } from '../types';
 import type { Point, RGB } from './battleMotion';
 type BattleShadersMod = typeof import('./battleShaders');
+
+// Network requests can overlap WebGL context creation, including the
+// first driver startup. Only request files the title actually waits for.
+const TITLE_ART: Record<string,string> = {
+  scene_life: 'scenes/life.png',
+  cards_atlas: 'cards_atlas.png',
+  cards_prime_atlas: 'cards_prime_atlas.png',
+  cards_prime_mask_atlas: 'cards_prime_mask_atlas.png',
+  aureoles: 'ui/aureoles.png',
+  portal: 'ui/portal.png',
+  votives: 'ui/votives.png',
+  cards_mask_atlas: 'cards_mask_atlas.png',
+  fx_atlas: 'fx_atlas.png',
+  card_back: 'card_back.png',
+  card_back_mask: 'card_back_mask.png',
+  treasures_atlas: 'treasures_atlas.png',
+  treasures_mask_atlas: 'treasures_mask_atlas.png',
+  props_atlas: 'props_atlas.png',
+  scene_sanctum_far: 'scenes/sanctum_far.png',
+  scene_sanctum_mid: 'scenes/sanctum_mid.png',
+  scene_sanctum_fg: 'scenes/sanctum_fg.png',
+  scene_sanctum_ink: 'scenes/sanctum_ink.png',
+};
+const printedKeys = new Set(['cards_atlas','cards_prime_atlas','treasures_atlas','props_atlas','card_back','aureoles','invocations']);
+export function requestTitleArt() {
+  for (const key of printedKeys) {
+    if (TITLE_ART[key]) void printedImage('./assets/'+TITLE_ART[key]).decode().catch(()=>{});
+  }
+}
 
 const battleSheets = {
   genesis: [2,1,1],
@@ -251,6 +280,7 @@ interface SpriteUniforms {
 }
 
 interface CardUniforms {
+  u_card: WebGLUniformLocation | null;
   u_pose: WebGLUniformLocation | null;
   u_atlasTex: WebGLUniformLocation | null;
   u_maskTex: WebGLUniformLocation | null;
@@ -259,35 +289,12 @@ interface CardUniforms {
   u_res: WebGLUniformLocation | null;
   u_time: WebGLUniformLocation | null;
   u_reducedMotion: WebGLUniformLocation | null;
-  u_pos: WebGLUniformLocation | null;
-  u_size: WebGLUniformLocation | null;
-  u_tilt: WebGLUniformLocation | null;
-  u_flip: WebGLUniformLocation | null;
-  u_roll: WebGLUniformLocation | null;
-  u_lift: WebGLUniformLocation | null;
-  u_uvRect: WebGLUniformLocation | null;
-  u_rarity: WebGLUniformLocation | null;
   u_cardMode: WebGLUniformLocation | null;
   u_merit: WebGLUniformLocation | null;
-  u_anchorGlow: WebGLUniformLocation | null;
-  u_hover: WebGLUniformLocation | null;
-  u_foilLight: WebGLUniformLocation | null;
-  u_seed: WebGLUniformLocation | null;
-  u_hitFlash: WebGLUniformLocation | null;
-  u_activeGlow: WebGLUniformLocation | null;
-  u_telegraph: WebGLUniformLocation | null;
-  u_dim: WebGLUniformLocation | null;
-  u_dissolve: WebGLUniformLocation | null;
-  u_frameColor: WebGLUniformLocation | null;
-  u_elemColor: WebGLUniformLocation | null;
   u_elementSeal: WebGLUniformLocation | null;
-  u_noLight: WebGLUniformLocation | null;
   u_stageLight: WebGLUniformLocation | null;
   u_engraving: WebGLUniformLocation | null;
   u_finish: WebGLUniformLocation | null;
-  u_figureOnly: WebGLUniformLocation | null;
-  u_alpha: WebGLUniformLocation | null;
-  u_danger: WebGLUniformLocation | null;
 }
 
 interface PackUniforms {
@@ -363,6 +370,7 @@ export class GlEngine {
   private uCards: CardUniforms[] = [];
   private progCameo!: WebGLProgram;
   public readonly gallery=new PortraitGallery();
+  private readonly cardData = new Float32Array(32);
   private readonly pose=new Float32Array(POSE_FLOATS);
   private readonly atRest=new Float32Array(POSE_FLOATS);
   private uPack!: PackUniforms;
@@ -383,23 +391,15 @@ export class GlEngine {
   private stripVao!: WebGLVertexArrayObject;
   private quadVbo!: WebGLBuffer;
   private fxVao!: WebGLVertexArrayObject;
-  private fxInstPosBuf!: WebGLBuffer;
-  private fxInstColBuf!: WebGLBuffer;
-  private fxInstParBuf!: WebGLBuffer;
-  private fxPosData = new Float32Array(MAX_FX_INSTANCES * 4);
-  private fxColData = new Float32Array(MAX_FX_INSTANCES * 4);
-  private fxParData = new Float32Array(MAX_FX_INSTANCES * 4);
+  private fxInstanceBuffer!: WebGLBuffer;
+  private readonly fxMix = new Float32Array(MAX_FX_INSTANCES * 12);
+  private readonly fxAdd = new Float32Array(MAX_FX_INSTANCES * 12);
   private fxCountMix = 0;
-  private fxPosAdd = new Float32Array(MAX_FX_INSTANCES * 4);
-  private fxColAdd = new Float32Array(MAX_FX_INSTANCES * 4);
-  private fxParAdd = new Float32Array(MAX_FX_INSTANCES * 4);
   private fxCountAdd = 0;
   private readonly fxRunsMixBand = new Uint8Array(MAX_FX_INSTANCES);
-  private readonly fxRunsMixStart = new Uint16Array(MAX_FX_INSTANCES);
   private readonly fxRunsMixCount = new Uint16Array(MAX_FX_INSTANCES);
   private fxRunMixLen = 0;
   private readonly fxRunsAddBand = new Uint8Array(MAX_FX_INSTANCES);
-  private readonly fxRunsAddStart = new Uint16Array(MAX_FX_INSTANCES);
   private readonly fxRunsAddCount = new Uint16Array(MAX_FX_INSTANCES);
   private fxRunAddLen = 0;
   private readonly scratchUv = new Float32Array(4);
@@ -593,6 +593,7 @@ export class GlEngine {
 
   private async compilePrograms(pairs: [string,string][]) {
     const gl = this.gl;
+    const generation=this.generation;
     const parallel = gl.getExtension('KHR_parallel_shader_compile');
     const programs = pairs.map(([vs,fs]) => this.submit(vs,fs));
     if (!parallel) return programs;
@@ -600,7 +601,7 @@ export class GlEngine {
     // Avoid blocking on LINK_STATUS under load. Retain a fallback for
     // implementations that never report completion.
     const until = performance.now() + 30000;
-    while (!gl.isContextLost() && performance.now() < until &&
+    while (generation===this.generation && !gl.isContextLost() && performance.now() < until &&
       programs.some(p => !gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR))) {
       await new Promise<void>(resolve => setTimeout(resolve, 15));
     }
@@ -610,6 +611,7 @@ export class GlEngine {
   private readCardUniforms(prog: WebGLProgram): CardUniforms {
     const gl = this.gl;
     return {
+      u_card: gl.getUniformLocation(prog, 'u_card[0]'),
       u_pose: gl.getUniformLocation(prog, 'u_pose[0]'),
       u_atlasTex: gl.getUniformLocation(prog, 'u_atlasTex'),
       u_maskTex: gl.getUniformLocation(prog, 'u_maskTex'),
@@ -618,35 +620,12 @@ export class GlEngine {
       u_res: gl.getUniformLocation(prog, 'u_res'),
       u_time: gl.getUniformLocation(prog, 'u_time'),
       u_reducedMotion: gl.getUniformLocation(prog, 'u_reducedMotion'),
-      u_pos: gl.getUniformLocation(prog, 'u_pos'),
-      u_size: gl.getUniformLocation(prog, 'u_size'),
-      u_tilt: gl.getUniformLocation(prog, 'u_tilt'),
-      u_flip: gl.getUniformLocation(prog, 'u_flip'),
-      u_roll: gl.getUniformLocation(prog, 'u_roll'),
-      u_lift: gl.getUniformLocation(prog, 'u_lift'),
-      u_uvRect: gl.getUniformLocation(prog, 'u_uvRect'),
-      u_rarity: gl.getUniformLocation(prog, 'u_rarity'),
       u_cardMode: gl.getUniformLocation(prog, 'u_cardMode'),
       u_merit: gl.getUniformLocation(prog, 'u_merit'),
-      u_anchorGlow: gl.getUniformLocation(prog, 'u_anchorGlow'),
-      u_hover: gl.getUniformLocation(prog, 'u_hover'),
-      u_foilLight: gl.getUniformLocation(prog, 'u_foilLight'),
-      u_seed: gl.getUniformLocation(prog, 'u_seed'),
-      u_hitFlash: gl.getUniformLocation(prog, 'u_hitFlash'),
-      u_activeGlow: gl.getUniformLocation(prog, 'u_activeGlow'),
-      u_telegraph: gl.getUniformLocation(prog, 'u_telegraph'),
-      u_dim: gl.getUniformLocation(prog, 'u_dim'),
-      u_dissolve: gl.getUniformLocation(prog, 'u_dissolve'),
-      u_frameColor: gl.getUniformLocation(prog, 'u_frameColor'),
-      u_elemColor: gl.getUniformLocation(prog, 'u_elemColor'),
       u_elementSeal: gl.getUniformLocation(prog, 'u_elementSeal'),
-      u_noLight: gl.getUniformLocation(prog, 'u_noLight'),
       u_stageLight: gl.getUniformLocation(prog, 'u_stageLight'),
       u_engraving: gl.getUniformLocation(prog, 'u_engraving'),
       u_finish: gl.getUniformLocation(prog, 'u_finish'),
-      u_figureOnly: null,
-      u_alpha: gl.getUniformLocation(prog, 'u_alpha'),
-      u_danger: gl.getUniformLocation(prog, 'u_danger'),
     };
   }
 
@@ -655,6 +634,7 @@ export class GlEngine {
     // Submit every program before asking for status. Splitting the card shader
     // into four lean passes and including celestial silk lets ANGLE compile
     // everything in parallel without blocking boot on one 38 KB mega-shader.
+    const generation=this.generation;
     const programs = await this.compilePrograms([
       [FULLSCREEN_VS, BACKDROP_FS], [SPRITE_VS, SPRITE_FS],
       [CARD_VS, CARD_DEITY_FS], [CARD_VS, CARD_TREASURE_FS],
@@ -663,7 +643,7 @@ export class GlEngine {
       [FX_BATCH_VS, CARD_REFLECTION_FS], [FULLSCREEN_VS, POST_PROCESS_FS],
       [FULLSCREEN_VS, CAMEO_FS], [SILK_VS, SILK_FS],
     ]);
-    if (gl.isContextLost()) return;
+    if (generation!==this.generation || gl.isContextLost()) return;
     const checked = programs.map(p => this.checked(p));
     this.progBackdrop = checked[0];
     this.progSprite = checked[1];
@@ -774,8 +754,9 @@ export class GlEngine {
     for (const r of mod.BATTLE_REALM_IDS) pairs.push([FULLSCREEN_VS, mod.REALM_PLAIN_FS[r]]);
     for (const r of mod.BATTLE_REALM_IDS) pairs.push([FULLSCREEN_VS, mod.REALM_SKY_FS[r]]);
     for (const fs of mod.FX_STROKE_BANDS) pairs.push([FX_BATCH_VS, fs]);
+    const generation=this.generation;
     const programs = await this.compilePrograms(pairs);
-    if (gl.isContextLost()) return;
+    if (generation!==this.generation || gl.isContextLost()) return;
     const checked = programs.map(p => this.checked(p));
     let idx = 0;
     for (const r of mod.BATTLE_REALM_IDS) {
@@ -791,7 +772,12 @@ export class GlEngine {
     this.fxBattleProgs = checked.slice(idx);
     this.uFxBattle = this.fxBattleProgs.map(p => this.readFxBatchUniforms(p));
     this.battleProgramsReady = true;
-    if (this.ready && !this.contextLost && this.sceneFbo) {
+    if (this.ready && !this.contextLost) this.warmBattleBands();
+  }
+
+  private warmBattleBands() {
+    const gl=this.gl;
+    if (this.sceneFbo) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneFbo);
       gl.viewport(0, 0, this.fboW, this.fboH);
       this.beginFxBatch();
@@ -834,27 +820,16 @@ export class GlEngine {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
-    this.fxInstPosBuf = gl.createBuffer()!;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.fxInstPosBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, this.fxPosData.byteLength, gl.DYNAMIC_DRAW);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0);
-    gl.vertexAttribDivisor(1, 1);
-
-    this.fxInstColBuf = gl.createBuffer()!;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.fxInstColBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, this.fxColData.byteLength, gl.DYNAMIC_DRAW);
-    gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 0, 0);
-    gl.vertexAttribDivisor(2, 1);
-
-    this.fxInstParBuf = gl.createBuffer()!;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.fxInstParBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, this.fxParData.byteLength, gl.DYNAMIC_DRAW);
-    gl.enableVertexAttribArray(3);
-    gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 0, 0);
-    gl.vertexAttribDivisor(3, 1);
-
+    // Position, colour and stroke parameters are consumed together. One
+    // interleaved stream also serves projected shadows and reflections.
+    this.fxInstanceBuffer = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.fxInstanceBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, this.fxMix.byteLength, gl.DYNAMIC_DRAW);
+    for (let slot = 1; slot <= 3; slot++) {
+      gl.enableVertexAttribArray(slot);
+      gl.vertexAttribPointer(slot, 4, gl.FLOAT, false, 48, (slot - 1) * 16);
+      gl.vertexAttribDivisor(slot, 1);
+    }
     gl.bindVertexArray(null);
   }
 
@@ -906,6 +881,10 @@ export class GlEngine {
     this.highWater=Math.max(this.highWater,this.artworkBytes+w*h*4);
   }
 
+  // Retain just the next campaign backdrop decoded. Other realms keep
+  // browser-managed compressed sources until selected.
+  private firstRealm?: SceneId;
+
   private async loadTexture(key: string, url: string): Promise<void> {
     // ImageBitmap from an HTMLImageElement may synchronously decode a whole
     // sheet on the UI thread. Blob input lets the browser schedule its decoder.
@@ -914,9 +893,18 @@ export class GlEngine {
     const plate = key in battleSheets;
     const material = plate && battleSheets[key as BattleSheet][2];
     const cropped = material===3 || material===2 || material===1;
-    if ((plate || weapon) && typeof createImageBitmap === 'function') {
-      const blob = await (await fetchAsset(url)).blob();
-      const bitmap = await createImageBitmap(blob,{premultiplyAlpha:'premultiply'}).catch(()=>null);
+    const panel = ['skyarchive','caskets','ascension','invocations'].includes(key);
+    const scene = key.startsWith('scene_') && key!=='scene_life';
+    const retained = cropped || panel || scene || key==='portal' || key==='votives';
+    // Straight-alpha PNGs are also used as data (masks, ink, relief).
+    // Decode straight from bytes without a canvas round trip or alpha loss.
+    const hot = !scene || key.startsWith('scene_sanctum_') ||
+      (this.firstRealm && key.startsWith('scene_'+this.firstRealm+'_'));
+    const shared = printedKeys.has(key) ? printedImage(url) : undefined;
+    if (shared) await shared.decode();
+    if (hot && typeof createImageBitmap === 'function') {
+      const input = shared ?? await (await fetchAsset(url)).blob();
+      const bitmap = await createImageBitmap(input,{premultiplyAlpha:plate||weapon?'premultiply':'none'}).catch(()=>null);
       if (bitmap) {
         if (generation!==this.generation) { bitmap.close(); return; }
         if (weapon) {
@@ -930,7 +918,7 @@ export class GlEngine {
               this.upload(key,key,scaled ?? this.raster(bitmap,0,0,bitmap.width,bitmap.height,ratio),false);
           } finally { scaled?.close(); bitmap.close(); }
         }
-        else if (cropped) this.sources.set(key,bitmap);
+        else if (retained) this.sources.set(key,bitmap);
         else {
           try { this.upload(key,key,bitmap,false); }
           finally { bitmap.close(); }
@@ -938,9 +926,9 @@ export class GlEngine {
         return;
       }
     }
-    const img = new Image();
+    const img = shared ?? new Image();
     img.decoding = 'async';
-    await new Promise<void>((resolve, reject) => {
+    if (!shared) await new Promise<void>((resolve, reject) => {
       img.onload = () => resolve();
       img.onerror = () => reject(new Error(`Failed to load texture ${url}`));
       img.src = assetUrl(url);
@@ -949,20 +937,14 @@ export class GlEngine {
     // Keep the browser's decoded sources, not a permanent GPU copy of
     // every scene and every large actor. Only a 768x512 slice is used by
     // any given sky. All crop coordinates remain in native source pixels.
-    if(cropped){
-      await img.decode();
-      if (generation===this.generation) this.sources.set(key,img);
-      return;
-    }
-    const panel = ['skyarchive','caskets','ascension','invocations'].includes(key);
-    if(panel || (key.startsWith('scene_') && key!=='scene_life') || key==='portal' || key==='votives'){
-      if (panel) await img.decode();
+    if(retained){
+      if (hot && !shared) await img.decode();
       if (generation===this.generation) this.sources.set(key,img);
       return;
     }
     // onload only guarantees encoded bytes. Let the decoder work in parallel
     // instead of forcing a synchronous PNG decode inside texImage2D/drawImage.
-    await img.decode();
+    if (!shared) await img.decode();
     if(generation!==this.generation)return;
     if(weapon){
       // Portrait cuts still use full resolution. A pole in battle normally
@@ -1130,8 +1112,9 @@ export class GlEngine {
   }
 
   public async loadAllAssets(indexed?: () => void): Promise<void> {
+    const generation=this.generation;
     await Promise.all([this.initPrograms(), this.loadAtlases(indexed)]);
-    if (this.contextLost) return;
+    if (this.contextLost || this.generation!==generation) return;
     this.ready = true;
     try {
       this.warmUpShaders();
@@ -1142,52 +1125,42 @@ export class GlEngine {
   }
 
   private async loadAtlases(indexed?: () => void): Promise<void> {
-    const [cardsMeta, primeMeta, fxMeta, treasuresMeta, propsMeta] = await Promise.all([
+    const generation = this.generation;
+    const metadata = Promise.all([
       fetchAsset('./assets/cards_atlas.json').then((r) => r.json()),
       fetchAsset('./assets/cards_prime_atlas.json').then((r) => r.json()),
       fetchAsset('./assets/fx_atlas.json').then((r) => r.json()),
       fetchAsset('./assets/treasures_atlas.json').then((r) => r.json()),
       fetchAsset('./assets/props_atlas.json').then((r) => r.json()),
     ]);
-    for (const [name, meta] of Object.entries({ cards: cardsMeta, cards_prime: primeMeta, fx: fxMeta, treasures: treasuresMeta, props: propsMeta })) {
-      const index = name === 'fx' ? meta?.clips : meta?.frames;
-      if (!index || !Object.keys(index).length || !(meta.width > 0 && meta.height > 0)
-          || (name === 'cards' && !(index.sun_wukong?.w > 0 && index.sun_wukong.h > 0))) {
-        throw new Error(`Invalid atlas ./assets/${name}_atlas.json`);
+    const texJobs = Object.entries(TITLE_ART).map(([key,path])=>this.loadTexture(key,'./assets/'+path));
+    // Metadata and texture transfers are independent. Let the UI use
+    // the validated index while the browser is still decoding the art.
+    await Promise.all([Promise.all(texJobs), metadata.then(([cardsMeta, primeMeta, fxMeta, treasuresMeta, propsMeta]) => {
+      for (const [name, meta] of Object.entries({ cards: cardsMeta, cards_prime: primeMeta, fx: fxMeta, treasures: treasuresMeta, props: propsMeta })) {
+        const index = name === 'fx' ? meta?.clips : meta?.frames;
+        if (!index || !Object.keys(index).length || !(meta.width > 0 && meta.height > 0)
+            || (name === 'cards' && !(index.sun_wukong?.w > 0 && index.sun_wukong.h > 0))) {
+          throw new Error(`Invalid atlas ./assets/${name}_atlas.json`);
+        }
       }
-    }
-    this.cardFrames = { ...cardsMeta.frames, ...primeMeta.frames };
-    this.cardAtlasW = cardsMeta.width;
-    this.cardAtlasH = cardsMeta.height;
-    this.fxClips = fxMeta.clips;
-    this.treasureFrames = treasuresMeta.frames;
-    this.treasureAtlasW = treasuresMeta.width;
-    this.treasureAtlasH = treasuresMeta.height;
-    this.propFrames = propsMeta.frames;
-    this.propAtlasW = propsMeta.width;
-    this.propAtlasH = propsMeta.height;
+      this.cardFrames = { ...cardsMeta.frames, ...primeMeta.frames };
+      this.cardAtlasW = cardsMeta.width;
+      this.cardAtlasH = cardsMeta.height;
+      this.fxClips = fxMeta.clips;
+      this.treasureFrames = treasuresMeta.frames;
+      this.treasureAtlasW = treasuresMeta.width;
+      this.treasureAtlasH = treasuresMeta.height;
+      this.propFrames = propsMeta.frames;
+      this.propAtlasW = propsMeta.width;
+      this.propAtlasH = propsMeta.height;
 
-    const texJobs: Promise<void>[] = [
-      this.loadTexture('scene_life', './assets/scenes/life.png'),
-      this.loadTexture('cards_atlas', './assets/cards_atlas.png'),
-      this.loadTexture('cards_prime_atlas', './assets/cards_prime_atlas.png'),
-      this.loadTexture('cards_prime_mask_atlas', './assets/cards_prime_mask_atlas.png'),
-      this.loadTexture('aureoles', './assets/ui/aureoles.png'),
-      this.loadTexture('portal', './assets/ui/portal.png'),
-      this.loadTexture('votives', './assets/ui/votives.png'),
-      this.loadTexture('cards_mask_atlas', './assets/cards_mask_atlas.png'),
-      this.loadTexture('fx_atlas', './assets/fx_atlas.png'),
-      this.loadTexture('card_back', './assets/card_back.png'),
-      this.loadTexture('card_back_mask', './assets/card_back_mask.png'),
-      this.loadTexture('treasures_atlas', './assets/treasures_atlas.png'),
-      this.loadTexture('treasures_mask_atlas', './assets/treasures_mask_atlas.png'),
-      this.loadTexture('props_atlas', './assets/props_atlas.png'),
-    ];
-    for (const layer of ['far', 'mid', 'fg', 'ink']) {
-      texJobs.push(this.loadTexture(`scene_sanctum_${layer}`, `./assets/scenes/sanctum_${layer}.png`));
-    }
-    indexed?.();
-    await Promise.all(texJobs);
+      if (!this.contextLost && generation===this.generation) indexed?.();
+    })]);
+  }
+
+  public async prepareBattleShaders() {
+    this.battleShaders ??= await import('./battleShaders');
   }
 
   public get battleAssetsReady(): Promise<void> {
@@ -1204,26 +1177,30 @@ export class GlEngine {
         jobs.push(this.loadTexture(key, `./assets/ui/${key}.png`));
       }
     }
-    this.panelAssetsPromise = Promise.all(jobs).then(() => undefined).catch((err) => {
+    this.panelAssetsPromise = Promise.allSettled(jobs).then(results=>{
+      const failed=results.find(v=>v.status==='rejected');
+      if(failed)throw failed.reason;
+    }).catch((err) => {
       if(generation===this.generation) this.panelAssetsPromise = null;
       throw err;
     });
     return this.panelAssetsPromise;
   }
 
-  /** P1-4: Load battle-only WebP sheets, armoury sheets, and battle realms
-   * after #opening closes so Title boot stays fast. */
-  public loadBattleAssets(foreground=false): Promise<void> {
+  /** Background decoders share the same queue as an explicit launch. */
+  public loadBattleAssets(foreground=false, firstRealm?: SceneId): Promise<void> {
     if (this.battleAssetsLoaded) return Promise.resolve();
     if (this.battleAssetsPromise) {
       if (foreground) this.promoteBattle?.();
       return this.battleAssetsPromise;
     }
+    this.firstRealm=firstRealm ?? this.firstRealm;
     const requested = new Promise<void>(resolve=>{this.promoteBattle=resolve;});
     if(foreground || this.restoringBattle) this.promoteBattle?.();
     const generation=this.generation;
     this.battleAssetsPromise = (async () => {
-      const bs = this.battleShaders ??= await import('./battleShaders');
+      await this.prepareBattleShaders();
+      const bs = this.battleShaders!;
       if (this.generation!==generation) return;
       const progJob = this.upgradeBattlePrograms(bs);
       const realmJobs: Promise<void>[] = [];
@@ -1252,7 +1229,9 @@ export class GlEngine {
         while(queue.length && !this.contextLost && this.generation===generation){
           const [key,url] = queue.shift()!;
           await this.loadTexture(key,url);
-          if (queue.length && !document.hidden && !this.restoringBattle)
+          // Retained plates already yielded to the asynchronous decoder.
+          // Only a GPU upload needs a separate presentation turn.
+          if (queue.length && !this.sources.has(key) && !document.hidden && !this.restoringBattle)
             await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
         }
       };
@@ -1345,7 +1324,8 @@ export class GlEngine {
     this.flushFxBatch(0, true);
     this.drawPostProcess([{ x: 100, y: 100, t: 0.3, strength: 0.01 }], [0.5, 0.5], 0.01, 0.0, [1, 1, 1]);
     this.drawPostProcess([], [0.5, 0.5], 0.0, 0.0, [1, 1, 1]);
-    gl.finish();
+    if (this.battleProgramsReady) this.warmBattleBands();
+    gl.flush();
   }
 
   public isReady(): boolean {
@@ -1570,6 +1550,12 @@ export class GlEngine {
     this.worldScale = zoom;
     this.worldX = (1 - zoom) * this.width * 0.5 + camOffX + camShakeX;
     this.worldY = (1 - zoom) * this.height * 0.5 + camOffY + camShakeY;
+    // During a slow or failed first transfer, retain the fully painted
+    // court behind campaign controls instead of flashing the clear colour.
+    if (!this.battleAssetsLoaded && ['far','mid','fg','ink'].some(layer=>!this.sources.has('scene_'+scene+'_'+layer))) {
+      this.drawSanctum(time,pointerX,pointerY,'campaign');
+      return;
+    }
     this.drawLandscape(scene, time, pointerX, pointerY, zoom,
       camOffX + camShakeX, camOffY + camShakeY, 1, sky);
     if (this.width < this.height * 1.4) {
@@ -1590,7 +1576,7 @@ export class GlEngine {
     behindCards = false,
   ): void {
     const narrow = this.width < this.height * 1.4;
-    if (narrow !== behindCards) return;
+    if (narrow !== behindCards || this.activeSceneKey !== 'scene_'+scene) return;
     const fgTex = this.resident(`scene_${scene}_fg`);
     if (!fgTex) return;
     if (this.settings.reducedMotion || this.qualityTier === 'low') time = pointerX = pointerY = 0;
@@ -1768,6 +1754,14 @@ export class GlEngine {
       if (this.spritePlateActive) { gl.uniform4f(u.u_plate, 0, 0, 0, 0); this.spritePlateActive = false; }
       if (this.spriteWeatherActive) { gl.uniform2f(u.u_weather, 0, 0); this.spriteWeatherActive = false; }
     }
+  }
+
+  public beginCoveredPainting(sheet:BattleSheet,cell:number): boolean {
+    if (!this.resident(sheet,cell)) return false;
+    const gl=this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    gl.viewport(0,0,this.canvas.width,this.canvas.height);
+    return true;
   }
 
   /** Opening art runs after the scene resolve at physical display density.
@@ -2132,35 +2126,21 @@ export class GlEngine {
         gl.uniform4fv(u.u_pose, still ? this.atRest : poseAt(this.pose, card.artId, poseTime,
           Math.tanh(card.tiltX*3), Math.tanh(card.tiltY*3), card.effort, Math.min(1, card.hitFlash)));
       }
-      gl.uniform2f(u.u_pos, card.x, card.y);
-      gl.uniform2f(u.u_size, card.w, card.h);
-      gl.uniform2f(u.u_tilt, card.tiltX, card.tiltY);
-      gl.uniform1f(u.u_flip, card.flip);
-      gl.uniform1f(u.u_roll, card.roll);
-      gl.uniform1f(u.u_lift, card.lift);
-      if (u.u_uvRect) gl.uniform4f(u.u_uvRect, fr.u0, fr.v0, fr.u1, fr.v1);
-      if (u.u_rarity && (!previous || previous.rarity !== card.rarity)) gl.uniform1f(u.u_rarity, card.rarity);
+      // Same precision and draw order, one packet for the vertex transform,
+      // UVs, lighting and hit response. No per-card buffer allocation.
+      const data = this.cardData;
+      data[0] = card.x; data[1] = card.y; data[2] = card.w; data[3] = card.h;
+      data[4] = card.tiltX; data[5] = card.tiltY; data[6] = card.flip; data[7] = card.roll;
+      data[8] = card.lift; data[9] = card.alpha ?? 1; data[10] = card.disableLighting ? 1 : 0; data[11] = card.dissolve;
+      data[12] = fr.u0; data[13] = fr.v0; data[14] = fr.u1; data[15] = fr.v1;
+      data.set(card.frameColor, 16); data[19] = card.seed;
+      data.set(card.elemColor, 20); data[23] = card.rarity;
+      data[24] = card.hitFlash; data[25] = card.activeGlow; data[26] = card.telegraph; data[27] = card.dim;
+      data[28] = card.hover; data[29] = card.foilLight ?? 0; data[30] = card.dangerGlow ?? 0; data[31] = card.anchorGlow ?? 0;
+      gl.uniform4fv(u.u_card, data);
       if (u.u_cardMode && (!previous || previous.cardMode !== card.cardMode)) gl.uniform1f(u.u_cardMode, card.cardMode ?? 0);
       if (u.u_merit && (!previous || previous.isMerit !== card.isMerit)) gl.uniform1f(u.u_merit, card.isMerit ? 1.0 : 0.0);
-      if (u.u_anchorGlow && (!previous || previous.anchorGlow !== card.anchorGlow)) gl.uniform1f(u.u_anchorGlow, card.anchorGlow ?? 0.0);
-      if (u.u_hover && (!previous || previous.hover !== card.hover)) gl.uniform1f(u.u_hover, card.hover);
-      if (u.u_foilLight && (!previous || previous.foilLight !== card.foilLight)) gl.uniform1f(u.u_foilLight, card.foilLight ?? 0);
-      if (u.u_seed && (!previous || previous.seed !== card.seed)) gl.uniform1f(u.u_seed, card.seed);
-      if (u.u_hitFlash && (!previous || previous.hitFlash !== card.hitFlash)) gl.uniform1f(u.u_hitFlash, card.hitFlash);
-      if (u.u_activeGlow && (!previous || previous.activeGlow !== card.activeGlow)) gl.uniform1f(u.u_activeGlow, card.activeGlow);
-      if (u.u_telegraph && (!previous || previous.telegraph !== card.telegraph)) gl.uniform1f(u.u_telegraph, card.telegraph);
-      if (u.u_dim && (!previous || previous.dim !== card.dim)) gl.uniform1f(u.u_dim, card.dim);
-      if (u.u_dissolve && (!previous || previous.dissolve !== card.dissolve)) gl.uniform1f(u.u_dissolve, card.dissolve);
-      if (u.u_frameColor && (!previous || previous.frameColor[0] !== card.frameColor[0] || previous.frameColor[1] !== card.frameColor[1] || previous.frameColor[2] !== card.frameColor[2])) {
-        gl.uniform3fv(u.u_frameColor, card.frameColor);
-      }
-      if (u.u_elemColor && (!previous || previous.elemColor[0] !== card.elemColor[0] || previous.elemColor[1] !== card.elemColor[1] || previous.elemColor[2] !== card.elemColor[2])) {
-        gl.uniform3fv(u.u_elemColor, card.elemColor);
-      }
       if (u.u_elementSeal && (!previous || previous.element !== card.element)) gl.uniform1i(u.u_elementSeal, card.element ? ELEMENT_SEAL[card.element] : 0);
-      if (u.u_noLight && (!previous || previous.disableLighting !== card.disableLighting)) gl.uniform1f(u.u_noLight, card.disableLighting ? 1.0 : 0.0);
-      if (u.u_alpha && (!previous || previous.alpha !== card.alpha)) gl.uniform1f(u.u_alpha, card.alpha ?? 1.0);
-      if (u.u_danger && (!previous || previous.dangerGlow !== card.dangerGlow)) gl.uniform1f(u.u_danger, card.dangerGlow ?? 0.0);
       if (u.u_engraving && (!previous || previous.engraving !== card.engraving)) gl.uniform1f(u.u_engraving, card.engraving ?? 0);
       if (u.u_finish && (!previous || previous.finish !== card.finish)) gl.uniform1i(u.u_finish, card.finish === 'iridescent' ? 1 : card.finish === 'primordial' ? 2 : card.finish === 'gilt' ? 3 : 0);
       previous = card;
@@ -2230,59 +2210,25 @@ export class GlEngine {
       h *= this.worldScale;
     }
     const band = mode < 8.5 ? 0 : mode < 19.5 ? 1 : mode < 30.5 ? 2 : mode < 39.5 ? 3 : mode < 50.5 ? 4 : mode < 61.5 ? 5 : 6;
-    if (additive) {
-      if (this.fxCountAdd >= MAX_FX_INSTANCES) return;
-      const idx = this.fxCountAdd;
-      const o = idx * 4;
-      this.fxPosAdd[o] = cx;
-      this.fxPosAdd[o + 1] = cy;
-      this.fxPosAdd[o + 2] = w;
-      this.fxPosAdd[o + 3] = h;
-      this.fxColAdd[o] = col[0];
-      this.fxColAdd[o + 1] = col[1];
-      this.fxColAdd[o + 2] = col[2];
-      this.fxColAdd[o + 3] = col[3];
-      this.fxParAdd[o] = rot;
-      this.fxParAdd[o + 1] = mode;
-      this.fxParAdd[o + 2] = seed;
-      this.fxParAdd[o + 3] = paramW;
-      const rl = this.fxRunAddLen;
-      if (rl > 0 && this.fxRunsAddBand[rl - 1] === band) {
-        this.fxRunsAddCount[rl - 1] += 1;
-      } else {
-        this.fxRunsAddBand[rl] = band;
-        this.fxRunsAddStart[rl] = idx;
-        this.fxRunsAddCount[rl] = 1;
-        this.fxRunAddLen = rl + 1;
-      }
-      this.fxCountAdd = idx + 1;
-    } else {
-      if (this.fxCountMix >= MAX_FX_INSTANCES) return;
-      const idx = this.fxCountMix;
-      const o = idx * 4;
-      this.fxPosData[o] = cx;
-      this.fxPosData[o + 1] = cy;
-      this.fxPosData[o + 2] = w;
-      this.fxPosData[o + 3] = h;
-      this.fxColData[o] = col[0];
-      this.fxColData[o + 1] = col[1];
-      this.fxColData[o + 2] = col[2];
-      this.fxColData[o + 3] = col[3];
-      this.fxParData[o] = rot;
-      this.fxParData[o + 1] = mode;
-      this.fxParData[o + 2] = seed;
-      this.fxParData[o + 3] = paramW;
-      const rl = this.fxRunMixLen;
-      if (rl > 0 && this.fxRunsMixBand[rl - 1] === band) {
-        this.fxRunsMixCount[rl - 1] += 1;
-      } else {
-        this.fxRunsMixBand[rl] = band;
-        this.fxRunsMixStart[rl] = idx;
-        this.fxRunsMixCount[rl] = 1;
-        this.fxRunMixLen = rl + 1;
-      }
-      this.fxCountMix = idx + 1;
+    const idx = additive ? this.fxCountAdd : this.fxCountMix;
+    if (idx >= MAX_FX_INSTANCES) return;
+    const dest = additive ? this.fxAdd : this.fxMix;
+    const o = idx * 12;
+    dest[o] = cx; dest[o + 1] = cy; dest[o + 2] = w; dest[o + 3] = h;
+    dest[o + 4] = col[0]; dest[o + 5] = col[1]; dest[o + 6] = col[2]; dest[o + 7] = col[3];
+    dest[o + 8] = rot; dest[o + 9] = mode; dest[o + 10] = seed; dest[o + 11] = paramW;
+    const runs = additive ? this.fxRunAddLen : this.fxRunMixLen;
+    const bands = additive ? this.fxRunsAddBand : this.fxRunsMixBand;
+    const counts = additive ? this.fxRunsAddCount : this.fxRunsMixCount;
+    if (runs && bands[runs - 1] === band) counts[runs - 1]++;
+    else {
+      bands[runs] = band;
+      counts[runs] = 1;
+      if (additive) this.fxRunAddLen++;
+      else this.fxRunMixLen++;
     }
+    if (additive) this.fxCountAdd++;
+    else this.fxCountMix++;
   }
 
   public flushFxBatch(time: number, additive: boolean): void {
@@ -2295,7 +2241,6 @@ export class GlEngine {
 
     const runLen = additive ? this.fxRunAddLen : this.fxRunMixLen;
     const bands = additive ? this.fxRunsAddBand : this.fxRunsMixBand;
-    const starts = additive ? this.fxRunsAddStart : this.fxRunsMixStart;
     const counts = additive ? this.fxRunsAddCount : this.fxRunsMixCount;
     if (runLen === 1 && (bands[0] === 0 || !this.battleProgramsReady)) {
       gl.useProgram(this.progFxBatch);
@@ -2303,9 +2248,9 @@ export class GlEngine {
       return;
     }
     gl.bindVertexArray(this.fxVao);
-    const posArr = additive ? this.fxPosAdd : this.fxPosData;
-    const colArr = additive ? this.fxColAdd : this.fxColData;
-    const parArr = additive ? this.fxParAdd : this.fxParData;
+    const data = additive ? this.fxAdd : this.fxMix;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.fxInstanceBuffer);
+    let start = 0;
     let lastProg: WebGLProgram | null = null;
     for (let r = 0; r < runLen; r++) {
       const band = bands[r];
@@ -2321,14 +2266,9 @@ export class GlEngine {
         gl.uniform2f(u.u_res, this.width, this.height);
         gl.uniform1f(u.u_time, time);
       }
-      const start = starts[r];
       const len = counts[r];
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.fxInstPosBuf);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, posArr, start * 4, len * 4);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.fxInstColBuf);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, colArr, start * 4, len * 4);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.fxInstParBuf);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, parArr, start * 4, len * 4);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, start, len * 12);
+      start += len * 12;
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, len);
     }
     gl.bindVertexArray(null);
@@ -2341,17 +2281,8 @@ export class GlEngine {
     gl.uniform2f(u.u_res, this.width, this.height);
     gl.uniform1f(u.u_time, time);
 
-    const posArr = additive ? this.fxPosAdd : this.fxPosData;
-    const colArr = additive ? this.fxColAdd : this.fxColData;
-    const parArr = additive ? this.fxParAdd : this.fxParData;
-
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.fxInstPosBuf);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, posArr, 0, count * 4);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.fxInstColBuf);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, colArr, 0, count * 4);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.fxInstParBuf);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, parArr, 0, count * 4);
-
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.fxInstanceBuffer);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, additive ? this.fxAdd : this.fxMix, 0, count * 12);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
     gl.bindVertexArray(null);
   }

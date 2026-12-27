@@ -62,7 +62,7 @@ function rowCode(row: string) {
 
 export const CARD_MOUNT_BASE_GLSL = `
 uniform int u_elementSeal;
-uniform vec2 u_size;
+// u_size comes from the shared card instance.
 const highp uvec2 clasp[20] = uvec2[20](${keyFret.map(wireCode).join(',')});
 const highp uint seal[49] = uint[49](${seals.flat().map(rowCode).join(',')});
 const highp uint scrollCloud[9] = uint[9](${cloud.map(rowCode).join(',')});

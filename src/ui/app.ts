@@ -297,6 +297,7 @@ export class MythborneApp {
     scrollId: string; propId: string; color: [number, number, number]; isEnemy: boolean;
   }> = [];
   private readonly frameCards: CardRenderItem[] = [];
+  private readonly battleAspects = new Map<string,ReturnType<typeof deityAspect>>();
   private readonly frameDangerSlots = new Set<number>();
 
   private loadCampaign(): Promise<CampaignView> {
@@ -417,6 +418,7 @@ export class MythborneApp {
           this.handFan.setReducedMotion(this.settings.reducedMotion);
         }
         // Give chunk evaluation and the first HUD layout separate frames.
+        if (document.querySelector('#opening[open]')) this.primeBattleSurfaces();
         requestAnimationFrame(()=>{
           void handFan.warmHandAtlases();
           requestAnimationFrame(()=>{
@@ -487,7 +489,7 @@ export class MythborneApp {
       <div class="float-text ft-crit ft-major"><span>暴击</span><b data-face="-9999">-9999</b><small class="ft-follow">连携</small><em class="ft-response">盾 +1000</em></div>
       <div style="position:absolute;left:16px;top:90px;width:96px;height:14px;border-radius:99px;overflow:hidden;transform:rotate(.02deg)"><i style="position:absolute;inset:0;border-radius:6px;background:var(--enamel) 0 0/100% 100% no-repeat"></i></div>
     </div>`;
-    shell.append(primer);
+    (document.querySelector('#opening[open]') ?? shell).append(primer);
     this.battlePrimerEl = primer;
     this.battlePrimerTimer = window.setTimeout(() => this.clearBattlePrimer(), 450);
   }
@@ -510,15 +512,19 @@ export class MythborneApp {
     // Only one speculative module group per idle turn. Explicit navigation
     // shares its promise and can always overtake the queue.
     const connection = (navigator as Navigator & {connection?: {saveData?: boolean}}).connection;
+    if(connection?.saveData)return;
     const jobs = [
       () => this.loadCampaign(), () => this.loadCollection(),
-      () => this.loadVault(), () => this.loadSettlement(),
-      () => this.loadBattle(), () => this.loadAscension(),
+      () => this.loadVault(),
+      () => this.loadSettlement(), () => this.loadAscension(),
     ];
-    if (!connection?.saveData) {
-      void this.gl.loadPanelAssets().catch(()=>{});
-      void this.gl.loadBattleAssets().catch(()=>{});
-    } else return;
+    void this.gl.prepareBattleShaders().catch(()=>{});
+    void this.loadBattle().catch(()=>{});
+    void this.gl.loadPanelAssets().catch(()=>{});
+    // Warm CSS images through the same loader as their destination.
+    // A detached Image can otherwise fetch them again on first paint.
+    const preview=document.querySelector<HTMLElement>('.court-primer');
+    if(preview)preview.style.backgroundImage='var(--register),var(--washes),var(--moon-terrace)';
     const next = () => {
       if (!jobs.length || this.screen==='battle') return;
       requestAnimationFrame(()=>{
@@ -543,7 +549,13 @@ export class MythborneApp {
     this.fxTextLayer = document.getElementById('fx-text-layer')!;
     this.toastLayer = document.getElementById('toast-layer')!;
 
-    this.gl = new GlEngine(canvas, this.settings, onRecovery);
+    this.gl = new GlEngine(canvas, this.settings, (state,error)=>{
+      if(state==='ready') {
+        this.lastRaf=0;
+        if(!this.uiLayer.dataset.screen)this.renderUi();
+      }
+      onRecovery?.(state,error);
+    });
     this.bindGlobalEvents();
     // Settings and slots share one texture. Overlap their decode and code
     // loading with the mandatory title atlases, bounded on slow connections.
@@ -553,8 +565,6 @@ export class MythborneApp {
     const panels = Promise.allSettled([
       paper.decode().then(()=>document.body.classList.remove('paper-pending')), this.loadPanel(),
     ]);
-    this.renderUi();
-
     const preview = document.createElement('div');
     // Large SVG and gradient masks incur a first-raster pipeline cost.
     // Paint only those samples during the opening, before the title moves.
@@ -566,7 +576,11 @@ export class MythborneApp {
       warmImpacts(layer);
     }
     try {
-      await this.gl.loadAllAssets(() => this.prepareCourt(preview));
+      await this.gl.loadAllAssets(() => {
+        this.renderUi();
+        this.prepareCourt(preview);
+        this.schedulePreload();
+      });
     } finally {
       if (layer.parentNode!==parent) {
         layer.replaceChildren();
@@ -574,8 +588,9 @@ export class MythborneApp {
       }
       preview.remove();
     }
-    this.renderUi();
     this.renderWebGL();
+    const network = (navigator as Navigator & {connection?: {saveData?: boolean}}).connection;
+    if (!network?.saveData) void this.gl.loadBattleAssets(false, nextStage(this.save).scene).catch(()=>{});
     if (!document.hidden) {
       await Promise.race([panels, new Promise(resolve=>setTimeout(resolve,80))]);
       await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
@@ -583,7 +598,6 @@ export class MythborneApp {
     this.coldStartMs = Math.round(performance.now() - this.bootT0);
     this.lastRaf = performance.now();
     requestAnimationFrame((now) => this.loop(now));
-    this.schedulePreload();
   }
 
   /** Chrome builds the paint programs for bronze trim, relief and lacquer on
@@ -611,6 +625,7 @@ export class MythborneApp {
   }
 
   private bindGlobalEvents(): void {
+    document.addEventListener('visibilitychange',()=>{this.lastRaf=0;});
     window.addEventListener('resize', () => {
       this.gl.resize();
       this.measureShowcase();
@@ -898,7 +913,7 @@ export class MythborneApp {
     this.screen = next;
     if (next === 'title') this.arrangeShowcase();
     if (next === 'campaign') {
-      void this.gl.loadBattleAssets(true).catch(() => {});
+      void this.gl.loadBattleAssets(true,this.campaign!.current(this.save).scene).catch(() => {});
       void this.loadBattle().then((mod) => {
         if (this.screen !== 'campaign') return;
         const stage = this.campaign!.current(this.save);
@@ -921,6 +936,7 @@ export class MythborneApp {
       this.battleState = null;
       this.battleWarmQueue.length = 0;
       this.actors.clear();
+      this.battleAspects.clear();
       this.presentationSnap = null;
       this.choreo?.clear();
       const flightLayer = document.getElementById('card-flight-layer');
@@ -1015,8 +1031,12 @@ export class MythborneApp {
     const { state, events } = mod.engine.createBattleState(stage, this.save, seed);
     this.battleState = state;
     this.actors.clear();
-    for (const unit of state.units) this.actors.set(unit.uid, unit);
-    this.presentation.prepare(state.units.map(u => deityAspect(u.deityId, !!u.awakened).artId), this.settings);
+    this.battleAspects.clear();
+    for (const unit of state.units) {
+      this.actors.set(unit.uid, unit);
+      this.battleAspects.set(unit.uid,deityAspect(unit.deityId,unit.awakened));
+    }
+    this.presentation.prepare(state.units.map(u => this.battleAspects.get(u.uid)!.artId), this.settings);
     this.save.totalBattles += 1;
     saveSlot(this.save);
 
@@ -1041,6 +1061,7 @@ export class MythborneApp {
     this.board = battleLayout(this.gl.width, this.gl.height, !!this.battleState?.units.some(u => u.isBoss));
     this.choreo.arena = this.board;
     this.presentation.headerBottom = this.board.top;
+    this.presentation.layout = this.board;
     const el = this.skirmishEl ?? this.uiLayer.querySelector<HTMLElement>('.skirmish');
     if (el && this.battleMod) {
       this.battleMod.hud.resizeArena(el, this.board);
@@ -1538,11 +1559,12 @@ export class MythborneApp {
   // ============================================================================
 
   private loop(now: number): void {
-    const frameMs = Math.max(1, now - this.lastRaf);
+    const frameMs = this.lastRaf ? Math.max(1, now - this.lastRaf) : 0;
     const dtMs = Math.min(100, frameMs);
     this.lastRaf = now;
 
     if (!this.gl.isReady() || document.hidden) {
+      this.lastRaf=0;
       requestAnimationFrame(t => this.loop(t));
       return;
     }
@@ -1708,6 +1730,9 @@ export class MythborneApp {
     if (!gl.isReady()) return;
 
     const stage = this.screen === 'battle' && this.modal === 'none';
+    // The simulation, warm queue and HUD continue under the painting.
+    // The two crossfades always include the live arena.
+    if (stage && this.presentation?.drawIfCovered(gl,this.battleSettings)) return;
     gl.drawCameos(stage ? this.portraitTime : this.time, this.modal !== 'none');
     gl.beginScenePass();
     if (this.rite) {
@@ -1788,7 +1813,7 @@ export class MythborneApp {
         const def = DEITIES[u.deityId];
         if (!def) continue;
         const du = shown?.get(u.uid) ?? u;
-        const skin = deityAspect(def.id, u.awakened);
+        const skin = this.battleAspects.get(u.uid) ?? deityAspect(def.id,u.awakened);
         const frameCol = hexToRgb01(skin.color);
         const elemCol = hexToRgb01(ELEMENT_INFO[def.element].color);
         const isAnchor = dispAG.playerArray?.anchorUid === u.uid || dispAG.enemyArray?.anchorUid === u.uid || this.hoveredCardPreview?.anchorUid === u.uid;
@@ -2045,7 +2070,8 @@ export class MythborneApp {
     this.showcaseWatcher.disconnect();
     const stand = document.getElementById('showpiece-slot');
     if (stand) this.showcaseWatcher.observe(stand);
-    this.measureShowcase();
+    if (!stand) this.showcaseBox=null;
+    else this.measureShowcase();
 
     if (!this.rite && this.screen === 'battle' && this.battleState && this.battleMod) {
       // The very first layout must already use the incoming card poses.
@@ -2286,8 +2312,9 @@ export class MythborneApp {
     const dispAG = this.getDisplayArraysAndGuardian(st);
 
     const roundEl = document.getElementById('battle-round-pill');
-    if (roundEl) {
-      const round = snap?.round ?? st.round;
+    const round = snap?.round ?? st.round;
+    if (roundEl && roundEl.dataset.round!==String(round)) {
+      roundEl.dataset.round=String(round);
       const pressure = hud.roundPressure(round);
       roundEl.textContent = `第 ${round} 轮`;
       if (pressure) roundEl.dataset.pressure = pressure;
@@ -2296,17 +2323,18 @@ export class MythborneApp {
     }
 
     const orbEl = document.getElementById('spirit-orb-num');
-    if (orbEl) {
-      const { spirit, maxSpirit } = snap ?? st;
+    const { spirit, maxSpirit } = snap ?? st;
+    if (orbEl && orbEl.textContent !== String(spirit)+'/'+maxSpirit) {
       orbEl.textContent = `${spirit}/${maxSpirit}`;
       orbEl.parentElement?.style.setProperty('--spirit', String(Math.min(1, spirit / Math.max(1, maxSpirit))));
     }
-    const drawEl = document.getElementById('draw-pile-cnt');
-    if (drawEl) drawEl.textContent = String(snap ? snap.drawCount : st.drawPile.length);
-    const exhEl = document.getElementById('exhaust-pile-cnt');
-    if (exhEl) exhEl.textContent = String(snap ? snap.exhaustCount : st.exhaustPile.length);
-    const disEl = document.getElementById('discard-pile-cnt');
-    if (disEl) disEl.textContent = String(snap ? snap.discardCount : st.discardPile.length);
+    const setCount=(id:string,value:number)=>{
+      const el=document.getElementById(id);
+      if (el && el.textContent!==String(value)) el.textContent=String(value);
+    };
+    setCount('draw-pile-cnt',snap?.drawCount ?? st.drawPile.length);
+    setCount('exhaust-pile-cnt',snap?.exhaustCount ?? st.exhaustPile.length);
+    setCount('discard-pile-cnt',snap?.discardCount ?? st.discardPile.length);
     const count = document.getElementById('hand-play-count');
     if (count && !busy) {
       count.textContent = `已出 ${st.cardsPlayedThisRound}/${PLAYS_PER_ROUND}`;
@@ -2323,14 +2351,16 @@ export class MythborneApp {
     dockEl?.classList.toggle('arena-executing', busy && showScene);
     dockEl?.classList.toggle('observing', this.battleAutoPlay);
     this.skirmishEl?.classList.toggle('resolving', busy);
-    if (dockEl) dockEl.inert = busy;
+    if (dockEl && dockEl.inert!==busy) dockEl.inert = busy;
     if (endBtn) {
-      endBtn.disabled = busy || inFlight || this.battleAutoPlay || st.phase !== 'player_planning';
-      endBtn.textContent = busy ? '演武中' : this.battleAutoPlay ? '智能演武' : '开始演武';
+      const disabled = busy || inFlight || this.battleAutoPlay || st.phase !== 'player_planning';
+      if(endBtn.disabled!==disabled)endBtn.disabled=disabled;
+      const label = busy ? '演武中' : this.battleAutoPlay ? '智能演武' : '开始演武';
+      if(endBtn.textContent!==label)endBtn.textContent=label;
     }
     for (const id of ['btn-open-draw-pile', 'btn-open-exhaust-pile']) {
       const btn = document.getElementById(id) as HTMLButtonElement | null;
-      if (btn) btn.disabled = busy;
+      if (btn && btn.disabled!==busy) btn.disabled = busy;
     }
     const units = st.units.map(u => this.getDisplayUnit(u));
     hud.updateBoss(st, units, this.choreo.trails);
@@ -2355,8 +2385,8 @@ export class MythborneApp {
       const card = st?.hand.find(c => c.uid === this.hoveredCardUid);
       const armed = this.handFan.isArmed();
       const show = !!(p && st && card && !this.battleAutoPlay && !this.choreo.isBusy());
-      host.innerHTML = show ? this.battleMod.hud.currentCardDetail(card!, p!, armed, this.handFan.canExchange(), tacticPower(this.save, card!.category, card!.sourceId), !!this.battleState?.tuckUsedThisRound) : '';
-      host.onclick = e => {
+      if(show || host.firstChild) host.innerHTML = show ? this.battleMod.hud.currentCardDetail(card!, p!, armed, this.handFan.canExchange(), tacticPower(this.save, card!.category, card!.sourceId), !!this.battleState?.tuckUsedThisRound) : '';
+      host.onclick ??= e => {
         const op = (e.target as Element).closest<HTMLButtonElement>('[data-card-order]')?.dataset.cardOrder;
         if (op) this.handFan.command(op);
       };
@@ -2365,7 +2395,7 @@ export class MythborneApp {
     for (const [uid, el] of this.battleUnitDomMap.entries()) {
       const ring = el.querySelector<HTMLElement>('.bu-preview-ring');
       if (!ring) continue;
-      ring.className = 'bu-preview-ring';
+      if(ring.className!=='bu-preview-ring')ring.className='bu-preview-ring';
       if (!p || !p.playable) continue;
       if (p.anchorUid === uid) ring.classList.add('target-anchor');
       else if (p.targetUids.includes(uid)) ring.classList.add('target-enemy');

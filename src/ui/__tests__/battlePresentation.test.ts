@@ -23,6 +23,36 @@ class Mark {
 describe('shield contact callouts',()=>{
   beforeEach(()=>{vi.stubGlobal('document',{createElement:(tag:string)=>new Mark(tag)});});
   afterEach(()=>vi.unstubAllGlobals());
+  it.each([1,2])('shows the second crit and the sum only on the second beat at speed %i',battleSpeed=>{
+    const p=new BattlePresentation(),host=new Mark('div');
+    const anchor={x:195,y:220},gl={width:390,height:844} as GlEngine;
+    const settings={battleSpeed} as SettingsData;
+    p.callout(host as unknown as HTMLElement,{...anchor,anchor,targetUid:'e',value:'-6565',
+      cls:'ft-crit',text:'2084+暴4481 -6565',stroke:'ultimate',label:'2084+暴4481',
+      revealAfter:.12,readUntil:2,strikes:[{amount:2084,crit:false},{amount:4481,crit:true}]},390,844);
+    const [mark]=host.children;
+    p.sync(null,gl,settings,.05);
+    expect(mark.style).toHaveProperty('opacity','0');
+    p.sync(null,gl,settings,.1);
+    expect(mark.querySelector('b')?.textContent).toBe('-2084');
+    expect(mark.className).not.toContain('ft-crit');
+    p.sync(null,gl,settings,.34);
+    expect(mark.dataset.pair).toBe('sum');
+    expect(mark.className).toContain('ft-crit');
+    expect(mark.querySelector('b')?.textContent).toBe('-6565');
+    expect(mark.querySelector('span')?.textContent).toBe('2084+暴4481');
+  });
+  it('keeps repeated leading true damage separate from the direct subtotal',()=>{
+    const p=new BattlePresentation(),host=new Mark('div'),layer=host as unknown as HTMLElement;
+    const anchor={x:195,y:220},base={...anchor,anchor,unitSlot:anchor,targetUid:'e',text:''};
+    for(const value of ['-23','-51']) p.callout(layer,{...base,cls:'ft-chain',label:'传导',value,trueDamage:true},390,844);
+    expect(host.children).toHaveLength(1);
+    expect(host.children[0].querySelector('b')?.textContent).toBe('-74');
+    p.callout(layer,{...base,cls:'ft-heavy',value:'-903'},390,844);
+    expect(host.children[1].querySelector('b')?.textContent).toBe('-903');
+    expect(host.children[1].querySelector('small')?.textContent).toBe('传导 -74');
+    expect(host.children[1].querySelector('small')?.dataset.true).toBe('1');
+  });
   it('pins an incoming counter to a live life-steal instead of moving it to the next rank',()=>{
     const host=new Mark('div'),layer=host as unknown as HTMLElement;
     const p=new BattlePresentation();

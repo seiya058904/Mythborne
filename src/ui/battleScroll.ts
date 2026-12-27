@@ -270,7 +270,7 @@ class CastInscription {
         arc.className='damage-arc';
         this.amount.append(arc);
       }
-      drawArc(this.amount,(finalProgress??0)*2.36,reduced);
+      drawArc(this.amount,(finalProgress??0)*2.36,reduced,gl.width);
     }
     const beat=this.settled && !reduced ? Math.max(0,Math.min(1,(finalProgress??0)/.28)) : 1;
     const seal=beat.toFixed(3);

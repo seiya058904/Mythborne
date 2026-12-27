@@ -1237,6 +1237,29 @@ describe('Causal battle choreography', () => {
     }
   });
 
+  it.each([1,2] as const)('opens both direct hits at the actual HP change, never on dispatch at %i×',speed=>{
+    const ids=['target','left','right'];
+    const hits=ids.flatMap(uid=>[{...hit(uid),crit:true,amount:1281},hit(uid)]);
+    const s=timeline([{...cast('leizhenzi'),targetUids:ids},...hits]);
+    ids.forEach((id,i)=>s.visuals.set(id,visual(470+i*173,215)));
+    const shown=new Map<string,number>();
+    s.callbacks.onEventPresented=event=>{
+      if(event.type==='damage')shown.set(event.targetUid,s.time());
+    };
+    const stamps=new Map<string,number>();
+    s.callbacks.onFloatingText=c=>{
+      if(!c.stroke)return;
+      expect(c.strikes).toEqual([{amount:1281,crit:true},{amount:703,crit:false}]);
+      expect(c.value).toBe('-1984');
+      stamps.set(c.targetUid!,s.time());
+    };
+    while(s.director.isBusy() && s.time()<12)s.step(speed);
+    expect(stamps.size).toBe(3);
+    expect(stamps).toEqual(shown);
+    expect(new Set(stamps.values()).size).toBeGreaterThan(1);
+    expect(s.dispatched.filter(e=>e.type==='damage')).toEqual(hits);
+  });
+
   it.each([1,2] as const)('reveals each victim and then the tally on the same clock at %i×',speed=>{
     const ids=['target','ll','cr','rr','lr','rl'];
     const events=[{...cast('pangu'),targetUids:ids},...ids.map(hit)];
@@ -1252,7 +1275,11 @@ describe('Causal battle choreography', () => {
       if(read)shown.add(read.length);
     }
     const amounts=s.callouts.filter(c=>c.stroke==='ultimate');
-    const times=amounts.map(c=>c.revealAfter!).sort((x,y)=>x-y);
+    const arrivals=amounts.map(c=>c.waveAt!+c.revealAfter!);
+    expect(arrivals[0]).toBeCloseTo(.054);
+    for(let i=1;i<arrivals.length;i++)expect(arrivals[i]-arrivals[i-1]).toBeGreaterThan(.10);
+    expect(Math.max(...amounts.map(c=>c.revealAfter!))).toBeLessThan(.3);
+    const times=amounts.map(c=>c.waveAt!).sort((x,y)=>x-y);
     // Hit the central card, then the symmetric flanks, the opposite
     // centre, and both distant corners. No artificial turn per target.
     expect(times[0]).toBeCloseTo(.054);
@@ -1261,7 +1288,7 @@ describe('Causal battle choreography', () => {
     expect(times[1]).toBeGreaterThan(times[0]);
     expect(times[3]).toBeGreaterThan(times[2]);
     expect(times[4]).toBeGreaterThan(times[3]);
-    expect(Math.min(...amounts.map(c=>c.revealAfter!+c.readUntil!))).toBeGreaterThan(times[5]+2.7);
+    expect(Math.min(...amounts.map(c=>c.waveAt!+c.readUntil!))).toBeGreaterThan(times[5]+2.7);
     expect([...shown]).toEqual([0,1,3,4,6]);
     expect(notes).toEqual([0,2,3,5,-1]);
     expect(s.dispatched).toEqual(events);
