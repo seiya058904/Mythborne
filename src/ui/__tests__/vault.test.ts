@@ -87,6 +87,32 @@ it.each(['deity','treasure'] as const)('previews the %s price and remaining jade
   expect(html.match(/id="btn-rip-pack"/g)).toHaveLength(1);
 });
 
+it.each(['deity','treasure'] as const)('canceling a conflicted %s payment closes the dialog and requires a new confirmation',mode=>{
+  const vault=new Vault();
+  vault.mode=mode;
+  const save=createFreshSave(0);
+  save.freePacks[vault.deityTierId]=save.freeTreasurePacks[vault.treasureTierId]=0;
+  save.jade=10000;
+  const prior=structuredClone(save);
+  const host={save,renderUi:vi.fn(),showToast:vi.fn()} as unknown as MythborneApp;
+  const changed=JSON.stringify({...save,gold:save.gold+25});
+  vi.stubGlobal('localStorage',{getItem:()=>changed});
+  try {
+    vault['open'](host);
+    expect(vault.render(host)).toContain('<dialog class="payment"');
+    vault['open'](host);
+    expect(vault.phase).toBe('idle');
+    expect(vault.render(host)).not.toContain('<dialog class="payment"');
+    expect(host.showToast).toHaveBeenCalledWith(expect.stringContaining('其他页面'));
+    expect(save).toEqual(prior);
+    vault['open'](host);
+    expect(vault.render(host)).toContain('<dialog class="payment"');
+    expect(host.showToast).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it('keeps the collection, hand and battle plates in the same order',()=>{
   const frames:Record<string,{x:number;y:number;w:number;h:number}>=catalogue.frames;
   for(const id of ALL_TREASURE_IDS) {

@@ -256,6 +256,41 @@ describe('V4 存档转换', () => {
 });
 
 describe('寻仙与重复收藏', () => {
+  it.each(['deity', 'treasure'])('%s 存档冲突时不消耗赠品、灵玉或保底，也不丢失先前未保存的进度', kind => {
+    const stale = loadOrCreateSlot(0);
+    const active = loadOrCreateSlot(0);
+    active.gold += 50;
+    expect(saveSlot(active)).toBe(true);
+    stale.gold += 75;
+    stale.originProgress = 749;
+    for (const free of [1, 0]) {
+      stale.freePacks.primordial = stale.freeTreasurePacks.chaos_vault = free;
+      const before = structuredClone(stale);
+      const result = kind === 'deity' ? openBoosterPack(stale, 'primordial', () => 0)
+        : openTreasureVault(stale, 'chaos_vault', () => 0);
+      expect(result.ok).toBe(false);
+      expect(result.pulls).toBeUndefined();
+      expect(result.msg).toContain('其他页面');
+      expect(stale).toEqual(before);
+      expect(loadSlot(0)).toEqual(active);
+    }
+  });
+
+  it('允许临时游玩并提示导出，恢复存储后遇到其他页面更新则停止消费', () => {
+    const live = loadOrCreateSlot(0);
+    const active = loadOrCreateSlot(0);
+    const failure = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw Error('quota'); });
+    expect(openBoosterPack(live, 'bronze', () => 0)).toMatchObject({ ok: true, msg: expect.stringContaining('导出') });
+    expect(openTreasureVault(live, 'postnatal', () => 0)).toMatchObject({ ok: true, msg: expect.stringContaining('导出') });
+    expect(live.totalPulls).toBe(3);
+    expect(live.totalTreasurePulls).toBe(3);
+    failure.mockRestore();
+    db.set(key, JSON.stringify({ ...active, gold: active.gold + 1 }));
+    const previous = structuredClone(live);
+    expect(openBoosterPack(live, 'epic', () => 0)).toMatchObject({ ok:false, msg:expect.stringContaining('其他页面') });
+    expect(live).toEqual(previous);
+  });
+
   it('keeps previous card counts, invested heroes and empty slots on the current rules', () => {
     const old = { ...createFreshSave(0), originProgress: undefined, totalPulls: 5678, pityLegend: 31, pityEpic: 1,
       daoSource:8, deckScrolls: [], formation: [null,null,null,null,null,null] };

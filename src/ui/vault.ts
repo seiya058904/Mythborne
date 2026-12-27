@@ -109,9 +109,15 @@ export class Vault {
     }
     const items: Draw[]=[];
     this.source=0;
+    const cancel=(message:string)=>{
+      this.reset();
+      host.renderUi();
+      host.showToast(message);
+    };
     if (this.mode==='deity') {
       const r=openBoosterPack(host.save,this.deityTierId);
-      if (!r.ok || !r.pulls) { host.showToast(r.msg||'无法启封'); return; }
+      if (!r.ok || !r.pulls) return cancel(r.msg||'无法启封');
+      if (r.msg) host.showToast(r.msg);
       this.source=r.source??0;
       for (const p of r.pulls) {
         const d=DEITIES[p.deityId], tier=RARITY_INFO[d.rarity];
@@ -120,7 +126,8 @@ export class Vault {
       }
     } else {
       const r=openTreasureVault(host.save,this.treasureTierId);
-      if (!r.ok || !r.pulls) { host.showToast(r.msg||'无法启匣'); return; }
+      if (!r.ok || !r.pulls) return cancel(r.msg||'无法启匣');
+      if (r.msg) host.showToast(r.msg);
       for (const p of r.pulls) {
         const t=TREASURES[p.treasureId], tier=TREASURE_TIER_INFO[t.tier];
         items.push({ kind:'treasure',id:t.id,name:t.name,rank:tier.rank+1,color:tier.accentColor,newCard:p.isNew,

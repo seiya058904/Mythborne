@@ -434,7 +434,7 @@ export function saveSlot(data: SaveSlotData): boolean {
   try {
     const previous = localStorage.getItem(key);
     if (previous !== (revisions.get(data) ?? null)) {
-      if (!issues.has(idx)) issues.set(idx, 'changed');
+      if (!issues.has(idx) || issues.get(idx) === 'unavailable') issues.set(idx, 'changed');
       return false;
     }
     // Require a readable, byte-for-byte backup before replacing an old record.
@@ -510,6 +510,17 @@ export function listAllSlots(): Array<SaveSlotData | null> {
   });
 }
 
+// A storage outage still allows a page-only session. A revision conflict
+// must leave this action unspent, without discarding earlier unsaved progress.
+function persistDraw(save: SaveSlotData, before: SaveSlotData) {
+  if (saveSlot(save)) return { ok: true };
+  if (issues.get(save.slotIndex) === 'unavailable') {
+    return { ok: true, msg: '本次所得仅留在当前页面，请及时导出存档。' };
+  }
+  Object.assign(save, before);
+  return { ok: false, msg: slotIssue(save.slotIndex) ?? '无法保存，本次未扣费。' };
+}
+
 export function openBoosterPack(
   save: SaveSlotData,
   tierId: 'bronze' | 'epic' | 'primordial',
@@ -523,21 +534,24 @@ export function openBoosterPack(
   const ownedSet = new Set(Object.keys(save.roster));
   const { pulls, nextPityEpic, nextPityLegend, nextOriginProgress } =
     rollPackCards(tierId, save.pityEpic, save.pityLegend, ownedSet, rng, save);
+  const source=Number((rng??Math.random)()<sourceChance[tierId]);
+  const before = { ...save };
+  save.freePacks = { ...save.freePacks };
+  save.roster = { ...save.roster };
   if (hasFree) save.freePacks[tierId] -= 1;
   else save.jade -= tier.costJade;
   save.pityEpic = nextPityEpic;
   save.pityLegend = nextPityLegend;
   save.originProgress = nextOriginProgress;
   save.totalPulls += pulls.length;
-  const source=Number((rng??Math.random)()<sourceChance[tierId]);
   save.daoSource+=source;
 
   for (const p of pulls) {
     if (p.isNew) save.roster[p.deityId] = makeOwned(p.deityId);
     save.gold += p.growthGained;
   }
-  saveSlot(save);
-  return { ok: true, pulls, source };
+  const result = persistDraw(save, before);
+  return result.ok ? { ...result, pulls, source } : result;
 }
 
 export function openTreasureVault(
@@ -558,6 +572,9 @@ export function openTreasureVault(
     ownedSet,
     rng,
   );
+  const before = { ...save };
+  save.freeTreasurePacks = { ...save.freeTreasurePacks };
+  save.treasures = { ...save.treasures };
   if (hasFree) save.freeTreasurePacks[tierId] -= 1;
   else save.jade -= tier.costJade;
   save.treasurePitySupreme = nextPitySupreme;
@@ -568,8 +585,8 @@ export function openTreasureVault(
     if (p.isNew) save.treasures[p.treasureId] = makeOwnedTreasure(p.treasureId);
     save.gold += p.growthGained;
   }
-  saveSlot(save);
-  return { ok: true, pulls };
+  const result = persistDraw(save, before);
+  return result.ok ? { ...result, pulls } : result;
 }
 
 export function saveCurrentAsPreset(save: SaveSlotData, name: string, presetId?: string): SquadPreset | null {
