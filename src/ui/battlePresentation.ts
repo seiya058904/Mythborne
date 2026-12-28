@@ -437,20 +437,25 @@ export class BattlePresentation {
       // an auxiliary row half revealed.
       if(n.age - dt * pace < .91 && (force || n.follow || n.response || n.element.dataset.mote)) {
         const motion = !settings.reducedMotion && !n.turboSlot;
-        const burnish = motion?(force*(1-smooth(n.age/.42))).toFixed(2):'0';
+        const burnish = motion && force && n.age<.42 && (wound<.5 || n.pair) ? (force*(1-smooth(n.age/.42))).toFixed(2) : '0';
         const beat=n.pair?.landed ? n.age-secondAt : n.age;
-        const strike = motion?(smooth(beat/.048)*(1-smooth((beat-.065)/.25))).toFixed(2):'0';
+        const strike = motion && beat<.315 && (n.element.dataset.force || n.element.dataset.mote)
+          ? (smooth(beat/.048)*(1-smooth((beat-.065)/.25))).toFixed(2) : '0';
         // On short cards the follow-up and the recoiling HP number share
         // the same few pixels. Let the plate settle before revealing the row.
         const followAt = n.pair ? secondAt+.125 : n.pin && n.follow?.dataset.effect ? .206 : .14;
-        const flw = motion?smooth((n.age-followAt)/.178).toFixed(2):'1';
-        const answerAt = n.pair ? secondAt + .285 : n.follow?.dataset.effect ? .36 : .265;
-        const ans = motion?smooth((n.age-answerAt)/.184).toFixed(2):'1';
-        const es = n.element.style;
-        if (n.lastBurnish !== burnish) { es.setProperty('--burnish', burnish); n.lastBurnish = burnish; }
-        if (n.lastStrike !== strike) { es.setProperty('--strike-ray', strike); n.lastStrike = strike; }
-        if (n.follow && n.lastFollow !== flw) { es.setProperty('--follow', flw); n.lastFollow = flw; }
-        if (n.response && n.lastAnswer !== ans) { es.setProperty('--answer', ans); n.lastAnswer = ans; }
+        // Limit inherited animation values to the glyph or line using them.
+        if (n.lastBurnish !== burnish) { n.digits.style.setProperty('--burnish', burnish); n.lastBurnish = burnish; }
+        if (n.lastStrike !== strike) { n.element.style.setProperty('--strike-ray', strike); n.lastStrike = strike; }
+        if (n.follow) {
+          const flw = motion?smooth((n.age-followAt)/.178).toFixed(2):'1';
+          if (n.lastFollow !== flw) { n.follow.style.setProperty('--follow', flw); n.lastFollow = flw; }
+        }
+        if (n.response) {
+          const answerAt = n.pair ? secondAt + .285 : n.follow?.dataset.effect ? .36 : .265;
+          const ans = motion?smooth((n.age-answerAt)/.184).toFixed(2):'1';
+          if (n.lastAnswer !== ans) { n.response.style.setProperty('--answer', ans); n.lastAnswer = ans; }
+        }
       }
       const dpr = gl.dpr || 1;
       const snapped = (v:number) => Math.round(v*dpr)/dpr;
@@ -649,6 +654,7 @@ export class BattlePresentation {
         }
         if (!row.parentNode) {
           number.follow = row;
+          number.lastFollow = undefined;
           row.className = 'ft-follow';
           if(c.cls==='ft-buff')row.dataset.positive='1';
           number.element.append(row);

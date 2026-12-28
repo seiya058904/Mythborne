@@ -173,25 +173,32 @@ export function drawArc(el:HTMLElement,age:number,quiet:boolean,width?:number) {
     return;
   }
   const narrow=width===undefined ? typeof window!=='undefined' && window.innerWidth<720 : width<720;
+  const scale=el.dataset.pinned || narrow ? 1 : 2;
   let arc=arcs.get(el);
   if(!arc || !arc.host.parentElement) {
     const host=el.querySelector<HTMLElement>('.damage-arc');
     if(!host)return;
     const layer=document.createElement('canvas');
     layer.setAttribute('aria-hidden','true');
-    const scale=el.dataset.pinned || narrow ? 1 : 2;
-    layer.width=280*scale;layer.height=130*scale;
     // These tiny, rapidly replaced layers rasterize cheaply on the CPU.
     // Avoid setting up a separate accelerated backing store on each hit.
     const ctx=layer.getContext('2d',{willReadFrequently:true});
     if(!ctx)return;
-    ctx.setTransform(scale,0,0,scale,140*scale,65*scale);
-    ctx.lineJoin=ctx.lineCap='round';
     host.append(layer);
     arc={host,ctx,grade,frame:-1,light:'',turn:'',spread:'',drift:''};
     arcs.set(el,arc);
   }
-  const rate=el.dataset.pinned || narrow ? 30 : 48;
+  // Reflow keeps a live hit and its canvas. Crossing the narrow breakpoint
+  // must also update the backing store, even on the same paused frame.
+  const {ctx}=arc;
+  if(ctx.canvas.width!==280*scale) {
+    ctx.canvas.width=280*scale;
+    ctx.canvas.height=130*scale;
+    ctx.setTransform(scale,0,0,scale,140*scale,65*scale);
+    ctx.lineJoin=ctx.lineCap='round';
+    arc.frame=-1;
+  }
+  const rate=scale===1 ? 30 : 48;
   const frame=Math.floor(age*rate);
   if(arc.frame===frame && arc.grade===grade)return;
   arc.grade=grade;

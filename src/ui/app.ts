@@ -311,10 +311,13 @@ export class MythborneApp {
   private battleUnitDomMap = new Map<string, HTMLElement>();
   // UI is driven by dispatched events at every speed, including fast forward.
   private readonly actors = new Map<string, BattleUnit>();
-  private readonly plates = new WeakMap<HTMLElement, { x: number; y: number; scale: number; flags: number }>();
+  private readonly plates = new WeakMap<HTMLElement, {
+    x: number; y: number; scale: number; flags: number; arriving: boolean; trail: boolean;
+  }>();
   private presentationSnap: ReturnType<typeof presentationSnapshot> | null = null;
   private hudDirty = false;
   private battleResult: Result | null = null;
+  private resultOpaque = false;
 
   // Frame loop & reusable scratch buffers (P2-1)
   private time = 0;
@@ -563,7 +566,9 @@ export class MythborneApp {
       if (!jobs.length || this.screen==='battle') return;
       requestAnimationFrame(()=>{
         const run = () => {
-          if (this.screen==='battle') return;
+          // While the launch button is waiting for assets we still look like
+          // the campaign. Leave the decoder queue to the foreground request.
+          if (this.screen==='battle' || document.querySelector('#btn-launch-battle[aria-busy="true"]')) return;
           void jobs.shift()!().catch(()=>{}).finally(next);
         };
         if ('requestIdleCallback' in window) requestIdleCallback(run,{timeout:350});
@@ -694,7 +699,7 @@ export class MythborneApp {
     window.addEventListener('resize', () => {
       this.gl.resize();
       this.measureShowcase();
-      if (this.screen === 'battle' && this.battleState && this.battleMod) {
+      if (this.screen === 'battle' && this.battleState && !this.battleResult && this.battleMod) {
         const previous = this.board;
         this.measureBattle();
         this.layoutBattleVisuals();
@@ -840,6 +845,9 @@ export class MythborneApp {
   }
 
   private syncControls() {
+    // The ledger shares the battle screen id but has no arena controls.
+    // Preparing the cast here would reopen the bitmaps just closed on victory.
+    if (this.battleResult) return;
     // The settings panel and the arena buttons both refresh here.
     if (this.settings.battleSpeed === 3) this.autoPlayCooldown = 0;
     if (this.battleState && this.presentation && this.settings.battleSpeed !== 3 && !this.settings.skipUltCutscene) {
@@ -1244,18 +1252,7 @@ export class MythborneApp {
   }
 
   private getDisplayArraysAndGuardian(st: BattleState) {
-    if (this.presentationSnap && this.choreo.isBusy()) {
-      return {
-        playerArray: this.presentationSnap.playerArray,
-        enemyArray: this.presentationSnap.enemyArray,
-        playerGuardian: this.presentationSnap.playerGuardian,
-      };
-    }
-    return {
-      playerArray: st.playerArray,
-      enemyArray: st.enemyArray,
-      playerGuardian: st.playerGuardian,
-    };
+    return this.presentationSnap && this.choreo.isBusy() ? this.presentationSnap : st;
   }
 
   private applyPresentationEvent(ev: BattleEvent): void {
@@ -1710,6 +1707,7 @@ export class MythborneApp {
   }
 
   private updateState(dt: number, frameStart: number): void {
+    if (this.battleResult && this.resultOpaque) return;
     if (this.rite) { this.rite.tick(dt, this); return; }
     if (this.screen !== 'battle' || !this.battleState) this.fx.update(dt);
 
@@ -1856,6 +1854,9 @@ export class MythborneApp {
     // The two crossfades always include the live arena.
     if (stage && this.presentation?.drawIfCovered(gl,this.playbackSettings)) return;
     gl.drawCameos(stage ? this.portraitTime : this.time, this.modal !== 'none');
+    // The result fills the viewport. Preserve its animated portraits and
+    // the entire crossfade, then stop submitting the covered WebGL battle.
+    if (this.battleResult && this.resultOpaque) return;
     gl.beginScenePass();
     if (this.rite) {
       this.rite.draw(gl, this.time, this.normPtrX, this.normPtrY);
@@ -2156,8 +2157,8 @@ export class MythborneApp {
     if (issue) parts.push(`<aside class="save-warning" role="alert">${issue}</aside>`);
     const root = this.uiLayer;
     const entering = root.dataset.screen !== this.screen;
-    const scroll = new Map([...root.querySelectorAll<HTMLElement>('[data-scroll]')].map(el => [el.dataset.scroll, [el.scrollTop, el.scrollLeft]]));
-    const focused = document.activeElement;
+    const scroll = entering ? null : new Map([...root.querySelectorAll<HTMLElement>('[data-scroll]')].map(el => [el.dataset.scroll, [el.scrollTop, el.scrollLeft]]));
+    const focused = entering ? null : document.activeElement;
     const selectors = focused instanceof HTMLElement && root.contains(focused) ?
       (focused.id ? '#' + CSS.escape(focused.id) : [...focused.attributes].filter(a => a.name.startsWith('data-'))
         .map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join('')) : '';
@@ -2168,7 +2169,7 @@ export class MythborneApp {
     this.handDockEl = this.screen === 'battle' ? root.querySelector<HTMLElement>('.battle-hand-dock') : null;
     this.gl.gallery.register(root);
     this.bindUiEvents();
-    if (!entering) {
+    if (scroll) {
       root.querySelectorAll<HTMLElement>('[data-scroll]').forEach(el => {
         const prev = scroll.get(el.dataset.scroll);
         if (prev) { el.scrollTop = prev[0]; el.scrollLeft = prev[1]; }
@@ -2227,6 +2228,10 @@ export class MythborneApp {
   private bindResult() {
     const frame = this.uiLayer.querySelector<HTMLElement>('.settlement');
     if (!frame || !this.settlementMod) return;
+    this.resultOpaque = this.reducedMotion;
+    frame.onanimationend = e => {
+      if (e.target === frame && e.animationName === 'unveil-outcome' && frame.isConnected) this.resultOpaque = true;
+    };
     const { selectMetric } = this.settlementMod;
     // On a cold, data-saving visit the book, rite and vault can all be
     // missing. A late reward link must not overtake a replay or a new tab.
@@ -2346,8 +2351,8 @@ export class MythborneApp {
     hud.classList.toggle('focusing', this.choreo.highlighting);
     const { width: w, height: h } = this.gl;
     const zoom = this.choreo.camZoom;
-    const dpr = window.devicePixelRatio || 1;
     const busy = this.choreo.isBusy();
+    const dpr = busy ? 1 : window.devicePixelRatio || 1;
     // The layer fills the battlefield and shares its centre of projection.
     // Move it once per camera change. Children retain independent motion.
     // Entrance offsets are in screen pixels, and resting text is DPR snapped.
@@ -2372,17 +2377,27 @@ export class MythborneApp {
       const v = this.battleVisuals.get(u.uid);
       if (!el || !v) continue;
       const disp = shown?.get(u.uid) ?? u;
-      const trail = this.choreo.trails.get(u.uid);
-      if (trail || el.hasAttribute('data-trail')) {
-        el.toggleAttribute('data-trail', !!trail);
-        this.battleMod.hud.syncLifeTrail(el,u,trail);
-      }
+      let plate = this.plates.get(el);
       if (!disp.alive && v.dissolve >= 0.95) {
-        el.style.display = 'none';
-        if (this.plates.delete(el)) el.classList.remove('plate-crossed', 'band-crossed', 'name-crossed');
+        if (plate || el.style.display !== 'none') {
+          el.style.display = 'none';
+          if (plate?.trail) this.battleMod.hud.syncLifeTrail(el,u);
+          if (plate?.arriving) el.style.removeProperty('opacity');
+          this.plates.delete(el);
+          el.classList.remove('plate-crossed', 'band-crossed', 'name-crossed');
+        }
         continue;
       }
-      if (el.style.display !== 'block') el.style.display = 'block';
+      if (!plate) {
+        el.style.display = 'block';
+        plate = { x: NaN, y: NaN, scale: NaN, flags: -1, arriving:false, trail:false };
+        this.plates.set(el, plate);
+      }
+      const trail = this.choreo.trails.get(u.uid);
+      if (trail || plate.trail) {
+        this.battleMod.hud.syncLifeTrail(el,u,trail);
+        plate.trail = !!trail;
+      }
       // Both drain and party shields are pinned to formation slots. Reserve
       // the caster's slot before its hidden plate fades in with the benefit.
       const pin = this.choreo.pinSelfPlate(u.uid) ||
@@ -2393,11 +2408,6 @@ export class MythborneApp {
       // Perspective changes the size of the card, not the raster size of its text.
       const rear = this.board.split && (u.team === 'player' ? disp.slot >= 3 : disp.slot < 3);
       const size = u.isBoss ? 1.12 : rear ? .954 : 1;
-      let plate = this.plates.get(el);
-      if (!plate) {
-        plate = { x: NaN, y: NaN, scale: NaN, flags: -1 };
-        this.plates.set(el, plate);
-      }
       const labelScale = size * (1 + v.scalePulse);
       let crossed = actor && actorScale && u.uid !== actingUid ? this.battleMod.hud.crossedLabels(el,
         actor.x - v.x, actor.y - v.y, this.board.unitW * labelScale, this.board.unitH * labelScale,
@@ -2455,7 +2465,8 @@ export class MythborneApp {
       }
       const arriving = this.arrival.pose(u, this.board);
       if (arriving) el.style.opacity = String(arriving.plate);
-      else if (el.style.opacity) el.style.removeProperty('opacity');
+      else if (plate.arriving) el.style.removeProperty('opacity');
+      plate.arriving = !!arriving;
       const scale = (shared ? 1 : zoom) * (1 + (pin ? 0 : v.scalePulse)) * (arriving?.scale ?? 1);
       const still = !arriving && !busy;
       let px = (shared ? x : sx) - this.board.unitW * size * .5 + (arriving?.x ?? 0);

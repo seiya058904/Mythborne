@@ -428,16 +428,153 @@ def cold_result(p,case):
         tier:a.packSession?.mode==='deity'?a.packSession.deityTierId:a.packSession?.treasureTierId??null})""",target)
 
 
+def enter_manual(p):
+    click(p,'[data-nav=campaign]')
+    p.evaluate("""()=>{const start=a.startBattle.bind(a);a.startBattle=stage=>start(stage,2719)}""")
+    click(p,'#btn-launch-battle')
+    p.wait_for_function("a.screen==='battle'&&!a.arrival.active&&!a.choreo.isBusy()")
+
+
+def busy_preload(p,holds,requests):
+    """Deliver the vault's idle turn while a real launch is blocked on a sheet."""
+    def idle():
+        p.wait_for_function('idleJobs.length>0')
+        p.evaluate('()=>{idleJobs.shift()()}')
+    for _ in range(3):
+        idle()
+    p.wait_for_function('idleJobs.length>0')
+    click(p,'[data-nav=campaign]')
+    click(p,'#btn-launch-battle')
+    p.wait_for_function('document.getElementById("btn-launch-battle")?.ariaBusy==="true"')
+    idle()
+    p.evaluate('()=>a.vaultModPromise?.then(()=>true)')
+    sheets={'skyarchive.png','caskets.png','invocations.png'}
+    competed=sorted(sheets.intersection(requests))
+    assert holds
+    holds[0].continue_()
+    p.wait_for_function("a.screen==='battle'&&!a.arrival.active")
+    click(p,'#btn-retreat')
+    click(p,'[data-retreat]')
+    click(p,'[data-nav=packs]')
+    p.wait_for_function("a.screen==='packs'")
+    return dict(competed=competed,loaded=sorted(sheets.intersection(requests)),gl=p.evaluate('g.gl.getError()'))
+
+
+def hand_interrupt(p,case):
+    """Lose capture or rotate after crossing the play threshold, before release."""
+    enter_manual(p)
+    card=p.locator('.hand-card.playable').first
+    read="""()=>({hand:a.battleState.hand.map(c=>c.uid),spirit:a.battleState.spirit,
+      played:a.battleState.cardsPlayedThisRound,drag:!!a.handFan.drag,
+      preview:!!a.hoveredCardPreview,armed:a.handFan.isArmed(),flight:a.handFan.isCardInFlight(),
+      marked:!!document.querySelector('.dragging,.has-cast-ready,.cast-ready'),gl:g.gl.getError()})"""
+    def lift():
+        box=card.bounding_box()
+        x=box['x']+box['width']/2
+        p.mouse.move(x,box['y']+box['height']/2)
+        p.mouse.down()
+        p.mouse.move(x,box['y']-145,steps=6)
+        assert p.locator('.hand-card.cast-ready').count()==1
+    before=p.evaluate(read)
+    if case=='handRotate':
+        card.click()
+        assert p.evaluate('a.handFan.isArmed()')
+        p.set_viewport_size(dict(width=844,height=390))
+        p.wait_for_function('a.board.width===844')
+        rotated=p.evaluate(read)
+        p.set_viewport_size(dict(width=1440,height=810))
+        p.wait_for_function('a.board.width===1440')
+    else:
+        rotated=before
+    lift()
+    if case=='handRotate':
+        p.set_viewport_size(dict(width=390,height=844))
+        p.wait_for_function('a.board.width===390')
+    else:
+        card.evaluate('(el)=>el.releasePointerCapture(a.handFan.drag.id)')
+    p.mouse.move(206,275)
+    interrupted=p.evaluate(read)
+    p.mouse.up()
+    released=p.evaluate(read)
+    if released==before:
+        lift()
+        p.mouse.up()
+        p.wait_for_function('!a.handFan.isCardInFlight()')
+    return dict(before=before,rotated=rotated,interrupted=interrupted,released=released,retry=p.evaluate(read))
+
+
+def arc_rotate(p):
+    """Hold the first frame of a critical hit through both density changes."""
+    enter_manual(p)
+    p.evaluate("""()=>{
+      const v=a.presentation, sync=v.sync.bind(v);
+      v.sync=(banner,gl,settings,dt,lens)=>sync(banner,gl,settings,0,lens);
+      v.callout(a.fxTextLayer,{text:'-9854',value:'-9854',cls:'ft-crit',
+        relative:5,x:g.width/2,y:g.height/2},g.width,g.height);
+      v.sync(null,g,a.settings,0,a.choreo);
+      window.bolt=a.fxTextLayer.querySelector('.damage-arc canvas');
+    }""")
+    read="""()=>{
+      const c=bolt.getContext('2d');
+      return [bolt.width,bolt.height,bolt.isConnected,
+        c.getImageData(0,0,bolt.width,bolt.height).data.some(x=>x>0),g.gl.getError()];
+    }"""
+    samples=[p.evaluate(read)]
+    for w,h in ((390,844),(844,390)):
+        p.set_viewport_size(dict(width=w,height=h))
+        p.wait_for_function('w=>a.board.width===w',arg=w)
+        samples.append(p.evaluate(read))
+    return dict(samples=samples)
+
+
+def result_cache(p):
+    """Keep cut-ins enabled through a real result, then rotate the ledger."""
+    enter_manual(p)
+    read="""()=>({paintings:a.presentation.studies.size,
+      requested:[...a.presentation.brushes.keys()].filter(k=>k.startsWith('ui/oaths/')).length,
+      gl:g.gl.getError()})"""
+    active=p.evaluate(read)
+    for _ in range(5):
+        click(p,'#btn-execute-arena')
+        p.evaluate('document.activeElement?.blur()')
+        p.keyboard.press('Space')
+        p.wait_for_function('!a.choreo.isBusy()')
+        if p.locator('.settlement').count():
+            break
+    p.wait_for_selector('.settlement')
+    settled=p.evaluate(read)
+    p.set_viewport_size(dict(width=844,height=390))
+    p.wait_for_function('g.width===844')
+    p.wait_for_function("getComputedStyle(document.querySelector('.settlement')).opacity==='1'")
+    passes=p.evaluate("""async()=>{
+      const begin=g.beginScenePass.bind(g), cameo=g.drawCameos.bind(g);
+      let arena=0,portraits=0;
+      g.beginScenePass=(...args)=>{arena++;return begin(...args)};
+      g.drawCameos=(...args)=>{portraits++;return cameo(...args)};
+      for(let i=0;i<12;i++)await new Promise(requestAnimationFrame);
+      return {arena,portraits};
+    }""")
+    return dict(active=active,settled=settled,rotated=p.evaluate(read),passes=passes)
+
+
 def run(browser,site,case):
     p=browser.new_page(viewport=dict(width=1440,height=810),locale='zh-CN')
     p.set_default_timeout(45000)
     errors,holds,requests=[],[],[]
     p.on('pageerror',lambda e:errors.append(str(e)))
     p.on('request',lambda r:requests.append(r.url.split('/')[-1]))
-    p.add_init_script('('+INITIAL+')()')
+    if case=='busyPreload':
+        p.add_init_script('('+INITIAL.replace('saveData:true','saveData:false')+')();'+"""
+          window.idleJobs=[];
+          const request=window.requestIdleCallback.bind(window);
+          window.requestIdleCallback=(cb,options)=>options?.timeout===350
+            ? idleJobs.push(cb) : request(cb,options);
+        """)
+    else:
+        p.add_init_script('('+INITIAL+')()')
     if case=='openingLoss':
         p.add_init_script('('+DELAY_INDEX+')()')
-    if case in ('stage','swap','tab','nav'):
+    if case in ('stage','swap','tab','nav','busyPreload'):
         p.route('**/ui/brushfire.webp',lambda r:holds.append(r))
     if case=='launchLoss':
         p.route('**/ui/brushfire.webp',lambda r:r.continue_() if holds else holds.append(r))
@@ -449,7 +586,15 @@ def run(browser,site,case):
         return d
     p.wait_for_function('window.__MYTHBORNE__?.gl?.isReady()&&!document.querySelector("#opening").open')
     p.evaluate("window.a=__MYTHBORNE__;window.g=a.gl;true")
-    if case in RESULTS:
+    if case=='busyPreload':
+        d=busy_preload(p,holds,requests)
+    elif case in ('handRotate','handCapture'):
+        d=hand_interrupt(p,case)
+    elif case=='arcRotate':
+        d=arc_rotate(p)
+    elif case=='resultCache':
+        d=result_cache(p)
+    elif case in RESULTS:
         d=cold_result(p,case)
     elif case=='space':
         d=skip_space(p)
@@ -478,7 +623,18 @@ def run(browser,site,case):
 
 def validate(case,d):
     assert not d['errors']
-    if case=='launchLoss':
+    if case=='busyPreload':
+        assert not d['competed'] and len(d['loaded'])==3 and not d['gl']
+    elif case in ('handRotate','handCapture'):
+        assert d['before']==d['rotated']==d['interrupted']==d['released']
+        assert d['retry']['played']==1 and not d['retry']['gl']
+    elif case=='arcRotate':
+        assert d['samples']==[[w,h,True,True,0] for w,h in ((560,260),(280,130),(560,260))]
+    elif case=='resultCache':
+        assert d['active']['requested'] and not d['active']['gl']
+        assert d['settled']==d['rotated']==dict(requested=0,paintings=0,gl=0)
+        assert d['passes']['arena']==0 and d['passes']['portraits']>0
+    elif case=='launchLoss':
         assert d['before']['disabled'] and not d['restored']['disabled']
         assert d['restored']['screen']=='campaign' and not d['restored']['games']
         for key in ('retry','late'):
@@ -540,7 +696,7 @@ def main():
     parser.add_argument('out',type=Path)
     parser.add_argument('--baseline',action='store_true')
     parser.add_argument('--cases',default='stage,swap,tab,nav,saveData,double,castRetry,linkRetry,staleCast,openingLoss,launchLoss,partialLoss,panelLoss,space,swapCache,rapidReserve,'
-                        +','.join(RESULTS))
+                        +'busyPreload,handRotate,handCapture,arcRotate,resultCache,'+','.join(RESULTS))
     args=parser.parse_args()
     if args.out.exists():
         parser.error('Choose a fresh output path')

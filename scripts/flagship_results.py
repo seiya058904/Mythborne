@@ -1,28 +1,28 @@
 """Validate raw flagship trials and export one row per fresh Chrome process.
 
 python scripts/flagship_results.py --out docs/flagship/trials.csv DIR [DIR ...]
-The JSON inputs stay in the local evidence tree. No removal of slow visits,
-no pooling of frames between visits, and no mixing profiles into a timing run.
+The .json or .json.gz inputs stay local. SHA-256 covers the file as stored.
+Keep slow visits, report each visit separately and isolate GPU profiles.
 """
 import argparse
 import csv
 import hashlib
-import json
 from collections import defaultdict
 from pathlib import Path
 from statistics import median
 
 import flagship_battle as battle
 import flagship_loading as loading
+from flagship_trials import decode_trial
 
 
 def measurements(path):
     raw=path.read_bytes()
-    d=json.loads(raw)
+    d=decode_trial(path,raw)
     source=path.parent.name
     kind=d['mode']
     expected=f"{d['id']}-{d['width']}-{kind}-{d['cpu']}-{d['pair']}.json"
-    if path.name!=expected or d['id'] not in ('old','new'):
+    if path.name not in (expected,expected+'.gz') or d['id'] not in ('old','new'):
         raise ValueError(f'Unexpected visit: {path}')
     fight=kind in ('chain','auto','profile')
     if not fight and kind not in ('idle','rush','browse','network'):
@@ -58,7 +58,7 @@ def collect(folders):
     refs,builds={},{}
     groups=defaultdict(dict)
     for folder in folders:
-        files=sorted(folder.glob('*.json'))
+        files=sorted([*folder.glob('*.json'),*folder.glob('*.json.gz')])
         if not files:
             raise ValueError(f'No raw visits in {folder}')
         for path in files:

@@ -1,12 +1,26 @@
 """One isolated Chrome process per visit, interleaved A/B then B/A.
 A completed file can be resumed only with its original build and parameters.
+Use --gzip for lossless local traces without keeping a second JSON copy.
 """
 import argparse
+import gzip
 import json
 from pathlib import Path
 from statistics import median
 
 from v71_trials import VIEWS, local_web, sync_playwright
+
+
+def decode_trial(path,raw):
+    return json.loads(gzip.decompress(raw) if path.suffix=='.gz' else raw)
+
+
+def trial_path(folder,name,compress):
+    plain,packed=folder/name,folder/(name+'.gz')
+    if plain.exists() and packed.exists():
+        raise ValueError(f'Duplicate visit: {plain} and {packed}')
+    # Allow a run to resume under either setting without resampling one side.
+    return packed if packed.exists() or (compress and not plain.exists()) else plain
 
 
 def metrics(session):
@@ -48,6 +62,7 @@ def paired(description, visit, summarize, *, widths, cases, extra, keys, signatu
     parser.add_argument('--repeat',type=int,default=4)
     parser.add_argument('--widths',default=widths)
     parser.add_argument('--cases',default=cases)
+    parser.add_argument('--gzip',action='store_true',help='Compress new visits as .json.gz')
     parser.add_argument('--cpu',type=int,help='Default is 4 for mobile emulation and 1 for desktop')
     args=parser.parse_args()
     modes=args.cases.split(',')
@@ -62,12 +77,13 @@ def paired(description, visit, summarize, *, widths, cases, extra, keys, signatu
                 reference=None
                 for i in range(args.repeat):
                     for label,url in [('old',old),('new',new)][::(-1 if i%2 else 1)]:
-                        path=args.out/f'{label}-{w}-{mode}-{cpu}-{i}.json'
+                        path=trial_path(args.out,f'{label}-{w}-{mode}-{cpu}-{i}.json',args.gzip)
                         if not path.exists():
                             d=trial(pw,url,w,mode,cpu,visit)
                             d.update(id=label,pair=i)
-                            path.write_text(json.dumps(d,ensure_ascii=False),encoding='utf8')
-                        d=json.loads(path.read_text(encoding='utf8'))
+                            raw=json.dumps(d,ensure_ascii=False).encode('utf8')
+                            path.write_bytes(gzip.compress(raw,compresslevel=5,mtime=0) if path.suffix=='.gz' else raw)
+                        d=decode_trial(path,path.read_bytes())
                         assert d['id']==label and d['pair']==i and d['mode']==mode and d['width']==w and d['cpu']==cpu
                         build=(args.old if label=='old' else args.new)/'assets'/d['build']
                         assert build.is_file(),f'Mismatched build: {path}'

@@ -26,7 +26,7 @@ interface HandFanCallbacks {
 
 type Drag={
   id:number; uid:string; x:number; y:number; last:number; time:number; velocity:number;
-  ready:boolean; moved:boolean; sweeping:boolean; rotation:number; origin:number;
+  ready:boolean; moved:boolean; sweeping:boolean; rotation:number; origin:number; capture:HTMLButtonElement;
 };
 const clamp=(x:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,x));
 /** The arena may still report the larger pre-rotation width. Keep four
@@ -305,6 +305,7 @@ export class HandFanController {
   private bindings=new AbortController();
   private deals=new Set<Animation>();
   private paused=false;
+  private dock?: { board:BattleLayout; width:number; pile?:DOMRect };
   private step=0;
   private arcRevision=0;
 
@@ -317,11 +318,19 @@ export class HandFanController {
     window.addEventListener('pointermove',e=>this.move(e),opts);
     window.addEventListener('pointerup',e=>this.release(e),opts);
     window.addEventListener('pointercancel',e=>{ if(this.drag?.id===e.pointerId)this.cancel(); },opts);
+    document.addEventListener('lostpointercapture',e=>{
+      if(this.drag?.id===e.pointerId && this.drag.capture===e.target)this.cancel();
+    },{...opts,capture:true});
+    // An armed card's targeting arc also belongs to the previous viewport.
+    window.addEventListener('resize',()=>{ if(this.drag || this.armed)this.cancel(); },opts);
     window.addEventListener('keydown',e=>{
       if(e.key==='Escape' && this.active && (this.armed||this.drag)) this.cancel();
     },opts);
     window.addEventListener('blur',()=>this.cancel(),opts);
-    document.addEventListener('visibilitychange',()=>this.setPaused(this.paused),opts);
+    document.addEventListener('visibilitychange',()=>{
+      if(document.hidden && this.drag)this.cancel();
+      this.setPaused(this.paused);
+    },opts);
   }
   public dispose() {
     this.bindings.abort();
@@ -379,6 +388,7 @@ export class HandFanController {
     this.active=false;
     this.skirmish?.classList.remove('has-cast-ready');
     this.container=undefined;
+    this.dock=undefined;
     this.skirmish=undefined;
     this.state=undefined;
   }
@@ -446,12 +456,15 @@ export class HandFanController {
     }
     hint?.remove();
     if(!hand.length)return;
-    const width=host.clientWidth;
+    // Resizing the arena replaces the board. During a round neither the
+    // grid tracks nor the pile anchor change when a card leaves the fan.
+    if (this.dock?.board!==board) this.dock={board,width:host.clientWidth};
+    const width=this.dock.width;
     const fitted=fitHandToHost(board,width);
     const newcomers=hand.filter(card=>!this.shown.has(card.uid));
     // Finish geometry reads before changing the fan's inherited properties.
     const origin=newcomers.length && !this.reduced && speed<3
-      ? document.getElementById('btn-open-draw-pile')?.getBoundingClientRect() : undefined;
+      ? this.dock.pile ??= document.getElementById('btn-open-draw-pile')?.getBoundingClientRect() : undefined;
     // In the usual case inherit the live arena dimensions, including when
     // the round is resolving and render() is intentionally paused.
     host.style.setProperty('--fan-w',fitted===board?'':fitted.handW+'px');
@@ -480,7 +493,7 @@ export class HandFanController {
         if(c.category==='deity')refreshPortraits=true;
       }
       if (host.children[i]!==el) host.insertBefore(el,host.children[i]||null);
-      el.dataset.idx=String(i);
+      if(el.dataset.idx!==String(i))el.dataset.idx=String(i);
       el.style.setProperty('--fan-x',`${offsetX}px`);
       el.style.setProperty('--fan-y',`${arcY}px`);
       el.style.setProperty('--fan-rot',`${deg}deg`);
@@ -493,7 +506,9 @@ export class HandFanController {
       el.classList.toggle('refund',refund);
       el.classList.toggle('is-flying-out',this.flight===c.uid);
       el.querySelector('.hc-cost')!.classList.toggle('lack',s.spirit<c.cost);
-      el.querySelector('.hc-hint')!.textContent=s.cardsPlayedThisRound>=PLAYS_PER_ROUND?'已满':!p.playable?(s.spirit<c.cost?'缺灵':'不可用'):refund?'返灵':c.reusable?'循环':'消耗';
+      const hint=el.querySelector('.hc-hint')!;
+      const message=s.cardsPlayedThisRound>=PLAYS_PER_ROUND?'已满':!p.playable?(s.spirit<c.cost?'缺灵':'不可用'):refund?'返灵':c.reusable?'循环':'消耗';
+      if(hint.textContent!==message)hint.textContent=message;
       const source=c.category==='treasure'?TREASURES[c.sourceId].name+' · ':'';
       el.setAttribute('aria-label',`${source}${c.name} · ${c.cost} 灵力 · ${refund?'共鸣返还 1 灵力 · ':''}${p.playable?c.desc:p.reason}`);
       if(this.shown.has(c.uid))continue;
@@ -571,7 +586,7 @@ export class HandFanController {
       e.preventDefault();
       for(const a of el.getAnimations()) a.cancel();
       this.drag={uid,id:e.pointerId,x:e.clientX,y:e.clientY,last:e.clientX,time:e.timeStamp,velocity:0,
-        rotation:0,ready:false,moved:false,sweeping:false,origin:Number(el.dataset.idx)};
+        rotation:0,ready:false,moved:false,sweeping:false,origin:Number(el.dataset.idx),capture:el};
       el.setPointerCapture(e.pointerId);
       this.cb.onCardLiftSfx();
       this.focus(uid,false);
@@ -684,10 +699,14 @@ export class HandFanController {
   }
   private finishDrag() {
     if(!this.drag)return;
-    this.releaseFace(this.drag.uid);
+    // A horizontal sweep changes the selected card, but the first button
+    // owns capture until the gesture ends. Disarm before releasing it.
+    const {capture,id,uid}=this.drag;
+    this.drag=undefined;
+    if(capture.hasPointerCapture(id))capture.releasePointerCapture(id);
+    this.releaseFace(uid);
     this.container?.classList.remove('has-cast-ready');
     this.skirmish?.classList.remove('has-cast-ready');
-    this.drag=undefined;
   }
   private play(uid:string,rect:CardFlightRect) {
     const c=this.state?.hand.find(x=>x.uid===uid);
