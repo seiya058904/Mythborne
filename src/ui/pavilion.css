@@ -173,7 +173,7 @@
 .workbench .squad-field .fighter:enabled:not(.vacant) {
   touch-action:pan-y; -webkit-touch-callout:none; cursor:grab;
 }
-.workbench .squad-field .fighter:enabled .commander,
+.workbench .squad-field .fighter:enabled:not(.vacant) .commander,
 .workbench .squad-field.free-drag .fighter:enabled:not(.vacant) { touch-action:none; }
 .workbench .squad-field .fighter.moving { cursor:grabbing; }
 .workbench .squad-field .fighter.aimed {
@@ -374,7 +374,6 @@ body:not(.calm) .fighter:focus-visible .war-portrait .artwork { transform:scale(
   color:#223015; text-shadow:0 1px #fff2b4,0 0 3px #fff3a8; font-weight:800;
 }
 .campaign .sortie button[data-plan=mode] i { box-shadow:0 0 0 1px #194637,inset 0 1px 3px #000; }
-.campaign .sortie button[data-plan=mode][aria-pressed=false] { filter:saturate(.22); }
 .campaign .sortie button[data-plan=mode]:focus-visible { outline-offset:-2px; }
 @media(min-width:960px) {
   .squad-field button.fighter { --portrait-h:clamp(81px,min(31vh - 130px,10.5vw),260px); }
@@ -464,7 +463,7 @@ body:not(.calm) .fighter:focus-visible .war-portrait .artwork { transform:scale(
   .workbench .on-stage .relic-rack .rating { margin-left:0; margin-top:2px; font-size:15px; }
 }
 /* Make all three stops reachable at once, even on the short map scroll. */
-@media(max-width:550px) and (max-height:720px),(max-width:959px) and (min-width:551px) and (max-height:500px) {
+@media(max-width:550px) and (max-height:720px),(max-width:959px) and (min-width:551px) and (max-height:550px) {
   .campaign .route-content { padding:4px 0; gap:3px; }
   .campaign .route-content header { padding:0 3%; }
   .route-content .journey { padding-inline:2%; }
@@ -480,7 +479,7 @@ body:not(.calm) .fighter:focus-visible .war-portrait .artwork { transform:scale(
   .waymark h4 { font-size:18px; }
   .waymark p { line-height:1.45; font-size:13px; text-align:start; }
 }
-@media(max-width:959px) and (min-width:551px) and (max-height:500px) {
+@media(max-width:959px) and (min-width:551px) and (max-height:550px) {
   .campaign .route-map { max-width:750px; }
   .campaign .route-content {
     display:grid; grid-template-columns:minmax(131px,4fr) minmax(177px,5fr);
@@ -495,10 +494,6 @@ body:not(.calm) .fighter:focus-visible .war-portrait .artwork { transform:scale(
   .campaign .on-stage .squad-content { padding:2px 4px; }
   .campaign .on-stage .squad-field { max-width:100%; gap:7px; padding:1px 3px; margin-bottom:6px; }
   .workbench.campaign .fighter .commander { grid-area:1/1/3/2; }
-  /* The compact horizontal layout places the name beside the portrait.
-     Treat that centre seam as part of the same grip. Native scroll remains
-     available on the bars between rows, empty positions and treasure rack. */
-  .workbench.campaign .squad-field .fighter:enabled:not(.vacant) { touch-action:none; }
   .campaign .squad-field button.fighter { --portrait-h:clamp(47px,15.6vh,70px); gap:0; padding:1px 5px 1px 0; }
   .campaign .squad-field button.fighter::before,.campaign .squad-field button.fighter::after { width:17px; }
   .campaign .squad-field button.fighter .hero-name { display:block; background:none; border:0; }
@@ -515,7 +510,7 @@ body:not(.calm) .fighter:focus-visible .war-portrait .artwork { transform:scale(
   .campaign .on-stage .relic-rack small { display:none; }
   .campaign .on-stage .relic-rack .vermillion { left:1px; }
 }
-@media(min-width:551px) and (max-width:766px) and (max-height:500px) {
+@media(min-width:551px) and (max-width:766px) and (max-height:550px) {
   .route-content .journey { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .campaign .route-content .rubric { font-size:18px; }
   .campaign .route-content .rubric .cloud { display:none; }
@@ -548,11 +543,10 @@ body:not(.calm) .fighter:focus-visible .war-portrait .artwork { transform:scale(
 .squad-content .scroll-rack button { line-height:1.21; padding:6px; min-height:68px; }
 .scroll-rack .binding {
   width:clamp(40px,4.1vw,77px); height:auto; flex:none; aspect-ratio:1; display:grid; place-items:center; position:relative;
-  background:radial-gradient(ellipse,color-mix(in srgb,var(--tint) 26%,transparent),transparent 73%);
 }
 .scroll-rack .binding .artwork { width:94%; filter:drop-shadow(0 2px 2px #010409); }
 [data-kind="deity"] .binding { border:1px solid #fae1a8; overflow:hidden; border-radius:10px 1px; }
-[data-kind="deity"] .binding .artwork { width:109%; }
+[data-kind="deity"] .binding .artwork { width:109%; filter:none; }
 .scroll-rack .rating { margin-top:3px; font-size:.96em; }
 .scroll-rack .rating .dragon-gem { width:1.2em; height:1.2em; }
 .scroll-rack button small { display:block; margin-top:3px; }
@@ -560,7 +554,7 @@ body:not(.calm) .fighter:focus-visible .war-portrait .artwork { transform:scale(
 .scroll-rack em {
   display:grid; place-items:center; width:clamp(24px,2vw,42px); aspect-ratio:1; padding:0; flex:none; color:white;
   font:bold clamp(17px,1.28vw,27px)/1 Georgia,serif; box-shadow:inset 0 0 0 1px #38270f,0 0 0 1px #956228,0 2px 4px #010705;
-  border-color:#ffe6a4; background:radial-gradient(ellipse at 30% 23%,#8ed6c6,#277779 32%,#144f59 53%,#44aa95);
+  border-color:#ffe6a4; background:linear-gradient(135deg,#8ed6c6,#277779 32%,#144f59 53%,#44aa95);
 }
 .card-row h4 { font:400 clamp(20px,1.65vw,32px)/1.1 var(--brush); display:flex; align-items:center; gap:.5em; }
 .card-row h4::after { content:""; height:1px; flex:1; background:linear-gradient(90deg,var(--gold),transparent); }
@@ -589,7 +583,7 @@ body:not(.calm) .fighter:focus-visible .war-portrait .artwork { transform:scale(
   border-radius:10px 2px; border:1px solid #e3bf78; box-shadow:0 1px 3px #020806; }
 .companions span { font-size:.92em; }
 .bond-list h3 { margin-top:13px; }
-.campaign .on-stage .squad-field:has(+.bond-entry) { margin-bottom:3px; }
+.campaign .on-stage .squad-field:has(+.party-actions) { margin-bottom:4px; }
 .campaign .squad-content .bond-entry {
   position:relative; display:flex; justify-content:center; align-items:center; gap:.55em;
   width:100%; padding:5px 4px; min-height:36px; font-size:max(13px,var(--small)); line-height:1.35;
@@ -628,7 +622,7 @@ body:not(.calm) .fighter:focus-visible .war-portrait .artwork { transform:scale(
 @media(max-width:380px) {
   .on-stage .arrange-heading .command-tip { font-size:12px; margin:0; }
 }
-@media(min-width:551px) and (max-width:959px) and (max-height:500px) {
+@media(min-width:551px) and (max-width:959px) and (max-height:550px) {
   .workbench.campaign .on-stage .arrange-heading { margin:0; }
   .workbench.campaign .on-stage .squad-field { margin-bottom:2px; gap:4px; }
   .campaign .on-stage .relic-rack button { padding:0; }
@@ -669,11 +663,24 @@ body:not(.calm) .fighter:focus-visible .war-portrait .artwork { transform:scale(
 .campaign .relic-rack .rating { margin-inline:0; }
 .campaign .resonance-crest button { max-width:19%; }
 .campaign .undo-lineup { color:#91f6dc; font-weight:600; }
-.campaign .moving-card { width:clamp(62px,9vw,115px); }
+.campaign .moving-card {
+  --drop-edge:#ffe3a1; color:var(--drop-edge); filter:none;
+}
+.campaign .moving-card[data-change=gain] { --drop-edge:#96ffcf; }
+.campaign .moving-card[data-change=loss] { --drop-edge:#ffb49c; }
+.campaign .moving-card .artwork {
+  border-radius:8px 3px; overflow:hidden; rotate:-4deg;
+  box-shadow:0 0 0 1px #18231d,0 0 0 2px var(--drop-edge),0 6px 10px #03161099;
+}
+.campaign .moving-card::before {
+  content:''; position:absolute; left:50%; bottom:-9px; translate:-50%;
+  border:6px solid transparent; border-bottom:0; border-top-color:currentColor;
+}
 .campaign .moving-card::after {
-  content:attr(data-hint); position:absolute; bottom:96%; left:50%; translate:-50% 0;
-  padding:4px 8px; white-space:nowrap; color:#ffe8a7; font-size:14px;
-  background:#0b2228; border-radius:9px 2px; border:1px solid #eab85b;
+  content:attr(data-hint); position:absolute; bottom:calc(100% + 5px); left:50%; translate:-50% 0;
+  padding:4px 8px; white-space:nowrap; font-size:14px; font-weight:600; line-height:1.42;
+  background:linear-gradient(#143c36,#08231f); border-radius:9px 2px; border:1px solid currentColor;
+  box-shadow:0 3px 7px #020e11a8;
 }
 .campaign .card-row h4 small { font:500 var(--small) var(--font-ui); color:var(--pale); }
 .campaign .card-row h4::after { order:1; }
@@ -707,7 +714,7 @@ body:not(.calm) .fighter:focus-visible .war-portrait .artwork { transform:scale(
   .scroll-confirm .pair button { padding-inline:8px; }
   .campaign .scroll-confirm { font-size:14px; }
 }
-@media(min-width:551px) and (max-width:959px) and (max-height:500px) {
+@media(min-width:551px) and (max-width:959px) and (max-height:550px) {
   .campaign .relic-rack .relic-stand.vacant { min-height:35px; margin-bottom:0; }
   .campaign .on-stage .relic-rack button { justify-content:center; }
   .campaign .scroll-picker { display:grid; height:auto; grid-template-columns:1fr 1fr; }
@@ -735,7 +742,7 @@ body:not(.calm) .fighter:focus-visible .war-portrait .artwork { transform:scale(
 .reserve-list { display:flex; gap:7px; overflow-x:auto; overscroll-behavior-x:contain; padding:3px; }
 .reserve-list button {
   display:flex; flex:none; align-items:center; gap:6px; padding:3px 9px 3px 4px; cursor:grab;
-  background:linear-gradient(105deg,color-mix(in srgb,var(--tier) 25%,#0c2024),#092023);
+  background:linear-gradient(105deg,#09202300,#092023),color-mix(in srgb,var(--tier) 25%,#0c2024);
   color:#ffecc0; border:1px solid #c59554; border-radius:12px 4px;
 }
 .reserve-list button>i { width:clamp(44px,6.3vh,80px); aspect-ratio:1; overflow:hidden; border-radius:10px 2px; touch-action:none; }
@@ -766,7 +773,7 @@ body:not(.calm) .fighter:focus-visible .war-portrait .artwork { transform:scale(
   .campaign .reserves+.squad-field .fighter .rating { font-size:12px; }
   .reserve-list button>i { width:36px; }
 }
-@media(min-width:551px) and (max-width:959px) and (max-height:500px) {
+@media(min-width:551px) and (max-width:959px) and (max-height:550px) {
   .campaign .on-stage .war-compass { inset-inline:0; }
   .campaign .reserves+.squad-field button.fighter { --portrait-h:42px; }
   .campaign .reserves+.squad-field .fighter .rating { font-size:12px; }
@@ -799,7 +806,7 @@ body:not(.calm) .fighter:focus-visible .war-portrait .artwork { transform:scale(
   .rec-gear-grid { gap:4px; }
   .rec-scope button { padding:2px 6px; font-size:11px; }
 }
-@media(min-width:551px) and (max-width:959px) and (max-height:500px) {
+@media(min-width:551px) and (max-width:959px) and (max-height:550px) {
   .rec-panel { gap:4px; }
   .rec-modes button { min-height:30px; font-size:13px; padding:2px 4px; }
   .rec-archetypes button { min-height:28px; padding:2px 8px; font-size:12px; }
@@ -834,7 +841,7 @@ body:not(.calm) .fighter:focus-visible .war-portrait .artwork { transform:scale(
 }
 .campaign .scout-content .spoils b { color:#7c230f; text-shadow:0 1px #ffefcf; }
 .campaign .scout-content .spoils em { color:#4b311a; font-weight:600; }
-@media(min-width:551px) and (max-width:959px) and (max-height:500px) {
+@media(min-width:551px) and (max-width:959px) and (max-height:550px) {
   .campaign .route-map .trail button[data-select-stage] { margin-inline:5px; max-width:calc(100% - 10px); }
   .campaign .trail .pinpoint { margin-inline:0; }
 }

@@ -77,7 +77,13 @@ export function martialPose(f:MotionFrame,k=f.launch) {
   const heading=wide?side>0?0:Math.PI:vertical*Math.PI*.5;
   const face=wide?side:-side*vertical;
   const key=wide?aim.y/f.height-.46:side*(aim.x/f.width-.5);
-  const strike=heading+face*(key*(wide?.733:1.046)+(thrust?.042:.33));
+  // A frontal thrust can otherwise line up the full shaft over the
+  // wielder's eyes. Turn the grip out, keeping the edge on its target.
+  const central=!wide && Math.abs(f.home.x-f.width*.5)<f.width*.164;
+  const tight=wide&&(move==='pike'||move==='mace')?1-smooth((f.width/f.height-1.25)*2.5):0;
+  const cant=!wide&&thrust?.232*(1-smooth(Math.abs(aim.x-f.home.x)/(w*.35)))
+    :tight&&thrust?-.173*vertical*tight*(1-smooth(Math.abs(aim.y-f.home.y)/(w*.48))):0;
+  const strike=heading+face*(key*(wide?.733:1.046)+(thrust?.042+cant:.33));
   const draw=axe?1.79:staff?reverse?-.864:final?2.064:1.469:thrust?.511:move==='rake'?-.81:1.413;
   const arc=wide?draw:thrust?.271:move==='rake'?-.394:reverse?-.594:final?.933:.723;
   const suspension=Math.sin(age*4.67)*backswing;
@@ -88,6 +94,17 @@ export function martialPose(f:MotionFrame,k=f.launch) {
   const hub=add(center,side*w*(wide?-.141*(1-rise):-.05*ready),
     w*((1-rise)*.134-.019*ready+.038*suspension));
   const resting=extend(hub,angle,reach*(axe?.316:.417));
+  // In a short split arena, swing a heavy club past the leading shoulder,
+  // not through the wielder's head. The edge still lands on the same tick.
+  if(tight&&move==='mace')resting.x+=side*w*.239*tight;
+  if(central){
+    // Cock the axe or club over one shoulder. The broad painted head
+    // remains visible through the wind-up, clear of the central portrait.
+    if(axe||move==='mace'){
+      resting.x+=side*w*(axe?-.217:.163);
+      resting.y+=vertical*w*(axe?.153:.074);
+    }else if(thrust)resting.x-=side*w*.164;
+  }
   // Fit the full tail during the reveal. The final thrust can leave frame,
   // but its length must never change just to fit a short or narrow screen.
   const toTail=extend({x:0,y:0},angle,-reach*(thrust?1.21:1.16));
@@ -99,8 +116,12 @@ export function martialPose(f:MotionFrame,k=f.launch) {
   resting.y=inset(resting.y,toTail.y,.137*f.height,.765*f.height);
   const tip=lerpPoint(resting,aim,1-(follow?backswing:1-drive));
   const flight=Math.sin(Math.PI*drive);
-  tip.x+=w*side*(wide?.033:.114)*flight;
+  tip.x+=w*side*(wide?.033:central&&thrust?-.043:.114)*flight;
   tip.y+=w*(reverse?.083:final?-.184:move==='rake'?.061:-.142)*flight;
+  if(tight&&move==='mace'){
+    tip.x+=side*w*.142*tight*flight;
+    tip.y-=w*.124*tight*flight;
+  }
   if(recover) {
     tip.x-=side*w*(wide?.097:.033)*recover;
     tip.y-=w*(wide?.082:vertical*.112)*recover;
@@ -297,7 +318,8 @@ function wake(b:Brush,p:Pose,alpha:number) {
   const glow=alpha*(1-smooth((a.time-a.contactAt)/.132));
   if(glow<.008)return;
   const frost=glint==='frost',staff=move==='staff',hammer=move==='mace';
-  const tone=frost?blue:move==='silk'||move==='axe'?[1,.35,.09] as RGB:hammer?[1,.49,.129] as RGB:GOLD;
+  const returnStroke=staff&&a.awakened&&!a.last&&a.index%2===1;
+  const tone=returnStroke?jade:frost?blue:move==='silk'||move==='axe'?[1,.35,.09] as RGB:hammer?[1,.49,.129] as RGB:GOLD;
   const outer=frost?jade:IVORY;
   const time=clamp((a.time-a.windupAt)/(a.firstContact-a.windupAt));
   if(!a.index && time<.79){
@@ -313,14 +335,41 @@ function wake(b:Brush,p:Pose,alpha:number) {
   const step=staff ? a.last?.247:a.index?.147:.215 : (move==='axe'?.241:.187)*(a.index?.82:1);
   const past=martialPose(f,Math.max(0,f.launch-step)).rod;
   const middle=martialPose(f,Math.max(0,f.launch-.45*step)).rod;
-  const speed=smooth((span(past.tip,middle.tip)+span(middle.tip,rod.tip))/(w*.297));
+  // A portrait swing is much shorter in screen space than the same
+  // gesture across a landscape arena. Preserve its saturated leading tip.
+  const stride=staff && !f.arena?.split ? .146 : .297;
+  const speed=smooth((span(past.tip,middle.tip)+span(middle.tip,rod.tip))/(w*stride));
   for(const [i,inset] of [frost?.013:.026,staff?.116:.082].entries()) {
     const at=(item:typeof rod)=>extend(item.tip,item.angle,-w*inset);
     const broad=staff&&a.last&&!i;
-    b.ribbon(at(past),at(middle),at(rod),w*(broad?.047:i?.012:.032),i?outer:tone,glow*speed*(i?.54:.74));
+    b.ribbon(at(past),at(middle),at(rod),w*(broad?.071:i?.012:staff?.046:.032),i?outer:tone,glow*speed*(i?.54:.74));
   }
   const shimmer=extend(rod.tip,angle,-w*.035);
   b.wisp(extend(shimmer,angle,-w*.13),shimmer,outer,glow*speed*.56,w*.023);
+}
+
+/** The light runs along the staff's inlaid bands. Each return swing
+ * begins on the same collar where the previous stroke ended. The back
+ * of the loop is occluded by the actual staff, the front crosses it. */
+function staffLight(b:Brush,p:Pose,alpha:number) {
+  const f=b.frame, a=f.action;
+  if (p.move!=='staff' || b.gl.qualityTier==='low') return;
+  const t=smooth((f.launch-.113)/.826);
+  const release=smooth((a.time-a.contactAt-.023)/.242);
+  const energy=alpha*(.43+.57*Math.sin(Math.PI*t))*(1-release)*(a.index ? 1 : smooth(f.launch/.18));
+  if (energy<.025) return;
+  const {rod,w,advance,angle,side}=p;
+  const axis=angle+side*Math.PI/2;
+  const toEnd=a.index%2 ? 1-t : t;
+  const center=lerpPoint(rod.pivot,rod.tip,.094+.735*toEnd);
+  const radius=w*(.049+.017*advance+.021*energy);
+  const top=extend(center,axis,radius), base=extend(center,axis,-radius);
+  const back=extend(center,angle,radius*.42), face=extend(center,angle,-radius*.42);
+  const returnStroke=a.awakened&&!a.last&&a.index%2===1;
+  b.ribbon(top,back,base,radius*.31,returnStroke?jade:GOLD,energy);
+  b.star(top,radius*.82,IVORY,energy,angle+.4);
+  b.wisp(extend(top,angle,-radius*1.68),top,a.awakened?jade:GOLD,energy,radius*.153);
+  return {top,base,face,radius,energy,returnStroke};
 }
 
 function drawWeapon(b:Brush,p:Pose,alpha:number,resist:number) {
@@ -329,10 +378,15 @@ function drawWeapon(b:Brush,p:Pose,alpha:number,resist:number) {
   const {age,rise}=invocation(f);
   const card=hasArmament(f);
   const charge=backswing*alpha;
-  const place=lerpPoint(rod.pivot,rod.tip,move==='axe'?.601:.442);
   gl.beginFxBatch();
-  b.quad(place,w*1.29,w*.31,INK,alpha*.38,angle,1,14,false);
+  // The cylindrical staff casts a tight silhouette shadow. A second
+  // broad pool would dim the moving collar and the cards below.
+  if (move!=='staff') {
+    const place=lerpPoint(rod.pivot,rod.tip,move==='axe'?.601:.442);
+    b.quad(place,w*1.29,w*.31,INK,alpha*.38,angle,1,14,false);
+  }
   wake(b,p,alpha);
+  const ring=staffLight(b,p,alpha);
   gl.flushFxBatch(a.time,false);
   gl.flushFxBatch(a.time,true);
 
@@ -370,9 +424,10 @@ function drawWeapon(b:Brush,p:Pose,alpha:number,resist:number) {
     const radius=w*(.076+.047*resist);
     lightMap(gl,'gold',stop,radius,radius*.59,angle,.19*resist);
   }
-  draw(add(held,-side*lift*.48,lift),INK,alpha*.43);
+  draw(add(held,-side*lift*.48,lift),INK,alpha*(move==='staff'?.58:.43));
   draw(held,WHITE,alpha+.62*resist);
   gl.drawProps(b.sprites);
+  if (ring) flow(gl,ring.returnStroke?'jade':'gold',ring.base,ring.face,ring.top,ring.radius*.61,ring.energy,a.time*3.8);
 }
 
 // Both nocks and the central riser are registered in the original bow art.

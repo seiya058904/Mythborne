@@ -119,31 +119,31 @@ export const eyes:Record<string,[number,Eye,Eye?]> = {
   pangu:[0xaa4e2a,[144,58,159,64,4.6]],
   pangu_awakened:[0x572f45,[120,45,131,47,4.6],[142,48,151,47,4.4]],
   sun_wukong:[0xda763c,[49,80,55,80,4],[68,72,78,65,4.8]],
-  leizhenzi:[0x344c92,[123,71,139,81,9.8]],
+  leizhenzi:[0x344c92,[122,72,140,80,12]],
   leizhenzi_awakened:[0x394e9d,[73,74,86,67,7]],
   wen_zhong:[0xea986f,[111,71,126,75,5.1],[139,80,147,81,3.1]],
   wen_zhong_awakened:[0xde7649,[80,70,93,73,3.5],[109,73,121,70,3.5]],
-  niu_mowang:[0x39213d,[101,64,113,70,4.7],[136,77,143,76,3.2]],
+  niu_mowang:[0x39213d,[100.5,64,115,71,4.7],[136,77,143,76,3.2]],
   niu_mowang_awakened:[0xc19191,[102,54,117,61,6],[138,67,146,64,4]],
   nuwa:[0xffb389,[89,72,107,81,7],[114,86,118,80,3]],
   hou_yi:[0xf6946c,[96,85,114,86,3.4],[119,86,126,85,2.7]],
   enemy_fire_demon:[0xe38653,[108,51,122,57,4.1],[135,60,138,61,2]],
   enemy_chaos_fiend:[0xe69dbc,[94,57,112,59,3.6],[123,58,129,60,3]],
   baize:[0xf2d4c5,[115,67,142,75,7.8]],
-  ao_bing:[0xf39978,[114,74,135,81,5.8],[146,85,155,87,4.6]],
+  ao_bing:[0xf39978,[114,74,135,81,5.8],[145,85.5,156,87.5,4.9]],
   yuanshi:[0xf29973,[111,63,126,66,4]],
-  nezha:[0xf69867,[110,87,136,88,7],[145,87,155,76,5.5]],
+  nezha:[0xf69867,[110,88,136,90,5.7],[145,87,155,76,5.5]],
   yang_jian:[0xeb976a,[80,74,100,78,6.6],[110,78,129,74,6.6]],
   jiang_ziya:[0xe3996e,[68,65,78,63,3.2],[91,65,104,68,3.6]],
   guanyin:[0xf9ac8a,[63,98,74,96,4.2],[83,91,104,84,4.4]],
   tongtian:[0xe38c68,[138,71,155,79,5.2]],
-  yunxiao:[0xf4ad89,[89,69,108,76,5.3]],
+  yunxiao:[0xf4ad89,[89,69,109,76,5.3],[118,80,125,82,3.3]],
   zhao_gongming:[0xc56546,[90,54,108,56,4],[117,55,124,54,3.6]],
   shen_gongbao:[0xe68766,[112,83,129,94,6.2],[139,100,144,102,3.9]],
   zhu_bajie:[0xef957e,[72,83,93,80,4.6],[114,74,125,73,3.1]],
   sha_wujing:[0xe68261,[105,78,122,84,6],[133,87,139,88,3.2]],
   hong_haier:[0xfaa377,[108,93,137,100,9.4],[147,102,162,90,6.5]],
-  tieshan:[0xf48c79,[102,73,123,84,6],[133,85,139,89,3.9]],
+  tieshan:[0xf48c79,[102,73,123,84,6],[131.5,89,140,91,4.2]],
   nuwa_awakened:[0xffab82,[75,73,92,76,5.7],[104,76,120,73,5.7]],
   fuxi_awakened:[0xe38c67,[111,54,124,56,3.6]],
   hou_yi_awakened:[0xe38357,[66,60,82,54,3.9]],
@@ -155,23 +155,23 @@ export const eyes:Record<string,[number,Eye,Eye?]> = {
   yang_jian_awakened:[0xeb855e,[105,68,127,76,5.1],[133,79,140,77,3.8]],
   jiang_ziya_awakened:[0xe1966b,[82,61,97,60,3.1]],
   tongtian_awakened:[0xda865f,[80,79,94,81,3.3],[101,81,115,79,3.3]],
-  yunxiao_awakened:[0xef9e86,[94,65,112,72,6.6],[122,78,130,81,4.5]],
+  yunxiao_awakened:[0xef9e86,[94,65,112,72,6.6],[120,77,131,80,4.4]],
   zhao_gongming_awakened:[0xc96447,[104,53,118,56,3.9]],
   shen_gongbao_awakened:[0xe08a73,[94,59,110,62,3.7],[122,64,127,62,3.1]],
-  hong_haier_awakened:[0xf09668,[99,70,122,76,9.8],[135,84,147,86,7.8]],
+  hong_haier_awakened:[0xf09668,[99,72,122,77,8.3],[135,84,147,86,7.8]],
   tieshan_awakened:[0xee8c73,[118,51,143,51,4]],
   tang_sanzang_awakened:[0xee986b,[92,51,112,58,4.5],[124,63,135,68,3.8]],
-  boss_aobing:[0x9196dd,[37,95,43,93,3],[50,92,68,85,5.3]],
+  boss_aobing:[0x9196dd,[37,96.3,43,94.8,3.8],[50,92,68,85,5.3]],
   boss_lijing:[0xd5754b,[101,77,116,71,4]],
   boss_luohou:[0xc17669,[72,69,78,70,3.1],[89,64,100,58,4.3]],
-  enemy_sky_guard:[0xc47450,[79,71,87,72,2.8],[95,72,105,66,3.9]],
+  enemy_sky_guard:[0xc47450,[72,69.5,82,71.8,3.1],[91,71,104,66,4]],
   enemy_fox_spirit:[0xe48383,[82,90,90,87,6.5],[101,80,119,71,4.9]],
 };
 
 // Single packed uniform update per performer. Poses are in local texels,
 // so a cutout and a small cameo use the same joints. No frame history.
 export const POSE_FLOATS = 15*4;
-// Mark only the paintings with extra light paths in liveInk. The same
+// Mark only the paintings with special lighting. The same
 // character can carry a different weapon or hold it at a different angle.
 const accents:Record<string,number> = {
   wen_zhong_awakened:1, boss_wenzhong:-1,
@@ -180,12 +180,26 @@ const accents:Record<string,number> = {
   yang_jian:6, yang_jian_awakened:6, shen_gongbao_awakened:6,
   tongtian_awakened:7, boss_luohou:8, nezha_awakened:9, hong_haier_awakened:9,
   guanyin_awakened:9, pangu_awakened:10, xingtian_awakened:10,
+  guanyin:11, kunpeng:11,
 };
+const atRest=new Float32Array(POSE_FLOATS);
+const matte:Record<string,Float32Array>=Object.create(null);
 const seeds:Record<string,number> = {};
 for(const id of Object.keys(portraits)) {
   let n=0;
   for(const c of id)n=(n*31+c.charCodeAt(0))%997;
   seeds[id]=n/997;
+  if(accents[id]===11) {
+    // Keep the jaw's material correction in static cards too. Head
+    // radius stays zero, so posePoint and liveInk remain switched off.
+    const pose=matte[id]=new Float32Array(POSE_FLOATS);
+    const [x,y]=portraits[id].head;
+    pose[0]=x;pose[1]=y;pose[42]=accents[id];
+  }
+}
+
+export function stillPose(id:string):Float32Array {
+  return matte[id]??atRest;
 }
 
 function ease(x:number) {

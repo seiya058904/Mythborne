@@ -48,14 +48,16 @@
     radial-gradient(ellipse 13px 12px at right bottom,transparent 72%,#ffdc91 73% 82%,transparent 84%);
 }
 .campaign .on-stage .squad-field .fighter::before { top:0; bottom:auto; transform:scaleY(-1); }
-.campaign .on-stage .squad-field .fighter.aimed { box-shadow:0 0 12px 2px #92ffe6; }
+.campaign .on-stage .squad-field .fighter.aimed {
+  filter:brightness(1.15); box-shadow:0 0 12px 2px #92ffe6; transition-duration:70ms;
+}
 .campaign .on-stage .fighter .war-portrait {
   width:100%; border-radius:0; position:relative; isolation:isolate;
   background:radial-gradient(ellipse at 55% 70%,var(--tier),#182d32);
 }
 .campaign .on-stage .fighter .war-portrait::before { display:none; }
 .campaign .on-stage .fighter .war-portrait .artwork {
-  width:100%; mask:none; margin-top:-1%; align-self:start; filter:drop-shadow(1px 1px 3px #06121d4d);
+  width:100%; mask:none; margin-top:-1%; align-self:start; filter:none;
 }
 .campaign .on-stage .fighter .war-portrait::after {
   content:''; position:absolute; inset:49% 0 -1px; z-index:2;
@@ -135,7 +137,7 @@
   .campaign .on-stage .party-tools { justify-content:center; gap:1vw; flex-wrap:nowrap; min-height:clamp(38px,6vh,86px); margin:0; }
   .campaign .on-stage .party-tools h3 { display:none; }
   .campaign .on-stage .party-tools button.squad-seal { flex:auto; display:inline-flex; align-items:center; justify-content:center; gap:.52em; background:none; padding:0; }
-  .campaign .party-tools .squad-seal strong { font-size:clamp(24px,2.25vw,46px); color:#ffdf90; }
+  .campaign .party-tools .squad-seal strong { font-size:clamp(24px,2.25vw,46px); line-height:1.1; color:#ffdf90; }
   .campaign .party-tools .squad-seal .dragon-gem { width:2.2em; height:2.2em; }
   .campaign .party-tools .squad-seal span { font:600 clamp(14px,1.13vw,24px)/1.2 var(--font-display); }
   .campaign .on-stage .squad-field .fighter { --portrait-h:clamp(67px,min(23.3vh - 52px,11.5vw),270px); }
@@ -144,8 +146,6 @@
   .campaign .on-stage .reserves+.squad-field.choosing .war-portrait .artwork { width:min(100%,var(--portrait-h) * 1.42); }
   .campaign .on-stage .relic-tools { min-height:28px; margin:0 auto; }
   .campaign .on-stage .relic-rack .relic-stand .artwork { width:min(10.1vh,7.4vw); margin-bottom:5%; }
-  .campaign .on-stage .relic-rack .relic-caption b { font-size:clamp(16px,1.27vw,29px); }
-  .campaign .on-stage .relic-rack .relic-caption b[style*="letters:8"] { font-size:clamp(13px,1vw,22px); }
   .workbench.campaign .sortie { padding:0 3%; background:none; }
   .workbench.campaign .sortie .sortie-summary { display:none; }
 }
@@ -223,7 +223,30 @@
 .workbench.campaign .sortie button[data-plan=mode] {
   margin:0 4px 5px 0; border:1px solid #d9c288; box-shadow:inset 0 0 0 2px #0b272d78;
   background:linear-gradient(#204c47,#0c3134); border-radius:99px; padding:0 4%;
-  color:#fae7bd; text-shadow:0 1px 2px #10201a; font-weight:600;
+  color:#fae7bd; text-shadow:0 1px 2px #10201a; font-weight:600; filter:none;
+}
+/* Keep the thumb and label on one painted surface. A saturation filter on
+   the whole toggle also masked the press feedback while in manual mode. */
+.workbench.campaign .sortie button[data-plan=mode][aria-pressed=false] {
+  background:linear-gradient(#3b4443,#232b2c); border-color:#c9c5b8; color:#ece8e0;
+}
+@media(hover:hover) {
+  .workbench.campaign .sortie button[data-plan=mode]:hover:enabled {
+    border-color:#fff4ac; color:#fffce8;
+  }
+}
+.workbench.campaign .sortie button[data-plan=mode]:is(:active,.touch-pressed):enabled {
+  background:linear-gradient(#316a5d,#155053); border-color:#fff6c8; color:white;
+}
+@media(min-width:960px) and (max-width:1120px) {
+  .campaign .on-stage .party-tools { gap:6px; padding:0; }
+  .campaign .on-stage .party-tools button.squad-seal {
+    display:grid; grid-template-columns:auto auto; grid-template-rows:auto auto; gap:0 5px;
+  }
+  .campaign .party-tools .squad-seal .dragon-gem { grid-row:1/3; }
+  .campaign .party-tools .squad-seal span { font-size:13px; }
+  .campaign .party-tools .squad-seal strong { font-size:22px; }
+  .campaign .on-stage .party-tools button.plain { padding-inline:.63em; white-space:nowrap; }
 }
 @media (max-width:1190px), (max-height:759px) {
   .campaign .enemy-scroll .scout-content>h4,.campaign .enemy-note h4 { margin:7px 0 5px; }
@@ -280,11 +303,40 @@
   .campaign .on-stage .squad-field:not(.draft) { padding-block:1px; }
   .campaign .on-stage .relic-rack .relic-caption { line-height:1.04; }
 }
-@media(min-width:551px) and (max-width:959px) and (max-height:500px) {
+@media(min-width:551px) and (max-width:959px) and (max-height:550px) {
   .campaign .on-stage .squad-field .fighter { padding:0; }
+  /* The warning can take a second line, the numeric row cannot. Equal
+     fractions otherwise double both and push the back rank off the board. */
+  .workbench.campaign .on-stage .squad-field.choosing button.fighter {
+    grid-template-rows:auto auto; align-content:center;
+  }
+  .campaign .on-stage .squad-field .fighter .hero-name { align-self:end; line-height:1.12; }
+  .campaign .on-stage .squad-field.choosing .commander .element-mark {
+    top:1px; left:1px; font-size:12px; width:1.4em; box-shadow:0 0 0 1px #67451b;
+  }
   .campaign .on-stage .squad-field .fighter .hero-name { margin:0; }
   .campaign .on-stage .squad-field .fighter .hero-name b { font-size:clamp(15px,2.5vw,20px); }
-  .campaign .on-stage .squad-field .fighter .rating { font-size:14px; }
+  .campaign .on-stage .squad-field .fighter .rating { font-size:14px; align-self:start; }
   .campaign .enemy-scroll .scout-banner { min-height:70px; }
   .campaign .scout-banner .scout-portrait .artwork { width:min(100%,162px); left:25%; transform:translateY(-16%); }
+}
+@media(min-width:551px) and (max-width:959px) and (max-height:365px) {
+  .workbench.campaign .on-stage .arrange-heading.party-tools { margin:0; }
+  .workbench.campaign .on-stage .squad-field:not(.draft),
+  .workbench.campaign .on-stage .squad-field:not(.draft,.choosing) button.fighter { padding-block:0; }
+}
+/* Keep the four names and the resonance action within the shortest boards. */
+@media(max-width:550px) and (max-height:605px),
+      (min-width:551px) and (max-width:959px) and (max-height:365px),
+      (min-width:960px) and (max-height:655px) {
+  .party-actions .training-plan summary { min-height:34px; padding-block:1px; }
+  .campaign .on-stage .party-relics { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; }
+  .campaign .on-stage .party-relics .relic-tools {
+    flex-direction:column; justify-content:center; gap:0; margin:0; padding:0; background:none;
+  }
+  .campaign .on-stage .party-relics .relic-tools h3 { font-size:14px; line-height:1.1; white-space:nowrap; }
+  .campaign .party-relics .relic-tools .attunement { max-width:none; min-height:25px; padding:0; font-size:12px; }
+  .campaign .on-stage .party-relics .relic-rack { gap:3px; }
+  .campaign .on-stage .party-relics .relic-rack .relic-caption b { height:26px; line-height:13px; font-size:12px; }
+  .campaign .on-stage .party-relics .relic-rack button>b { font-size:12px; }
 }

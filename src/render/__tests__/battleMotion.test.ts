@@ -262,6 +262,84 @@ describe('Causal battle choreography', () => {
       for (const name of ['impact','sfx:'+sound]) expect(s.log).toContainEqual({name,time});
     });
 
+  it.each([1,2] as const)('sounds each material once as a wave reaches its actual recipient at %i×', speed => {
+    // Dispatch begins on the far side, while the visible fault begins at the boss.
+    const ids=['far','near','boss','extra','last'];
+    const events:BattleEvent[]=[{...cast('pangu'),targetUids:ids},
+      {...hit('far'),shieldAbsorbed:13,shieldAfter:0},
+      {...hit('near'),amount:0,shieldAbsorbed:23,shieldAfter:30},
+      {...hit('boss'),crit:true},hit('extra'),{...hit('last'),shieldAbsorbed:7,shieldAfter:0}];
+    const state={units:['actor',...ids].map((uid,i)=>({uid,isBoss:uid==='boss',team:i?'enemy':'player'}))} as BattleState;
+    const s=timeline(events,state);
+    ids.forEach((id,i)=>s.visuals.set(id,visual([1050,700,610,860,1180][i],212)));
+    const shown=new Map<string,number>(), sounds:unknown[]=[], notes:unknown[]=[];
+    s.callbacks.onEventPresented=ev=>{ if(ev.type==='damage') shown.set(ev.targetUid,s.time()); };
+    s.callbacks.onAudioSfx=(kind,_layer,uid)=>sounds.push([kind,uid,s.time()]);
+    s.callbacks.onReadout=(rank,_id,uid)=>{ if(rank>=0) notes.push([uid,s.time()]); };
+    while (s.director.isBusy() && s.time()<12) s.step(speed);
+    expect(s.dispatched).toEqual(events);
+    expect([...shown.keys()]).toEqual(['boss','near','extra','far','last']);
+    expect(sounds).toEqual([['crit','boss',shown.get('boss')],['block','near',shown.get('near')],
+      ['shatter','far',shown.get('far')]]);
+    expect(notes).toEqual([...shown]);
+  });
+
+  it.each([false,true])('omits damage notes for dodged targets without dropping shield receipts (all dodge: %s)',allDodge=>{
+    const ids=['left','target','right'];
+    const events:BattleEvent[]=[{...cast('pangu'),targetUids:ids},...ids.map(uid=>({
+      ...hit(uid),amount:0,dodged:allDodge || uid!=='target',shieldAbsorbed:!allDodge && uid==='target'?45:0,
+      shieldAfter:70,
+    }))];
+    const s=timeline(events);
+    ids.forEach((id,i)=>s.visuals.set(id,visual(470+i*173,215)));
+    const notes:string[]=[],contacts:string[]=[];
+    s.callbacks.onReadout=(rank,_id,uid)=>notes.push(rank<0?'seal':uid!);
+    s.callbacks.onScore=beat=>{ if(beat==='contact')contacts.push(beat); };
+    while (s.director.isBusy() && s.time()<12) s.step(2);
+    expect(s.dispatched).toEqual(events);
+    expect(contacts).toEqual(allDodge?[]:['contact']);
+    expect(notes).toEqual(allDodge?[]:['target','seal']);
+  });
+
+  it('combines paired bolts and discards pending shield sounds on skip after a speed change', () => {
+    const ids=['left','target','right'];
+    const hits=ids.flatMap(uid=>[{...hit(uid),amount:0,shieldAbsorbed:70,shieldAfter:30},
+      {...hit(uid),shieldAbsorbed:30,shieldAfter:0}]);
+    const s=timeline([{...cast('leizhenzi'),targetUids:ids},...hits]);
+    ids.forEach((id,i)=>s.visuals.set(id,visual(470+i*173,215)));
+    const sounds:unknown[]=[],shown:string[]=[];
+    s.callbacks.onAudioSfx=(kind,_layer,uid)=>sounds.push([kind,uid]);
+    s.callbacks.onEventPresented=ev=>{ if(ev.type==='damage') shown.push(ev.targetUid); };
+    while (!shown.length && s.director.isBusy() && s.time()<8) s.step(s.dispatched.length>1?2:1);
+    expect(shown).toEqual(['target','target']);
+    expect(sounds).toEqual([['shatter','target']]);
+    s.director.flushRemaining(s.visuals,s.state,s.callbacks);
+    expect(shown).toHaveLength(6);
+    expect(sounds).toHaveLength(1);
+  });
+
+  it('keeps a rescue distinct from a revival and merges the ordinary heals following it', () => {
+    const events:BattleEvent[]=[
+      {type:'death_intercept',targetUid:'actor',label:'保命',healAmount:52},
+      {...cast('guanyin','exclusive'),targetUids:['actor','friend']},
+      {type:'heal',targetUid:'fallen',sourceUid:'actor',amount:1367,revive:true},
+      {type:'heal',targetUid:'actor',sourceUid:'actor',amount:761},
+      {type:'heal',targetUid:'friend',sourceUid:'actor',amount:568},
+    ];
+    const s=timeline(events), sounds:unknown[]=[], shown:unknown[]=[];
+    s.visuals.set('fallen',visual(200,471));
+    s.visuals.set('friend',visual(480,471));
+    s.callbacks.onAudioSfx=(kind,layer,uid)=>sounds.push([kind,layer,uid,s.time()]);
+    s.callbacks.onEventPresented=ev=>{
+      if(ev.type==='death_intercept'||ev.type==='heal'&&ev.revive)
+        shown.push(['heal',ev.type==='death_intercept'?'rescue':'revive',ev.targetUid,s.time()]);
+    };
+    while (s.director.isBusy() && s.time()<8) s.step(2,true);
+    expect(s.dispatched).toEqual(events);
+    expect(shown).toHaveLength(2);
+    expect(sounds).toEqual(shown);
+  });
+
   it('shows only landed results in action briefs and separates consecutive identical casts', () => {
     const move = cast('sun_wukong');
     const direct = hit(), second = { ...hit(), crit:true }, follow = { ...hit(), isReaction:true };
@@ -353,6 +431,26 @@ describe('Causal battle choreography', () => {
     expect(s.dispatched.map(e => e.type)).toEqual(['cast', 'damage']);
     expect(f.width).toBe(next.width);
     expect(f.height).toBe(next.height);
+  });
+
+  it('keeps the closing staff blow beside its splash without creating extra weapon strokes', () => {
+    const move = cast('sun_wukong');
+    const splash = { ...hit('other'), isReaction: true, isTrue: true, bonusLabel: '棒震山河' };
+    const direct = [hit(), hit(), hit()];
+    const track = new SkillTrack(move, [...direct, splash], true);
+    expect(track.hits).toEqual(direct);
+    expect(track.volley).toBe(false);
+    expect([...track.damagedUids]).toEqual(['target']);
+    const events = [move, ...direct, splash];
+    const s = timeline(events);
+    s.visuals.set('other', visual(846, 243));
+    while (s.director.isBusy() && s.time() < 15) s.step();
+    expect(s.dispatched).toEqual(events);
+    const digits = s.callouts.filter(c => c.value?.startsWith('-'));
+    expect(digits.map(c => c.anchor?.x)).toEqual([640, 640, 640, 846]);
+    expect(digits.at(-1)?.cls).toBe('ft-chain');
+    const isolated = new SkillTrack(move, [...direct, bolt('other'), move, splash], true);
+    expect([...isolated.readoutTargets]).toEqual(['target']);
   });
 
   it('holds every actual cudgel contact before shifting HP, including crossed frames and a counter', () => {
@@ -1203,6 +1301,29 @@ describe('Causal battle choreography', () => {
     expect(s.callouts.filter(n => n.value === '+271').map(n => n.targetUid)).toEqual(recipients);
   });
 
+  it('uses the phase strip when a delayed wave crosses the boss threshold mid-combo',()=>{
+    const targets=['left','right','target'];
+    const phase:BattleEvent={type:'phase_transition',uid:'target',deityId:'boss_luohou',phase:2,label:'魔祖真身'};
+    const events=[{...cast('pangu'),targetUids:targets},...targets.map(hit),phase];
+    const s=timeline(events);
+    const board=s.director.arena=battleLayout(320,568,true);
+    targets.forEach((id,i)=>{
+      const point=board.coordinates('enemy',i+3);
+      s.visuals.set(id,visual(point.x,point.y));
+    });
+    let delayed=false,shown=false;
+    while(s.director.isBusy() && s.time()<8) {
+      s.step();
+      if(s.FX.actionFrame?.action.pendingPlates.get('target')?.includes(phase)) delayed=true;
+      if(s.director.activeBanner?.title===phase.label) {
+        expect(s.director.activeBanner).toMatchObject({tag:'phase',deityId:'boss_luohou'});
+        shown=true;
+      }
+    }
+    expect(delayed && shown).toBe(true);
+    expect(s.dispatched).toEqual(events);
+    expect(s.log.filter(e=>e.name==='sfx:phase')).toHaveLength(1);
+  });
   it('lands one axe at the centroid and applies every hit and its rider on that frame', () => {
     const targets = ['target','left','right'];
     const castEvent = {...cast('pangu'),targetUids:targets};

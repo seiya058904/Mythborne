@@ -236,8 +236,8 @@ class CastInscription {
       // Give above-par attacks a firmer landing. The type stays in
       // its measured column and the icon and receipts remain stationary.
       const weight=impactWeight(ratio,0);
-      this.root.style.setProperty('--impact',weight.toFixed(2));
-    } else this.root.style.removeProperty('--impact');
+      this.amount.style.setProperty('--impact',weight.toFixed(2));
+    } else this.amount.style.removeProperty('--impact');
     const caption=this.settled ? total.label : total.label.slice(1);
     if(this.caption.textContent!==caption)this.caption.textContent=caption;
     if(this.reach.textContent!==total.focus)this.reach.textContent=total.focus;
@@ -265,7 +265,7 @@ class CastInscription {
       this.lastCount=time;
       const figure=fmt(amount);
       if(figure.length!==this.amount.textContent?.length)
-        this.root.style.setProperty('--places',String(figure.length));
+        this.amount.style.setProperty('--places',String(figure.length));
       // Preserve the arc canvas and its cached drawing state across sums.
       if(this.amount.firstChild?.nodeType===3)this.amount.firstChild.textContent=figure;
       else this.amount.prepend(figure);
@@ -283,8 +283,12 @@ class CastInscription {
     const beat=this.settled && !reduced ? Math.max(0,Math.min(1,(finalProgress??0)/.28)) : 1;
     const seal=beat.toFixed(3);
     const pulse=(reduced ? 0 : this.settled ? Math.sin(Math.PI*beat)*(1-beat)*1.7 : this.counter.impulse(time)*.54).toFixed(3);
-    if(this.lastPulse!==pulse){ this.lastPulse=pulse; this.root.style.setProperty('--pulse',pulse); }
-    if(this.lastSeal!==seal){ this.lastSeal=seal; this.root.style.setProperty('--seal',seal); }
+    if(this.lastPulse!==pulse){
+      this.lastPulse=pulse;
+      this.reach.parentElement!.style.setProperty('--pulse',pulse);
+      this.amount.style.setProperty('--pulse',pulse);
+    }
+    if(this.lastSeal!==seal){ this.lastSeal=seal; this.amount.style.setProperty('--seal',seal); }
     const layout=gl.width+'x'+gl.height;
     if(this.layout!==layout){
       this.pages=notePages(this.total.notes,gl.width,gl.height);
@@ -305,6 +309,7 @@ class CastInscription {
 
 export class BattleScroll {
   private host?: HTMLElement;
+  private parts?: { caster: HTMLElement; word: HTMLElement; path: HTMLElement; outcome: HTMLElement };
   private revealed = -1;
   private current?: number;
   private accounted?: Receipts;
@@ -317,6 +322,7 @@ export class BattleScroll {
 
   reset() {
     this.host = undefined;
+    this.parts = undefined;
     this.current = undefined;
     this.inscription = undefined;
     this.accounted = undefined;
@@ -374,6 +380,12 @@ export class BattleScroll {
         <div class="action-outcome"></div>
         <div class="action-victims"></div>
       </div>`;
+      this.parts = {
+        caster: el.querySelector<HTMLElement>('.action-caster')!,
+        word: el.querySelector<HTMLElement>('.action-word strong')!,
+        path: el.querySelector<HTMLElement>('.action-path')!,
+        outcome: el.querySelector<HTMLElement>('.action-outcome')!,
+      };
       el.hidden = preparing;
       if(preparing)el.classList.add('preparing');
       this.current = brief.id;
@@ -415,12 +427,15 @@ export class BattleScroll {
       const first = targets[0];
       const targetLabel = !first ? '' : targets.length > 1 ? `${targets.length}人` :
         first.uid === cast.casterUid ? '自身' : DEITIES[first.deityId].name;
-      const mark = el.querySelector<HTMLElement>('.action-outcome')!;
-      mark.dataset.hue = stats.hue;
-      el.dataset.medal=stats.broken?'break':stats.hue==='jade'?'heal':stats.hue==='gold'?'critical':
+      const mark = this.parts!.outcome;
+      const medal=stats.broken?'break':stats.hue==='jade'?'heal':stats.hue==='gold'?'critical':
         stats.impacts>=2?'chain':cast.skillKind==='ultimate'?'dragon':'crane';
-      el.style.setProperty('--chain',String(Math.min(1,Math.max(0,stats.impacts-1)*.18)));
+      if(el.dataset.medal!==medal)el.dataset.medal=medal;
       if(!this.inscription){
+        mark.dataset.hue = stats.hue;
+        const chainScale=String(Math.min(1,Math.max(0,stats.impacts-1)*.18));
+        mark.style.setProperty('--chain',chainScale);
+        this.parts!.path.style.setProperty('--chain',chainScale);
         const badge=el.querySelector<HTMLElement>('.action-path u')!;
         const blows=stats.impacts;
         const chain=!!victims && blows>victims.size;
@@ -447,8 +462,28 @@ export class BattleScroll {
     const reachStr = travel.toFixed(3);
     const riseStr = rise.toFixed(3);
     const strikeStr = hit.toFixed(3);
-    if (reachStr !== this.lastReach) { this.lastReach = reachStr; el.style.setProperty('--reach', reachStr); }
-    if (riseStr !== this.lastRise) { this.lastRise = riseStr; el.style.setProperty('--rise', riseStr); }
-    if (strikeStr !== this.lastStrike) { this.lastStrike = strikeStr; el.style.setProperty('--strike', strikeStr); }
+    // Animate only the parts that still move. Once the total opens the
+    // path and victim panel are hidden for the rest of this action.
+    const {caster, word, path, outcome} = this.parts!;
+    if (reachStr !== this.lastReach) {
+      this.lastReach = reachStr;
+      caster.style.setProperty('--reach', reachStr);
+      if(!this.inscription) path.style.setProperty('--reach', reachStr);
+    }
+    if (riseStr !== this.lastRise) {
+      this.lastRise = riseStr;
+      el.style.opacity = riseStr;
+      el.style.transform = `translate(-50%,${(1-rise)*16}%)`;
+      caster.style.transform = `rotate(${(1-rise)*-8}deg) scale(${.88+.12*rise})`;
+      word.style.transform = `translateX(${-.32*(1-rise)}em)`;
+    }
+    if (strikeStr !== this.lastStrike) {
+      this.lastStrike = strikeStr;
+      if(brief.strong) caster.style.setProperty('--strike', strikeStr);
+      if(!this.inscription) {
+        path.style.setProperty('--strike', strikeStr);
+        outcome.style.setProperty('--strike', strikeStr);
+      }
+    }
   }
 }

@@ -31,6 +31,8 @@ const SWORDS = ['prop_sword_zhuxian', 'prop_sword_luxian', 'prop_sword_xianxian'
 const STONES = ['prop_stone_red', 'prop_stone_gold', 'prop_stone_jade', 'prop_stone_azure', 'prop_stone_violet'];
 const BLUE: RGB = [0.33, 0.81, 1];
 const GOLD: RGB = [1, 0.82, 0.37];
+const tint = (rgb:RGB, opacity:number):[number,number,number,number] =>
+  [rgb[0], rgb[1], rgb[2], opacity];
 const TAU = Math.PI * 2;
 const diameter = (w: number, h: number) => Math.min(465, w * 0.71, h * 0.565);
 const aspect = (w: number, h: number) => w < 580 && h > w ? 0.57 : 0.46;
@@ -116,16 +118,16 @@ export function drawFormations(
     }
     sprites.push({ propId: plate, x: cx, y: cy, w: d, h, rot: 0,
       tint: isEnemy ? [1, 0.82, 0.79, alpha * 0.85] : [1, 1, 1, alpha * 0.73] });
-    gl.pushFxQuad(cx, cy, d * 1.22, h * 1.22, [...color, 0.23 * alpha * pulse], 0, 1, 0, 6, true);
-    gl.pushFxQuad(cx, cy, d + 9, h + 5, [...color, 0.47 * alpha * pulse], 0, 2, 0, 3, true);
+    gl.pushFxQuad(cx, cy, d * 1.22, h * 1.22, tint(color, 0.23 * alpha * pulse), 0, 1, 0, 6, true);
+    gl.pushFxQuad(cx, cy, d + 9, h + 5, tint(color, 0.47 * alpha * pulse), 0, 2, 0, 3, true);
     const bearing = Math.atan2(ay - cy, ax - cx);
     const distance = Math.hypot(ax - cx, ay - cy);
     const ring = Math.min(114, gl.width * 0.25, gl.height * 0.21);
-    gl.pushFxQuad(ax, ay, ring, ring * 0.48, [...color, 0.76 * alpha], 0, 2, 10 + Math.abs(t) * 0.5, 4, true);
+    gl.pushFxQuad(ax, ay, ring, ring * 0.48, tint(color, 0.76 * alpha), 0, 2, 10 + Math.abs(t) * 0.5, 4, true);
     if (distance > ring * 0.4) {
       const flow = reduced ? 0.54 : (time * 0.55) % 1;
-      gl.pushFxQuad((cx + ax) * 0.5, (cy + ay) * 0.5, distance, 9, [...color, 0.58 * alpha], bearing, 3, 0.5, 11.6, true);
-      gl.pushFxQuad(mix(cx, ax, flow), mix(cy, ay, flow), 13, 13, [...GOLD, 0.72 * alpha], 0, 0, 1, 2, true);
+      gl.pushFxQuad((cx + ax) * 0.5, (cy + ay) * 0.5, distance, 9, tint(color, 0.58 * alpha), bearing, 3, 0.5, 11.6, true);
+      gl.pushFxQuad(mix(cx, ax, flow), mix(cy, ay, flow), 13, 13, tint(GOLD, 0.72 * alpha), 0, 0, 1, 2, true);
     }
 
     if (key === 'array_zhuxian') {
@@ -138,6 +140,7 @@ export function drawFormations(
       }
     } else if (key === 'array_bagua') {
       // The eight trigram groups, with broken yin and solid yang strokes.
+      const stroke=tint(color, 0.71 * alpha);
       for (let i = 0; i < 8; i++) {
         const phi = i * TAU / 8 + t * 0.11;
         const dx = Math.cos(phi), dy = Math.sin(phi) * ratio;
@@ -152,7 +155,7 @@ export function drawFormations(
           for (let part = 0; part < count; part++) {
             const offset = part ? half : -half;
             gl.pushFxQuad(x + Math.cos(rotation) * offset, y + Math.sin(rotation) * offset,
-              len, Math.max(1, d * 0.005), [...color, 0.71 * alpha], rotation, 0, 0, 0, true);
+              len, Math.max(1, d * 0.005), stroke, rotation, 0, 0, 0, true);
           }
         }
       }
@@ -166,22 +169,24 @@ export function drawFormations(
       }
     } else if (key === 'array_liangyi') {
       for (let i = 0; i < 2; i++) {
+        const trail:[number,number,number,number]=i ? [0.09, 0.08, 0.21, alpha] : [0.85, 1, 1, alpha];
         for (let j = 0; j < 7; j++) {
           const phi = i * Math.PI + t * 0.81 - j * 0.105;
           const size = d * (0.092 - j * 0.011);
           gl.pushFxQuad(cx + d * 0.47 * Math.cos(phi), cy + h * 0.47 * Math.sin(phi),
-            size, size * 0.81, i ? [0.09, 0.08, 0.21, alpha] : [0.85, 1, 1, alpha],
+            size, size * 0.81, trail,
             0, 1, 0, 7, !i);
         }
       }
     } else if (key === 'array_jiuqu') {
+      const wave=tint(BLUE, 0.58 * alpha), mote=tint(GOLD, 0.81 * alpha);
       for (let i = 0; i < 9; i++) {
         const phi = i * TAU / 9 + t * 0.39;
         const r = d * (0.47 + 0.034 * Math.sin(phi * 3));
         const x = cx + Math.cos(phi) * r, y = cy + Math.sin(phi) * ratio * r;
         const rot = Math.atan2(Math.cos(phi) * ratio, -Math.sin(phi));
-        gl.pushFxQuad(x, y, d * 0.23, h * 0.11, [...BLUE, 0.58 * alpha], rot, 3, i, 21.8, true);
-        gl.pushFxQuad(x, y, 12, 12, [...GOLD, 0.81 * alpha], 0, 0, i, 2, true);
+        gl.pushFxQuad(x, y, d * 0.23, h * 0.11, wave, rot, 3, i, 21.8, true);
+        gl.pushFxQuad(x, y, 12, 12, mote, 0, 0, i, 2, true);
       }
     }
   }

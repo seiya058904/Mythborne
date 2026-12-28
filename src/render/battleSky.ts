@@ -301,7 +301,10 @@ export const BATTLE_STROKE_GLSL = `
   } else if (mode < 25.5) {
     // A lotus unfolds from the base of a healed card. Index each petal
     // by angle and trace its midrib and two edges without overdraw.
-    vec2 bud = vec2(abs(q.x), (.83 - q.y) * .5);
+    // At phone scale a rib can be just one pixel wide. The three-pixel
+    // grid of the surrounding scenery would merge the adjacent petals.
+    vec2 lotus = 2. * (floor((v_local + .5) * v_size) + .5) / max(v_size, vec2(1.)) - 1.;
+    vec2 bud = vec2(abs(lotus.x), (.83 - lotus.y) * .5);
     if (bud.y < 0.) discard;
     float open = smoothstep(.0,.43,seed);
     float stepA = .217 + .225 * open;
@@ -309,13 +312,14 @@ export const BATTLE_STROKE_GLSL = `
     float phi = n * stepA;
     vec2 axis = vec2(sin(phi),cos(phi));
     float t = dot(axis, bud) / (.884 + .041 * open - n * .033);
-    float v = abs(dot(vec2(axis.y,-axis.x),bud)) / max(.016, .87 * (1. - t) * t);
+    float fold = dot(vec2(axis.y,-axis.x),bud);
+    float v = abs(fold) / max(.016, (.59 + .072 * t) * (1. - t) * t);
     if (t < .0 || t > 1. || v > 1.) discard;
     vec3 dark = pW > .5 ? vec3(.467,.086,.105) : vec3(.042,.219,.262);
     vec3 light = pW > .5 ? vec3(1.,.934,.511) : vec3(.787,.987,.856);
-    rgb = mix(dark, v_color.rgb, .104 + .87 * t);
-    if (v > .79 || t > .82 || (v < .137 && t > .31)) rgb = mix(rgb, light, .84);
-    if (v > .94 || t < .14) rgb = dark;
+    rgb = mix(dark, v_color.rgb, .104 + .87 * t - .16 * step(.001,fold));
+    if (v > .73 || t > .82 || (v < .11 && t > .31)) rgb = mix(rgb, light, .84);
+    if (v > .922 || t < .14) rgb = dark;
     a = v_color.a;
   } else if (mode < 26.5) {
     // Paired dragon whips. Bamboo joints stay fixed to each moving rod.
@@ -342,9 +346,11 @@ export const BATTLE_STROKE_GLSL = `
     a = v_color.a * (.25 + r * .596);
   } else if (mode < 28.5) {
     // Folded lotus petals, with the point growing outwards along +x.
-    float u = clamp(q.x * .5 + .5, 0., 1.);
+    // Only detached healing petals use the finer grid of their parent.
+    vec2 leaf = pW < 0. ? 2. * (floor((v_local + .5) * v_size) + .5) / max(v_size, vec2(1.)) - 1. : q;
+    float u = clamp(leaf.x * .5 + .5, 0., 1.);
     float swell = sin(3.14159 * u) * (.76 + .18 * u);
-    float vane = q.y + swell * (.18 - .29 * u);
+    float vane = leaf.y + swell * (.18 - .29 * u);
     float edge = abs(vane) / max(.001,swell);
     if (edge > .98 || u >= 1.) discard;
     bool rim = edge > .77 || edge < .079;

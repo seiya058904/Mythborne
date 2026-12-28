@@ -146,6 +146,7 @@ export interface MotionFrame {
   target: Point;
   sweepTarget: Point;
   home: Point;
+  chargeY: number;
   receivers: Point[];
   relaySites?: ReadonlyMap<string, { baseX: number; baseY: number }>;
   // Distinct clocks for anticipation, the current strike, and the final recovery.
@@ -163,15 +164,27 @@ export interface MotionFrame {
   reduced: boolean;
 }
 
+// These summons open on the midline for more than one beat. On a stacked
+// board the front-centre caster can lean back into the gap between rows
+// while keeping the painted instrument at full scale.
+const aboveCaster = new Set([
+  'disc','tao','eclipse','solar','throne','curse','wings','edict','thunder_court','twin_drakes','river','blades',
+]);
+const altarCards = new Set(['dew','taiji','scales','apricot']);
+
 /**
  * Interleaved counters, backlash, deaths and phase changes stay in engine order.
  * Only direct hits own weapon strokes. No target is inferred from the settled board.
  */
-function directHits(cast: Cast, queue: readonly BattleEvent[]): Damage[] {
+function directHits(cast: Cast, queue: readonly BattleEvent[], readoutTargets: Set<string>): Damage[] {
   const hits: Damage[] = [];
   for (const ev of queue) {
     if (ev.type === 'cast' || ev.type === 'battle_end' || ev.type === 'round_start' || ev.type === 'action_cancelled') break;
-    if (ev.type === 'damage' && ev.sourceUid === cast.casterUid && !ev.isCounter && !ev.isDot && !ev.isReaction) hits.push(ev);
+    if (ev.type !== 'damage' || ev.sourceUid !== cast.casterUid || ev.isCounter) continue;
+    // Splash occupies a second card's lane even when the weapon only
+    // visits one target. Periodic damage has its own presentation clock.
+    if (!ev.isDot || ev.bonusLabel) readoutTargets.add(ev.targetUid);
+    if (!ev.isDot && !ev.isReaction) hits.push(ev);
   }
   return hits;
 }
@@ -280,6 +293,7 @@ export class SkillTrack {
   readonly responded = new Set<string>();
   readonly hits: Damage[];
   readonly damagedUids: Set<string>;
+  readonly readoutTargets = new Set<string>();
   /** One area attack, one impact. Multi-strikes keep their authored order. */
   readonly volley: boolean;
   /** Lock one common travel clock before contact. Reflow may move a
@@ -365,6 +379,20 @@ export class SkillTrack {
    * The game state and the original event stream stay untouched. */
   readonly pendingPlates = new Map<string, BattleEvent[]>();
   waveAt(rank: number) { return this.arrivals[rank] ?? this.onset; }
+  /** A swing can reach its destination without striking the card. Single
+   * strokes have independent outcomes, while a wave may contain two bolts
+   * for one recipient. Never infer a hit from the card's current HP. */
+  strikesUnit(rank?: number): boolean {
+    if (!this.volley) {
+      const hit = this.hits[this.index];
+      return !!hit && !hit.dodged && hit.amount > 0;
+    }
+    const uid = rank === undefined ? undefined : this.waveOrder[rank];
+    for (const hit of this.hits) {
+      if ((rank === undefined || uid === hit.targetUid) && !hit.dodged && hit.amount > 0) return true;
+    }
+    return false;
+  }
   /** Keep simultaneous shock fronts physical, but let the eye follow
    * adjacent receipts. The reading beat never delays the next attack. */
   readoutDelay(rank: number) {
@@ -412,7 +440,7 @@ export class SkillTrack {
     this.strong = cast.skillKind !== 'basic';
     this.close = ['thrust', 'cleave', 'sweep', 'shield'].includes(this.technique.delivery);
     this.support = this.technique.delivery === 'ward' || this.technique.delivery === 'heal';
-    this.hits = directHits(cast, queue);
+    this.hits = directHits(cast, queue, this.readoutTargets);
     this.damagedUids = new Set(this.hits.map(hit => hit.targetUid));
     const def = DEITIES[cast.deityId];
     const aim = cast.skillKind === 'exclusive' ? def?.exclusive.skill.target : def?.ultimate.target;
@@ -544,7 +572,10 @@ export class SkillTrack {
     const scale = motionScale(width, height);
     // Keep the same weapon hand for the whole action. Choosing it again on a
     // column change would mirror the performer through the target in one frame.
-    const side = this.side ??= target.x >= width * 0.5 - Math.min(22, width * 0.06) ? 1 : -1;
+    // On the centre lane lead with Pangu's painted axe hand, leaving the
+    // right-facing head outside the haft. Outer lanes still turn inward.
+    const leftGrip = arena && !arena.split && !reduced && !this.strong && this.technique.motif==='genesis';
+    const side = this.side ??= target.x >= width*.5 + (leftGrip?1:-1)*Math.min(22,width*.06) ? 1 : -1;
     const hand = this.hand ??= Math.abs(target.x - home.x) > 94 ? Math.sign(target.x - home.x) : home.x > width * 0.5 ? -1 : 1;
     const windup = smooth((this.time - this.windupAt) / (this.firstContact - this.windupAt) *
       (this.cast.skillKind === 'ultimate' ? 1.98 : 2.2));
@@ -560,7 +591,7 @@ export class SkillTrack {
     const ready = this.resumedAt === undefined ? 1 : smooth((this.time - this.resumedAt) / 0.14);
     const tail = this.cast.skillKind === 'ultimate' ? .493 : this.strong ? .32 : .19;
     const fade = ready * (1 - retreat) * (1 - smooth((this.time - this.contactAt - fadeStart) / tail));
-    const sweepTarget = this.previousPoint ? lerpPoint(this.previousPoint, target, smooth(launch)) : target;
+    let sweepTarget = this.previousPoint ? lerpPoint(this.previousPoint, target, smooth(launch)) : target;
     const dx = target.x - home.x;
     const dy = target.y - home.y;
     const distance = Math.max(1, Math.hypot(dx, dy));
@@ -575,10 +606,9 @@ export class SkillTrack {
       // Sidestep a same-column ally; the gap is bridged by the blade, not the card.
       // The great axe needs its own reach. Otherwise the short contact gap
       // shrinks the haft just as its heavy head meets the foe.
-      const giant = arena?.split && this.strong && this.technique.delivery === 'cleave';
-      const reach = giant ? Math.min(width * .208, 257 * scale) :
-        arena?.split ? Math.max(38, Math.min((cleave ? 188 : 159) * scale, arena.unitW * (cleave ? 1.54 : 1.352))) :
-          (width < 700 ? 67 : 78);
+      const reach = arena?.split ?
+        Math.max(38, Math.min((cleave ? 188 : 159) * scale, arena.unitW * (cleave ? 1.54 : 1.352))) :
+        cleave && arena ? Math.max(67, Math.min(116, arena.unitH*.976)) : width < 700 ? 67 : 78;
       const stride = Math.max(0, distance - reach);
       const lunge = -(thrust ? 23 : 17) * strength * anticipation + stride * travel;
       const hop = Math.sin(Math.PI * travel);
@@ -592,6 +622,24 @@ export class SkillTrack {
       actor.pulse = (.112 * travel - .068 * anticipation + .11 * hop) * intensity;
       actor.tiltX = (.33 * anticipation - .3 * hop) * side * intensity;
       actor.tiltY = (-0.21 * travel + 0.3 * anticipation) * intensity;
+      // A blocked melee lunge stops at the near rim. Carry the grip back
+      // with it so the weapon retains its length. The impact/HP anchor is
+      // still the card centre, including when the frame is sampled again.
+      if (!reduced && !this.index && this.last) {
+        const hit = this.hits[0], h = arena?.unitH ?? 111 * scale;
+        if (hit?.shieldAbsorbed && !hit.amount) {
+          const nx = actor.x - target.x, ny = actor.y - target.y;
+          const stop = h * .523 * smooth((launch - .32) / .58) / Math.max(1, Math.hypot(nx, ny / 1.09));
+          sweepTarget = { x: target.x + nx * stop, y: target.y + ny * stop };
+          actor.x += nx * stop * intensity * .87;
+          actor.y += ny * stop * intensity * .87;
+        } else if (hit?.dodged && this.phase === 'recovery' && sampleLaunch === undefined) {
+          // The blade follows through into empty space as the victim slips
+          // towards the middle of the screen on the opposite side.
+          const slip = h * smooth((this.time - this.contactAt) / .128);
+          sweepTarget = { x: target.x + (target.x < width * .5 ? -.32 : .32) * slip, y: target.y + uy * .18 * slip };
+        }
+      }
     } else if (this.support) {
       const rise = windup * intensity;
       actor.y -= (14 + 6 * strength) * rise;
@@ -653,6 +701,26 @@ export class SkillTrack {
         case 'boss_aobing':actor.y-=26*spring;actor.roll+=hand*.19*beat;break;
       }
     }
+    let chargeY=home.y;
+    if (!reduced && arena && !arena.split && this.strong &&
+      (aboveCaster.has(this.technique.motif) ||
+       (this.cast.skillKind==='ultimate' ? this.technique.motif==='strings' : altarCards.has(this.technique.motif)))) {
+      const below=home.y>height*.5;
+      const front=below?arena.coordinates('player',1):arena.coordinates('enemy',4);
+      if (Math.abs(home.x-front.x)<arena.unitW*.43 && Math.abs(home.y-front.y)<arena.unitH*.42) {
+        const room=Math.min(arena.unitH*.374,Math.max(0,arena.pitch-arena.unitH*1.103));
+        // Project onto the floor the caster steps back onto. The seal stays
+        // there as the actor rises, rather than lifting across the portrait.
+        if(below)chargeY+=room*.78;
+        const linger=this.volley?this.waveAt(this.waveOrder.length-1):0;
+        // The medic can also receive the spell. Let the card rise to
+        // meet the filaments before the first support pulse arrives.
+        const settle=this.support?smooth((launch-.263)/.531):
+          this.phase==='recovery'?smooth((this.time-this.contactAt-linger-.094)/.482):0;
+        const load=smooth(windup*1.413)*(1-settle)*intensity;
+        actor.y+=((below?room:-room)+(home.y-actor.y)*.716)*load;
+      }
+    }
     if (this.index && this.previousPose && launch < 1) {
       const shift = smooth(launch);
       const hop = Math.sin(launch * Math.PI) * intensity;
@@ -664,6 +732,6 @@ export class SkillTrack {
       actor.tiltY = mix(this.previousPose.tiltY, actor.tiltY, shift);
       actor.pulse = mix(this.previousPose.pulse, actor.pulse, shift);
     }
-    return { action: this, actor, target, sweepTarget, home, receivers: [], windup, launch, travel, recover, fade, width, height, arena, scale, side, hand, reduced };
+    return { action: this, actor, target, sweepTarget, home, chargeY, receivers: [], windup, launch, travel, recover, fade, width, height, arena, scale, side, hand, reduced };
   }
 }

@@ -82,16 +82,26 @@ void main() {
 `;
 
 /** 2. Textured Crisp Nearest-Neighbor Sprite, Prop & Scene Layer Shader */
+// drawSpriteTex reuses the same 8 vectors for every material. Keep the
+// sparsely changing eye landmarks out of this per-draw block.
+const SPRITE_UNIFORMS = `
+uniform vec4 u_sprite[8];
+#define u_res u_sprite[0].xy
+#define u_rot u_sprite[0].z
+#define u_flash u_sprite[0].w
+#define u_pos u_sprite[1].xy
+#define u_size u_sprite[1].zw
+#define u_uvRect u_sprite[2]
+#define u_tint u_sprite[3]
+#define u_weather u_sprite[4].xy
+#define u_plate u_sprite[5]
+#define u_spline u_sprite[6]
+#define u_lids u_sprite[7]
+`;
 export const SPRITE_VS = `#version 300 es
 precision highp float;
 layout(location = 0) in vec2 a_quad; // -0.5..0.5
-uniform vec2 u_res;
-uniform vec2 u_pos;
-uniform vec2 u_size;
-uniform float u_rot;
-uniform vec4 u_uvRect; // u0, v0, u1, v1
-uniform vec4 u_plate;
-uniform vec4 u_spline;
+${SPRITE_UNIFORMS}
 out vec2 v_uv;
 out vec2 v_local;
 out vec2 v_screen;
@@ -131,15 +141,9 @@ precision highp float;
 in vec2 v_uv;
 in vec2 v_local;
 in vec2 v_screen;
-uniform vec4 u_plate; // material, paint front, glint, clock
+${SPRITE_UNIFORMS}
 uniform vec4 u_eyes[4]; // inner and outer canthi on the 200px study
-uniform vec4 u_lids; // independent gaze clocks, aperture, breath offset
-uniform vec4 u_spline;
-uniform vec4 u_uvRect;
 uniform sampler2D u_tex;
-uniform vec4 u_tint;
-uniform float u_flash;
-uniform vec2 u_weather;
 out vec4 fragColor;
 
 // The eye follows its own sloping lash line. Bring nearby skin down
@@ -410,32 +414,38 @@ void main() {
  * - Independent Merit seal badge (#FCEBA6 warm gold-white / vermilion seal corner) via u_merit
  * - Array Anchor golden rune border pulse via u_anchorGlow
  */
-// All four card materials use the same eight vec4s. Keep the array
-// layout in sync with the single per-card upload in GlEngine.drawCards.
+// The first 15 vectors follow the portrait rig. Vectors 15-24 are the
+// per-card fields packed by GlEngine.drawCards in the same upload.
 const CARD_INSTANCE = `
-uniform vec4 u_card[8];
-#define u_pos u_card[0].xy
-#define u_size u_card[0].zw
-#define u_tilt u_card[1].xy
-#define u_flip u_card[1].z
-#define u_roll u_card[1].w
-#define u_lift u_card[2].x
-#define u_alpha u_card[2].y
-#define u_noLight u_card[2].z
-#define u_dissolve u_card[2].w
-#define u_uvRect u_card[3].xyzw
-#define u_frameColor u_card[4].xyz
-#define u_seed u_card[4].w
-#define u_elemColor u_card[5].xyz
-#define u_rarity u_card[5].w
-#define u_hitFlash u_card[6].x
-#define u_activeGlow u_card[6].y
-#define u_telegraph u_card[6].z
-#define u_dim u_card[6].w
-#define u_hover u_card[7].x
-#define u_foilLight u_card[7].y
-#define u_danger u_card[7].z
-#define u_anchorGlow u_card[7].w
+uniform vec4 u_card[25];
+#define u_pose u_card
+#define u_cardMode u_card[23].x
+#define u_merit u_card[23].y
+#define u_engraving u_card[23].z
+#define u_elementSeal int(u_card[23].w)
+#define u_finish int(u_card[24].x)
+#define u_pos u_card[15].xy
+#define u_size u_card[15].zw
+#define u_tilt u_card[16].xy
+#define u_flip u_card[16].z
+#define u_roll u_card[16].w
+#define u_lift u_card[17].x
+#define u_alpha u_card[17].y
+#define u_noLight u_card[17].z
+#define u_dissolve u_card[17].w
+#define u_uvRect u_card[18].xyzw
+#define u_frameColor u_card[19].xyz
+#define u_seed u_card[19].w
+#define u_elemColor u_card[20].xyz
+#define u_rarity u_card[20].w
+#define u_hitFlash u_card[21].x
+#define u_activeGlow u_card[21].y
+#define u_telegraph u_card[21].z
+#define u_dim u_card[21].w
+#define u_hover u_card[22].x
+#define u_foilLight u_card[22].y
+#define u_danger u_card[22].z
+#define u_anchorGlow u_card[22].w
 `;
 
 export const CARD_VS = `#version 300 es
@@ -755,7 +765,7 @@ void main() {
   for(int j=0;j<4;j++){
     ivec2 d=ivec2(j&1,j>>1);
     ivec2 at=origin+clamp(start+d,ivec2(0),size-1);
-    vec4 m=texelFetch(u_maskTex,at,0);
+    vec4 m=portraitMaterial(texelFetch(u_maskTex,at,0),vec2(at-origin));
     vec2 k=mix(1.-f,f,vec2(d));
     float weight=step(.35,m.a)*k.x*k.y;
     ink+=texelFetch(u_atlasTex,at,0).rgb*weight;
@@ -801,7 +811,6 @@ in float v_spinEdge;
 
 uniform sampler2D u_backTex;
 uniform sampler2D u_backMaskTex;
-uniform float u_cardMode;
 uniform float u_time;
 uniform float u_reducedMotion;
 uniform vec4 u_stageLight;
@@ -920,12 +929,9 @@ in float v_spinEdge;
 
 uniform sampler2D u_atlasTex;
 uniform sampler2D u_maskTex;
-uniform float u_cardMode;
-uniform float u_merit;
 uniform float u_time;
 uniform float u_reducedMotion;
 uniform vec4 u_stageLight;
-uniform float u_engraving;
 
 out vec4 fragColor;
 
@@ -1119,12 +1125,9 @@ in float v_spinEdge;
 
 uniform sampler2D u_atlasTex;
 uniform sampler2D u_maskTex;
-uniform float u_cardMode;
-uniform float u_merit;
 uniform float u_time;
 uniform float u_reducedMotion;
 uniform vec4 u_stageLight;
-uniform float u_engraving;
 
 out vec4 fragColor;
 
@@ -1243,11 +1246,13 @@ ${CARD_SLAB_AND_DISSOLVE_GLSL}
         baseCol = textureLod(u_atlasTex,sampleUv,0.0).rgb;
       }
     }
+    vec2 sampled = atlasUv*atlasSize-round(u_uvRect.xy*atlasSize)-.5;
+    maskSample = portraitMaterial(maskSample,sampled);
     mMetal = maskSample.r;
     mHolo = maskSample.g;
     mEmissive = maskSample.b;
 
-    if(alive)baseCol=liveInk(baseCol,atlasUv*atlasSize-round(u_uvRect.xy*atlasSize)+fract(position)-.5,maskSample);
+    if(alive)baseCol=liveInk(baseCol,sampled+fract(position),maskSample);
     if (!unlit && (px.y < borderPx + 3.0 || px.x < borderPx + 2.0)) {
       baseCol *= 0.86;
     }

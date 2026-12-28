@@ -17,9 +17,10 @@ DIRECT = """async () => {
     a.save.formation.splice(1,0,id);
     for(const x of a.save.formation)a.save.roster[x]={id:x,level:50,stars:5,realm:4,skillLv:5,awakened:x===id&&awakened};
     a.save.equippedTreasures=[null,null,null,null]; a.save.deckScrolls=[];
+    const previous=a.battleState;
     a.startBattle(stage,3201);
     const deadline=performance.now()+18000;
-    while(!a.battleState||!a.choreo||!a.arrival){
+    while(!a.battleState||a.battleState===previous||!a.choreo||!a.arrival){
       if(performance.now()>deadline)throw Error('battle entry timeout');
       await new Promise(r=>setTimeout(r,25));
     }

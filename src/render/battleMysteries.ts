@@ -1,5 +1,5 @@
-import { stormFront } from './battleThunder';
-import { Brush, GOLD, IVORY, TAU, WHITE, add, bearing, extend, forkFrame } from './battleBrush';
+import { stormFront, wingJoints } from './battleThunder';
+import { Brush, GOLD, IVORY, TAU, WHITE, add, bearing, branchFlight, extend, forkFrame } from './battleBrush';
 import { clamp, lerpPoint, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
 import { apparitionPose, familiar, flow, jet, lightMap, revealCast } from './battleVision';
 import { godslayerPose } from './battleSpellFx';
@@ -230,7 +230,11 @@ function samadhi(b:Brush,v:Pose,alpha:number){
   const up=wide||f.home.y>f.height*.5?1:-1;
   const breath=smooth((age-.142)/.546);
   const t=a.index?1:smooth((k-.066)/.934);
-  const clear=smooth((a.time-a.contactAt)/.32);
+  // Keep the muzzle lit through the final launch from the common fork.
+  // The normal pose fade still ends the apparition on its original beat.
+  const last=f.receivers.length-1;
+  const hold=last>0&&a.volley?Math.max(0,a.waveAt(last)-branchFlight(last)-.124):0;
+  const clear=smooth((a.time-a.contactAt-hold)/.32);
   // Leave room ahead of the muzzle. In portrait the fork is in the gap
   // between ranks, so the dragon must approach it from the caster's side.
   const reach=Math.min(w*.78,f.width*(wide?.29:.481))*(wide?1:.9);
@@ -244,7 +248,7 @@ function samadhi(b:Brush,v:Pose,alpha:number){
   const center=spellOrigin(f,{
     x:wide?f.width*.5-side*reach*(.566+pull-.069*t)
       :f.width*.5-side*(lane+reach*pull)-Math.cos(lip)*d*.373,
-    y:f.height*(wide?.464:up>0?.559:.344)+up*reach*(pull-.043*t),
+    y:f.height*(wide?.464:up>0?.559:.344)+up*reach*(pull-.043*t)-(wide?d*.112:0),
   },d*(wide?.512:.45),d*.512);
   const jaw=extend(center,lip,d*.373);
   const head=curve(jaw,p,t,up*d*.093);
@@ -338,20 +342,28 @@ function tempest(b:Brush,v:Pose,alpha:number) {
     y:height*(f.arena?.split?.412:f.home.y>height*.5?.442:.391),
   };
   const light=alpha*rise;
-  const ink=light*(1-.94*release);
+  const contactAge=a.time-a.contactAt;
+  // The current leaves the painted metal before the prop dissolves.
+  // Hold its silhouette until the first descending leader takes over.
+  const ink=light*(1-.68*smooth((k-.537)/.463))*(1-smooth((contactAge-.012)/.235));
+  if (a.volley && contactAge>.1 && ink<.008) return;
   const open=smooth(age/.8);
-  const tip=add(center,0,span*.164*release);
+  const beat=Math.sin(Math.PI*release);
+  const tip=add(center,0,span*(wings ? .073*release-.096*beat : .164*release));
+  let roots: [Point, Point] | undefined;
   if(wings){
-    const size=span*(.92+.596*open-.217*release);
+    const size=span*(.92+.596*open-.218*release+.061*beat);
+    const roll=f.side*(.047*Math.sin(age*4.38)*(1-release)-.086*beat);
+    b.sprite('prop_wind_thunder_wing',tip,size,roll,ink);
+    roots=wingJoints(tip,size,b.sprites.at(-1)?.h ?? size*.75,roll);
     const spark=.68+.21*Math.sin(age*18);
-    for(const sign of [-1,1]){
-      const outer=add(tip,sign*span*open,span*(-.26+.281*release));
-      const bend=add(lerpPoint(tip,outer,.58),0,span*.187);
-      flow(b.gl,'storm',tip,bend,outer,span*.278,ink*.72,age*4,tint);
-      jet(b.gl,'bolt',outer,bend,span*.142,ink*spark,WHITE);
+    for(const outer of roots){
+      const bend=add(lerpPoint(tip,outer,.58),0,span*(.193-.11*beat));
+      flow(b.gl,'storm',tip,bend,outer,span*.266,ink*(.57+.34*beat),age*4,tint);
+      if(k<.69)jet(b.gl,'bolt',outer,bend,span*.142,ink*spark*(1-smooth((k-.28)/.41)),WHITE);
+      b.star(outer,span*.166,IVORY,light*beat,roll+.31);
     }
     lightMap(b.gl,'frost',tip,size*.72,size*.641,age*.74,ink*.54);
-    b.sprite('prop_wind_thunder_wing',tip,size,0,ink);
   }else{
     // The twin whips close over the thunder seal. The decree stays in the
     // clouds while only its lightning descends along the marked column.
@@ -369,8 +381,8 @@ function tempest(b:Brush,v:Pose,alpha:number) {
   }
 
   if(a.volley){
-    stormFront(b,tip,span,light);
-  }else{
+    stormFront(b,tip,light,roots);
+  }else if(a.phase==='approach'||a.strikesUnit()){
     const contact=lerpPoint(tip,target,k**1.438);
     const strength=light*smooth(k*2.47);
     jet(b.gl,'bolt',tip,contact,span*.634,strength,tint);
@@ -403,7 +415,8 @@ function imperialStorm(b:Brush,v:Pose,alpha:number){
     b.sprite('prop_jade_ruyi',pearl,w*.094,angle,glow);
     jet(b.gl,'bolt',pearl,eye,w*.118,glow*.72,IVORY);
   }
-  if(a.volley)return stormFront(b,eye,w*.316,power);
+  if(a.volley)return stormFront(b,eye,power);
+  if(a.phase!=='approach'&&!a.strikesUnit())return;
   const top=add(target,side*w*(a.index%2?.121:-.138),-Math.max(w*.422,target.y-b.frame.height*.095));
   const contact=lerpPoint(top,target,k**1.438);
   const strength=power*smooth(k*2.4);

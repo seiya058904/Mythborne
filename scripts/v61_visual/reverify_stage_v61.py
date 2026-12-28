@@ -19,12 +19,19 @@ AFTER_BASE = ROOT / 'output' / 'v61' / 'visual' / 'v61_after' / 'battle'
 
 def patched_setup():
     setup = stage.source_setup()
-    # In V6.1 battle modules (choreo, arrival, battleState) are lazy-loaded on startBattle()
+    # New lineups can stream their own paintings even after the first cast.
+    # Do not prepare the next actor against a still-mounted previous battle.
     setup = setup.replace('const a = window.__MYTHBORNE__, k = a.choreo, gl = a.gl;', 'const a = window.__MYTHBORNE__, gl = a.gl; let k = a.choreo;')
     setup = setup.replace('window.prepare = p => {', 'window.prepare = async p => {')
     setup = setup.replace(
         'a.startBattle(stage,2719);',
-        'a.startBattle(stage,2719); while(!a.battleState || !a.arrival || !a.choreo) await new Promise(r=>setTimeout(r,20)); k = a.choreo;',
+        """const priorBattle=a.battleState, deadline=performance.now()+30000;
+        a.startBattle(stage,2719);
+        while(!a.battleState || a.battleState===priorBattle || !a.arrival || !a.choreo) {
+          if(performance.now()>deadline) fail('battle setup timed out');
+          await new Promise(r=>setTimeout(r,20));
+        }
+        k = a.choreo;""",
     )
     setup = setup.replace('a.arrival.finish();', 'a.arrival?.finish?.();')
     return setup

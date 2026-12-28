@@ -206,6 +206,15 @@ export class PowerDisplay {
   private badge=0;
   private frame=0;
   private timeout=0;
+  private land?:()=>void;
+
+  /** A local view change keeps the masthead. Land its live counter before
+   * dismissing the previous transaction, even when animation frames paused. */
+  settle() {
+    if(!this.pulse)return;
+    this.land?.();
+    this.clear();
+  }
 
   clear(){
     cancelAnimationFrame(this.frame);
@@ -213,6 +222,7 @@ export class PowerDisplay {
     this.pulse?.remove();
     this.last=this.card=this.pulse=undefined;
     this.receipt=undefined;
+    this.land=undefined;
     this.badge=0;
   }
 
@@ -283,7 +293,8 @@ export class PowerDisplay {
     const local=detail?.value??0;
     const drums=quiet?null:new PowerDigits(counter,start,b);
     const roll=(t:number)=>{
-      if(!el.isConnected||this.pulse!==el)return;
+      if(this.pulse!==el)return;
+      if(!el.isConnected){this.land=undefined; return;}
       const progress=quiet?1:Math.max(0,Math.min(1,(t-now)/(track.end-track.at)));
       const f=1-(1-progress)**3*(1+2.3*progress);
       const n=Math.round(start+(b-start)*f);
@@ -299,9 +310,11 @@ export class PowerDisplay {
         detail.value=next;
       }
       if(progress<1)this.frame=requestAnimationFrame(roll);
+      else this.land=undefined;
     };
+    this.land=()=>roll(track.end);
     roll(now);
-    this.timeout=window.setTimeout(()=>el.remove(),quiet?1430:major?2240:1510);
+    this.timeout=window.setTimeout(()=>this.settle(),quiet?1430:major?2240:1510);
     return run;
   }
 }

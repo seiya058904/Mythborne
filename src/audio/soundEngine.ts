@@ -2,6 +2,8 @@ import { fetchAsset } from '../assets';
 import { SFX_KEYS, type SfxKey } from './samples';
 import { partAt, phrase, type Beat, type ScoreTrack, type Timbre } from './battleScore';
 import { prepareBattleLoop } from './battleLoop';
+import { instrument, warmInstruments } from './instruments';
+import { peakCurve } from './headroom';
 import { isBuff, isDebuff } from '../engine/status';
 import type {
   CombatCardCategory,
@@ -14,20 +16,18 @@ import type {
 } from '../types';
 
 /**
- * Mythborne V3 — Flagship Web Audio Sound Engine
+ * Mythborne Web Audio mixer
  *
- * Architecture:
- *   [Real Local 8-bit BGM (gapless loop + 0.65s crossfade)] ──┐
- *   [Graceful Soft Pentatonic Guzheng Fallback (on 404/err)] ──┼─> bgmDuckGain ─> bgmGain ─┐
- *   [Priority-Managed SFX Pool (max 6 concurrent voices)] ───────────────────────> sfxGain ─┴─> DynamicsCompressor ─> masterGain ─> destination
+ *   Menu / fallback → duck gain → filter ─┐
+ *   Battle / boss ─────────────────────────┴→ visibility gain → music gain ─┐
+ *   Effects ─────────────────────────────────────────────────→ SFX gain ───┴→ compressor → peak guard → master gain
  *
- * Key upgrades over V1:
- * 1. Real gapless-looping local 8-bit BGM:
+ * 1. Local 8-bit music:
  *    - menu: ./assets/bgm/bgm_menu.m4a (《未白镇》8-bit)
  *    - battle / boss: ./assets/bgm/bgm_battle.m4a (《云宫迅音》8-bit)
  *    - Smooth 0.65s crossfade on scene transitions + silent fallback to delicate pentatonic guzheng.
- * 2. Mastering DynamicsCompressorNode ahead of masterGain to eliminate clipping & harsh stacking.
- * 3. Strict 6-voice SFX cap with 4-tier priority stealing + per-key/group cooldown merging.
+ * 2. Light peak rounding after compression for short, coincident transients.
+ * 3. Six active SFX slots with priority stealing, grouped cooldowns and 32 ms retirement fades.
  * 4. Battle music bypasses the menu's spotlight filter and gain automation.
  * 5. Tactile card & mechanism SFX (`playCardHover`, `playCardDraw`, `playCardPlay`, `playArrayBreak`,
  *    `playGuardianFlip`, `playElementReaction`) + multi-stage narrative choreography for `playSkillSfx`.
@@ -49,16 +49,26 @@ const PENTATONIC_HZ = [293.66, 329.63, 369.99, 440.0, 493.88, 587.33, 659.25, 73
 const HOVER_PENTATONIC_HZ = [587.33, 659.25, 739.99, 880.0, 987.77, 1174.66, 1318.51, 1479.98] as const;
 
 const MAX_SFX_VOICES = 6;
+// Both long tracks and every standalone effect are 44.1 kHz. Mixing at
+// source rate avoids resampling nearly five minutes of stereo audio on load.
+const SOURCE_RATE = 44100;
+const MAX_SAMPLE_PITCH = 1.5;
+const SAMPLE_TAIL = .015;
+const SPOTLIGHT_WINDOW = 1.21;
+const LONG_SAMPLE_WINDOW = 1.55;
 const BGM_CROSSFADE_SEC = 0.65;
 
-// Audible cut points for the shipped samples, in seconds. Keep the full
-// recordings available to long-form skills, which use their own envelopes.
-const SAMPLE_WINDOWS: Partial<Record<SfxKey, { start: number; length: number }>> = {
-  atk_impact: { start: 0, length: .236 },
-  hit_heavy: { start: .009, length: .308 },
-  skill_shield: { start: .091, length: .47 },
-  ui_select: { start: 0, length: .315 },
-  ui_tab: { start: 0, length: .308 },
+// Audible cut points for direct playback, in seconds. Longer skill
+// envelopes use their own windows into the same recording.
+const SAMPLE_WINDOWS: Partial<Record<SfxKey, { start: number; length: number; attack?: number }>> = {
+  atk_impact: { start: 0, length: .218, attack: 1.82 },
+  hit_heavy: { start: .054, length: .264, attack: 1.72 },
+  skill_shield: { start: .146, length: .392 },
+  skill_heal: { start: .025, length: .489 },
+  ui_hover: { start: .052, length: .093 },
+  ui_select: { start: .044, length: .167 },
+  ui_tab: { start: 0, length: .233 },
+  ui_error: { start: 0, length: .182 },
   pack_explode: { start: .791, length: .68 },
   reveal_0: { start: .024, length: .57 },
   reveal_1: { start: .028, length: .64 },
@@ -77,7 +87,14 @@ interface ActiveVoiceSlot {
   expiresAt: number;
   bus: GainNode;
   released: boolean;
-  onSteal?: () => void;
+  timer?: number;
+}
+
+interface FadingTrack {
+  source: AudioBufferSourceNode;
+  track: GainNode;
+  until: number;
+  timer: number;
 }
 
 type HarmonicFamily =
@@ -98,8 +115,10 @@ interface VfxSonicProfile {
 }
 
 export class SoundEngine {
+  private activated = false;
   private ctx: AudioContext | null = null;
   private masterCompressor: DynamicsCompressorNode | null = null;
+  private masterLimiter: WaveShaperNode | null = null;
   private masterGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
   private bgmGain: GainNode | null = null;
@@ -111,11 +130,13 @@ export class SoundEngine {
   private bgmBuffers = new Map<string, AudioBuffer>();
   private battleLoop?: ReturnType<typeof prepareBattleLoop>;
   private bgmPromises = new Map<string, Promise<AudioBuffer | null>>();
+  private battlePrepared = false;
   private duckTarget = 1;
   private bgmRetry: number | undefined;
   private currentBgmUrl: string | null = null;
   private currentBgmSource: AudioBufferSourceNode | null = null;
   private currentBgmTrackGain: GainNode | null = null;
+  private fadingBgm = new Set<FadingTrack>();
   private bgmTransitionSeq = 0;
   private bgmMode: 'idle' | 'audio' | 'fallback' = 'idle';
   private duckHoldUntil = 0;
@@ -135,10 +156,13 @@ export class SoundEngine {
   private buffers = new Map<string, AudioBuffer>();
   private legends?: AudioBuffer;
   private noiseBuf: AudioBuffer | null = null;
+  private windOffset = 0;
   private sfxLoading = false;
+  private hidden = false;
+  private suspendTimer?: number;
   private lastPlayed = new Map<string, number>();
-  private lastImpactMs = 0;
-  private lastRipMs = 0;
+  private lastImpactMs = -Infinity;
+  private lastRipMs = -Infinity;
   private lastHoverMs = 0;
   private hoverArpCursor = 0;
   private voiceSeq = 0;
@@ -146,43 +170,158 @@ export class SoundEngine {
 
   private bgmMood: BgmMood = 'menu';
   private settings: SettingsData;
-  private captureDest: MediaStreamAudioDestinationNode | null = null;
-  private captureRecorder: MediaRecorder | null = null;
-  private captureChunks: Blob[] = [];
-  private visibilityBound = false;
+  private capture?: { recorder: MediaRecorder; result: Promise<Blob> };
 
-  constructor(settings: SettingsData) {
+  constructor(settings: SettingsData, private readonly stageX?: (uid:string) => number) {
     this.settings = { ...settings };
+  }
+
+  /** Resolve against the current layout, including a reflow in mid-flight. */
+  private direction(uid?:string): number {
+    if (!uid || !this.stageX || this.settings.battleSpeed === 3) return 0;
+    const x = this.stageX(uid);
+    return Number.isFinite(x) ? Math.max(-.34, Math.min(.34, (x-.5)*.94)) : 0;
+  }
+
+  private destination(track:ScoreTrack): number {
+    // The visible front may strike a different plate first than the
+    // simulation's first damage event.
+    return this.direction(track.waveOrder?.[0] ?? track.targetUid ?? track.cast.targetUids?.[0]);
+  }
+
+  /** One spatial bus for a whole cue. Explicit stereo upmix preserves the
+   * level of mono strikes at the centre and keeps them present in both ears. */
+  private place(bus:AudioNode, from:number, to=from, duration=0, lead=0):AudioNode {
+    const ctx=this.ctx;
+    if (!ctx?.createStereoPanner || Math.max(Math.abs(from),Math.abs(to)) < .025) return bus;
+    const stereo=ctx.createStereoPanner();
+    stereo.channelCountMode='explicit';
+    const at=ctx.currentTime+lead;
+    const moving=duration>0 && !this.settings.reducedMotion && Math.abs(from-to)>.02;
+    stereo.pan.setValueAtTime(moving?from:to,at);
+    if (moving) stereo.pan.linearRampToValueAtTime(to,at+duration);
+    stereo.connect(bus);
+    return stereo;
   }
 
   public getBgmMode(): 'idle' | 'audio' | 'fallback' {
     return this.bgmMode;
   }
 
-  public applySettings(settings: SettingsData): void {
-    this.settings = { ...settings };
+  private get musicEnabled() {
+    return !this.settings.muted && this.settings.masterVol > 0 && this.settings.bgmVol > 0;
+  }
+
+  private get effectsEnabled() {
+    return !this.settings.muted && this.settings.masterVol > 0 && this.settings.sfxVol > 0;
+  }
+
+  /** Start decoding at expedition intent. Until then the menu does not need
+   * the 164-second stereo battle recording in memory. */
+  public prepareBattle(preview = false): void {
+    if (preview && (!this.ctx || !this.musicEnabled ||
+      (navigator as Navigator & {connection?: {saveData?: boolean}}).connection?.saveData)) return;
+    this.battlePrepared = true;
+    if (this.ctx && this.musicEnabled && !this.bgmBuffers.has(BGM_URLS.battle) && !this.bgmPromises.has(BGM_URLS.battle)) {
+      void this.loadBgmBuffer(BGM_URLS.battle);
+    }
+  }
+
+  private startMusic(): void {
+    if (!this.musicEnabled) return;
+    void this.transitionBgm(this.bgmMood);
+    if (this.bgmMood === 'menu' && this.battlePrepared) this.prepareBattle();
+  }
+
+  /** Gains default to unity. Install saved volumes before the very first
+   * gesture can sound. Only live changes need a de-clicking ramp. */
+  private setLevels(initial: boolean): void {
     if (!this.ctx || !this.masterGain || !this.sfxGain || !this.bgmGain) return;
-    const t = this.ctx.currentTime;
-    const masterTarget = settings.muted ? 0.0001 : Math.max(0.0001, settings.masterVol);
-    this.masterGain.gain.setTargetAtTime(masterTarget, t, 0.03);
-    this.sfxGain.gain.setTargetAtTime(Math.max(0, settings.sfxVol * 0.84), t, 0.03);
-    this.bgmGain.gain.setTargetAtTime(Math.max(0, settings.bgmVol * 0.54), t, 0.08);
-    if (settings.muted || settings.sfxVol === 0 || settings.masterVol === 0) {
-      for (const slot of [...this.activeVoices]) {
-        if (slot.key === 'power' || slot.key === 'growth') this.fadeVoice(slot);
+    const { muted, masterVol, sfxVol, bgmVol } = this.settings;
+    const master = muted ? 0 : Math.max(0, masterVol);
+    const effects = Math.max(0, sfxVol * .84), music = Math.max(0, bgmVol * .54);
+    if (initial) {
+      this.masterGain.gain.value = master;
+      this.sfxGain.gain.value = effects;
+      this.bgmGain.gain.value = music;
+    } else {
+      const t = this.ctx.currentTime;
+      this.masterGain.gain.setTargetAtTime(master, t, master ? .03 : .008);
+      this.sfxGain.gain.setTargetAtTime(effects, t, .03);
+      this.bgmGain.gain.setTargetAtTime(music, t, music ? .08 : .012);
+    }
+  }
+
+  public applySettings(settings: SettingsData): void {
+    const hadMusic = this.musicEnabled, hadEffects = this.effectsEnabled;
+    const changedSpeed = this.settings.battleSpeed !== settings.battleSpeed;
+    const skipPortrait = settings.skipUltCutscene && !this.settings.skipUltCutscene;
+    this.settings = { ...settings };
+    if (!this.ctx) {
+      // A player who started muted may turn the sound back on in settings.
+      if (this.activated && (this.musicEnabled || this.effectsEnabled)) this.ensureContext();
+      return;
+    }
+    this.setLevels(false);
+    if (!this.effectsEnabled || (changedSpeed && settings.battleSpeed === 3 && this.bgmMood !== 'menu')) {
+      this.cancelEffects();
+    } else if ((changedSpeed || skipPortrait) && this.bgmMood !== 'menu') {
+      // Release phrases can include late notes in the old flight interval.
+      // Keep settled impacts and let the next real beat supply the new timing.
+      for (let i=this.activeVoices.length-1; i>=0; --i) {
+        const slot=this.activeVoices[i], key=slot.key;
+        if (key==='score:portrait' || key==='score:inscription' ||
+          changedSpeed && (key==='score:lift' || key==='score:release' || key.startsWith('pose:swing:') ||
+            key.startsWith('pose:charge:') || key.startsWith('card_draw:'))) {
+          this.fadeVoice(slot);
+          this.lastPlayed.delete(key);
+        }
       }
     }
+    if (!hadEffects && this.effectsEnabled) void this.preloadSfx();
+    if (!hadMusic) this.startMusic();
+    if (hadMusic && !this.musicEnabled) {
+      // Unmuting during a scene change must not bring back the outgoing song.
+      if (this.currentBgmUrl && this.currentBgmUrl !== BGM_URLS[this.bgmMood]) {
+        this.fadeOutCurrentBgmTrack();
+        this.bgmMode = 'idle';
+      }
+      const t = this.ctx.currentTime;
+      for (const {track} of this.fadingBgm) {
+        const current = track.gain.value;
+        track.gain.cancelScheduledValues(t);
+        track.gain.setValueAtTime(current,t);
+        track.gain.setTargetAtTime(.0001,t,.004);
+      }
+    }
+    if (!this.musicEnabled && this.fallbackActive) {
+      this.disableFallbackBgm();
+      this.bgmMode = 'idle';
+    }
+    if (this.clockIdle) this.deferSuspend();
+    else if (!hadMusic && !hadEffects) this.resumeContext();
     this.updateVisibilityAndDrone();
   }
 
   public unlock(): void {
+    this.activated = true;
+    // Opening a native output device can stall even an otherwise silent tap.
+    if (this.musicEnabled || this.effectsEnabled || this.capture) this.ensureContext();
+  }
+
+  private ensureContext(): void {
     if (!this.ctx) {
       const AC =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AC) return;
 
-      this.ctx = new AC();
+      try {
+        this.ctx = new AC({ sampleRate: SOURCE_RATE });
+      } catch {
+        // Some devices only accept the system mix rate.
+        try { this.ctx = new AC(); } catch { return; }
+      }
 
       // Mastering compressor placed ahead of masterGain to glue mix & prevent harsh peak stacking
       this.masterCompressor = this.ctx.createDynamicsCompressor();
@@ -191,6 +330,8 @@ export class SoundEngine {
       this.masterCompressor.ratio.value = 4;
       this.masterCompressor.attack.value = 0.006;
       this.masterCompressor.release.value = 0.18;
+      this.masterLimiter = this.ctx.createWaveShaper();
+      this.masterLimiter.curve = peakCurve();
 
       this.masterGain = this.ctx.createGain();
       this.sfxGain = this.ctx.createGain();
@@ -198,15 +339,12 @@ export class SoundEngine {
       this.bgmDuckGain = this.ctx.createGain();
       this.bgmVisibilityGain = this.ctx.createGain();
       this.fallbackBusGain = this.ctx.createGain();
+      this.setLevels(true);
 
       this.bgmDuckGain.gain.value = 1.0;
       this.bgmVisibilityGain.gain.value = document.hidden ? 0.0001 : 1.0;
       this.fallbackBusGain.gain.value = 0.0001;
 
-      // Audio graph:
-      // Menu & fallback -> bgmDuckGain -> distanceFilter -> bgmVisibilityGain -> bgmGain -> masterCompressor -> masterGain -> destination
-      // Battle music -------------------------------------> bgmVisibilityGain
-      // SFX voices           -> sfxGain                                       -> masterCompressor -> masterGain -> destination
       this.fallbackBusGain.connect(this.bgmDuckGain);
       this.distanceFilter = this.ctx.createBiquadFilter();
       this.distanceFilter.type = 'lowpass';
@@ -217,31 +355,69 @@ export class SoundEngine {
       this.bgmVisibilityGain.connect(this.bgmGain);
       this.bgmGain.connect(this.masterCompressor);
       this.sfxGain.connect(this.masterCompressor);
-      this.masterCompressor.connect(this.masterGain);
+      this.masterCompressor.connect(this.masterLimiter);
+      this.masterLimiter.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
 
-      this.applySettings(this.settings);
-      void this.preloadSfx();
-      void this.transitionBgm(this.bgmMood);
-      void this.loadBgmBuffer(this.bgmMood === 'menu' ? BGM_URLS.battle : BGM_URLS.menu);
-
-      if (!this.visibilityBound) {
-        this.visibilityBound = true;
-        document.addEventListener('visibilitychange', () => {
-          this.updateVisibilityAndDrone();
-          if (!document.hidden && this.bgmMode === 'fallback') void this.transitionBgm(this.bgmMood);
-        });
-      }
+      this.hidden = document.hidden;
+      if (this.clockIdle) this.deferSuspend();
+      this.updateVisibilityAndDrone();
+      if (this.effectsEnabled) void this.preloadSfx();
+      this.startMusic();
+      document.addEventListener('visibilitychange', () => {
+        this.hidden = document.hidden;
+        if (this.hidden) {
+          this.cancelEffects();
+          this.deferSuspend();
+        }
+        else this.resumeContext();
+        this.updateVisibilityAndDrone();
+        if (!this.hidden && this.bgmMode === 'fallback') this.startMusic();
+      });
+      window.addEventListener('online', () => {
+        void this.preloadSfx(false);
+        if (this.bgmMode === 'fallback') this.startMusic();
+      });
     }
 
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume().then(() => this.updateVisibilityAndDrone());
+    this.resumeContext();
+  }
+
+  private get clockIdle(): boolean {
+    return !this.capture && (this.hidden || (!this.musicEnabled && !this.effectsEnabled));
+  }
+
+  /** Let the buses fade before idling the audio thread. A quick mute
+   * toggle should never bounce the output device or interrupt a capture. */
+  private deferSuspend(): void {
+    const ctx = this.ctx;
+    if (!this.clockIdle || !ctx?.suspend || this.suspendTimer !== undefined) return;
+    this.suspendTimer = window.setTimeout(() => {
+      this.suspendTimer = undefined;
+      if (!this.clockIdle || ctx.state !== 'running') return;
+      void ctx.suspend().then(() => {
+        // Foregrounding can race a pending suspend.
+        if (!this.clockIdle) this.resumeContext();
+      }, () => {});
+    }, this.hidden ? 420 : 125);
+  }
+
+  private resumeContext(): void {
+    const ctx=this.ctx;
+    if (!ctx || this.clockIdle) return;
+    if (this.suspendTimer !== undefined) {
+      clearTimeout(this.suspendTimer);
+      this.suspendTimer = undefined;
     }
-    this.updateVisibilityAndDrone();
+    if (ctx.state==='running' || ctx.state==='closed') return;
+    // Some mobile browsers report a separate interrupted state after an
+    // incoming call. A later gesture can retry a denied or delayed resume.
+    void ctx.resume().then(() => this.updateVisibilityAndDrone(), () => {});
   }
 
   public setBgmMood(mood: BgmMood): void {
     if (this.bgmMood === mood && this.bgmMode !== 'fallback') return;
+    if ((this.bgmMood === 'menu') !== (mood === 'menu')) this.cancelEffects();
     this.bgmMood = mood;
     this.fallbackStep = 0;
     if (!this.ctx) return;
@@ -250,39 +426,52 @@ export class SoundEngine {
 
   /** Optional real-time master-bus audio capture for uncut playtest video verification (zero idle overhead). */
   public startAudioCapture(): boolean {
-    this.unlock();
-    if (!this.ctx || !this.masterGain || typeof MediaRecorder === 'undefined') return false;
-    if (!this.captureDest) {
-      this.captureDest = this.ctx.createMediaStreamDestination();
-      this.masterGain.connect(this.captureDest);
-    }
-    this.captureChunks = [];
+    if (this.capture || typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) return false;
     const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
-    this.captureRecorder = new MediaRecorder(this.captureDest.stream, { mimeType: mime, audioBitsPerSecond: 128000 });
-    this.captureRecorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) this.captureChunks.push(e.data);
+    if (!MediaRecorder.isTypeSupported(mime)) return false;
+    this.ensureContext();
+    if (!this.ctx?.createMediaStreamDestination || !this.masterGain) return false;
+    let dest:MediaStreamAudioDestinationNode;
+    try { dest=this.ctx.createMediaStreamDestination(); } catch { return false; }
+    this.masterGain.connect(dest);
+    const release = () => {
+      this.masterGain?.disconnect(dest);
+      for (const track of dest.stream.getTracks()) track.stop();
     };
-    this.captureRecorder.start(250);
-    return true;
+    try {
+      const recorder = new MediaRecorder(dest.stream, { mimeType: mime, audioBitsPerSecond: 128000 });
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
+      const result = new Promise<Blob>(resolve => {
+        recorder.onstop = () => {
+          release();
+          resolve(new Blob(chunks, { type: recorder.mimeType || mime }));
+        };
+      });
+      recorder.start(250);
+      this.capture = { recorder, result };
+      this.resumeContext();
+      return true;
+    } catch {
+      release();
+      return false;
+    }
   }
 
   public async stopAudioCapture(): Promise<string | null> {
-    const rec = this.captureRecorder;
-    if (!rec) return null;
-    this.captureRecorder = null;
-    return await new Promise<string | null>((resolve) => {
-      rec.onstop = () => {
-        const blob = new Blob(this.captureChunks, { type: rec.mimeType || 'audio/webm' });
-        this.captureChunks = [];
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          const res = typeof reader.result === 'string' ? reader.result : null;
-          resolve(res ? res.split(',')[1] || null : null);
-        };
-        reader.readAsDataURL(blob);
+    if (!this.capture) return null;
+    const { recorder, result } = this.capture;
+    this.capture = undefined;
+    if (recorder.state !== 'inactive') recorder.stop();
+    this.deferSuspend();
+    const blob = await result;
+    return new Promise<string | null>(resolve => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const res = typeof reader.result === 'string' ? reader.result : null;
+        resolve(res ? res.split(',')[1] || null : null);
       };
-      if (rec.state !== 'inactive') rec.stop();
-      else resolve(null);
+      reader.readAsDataURL(blob);
     });
   }
 
@@ -351,6 +540,11 @@ export class SoundEngine {
     // Invalidate an in-flight change even when returning to the playing cue.
     const seq = ++this.bgmTransitionSeq;
     window.clearTimeout(this.bgmRetry);
+    if (!this.musicEnabled) {
+      this.fadeOutCurrentBgmTrack();
+      this.bgmMode = 'idle';
+      return;
+    }
     const url = BGM_URLS[mood];
 
     // Keep flowing smoothly if the target mood resolves to the exact same track already playing
@@ -358,17 +552,33 @@ export class SoundEngine {
       return;
     }
 
-    // If audio isn't cached yet and takes >900ms, gently wake fallback so there's never dead silence
+    // Queue an already decoded track before battle HUD construction. An
+    // await here would defer even a cache hit until that whole frame ends.
+    const ready = this.bgmBuffers.get(url);
+    if (ready) {
+      if (this.fallbackActive) this.disableFallbackBgm();
+      this.crossfadeToBuffer(url, ready);
+      return;
+    }
+
+    // For an uncached transition, start retiring the old mood in time for
+    // the fallback. A quick reversal keeps the very same source running.
+    const retire = this.currentBgmSource ? window.setTimeout(() => {
+      if (seq !== this.bgmTransitionSeq || !this.musicEnabled) return;
+      this.fadeOutCurrentBgmTrack();
+      this.bgmMode = 'idle';
+    }, 250) : undefined;
     const slowFallbackTimer = window.setTimeout(() => {
-      if (seq === this.bgmTransitionSeq && this.bgmMode === 'idle') {
+      if (seq === this.bgmTransitionSeq && this.musicEnabled && this.bgmMode === 'idle') {
         this.enableFallbackBgm();
       }
     }, 900);
 
     const buffer = await this.loadBgmBuffer(url);
+    window.clearTimeout(retire);
     window.clearTimeout(slowFallbackTimer);
 
-    if (seq !== this.bgmTransitionSeq || !this.ctx || !this.bgmDuckGain) return;
+    if (seq !== this.bgmTransitionSeq || !this.ctx || !this.bgmDuckGain || !this.musicEnabled) return;
 
     if (!buffer) {
       // Missing file or decode failure -> graceful soft pentatonic guzheng fallback, never throw!
@@ -391,25 +601,34 @@ export class SoundEngine {
 
     this.fadeOutCurrentBgmTrack();
 
-    const src = this.ctx.createBufferSource();
-    src.buffer = buffer;
-    src.loop = true;
     const battle = url === BGM_URLS.battle;
-    if (battle && this.battleLoop) {
-      src.loopStart = this.battleLoop.loopStart;
-      src.loopEnd = this.battleLoop.loopEnd;
+    // Reversing a scene change during its fade should recover the same
+    // playhead. Do not start another copy of the outgoing recording.
+    const prior = [...this.fadingBgm].find(f => f.source.buffer === buffer && now < f.until);
+    const src = prior?.source ?? this.ctx.createBufferSource();
+    const trackGain = prior?.track ?? this.ctx.createGain();
+    if (prior) {
+      clearTimeout(prior.timer);
+      this.fadingBgm.delete(prior);
+      const current = trackGain.gain.value;
+      trackGain.gain.cancelScheduledValues(now);
+      trackGain.gain.setValueAtTime(current, now);
+    } else {
+      src.buffer = buffer;
+      src.loop = true;
+      if (battle && this.battleLoop) {
+        src.loopStart = this.battleLoop.loopStart;
+        src.loopEnd = this.battleLoop.loopEnd;
+      }
+      trackGain.gain.value = 0.0001;
+      trackGain.gain.setValueAtTime(0.0001, now);
+      src.connect(trackGain);
+      // Battle music bypasses menu ducking, including through a reversal.
+      trackGain.connect(battle ? this.bgmVisibilityGain : this.bgmDuckGain);
+      if (battle && this.battleLoop) src.start(now, this.battleLoop.entry);
+      else src.start(now);
     }
-
-    const trackGain = this.ctx.createGain();
-    trackGain.gain.setValueAtTime(0.0001, now);
     trackGain.gain.linearRampToValueAtTime(1.0, now + BGM_CROSSFADE_SEC);
-
-    src.connect(trackGain);
-    // Scene crossfades can outlive the previous cue's automation. Keep battle
-    // music at the player's level even while the menu is still fading away.
-    trackGain.connect(battle ? this.bgmVisibilityGain : this.bgmDuckGain);
-    if (battle && this.battleLoop) src.start(now, this.battleLoop.entry);
-    else src.start(now);
 
     this.currentBgmSource = src;
     this.currentBgmTrackGain = trackGain;
@@ -427,23 +646,21 @@ export class SoundEngine {
 
     if (prevSrc && prevGain) {
       const now = this.ctx.currentTime;
+      const fade = this.musicEnabled ? BGM_CROSSFADE_SEC : .018;
       const cur = Math.max(0.0001, prevGain.gain.value);
       prevGain.gain.cancelScheduledValues(now);
       prevGain.gain.setValueAtTime(cur, now);
-      prevGain.gain.linearRampToValueAtTime(0.0001, now + BGM_CROSSFADE_SEC);
-      try {
-        prevSrc.stop(now + BGM_CROSSFADE_SEC + 0.05);
-      } catch {
-        // Already stopped
-      }
-      window.setTimeout(() => {
-        try {
-          prevSrc.disconnect();
-          prevGain.disconnect();
-        } catch {
-          // Ignore disconnect race
-        }
-      }, Math.ceil((BGM_CROSSFADE_SEC + 0.12) * 1000));
+      prevGain.gain.linearRampToValueAtTime(0, now + fade);
+      // The audio clock silences the track sample-accurately. Defer the
+      // irreversible stop so a quick reversal can cancel the retirement.
+      const retiring: FadingTrack = { source:prevSrc, track:prevGain, until:now+fade, timer:0 };
+      this.fadingBgm.add(retiring);
+      retiring.timer = window.setTimeout(() => {
+        this.fadingBgm.delete(retiring);
+        try { prevSrc.stop(); } catch { /* Already stopped */ }
+        prevSrc.disconnect();
+        prevGain.disconnect();
+      }, Math.ceil((fade + .05) * 1000));
     }
   }
 
@@ -453,7 +670,7 @@ export class SoundEngine {
     const hidden = document.hidden || this.settings.muted || this.ctx.state !== 'running';
 
     if (this.bgmVisibilityGain) {
-      this.bgmVisibilityGain.gain.setTargetAtTime(hidden ? 0.0001 : 1.0, now, 0.12);
+      this.bgmVisibilityGain.gain.setTargetAtTime(hidden ? 0.0001 : 1.0, now, hidden ? .045 : .12);
     }
 
     if (this.droneGain && this.droneFilter) {
@@ -607,12 +824,38 @@ export class SoundEngine {
   // SFX PRELOADING & 6-VOICE PRIORITY POOL MANAGER
   // ============================================================================
 
-  private async preloadSfx(): Promise<void> {
-    if (this.sfxLoading || !this.ctx) return;
+  /** Keep every playable frame, including the longest alternate skill
+   * envelope at maximum pitch. The legend bank and songs stay intact. */
+  private keepSample(key: SfxKey, buffer: AudioBuffer): AudioBuffer {
+    if (!this.ctx) return buffer;
+    const part=SAMPLE_WINDOWS[key];
+    const gate=part?.length ?? (buffer.duration>2.2 ? LONG_SAMPLE_WINDOW : 0);
+    if (!gate) return buffer;
+    const alternate=key.startsWith('skill_') || key==='hit_heavy' ? SPOTLIGHT_WINDOW : 0;
+    const end=(part?.start ?? 0) + (Math.max(gate,alternate)+SAMPLE_TAIL) * MAX_SAMPLE_PITCH;
+    const frames = Math.ceil(end * buffer.sampleRate) + 1;
+    if (frames >= buffer.length) return buffer;
+    const clip = this.ctx.createBuffer(buffer.numberOfChannels, frames, buffer.sampleRate);
+    for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+      buffer.copyFromChannel(clip.getChannelData(channel), channel);
+    }
+    return clip;
+  }
+
+  private async preloadSfx(retry = true): Promise<void> {
+    if (this.sfxLoading || !this.ctx || !this.effectsEnabled) return;
+    const queue: (SfxKey | 'legends')[] = SFX_KEYS.filter(key => !this.buffers.has(key));
+    if (!this.legends) queue.unshift('legends');
+    if (!queue.length) return;
+    if (retry && !this.buffers.size) {
+      warmInstruments(this.ctx);
+      if (typeof requestIdleCallback==='function') requestIdleCallback(()=>{
+        if (this.effectsEnabled && !this.hidden) this.getNoiseBuffer();
+      },{timeout:500});
+    }
     this.sfxLoading = true;
-    const queue = ['legends',...SFX_KEYS];
-    const workers = Array.from({ length: 4 }, async () => {
-      while (queue.length > 0) {
+    const workers = Array.from({ length: Math.min(4, queue.length) }, async () => {
+      while (queue.length > 0 && this.effectsEnabled) {
         const key = queue.shift()!;
         try {
           const res = await fetchAsset(`./assets/sfx/${key}.m4a`);
@@ -620,7 +863,7 @@ export class SoundEngine {
           if (this.ctx) {
             const decoded = await this.ctx.decodeAudioData(arr);
             if(key==='legends') this.legends=decoded;
-            else this.buffers.set(key, decoded);
+            else this.buffers.set(key, this.keepSample(key, decoded));
           }
         } catch {
           // Graceful fallback to clean pentatonic synth
@@ -628,6 +871,18 @@ export class SoundEngine {
       }
     });
     await Promise.all(workers);
+    this.sfxLoading = false;
+    if (retry && this.effectsEnabled && (!this.legends || this.buffers.size < SFX_KEYS.length)) {
+      window.setTimeout(() => void this.preloadSfx(false), 1500);
+    }
+  }
+
+  /** Retire a skipped or interrupted sequence, including future attacks
+   * scheduled on its buses. The next action starts with a clean gate. */
+  public cancelEffects(): void {
+    for (let i = this.activeVoices.length - 1; i >= 0; --i) this.fadeVoice(this.activeVoices[i]);
+    this.lastPlayed.clear();
+    this.lastImpactMs = -Infinity;
   }
 
   private pruneExpiredVoices(nowMs: number): void {
@@ -641,6 +896,7 @@ export class SoundEngine {
 
   private releaseVoice(slot: ActiveVoiceSlot): void {
     if (slot.released) return;
+    clearTimeout(slot.timer);
     slot.released = true;
     const idx = this.activeVoices.indexOf(slot);
     if (idx >= 0) this.activeVoices.splice(idx, 1);
@@ -658,9 +914,9 @@ export class SoundEngine {
     const t = this.ctx.currentTime;
     slot.bus.gain.cancelScheduledValues(t);
     slot.bus.gain.setTargetAtTime(0.0001, t, 0.006);
-    slot.onSteal?.();
     this.activeVoices.splice(index, 1);
-    window.setTimeout(() => this.releaseVoice(slot), 32);
+    clearTimeout(slot.timer);
+    slot.timer = window.setTimeout(() => this.releaseVoice(slot), 32);
   }
 
   /**
@@ -675,8 +931,8 @@ export class SoundEngine {
     estimatedDurSec: number,
     replaceEarlier = false,
   ): ActiveVoiceSlot | null {
-    if (this.settings.muted || this.settings.sfxVol === 0 || this.settings.masterVol === 0 || !this.ctx || !this.sfxGain) return null;
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    if (!this.effectsEnabled || this.hidden || !this.ctx || this.ctx.state==='closed' || !this.sfxGain) return null;
+    this.resumeContext();
 
     const nowMs = performance.now();
     const last = this.lastPlayed.get(cooldownKey);
@@ -727,7 +983,7 @@ export class SoundEngine {
       released: false,
     };
     this.activeVoices.push(slot);
-    window.setTimeout(() => this.releaseVoice(slot), durMs + 40);
+    slot.timer = window.setTimeout(() => this.releaseVoice(slot), durMs + 40);
     return slot;
   }
 
@@ -738,9 +994,10 @@ export class SoundEngine {
       case 'ui_select':
       case 'ui_tab':
       case 'ui_swoosh':
-      case 'ui_error':
       case 'your_turn':
         return { priority: 1, cooldownMs: 65, gainScale: 0.72 };
+      case 'ui_error':
+        return { priority: 1, cooldownMs: 110, gainScale: 0.54 };
       case 'atk_impact':
         return { priority: 1, cooldownMs: 85, gainScale: 0.47 };
       case 'atk_swing':
@@ -772,8 +1029,8 @@ export class SoundEngine {
    * Core sample playback with priority voice capping, cooldown merging,
    * multi-hit fatigue attenuation, and subtle micro-pitch variation.
    */
-  public play(key: SfxKey, volume = 0.82, pitch = 1.0, priorityOverride?: SfxPriority): void {
-    if (this.settings.muted || !this.ctx || !this.sfxGain) return;
+  public play(key: SfxKey, volume = 0.82, pitch = 1.0, priorityOverride?: SfxPriority, targetUid?: string): void {
+    if (!this.effectsEnabled || this.hidden || !this.ctx || !this.sfxGain) return;
 
     const policy = this.getKeyPolicy(key);
     const priority = priorityOverride ?? policy.priority;
@@ -794,36 +1051,59 @@ export class SoundEngine {
 
     const buf = this.buffers.get(key);
     const segment = SAMPLE_WINDOWS[key];
-    const maxSampleDur = segment?.length ?? (buf && buf.duration > 2.2 ? 1.55 : 0);
+    const maxSampleDur = segment?.length ?? (buf && buf.duration > 2.2 ? LONG_SAMPLE_WINDOW : 0);
     const estDur = buf ? Math.min(maxSampleDur || 1.65, buf.duration / Math.max(0.65, finalPitch)) : 0.35;
     const reveal=key.startsWith('reveal_');
     const slot = this.claimVoice(reveal ? 'sfx:reveal' : `sfx:${key}`, policy.cooldownMs, priority, estDur, reveal);
     if (!slot || !this.ctx) return;
 
+    const pan=this.direction(targetUid), bus=this.place(slot.bus,pan);
     if (buf) {
+      // A mono take is identical in both ears. Correct for the coherent sum
+      // on the near side so a flank hit has the same energy as a central one.
+      const level=buf.numberOfChannels===1 && bus!==slot.bus ?
+        finalVol/Math.sqrt(1+Math.sin(Math.abs(pan)*Math.PI/2)) : finalVol;
       const cutoff=key==='atk_impact' ? 5800 : reveal ? 5300 : key==='ui_error' ? 3900 : 0;
-      this.playSampleInto(buf, slot.bus, finalVol, finalPitch, 0, cutoff, maxSampleDur,segment?.start);
-      if (key==='ui_tab') {
-        // Carry the quiet switch click through the music with a short jade tap.
-        this.playJadeQingInto(659.25,.17,finalVol*.19,.004,slot.bus,2700);
+      this.playSampleInto(buf, bus, level, finalPitch, 0, cutoff, maxSampleDur,segment?.start,
+        segment?.attack ? .5 : .62, segment?.attack);
+      if (key==='ui_tab' || key==='ui_select') {
+        // Give the jade rim a precise attack, then let the recording decay.
+        const tab=key==='ui_tab';
+        this.playJadeQingInto((tab?659.25:880)*finalPitch,tab?.135:.082,finalVol*(tab?.245:.43),0,bus,2700);
       } else if (reveal) {
         const rank=Number(key.at(-1));
-        this.playJadeQingInto(PENTATONIC_HZ[rank+2], .4+.083*rank, finalVol*.32, .018, slot.bus);
+        this.playJadeQingInto(PENTATONIC_HZ[rank+2], .4+.083*rank, finalVol*.32, .018, bus);
       } else if (key==='hit_heavy') {
         // The metal ring alone has much less body than a normal hit.
         // Keep all three components on one voice for dense multi-target casts.
         const body=this.buffers.get('atk_impact');
-        if (body) this.playSampleInto(body,slot.bus,finalVol*.61,finalPitch*.932,0,4300,.278);
-        this.playSolidImpactThumpInto(finalVol*.24,0,96,slot.bus);
+        if (body) this.playSampleInto(body,bus,level*.61,finalPitch*.932,0,4300,.217,0,.5,1.58);
+        this.playSolidImpactThumpInto(finalVol*.32,0,117,slot.bus);
       } else if (key==='skill_shield') {
-        this.playJadeQingInto(PENTATONIC_HZ[4],.258,finalVol*.22,0,slot.bus);
+        this.playJadeQingInto(PENTATONIC_HZ[4],.258,finalVol*.3,0,bus);
       } else if (key==='pack_explode') {
         this.playSolidImpactThumpInto(finalVol*.34,0,120,slot.bus);
         this.playBianzhongBell(PENTATONIC_HZ[3],.43,finalVol*.16,.053,slot.bus);
       }
+    } else if (key==='ui_tab' || key==='ui_select' || key==='ui_error') {
+      // A gesture may arrive before its take has decoded. Keep the same
+      // tonal direction, even on a cold launch or after a failed request.
+      const tab=key==='ui_tab', error=key==='ui_error';
+      this.playJadeQingInto((error?369.99:tab?659.25:880)*finalPitch,tab?.16:.102,finalVol*.46,0,bus,2500);
+      if (error) this.playPluckedGuzheng(246.94,.13,finalVol*.37,bus,.8,.041);
+    } else if (key==='atk_impact' || key==='hit_heavy') {
+      const critical=key==='hit_heavy';
+      this.playSolidImpactThumpInto(finalVol*.67,0,(critical?108:159)*finalPitch,slot.bus);
+      this.weaponWind(bus,0,.059,3200,417,finalVol*.68);
+      if (critical) this.playJadeQingInto(985,.18,finalVol*.24,.007,bus,2900);
+    } else if (key==='skill_heal' || key==='skill_shield') {
+      const heal=key==='skill_heal';
+      this.playJadeQingInto(heal?659.25:493.88,.29,finalVol*.41,0,bus);
+      if (heal) this.playJadeQingInto(880,.213,finalVol*.34,.065,bus);
+      else this.playBianzhongBell(293.66,.28,finalVol*.4,0,bus);
     } else {
       const note = PENTATONIC_HZ[Math.floor(Math.random() * 6)] * finalPitch;
-      this.playPluckedGuzheng(note, 0.28, finalVol * 0.38, slot.bus, 1.0, 0);
+      this.playPluckedGuzheng(note, 0.28, finalVol * 0.38, bus, 1.0, 0);
     }
   }
 
@@ -837,13 +1117,14 @@ export class SoundEngine {
     maxDurSec = 0,
     sourceOffsetSec = 0,
     sustain = .62,
+    attack = 1,
   ): void {
     if (!this.ctx) return;
     const t = this.ctx.currentTime + Math.max(0, startOffsetSec);
     const src = this.ctx.createBufferSource();
     const gain = this.ctx.createGain();
     src.buffer = buf;
-    src.playbackRate.value = Math.max(0.65, Math.min(1.5, pitch));
+    src.playbackRate.value = Math.max(0.65, Math.min(MAX_SAMPLE_PITCH, pitch));
     const safeVol = Math.max(0.001, volume);
 
     if (maxDurSec > 0.04) {
@@ -851,7 +1132,8 @@ export class SoundEngine {
       const fadeStart = t + Math.max(0.025, maxDurSec * sustain);
       const fadeEnd = t + maxDurSec;
       gain.gain.setValueAtTime(0.0008, t);
-      gain.gain.linearRampToValueAtTime(safeVol, t + 0.005);
+      gain.gain.linearRampToValueAtTime(safeVol * attack, t + 0.005);
+      if (attack !== 1) gain.gain.exponentialRampToValueAtTime(safeVol, Math.min(t+.078,fadeStart));
       gain.gain.setValueAtTime(safeVol, fadeStart);
       gain.gain.exponentialRampToValueAtTime(0.0005, fadeEnd);
     } else {
@@ -870,7 +1152,7 @@ export class SoundEngine {
     gain.connect(dest);
     src.start(t, sourceOffsetSec < buf.duration ? sourceOffsetSec : 0);
     if (maxDurSec > 0.04) {
-      src.stop(t + maxDurSec + 0.015);
+      src.stop(t + maxDurSec + SAMPLE_TAIL);
     }
   }
 
@@ -883,19 +1165,20 @@ export class SoundEngine {
    * hand slots (宫商角徵羽), so sweeping across a hand feels like stroking a guzheng.
    */
   public playCardHover(slotIdx?: number, total?: number): void {
-    const slot = this.claimVoice('card_hover', 38, 0, 0.11);
+    const slot = this.claimVoice('card_hover', 38, 0, 0.11, true);
     if (!slot || !this.ctx) return;
     const t = this.ctx.currentTime;
     const nowMs = performance.now();
 
     // Resolve pentatonic scale index from slot position (or smooth fallback arpeggio for 0-arg calls)
-    let scaleIdx: number;
+    let scaleIdx: number, pan=0;
     if (typeof slotIdx === 'number' && Number.isFinite(slotIdx)) {
       const safeIdx = Math.max(0, Math.floor(slotIdx));
       if (typeof total === 'number' && Number.isFinite(total) && total > 1) {
         const span = Math.min(HOVER_PENTATONIC_HZ.length - 1, Math.max(4, Math.floor(total) - 1));
         const norm = Math.max(0, Math.min(1, safeIdx / (total - 1)));
         scaleIdx = Math.round(norm * span);
+        pan = (norm-.5)*.54;
       } else {
         scaleIdx = safeIdx % HOVER_PENTATONIC_HZ.length;
       }
@@ -907,6 +1190,7 @@ export class SoundEngine {
     this.lastHoverMs = nowMs;
 
     const baseFreq = HOVER_PENTATONIC_HZ[scaleIdx] * (0.994 + Math.random() * 0.012);
+    const bus=this.place(slot.bus,pan);
 
     // 1. Ultra-soft silk/Xuan-paper brush transient (restrained, zero harsh fizz)
     const noise = this.ctx.createBufferSource();
@@ -921,41 +1205,29 @@ export class SoundEngine {
     ng.gain.exponentialRampToValueAtTime(0.0004, t + 0.032);
     noise.connect(bp);
     bp.connect(ng);
-    ng.connect(slot.bus);
+    ng.connect(bus);
     noise.start(t);
     noise.stop(t + 0.038);
 
     // 2. Delicate plucked guzheng-silk harmonic shimmer (soft warm lowpass <= 3600Hz)
-    const osc1 = this.ctx.createOscillator();
-    const osc2 = this.ctx.createOscillator();
-    const g2 = this.ctx.createGain();
+    const silk = instrument(this.ctx,'silk',baseFreq,t);
     const lp = this.ctx.createBiquadFilter();
     const og = this.ctx.createGain();
-
-    osc1.type = 'sine';
-    osc2.type = 'triangle';
-    osc1.frequency.setValueAtTime(baseFreq, t);
-    osc2.frequency.setValueAtTime(baseFreq * 2.0, t);
-    g2.gain.value = 0.14;
 
     lp.type = 'lowpass';
     lp.frequency.setValueAtTime(Math.min(3600, baseFreq * 3.1), t);
     lp.frequency.exponentialRampToValueAtTime(Math.max(800, baseFreq * 1.35), t + 0.075);
 
     og.gain.setValueAtTime(0.0005, t);
-    og.gain.linearRampToValueAtTime(0.032, t + 0.004);
+    og.gain.linearRampToValueAtTime(slotIdx==null?.039:.055, t + 0.004);
     og.gain.exponentialRampToValueAtTime(0.0004, t + 0.082);
 
-    osc1.connect(lp);
-    osc2.connect(g2);
-    g2.connect(lp);
+    silk.connect(lp);
     lp.connect(og);
-    og.connect(slot.bus);
+    og.connect(bus);
 
-    osc1.start(t);
-    osc2.start(t);
-    osc1.stop(t + 0.092);
-    osc2.stop(t + 0.092);
+    silk.start(t);
+    silk.stop(t + 0.092);
   }
 
   /**
@@ -1581,7 +1853,7 @@ export class SoundEngine {
     this.playBianzhongBell(PENTATONIC_HZ[8], 0.72, 0.22, 0.19, slot.bus);
   }
 
-  private playTimbre(bus:GainNode,clip:Timbre,amp:number,rate:number,duration:number,
+  private playTimbre(bus:AudioNode,clip:Timbre,amp:number,rate:number,duration:number,
     {rise=0,accent=false,lead=0}:{rise?:number;accent?:boolean;lead?:number}={}) {
     if (!this.legends) return;
     const {seconds,pitch,start}=phrase(clip,rate,duration,rise,accent);
@@ -1598,42 +1870,46 @@ export class SoundEngine {
     const slot=this.claimVoice('score:'+beat+(major?':final':''),major?42:61,
       track.cast.skillKind==='basic'?1:major?3:2,lead+Math.max(duration,rise));
     if(!slot)return;
-    this.playTimbre(slot.bus,clip,amp,rate,duration,{rise,lead,accent:beat==='contact' || track.cast.skillKind==='basic'});
+    const flight=(track.contactAt-track.launchAt)/this.settings.battleSpeed;
+    const target=beat==='release'||beat==='contact' ? this.destination(track) : 0;
+    const bus=beat==='release' ? this.place(slot.bus,this.direction(track.cast.casterUid),target,
+      Math.min(duration,flight-lead),lead) : beat==='contact' ? this.place(slot.bus,target) : slot.bus;
+    this.playTimbre(bus,clip,amp,rate,duration,{rise,lead,accent:beat==='contact' || track.cast.skillKind==='basic'});
     if (track.cast.deityId==='nuwa' && track.cast.skillKind!=='basic') {
       // One note per stone, in the travel interval, independent of team size.
       // The answering chord waits for the real contact even after a speed change.
       const revive=track.cast.skillKind==='exclusive';
       if (beat==='release') {
-        const flight=(track.contactAt-track.launchAt)/this.settings.battleSpeed;
         const tones=revive?[5,4,2,3,5]:[0,2,3,4,5];
         tones.forEach((tone,i)=>this.playJadeQingInto(PENTATONIC_HZ[tone],
-          flight*.44,.133+i*.009,flight*(.018+i*.175),slot.bus,3300));
+          flight*.44,.133+i*.009,flight*(.018+i*.175),bus,3300));
       } else if (beat==='contact') {
-        this.playBianzhongBell(revive?293.66:440,.53,.14,0,slot.bus);
-        this.playJadeQingInto(revive?880:659.25,.47,.12,.053,slot.bus);
+        this.playBianzhongBell(revive?293.66:440,.53,.14,0,bus);
+        this.playJadeQingInto(revive?880:659.25,.47,.12,.053,bus);
       }
     }
     if(beat==='contact' && track.cast.deityId==='tongtian'){
       const tone=track.last?293.66:[440,587.33,739.99,880][track.index%4];
-      this.playJadeQingInto(tone,track.last?.73:.22,.15,.012,slot.bus,4600);
+      this.playJadeQingInto(tone,track.last?.73:.22,.15,.012,bus,4600);
     }
   }
 
   /** A quiet rising jade chime follows each displayed amount. Never
    * schedule across pause or run a second impact sample per victim. */
-  public playReadout(rank:number,id?:string) {
+  public playReadout(rank:number,id?:string,targetUid?:string,critical=false) {
     if(this.settings.battleSpeed===3)return;
-    const seal=rank<0;
-    const slot=this.claimVoice('readout',85,1,seal?.52:.17);
+    const seal=rank<0, bronze=id==='donghuang'||id==='xifang';
+    const slot=this.claimVoice('readout',seal?0:this.settings.battleSpeed===2?53:85,critical?2:1,seal?.52:bronze?.35:.17,true);
     if(!slot)return;
+    const bus=this.place(slot.bus,this.direction(targetUid));
     if(seal)this.playBianzhongBell(293.66,.49,.097,0,slot.bus);
-    else if(id==='donghuang'||id==='xifang') {
-      this.playBianzhongBell(id==='donghuang'?[196,146.83,98][rank%3]:[392,523.25][rank%2],.34,.091,0,slot.bus);
+    else if(bronze) {
+      this.playBianzhongBell(id==='donghuang'?[196,146.83,98][rank%3]:[392,523.25][rank%2],.34,critical?.115:.091,0,bus);
     } else {
       const i=Math.min(5,rank);
       const pitch=id==='hongjun'?[293.66,369.99,440,493.88,587.33,739.99][i]:
         id==='luohou'?[311,277,233,207,184,139][i]:PENTATONIC_HZ[2+(id==='kunpeng'?5-i:i)];
-      this.playJadeQingInto(pitch,.154,id==='hongjun'?.087:.074,0,slot.bus,id==='luohou'?1460:3900);
+      this.playJadeQingInto(pitch,.154,critical?.105:id==='hongjun'?.087:.074,0,bus,id==='luohou'?1460:3900);
     }
   }
 
@@ -1659,39 +1935,54 @@ export class SoundEngine {
     }
   }
 
-  public playContact(kind:'hit'|'crit'|'heal'|'shield',layer?:string) {
+  public playContact(kind:'hit'|'crit'|'heal'|'shield',layer?:string,targetUid?:string) {
+    if (kind==='heal' && (layer==='revive'||layer==='rescue') && this.settings.battleSpeed!==3) {
+      // A caught blow stops short. A true revival answers a rising fifth
+      // with the octave, carried by the stone and bronze of the healing rite.
+      const revive=layer==='revive', beat=this.settings.battleSpeed===2?.76:1;
+      const slot=this.claimVoice(layer,revive?430:225,revive?3:2,(revive?.754:.41)*beat,true);
+      if (!slot) return;
+      const bus=this.place(slot.bus,this.direction(targetUid));
+      this.playTimbre(bus,'dew',revive?.258:.205,revive?.98:1.23,.34*beat,{accent:true});
+      this.playBianzhongBell(revive?293.66:440,.39*beat,.117,0,bus);
+      this.playJadeQingInto(revive?440:659.25,.31*beat,.114,.058*beat,bus,3100);
+      if (revive) this.playJadeQingInto(587.33,.589*beat,.15,.134*beat,bus,3550);
+      return;
+    }
     if (layer==='counter' || layer==='dot') {
       const counter=layer==='counter';
       const slot=this.claimVoice(layer,counter?104:195,counter?2:1,.31);
       if (!slot) return;
+      const bus=this.place(slot.bus,this.direction(targetUid));
       if (counter) {
-        this.playTimbre(slot.bus,'blade',.223,1.26,.235,{accent:true});
-        this.weaponWind(slot.bus,0,.14,315,3010,.18,-.41);
+        this.playTimbre(bus,'blade',.223,1.26,.235,{accent:true});
+        this.weaponWind(bus,0,.14,315,3010,.18,targetUid?0:-.41);
         this.playSolidImpactThumpInto(.18,.034,148,slot.bus);
       } else {
-        this.playTimbre(slot.bus,'fire',.172,1.21,.213,{accent:true});
-        this.weaponWind(slot.bus,0,.14,2470,512,.157,.21);
+        this.playTimbre(bus,'fire',.172,1.21,.213,{accent:true});
+        this.weaponWind(bus,0,.14,2470,512,.157,targetUid?0:.21);
       }
       return;
     }
     const under=this.legends && layer;
-    if(kind==='hit')this.play('atk_impact',under==='pass'?.107:under?.227:.395);
-    else if(kind==='crit')this.play('hit_heavy',under==='pass'?.237:under?.43:.619);
-    else if(kind==='shield')this.play('skill_shield',under?.158:.374);
-    else this.play('skill_heal',under?.071:.351);
+    if(kind==='hit')this.play('atk_impact',under==='pass'?.107:under?.227:.395,1,undefined,targetUid);
+    else if(kind==='crit')this.play('hit_heavy',under==='pass'?.251:under?.478:.619,1,undefined,targetUid);
+    else if(kind==='shield')this.play('skill_shield',under?.158:.374,1,undefined,targetUid);
+    else this.play('skill_heal',under?.116:.351,1,undefined,targetUid);
   }
 
   /** A brief shower of fragments for ordinary defeats. A sweeping strike
    * can take out a whole row, but should not leave six overlapping tails. */
-  public playDeath(): void {
+  public playDeath(targetUid?:string): void {
     // The last death in a sweep can be dispatched after hitstop and recoil.
     const slot = this.claimVoice('death', 520, 2, .36);
     if (!slot) return;
-    this.playTimbre(slot.bus, 'ice', .18, 1.34, .19, {accent:true});
-    this.playTimbre(slot.bus, 'glass', .205, 1.21, .29, {accent:true,lead:.056});
-    this.weaponWind(slot.bus, 0, .244, 2180, 235, .17, .25);
-    this.playJadeQingInto(522, .23, .072, .02, slot.bus, 2600);
-    this.playJadeQingInto(293, .25, .085, .08, slot.bus, 1800);
+    const bus=this.place(slot.bus,this.direction(targetUid));
+    this.playTimbre(bus, 'ice', .18, 1.34, .19, {accent:true});
+    this.playTimbre(bus, 'glass', .205, 1.21, .29, {accent:true,lead:.056});
+    this.weaponWind(bus, 0, .244, 2180, 235, .17, targetUid?0:.25);
+    this.playJadeQingInto(522, .23, .072, .02, bus, 2600);
+    this.playJadeQingInto(293, .25, .085, .08, bus, 1800);
   }
 
   public playPhase(id?:string) {
@@ -1722,13 +2013,13 @@ export class SoundEngine {
 
   /** The last mark resolves the low stave. Small confirmations share a voice
    * gate across the entire party, so six allies cannot form a wall of bells. */
-  public playLink({kind,level}:SkillPulse):void {
+  public playLink({kind,level,sourceUid}:SkillPulse,targetUid?:string):void {
     const speed=this.settings.battleSpeed;
     if(speed===3 || (kind==='pursuit' && level!==4))return;
     const minor=kind==='gather'||kind==='relay'||kind==='release';
     const slot=this.claimVoice(minor?'link-small':'link-'+kind,minor?205:118,minor?1:2,minor?.32:.85);
     if(!slot)return;
-    const bus=slot.bus;
+    const bus=this.place(slot.bus,this.direction(sourceUid),this.direction(targetUid),.145/speed);
     if(kind==='bind'||kind==='rescue'){
       const rescue=kind==='rescue';
       const tone=rescue?392:level===1?294:level===2?330:440;
@@ -1753,59 +2044,62 @@ export class SoundEngine {
   }
 
   /** A shield that holds gives one muted bronze note, without the glass tail. */
-  public playBlock():void {
+  public playBlock(targetUid?:string):void {
     const slot=this.claimVoice('shield-block',94,2,.28);
     if(!slot)return;
-    this.playSolidImpactThumpInto(.16,0,172,slot.bus);
-    this.playJadeQingInto(745,.19,.1,.004,slot.bus,1650);
+    this.playSolidImpactThumpInto(.174,0,172,slot.bus);
+    this.playJadeQingInto(745,.19,.1,.004,this.place(slot.bus,this.direction(targetUid)),1650);
   }
 
   /** One voice per fracture, shared by simultaneous victims. No delayed
    * gameplay callbacks: the final chord is triggered by the last real death. */
-  public playRupture(kind:'shatter'|'final'):void {
+  public playRupture(kind:'shatter'|'final',targetUid?:string):void {
     const final=kind==='final', speed=this.settings.battleSpeed;
     const slot=this.claimVoice(kind,final?500:142,3,final?1.18:.46);
     if(!slot)return;
-    const bus=slot.bus;
+    const pan=this.direction(targetUid);
+    const bus=this.place(slot.bus,pan);
     if(final){
       if(speed!==3)this.playTimbre(bus,'drum',.28,.89,1.16);
       this.weaponWind(bus,0,.28,1780,128,.28);
-      this.playSolidImpactThumpInto(.39,0,81,bus);
-      this.playWarDrumInto(.27,.046,bus);
-      this.playBianzhongBell(PENTATONIC_HZ[0]*.5,1.03,.17,.066,bus);
-      this.playJadeQingInto(PENTATONIC_HZ[3],.83,.119,.136,bus,2400);
+      this.playSolidImpactThumpInto(.39,0,81,slot.bus);
+      this.playWarDrumInto(.27,.046,slot.bus);
+      this.playBianzhongBell(PENTATONIC_HZ[0]*.5,1.03,.17,.066,slot.bus);
+      this.playJadeQingInto(PENTATONIC_HZ[3],.83,.119,.136,slot.bus,2400);
       return;
     }
-    if(speed!==3)this.playTimbre(bus,'glass',.26,1.41,.455);
+    // First the crack at the shield, then two fragments falling outwards.
+    if(speed!==3)this.playTimbre(bus,'glass',.26,1.41,.427,{accent:true});
     this.weaponWind(bus,0,.081,6300,1220,.27);
-    this.playSolidImpactThumpInto(.18,.008,153,bus);
-    for(let i=0;i<(speed===3?1:3);i++){
-      const delay=[0,.023,.066][i]/speed;
-      this.playJadeQingInto([1823,2771,1283][i],.24-i*.035,.092-i*.018,delay,bus,4900);
-      this.weaponWind(bus,delay,.055,3400+i*430,5900,.119,i%2?-.38:.38);
+    this.playSolidImpactThumpInto(.211,.008,141,slot.bus);
+    this.playJadeQingInto(1823,.23,.091,0,bus,4900);
+    if(speed!==3){
+      this.playJadeQingInto(2771,.174,.061,.027/speed,this.place(slot.bus,pan*.66-.22),4900);
+      this.playJadeQingInto(1283,.21,.055,.087/speed,this.place(slot.bus,pan*.66+.22),3900);
     }
   }
 
   /** Clear, distinct harmonic chord cue for each of the 4 Five-Element Reactions. */
-  public playElementReaction(kind: ElementReactionKind): void {
+  public playElementReaction(kind: ElementReactionKind, targetUid?:string): void {
     const slot = this.claimVoice(`reaction:${kind}`, 120, 2, 0.7);
     if (!slot || !this.ctx) return;
     const t = this.ctx.currentTime;
+    const bus=this.place(slot.bus,this.direction(targetUid));
 
     switch (kind) {
       case 'electro_charge': {
-        this.weaponWind(slot.bus,0,.046,760,5300,.17,-.36);
-        this.weaponWind(slot.bus,.044,.068,4900,1400,.14,.36);
+        this.weaponWind(bus,0,.046,760,5300,.17,-.36);
+        this.weaponWind(bus,.044,.068,4900,1400,.14,.36);
         // 感电：清脆高频水雷三和弦 + 极轻电弧泛音
-        this.playBianzhongBell(PENTATONIC_HZ[6], 0.36, 0.18, 0, slot.bus);
-        this.playBianzhongBell(PENTATONIC_HZ[8], 0.42, 0.18, 0.045, slot.bus);
-        this.playBianzhongBell(PENTATONIC_HZ[4] * 2, 0.45, 0.14, 0.09, slot.bus);
+        this.playBianzhongBell(PENTATONIC_HZ[6], 0.36, 0.18, 0, bus);
+        this.playBianzhongBell(PENTATONIC_HZ[8], 0.42, 0.18, 0.045, bus);
+        this.playBianzhongBell(PENTATONIC_HZ[4] * 2, 0.45, 0.14, 0.09, bus);
         break;
       }
       case 'melt_armor': {
         // 熔甲：金火锻鸣共震
-        this.playBianzhongBell(PENTATONIC_HZ[2], 0.48, 0.21, 0, slot.bus);
-        this.playBianzhongBell(PENTATONIC_HZ[5], 0.54, 0.18, 0.06, slot.bus);
+        this.playBianzhongBell(PENTATONIC_HZ[2], 0.48, 0.21, 0, bus);
+        this.playBianzhongBell(PENTATONIC_HZ[5], 0.54, 0.18, 0.06, bus);
         // Gentle filtered steam quench
         const steam = this.ctx.createBufferSource();
         steam.buffer = this.getNoiseBuffer();
@@ -1819,25 +2113,25 @@ export class SoundEngine {
         sg.gain.exponentialRampToValueAtTime(0.0006, t + 0.22);
         steam.connect(bp);
         bp.connect(sg);
-        sg.connect(slot.bus);
+        sg.connect(bus);
         steam.start(t);
         steam.stop(t + 0.24);
         break;
       }
       case 'verdant_bloom': {
         // 蔓生绽放：温润古筝玉露琶音
-        this.playPluckedGuzheng(PENTATONIC_HZ[5], 0.42, 0.17, slot.bus, 1.1, 0);
-        this.playPluckedGuzheng(PENTATONIC_HZ[7], 0.46, 0.18, slot.bus, 1.15, 0.055);
-        this.playPluckedGuzheng(PENTATONIC_HZ[8], 0.52, 0.17, slot.bus, 1.2, 0.11);
-        this.playPluckedGuzheng(PENTATONIC_HZ[5] * 2, 0.56, 0.14, slot.bus, 1.15, 0.165);
+        this.playPluckedGuzheng(PENTATONIC_HZ[5], 0.42, 0.17, bus, 1.1, 0);
+        this.playPluckedGuzheng(PENTATONIC_HZ[7], 0.46, 0.18, bus, 1.15, 0.055);
+        this.playPluckedGuzheng(PENTATONIC_HZ[8], 0.52, 0.17, bus, 1.2, 0.11);
+        this.playPluckedGuzheng(PENTATONIC_HZ[5] * 2, 0.56, 0.14, bus, 1.15, 0.165);
         break;
       }
       case 'earth_shatter': {
-        this.weaponWind(slot.bus,0,.183,712,104,.19);
+        this.weaponWind(bus,0,.183,712,104,.19);
         // 震岳碎岩：沉厚磐石五度震响
         this.playWarDrumInto(0.32, 0, slot.bus);
-        this.playBianzhongBell(PENTATONIC_HZ[0], 0.52, 0.22, 0.03, slot.bus);
-        this.playBianzhongBell(PENTATONIC_HZ[3], 0.56, 0.19, 0.08, slot.bus);
+        this.playBianzhongBell(PENTATONIC_HZ[0], 0.52, 0.22, 0.03, bus);
+        this.playBianzhongBell(PENTATONIC_HZ[3], 0.56, 0.19, 0.08, bus);
         break;
       }
     }
@@ -1978,7 +2272,7 @@ export class SoundEngine {
     const samplePitch = tier === 'treasure' ? 0.92 : tier === 'exclusive' ? 0.98 : 0.96;
     if (sampleBuf) {
       // 5.6kHz warm lowpass preserves impact snap without ever competing with 8-bit BGM treble
-      this.playSampleInto(sampleBuf, slot.bus, sampleVol, samplePitch, impactAt, 5600, 1.21);
+      this.playSampleInto(sampleBuf, slot.bus, sampleVol, samplePitch, impactAt, 5600, SPOTLIGHT_WINDOW);
     }
 
     if (profile.useDrumOnSpotlight) {
@@ -1993,7 +2287,7 @@ export class SoundEngine {
   // a mid-cast speed change or a skipped portrait.
   public playBattleCue(
     cue: 'charge' | 'swing' | 'impact', vfx: SignatureVfxId, tier: Exclude<SkillSfxTier, 'treasure'>,
-    index = 0, last = true, sequence?: 'cleave' | 'bolt',
+    index = 0, last = true, sequence?: 'cleave' | 'bolt', track?: ScoreTrack,
   ): void {
     const basic = tier === 'basic';
     const profile = this.resolveVfxProfile(vfx);
@@ -2035,19 +2329,22 @@ export class SoundEngine {
       const blade = heavy || profile.family === 'blade';
       const air = this.buffers.get('ui_swoosh');
       const speed=this.settings.battleSpeed;
+      // Match the stroke to the board, including the mirrored return of a
+      // staff, paired blades or a spear. Preserve the authored cross-swings.
+      const facing = track && this.direction(track.cast.casterUid) > this.destination(track)+.08 ? -1 : 1;
       if (axe) {
         const flight=(tier==='ultimate'?.714:.528)/speed;
-        this.weaponWind(bus,0,flight*.91,235,1550,.26,-.45);
-        this.weaponWind(bus,flight*.41,flight*.55,3250,100,.42,.28);
+        this.weaponWind(bus,0,flight*.91,235,1550,.26,-.45*facing);
+        this.weaponWind(bus,flight*.41,flight*.55,3250,100,.42,.28*facing);
       } else if (fan) {
         const travel=(basic?.27:.46)/speed;
-        this.weaponWind(bus,0,travel,420,4190,.22,-.54);
-        this.weaponWind(bus,.25*travel,.74*travel,2710,231,.27,.43);
+        this.weaponWind(bus,0,travel,420,4190,.22,-.54*facing);
+        this.weaponWind(bus,.25*travel,.74*travel,2710,231,.27,.43*facing);
       } else if (basic && blade) {
         // Keep the breath and vocal exertion out of the recurring weapon pass.
         const pitch=1.1+Math.random()*.18;
-        this.weaponWind(bus,.003,.179/speed,350,2060*pitch,.19,.21);
-        this.weaponWind(bus,.05/speed,.224/speed,2250*pitch,270,.23,-.21);
+        this.weaponWind(bus,.003,.179/speed,350,2060*pitch,.19,-.21*facing);
+        this.weaponWind(bus,.05/speed,.224/speed,2250*pitch,270,.23,.21*facing);
       } else if (cudgel) {
         // The return stroke is shorter than the opening sweep or final
         // downswing. Only the moving air is timed here, never the hit.
@@ -2055,17 +2352,18 @@ export class SoundEngine {
         const lead=(!index ? .135 : reverse ? .012 : .081)/speed;
         const width=(reverse ? .22 : .29)/speed;
         if(air) this.playSampleInto(air,bus,last ? .37 : .29,reverse ? 1.27 : last ? .72 : .87,lead,4400,width,speed>1 ? .075 : 0);
-        this.weaponWind(bus,lead,width,reverse?260:1980,reverse?2820:last?156:320,last ? .22 : .148);
+        this.weaponWind(bus,lead,width,reverse?260:1980,reverse?2820:last?156:320,last ? .22 : .148,
+          (reverse?.22:-.22)*facing);
       } else if (spear) {
         // The crossed spear points trade sides on each thrust. Leave the
         // last fraction of every stroke quiet before the contact transient.
         const duration=(!index ? .44 : last ? .295 : index%2 ? .19 : .25)/speed;
-        const side=index%2 ? -.27 : .27;
+        const side=(index%2 ? -.27 : .27)*facing;
         this.weaponWind(bus,duration*.09,duration*.71,720,3710,.275,side);
         this.weaponWind(bus,duration*.255,duration*.62,3970,1280,.19,-side);
       } else if (silk) {
         const duration=(index ? .403 : .615)/speed;
-        const side=index?-.46:.46;
+        const side=(index?-.46:.46)*facing;
         this.weaponWind(bus,0,duration*.65,index?2110:420,index?280:2350,.29,side);
         this.weaponWind(bus,duration*.46,duration*.49,3180,620,.23,-side);
         this.playPluckedGuzheng(PENTATONIC_HZ[index?2:5],duration*.63,.14,bus,.88,0);
@@ -2074,9 +2372,9 @@ export class SoundEngine {
         // change of victim never restarts the bow or extends the fly-by.
         if (!index) {
           this.bowString(bus,speed);
-          this.weaponWind(bus,.054/speed,.304/speed,3530,425,.26,.37);
+          this.weaponWind(bus,.054/speed,.304/speed,3530,425,.26,-.37*facing);
         } else {
-          const side=index%2 ? -.43 : .43;
+          const side=(index%2 ? -.43 : .43)*facing;
           this.weaponWind(bus,.003,.147/speed,3680+index*86,734,.28,side);
           this.weaponWind(bus,.018/speed,.103/speed,1190,2820,.13,side);
         }
@@ -2085,16 +2383,16 @@ export class SoundEngine {
         // only if the hound has a living target for another contact.
         if (!index) {
           if(!this.legends)this.houndCry(bus,speed);
-          this.weaponWind(bus,.078/speed,.301/speed,835,214,.31,-.29);
+          this.weaponWind(bus,.078/speed,.301/speed,835,214,.31,-.29*facing);
         } else {
-          this.weaponWind(bus,0,.145/speed,1290,241,.38,.31);
+          this.weaponWind(bus,0,.145/speed,1290,241,.38,.31*facing);
         }
       } else if (eye) {
         // Three brief arcs converge before the beam. The thunder sample is
         // reserved for the impact, including after a live change of speed.
-        this.weaponWind(bus,.017/speed,.315/speed,780,3240,.238,.17);
+        this.weaponWind(bus,.017/speed,.315/speed,780,3240,.238,.17*facing);
         for (let n=0;n<3;n++) {
-          this.weaponWind(bus,(.075+n*.082)/speed,.041/speed,4170,737,.23,n%2 ? -.31 : .29);
+          this.weaponWind(bus,(.075+n*.082)/speed,.041/speed,4170,737,.23,(n%2 ? -.31 : .29)*facing);
         }
         this.playJadeQingInto(1384,.261/speed,.056,.038/speed,bus,3200);
       } else if (air) {
@@ -2276,13 +2574,14 @@ export class SoundEngine {
     }
   }
 
-  private weaponWind(bus:GainNode,lead:number,width:number,fromHz:number,toHz:number,gain:number,pan=0) {
+  private weaponWind(bus:AudioNode,lead:number,width:number,fromHz:number,toHz:number,gain:number,pan=0) {
     const ctx=this.ctx;
     if (!ctx) return;
     const start=ctx.currentTime+lead;
     const wind=ctx.createBufferSource();
     wind.buffer=this.getNoiseBuffer();
-    wind.loop=true;
+    const spare=wind.buffer.duration-width-.01;
+    wind.loop=spare<0;
     const band=ctx.createBiquadFilter();
     band.type='bandpass';
     band.Q.value=.86;
@@ -2293,13 +2592,15 @@ export class SoundEngine {
     amplitude.gain.linearRampToValueAtTime(gain,start+width*.67);
     amplitude.gain.exponentialRampToValueAtTime(.0006,start+width);
     wind.connect(band).connect(amplitude);
-    if (pan && typeof ctx.createStereoPanner==='function') {
+    if (pan && !this.settings.reducedMotion && typeof ctx.createStereoPanner==='function') {
       const stereo=ctx.createStereoPanner();
       stereo.pan.setValueAtTime(pan,start);
       stereo.pan.linearRampToValueAtTime(-pan,start+width);
       amplitude.connect(stereo).connect(bus);
     } else amplitude.connect(bus);
-    wind.start(start);
+    // Two crossed gusts should not be phase-locked copies of each other.
+    this.windOffset=(this.windOffset+.382)%1;
+    wind.start(start,Math.max(0,spare)*this.windOffset);
     wind.stop(start+width+.009);
   }
 
@@ -2380,8 +2681,7 @@ export class SoundEngine {
 
   /** Crisp metallic foil-tear tick + rising pentatonic micro-chime scaled by drag progress. */
   public playRipScratch(progress: number): void {
-    if (this.settings.muted || !this.ctx || !this.sfxGain) return;
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    if (!this.effectsEnabled || !this.ctx || !this.sfxGain) return;
 
     const now = performance.now();
     if (now - this.lastRipMs < 58) return;
@@ -2451,12 +2751,12 @@ export class SoundEngine {
 
   private getNoiseBuffer(): AudioBuffer {
     if (this.noiseBuf || !this.ctx) return this.noiseBuf!;
-    const len = Math.max(1, Math.floor(this.ctx.sampleRate * 0.25));
+    // The long axe sweep lasts .65s. A stationary bed lets its envelope
+    // carry the motion without resetting the noise level every .25s.
+    const len = Math.max(1, Math.ceil(this.ctx.sampleRate * .76));
     const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) {
-      data[i] = (Math.random() * 2 - 1) * (1 - (i / len) * 0.6);
-    }
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * .82;
     this.noiseBuf = buf;
     return buf;
   }
@@ -2522,14 +2822,13 @@ export class SoundEngine {
   ): void {
     if (!this.ctx) return;
     const t = this.ctx.currentTime + Math.max(0, startOffsetSec);
-    const osc = this.ctx.createOscillator();
+    const osc = instrument(this.ctx, 'body', startHz, t);
     const lp = this.ctx.createBiquadFilter();
     const g = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(startHz, t);
     osc.frequency.exponentialRampToValueAtTime(42, t + 0.16);
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(215, t);
+    lp.frequency.setValueAtTime(640, t);
+    lp.frequency.exponentialRampToValueAtTime(172, t + .054);
     g.gain.setValueAtTime(0.001, t);
     g.gain.linearRampToValueAtTime(Math.max(0.002, vol), t + 0.005);
     g.gain.exponentialRampToValueAtTime(0.0006, t + 0.24);
@@ -2623,17 +2922,9 @@ export class SoundEngine {
     if (!this.ctx) return;
     const t = this.ctx.currentTime + Math.max(0, startOffsetSec);
 
-    const f1 = this.ctx.createOscillator();
-    const f2 = this.ctx.createOscillator();
-    const g2 = this.ctx.createGain();
+    const chime = instrument(this.ctx, 'jade', freq, t);
     const lp = this.ctx.createBiquadFilter();
     const env = this.ctx.createGain();
-
-    f1.type = 'sine';
-    f2.type = 'sine';
-    f1.frequency.setValueAtTime(freq, t);
-    f2.frequency.setValueAtTime(freq * 2.49, t); // Pure resonant stone-jade overtone
-    g2.gain.value = 0.18;
 
     lp.type = 'lowpass';
     lp.frequency.setValueAtTime(Math.min(maxCutoffHz, freq * 4.4), t);
@@ -2643,16 +2934,12 @@ export class SoundEngine {
     env.gain.linearRampToValueAtTime(Math.max(0.002, vol), t + 0.006);
     env.gain.exponentialRampToValueAtTime(0.0004, t + dur);
 
-    f1.connect(lp);
-    f2.connect(g2);
-    g2.connect(lp);
+    chime.connect(lp);
     lp.connect(env);
     env.connect(dest);
 
-    f1.start(t);
-    f2.start(t);
-    f1.stop(t + dur + 0.025);
-    f2.stop(t + dur + 0.025);
+    chime.start(t);
+    chime.stop(t + dur + 0.025);
   }
 
   /** Serene high-register celestial glint layered onto Merit treasures (功德清圣高音点缀). */
@@ -2715,23 +3002,9 @@ export class SoundEngine {
     if (!this.ctx) return;
     const t = this.ctx.currentTime + Math.max(0, startOffsetSec);
 
-    const f1 = this.ctx.createOscillator();
-    const f2 = this.ctx.createOscillator();
-    const f3 = this.ctx.createOscillator();
-    const g2 = this.ctx.createGain();
-    const g3 = this.ctx.createGain();
+    const bell = instrument(this.ctx, 'bronze', freq, t);
     const lp = this.ctx.createBiquadFilter();
     const env = this.ctx.createGain();
-
-    f1.type = 'sine';
-    f2.type = 'sine';
-    f3.type = 'triangle';
-    f1.frequency.setValueAtTime(freq, t);
-    f2.frequency.setValueAtTime(freq * 2.0, t);
-    f3.frequency.setValueAtTime(freq * 2.756, t); // Classic bronze bell overtone
-
-    g2.gain.value = 0.24;
-    g3.gain.value = 0.1;
 
     lp.type = 'lowpass';
     lp.frequency.setValueAtTime(Math.min(5200, freq * 5.2), t);
@@ -2741,21 +3014,12 @@ export class SoundEngine {
     env.gain.linearRampToValueAtTime(Math.max(0.002, vol), t + 0.007);
     env.gain.exponentialRampToValueAtTime(0.0006, t + dur);
 
-    f1.connect(lp);
-    f2.connect(g2);
-    g2.connect(lp);
-    f3.connect(g3);
-    g3.connect(lp);
+    bell.connect(lp);
     lp.connect(env);
     env.connect(dest);
 
-    f1.start(t);
-    f2.start(t);
-    f3.start(t);
-    const stopT = t + dur + 0.03;
-    f1.stop(stopT);
-    f2.stop(stopT);
-    f3.stop(stopT);
+    bell.start(t);
+    bell.stop(t + dur + 0.03);
   }
 
   /** Warm plucked Chinese Guzheng note (triangle + gentle harmonics + silk-string filter sweep). */
@@ -2770,22 +3034,9 @@ export class SoundEngine {
     if (!this.ctx) return;
     const t = this.ctx.currentTime + Math.max(0, startOffsetSec);
 
-    const osc1 = this.ctx.createOscillator();
-    const osc2 = this.ctx.createOscillator();
-    const osc3 = this.ctx.createOscillator();
-    const g2 = this.ctx.createGain();
-    const g3 = this.ctx.createGain();
+    const string = instrument(this.ctx, 'silk', freq, t);
     const lp = this.ctx.createBiquadFilter();
     const env = this.ctx.createGain();
-
-    osc1.type = 'triangle';
-    osc2.type = 'sine';
-    osc3.type = 'sine';
-    osc1.frequency.setValueAtTime(freq, t);
-    osc2.frequency.setValueAtTime(freq * 2.0, t);
-    osc3.frequency.setValueAtTime(freq * 3.0, t);
-    g2.gain.value = 0.25;
-    g3.gain.value = 0.06;
 
     lp.type = 'lowpass';
     lp.Q.setValueAtTime(1.25, t);
@@ -2798,20 +3049,11 @@ export class SoundEngine {
     env.gain.exponentialRampToValueAtTime(Math.max(0.002, vol), t + 0.009);
     env.gain.exponentialRampToValueAtTime(0.0006, t + dur);
 
-    osc1.connect(lp);
-    osc2.connect(g2);
-    g2.connect(lp);
-    osc3.connect(g3);
-    g3.connect(lp);
+    string.connect(lp);
     lp.connect(env);
     env.connect(dest);
 
-    osc1.start(t);
-    osc2.start(t);
-    osc3.start(t);
-    const stopT = t + dur + 0.03;
-    osc1.stop(stopT);
-    osc2.stop(stopT);
-    osc3.stop(stopT);
+    string.start(t);
+    string.stop(t + dur + 0.03);
   }
 }

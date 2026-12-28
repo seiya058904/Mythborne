@@ -32,7 +32,25 @@
   touch-action:manipulation;
 }
 :is(.court,.workbench,.paper-modal,.title-stage,.settlement,.skirmish) button:disabled { cursor:default; opacity:.57; }
-button:active:enabled { transform:translateY(2px) scale(.985); }
+/* Moving the hit box on press can turn an edge click into a miss on release.
+   Keep these controls fixed and depress the surface inside the button. */
+button:active:enabled:not(:where(:is(.title-stage,.court,.collection,.campaign,.vault,.harvest,.destiny,.paper-modal,.battle-controls) button)) {
+  transform:translateY(2px) scale(.985);
+}
+:is(.title-stage,.court,.collection,.campaign,.vault,.harvest,.destiny,.paper-modal,.battle-controls) button:is(:active,.touch-pressed):enabled:where(:not(.moving)) {
+  filter:brightness(1.2); transition-duration:45ms;
+}
+@media(prefers-reduced-motion:no-preference) {
+  /* A short inset step keeps the painted frame at native scale. Resampling
+     the framed portrait on first press can stall mobile GPU rasterization. */
+  body:not(.calm) :is(.campaign .fighter .war-portrait,.campaign .reserve-list button>i,.collection .specimen .mini-art) {
+    transition:translate .14s cubic-bezier(.2,.78,.3,1);
+  }
+  body:not(.calm) :is(.campaign,.collection) button:is(:active,.touch-pressed):not(.moving)
+  :is(.war-portrait,.reserve-list button>i,.mini-art) {
+    translate:0 2px; transition-duration:40ms;
+  }
+}
 input { user-select:text; }
 :is(.workbench,.title-stage,.paper-modal,.settlement,.skirmish) {
   color:var(--paper); font-size:var(--reading); line-height:1.55; font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
@@ -105,7 +123,9 @@ button:is(.plain,.quiet,.imperial):hover:enabled { filter:brightness(1.19) satur
 .fret::before { left:calc(var(--head) * -.18); }
 .fret::after {
   width:clamp(20px,2.1vw,40px); top:-5px; right:-5px;
-  background:radial-gradient(circle at 42% 40%,#fffad7 3%,#dd9e58 9%,#a7280e 21%,#5d1a0a 29%,#edac50 33%,#74421a 42%,transparent 45%),
+  /* Start the glint at zero. An implied extra stop at 0% forces a separate
+     large-gradient shader on first opening a lacquered panel. */
+  background:radial-gradient(circle at 42% 40%,#fffad7,#dd9e58 9%,#a7280e 21%,#5d1a0a 29%,#edac50 33%,#74421a 42%,transparent 45%),
     linear-gradient(135deg,#60330a,#f7d372 41%,#70401e 66%,#ffdf90);
   clip-path:polygon(0% 29%,27% 25%,38% 9%,62% 9%,78% 21%,91% 38%,91% 62%,76% 73%,72% 100%,58% 74%,31% 66%,23% 42%);
 }

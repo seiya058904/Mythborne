@@ -86,10 +86,9 @@ function syncStatusBand(el:HTMLElement,u:BattleUnit,d:VisibleUnit,groups:ReturnT
   const stage=el.closest<HTMLElement>('.skirmish');
   const lane=parseFloat(stage?.style.getPropertyValue('--lane')||'0');
   const pitch=parseFloat(stage?.style.getPropertyValue('--row-h')||'0');
-  const lateral=stage?.classList.contains('lateral');
   const longName=stage?.classList.contains('mini')&&DEITIES[u.deityId].name.length>3;
   const space=stage?.classList.contains('split')?lane:Math.min(lane,pitch);
-  const size=lateral?11:Math.max(lane<80?10:11,Math.min(32,Math.floor(space*.084)));
+  const size=Math.max(lane<80?10:11,Math.min(32,Math.floor(space*.084)));
   const compact=lane<135;
   // Arial digits, full-width Chinese characters, padding and a one-pixel gap.
   const inset=lane<80?1:compact?3:Math.ceil(size*.28)+3;
@@ -100,11 +99,11 @@ function syncStatusBand(el:HTMLElement,u:BattleUnit,d:VisibleUnit,groups:ReturnT
   let room=Math.floor(lane*.953)-3-(longName?14:0);
   for(const g of groups) room-=cost(g.name[0]+g.list.length);
   const flagCost=(short:boolean)=>(anchor?cost(short?'阵':'阵眼'):0)+(plan?cost(short?plan[0]:plan):0);
-  const short=lateral||room<flagCost(false)+(life?cost(name+life):0);
+  const short=room<flagCost(false)+(life?cost(name+life):0);
   const creation=life?(short?name[0]:name)+life:'';
-  const sideLife=!lateral&&!!life&&room<flagCost(true)+cost(creation);
+  const sideLife=!!life&&room<flagCost(true)+cost(creation);
   if(creation&&!sideLife) room-=cost(creation);
-  const sideFlags=!lateral&&room<flagCost(true);
+  const sideFlags=room<flagCost(true);
   room-=flagCost(short);
   el.style.setProperty('--tag-size',size+'px');
   el.classList.toggle('small-tags',lane<80);
@@ -120,7 +119,7 @@ function syncStatusBand(el:HTMLElement,u:BattleUnit,d:VisibleUnit,groups:ReturnT
   // Leave daylight between neighbouring ribbons. Never skip a higher
   // priority label merely because a lower priority one has fewer letters.
   room-=Math.floor(lane*.05);
-  if(lane>=80&&!lateral&&!sideLife&&!sideFlags) for(let i=0;i<4;i++) {
+  if(lane>=80&&!sideLife&&!sideFlags) for(let i=0;i<4;i++) {
     const next=groups.filter(g=>!i||selected.has(g.list[i-1])).map(g=>g.list[i]).filter(Boolean).sort(byPriority);
     for(const effect of next) {
       const width=cost(badgeText(effect));
@@ -225,11 +224,11 @@ function markup(el:HTMLElement|null,html:string) {
   el.innerHTML=html;
 }
 function stageStyle(l:BattleLayout) {
-  return [l.split?'split':'',l.stack?'portrait':'',l.short?'shallow':'',l.lateral?'lateral':'',l.lane<135?'narrow':'',l.lane<110?'slim-plates':'',l.unitH<76?'mini':''].join(' ');
+  return [l.split?'split':'',l.stack?'portrait':'',l.short?'shallow':'',l.lane<135?'narrow':'',l.lane<110?'slim-plates':'',l.unitH<76?'mini':''].join(' ');
 }
 export function resizeArena(el:HTMLElement,l:BattleLayout) {
   const modes=stageStyle(l).split(' ');
-  for(const c of ['split','portrait','shallow','lateral','narrow','slim-plates','mini']) el.classList.toggle(c,modes.includes(c));
+  for(const c of ['split','portrait','shallow','narrow','slim-plates','mini']) el.classList.toggle(c,modes.includes(c));
   el.style.cssText=layoutVars(l);
 }
 
@@ -312,7 +311,10 @@ type LabelRect={left:number;right:number;top:number;bottom:number;flag:number};
 const labelBounds=new WeakMap<HTMLElement,LabelRect[]>();
 function trackLabels(el:HTMLElement) {
   if(typeof ResizeObserver==='undefined')return;
-  const labels=Array.from(el.querySelectorAll('.bu-plate,.bu-legend b,.bu-band>*'));
+  // The seal strip has stable dimensions even while empty. Reserving its
+  // bounds before the first status arrives prevents one frame of overlap
+  // and avoids re-measuring the card for every change to a counter.
+  const labels=Array.from(el.querySelectorAll('.bu-plate,.bu-legend b,.bu-band'));
   const observer=new ResizeObserver(()=>{
     const box=el.getBoundingClientRect();
     if(!box.width||!box.height)return;
@@ -331,12 +333,12 @@ function trackLabels(el:HTMLElement) {
   observer.observe(el);
   for(const label of labels)observer.observe(label);
 }
-export function crossedLabels(el:HTMLElement,dx:number,dy:number,w:number,h:number,reachX:number,reachY:number,previous:number) {
+export function crossedLabels(el:HTMLElement,dx:number,dy:number,w:number,h:number,reachX:number,reachY:number,previous:number,readout=false) {
   let flags=0;
   for(const r of labelBounds.get(el)??[]) {
     // Ignore a grazing rim on entry. Keep a covered label hidden until the
     // card has fully passed it, otherwise tiny recoil can flash the HP bar.
-    const inset=previous&r.flag?0:Math.min(5,w*.045);
+    const inset=previous&r.flag || readout && r.flag!==32 ? 0 : Math.min(5,w*.045);
     if(dx+reachX>r.left*w+inset&&dx-reachX<r.right*w-inset&&
        dy+reachY>r.top*h+inset&&dy-reachY<r.bottom*h-inset)flags|=r.flag;
   }
@@ -385,7 +387,7 @@ export function syncUnitPlate(el:HTMLElement,u:BattleUnit,d:VisibleUnit,eff:Live
   const stage=el.closest<HTMLElement>('.skirmish');
   const laneVal=stage?.style.getPropertyValue('--lane')||'';
   const pitchVal=stage?.style.getPropertyValue('--row-h')||'';
-  const stageBits=(stage?.classList.contains('lateral')?1:0)|(stage?.classList.contains('split')?2:0)|(stage?.classList.contains('mini')?4:0);
+  const stageBits=(stage?.classList.contains('split')?1:0)|(stage?.classList.contains('mini')?2:0);
   const statusSig=d.statuses.length ? d.statuses.map(s=>`${s.kind}:${s.stacks}:${s.turns}`).join(',') : '';
   const intentSig=d.intent ? `${d.intent.skillName}:${d.intent.isDanger?1:0}:${d.intent.lockType}:${d.intent.targetSlots.join('.')}` : '';
   const sig=`${d.hp}/${max}|${d.shield}|${d.rage}|${d.alive?1:0}|${draining?1:0}|${anchor?1:0}|${life}|${d.daoStacks??0}|${d.demonCount??0}|${d.demonReborn?1:0}|${d.plannedAction}|${intentSig}|${statusSig}|${laneVal}|${pitchVal}|${stageBits}`;

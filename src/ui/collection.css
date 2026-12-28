@@ -335,6 +335,9 @@
 .destinations button:is(:hover,:focus-visible) { background:#448c6e36; }
 .destinations button[aria-pressed=true] { color:#fff4d2; background:var(--silk-glaze); box-shadow:var(--silk-rim); }
 .destinations .artwork { width:clamp(33px,4vh,54px); border-radius:5px; }
+/* Small positions stay below the live gallery threshold. Downsample their
+   full portrait smoothly, just like the canvas used by larger positions. */
+.destinations .artwork:has(>canvas[data-portrait]) { image-rendering:auto; }
 .proposal { padding:9px 10px; background:linear-gradient(110deg,#22634e42,transparent); margin:0 0 5px; }
 .proposal p { color:var(--pale); font-size:var(--small); line-height:1.5; }
 .proposal b { font-size:1.05em; color:var(--silk); }

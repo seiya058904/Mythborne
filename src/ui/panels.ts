@@ -333,7 +333,7 @@ export class GamePanel {
       input.style.setProperty('--filled',`${opts[key]*100}%`);
       input.setAttribute('aria-valuetext',`${Math.round(opts[key]*100)}%`);
       input.parentElement!.querySelector('output')!.textContent=`${Math.round(opts[key]*100)}%`;
-      app.sound.applySettings(opts);
+      app.sound.applySettings(app.playbackSettings);
       savePreferences();
     };
 
@@ -352,20 +352,15 @@ export class GamePanel {
       const key=input.dataset.setting as 'autoPlayCards'|'fastReveal'|'reducedMotion'|'muted'|'skipUltCutscene';
       opts[key]=input.checked;
       if (key==='autoPlayCards') app.setAutoPlay(input.checked);
-      if (key==='muted') app.sound.applySettings(opts);
-      if (key==='reducedMotion') {
-        app.fx.reducedMotion=input.checked;
-        app.gl.applySettings(opts);
-        app.sound.applySettings(opts);
-        app.handFan?.setReducedMotion(input.checked);
-        document.body.classList.toggle('calm',input.checked);
-      }
+      if (key==='muted' || key==='skipUltCutscene') app.sound.applySettings(app.playbackSettings);
+      if (key==='reducedMotion') app.applyMotionPreferences();
       app.sound.play('ui_select',.31,input.checked?1.10:.92);
       savePreferences(key==='autoPlayCards'?playHint(input.checked):
         key==='skipUltCutscene'?speedNote(opts):
         key==='muted'&&opts.muted?'已静音，保留音量':
         key==='fastReveal'&&input.checked?'开卷、开匣后自动翻牌':
-        key==='reducedMotion'&&input.checked?'减弱晃动，关闭强震和白闪':'');
+        key==='reducedMotion' && app.reducedMotion ?
+          (input.checked?'减弱晃动，关闭强震和白闪':'正在跟随系统减少动态'):'');
     };
     el.onclick=e=>{
       const button=(e.target as Element).closest('button');
@@ -391,10 +386,10 @@ export class GamePanel {
         const active=button.getAttribute('aria-pressed')==='true';
         if (b.setQual) {
           opts.quality=b.setQual as SettingsData['quality'];
-          app.gl.applySettings(opts);
+          app.gl.applySettings(app.playbackSettings);
         } else if (b.prefSpeed) {
           opts.battleSpeed=Number(b.prefSpeed) as 1|2|3;
-          app.sound.applySettings(opts);
+          app.sound.applySettings(app.playbackSettings);
         }
         else return;
         if (!active) app.sound.play('ui_select',.31,1.06);

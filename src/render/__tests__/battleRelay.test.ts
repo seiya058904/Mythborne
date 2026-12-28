@@ -44,7 +44,7 @@ function run(events: BattleEvent[]) {
   }
   const finish=(speed:1|2|3=1)=>{while(director.isBusy()) step(speed)};
   const flush=()=>director.flushRemaining(visuals,state,cb);
-  return {director,fx,raw,shown,text,at,step,finish,flush};
+  return {director,fx,raw,shown,text,at,step,finish,flush,visuals};
 }
 
 function siphon(): BattleEvent[] {
@@ -58,6 +58,35 @@ function siphon(): BattleEvent[] {
 }
 
 describe('Two-sided receipts',()=>{
+  it('distinguishes a clean block, a dodge, and a second bolt piercing a ward in the same wave',()=>{
+    const block={...hit('rear'),crit:true,amount:0,shieldAbsorbed:310,shieldAfter:50};
+    const miss={...hit('center'),dodged:true,amount:0};
+    const first={...block,targetUid:'front'};
+    const second={...hit('front'),amount:260,shieldAbsorbed:50,shieldAfter:0};
+    const events=[cast('leizhenzi'),block,first,second,miss];
+    const s=run(events), intercepted=new Map<string,boolean>();
+    s.fx.impacts.intercept=(uid,_p,_size,broken)=>{intercepted.set(uid,broken);};
+    const atContact=new Map<string,number>();
+    while (s.director.isBusy()) {
+      s.step();
+      for (const uid of foes) {
+        const target=s.visuals.get(uid)!;
+        if (!atContact.has(uid) && s.shown.some(e=>e.type==='damage'&&e.targetUid===uid)) {
+          atContact.set(uid,target.hitFlash);
+          if (uid==='rear') {
+            expect(target.ghosts).toHaveLength(0);
+            expect(Math.abs(target.scalePulse)).toBeLessThan(.03);
+          }
+        }
+      }
+    }
+    expect(intercepted).toEqual(new Map([['rear',false],['front',true]]));
+    expect(atContact.get('front')).toBeGreaterThan(.4);
+    expect(atContact.get('rear')).toBeLessThan(.2);
+    expect(atContact.get('center')).toBe(0);
+    expect(s.raw).toEqual(events);
+    expect(s.shown.filter(e=>e.type==='damage'&&e.targetUid==='front')).toEqual([first,second]);
+  });
   it.each(['ultimate','exclusive'] as const)('sends %s elixirs from the lit furnace only to actual enemies',kind=>{
     const events:BattleEvent[]=[cast('laojun',kind),
       {type:'heal',sourceUid:'actor',targetUid:'medic',amount:12},

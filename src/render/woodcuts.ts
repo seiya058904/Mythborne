@@ -210,6 +210,10 @@ export const WOODCUTS = `
     float inner=tile.x-rim+(broken?.13:.067)+tile.y*(speed-.5);
     if(broken) {
       inner+=.048-abs(tile.y+speed*.09-.045)*.74;
+      // Shave the struck tile from inside out after contact. The smaller
+      // chips take its place instead of a whole plate crossing the striker.
+      float gap=abs(abs(spin-(pW-4.))-3.141593);
+      inner-=.24*(1.-smoothstep(.29,.75,gap))*smoothstep(.0,.154,t);
       edge-=max(0.,tile.y*(speed-.5)*1.44);
     }
     if(min(edge,inner)<0.)discard;

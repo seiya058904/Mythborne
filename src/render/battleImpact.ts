@@ -13,6 +13,8 @@ interface Print extends Point {
   body: boolean;
   lightning: boolean;
   heavy: boolean;
+  cut?: 'cleave' | 'thrust' | 'sweep';
+  critical: boolean;
   last: boolean;
   index: number;
 }
@@ -32,6 +34,7 @@ interface Shell extends Point {
   age: number;
   tone: RGB;
   struck?: 'block' | 'break';
+  incoming?: number;
 }
 
 /** A hit is consumed once, even if the pose is re-sampled on resize.
@@ -75,33 +78,44 @@ export class BattleImpact {
     this.shields.push({ uid, x: p.x, y: p.y, size, tone: tone ?? [.23, .74, 1], age: 0 });
   }
 
-  intercept(uid: string, p: Point, size: number, broken: boolean): void {
+  intercept(uid: string, p: Point, size: number, broken: boolean, incoming = 0): void {
     // Replace an unfinished casting halo at the actual damage snapshot.
     // A subsequent re-application can coexist with the outgoing shards.
     const i = this.shields.findIndex(s => s.uid === uid && s.struck !== 'break');
-    const shell: Shell = { uid, x:p.x, y:p.y, size, age:0, tone:[.28,.82,1], struck:broken?'break':'block' };
+    const shell: Shell = { uid, x:p.x, y:p.y, size, age:0, tone:[.28,.82,1], struck:broken?'break':'block', incoming };
     if (i < 0) this.shields.push(shell);
     else this.shields[i] = shell;
   }
 
   bloom(uid: string, p: Point, size: number, revival: boolean): void {
-    if (this.blossoms.some(s => s.uid === uid)) return;
-    this.blossoms.push({ uid, x: p.x, y: p.y, size, tone: revival ? GOLD : [.27, .97, .83], age: 0, revival });
+    const active = this.blossoms.find(s => s.uid === uid);
+    if (active) {
+      // A shield/heal relay can run into a return from death. Promote
+      // the open bud once, never restart it with the follow-up heal.
+      if (revival && !active.revival)
+        Object.assign(active,{ x:p.x, y:p.y, size, tone:GOLD, age:0, revival:true });
+      return;
+    }
+    this.blossoms.push({ uid, x: p.x, y: p.y, size, tone: revival ? GOLD : [.18, .82, .651], age: 0, revival });
   }
 
-  land(f: MotionFrame): void {
-    const { action: a, actor, target, scale, arena } = f;
+  land(f: MotionFrame, axis = bearing(f.actor,f.target)): void {
+    const { action: a, target, scale, arena } = f;
     const { color, delivery } = a.technique;
     const heavy = a.strong && (!a.index || a.last);
     const body = a.close || delivery === 'avatar' || delivery === 'trinity' || delivery === 'tower';
-    if (!body && !heavy) return;
+    const cut = delivery==='cleave' ? 'cleave' :
+      delivery==='thrust' || delivery==='trinity' || delivery==='arrow' ? 'thrust' :
+      delivery==='sweep' || delivery==='avatar' || delivery==='blade' ? 'sweep' : undefined;
+    if (!cut && !body && !heavy) return;
     // Keep the centre of a formation readable as a large spell sweeps through it.
     const size = arena ? Math.min(scale * 1.29, arena.unitH / 131) : scale;
     const force = (heavy ? a.last ? 1.48 : 1.23 : a.strong ? .94 : .71) * (a.damagedUids.size > 1 ? .83 : 1);
     this.marks.push({
       x: target.x, y: target.y, age: 0,
       foot: (arena?.unitH ?? scale * 138) * .47, lightning: delivery === 'bolt',
-        radius: (a.volley ? 81 : 129) * size * force, tone: color, angle: bearing(actor, target),
+      radius: (a.volley ? 81 : 129) * size * force, tone: color, angle: axis, cut,
+      critical: !!a.hits[a.index]?.crit,
       body: body && heavy, heavy, last: heavy && a.last, index: a.index,
     });
     if (this.marks.length > 6) this.marks.shift();
@@ -171,30 +185,48 @@ export class BattleImpact {
 
   overlay(gl: GlEngine): void {
     this.seals.draw(gl);
+    let hasRevival=false;
     for (const flower of this.blossoms) {
       const { x, y, size, age, tone, revival } = flower;
       const t = age / (revival ? 1.03 : .64);
-      const w = size * (revival ? 1.36 : .991) * (.53 + .47 * smooth(t * 4.5));
+      const open = smooth(t * 3.26);
+      const w = size * (revival ? 1.114 : .886) * (.55 + .45 * open);
+      const rise = y + size * (.243 - .077 * open);
       const opacity = 1 - smooth((t - .51) / .49);
-      gl.pushFxQuad(x, y + size * .201, w, w * .477, [...tone, opacity], 0, 25, t, revival ? 1 : 0, false);
-      gl.pushFxQuad(x, y + size * .28, w * 1.21, w * .36, [...tone, opacity * .82], 0, 1, 0, 7, true);
-      // The recipient, not the caster, sheds the petals. Keep the
-      // centre column clear for healing and shield totals.
-      for (const side of [-1,1]) for (let i=0; i<3; i++) {
-        const k = (t-i*.077)*1.19;
-        if (k<=0 || k>=1) continue;
-        const arc = side*(.283 + .185*Math.sin(k*Math.PI) + i*.052);
-        const drift = .29 - (.72 + i*.059)*k;
-        const d = size*(.082+.027*i);
-        gl.pushFxQuad(x+arc*size, y+drift*size, d, d*(.38+.26*Math.sin(k*6+i)),
-          [...(i===1 ? IVORY : tone), Math.sin(k*Math.PI)],side*(k*3.71+i),28,k,2,false);
+      if (opacity <= .01) continue;
+      gl.pushFxQuad(x,rise,w,w*(revival?.375:.353),[...tone,opacity*.93],0,25,t,revival?1:0,false);
+      gl.pushFxQuad(x,rise+size*.071,w*1.13,w*.272,[...tone,opacity*.49],0,1,0,7,true);
+      // Outside petals break away in pairs, turn edge-on and drift up
+      // along the margins. Reserve the middle for the heal/shield total.
+      for (let i=0;i<6;i++) {
+        const side=i%2?-1:1;
+        const k=(t-.043*i)*1.263;
+        if(k<=0||k>=1)continue;
+        const air=Math.sin(k*Math.PI);
+        const fold=k*6.17+i*1.37;
+        const arc=side*(.249+air*(.144+.014*i)+.036*Math.sin(fold)+.125*k);
+        const drift=.234-(.639+.028*i)*k-.04*air;
+        const d=size*(.136+.025*(i%3))*(1-.24*k);
+        const turn=side*(k*2.86+i*.634-1.12);
+        const alpha=Math.min(1,air*1.33)*opacity;
+        gl.pushFxQuad(x+arc*size,y+drift*size,d,d*(.19+.423*Math.abs(Math.cos(fold))),
+          [...(i%3===2?IVORY:tone),alpha],turn,28,k,-1,false);
       }
-      if (revival) {
-        const d = size * (.94 + .4 * smooth(t * 1.72));
-        gl.pushFxQuad(x, y, d, d, [...tone, opacity * .86], 0, 14, t * 3, 4, true);
+      if (revival) hasRevival=true;
+    }
+    // Keep the gold threads together in front of the open flowers. Their
+    // halos can share the following additive pass with any incoming wards.
+    if (hasRevival) {
+      for(const {x,y,size,tone,revival,age} of this.blossoms) {
+        if(!revival)continue;
+        const t=age/1.03;
+        const opacity=1-smooth((t-.51)/.49);
+        const d = size * (.96 + .299 * smooth(t * 1.72));
+        gl.pushFxQuad(x, y, d, d, [...tone, opacity * .82], 0, 14, t * 3, 4, true);
         for (const sign of [-1, 1]) {
-          gl.pushFxQuad(x + sign * size * .324, y - size * .13, size * 1.75, size * .19,
-            [...tone, opacity * .86], -Math.PI / 2, 3, t, 13, true);
+          const lift=(t+(sign>0?.06:.02))*1.22;
+          if(lift<1)gl.pushFxQuad(x+sign*size*.324,y-size*.157,size*1.084,size*.324,
+            [...tone,opacity],-Math.PI*.5+sign*.226,63,lift,-sign*.54,false);
         }
       }
     }
@@ -203,18 +235,23 @@ export class BattleImpact {
         const broken = s.struck === 'break';
         const t = s.age / (broken ? .46 : .23);
         const span = s.size * (broken ? 2.07 : 1.31);
+        // Encode atan2 in the broken shell's brush parameter. Even -PI
+        // stays above the intact rim's .5 threshold.
+        const fracture = broken ? 4 + (s.incoming ?? 0) : 0;
         gl.pushFxQuad(s.x,s.y,span,span*1.09,[...s.tone,1-smooth((t-.23)/.77)],
-          0,62,t,broken ? 1 : 0,false);
+          0,62,t,fracture,false);
+        this.reflect(gl,s,t,broken);
         continue;
       }
       const q = s.age / .74;
-      const size = s.size * (1.08 + .23 * smooth(q * 4.7) - .08 * smooth((q - .3) * 2.8));
-      gl.pushFxQuad(s.x, s.y, size, size * 1.14, [...s.tone, .91 * (1 - smooth((q - .41) / .59))],
+      const size = s.size * (.954 + .147 * smooth(q * 4.7) - .091 * smooth((q - .3) * 2.8));
+      gl.pushFxQuad(s.x, s.y, size, size * 1.22, [...s.tone, .882 * (1 - smooth((q - .41) / .59))],
         0, 13, q, 1, true);
     }
     for (const m of this.marks) {
       const t = m.age / (m.body ? .25 : .19);
-      if (t < 1) {
+      if (t < 1 && m.cut) this.cut(gl,m,t);
+      else if (t < 1) {
         const w = m.radius * 1.98;
         if (m.heavy) {
           const span = w * (m.last ? 1.19 : .957);
@@ -227,6 +264,64 @@ export class BattleImpact {
       if (m.body) this.debris(gl, m);
     }
     if (this.release) this.ascend(gl, this.release);
+  }
+
+  /** Chisel, needle or axe. The first glint is the metal in contact. The
+   * forked grain runs past it and opens up as the victim recoils. Use the
+   * same non-additive pass for the highlights and the unlit stone faces. */
+  private cut(gl: GlEngine, m: Print, t: number) {
+    const thrust = m.cut === 'thrust', axe = m.cut === 'cleave';
+    const d = m.radius * (m.critical ? 1.14 : 1);
+    const force = 1 - smooth(t);
+    const reach = 1 - (1-t) ** 3;
+    const length = d * (thrust ? 1.78 : axe ? 1.42 : 1.63);
+    const width = d * (thrust ? .53 : axe ? 1.46 : .87);
+    gl.pushFxQuad(m.x,m.y,length,width,[...m.tone,.96],m.angle,33,m.index,t,false);
+    if (gl.qualityTier === 'low') return;
+    const count = m.critical || m.heavy ? 4 : 2;
+    for (let i=0; i<count; i++) {
+      const side = i%2 ? -1 : 1;
+      const wide = i>=2;
+      const chip = axe && !wide;
+      const angle = m.angle + side * (thrust ? .19 : axe ? .71 : .39) *
+        (1 + (wide ? .96 : 0) + reach*.37) + (axe ? 0 : .08);
+      const travel = d * (.33 + .54 * reach) * (wide ? .73 : 1);
+      const w = d * (chip ? .23 : wide ? .36 : .58) * (1-.49*t);
+      const h = d * (chip ? .112 : wide ? .056 : thrust ? .046 : .082);
+      gl.pushFxQuad(m.x+Math.cos(angle)*travel,m.y+Math.sin(angle)*travel+(chip ? d*t*(.48*t-.31) : 0),
+        w,h,[...(wide && m.critical ? GOLD : m.tone),force],angle+(chip ? side*2.42*t : 0),chip?39:38,t,i,false);
+    }
+  }
+
+  /** A glancing strike spreads round the incident side of the rim. If
+   * it gives way, flecks of enamel travel outwards from that same point.
+   * All the pieces share the shell's material pass. */
+  private reflect(gl: GlEngine, s: Shell, t: number, broken: boolean) {
+    const normal = (s.incoming ?? 0) + Math.PI;
+    const nx = Math.cos(normal), ny = Math.sin(normal);
+    const h = s.size;
+    const x = s.x + nx * h * .533, y = s.y + ny * h * .577;
+    const pulse = 1 - smooth(t * (broken ? 2.68 : 1.18));
+    if (pulse > .01) {
+      const length = h * (.36 + .48 * (1 - pulse));
+      gl.pushFxQuad(x,y,length,h*.193,[.17,.72,1,pulse],normal+Math.PI/2,70,pulse,1,false);
+    }
+    if (gl.qualityTier==='low') return;
+    for (const side of [-1,1]) {
+      if (!broken) {
+        const angle = normal + side * (.14 + t * (2.35 - t));
+        const reach = h * (.554 - .03 * Math.sin(t * Math.PI));
+        gl.pushFxQuad(s.x+Math.cos(angle)*reach,s.y+Math.sin(angle)*reach*1.09,h*.188,h*.067,
+          [.55,.94,1,1-smooth(t)],angle+Math.PI/2,64,0,0,false);
+      } else {
+        for (let i=0; i<2; i++) {
+          const lift=h*t*(.35+i*.18)*(1.52-t);
+          const tangent=h*side*t*(.71-i*.38);
+          gl.pushFxQuad(x+nx*lift-ny*tangent,y+ny*lift+nx*tangent+h*t*(.64*t-.38),
+            h*(.161-.073*i),h*(.058-.02*i),[.32,.86,1,1-smooth(t)],normal+side*(.38+i+4*t),64,0,0,false);
+        }
+      }
+    }
   }
 
   private debris(gl: GlEngine, m: Print): void {

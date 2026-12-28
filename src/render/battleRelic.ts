@@ -1,4 +1,5 @@
 import type { BattleEvent, TreasureTier } from '../types';
+import { splitField } from '../ui/battleLayout';
 import type { GlEngine } from './glEngine';
 import { lightMap, type LightMap } from './battleVision';
 import { GOLD, IVORY, TAU, PATH_CREST, add, bearing, drawCrest, span } from './battleBrush';
@@ -91,7 +92,7 @@ export class RelicCast {
   }
 
   private layout(width: number, height: number): void {
-    this.compact = width < 536 || width / height < 1.23;
+    this.compact = !splitField(width, height);
     this.x = width / 2;
     this.y = height * (this.compact ? .409 : .465);
     this.size = Math.max(72, Math.min(width * .34, height * .237, 237));

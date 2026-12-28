@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GlEngine } from '../../render/glEngine';
 import type { SettingsData } from '../../types';
+import { battleLayout } from '../battleLayout';
 import { BattlePresentation } from '../battlePresentation';
 
 // The presentation layer places numbers without reading browser geometry.
@@ -8,9 +9,19 @@ class Mark {
   properties:Record<string,string>={};
   style = { left:'', top:'', transform:'', setProperty:(key:string,value:string)=>{this.properties[key]=value;} };
   className = '';
-  classList = { toggle() {}, contains: (token: string) => this.className.split(/\s+/).includes(token) };
+  classList = {
+    toggle: (token: string, on: boolean) => {
+      const classes = new Set(this.className.split(/\s+/));
+      if (on) classes.add(token);
+      else classes.delete(token);
+      this.className = [...classes].join(' ');
+    },
+    contains: (token: string) => this.className.split(/\s+/).includes(token),
+  };
   dataset: Record<string, string> = {};
   textContent = '';
+  removed = false;
+  remove() { this.removed = true; }
   children: Mark[] = [];
   constructor(readonly tag:string) {}
   append(child:Mark|string) {
@@ -79,6 +90,76 @@ describe('shield contact callouts',()=>{
     expect(host.children[1].querySelector('small')?.textContent).toBe('传导 -74');
     expect(host.children[1].querySelector('small')?.dataset.true).toBe('1');
   });
+  it.each([[320,568],[568,320]])('keeps the heal, stun and full combo in one short row at %i', (width,height)=>{
+    const p=new BattlePresentation(),host=new Mark('div'),layer=host as unknown as HTMLElement;
+    p.layout=battleLayout(width,height,true);
+    const unitSlot=p.layout.coordinates('enemy',5),{ x, y }=unitSlot;
+    const anchor={x,y:y-p.layout.unitH*.19};
+    const c={...anchor,anchor,targetUid:'e_1',unitSlot,text:'',emphasis:'major' as const};
+    p.callout(layer,{...c,cls:'ft-heavy',value:'-18859'},width,height);
+    p.callout(layer,{...c,cls:'ft-crit',value:'-49924',label:'暴击'},width,height);
+    p.callout(layer,{...c,cls:'ft-heal',value:'+18506',label:'治疗'},width,height);
+    p.callout(layer,{...c,cls:'ft-status',label:'眩晕',emphasis:'minor'},width,height);
+    expect(host.children).toHaveLength(1);
+    const hit=host.children[0];
+    expect(hit.classList.contains('ft-side-by-side')).toBe(true);
+    expect(hit.querySelector('span')?.dataset.brief).toBe('2击共68783');
+    expect(hit.querySelector('b')?.textContent).toBe('-49924');
+    expect(hit.querySelector('em')?.textContent).toBe('疗 +18506');
+    expect(hit.querySelector('small')?.textContent).toBe('眩晕');
+    expect(parseFloat(hit.style.top)+25).toBeLessThan(y+7);
+    expect(parseFloat(hit.style.top)-25).toBeGreaterThan(y-48);
+    p.callout(layer,{...c,cls:'ft-buff',label:'攻击+18%',emphasis:'minor'},width,height);
+    expect(hit.querySelector('em')?.dataset.extra).toBe('攻击+18%');
+    expect(hit.classList.contains('ft-side-by-side')).toBe(false);
+  });
+  it.each([[390,844],[1280,720]])('keeps a fully blocked strike below the preceding HP strip at %i', (width,height)=>{
+    const p=new BattlePresentation(),host=new Mark('div'),layer=host as unknown as HTMLElement;
+    const layout=p.layout=battleLayout(width,height,false);
+    const unitSlot=layout.coordinates('enemy',4);
+    p.callout(layer,{x:unitSlot.x,y:unitSlot.y-54,unitSlot,cls:'ft-shield',text:'',targetUid:'e',
+      stroke:'basic',label:'护盾吸收',value:'16982',emphasis:'critical'},width,height);
+    for(let i=0;i<30;i++){
+      p.sync(null,{width,height} as GlEngine,{battleSpeed:1} as SettingsData,1/60);
+      const n=p.receiptFor('e')!;
+      const priorFoot=unitSlot.y+layout.unitH*.5-layout.pitch;
+      expect(n.y-n.lift-n.height*.5).toBeGreaterThan(priorFoot+6);
+      expect(n.y-n.lift+n.height*.5).toBeLessThan(unitSlot.y+layout.unitH*.5-22);
+    }
+  });
+  it.each([[320,568],[390,844],[844,390],[1440,810]])('keeps a preceding boon with its own healing wave at %i', (width,height)=>{
+    const p=new BattlePresentation(),host=new Mark('div'),layer=host as unknown as HTMLElement;
+    p.layout=battleLayout(width,height,false);
+    const unitSlot=p.layout.coordinates('player',1), {x,y}=unitSlot;
+    const c={x,y,unitSlot,text:'乘势',targetUid:'p_1',emphasis:'minor' as const};
+    p.callout(layer,{...c,cls:'ft-buff',label:'乘势'},width,height);
+    p.callout(layer,{...c,targetUid:'p_2',cls:'ft-buff',label:'乘势'},width,height);
+    const heal={...c,cls:'ft-heal',label:'治疗',value:'+7443',text:'治疗 +7443',
+      emphasis:'normal' as const,anchor:{x,y:y-p.layout.unitH*.16}};
+    p.callout(layer,heal,width,height);
+    expect(host.children[0].removed).toBe(true);
+    expect(host.children[1].removed).toBe(false);
+    expect(host.children[2].querySelector('b')?.textContent).toBe('+7443');
+    expect(host.children[2].querySelector('small')?.textContent).toBe('乘势');
+    p.beginAction();
+    p.callout(layer,{...heal,targetUid:'p_2'},width,height);
+    expect(host.children[3].querySelector('small')).toBeUndefined();
+    expect(host.children[1].removed).toBe(false);
+  });
+  it('keeps the effect name and amount through a narrow true-damage seal',()=>{
+    const p=new BattlePresentation(),host=new Mark('div'),layer=host as unknown as HTMLElement;
+    const anchor={x:420,y:190},c={...anchor,anchor,unitSlot:{x:420,y:201},text:'',targetUid:'e'};
+    const bonus={...c,cls:'ft-chain',label:'震岳崩岩',trueDamage:true,value:'-91455'};
+    p.callout(layer,{...c,cls:'ft-heavy',value:'-13570'},568,320);
+    p.callout(layer,bonus,568,320);
+    const short=host.children[0].querySelector('small');
+    expect(short?.textContent).toBe('震岳崩岩 -91455');
+    expect(short?.dataset.brief).toBe('-91455');
+    p.callout(layer,{...bonus,targetUid:'side',value:'-9504'},568,320);
+    expect(host.children[1].classList.contains('ft-inline-true')).toBe(true);
+    expect(host.children[1].querySelector('span')?.textContent).toBe('震岳崩岩');
+    expect(host.children[1].querySelector('b')?.textContent).toBe('-9504');
+  });
   it('pins an incoming counter to a live life-steal instead of moving it to the next rank',()=>{
     const host=new Mark('div'),layer=host as unknown as HTMLElement;
     const p=new BattlePresentation();
@@ -88,6 +169,16 @@ describe('shield contact callouts',()=>{
     expect(host.children).toHaveLength(1);
     expect(host.children[0].querySelector('em')?.textContent).toBe('扶摇反击 -4924');
     expect(host.children[0].querySelector('b')?.textContent).toBe('+19459');
+    p.callout(layer,{...base,cls:'ft-buff',text:'蓄势',label:'蓄势',emphasis:'minor'},1440,810);
+    const step=(dt:number)=>{
+      p.sync(null,{width:1440,height:810} as GlEngine,{battleSpeed:1} as SettingsData,dt);
+      return host.children[0].querySelector('em')?.textContent;
+    };
+    expect(step(.05)).toBe('扶摇反击 -4924');
+    expect(step(.86)).toBe('蓄势');
+    p.callout(layer,{...base,cls:'ft-adv',value:'-81',label:'扶摇反击',reflected:true},1440,810);
+    expect(step(.04)).toBe('扶摇反击 -5005');
+    expect(step(.78)).toBe('蓄势');
   });
   it('keeps a short back-row boon over its owner on a portrait board',()=>{
     const layer=new Mark('main');
@@ -150,6 +241,51 @@ describe('shield contact callouts',()=>{
     // to about 60 px high on entry and the plate begins around y=294.
     expect(centre-30).toBeGreaterThan(193+25);
     expect(centre+30).toBeLessThan(294);
+  });
+
+  it.each([[568,320],[844,390],[390,844],[1440,810]])('keeps shield absorption separate from the critical amount at %i', (width,height)=>{
+    const p=new BattlePresentation(),host=new Mark('div'),layer=host as unknown as HTMLElement;
+    const board=p.layout=battleLayout(width,height,false);
+    const unitSlot=board.coordinates('enemy',4);
+    const c={...unitSlot,unitSlot,anchor:unitSlot,targetUid:'target',text:'',readUntil:2};
+    p.callout(layer,{...c,cls:'ft-shield',label:'护盾吸收',value:'4801'},width,height);
+    p.callout(layer,{...c,cls:'ft-crit',label:'暴击 · 破盾 2199',value:'-1478',absorbed:2199},width,height);
+    const [guard,hit]=host.children;
+    expect(guard.removed).toBe(true);
+    expect(hit.querySelector('b')?.textContent).toBe('-1478');
+    const title=hit.querySelector('span')!;
+    expect(title.dataset.guard).toBe('暴击 · 破盾 · 抵7000');
+    expect(title.textContent).toBe(board.lane<153?'暴·破盾7000':title.dataset.guard);
+    expect(title.classList.contains('ft-ward-line')).toBe(board.lane<153);
+  });
+
+  it('fits an advantage hit and the exact shield break on the same narrow card',()=>{
+    const p=new BattlePresentation(),host=new Mark('div'),layer=host as unknown as HTMLElement;
+    const board=p.layout=battleLayout(568,320,false);
+    const unitSlot=board.coordinates('enemy',4);
+    p.callout(layer,{...unitSlot,unitSlot,anchor:unitSlot,targetUid:'target',text:'',readUntil:2,
+      cls:'ft-adv',label:'克制 · 破盾 50',value:'-6205',absorbed:50},568,320);
+    const [hit]=host.children;
+    expect(hit.querySelector('b')?.textContent).toBe('-6205');
+    expect(hit.querySelector('span')?.textContent).toBe('克·破盾50');
+  });
+
+  it.each([[568,320],[390,844],[1440,810]])('keeps both exact armour-conversion effects on the damaged boss at %i',(width,height)=>{
+    const p=new BattlePresentation(),host=new Mark('div'),layer=host as unknown as HTMLElement;
+    const board=p.layout=battleLayout(width,height,true);
+    const unitSlot=board.coordinates('enemy',4);
+    const c={...unitSlot,unitSlot,targetUid:'boss',text:''};
+    p.callout(layer,{...c,anchor:unitSlot,cls:'ft-heavy',value:'-9042'},width,height);
+    for(const label of ['霸体·转降攻破甲','攻击−20%','防御−15%']){
+      p.callout(layer,{...c,cls:'ft-status',text:label,label,emphasis:'minor'},width,height);
+    }
+    expect(host.children).toHaveLength(1);
+    const row=host.children[0].querySelector('small')!;
+    expect(row.textContent).toContain('霸体');
+    for(const label of ['攻击−20%','防御−15%']){
+      p.sync(null,{width,height} as GlEngine,{battleSpeed:1} as SettingsData,.76);
+      expect(row.textContent).toBe(label);
+    }
   });
 
   it('keeps non-turbo pinned callouts clear of the unit HP plate when unitSlot is provided (VIS-001)',()=>{

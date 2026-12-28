@@ -13,7 +13,10 @@ export function dewPose(f: MotionFrame) {
   const side = left ? -1 : 1;
   const size = action.strong ? wide ? Math.min(.171 * width, .27 * height) :
     Math.min(.361 * width, .216 * height) : Math.min(83 * scale, width * .217);
-  const shoulder = add(actor, -side * size * .39, -size * .56);
+  // The short cast keeps its bottle by the raised shoulder throughout.
+  // Leave the willow inclined towards the card, clear of the eyes.
+  const reach = action.strong ? size*.39 : Math.max(size*.917, (arena?.unitW??0)*.524);
+  const shoulder = add(actor, -side * reach, -size * (action.strong?.56:.631));
   const center = action.strong ? lerpPoint(shoulder, {
     x: width * (.5 - side * (wide ? .013 : .126)), y: height * (wide ? .412 : .369),
   }, reduced ? 1 : smooth(windup * 1.24)) : shoulder;

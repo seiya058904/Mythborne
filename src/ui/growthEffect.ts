@@ -34,6 +34,14 @@ function celestialMarks(option:GrowthRun,rank:number) {
 // at another location or purchasing again invalidates only the old receipt.
 export class GrowthEffect {
   private last?: {receipt:HTMLElement; at:number; major:boolean};
+  private timer=0;
+
+  clear() {
+    if(this.timer) clearTimeout(this.timer);
+    this.timer=0;
+    this.last=undefined;
+  }
+
   play(option:GrowthRun, rank:number, crossed:boolean) {
     const {gains}=option;
     const stage=document.querySelector('.exhibit');
@@ -71,8 +79,8 @@ export class GrowthEffect {
       const line=document.createElement('details');
       line.className='growth-record';
       const result=option.party.after-option.party.before;
-      line.innerHTML=`<summary>${chain?'连续'+option.count+'次':option.title} · ${levels}<strong>单卡 +${delta}</strong></summary>
-        <p>${option.rewards.length?option.rewards.join(' · ')+'　':''}${result?'全阵 +'+fmt(result):'全阵不变'}</p>
+      line.innerHTML=`<summary>${chain?'连续'+option.count+'次':option.title} · ${levels}<strong>单卡 ${delta}</strong></summary>
+        <p>${option.rewards.length?option.rewards.join(' · ')+'　':''}${result?'全阵 '+(result>0?'+':'')+fmt(result):'全阵不变'}</p>
         ${gainList(gains)}`;
       detail.querySelector('.caption')?.before(line);
     }
@@ -82,7 +90,7 @@ export class GrowthEffect {
     if(counter)receipt.prepend(counter);
     stage.append(receipt);
     this.last=quiet?undefined:{receipt,at,major:crossed};
-    setTimeout(()=>receipt.remove(),major?2860:2080);
+    this.timer=window.setTimeout(()=>{ receipt.remove(); this.last=undefined; this.timer=0; },major?2860:2080);
   }
 
   intensity() {

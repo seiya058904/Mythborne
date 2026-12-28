@@ -106,7 +106,8 @@ const basic:Partial<Record<CastId, Timbre>> = {
 const beats: Record<Beat, number> = {portrait:0,inscription:1,lift:2,release:3,contact:4};
 const dynamics = [.39,.323,.397,.418,.556];
 
-export type ScoreTrack = Pick<SkillTrack, 'cast'|'index'|'last'|'launchAt'|'windupAt'|'contactAt'|'awakened'>;
+export type ScoreTrack = Pick<SkillTrack, 'cast'|'index'|'last'|'launchAt'|'windupAt'|'contactAt'|'awakened'>
+  & Partial<Pick<SkillTrack, 'targetUid'|'waveOrder'>>;
 
 export function partAt(beat:Beat, track:ScoreTrack, speed:number) {
   if (speed===3) return;
@@ -168,8 +169,10 @@ export function partAt(beat:Beat, track:ScoreTrack, speed:number) {
 // Move only the contact transient forward. The same take can keep its lead-in
 // for a portrait or an extended charge.
 const attackCuts: Partial<Record<Timbre, number>> = {
-  wave:.169, gale:.115, glass:.123, silk:.066, crush:.052, snap:.042,
+  wave:.169, gale:.115, glass:.148, silk:.066, crush:.052, snap:.042,
   crack:.024, staff:.015, ice:.019, clap:.014, bolt:.013, blade:.019,
+  chime:.023, bowl:.015, qin:.008, dew:.015, fire:.016, air:.024,
+  quake:.016, thunder:.016, arc:.017, void:.029,
 };
 
 /** A rising breath should *finish* at release, even at double speed.

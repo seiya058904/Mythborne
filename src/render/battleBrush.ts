@@ -13,6 +13,7 @@ export const add = (p: Point, dx: number, dy: number): Point => ({ x: p.x + dx, 
 export const extend = (p: Point, angle: number, distance: number) => add(p, Math.cos(angle) * distance, Math.sin(angle) * distance);
 export const bearing = (a: Point, b: Point) => Math.atan2(b.y - a.y, b.x - a.x);
 export const span = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
+export const branchFlight = (i:number) => .29+.034*Math.min(i,3);
 
 // Hand off from the large invocation to individual, legible projectiles
 // in the space between the ranks. Do not move the camera's real target.

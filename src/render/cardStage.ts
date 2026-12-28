@@ -19,6 +19,14 @@ export function cardLayout(f:MotionFrame) {
   const show=smooth(windup*1.345);
   const center=lerpPoint(lerpPoint(home,point,.551),point,show);
   center.y-=Math.sin(show*Math.PI)*d*.166;
+  // The lotus, burner and flag stand on the lower rim of the altar.
+  // Raise their common origin, including the relay's furnace mouth.
+  if(!wide && up && a.support){
+    if(id==='guanyin'||id==='laojun'||id==='jiang_ziya'){
+      const front=f.arena?.coordinates('player',1).y??height*.54;
+      center.y-=Math.max(.167*d,Math.min(.284*d,a0+.707*d-front))*show;
+    }else if(id==='ao_bing')center.y-=d*.096*show;
+  }
   const flight=a.index?1:f.launch;
   const strike=a.phase==='approach'?0:1-smooth((a.time-a.contactAt)/.237);
   return {age,d,id,center,side,wide,up,flight,show,strike};

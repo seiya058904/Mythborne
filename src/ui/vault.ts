@@ -148,7 +148,7 @@ export class Vault {
   }
 
   private burst(host:MythborneApp, hex:string, rare:boolean) {
-    if (host.settings.reducedMotion) return;
+    if (host.reducedMotion) return;
     const rect=document.getElementById('showpiece-slot')?.getBoundingClientRect();
     if (!rect) return;
     const x=rect.x+rect.width/2, y=rect.y+rect.height/2;
@@ -182,7 +182,7 @@ export class Vault {
     this.displayTime+=dt;
     if (this.phase==='ripping') {
       if (this.ripProgress<1) {
-        this.ripProgress=Math.min(1,this.ripProgress+dt*(host.settings.reducedMotion?12:2.29));
+        this.ripProgress=Math.min(1,this.ripProgress+dt*(host.reducedMotion?12:2.29));
         host.sound.playRipScratch(this.ripProgress);
         return;
       }
@@ -190,7 +190,7 @@ export class Vault {
         host.sound.play('pack_explode',.66);
         this.burst(host,'#ffdb8b',false);
       }
-      this.dissolve+=dt*(host.settings.reducedMotion?5:1.81);
+      this.dissolve+=dt*(host.reducedMotion?5:1.81);
       if (this.dissolve>=1) this.reveal(host,0);
     } else if (this.phase==='revealing') {
       this.timer+=dt;
@@ -201,7 +201,7 @@ export class Vault {
         return;
       }
       const elapsed=this.timer-this.turnAt;
-      const t=Math.min(1,elapsed/(host.settings.reducedMotion ? .1 : item.rank>=4 ? .57 : .426));
+      const t=Math.min(1,elapsed/(host.reducedMotion ? .1 : item.rank>=4 ? .57 : .426));
       this.cardFlip=Math.PI*(.5+.5*Math.cos(Math.PI*t));
       if (!this.announced && t>=.5) {
         this.announced=true;
@@ -452,7 +452,7 @@ export class Vault {
         if(cue.textContent!==label)cue.textContent=label;
         if (progress>this.ripProgress) {
           host.sound.playRipScratch(progress);
-          if (!host.settings.reducedMotion) host.fx.spawnPackTearSparks(v.clientX,v.clientY,[1,.75,.34]);
+          if (!host.reducedMotion) host.fx.spawnPackTearSparks(v.clientX,v.clientY,[1,.75,.34]);
         }
         this.ripProgress=progress;
       };

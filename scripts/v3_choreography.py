@@ -106,9 +106,9 @@ PROBE = r"""async () => {
   a.makeChoreoCallbacks = () => {
     const cb = make(), dispatch = cb.onEventDispatched, print = cb.onFloatingText;
     const sound = cb.onAudioSfx;
-    cb.onAudioSfx = (kind,detail) => {
+    cb.onAudioSfx = (kind,detail,targetUid) => {
       if (kind==='shield') result.wardCues++;
-      sound(kind,detail);
+      sound(kind,detail,targetUid);
     };
     cb.onEventDispatched = e => {
       dispatch(e);

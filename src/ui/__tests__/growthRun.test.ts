@@ -1,15 +1,66 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { forecastGrowth, purchaseGrowth } from '../../engine/growth';
 import { createFreshSave } from '../../engine/saveManager';
 import { joinGrowth, type GrowthRun } from '../growthRun';
 import { cultivationButton, growthPanel } from '../growthPanel';
 import { fmt } from '../insignia';
+import { GrowthEffect } from '../growthEffect';
+import { PowerDisplay } from '../powerDisplay';
+
+afterEach(()=>vi.unstubAllGlobals());
 
 describe('growth feedback while tapping',()=>{
+  it.each(['view change','timeout'])('lands the actual amount on %s even with animation frames suspended',trigger=>{
+    const save=createFreshSave(0);
+    const q=forecastGrowth(save,'deity','nezha')!;
+    const gain=q.gains.find(g=>g.label==='战力')!;
+    const party={textContent:''},card={textContent:''};
+    const remove=vi.fn(), later=vi.fn();
+    vi.stubGlobal('window',{setTimeout:later});
+    vi.stubGlobal('matchMedia',()=>({matches:false}));
+    vi.stubGlobal('requestAnimationFrame',vi.fn());
+    vi.stubGlobal('cancelAnimationFrame',vi.fn());
+    vi.stubGlobal('document',{
+      querySelector:()=>({append:vi.fn()}),
+      querySelectorAll:(s:string)=>[s==='[data-squad-total]'?party:card],
+      createElement:()=>({
+        setAttribute:vi.fn(),style:{setProperty:vi.fn()},isConnected:true,remove,
+        querySelector:()=>({classList:{add:vi.fn()},replaceChildren:vi.fn()}),
+      }),
+    });
+    const power=new PowerDisplay();
+    power.change({save,settings:{reducedMotion:false},sound:{playPower:vi.fn()},showToast:vi.fn()},
+      q.party.before,q.party.after,q.title,q);
+    expect(party.textContent).toBe(fmt(q.party.before));
+    expect(card.textContent).toBe(fmt(gain.before));
+    if(trigger==='timeout')later.mock.calls[0][0]();
+    else power.settle();
+    expect(party.textContent).toBe(fmt(q.party.after));
+    expect(card.textContent).toBe(fmt(gain.after));
+    expect(remove).toHaveBeenCalledTimes(1);
+  });
   for (const [kind,id,steps] of [
     ['deity','nezha',[9,10,11,12]],
     ['treasure','fantian_yin',[4,5,6,8]],
   ] as const) {
+    it(`shows exactly one sign on the ${kind} receipt`,()=>{
+      const s=createFreshSave(0);
+      const run=joinGrowth(forecastGrowth(s,kind,id)!);
+      const gain=run.gains.find(g=>g.label==='战力')!;
+      const before=vi.fn();
+      const stage={append:vi.fn()};
+      const detail={querySelector:()=>({before})};
+      vi.stubGlobal('window',{setTimeout:()=>0});
+      vi.stubGlobal('document',{
+        body:{classList:{contains:()=>true}},
+        createElement:()=>({setAttribute:vi.fn()}),
+        querySelector:(q:string)=>q==='.exhibit'?stage:detail,
+      });
+      new GrowthEffect().play(run,1,false);
+      const html=before.mock.calls[0][0].innerHTML;
+      expect(html).toContain(`单卡 +${fmt(gain.after-gain.before)}`);
+      expect(html).not.toMatch(/[+−-]{2}\d/);
+    });
     it(`distinguishes the missing amount from the full ${kind} purchase cost`,()=>{
       const s=createFreshSave(0);
       s.gold=1;

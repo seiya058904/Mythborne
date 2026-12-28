@@ -2,6 +2,7 @@
 import base64
 import json
 import sys
+import time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from v3_film import local_web
@@ -22,7 +23,13 @@ DRAW = """async () => {
  capture('title');
  const stage=a.campaign.current(a.save);
  await g.prepareRealm?.(stage.scene);
+ const previous=a.battleState;
  a.startBattle(stage,3201);
+ const deadline=performance.now()+18000;
+ while(!a.battleState || a.battleState===previous || !a.arrival) {
+   if(performance.now()>deadline)throw Error('battle entry timeout');
+   await new Promise(resolve=>setTimeout(resolve,25));
+ }
  a.arrival.finish();
  a.time=3.45; a.portraitTime=2.65;
  a.normPtrX=.18; a.normPtrY=.24;
@@ -60,7 +67,15 @@ def sample(web, folder, w, h):
         p=b.new_page(viewport={'width':w,'height':h})
         p.add_init_script("""localStorage.setItem('mythborne_settings_v1','{"quality":"high"}')""")
         p.goto(host)
-        p.wait_for_function('window.__MYTHBORNE__?.gl?.isReady()')
+        # The offline package forbids eval. Playwright's string predicate
+        # uses it, so poll the page directly without relaxing the policy.
+        def ready(condition, timeout=30000):
+            end = time.monotonic() + timeout / 1000
+            while not p.evaluate('()=>!!('+condition+')'):
+                if time.monotonic() > end:
+                    raise TimeoutError(condition)
+                p.wait_for_timeout(60)
+        ready('window.__MYTHBORNE__?.gl?.isReady()')
         def click(sel):
             p.locator(sel+':visible').first.click()
         click('[data-open-modal=settings]')
@@ -70,10 +85,10 @@ def sample(web, folder, w, h):
             click('[data-import="1"]')
         chooser.value.set_files('docs/Mythborne-V5-Endgame.json')
         click('[data-accept]')
-        p.wait_for_function('__MYTHBORNE__.save.slotIndex===1')
+        ready('__MYTHBORNE__.save.slotIndex===1')
         click('[data-nav=campaign]')
         p.wait_for_selector('#btn-launch-battle:visible')
-        p.wait_for_function('''__MYTHBORNE__.gl.battleAssetsLoaded && !!__MYTHBORNE__.battleMod &&
+        ready('''__MYTHBORNE__.gl.battleAssetsLoaded && !!__MYTHBORNE__.battleMod &&
             !!__MYTHBORNE__.settlementMod && __MYTHBORNE__.presentation.studies.has("ui/oaths/pangu_awakened.webp")''',timeout=60000)
         images=p.evaluate(DRAW)
         for k,v in images.items():

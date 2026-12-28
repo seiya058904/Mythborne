@@ -5,19 +5,32 @@ import { arcPoint, Cards } from './cardStage';
 import { cardWard } from './cardWards';
 import { hunt } from './cardHunt';
 import { qinChord } from './battleMysteries';
-import { stormFront } from './battleThunder';
+import { stormFront, wingJoints } from './battleThunder';
 
 type Direction = (b:Cards)=>void;
 
+function rearCaster(b:Cards) {
+  const {frame:{arena,home},layout:{wide,up}}=b;
+  if(wide||!arena)return false;
+  const front=up?arena.coordinates('player',1):arena.coordinates('enemy',4);
+  return Math.abs(home.y-front.y)>arena.pitch*.5;
+}
+
 function divination(b:Cards){
-  const {frame:f,layout:{id,age,center,d,side,strike,flight}}=b;
+  const {frame:f,layout:{id,age,center,d,side,strike,flight,wide}}=b;
   const i=f.action.index;
   const rise=add(center,0,-d*(.187+.08*f.windup));
+  if(!wide){
+    // Hold the upper register beside the player's eye line. The string
+    // bed or open book stays beneath the hands.
+    rise.x+=(f.home.x<f.width*.43?1:-1)*d*.324;
+    rise.y-=d*.124;
+  }
   const w=d*(.697+.167*f.windup-.078*flight);
   const p=lerpPoint(center,f.target,smooth(f.launch));
   if(id==='fuxi'){
     const z=age*1.142;
-    const qin=add(center,0,d*.106);
+    const qin=add(center,0,d*(wide?.106:.143));
     b.item(1,rise,w*.796,z,.966,.42);
     b.item(0,qin,w*1.213,-side*.088);
     const pluck=add(qin,w*side*(.208-.069*(i%6)),w*(-.155+.03*(i%6)));
@@ -25,10 +38,13 @@ function divination(b:Cards){
     qinChord(b,pluck,w,b.alpha);
     if(strike&&!f.action.volley)b.item(1,f.target,d*(.38-.135*strike),-z,.811*strike,.56);
   }else{
-    const rest=add(center,0,.218*d);
+    // Foreshorten the open leaves between the two rows when viewed
+    // from behind the front line. Keep the full width of the binding.
+    const far=rearCaster(b);
+    const rest=add(center,0,(far?.134:.218)*d);
     const creature=add(rise,0,d*(.142-.173*f.windup));
     b.plate('companions',2,creature,w*.927*side,side*.075*Math.sin(age*3));
-    b.item(11,rest,w*(.31+.743*f.windup),-.066*side,1,.23,w*.858);
+    b.item(11,rest,w*(.31+.743*f.windup),-.066*side,1,.23,w*(far?.61:.858));
     b.glow('jade',add(rest,0,-w*.112),w*.826,0,.618,w*.422);
     const flock=lerpPoint(creature,p,smooth(f.launch));
     flock.y-=d*.306*Math.sin(f.launch*Math.PI);
@@ -43,7 +59,7 @@ function chariot(b:Cards){
   const dash=smooth(flight*1.347);
   const w=d*(.808+.223*f.windup);
   const x=side*w*((wide?.367:.221)*(dash-.723)-strike*.044);
-  const axle=add(center,x,Math.sin(age*18)*.012*w);
+  const axle=add(center,x,w*(Math.sin(age*18)*.012+(wide||rearCaster(b)?0:.147)));
   const back=add(axle,-side*w*.379,w*.143);
   const jaw=add(axle,side*w*.453,w*.025);
   b.trail('flame',extend(back,0,-w*.74*side),add(back,-side*w*.3,-w*.067),back,w*.519,.88);
@@ -67,14 +83,18 @@ function thunder(b:Cards){
   const {action:a,target}=f;
   const sign=a.index%2?-1:1;
   const source=add(center,0,-d*(.182+.269*f.windup-.314*flight));
+  if(!wide&&id==='yuanshi')source.y-=d*(.038+.211*flight);
   const blow=smooth(f.launch);
   if(id==='leizhenzi'){
     // The two painted wings foreshorten as they beat down.
     const span=d*(.882+.342*f.windup);
     const fold=Math.sin(age*11.54);
-    const joint=add(source,0,fold*d*.044);
-    b.item(6,joint,span*(.923-.102*fold),side*.127*Math.cos(age*5),1,.479,span*(.765+.327*fold));
-    if(a.volley)return stormFront(b,joint,span*.5,b.alpha);
+    // Keep the flight feathers above both adjacent portraits on release.
+    const joint=add(source,0,d*(fold*.044-(wide?0:.094+.208*flight)));
+    const w=span*(.923-.102*fold), h=span*(.765+.327*fold), roll=side*.127*Math.cos(age*5);
+    b.item(6,joint,w,roll,1,.479,h);
+    if(a.volley)return stormFront(b,joint,b.alpha,wingJoints(joint,w,h,roll));
+    if(a.phase!=='approach'&&!a.strikesUnit())return;
     const cloud=add(target,-side*sign*d*.139,-d*.794);
     const split=lerpPoint(joint,cloud,smooth(f.launch*2));
     b.ray('bolt',joint,split,d*.317,.873);
@@ -86,7 +106,7 @@ function thunder(b:Cards){
     for(const s of [-1,1]){
       const attacking=sign===s;
       const w=d*(attacking?.881:.64);
-      const head=add(source,d*side*(.037-.184*s),d*.211*s);
+      const head=add(source,d*side*(.037-(wide?.184:.117)*s),d*(wide?.211*s:.152*s-.113));
       const path=arcPoint(head,target,attacking?blow:0,s*d*.267);
       const dir=bearing(head,target)-s*side*(1-blow)*.926;
       const beast=add(path,-side*w*.152,0);
@@ -98,7 +118,7 @@ function thunder(b:Cards){
   }else{
     const standard=add(source,-side*d*.123,0);
     b.item(9,standard,side*d*.881,side*(.127*Math.sin(age*6)-.198),1,.372);
-    if(a.volley)return stormFront(b,standard,d*.44,b.alpha);
+    if(a.volley)return stormFront(b,standard,b.alpha);
     const overhead=add(target,0,-d*(wide||up?.736:.529));
     const move=smooth(f.launch*1.91);
     const slam=smooth((f.launch-.383)/.617);
@@ -131,7 +151,7 @@ function swordGate(b:Cards){
   const {frame:f,layout:{center,d,side,age,wide,up}}=b;
   const {action:a,target}=f;
   const i=a.index;
-  const gate=add(center,-side*d*.094,-d*.074);
+  const gate=add(center,wide?-side*d*.094:0,-d*(wide?.074:.147));
   b.item(13,gate,d*(.671+.211*f.windup),0,1,.24);
   const port=add(gate,0,.071*d);
   b.glow('void',port,d*.527,-age*1.534,.61,d*.478);
@@ -141,7 +161,7 @@ function swordGate(b:Cards){
   for(let j=3;j>=0;j--){
     const n=(i+j)%4;
     const t=n-1.5;
-    const root=add(port,wide?0:t*d*.115,wide?t*d*.115:0);
+    const root=add(port,wide?0:Math.sign(t)*d*(.128+Math.abs(t)*.074),wide?t*d*.115:0);
     const active=j===0, returning=j===3&&i>0;
     const aim=returning?a.previousPoint??target:target;
     const k=active?smooth(f.launch**(Math.abs(t)>1?1.14:.87))*(1-recall):
@@ -176,12 +196,12 @@ function tide(b:Cards){
 }
 
 function constraint(b:Cards){
-  const {frame:f,layout:{center,d,age,flight,strike}}=b;
+  const {frame:f,layout:{center,d,age,flight,strike,wide}}=b;
   const k=smooth(flight);
   const head=add(f.target,0,-(f.arena?.unitW??d*.421)*.217);
   const lift=arcPoint(center,head,k,d*.541);
   const width=d*(.873+.113*f.windup-.518*smooth((k-.467)/.533)-.079*strike);
-  b.glow('gold',lift,width*1.113,age*2.633,.756);
+  b.glow('gold',lift,width*1.113,age*2.633,.756,wide?width*1.113:width*.495);
   b.ray('heaven',add(lift,0,-d*.671),lift,width*.659,k);
   for(let i=2;i>=0;i--){
     const bias=Math.sin(flight*Math.PI)*i;
@@ -221,6 +241,7 @@ export function drawCardSkill(gl:GlEngine,f:MotionFrame){
     ? {...f,fade:1-smooth((a.time-a.contactAt-a.waveAt(f.receivers.length-1))/.216)}
     : forkFrame(f));
   if(b.alpha<.006)return;
+  if(b.layout.strike && !a.support && !a.strikesUnit())b.layout.strike=0;
   gl.beginFxBatch();
   directions[b.layout.id](b);
   gl.flushFxBatch(f.action.time,false);

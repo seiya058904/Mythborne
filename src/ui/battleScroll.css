@@ -7,7 +7,7 @@
   --paper:min(92vw,max(534px,63vw),1010px);
   pointer-events:none; position:absolute; bottom:calc(var(--dock-h)*.18); left:50%;
   width:var(--paper); height:var(--tall); z-index:14;
-  transform:translate(-50%,calc((1 - var(--rise))*16%)); opacity:var(--rise);
+  transform:translateX(-50%);
   will-change:transform,opacity;
   color:#fff1d1; white-space:nowrap; text-shadow:0 2px 2px #050b10;
   font:500 var(--text)/1.25 var(--font-display);
@@ -27,7 +27,6 @@
 .action-spool::after {
   content:""; position:absolute; left:30%; right:12%; top:50%; height:82%;
   transform:translateY(-50%); z-index:-1;
-  opacity:calc(.06 + var(--strike)*.19);
   background:var(--inks) var(--glint,.4%) .4% / 625% 625% no-repeat;
 }
 .action-face {
@@ -36,9 +35,7 @@
   background:#282321; box-shadow:0 0 0 2px #543219,0 0 0 3px #bc8d42,0 3px 8px #0009;
 }
 .action-face .artwork { width:136%; margin:-13% -18%; }
-.action-caster {
-  position:relative; transform:rotate(calc((1 - var(--rise))*-8deg)) scale(calc(.88 + .12*var(--rise)));
-}
+.action-caster { position:relative; }
 .action-caster::before {
   content:""; position:absolute; inset:-16%;
   background:var(--aureoles) 100% 0 / 201.9% 206.2% no-repeat;
@@ -55,7 +52,6 @@
 .action-word span { color:#eed9af; font-size:max(12px,.82em); }
 .action-word strong {
   font:400 min(2em,calc(10.2em / var(--length)))/1.2 var(--brush);
-  transform:translateX(calc(-.32em*(1 - var(--rise))));
 }
 .major .action-word strong { color:#ffdb77; text-shadow:0 2px #6e2208,0 0 8px #ff7c2059; }
 .action-path {

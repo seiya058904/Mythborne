@@ -16,7 +16,7 @@ export function paintOmen(gl:GlEngine,f:MotionFrame) {
   const unit=f.arena?.unitH??112*f.scale;
   const k=smooth(f.launch), open=a.index?1:k;
   const land=smooth((a.time-a.contactAt)/.27);
-  const echo=a.phase==='approach'?0:1-land;
+  const echo=a.phase==='approach'||!a.support&&!a.strikesUnit()?0:1-land;
   const pulse=windup*(1-recover);
   const foot=add(aim,0,unit*.39);
   const weight=a.strong?1:.47;

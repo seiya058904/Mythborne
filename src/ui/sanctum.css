@@ -72,8 +72,11 @@
   filter:drop-shadow(0 5px 6px #120609bf); text-shadow:0 2px 0 #711607,0 3px 6px #7f1f0e;
   padding-top:6.3%;
 }
-.title-stage .enter-world:hover:enabled { filter:brightness(1.16) drop-shadow(0 0 12px #e09b4a6c); }
-.title-stage .enter-world:active:enabled { transform:translateY(2px) scale(.971); }
+.title-stage .enter-world:is(:hover,:focus-visible):enabled {
+  filter:drop-shadow(0 0 6px #f5b856bd); color:#ffffeb;
+  text-shadow:0 2px 0 #711607,0 3px 6px #7f1f0e,0 0 16px #ffd378cf;
+}
+.title-stage .enter-world:is(:active,.touch-pressed):enabled { filter:brightness(1.22); }
 .home-commands .enter-world span { font:400 min(3.3vw,5.75vh)/1 var(--brush); letter-spacing:.16em; padding-left:.16em; }
 .home-commands .enter-world small { color:#ffdf9b; font-size:var(--stage-type); line-height:1.36; letter-spacing:.13em; }
 .home-links { display:grid; grid-template-columns:repeat(3,1fr); padding-inline:1.7%; gap:5%; }
@@ -118,8 +121,14 @@
   background:linear-gradient(90deg,transparent,#deaf68bb 38% 62%,transparent);
 }
 .showpiece-switch button.quiet { width:max(44px,3em); height:max(40px,3em); color:var(--silk); filter:drop-shadow(0 1px 3px #351604); }
-.showpiece-switch button.quiet:is(:hover,:focus-visible) { color:var(--moon); transform:scale(1.14); }
-.showpiece-switch button.quiet:active { transform:scale(.91); }
+.showpiece-switch button.quiet:is(:hover,:focus-visible) { color:var(--moon); }
+@media(prefers-reduced-motion:no-preference) {
+  body:not(.calm) :is(.showpiece-switch .sigil,.title-stage .enter-world>*) { transition:scale .14s ease-out; }
+  body:not(.calm) .showpiece-switch button.quiet:is(:hover,:focus-visible) .sigil { scale:1.14; }
+  body:not(.calm) .showpiece-switch button.quiet:is(:active,.touch-pressed) .sigil { scale:.91; transition-duration:45ms; }
+  body:not(.calm) .title-stage .enter-world:is(:active,.touch-pressed)>* { scale:.971; transition-duration:45ms; }
+  body:not(.calm) .home-links button:is(:active,.touch-pressed) .ornate { transform:scale(.966); transition-duration:45ms; }
+}
 .showpiece-switch .quiet:last-child .sigil { transform:scaleX(-1); }
 .showpiece-switch .sigil { width:1.4em; height:1.4em; }
 #title-showcase-label { min-width:10.9em; display:grid; text-shadow:inherit; }

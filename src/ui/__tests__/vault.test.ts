@@ -127,7 +127,7 @@ it('keeps the collection, hand and battle plates in the same order',()=>{
 it('turns exactly one more card per advance and announces each prize at mid-flip',()=>{
   const vault=new Vault();
   const sound=vi.fn();
-  const host={settings:{reducedMotion:true,fastReveal:false},sound:{playTreasureReveal:sound},
+  const host={reducedMotion:true,settings:{reducedMotion:false,fastReveal:false},sound:{playTreasureReveal:sound},
     renderUi:vi.fn()} as unknown as MythborneApp;
   vault.phase='revealing';
   vault.items=['kaiti_axe','chaos_bell'].map(id=>({kind:'treasure',id,name:TREASURES[id].name,

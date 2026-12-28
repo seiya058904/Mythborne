@@ -83,7 +83,7 @@ export class AscensionRite {
   private sceneRoot?:HTMLElement;
   private count?:PowerDigits;
   private nextTone=0;
-  private readonly reduced:boolean;
+  private reduced:boolean;
   private readonly unveiling:boolean;
 
   constructor(readonly id:string,s:SaveSlotData,readonly mode: Scene,calm:boolean){
@@ -257,6 +257,11 @@ export class AscensionRite {
     this.offering=null;
     this.sceneRoot?.classList.add('settled');
     this.count?.at(1);
+  }
+
+  setReducedMotion(reduced:boolean) {
+    this.reduced=reduced;
+    if (reduced && this.unveiling && !this.jump) this.skip();
   }
 
   back(host:MythborneApp){

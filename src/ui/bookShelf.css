@@ -84,7 +84,9 @@
 .mini-art {
   position:relative; width:100%; aspect-ratio: .856; margin-bottom:2px; isolation:isolate;
   border:1px solid color-mix(in srgb,var(--tier) 52%,#806644);
-  background:radial-gradient(ellipse at 50% 36%,color-mix(in srgb,var(--tier) 31%,#0c1618),#070f14 79%);
+  /* Keep a shared vignette over the tier color. Each item can reuse the
+     same gradient paint while retaining the original colored center. */
+  background:radial-gradient(ellipse at 50% 36%,#070f1400,#070f14 79%),color-mix(in srgb,var(--tier) 31%,#0c1618);
   box-shadow:inset 0 0 0 2px #0e0b08,0 3px 6px #010809;
 }
 .mini-art::before,.mini-art::after {
@@ -94,7 +96,9 @@
 .mini-art::after { inset:auto -2px -2px auto; transform:rotate(.5turn); }
 .cameo { position:absolute; inset:1.5px; display:grid; place-items:center; overflow:hidden; z-index:-1; }
 .cameo .artwork { width:98%; position:absolute; filter:drop-shadow(0 2px 2px #01070a); transition:transform .29s; }
-[data-register=deity] .cameo .artwork { width:108%; top:-3%; }
+/* A full-bleed canvas already covers the cropped window. Keep the cast
+   shadow for cut-out treasure and manuscript silhouettes only. */
+[data-register=deity] .cameo .artwork { width:108%; top:-3%; filter:none; }
 [data-register=treasure] .cameo .artwork { width:95%; }
 .specimen .ordinal,.specimen .installed,.ready-actions,.pin-mark {
   position:absolute; display:flex; align-items:center; justify-content:center; gap:.15em; font-size:max(12px,.8em); line-height:1.23;
@@ -229,7 +233,6 @@
 .enlightened.神品 .mini-art {border-image:linear-gradient(135deg,#f4a734,#fff2bd,#58ccb8,#e9a332) 1;}
 @media(prefers-reduced-motion:no-preference){
  body:not(.calm) .enlightened:is(:hover,:focus-visible,[aria-pressed=true]) .cameo::after {animation:leaf-light .63s ease-out both}
- body:not(.calm) .specimen:active .mini-art {scale:.962;}
 }
 @keyframes leaf-light { to {background-position:-49% 0} }
 
@@ -269,4 +272,22 @@
   .shelf-head>span { padding:1px 7px; background:#091f1ee0; border-color:#c49d5a60; }
   .shelf-head .dao-stock { color:#8ff5da; margin-left:.32em; }
   .shelf-head .dao-stock .dao-gem { display:none; }
+}
+
+/* Keep the compact register's layout and scroll position between page turns.
+   Skip its descendants (including keyboard navigation) while the dossier is
+   open. Move the painted cover, too, out of the portrait observer's viewport.
+   Older engines retain collection.css's display:none fallback. */
+@supports (content-visibility:hidden) {
+  @media(max-width:900px),(max-height:555px) and (orientation:landscape) {
+    .workbench.collection .catalogue {
+      position:absolute; inset:5px 5px 5px 0; width:calc(100% - 5px); margin:auto;
+    }
+    .workbench.collection.view-detail .catalogue {
+      display:block; content-visibility:hidden; transform:translateX(-120vw);
+    }
+  }
+  @media(max-height:555px) and (orientation:landscape) {
+    .workbench.collection.view-detail .catalogue { display:grid; }
+  }
 }

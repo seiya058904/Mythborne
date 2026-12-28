@@ -12,10 +12,59 @@ const ring = `<svg viewBox="-40 -40 80 80" width="100%" height="100%" fill="none
   </g>
 </svg>`;
 
+let releaseSurface:(()=>void)|undefined;
+const draggedKeys=new WeakSet<Element>();
+
+/** Browsers can emit a click after a captured drag, or skip it. Arm only
+ * until that click or the next physical press. Keep keyboard clicks live. */
+export function bindDragClick(key:HTMLElement) {
+  key.addEventListener('click',event=>{
+    if(!event.detail || !draggedKeys.delete(key))return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  },true);
+  return (suppress:boolean)=>{
+    if(suppress)draggedKeys.add(key);
+    else draggedKeys.delete(key);
+  };
+}
+
+/** Touch browsers can wait until compatibility mousedown to match :active.
+ * Give a held key a surface immediately. Never take capture from a drag or
+ * intercept native scroll, which releases the surface via pointercancel. */
+export function pressSurface(event:PointerEvent) {
+  if(!event.isPrimary || event.button!==0 || event.pointerType==='mouse')return;
+  releaseSurface?.();
+  if(!(event.target instanceof Element))return;
+  const key=event.target.closest('button:enabled');
+  if(!key?.closest('.title-stage,.court,.collection,.campaign,.vault,.harvest,.destiny,.paper-modal,.battle-controls') ||
+     key.matches('.hand-card,#showpiece-slot,.battle-unit-ov'))return;
+  const controller=new AbortController();
+  const options={capture:true,passive:true,signal:controller.signal};
+  const release=()=>{
+    key.classList.remove('touch-pressed');
+    controller.abort();
+    releaseSurface=undefined;
+  };
+  const finish=(e:PointerEvent)=>{if(e.pointerId===event.pointerId)release();};
+  key.classList.add('touch-pressed');
+  releaseSurface=release;
+  window.addEventListener('pointerup',finish,options);
+  window.addEventListener('pointercancel',finish,options);
+  window.addEventListener('lostpointercapture',e=>{
+    if(e.target===key || !key.isConnected)finish(e);
+  },options);
+  window.addEventListener('keydown',e=>{if(e.key==='Escape')release();},options);
+  window.addEventListener('blur',release,options);
+  window.addEventListener('resize',release,options);
+  window.addEventListener('pagehide',release,options);
+  document.addEventListener('visibilitychange',release,options);
+}
+
 export function touchSeal(event: MouseEvent) {
   if (!event.detail || event.button !== 0 || !(event.target instanceof Element)) return;
   const key = event.target.closest('button:enabled');
-  if (!key || key.matches('.hand-card,#showpiece-slot,.battle-unit-ov,[data-step]')) return;
+  if (!key || draggedKeys.has(key) || key.matches('.hand-card,#showpiece-slot,.battle-unit-ov,[data-step]')) return;
   if (document.body.classList.contains('calm') || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
   const stamp=document.createElement('span');
   const major=key.matches('.imperial,.enter-world,[data-show],[data-nav]');

@@ -20,7 +20,7 @@ interface Particle {
   gravity: number;
   seed: number;
   color: [number, number, number, number];
-  kind: 'spark' | 'star' | 'shard';
+  kind: 'spark' | 'star' | 'shard' | 'streak';
   additive: boolean;
 }
 
@@ -125,6 +125,7 @@ export interface ActivePropFx {
 }
 
 const MAX_PARTICLES = 420;
+const PARTICLE_DRAG = -Math.log(.28);
 const MAX_RINGS = 34;
 const MAX_BEAMS = 26;
 const MAX_SLASHES = 28;
@@ -158,6 +159,7 @@ export class FxSystem {
     return this._impacts;
   }
   private particles: Particle[] = [];
+  private readonly particleTint: Particle['color'] = [0,0,0,0];
   private rings: RingFx[] = [];
   private beams: BeamFx[] = [];
   private slashes: InkSlashFx[] = [];
@@ -202,7 +204,14 @@ export class FxSystem {
       this.slashes, this.clips, this.shockwaves]) list.forEach(move);
     for (const tm of this.treasureManifests) tm.reflow(p, width, height);
     for (const tablet of this.tablets) tablet.reflow(p,width,height);
-    for (const p of this.rings) { p.r0 *= scale; p.r1 *= scale; }
+    for (const p of this.particles) {
+      p.size *= scale;
+      p.vx *= scale;
+      p.vy *= scale;
+      p.gravity *= scale;
+    }
+    for (const p of this.rings) { p.r0 *= scale; p.r1 *= scale; p.thick *= scale; }
+    for (const p of this.beams) p.width *= scale;
     for (const p of [...this.lights, ...this.flames]) p.r *= scale;
     for (const p of [...this.slashes, ...this.clips]) { p.w *= scale; p.h *= scale; }
     for (const p of [...this.beams, ...this.props]) {
@@ -366,31 +375,38 @@ export class FxSystem {
     size = 7,
     life = 0.55,
     gravity = 160,
-    kind: 'spark' | 'star' | 'shard' = 'spark',
+    kind: Particle['kind'] = 'spark',
     additive = true,
+    axis = 0,
   ): void {
     const maxPool = this.compactViewport ? 220 : MAX_PARTICLES;
     const densityScale = this.reducedMotion || this.turbo || this.particles.length > maxPool - 40
       ? 0.35
       : this.compactViewport && this.particles.length > 64 ? 0.68 : 1;
     const cap = densityScale < 1 ? Math.max(1, Math.ceil(count * densityScale)) : count;
+    const tint: Particle['color'] = [...color];
+    if (kind === 'streak' && (this.reducedMotion || this.turbo)) kind = 'shard';
+    const streak = kind === 'streak';
     for (let i = 0; i < cap; i++) {
       if (this.particles.length >= maxPool) break;
-      const ang = Math.random() * Math.PI * 2;
-      const spd = speed * (0.35 + Math.random() * 0.85);
+      // Stratify the fan so even a compact burst has a leading edge and
+      // a trailing flank. The fastest chips leave along the tool's path.
+      const lane = streak ? (i + .17 + Math.random() * .66) / cap - .5 : 0;
+      const ang = streak ? axis + lane * 2.24 : Math.random() * Math.PI * 2;
+      const spd = speed * (streak ? .79 - .63 * Math.abs(lane) + Math.random() * .47 : .35 + Math.random() * .85);
       this.particles.push({
         x: x + (Math.random() - 0.5) * 14,
         y: y + (Math.random() - 0.5) * 14,
         vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - (gravity > 0 ? 45 : 0),
+        vy: Math.sin(ang) * spd - (gravity > 0 && !streak ? 45 : 0),
         size: size * (0.7 + Math.random() * 0.65),
-        rot: Math.random() * Math.PI * 2,
-        vr: (Math.random() - 0.5) * 8,
+        rot: streak ? ang - Math.PI * .5 : Math.random() * Math.PI * 2,
+        vr: (Math.random() - 0.5) * (streak ? 2.6 : 8),
         t: 0,
         life: life * (0.65 + Math.random() * 0.5),
         gravity,
         seed: Math.random() * 100,
-        color: [...color],
+        color: tint,
         kind,
         additive,
       });
@@ -557,35 +573,39 @@ export class FxSystem {
   // BESPOKE SIGNATURE COMBAT & MYTHIC VFX CHOREOGRAPHY
   // ============================================================================
 
-  /** Beat 1: Plays perspective Bagua rune floor charge-up + colored HD-2D GroundLight pool + inward convergence motes! */
-  public playChargeAura(x: number, y: number, color: [number, number, number], isExclusive = false): void {
-    const footY = y + 26;
-    // Perspective-foreshortened Bagua rune ring beneath caster's feet!
-    this.spawnRing(x, footY, 106, 26, [color[0], color[1], color[2], 0.92], 0.44, 6, true, true, 0.46);
-    this.spawnRing(x, footY, 22, isExclusive ? 124 : 98, [1.0, 0.90, 0.52, isExclusive ? 0.85 : 0.62], 0.52, 4, true, true, 0.46);
-    // Colored ambient GroundLight pool illuminating surrounding Xuanmo flagstones!
-    this.spawnLight(x, footY, isExclusive ? 156 : 126, [color[0], color[1], color[2], isExclusive ? 0.62 : 0.48], 0.66, true);
-    // Calligraphic Xuanmo ink brush halo beneath caster for mythic majesty
-    this.spawnSlash(x, y + 8, 138, 40, -0.18, [0.06, 0.05, 0.11, 0.78], 5, 0.48, false);
-    // Inward-converging star motes gathering toward caster!
+  /** Contract the sigil under the actor while its reflection runs out along the ground. */
+  public playChargeAura(x: number, y: number, color: RGB, isExclusive = false, unitH = 126): void {
+    const h = Math.min(unitH, 164), foot = y + .398 * unitH;
+    const dye: Particle['color'] = [...color, .92];
+    this.spawnRing(x, foot, h*.68, h*.205, dye, .44, Math.max(4,h*.044), true, true, .304);
+    this.spawnRing(x, foot, h*.16, h*(isExclusive?.751:.65), [1,.90,.52,isExclusive?.85:.62], .52, 4, false, true, .304);
+    this.spawnLight(x, foot, h*(isExclusive?1.15:1.04), [...color,isExclusive?.62:.48], .66, true);
+    this.spawnSlash(x, foot-h*.03, h*1.073, h*.192, -.08, [.06,.05,.11,.71], 5, .48, false);
+
+    // Stars rise from the same ground plane. Solve for velocity with the
+    // integrator's drag and gravity so they gather below the face at any Hz.
     const gatherCnt = this.reducedMotion ? 5 : (isExclusive ? 14 : 9);
+    const tint: Particle['color'] = isExclusive ? [1,.92,.56,.96] : dye;
+    const gravity = h * (this.reducedMotion ? .94 : 3.15);
     for (let i = 0; i < gatherCnt; i++) {
       if (this.particles.length >= MAX_PARTICLES) break;
       const ang = (i / gatherCnt) * Math.PI * 2 + Math.random() * 0.4;
-      const dist = 58 + Math.random() * 44;
+      const dist = h * (.41 + Math.random() * .287);
+      const sin = Math.sin(ang), dx = Math.cos(ang) * dist, dy = sin * dist * .304;
+      const life = .36 + Math.random() * .12;
       this.particles.push({
-        x: x + Math.cos(ang) * dist,
-        y: y + Math.sin(ang) * dist * 0.72,
-        vx: -Math.cos(ang) * (dist * 2.1),
-        vy: -Math.sin(ang) * (dist * 1.6),
-        size: isExclusive ? 8.2 : 6.6,
+        x: x + dx,
+        y: foot + dy,
+        vx: (sin*h*.084 - dx) * PARTICLE_DRAG / (1 - Math.exp(-PARTICLE_DRAG * life)),
+        vy: -(dy + h*.22)/life - .5*gravity*life,
+        size: Math.max(4.4, h*(isExclusive?.066:.054)),
         rot: ang,
         vr: 6,
         t: 0,
-        life: 0.36 + Math.random() * 0.12,
-        gravity: 0,
+        life,
+        gravity,
         seed: Math.random() * 100,
-        color: isExclusive ? [1.0, 0.92, 0.56, 0.96] : [color[0], color[1], color[2], 0.92],
+        color: tint,
         kind: 'star',
         additive: true,
       });
@@ -727,18 +747,26 @@ export class FxSystem {
       if (this.shockwaves[i].t >= 1.0) this.shockwaves.splice(i, 1);
     }
 
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
-      p.t += dt;
-      if (p.t >= p.life) {
-        this.particles.splice(i, 1);
-        continue;
+    if (dt > 0 && this.particles.length) {
+      // Integrate horizontal drag and vertical gravity over the whole
+      // frame. A dropped frame must not change where the sparks land.
+      const decay = Math.exp(-PARTICLE_DRAG * dt);
+      const travel = (1 - decay) / PARTICLE_DRAG;
+      const particles = this.particles;
+      let count = 0;
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        p.t += dt;
+        if (p.t >= p.life) continue;
+        p.x += p.vx * travel;
+        p.vx *= decay;
+        p.y += (p.vy + .5 * p.gravity * dt) * dt;
+        p.vy += p.gravity * dt;
+        p.rot += p.vr * dt;
+        if (count !== i) particles[count] = p;
+        count++;
       }
-      p.vy += p.gravity * dt;
-      p.vx *= Math.pow(0.28, dt);
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.rot += p.vr * dt;
+      particles.length = count;
     }
 
     for (let i = this.props.length - 1; i >= 0; i--) {
@@ -900,8 +928,6 @@ export class FxSystem {
     if (this.actionFrame && hooks) {
       hooks.submitChargedEdge(engine, this.actionFrame, this.turbo);
     }
-    this._impacts?.overlay(engine);
-
     for (const sl of this.slashes) {
       const k = sl.t / sl.life;
       const scale = 0.75 + 0.45 * (1 - Math.pow(1 - Math.min(1, k * 2.2), 3));
@@ -920,6 +946,8 @@ export class FxSystem {
       );
     }
 
+    // Dry brush marks sit behind the bright edge and the lifted chips.
+    this._impacts?.overlay(engine);
     for (const r of this.rings) {
       const k = r.t / r.life;
       const ease = 1 - Math.pow(1 - k, 2.4);
@@ -981,23 +1009,24 @@ export class FxSystem {
     for (const tm of this.treasureManifests) tm.overlay(engine, this.turbo || this.reducedMotion);
 
     const duck = 1.0 - this.heroDuck * 0.28;
+    // pushFxQuad copies into the instance buffer synchronously. Keep one
+    // scratch tint here so all particles in a burst can share their dye.
+    const tint = this.particleTint;
     for (const p of this.particles) {
       const k = p.t / p.life;
-      const fade = Math.sin(k * Math.PI) * duck;
-      const mode = p.kind === 'shard' ? 8 : 0;
+      const streak = p.kind === 'streak';
+      const alpha = p.color[3] * (streak ? 1 - k * k : Math.sin(k * Math.PI)) * duck;
+      if (alpha <= .01) continue; // Identical to the fragment discard.
+      tint[0] = p.color[0];
+      tint[1] = p.color[1];
+      tint[2] = p.color[2];
+      tint[3] = alpha;
+      const mode = streak || p.kind === 'shard' ? 8 : 0;
       const pW = p.kind === 'star' ? 2 : 0;
-      engine.pushFxQuad(
-        p.x,
-        p.y,
-        p.size * (1 - k * 0.35),
-        p.size * (1 - k * 0.35),
-        [p.color[0], p.color[1], p.color[2], p.color[3] * fade],
-        p.rot,
-        mode,
-        p.seed,
-        pW,
-        p.additive,
-      );
+      const d = p.size * (1 - k * .35);
+      const w = streak ? .58 * d : d;
+      const h = streak ? d * (1 + 1.85 * (1 - k) ** 2) : d;
+      engine.pushFxQuad(p.x,p.y,w,h,tint,p.rot,mode,p.seed,pW,p.additive);
     }
 
     engine.flushFxBatch(time, false);

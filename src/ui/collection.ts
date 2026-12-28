@@ -29,11 +29,13 @@ interface Host {
   settings:{reducedMotion:boolean};
   save: SaveSlotData;
   renderUi(): void;
+  refreshCourt(): boolean;
+  watchShowcase(): void;
   showToast(message: string): void;
   seek(kind: 'deity' | 'treasure'): void;
   seekScroll(id:string): void;
   seekStage(id:string): void;
-  showDestiny(id:string):void;
+  showDestiny(id:string,mode:'preview',source:HTMLButtonElement):void;
   navigate(screen: 'campaign' | 'packs'): void;
   sound: { playPower(up:boolean,major:boolean,milestone:boolean):void; playGrowth(major: boolean): void; playCardLift(): void; playCardHover(): void };
 }
@@ -89,6 +91,13 @@ export class CollectionView {
   public room?: ArtRoom;
   private targetLevel=0;
   private last: Partial<Record<Collection,string>> = {};
+
+  public unmount() {
+    this.ledgerResize?.disconnect();
+    this.ledgerResize=undefined;
+    this.shelf.disconnect();
+    this.growthEffect.clear();
+  }
 
   public open(save: SaveSlotData, kind: Collection, options: { slot?: number; focus?: string; grow?: boolean; equip?: boolean } = {}) {
     this.kind = kind;
@@ -273,6 +282,15 @@ export class CollectionView {
     const k=this.kind, p=this.picker;
     const items = allIds[k].map(id=>entry(s,k,id));
     const o = items.find(e=>e.id === this.id)!;
+    const {classes,body}=this.spread(gl,s,o);
+    return `<main class="${classes}">
+      ${this.shelf.render(items,gl,k,this.id,p?'':this.pin,s.daoSource,p?slotNames[k][p.slot]:undefined)}
+      ${body}
+    </main>`;
+  }
+
+  private spread(gl:GlEngine,s:SaveSlotData,o:Entry,keepStage=false) {
+    const k=this.kind, p=this.picker;
     const current = p ? slotsOf(s,k)[p.slot] : this.pin;
     const canCompare = !!current && current!==o.id;
     const comparison = this.page==='compare' && canCompare;
@@ -289,9 +307,8 @@ export class CollectionView {
       else if (gate.state === 'train') growNote = `${gate.level} 级可证道，需 ${gate.cost} 枚鸿蒙道源。`;
     }
     const assign = o.slot>=0 ? '调整位置' : k==='deity' ? '上阵' : k==='scroll'?'加入牌库':'装备';
-    return `<main class="workbench collection interactive ${this.compactDetail?'view-detail':''} ${p?'picking':''} ${growth?'growing':''} ${comparison?'comparing':''}">
-      ${this.shelf.render(items,gl,k,this.id,p?'':this.pin,s.daoSource,p?slotNames[k][p.slot]:undefined)}
-      ${comparison?'':this.gallery(o,gl)}
+    const classes=`workbench collection interactive ${this.compactDetail?'view-detail':''} ${p?'picking':''} ${growth?'growing':''} ${comparison?'comparing':''}`;
+    const body=`${comparison||keepStage?'':this.gallery(o,gl)}
       <section class="dossier ${p||comparison?'':'unbound'}">
         <div class="folio" data-scroll="folio-${k}-${o.id}-${this.page}-${p?.slot}${p?.remove?'x':''}">
         <div class="book-back"><button class="quiet" data-book="back" aria-label="返回列表">${icon('back')}<span>返回</span></button>
@@ -316,18 +333,54 @@ export class CollectionView {
             `<button class="plain" data-book="equip">${assign}</button>${active.level===active.cap?
               k==='deity'?`<button class="imperial invest" data-destiny="${o.id}"><b>${o.awakened?'证道圆满':o.upgrades.includes('证道')?'前往证道':'证道之路'}</b></button>`:
               '<button class="imperial invest" data-book-tab="detail"><b>查看宝术</b></button>':cultivationButton(active)}` :
-            k==='scroll' ? `<button class="plain" data-nav="campaign">返回出征</button><button class="imperial" data-book="${o.owned?'equip':'seek'}">${o.owned?assign:'前往解锁'}</button>` :
+            k==='scroll' ? `<button class="plain" data-book="campaign">返回出征</button><button class="imperial" data-book="${o.owned?'equip':'seek'}">${o.owned?assign:'前往解锁'}</button>` :
             o.owned ? `<button class="plain" data-book="equip">${assign}</button><button class="imperial" data-book-tab="grow">${k==='deity'?'修行':'强化'}</button>` :
             `<button class="imperial" data-book="seek">${k==='deity'?(companionStage(o.id)?'前往首通':'前往启卷'):'前往启匣'}</button>`}
         </footer>
-      </section>
-    </main>`;
+      </section>`;
+    return {classes,body};
+  }
+
+  /** A new purchase continues the running counter. A page change lands it. */
+  private refresh(root:HTMLElement,main:HTMLElement,host:Host,purchased?:Entry) {
+    if(!purchased)host.power.settle();
+    this.growthEffect.clear();
+    const {classes,body}=this.spread(host.gl,host.save,purchased??entry(host.save,this.kind,this.id),!!purchased);
+    const selected=main.querySelector<HTMLButtonElement>('.specimen[aria-pressed=true]');
+    if(selected?.dataset.candidate!==this.id) {
+      selected?.setAttribute('aria-pressed','false');
+      main.querySelector(`[data-candidate="${this.id}"]`)?.setAttribute('aria-pressed','true');
+    }
+    this.ledgerResize?.disconnect();
+    // Removing a focused tab can flush layout. Detach its old dossier before
+    // resizing the stage so only the incoming page uses the new grid.
+    main.querySelector('.dossier')!.remove();
+    // The same card stays on its pedestal throughout successive upgrades.
+    // Its active resize observer handles any change in the stage dimensions.
+    if(purchased)main.querySelector('.growth-receipt')?.remove();
+    else main.querySelector('.display-stage')?.remove();
+    main.className=classes;
+    main.insertAdjacentHTML('beforeend',body);
+    host.gl.gallery.register(main.querySelector<HTMLElement>('.dossier')!);
+    this.bindDossier(root,main,host);
+    if(!purchased)host.watchShowcase();
   }
 
   private restoreCandidate(p:Picker, restore=true) {
     if(p.remove && p.previous && restore) this.id=p.previous;
     p.remove=false;
     p.previous=undefined;
+  }
+
+  private showShelf(main:HTMLElement,host:Host) {
+    this.compactDetail=false;
+    main.classList.remove('view-detail');
+    host.watchShowcase();
+    // The last upgrade may have removed this card from an affordability filter.
+    const card=main.querySelector<HTMLButtonElement>(`.shelf:not([hidden]) [data-candidate="${this.id}"]`);
+    const target=card??main.querySelector<HTMLButtonElement>('.catalogue [data-book=selected]')
+      ??main.querySelector<HTMLButtonElement>('.catalogue [data-book=filters]');
+    target?.focus({preventScroll:true});
   }
 
   public back(host: Host, committed=false): boolean {
@@ -349,7 +402,14 @@ export class CollectionView {
       this.page='detail';
       this.compactDetail=true;
     }
-    else if (this.compactDetail && compact()) this.compactDetail = false;
+    else if (this.compactDetail && compact()) {
+      const main=document.querySelector<HTMLElement>('.workbench.collection');
+      if(main) {
+        this.showShelf(main,host);
+        return true;
+      }
+      this.compactDetail=false;
+    }
     else if (this.pin) { this.pin = ''; this.page='detail'; }
     else return false;
     host.renderUi();
@@ -370,6 +430,17 @@ export class CollectionView {
     }
     const main = root.querySelector<HTMLElement>('.collection');
     if (!main) return;
+    this.shelf.bind(main,host.gl,this.kind,()=>this.id,this.picker?'':this.pin,!!this.picker,()=>{
+      this.compactDetail=true;
+      main.classList.add('view-detail');
+      host.watchShowcase();
+      const target = compact() ? '.book-tabs [aria-pressed=true]' : `[data-candidate="${this.id}"]`;
+      main.querySelector<HTMLButtonElement>(target)?.focus({preventScroll:true});
+    });
+    this.bindDossier(root,main,host);
+  }
+
+  private bindDossier(root:HTMLElement,main:HTMLElement,host:Host) {
     const s = host.save, k=this.kind;
     // Short screens scroll the entire folio, taller ones only the text.
     const folio=main.querySelector<HTMLElement>('.folio')!;
@@ -401,19 +472,16 @@ export class CollectionView {
       };
     }
     const growth=main.querySelector<HTMLInputElement>('.level-range');
-    const base=growth?forecastGrowth(s,k,this.id,this.targetLevel):null;
     const choose=(level:number)=>{
-      if(!base)return;
-      this.targetLevel=adjustGrowth(main,s,base,level);
-      updateHint();
+      if(!growth || k==='scroll')return;
+      this.targetLevel=adjustGrowth(main,s,k,this.id,level);
     };
-    if(growth)growth.oninput=()=>choose(growth.valueAsNumber);
-    this.shelf.bind(main,host.gl,k,this.id,this.picker?'':this.pin,!!this.picker,()=>{
-      this.compactDetail=true;
-      host.renderUi();
-      const target = compact() ? '.book-tabs [aria-pressed=true]' : `[data-candidate="${this.id}"]`;
-      root.querySelector<HTMLButtonElement>(target)?.focus({preventScroll:true});
-    });
+    if(growth) {
+      // A cost or reward row may wrap while the range is being scrubbed.
+      // Measure the scroll hint after layout, not inside every pointer event.
+      this.ledgerResize.observe(main.querySelector('.training')!);
+      growth.oninput=()=>choose(growth.valueAsNumber);
+    }
     main.onclick = e => {
       const button = (e.target as Element).closest('button');
       if (!button) return;
@@ -436,7 +504,7 @@ export class CollectionView {
         updateHint();
         return;
       }
-      if(b.destiny){host.showDestiny(b.destiny);return;}
+      if(b.destiny){host.showDestiny(b.destiny,'preview',button);return;}
       const candidate = b.candidate || b.scrollPair;
       if (candidate) {
         this.id=candidate;
@@ -450,6 +518,7 @@ export class CollectionView {
         else if (this.page!=='grow'|| !entry(s,k,this.id).owned) this.page='detail';
         host.sound.playCardLift();
       } else if (b.bookTab) {
+        if(this.page===b.bookTab) { host.sound.playCardHover(); return; }
         this.page=b.bookTab as Page;
       } else if ((b.step||b.stepTo) && growth) {
         choose(b.stepTo?Number(b.stepTo):growth.valueAsNumber+Number(b.step));
@@ -463,12 +532,18 @@ export class CollectionView {
           return;
         }
         protectCommit(e,'[data-purchase],[data-destiny],.invest');
-        saveSlot(s);
+        const saved=saveSlot(s);
         this.targetLevel=0;
         this.flipped=false;
-        host.renderUi();
-        root.querySelector('.reading')?.scrollTo(0,0);
-        root.querySelector('.folio')?.scrollTo(0,0);
+        if(saved && host.refreshCourt()) {
+          const items=allIds[k].map(id=>entry(s,k,id));
+          this.shelf.reprice(items);
+          this.refresh(root,main,host,items.find(o=>o.id===this.id)!);
+        } else {
+          host.renderUi();
+          root.querySelector('.reading')?.scrollTo(0,0);
+          root.querySelector('.folio')?.scrollTo(0,0);
+        }
         const rank=k==='deity'?s.roster[this.id].stars:s.treasures[this.id].refine;
         host.sound.playGrowth(planned.major);
         const run=host.power.change(host,planned.party.before,planned.party.after,cardName(k,this.id)+' · '+planned.title,planned);
@@ -479,10 +554,19 @@ export class CollectionView {
         p.slot=Number(b.slotTo);
         this.page=list[p.slot] && list[p.slot]!==this.id ? 'compare' : 'detail';
       } else switch(b.book) {
-        case 'back': this.compactDetail=false; break;
+        case 'back':
+          this.showShelf(main,host);
+          host.sound.playCardHover();
+          return;
+        case 'campaign': host.navigate('campaign'); return;
         case 'cancel': protectCommit(e,'.campaign, .collection'); this.back(host); return;
         case 'flip': this.flipped=!this.flipped; host.sound.playCardLift(); return;
-        case 'pixel': this.pixel=!this.pixel; break;
+        case 'pixel':
+          this.pixel=!this.pixel;
+          button.setAttribute('aria-pressed',String(this.pixel));
+          button.textContent=this.pixel?'开启光效':'原画';
+          host.sound.playCardHover();
+          return;
         case 'expand':
           this.room=new ArtRoom(this.shelf.sequence(k,this.id),this.id,this.flipped,this.pixel,main);
           break;
@@ -530,7 +614,10 @@ export class CollectionView {
         default: return;
       }
       host.sound.playCardHover();
-      host.renderUi();
+      if(candidate || b.bookTab) {
+        this.refresh(root,main,host);
+        if(b.bookTab) root.querySelector<HTMLButtonElement>('.book-tabs [aria-pressed=true]')?.focus({preventScroll:true});
+      } else host.renderUi();
       if (b.scrollPair) {
         const updated = root.querySelector('.collection')!;
         const reader = updated.querySelector('.reading')!;
@@ -546,7 +633,7 @@ export class CollectionView {
         updated.querySelector<HTMLButtonElement>('.book-tabs [aria-pressed=true]')?.focus({ preventScroll:true });
       } else if(compact()) {
         const target=b.candidate ? '.book-tabs [aria-pressed=true]' :
-          b.book==='pin'||b.book==='back' ? `[data-candidate="${this.id}"]` : '';
+          b.book==='pin' ? `[data-candidate="${this.id}"]` : '';
         if(target)root.querySelector<HTMLButtonElement>(target)?.focus({preventScroll:true});
       }
     };

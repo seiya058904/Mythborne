@@ -113,7 +113,6 @@ export class PortraitGallery {
         pane.duplicate=first.duplicate;
         first.duplicate=pane;
       } else {
-        pane.duplicate=undefined;
         this.tiles.set(pane.artId,pane);
         batch.push(pane);
       }
@@ -142,8 +141,14 @@ export class PortraitGallery {
         gl.drawArrays(gl.TRIANGLES,0,3);
       }
       for(let i=0;i<n;i++) {
-        for(let pane:Pane|undefined=batch[first+i];pane;pane=pane.duplicate){
+        // The copy chain belongs to this frame. A lost context or a hidden
+        // first tile can otherwise keep a detached drag portrait alive.
+        let pane:Pane|undefined=batch[first+i];
+        while(pane) {
+          const next:Pane|undefined=pane.duplicate;
+          pane.duplicate=undefined;
           pane.ctx!.drawImage(canvas,i%cols*w,Math.floor(i/cols)*h,w,h,0,0,w,h);
+          pane=next;
         }
       }
     }

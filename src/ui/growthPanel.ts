@@ -25,38 +25,46 @@ const displayLabel: Record<string, string> = {
   道法倍率:'道法威力',主动倍率:'宝术威力',
 };
 
-function results(q:GrowthOption,balance:number) {
-  if (q.level===q.cap) return '';
-  const multiplier=q.kind==='deity'?deityGrowthMultiplier(q.id):1;
-  const attributes=q.gains.filter(g=>g.label!=='战力').map(g=>{
+function figures(q:GrowthOption,balance:number) {
+  const gains=q.gains.filter(g=>g.label!=='战力').map(g=>{
     const f=g.percent?percent:fmt;
-    return `<li>${attributeMark(g.label)}<span>${displayLabel[g.label]??g.label}</span>
-      <del>${f(g.before)}</del><i>→</i><b>${f(g.after)}</b><em>+${f(g.after-g.before)}</em></li>`;
-  }).join('');
+    return {label:g.label,before:f(g.before),after:f(g.after),delta:'+'+f(g.after-g.before)};
+  });
   const next=q.kind==='deity'?'突破':'进阶';
   const note=q.rewards.length?q.rewards.join(' · '):q.major?`升至 ${q.target} 级`
     :`${q.milestone} 级${next} · ${milestoneLabel(q.kind,q.milestone)}`;
-  return `<p class="becomes ${q.major?'fated':''}">${icon(q.major?'star':'spark')}${note}</p>
+  return {gains,note,large:balance>=100000||q.cost>=10000,balance:fmt(balance),
+    cost:q.shortfall?`共需 ${fmt(q.cost)} 修为`:fmt(q.cost),remaining:fmt(q.shortfall||balance-q.cost)};
+}
+function results(q:GrowthOption,v:ReturnType<typeof figures>) {
+  const multiplier=q.kind==='deity'?deityGrowthMultiplier(q.id):1;
+  const attributes=v.gains.map(g=>`<li data-gain="${g.label}">${attributeMark(g.label)}<span>${displayLabel[g.label]??g.label}</span>
+      <del>${g.before}</del><i>→</i><b>${g.after}</b><em>${g.delta}</em></li>`).join('');
+  return `<p class="becomes ${q.major?'fated':''}">${icon(q.major?'star':'spark')}${v.note}</p>
     ${multiplier>1?`<p class="training-rate">每级消耗 <b>${multiplier} 倍</b>修为，已计入总额。</p>`:''}
-    <p class="growth-cost${balance>=100000||q.cost>=10000?' large':''}" role="status" aria-atomic="true">
-      <span>${token('gold')}修为 <b>${fmt(balance)}</b></span>
-      ${q.shortfall?`<span>共需 ${fmt(q.cost)} 修为</span><span class="short">还差 <b>${fmt(q.shortfall)}</b></span>`
-        :`<span>消耗 <b>${fmt(q.cost)}</b></span><span>升后余 <b>${fmt(balance-q.cost)}</b></span>`}
+    <p class="growth-cost${v.large?' large':''}" role="status" aria-atomic="true">
+      <span>${token('gold')}修为 <b>${v.balance}</b></span>
+      ${q.shortfall?`<span>${v.cost}</span><span class="short">还差 <b>${v.remaining}</b></span>`
+        :`<span>消耗 <b>${v.cost}</b></span><span>升后余 <b>${v.remaining}</b></span>`}
     </p>
     <ul class="growth-attributes">${attributes}</ul>`;
 }
 function powerChange(label:string, values?:GrowthOption['party'], note='') {
   const delta=values?values.after-values.before:0;
   const change=delta>0?'+'+fmt(delta):delta<0?'−'+fmt(-delta):'不变';
-  return `<div class="growth-power">
-    <span>${label}</span><strong class="${delta>0?'gain':delta<0?'short':'steady'}">${change}</strong>
-    <div>${note || (values?`${fmt(values.before)} <i>→</i> <b>${fmt(values.after)}</b>`:'')}</div>
-  </div>`;
+  return {label,change,style:delta>0?'gain':delta<0?'short':'steady',note,
+    before:values?fmt(values.before):'',after:values&&!note?fmt(values.after):''};
 }
 function preview(q:GrowthOption, s:SaveSlotData) {
   const deployed=(q.kind==='deity'?s.formation:s.equippedTreasures).includes(q.id);
   const note=deployed?'':q.kind==='deity'?'未上阵':'未装备';
-  return powerChange(q.kind==='deity'?'单将战力':'战术指数',q.gains.find(g=>g.label==='战力'))+powerChange('全阵战力',q.party,note);
+  return [powerChange(q.kind==='deity'?'单将战力':'战术指数',q.gains.find(g=>g.label==='战力')),powerChange('全阵战力',q.party,note)];
+}
+function estimates(rows:ReturnType<typeof preview>) {
+  return rows.map(r=>`<div class="growth-power">
+    <span>${r.label}</span><strong class="${r.style}">${r.change}</strong>
+    <div>${r.after?`${r.before} <i>→</i> <b>${r.after}</b>`:r.note}</div>
+  </div>`).join('');
 }
 function cta(q:GrowthOption) {
   return q.level===q.cap?'已圆满':`<b>${q.shortfall?'修为还差':q.title}</b><span>${token('gold')}${fmt(q.shortfall||q.cost)}</span>`;
@@ -81,7 +89,7 @@ export function growthPanel(q:GrowthOption, s:SaveSlotData, statusNote='') {
     : '炼阶 5 阶，宝术与被动已满。';
   return `<div class="training">
     ${maxed?`<section class="mastered ${kind}"><div class="blessing" aria-hidden="true"></div><h3>${cap} 级 · 圆满</h3><p>${masteredDesc}</p></section>`:`
-    <div class="estimate" role="status" aria-atomic="true">${preview(q,s)}</div>
+    <div class="estimate" role="status" aria-atomic="true">${estimates(preview(q,s))}</div>
     <div class="growth-controls">
       <div class="progression">
         <button data-step="-1" aria-label="减少一级" ${target<=level+1?'disabled':''}>−</button>
@@ -96,34 +104,85 @@ export function growthPanel(q:GrowthOption, s:SaveSlotData, statusNote='') {
     <input class="level-range" type="range" aria-label="目标等级" min="${level+1}" max="${cap}" value="${target}" style="--progress:${progress(q)}" ${level+1===cap?'disabled':''}>
     <div class="checkpoints">${growthPath(kind).map(n=>`<button data-step-to="${n}" aria-pressed="${target===n}"
       ${n<=level?'disabled':''}><i>${n<=level?icon('check'):n+' 级'}</i><span>${milestoneLabel(kind,n)}</span></button>`).join('')}</div>
-    <div class="growth-details">${results(q,balance)}</div>`}
+    <div class="growth-details">${results(q,figures(q,balance))}</div>`}
     <p class="caption" ${maxed?'hidden':''}>${kind==='deity'
       ? `每 10 级突破，40 级满星、道法满级，50 级圆满。${statusNote?'<br>'+statusNote:''}`
       : '每 5 级进阶，20 级满 5 阶。'}修为来自出征与重复卡牌。</p>
   </div>`;
 }
 
+// The value is always a trailing text node, sometimes following an icon.
+function write(el:Element,text:string) {
+  const value=el.lastChild!;
+  if(value.nodeValue!==text)value.nodeValue=text;
+}
+
+/** Dragging changes numbers on every tick, but only occasionally changes
+ * a row, milestone glyph or affordability message. Keep the etchings and
+ * screen-reader regions mounted between those structural changes. */
+function refreshFigures(root:HTMLElement,q:GrowthOption,s:SaveSlotData) {
+  const details=root.querySelector('.growth-details')!;
+  const note=details.querySelector('.becomes')!;
+  const cost=details.querySelector('.growth-cost')!;
+  const rows=details.querySelectorAll<HTMLElement>('[data-gain]');
+  const v=figures(q,s.gold);
+  if(note.classList.contains('fated')!==q.major || !!cost.querySelector('.short')!==!!q.shortfall ||
+     rows.length!==v.gains.length || v.gains.some((g,i)=>rows[i].dataset.gain!==g.label)) {
+    details.innerHTML=results(q,v);
+  } else {
+    write(note,v.note);
+    cost.classList.toggle('large',v.large);
+    write(cost.children[0].querySelector('b')!,v.balance);
+    write(q.shortfall?cost.children[1]:cost.children[1].querySelector('b')!,v.cost);
+    write(cost.children[2].querySelector('b')!,v.remaining);
+    v.gains.forEach((g,i)=>{
+      write(rows[i].querySelector('b')!,g.after);
+      write(rows[i].querySelector('em')!,g.delta);
+    });
+  }
+  const estimate=root.querySelector('.estimate')!;
+  const powers=preview(q,s);
+  for(const [i,r] of powers.entries()) {
+    const el=estimate.children[i];
+    const value=el.querySelector('b');
+    if(!!value!==!!r.after) {
+      estimate.innerHTML=estimates(powers);
+      break;
+    }
+    const change=el.querySelector('strong')!;
+    if(change.className!==r.style)change.className=r.style;
+    write(change,r.change);
+    if(value)write(value,r.after);
+  }
+}
+
 /** Keep the physical range input and the gallery mounted through a drag. */
-export function adjustGrowth(root:HTMLElement,s:SaveSlotData,base:GrowthOption,requested:number) {
-  const q=forecastGrowth(s,base.kind,base.id,requested);
-  if(!q || q.level!==base.level || q.level===q.cap)return base.target;
+export function adjustGrowth(root:HTMLElement,s:SaveSlotData,kind:GrowthOption['kind'],id:string,requested:number) {
+  const button=root.querySelector<HTMLButtonElement>('[data-purchase]')!;
+  const previous=Number(button.dataset.purchase);
+  const q=forecastGrowth(s,kind,id,requested);
   const slider=root.querySelector<HTMLInputElement>('.level-range')!;
-  slider.value=String(q.target);
+  if(!q || q.level!==Number(button.dataset.from) || q.level===q.cap) {
+    slider.value=String(previous);
+    return previous;
+  }
+  if(slider.valueAsNumber!==q.target)slider.value=String(q.target);
   slider.style.setProperty('--progress',progress(q));
-  root.querySelector('[data-level]')!.textContent=String(q.target);
+  write(root.querySelector('[data-level]')!,String(q.target));
   for(const b of root.querySelectorAll<HTMLButtonElement>('.training [data-step-to]')) {
     const n=Number(b.dataset.stepTo);
-    b.setAttribute('aria-pressed',String(q.target===n));
+    if(n===q.target || n===previous)b.setAttribute('aria-pressed',String(q.target===n));
   }
-  root.querySelector<HTMLButtonElement>('[data-step="-1"]')!.disabled=q.target===q.level+1;
-  root.querySelector<HTMLButtonElement>('[data-step="1"]')!.disabled=q.target===q.cap;
-  root.querySelector('.estimate')!.innerHTML=preview(q,s);
-  root.querySelector('.growth-details')!.innerHTML=results(q,s.gold);
-  const button=root.querySelector<HTMLButtonElement>('[data-purchase]')!;
-  button.innerHTML=cta(q);
+  const decrement=root.querySelector<HTMLButtonElement>('[data-step="-1"]')!;
+  const increment=root.querySelector<HTMLButtonElement>('[data-step="1"]')!;
+  if(q.target===q.level+1 || previous===q.level+1)decrement.disabled=q.target===q.level+1;
+  if(q.target===q.cap || previous===q.cap)increment.disabled=q.target===q.cap;
+  refreshFigures(root,q,s);
+  write(button.querySelector('b')!,q.shortfall?'修为还差':q.title);
+  write(button.querySelector('span')!,fmt(q.shortfall||q.cost));
   button.setAttribute('aria-label',purchaseLabel(q));
   button.dataset.purchase=String(q.target);
   button.dataset.cost=String(q.cost);
-  button.disabled=q.shortfall>0;
+  if(button.disabled!==(q.shortfall>0))button.disabled=q.shortfall>0;
   return q.target;
 }

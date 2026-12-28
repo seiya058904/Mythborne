@@ -57,19 +57,23 @@ function mend(b:Brush,v:Pose,alpha:number){
   }
   // Detached colour filaments over the real recipients. Their ends reach
   // the cards at the same instant as the ward, including a revived ally.
+  const h=f.arena?.unitH??w*.383;
   for(const [i,r] of f.receivers.entries()){
+    // Route rear filaments between the forward cards. Reflect the light
+    // in the lower third, where the artist placed the gems in hand.
+    const arc=!f.arena?.split&&Math.abs(r.x-gate.x)<h*.37?h*(r.y>gate.y?.524:-.524):0;
+    const end=add(r,0,h*.173);
+    const onArc=(v:number)=>{
+      const lift=Math.sin(Math.PI*v);
+      return add(lerpPoint(gate,end,v),arc*lift,-w*.156*lift);
+    };
     const t=smooth((k-i*.023)/(1-i*.023));
-    const p=lerpPoint(gate,r,t);
-    p.y-=w*.156*Math.sin(Math.PI*t);
     const tail=smooth((k-.386-i*.023)/(1-i*.023));
-    const q=lerpPoint(gate,r,tail);
-    q.y-=w*.156*Math.sin(Math.PI*tail);
-    const through=lerpPoint(gate,r,(tail+t)*.5);
-    through.y-=w*.156*Math.sin(Math.PI*(tail+t)*.5);
+    const p=onArc(t),q=onArc(tail),through=onArc((tail+t)*.5);
     const light=alpha*smooth(t*6.4);
     flow(b.gl,'prism',q,through,p,w*(.167-.009*i),light*.893,age*9+i);
     gem(b,p,i%5,w*.099,t*3.1,light*spent);
-    if(t>.29)lightMap(b.gl,'jade',r,w*.423,w*.414,-.196,light*.472*smooth((t-.29)/.681));
+    if(t>.29)lightMap(b.gl,'jade',end,h*.951,h*.723,-.196,light*.438*smooth((t-.29)/.681));
   }
 }
 
@@ -151,15 +155,17 @@ function decree(b:Brush,v:Pose,alpha:number){
     fly*1.428,.46);
   for(const [i,r] of f.receivers.entries()){
     const t=smooth((k-i*.024)/(1-i*.024));
-    const end=lerpPoint(bottom,r,t);
+    const h=f.arena?.unitH??w*.374;
+    const tag=add(r,h*(r.x<f.width*.5?-.229:.229),h*.143);
+    const end=lerpPoint(bottom,tag,t);
     end.y-=w*.116*Math.sin(t*Math.PI);
     const d=w*(.123+.132*t);
     flow(b.gl,'gold',bottom,add(lerpPoint(bottom,end,.5),0,-w*.073*t),end,w*.123,
       alpha*fly*.629,age*7.4+i);
-    b.sprite('prop_talisman_seal',end,d*.419,-.383*(1-t),alpha*fly);
+    b.sprite('prop_talisman_seal',end,d*.35,-.383*(1-t),alpha*fly);
     if(t>.446){
       const q=add(end,0,-d*.292);
-      lightMap(b.gl,'heaven',q,d*1.32,d*1.873,0,alpha*smooth((t-.446)/.5));
+      lightMap(b.gl,'heaven',q,d*.811,d*1.513,0,alpha*.793*smooth((t-.446)/.5));
     }
   }
 }

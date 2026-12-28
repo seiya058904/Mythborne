@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { eyeMarks, breathAt } from '../../render/closeupGaze';
 import { deityAspect } from '../../data/apotheosis';
 import { PLAYABLE_DEITY_IDS } from '../../data/deities';
-import { nameplate } from '../portraitStudy';
+import { animateTitle, nameplate } from '../portraitStudy';
 import { closeUpPath, realmFor } from '../../render/battlePrelude';
 import type { CinematicBanner } from '../../render/choreographer';
 
@@ -52,9 +52,41 @@ describe('large painted portraits', () => {
     for (const id of PLAYABLE_DEITY_IDS)for(const tag of ['exclusive','ultimate'] as const){
       const html=nameplate({tag,deityId:id,team:'player',title:'开天辟地',maxTimer:1,timer:.5,kicker:'',accentHex:'#fff'} as CinematicBanner);
       expect(html).toContain('class="cut-crown"');
+      expect(html).toContain('class="cut-paper"');
       expect(html).toContain('class="cut-title"');
       expect(html).toContain('class="cut-credit"');
       expect(html).toContain('data-strike="'+tag+'"');
     }
+  });
+
+  it('pauses, jumps and rewinds the same title from the battle clock',()=>{
+    const parts = new Map<string, {style: Record<string,string>}>();
+    const querySelector = (key: string) => {
+      if (!parts.has(key)) parts.set(key, {style:{}});
+      return parts.get(key)!;
+    };
+    let polished=false;
+    const move = animateTitle({
+      querySelector, querySelectorAll: () => ['first','second','third','last'].map(querySelector),
+      classList: { contains: () => false, toggle: (_: string, on: boolean) => { polished=on; } },
+    } as unknown as Element);
+    const letter = querySelector('last').style;
+    move(0,false);
+    expect(polished).toBe(true);
+    expect(letter.opacity).toBe('0.000');
+    move(.17,false);
+    expect(Number(querySelector('first').style.opacity)).toBeGreaterThan(Number(letter.opacity));
+    move(.61,false);
+    const held = {...letter};
+    expect(held.opacity).toBe('1.000');
+    move(.61,false);
+    expect(letter).toEqual(held);
+    move(.61,true);
+    expect(polished).toBe(false);
+    move(1,false);
+    expect(querySelector('.cut-name').style.opacity).toBe('0.000');
+    move(.61,false);
+    expect(letter).toEqual(held);
+    expect(querySelector('.cut-name').style.opacity).toBe('1.000');
   });
 });

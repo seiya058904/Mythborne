@@ -5,7 +5,9 @@ export const PORTRAIT_GLSL = `
 // head / breath / two joints / secondary travel / lamp / tint / brace /
 // two eyes / apertures & charge / eyelid colour & effort / trailing
 // motion / focus, brow and cheek / independent second head
+#ifndef u_pose
 uniform vec4 u_pose[15];
+#endif
 
 float influence(vec2 p,vec4 joint) {
   vec2 v=(p-joint.xy)/joint.zw;
@@ -105,6 +107,17 @@ vec3 eyelid(vec3 ink,vec2 p,vec4 lid,float aperture) {
   vec3 stroke=mix(skin,vec3(.074,.031,.093),lash);
   float taper=smoothstep(.0,.085,min(f,1.-f));
   return mix(ink,stroke,skinBand*max(cover,lash)*smoothstep(.0,.21,k)*taper);
+}
+
+// Two original portraits have scattered foil in the cheek pigment.
+// Classify the sampled texel, including after card parallax and before
+// a cutout blends its neighbours. Keep depth and the nearby jade intact.
+vec4 portraitMaterial(vec4 mat,vec2 cell) {
+  if(u_pose[10].z==11. && mat.b>.12 && mat.g<.21) {
+    vec2 cheek=cell-u_pose[0].xy-vec2(0.,9.);
+    if(dot(cheek,cheek)<1156.)mat.rgb=vec3(0.);
+  }
+  return mat;
 }
 
 vec3 liveInk(vec3 ink,vec2 p,vec4 mat) {
@@ -207,7 +220,7 @@ ${PORTRAIT_GLSL}
 void main(){
   vec2 p=posePoint(vec2(v_uv.x,1.-v_uv.y)*vec2(192.,224.));
   vec2 uv=(u_corner+p)/vec2(textureSize(u_atlasTex,0));
-  vec4 mat=texture(u_maskTex,uv);
+  vec4 mat=portraitMaterial(texture(u_maskTex,uv),floor(p));
   vec3 ink=texture(u_atlasTex,uv).rgb;
   fragColor=vec4(liveInk(ink,p,mat),1.);
 }

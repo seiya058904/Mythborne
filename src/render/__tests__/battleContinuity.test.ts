@@ -4,9 +4,16 @@ import { battleLayout } from '../../ui/battleLayout';
 import { SkillTrack, type Damage } from '../battleMotion';
 import { drawMartial, martialPose } from '../battleMartial';
 import { drawGrace } from '../battleGrace';
+import { drawCardSkill } from '../battleCards';
+import { dewPose } from '../battleDew';
 import { drawMystery, executionerBlade } from '../battleMysteries';
 import { drawWave } from '../battleHeavenfall';
+import { branchFlight, Brush } from '../battleBrush';
+import { drawDischarge } from '../battleThunder';
 import { drawStrikeArt } from '../battleStrikeArt';
+import { drawChargedEdge, meleePose, playImpact } from '../battleActionFx';
+import { FxSystem } from '../fxSystem';
+import '../battleFxRuntime';
 import { apparitionPose, lightMaps } from '../battleVision';
 import type { GlEngine, PropDrawItem } from '../glEngine';
 
@@ -21,23 +28,127 @@ function sequence(id:string, targets:string[], awakened:boolean) {
 function observer() {
   const props:PropDrawItem[]=[], plates:number[]=[], ends:number[]=[];
   const layers:Parameters<GlEngine['drawPlate']>[]=[];
+  const quads:Parameters<GlEngine['pushFxQuad']>[]=[];
+  const strokes:Parameters<GlEngine['drawStroke']>[]=[];
   const gl={
     propFrames:Object.fromEntries(['jingu_bang','jingu_bang_awakened','wind_thunder_wing','thunder_whip','talisman_seal',
       'sea_pearl_orb','jade_ruyi','pangu_banner']
       .map(name=>['prop_'+name,{w:96,h:64}])),
-    beginFxBatch(){},flushFxBatch(){},pushFxQuad(){},
+    beginFxBatch(){},flushFxBatch(){},pushFxQuad(...args:Parameters<GlEngine['pushFxQuad']>){quads.push(args);},
     drawProps(list:PropDrawItem[]){props.push(...list);},
     drawPlate(...args:Parameters<GlEngine['drawPlate']>){
       if(args[7]>.004){plates.push(args[1]);layers.push(args);}
     },
-    drawStroke(...args:Parameters<GlEngine['drawStroke']>){ends.push(args[5].x);},
+    drawStroke(...args:Parameters<GlEngine['drawStroke']>){ends.push(args[5].x);strokes.push(args);},
   } as unknown as GlEngine;
-  return {gl,props,plates,ends,layers};
+  return {gl,props,plates,ends,layers,quads,strokes};
 }
+
+it.each([[320,568],[375,667],[390,844],[430,932]])('separates outer gifts and carries the rear pair through the gutters at %ix%i',(width,height)=>{
+  const arena=battleLayout(width,height,false);
+  const center=arena.coordinates('player',1);
+  const ids=['a','b','c','d','e','f'];
+  for(const id of ['nuwa','sha_wujing','jiang_ziya','guanyin','laojun','ao_bing']){
+    const action=new SkillTrack({...sequence(id,ids,true).cast,skillKind:'exclusive'},[],false);
+    action.time=action.launchAt+.78*(action.contactAt-action.launchAt);
+    const f=action.sample(center,center,width,height,false,arena);
+    f.receivers=ids.map((_,i)=>arena.coordinates('player',i));
+    const {gl,strokes}=observer();
+    drawCardSkill(gl,f);
+    expect(strokes,id).toHaveLength(6);
+    for(const slot of [0,2,3,5]){
+      const tip=strokes[slot][5],card=f.receivers[slot];
+      const direction=Math.sign(card.x-center.x);
+      const clearance=direction*(tip.x-card.x)/arena.unitH;
+      if(slot<3)expect(clearance,id).toBeGreaterThan(.16);
+      else expect(clearance,id).toBeLessThan(-.16);
+      expect(Math.min(tip.x,width-tip.x),id).toBeGreaterThan(arena.unitW*.29);
+    }
+  }
+});
+
+it('stages the compact lance and club clear of the wielder, without moving contact',()=>{
+  for(const [width,height] of [[480,390],[768,640]]) for(const id of ['ao_bing','niu_mowang']){
+    const arena=battleLayout(width,height,false),h=arena.unitH;
+    const from=arena.coordinates('player',1),target=arena.coordinates('enemy',id==='ao_bing'?4:3);
+    const a=sequence(id,['b'],true);
+    for(let i=0;i<=24;i++){
+      a.time=a.launchAt+i/24*(a.contactAt-a.launchAt);
+      const f=a.sample(from,target,width,height,false,arena);
+      const {pivot,tip}=martialPose(f).rod;
+      const dx=tip.x-pivot.x,dy=tip.y-pivot.y;
+      const x=f.actor.x+.09*h-pivot.x,y=f.actor.y-.19*h-pivot.y;
+      const u=Math.max(-.1,Math.min(1,(x*dx+y*dy)/(dx*dx+dy*dy)));
+      expect(Math.hypot(x-u*dx,y-u*dy)/h,id+' '+i+' '+width).toBeGreaterThan(.12);
+      if(i===24){
+        expect(tip.x).toBeCloseTo(target.x,5);
+        expect(tip.y).toBeCloseTo(target.y,5);
+      }
+    }
+  }
+});
 
 describe.each([[390,844],[1280,720]])('strong attack continuity at %ix%i',(width,height)=>{
   const arena=battleLayout(width,height,false);
   const home=arena.coordinates('player',3),target=arena.coordinates('enemy',4);
+  it('keeps body flashes and craters off dodged and fully intercepted strokes, even on resample',()=>{
+    const track=sequence('sun_wukong',['b','b','b'],true);
+    Object.assign(track.hits[0],{amount:0,dodged:true});
+    Object.assign(track.hits[1],{amount:0,shieldAbsorbed:800,shieldAfter:50});
+    Object.assign(track.hits[2],{amount:750,shieldAbsorbed:50,shieldAfter:0});
+    const basic={...track.cast,skillKind:'basic' as const};
+    for (const [i,hit] of track.hits.entries()) {
+      const a=new SkillTrack(basic,[hit],false);
+      for (const action of [a,track]) {
+        action.advance(4);
+        const f=action.sample(home,target,width,height,false,arena),fx=new FxSystem();
+        if(action===a) {
+          const {tip}=meleePose(f,1);
+          const distance=Math.hypot(tip.x-target.x,(tip.y-target.y)/1.09);
+          expect(distance/arena.unitH).toBeCloseTo(i===1?.523:0,4);
+          expect(f.target).toEqual(target);
+        }
+        playImpact(fx,f);
+        action.land(target,f.actor);
+        const {gl,quads,plates}=observer();
+        for (let j=0;j<2;j++) {
+          const frame=action.sample(home,target,width,height,false,arena);
+          drawStrikeArt(gl,frame,1);
+          drawChargedEdge(gl,frame);
+          fx.impacts.overlay(gl);
+        }
+        expect(plates.includes(lightMaps.splinters)).toBe(i===2);
+        expect(quads.some(q=>q[6]===11||q[6]===33||q[6]===47)).toBe(i===2);
+        if(action===track&&!action.last)action.nextStroke(target);
+      }
+    }
+  });
+  it('keeps the isolated signature preview visible without inventing a damage event',()=>{
+    const fx=new FxSystem();
+    const {gl,quads}=observer();
+    fx.playSignatureVfx(DEITIES.sun_wukong.basic.vfx,home,[target],'basic');
+    fx.impacts.overlay(gl);
+    expect(quads.some(([x,y])=>x===target.x&&y===target.y)).toBe(true);
+  });
+  it('opens the struck side of a broken shell, leaving blocks intact on either side of the angle seam',()=>{
+    for (const incoming of [-Math.PI,-Math.PI*.5,0,Math.PI*.5,Math.PI]) {
+      const fx=new FxSystem();
+      for (const broken of [false,true]) {
+        fx.impacts.intercept('b',target,arena.unitH,broken,incoming);
+        fx.impacts.update(.063);
+        const {gl,quads}=observer();
+        fx.impacts.overlay(gl);
+        const rim=quads.filter(q=>q[6]===62);
+        expect(rim).toHaveLength(1);
+        const cut=rim[0][8];
+        expect(cut>.5).toBe(broken);
+        expect(cut).toBeCloseTo(broken?4+incoming:0);
+        const flash=quads.find(q=>q[6]===70)!;
+        expect((flash[0]-target.x)/arena.unitH).toBeCloseTo(-.533*Math.cos(incoming));
+        expect((flash[1]-target.y)/arena.unitH).toBeCloseTo(-.577*Math.sin(incoming));
+      }
+    }
+  });
   it('turns the staff without parking the tip, and hits the actual card after a transfer',()=>{
     for(const form of [false,true]) {
       const action=sequence('sun_wukong',['b','b','c'],form);
@@ -88,6 +199,100 @@ describe.each([[390,844],[1280,720]])('strong attack continuity at %ix%i',(width
         }
       }
     }
+  });
+  it('leaves room under the court for a front caster without displacing the aim or neighbour',()=>{
+    const a=sequence('luohou',['b'],true);
+    const center=arena.coordinates('player',1),outer=arena.coordinates('player',0);
+    const sample=(p:typeof center,reduced=false)=>a.sample(p,target,width,height,reduced,arena);
+    a.time=a.launchAt;
+    const frame=sample(center);
+    expect(frame.home).toEqual(center);
+    expect(frame.target).toEqual(target);
+    expect(frame.actor.y>center.y).toBe(!arena.split);
+    expect(frame.chargeY>center.y).toBe(!arena.split);
+    expect(sample(center,true).chargeY).toBe(center.y);
+    expect(sample(outer).chargeY).toBe(outer.y);
+    expect(sample(outer).actor.y).toBeLessThan(outer.y);
+    expect(sample(center,true).actor.y).toBeLessThanOrEqual(center.y);
+    a.advance(2);
+    a.land(target,sample(center).actor);
+    a.advance(a.recovery);
+    expect(sample(center).actor).toMatchObject(center);
+  });
+  it('keeps an attacking shaft rigid and its first contact exact in the centre column',()=>{
+    for(const id of ['ao_bing','nezha','xingtian','niu_mowang']){
+      const a=sequence(id,['b'],true);
+      const from=arena.coordinates('player',1);
+      a.time=a.launchAt;
+      let length=0;
+      for(const step of [0,.21,.5,.74,.9,1]){
+        a.time=a.launchAt+step*(a.contactAt-a.launchAt);
+        const f=a.sample(from,target,width,height,false,arena);
+        const {tip,pivot}=martialPose(f).rod;
+        const reach=Math.hypot(tip.x-pivot.x,tip.y-pivot.y);
+        if(!step)length=reach;
+        expect(reach,id).toBeCloseTo(length,5);
+        if(step===1){
+          expect(tip.x,id).toBeCloseTo(target.x,5);
+          expect(tip.y,id).toBeCloseTo(target.y,5);
+        }
+      }
+    }
+  });
+  it('clears the altar on the wind-up and meets each ward below the recipient’s face',()=>{
+    for(const id of ['ao_bing','guanyin','laojun']){
+      const cast={...sequence(id,['a','b','c'],true).cast,skillKind:'exclusive' as const};
+      const a=new SkillTrack(cast,[],false);
+      const center=arena.coordinates('player',1);
+      a.time=a.launchAt;
+      const ready=a.sample(center,center,width,height,false,arena);
+      expect(ready.actor.y>center.y,id).toBe(!arena.split);
+      a.advance(1);
+      const hit=a.sample(center,center,width,height,false,arena);
+      expect(hit.actor.y,id).toBeLessThan(center.y);
+      hit.receivers=[hit.actor,arena.coordinates('player',0),arena.coordinates('player',4)];
+      const {gl,strokes}=observer();
+      drawCardSkill(gl,hit);
+      expect(strokes).toHaveLength(hit.receivers.length);
+      strokes.forEach((stroke,i)=>{
+        expect(stroke[5].x).toBeCloseTo(hit.receivers[i].x,5);
+        expect(stroke[5].y).toBeGreaterThan(hit.receivers[i].y);
+      });
+      if (!arena.split) {
+        // Centre-column strands pass the card on opposite sides.
+        const bend=([,,start,p,q,end]:typeof strokes[number])=>
+          (start.x+3*p.x+3*q.x+end.x)/8-(start.x+end.x)*.5;
+        expect(bend(strokes[0])).toBeLessThan(-arena.unitH*.4);
+        expect(bend(strokes[2])).toBeGreaterThan(arena.unitH*.4);
+      }
+    }
+  });
+  it('keeps the small willow bottle by the shoulder in both outer columns',()=>{
+    const a=new SkillTrack({...sequence('guanyin',['b'],true).cast,skillKind:'basic'},[],false);
+    a.advance(1);
+    for(const slot of [0,1,2]){
+      const f=a.sample(arena.coordinates('player',slot),target,width,height,false,arena);
+      const {center,w}=dewPose(f);
+      expect(Math.abs(center.x-f.actor.x)).toBeGreaterThan(w*.89);
+      expect(center.x-w*.5).toBeGreaterThan(0);
+      expect(center.x+w*.5).toBeLessThan(width);
+    }
+  });
+  it('loads the heavy axe beside the painted head and lands its edge exactly',()=>{
+    const {cast,hits}=sequence('pangu',['b'],true);
+    const a=new SkillTrack({...cast,skillKind:'basic'},hits,false);
+    const from=arena.coordinates('player',1);
+    a.time=a.launchAt+.8*(a.contactAt-a.launchAt);
+    const lifted=a.sample(from,target,width,height,false,arena);
+    if(!arena.split){
+      const {pivot,tip}=meleePose(lifted,lifted.launch);
+      expect(pivot.x).toBeLessThan(lifted.actor.x);
+      expect(tip.x).toBeLessThan(lifted.actor.x);
+    }
+    a.advance(1);
+    const {tip}=meleePose(a.sample(from,target,width,height,false,arena),1);
+    expect(tip.x).toBeCloseTo(target.x,5);
+    expect(tip.y).toBeCloseTo(target.y,5);
   });
   it('sends one chord or dew drop per card and keeps lotus blossoms below faces',()=>{
     for(const id of ['fuxi','guanyin']){
@@ -144,6 +349,145 @@ describe.each([[390,844],[1280,720]])('strong attack continuity at %ix%i',(width
       }
     }
   });
+  it('keeps an advancing leader above its card and split discharge off fully protected recipients',()=>{
+    const cards=[0,1,2,3,4,5].map(i=>({...arena.coordinates('enemy',i),id:String(i)}));
+    const action=sequence('leizhenzi',cards.map(p=>p.id),true);
+    action.planWave(cards,'1');
+    const i=2, point=cards[Number(action.waveOrder[i])];
+    const f=action.sample(home,point,width,height,false,arena);
+    f.receivers=action.waveOrder.map(key=>cards[Number(key)]);
+    const paint=(age:number,low=false)=>{
+      const trace=observer();
+      if (low) Object.assign(trace.gl,{qualityTier:'low'});
+      drawDischarge(new Brush(trace.gl,f),point,arena.unitH,i,age);
+      return trace;
+    };
+    const first=paint(-.26);
+    expect(first.quads.length).toBeGreaterThan(1);
+    expect(first.quads.every(([,y])=>y<point.y-arena.unitH*.35)).toBe(true);
+    expect(first.quads).toEqual(paint(-.26).quads);
+    expect(first.layers).toHaveLength(0);
+    expect(paint(-.26,true).quads).toHaveLength(0);
+    expect(paint(.19).quads.filter(q=>q[6]===43)).toHaveLength(2);
+    expect(paint(.32).quads).toHaveLength(0);
+    const hit=action.hits.find(h=>h.targetUid===point.id)!;
+    Object.assign(hit,{amount:0,shieldAbsorbed:800,shieldAfter:200});
+    expect(paint(.09).quads).toHaveLength(0);
+    expect(paint(.09).layers).toHaveLength(0);
+  });
+  it('supplies live shader phases to fire, tidal crests and seal impacts',()=>{
+    const cards=[0,1,2,3,4,5].map(i=>({...arena.coordinates('enemy',i),id:String(i)}));
+    for(const [id,mode,age] of [['hong_haier',68,-.05],['zhu_bajie',66,.237],['baize',70,.108]] as const) {
+      const action=sequence(id,cards.map(p=>p.id),true);
+      action.planWave(cards,'1');
+      const points=action.waveOrder.map(key=>cards[Number(key)]);
+      const phases=(time:number)=>{
+        action.time=action.contactAt+time;
+        const f=action.sample(home,points[0],width,height,false,arena);
+        f.receivers=points;
+        const {gl,quads}=observer();
+        drawWave(gl,f);
+        return quads.filter(q=>q[6]===mode).map(q=>q[7]);
+      };
+      const active=phases(age);
+      expect(active.length,id).toBeGreaterThan(0);
+      expect(active.every(t=>t>0&&t<1),id).toBe(true);
+      expect(phases(age),id).toEqual(active);
+      expect(phases(age+.02)[0],id).not.toBe(active[0]);
+    }
+  });
+  it('lets the last embers, spray and foot strikes decay before the wave closes',()=>{
+    const cards=[0,1,2,3,4,5].map(i=>({...arena.coordinates('enemy',i),id:String(i)}));
+    for(const [id,mode] of [['hong_haier',68],['pangu',69],['zhu_bajie',69],['baize',64]] as const){
+      const a=sequence(id,cards.map(c=>c.id),true);
+      a.planWave(cards,'1');
+      const points=a.waveOrder.map(uid=>cards[Number(uid)]);
+      const paint=(age:number)=>{
+        a.time=a.contactAt+age;
+        const f=a.sample(home,points[0],width,height,false,arena);
+        f.receivers=points;
+        const {gl,quads}=observer();
+        drawWave(gl,f);
+        return quads;
+      };
+      expect(paint(a.sweepTime-.11).some(q=>q[6]===mode && q[4][3]>.35),id).toBe(true);
+      expect(paint(a.sweepTime-.012).every(q=>q[4][3]<.05),id).toBe(true);
+      expect(paint(a.sweepTime),id).toHaveLength(0);
+      if(mode===69){
+        // The first column can finish its own spray while the front is
+        // still moving. Isolate it with fully shielded outer recipients.
+        for(const hit of a.hits)if(hit.targetUid!==points[0].id)Object.assign(hit,{amount:0,shieldAbsorbed:800});
+        const early=paint(a.waveAt(0)+.39),late=paint(a.waveAt(0)+.518);
+        expect(early.some(q=>q[6]===64 && q[4][3]>.4)).toBe(true);
+        expect(late.every(q=>q[6]!==64 || q[4][3]<.05)).toBe(true);
+      }
+    }
+  });
+  it('lets the last coal leave a lit muzzle and opens its wake through a single ink pass',()=>{
+    const cards=[0,1,2,3,4,5].map(i=>({...arena.coordinates('enemy',i),id:String(i)}));
+    const a=sequence('hong_haier',cards.map(p=>p.id),true);
+    a.planWave(cards);
+    const receivers=a.waveOrder.map(key=>cards[Number(key)]);
+    a.time=a.contactAt+a.waveAt(5)-.384;
+    const f=a.sample(home,receivers[0],width,height,false,arena);
+    f.receivers=receivers;
+    const cast=observer();
+    drawMystery(cast.gl,f);
+    expect(cast.strokes.some(stroke=>stroke[7]>.05)).toBe(true);
+    const wave=observer();
+    drawWave(wave.gl,f);
+    expect(wave.quads.some(q=>q[6]===68&&q[7]<.83)).toBe(true);
+    expect(wave.quads.some(q=>q[6]===63)).toBe(true);
+    expect(wave.quads.every(q=>q[6]>61.5&&q[9]===false)).toBe(true);
+    if (!arena.split) {
+      a.time=a.contactAt+a.waveAt(0)-branchFlight(0)*.58;
+      const crossing=a.sample(home,receivers[0],width,height,false,arena);
+      crossing.receivers=receivers;
+      const view=observer();
+      drawWave(view.gl,crossing);
+      const leading=view.quads.find(q=>q[6]===68)!;
+      for (const card of cards) expect(Math.abs(card.x-leading[0])).toBeGreaterThan(arena.unitW*.54);
+    }
+  });
+  it('promotes a pending heal to one resurrection and keeps petals clear of the number',()=>{
+    const fx=new FxSystem();
+    const paint=()=>{
+      const {gl,quads}=observer();
+      fx.impacts.overlay(gl);
+      return quads;
+    };
+    fx.impacts.bloom('fallen',home,arena.unitH,false);
+    fx.impacts.update(.19);
+    expect(paint().filter(q=>q[6]===25&&q[8]===0)).toHaveLength(1);
+    fx.impacts.bloom('fallen',target,arena.unitH,true);
+    fx.impacts.update(.31);
+    fx.impacts.bloom('fallen',home,arena.unitH,false);
+    fx.impacts.bloom('fallen',home,arena.unitH,true);
+    const q=paint(), flowers=q.filter(q=>q[6]===25);
+    expect(flowers).toHaveLength(1);
+    expect(flowers[0][0]).toBe(target.x);
+    expect(flowers[0][7]).toBeGreaterThan(.25);
+    expect(flowers[0][8]).toBe(1);
+    const petals=q.filter(q=>q[6]===28);
+    expect(petals.length).toBeGreaterThanOrEqual(4);
+    expect(petals.every(q=>q[8]<0&&Math.abs(q[0]-target.x)>arena.unitH*.245)).toBe(true);
+    expect(paint()).toEqual(q);
+    fx.impacts.update(.725);
+    expect(paint()).toHaveLength(0);
+  });
+  it('holds the restored face above the first ripple',()=>{
+    const fx=new FxSystem();
+    const clips:Parameters<FxSystem['spawnClip']>[]=[];
+    fx.spawnClip=(...args)=>{clips.push(args);};
+    const a=new SkillTrack(sequence('guanyin',['fallen'],true).cast,[
+      { type:'heal',targetUid:'fallen',sourceUid:'a',amount:1234,revive:true }
+    ],false,['fallen']);
+    a.time=a.contactAt;
+    playImpact(fx,a.sample(home,target,width,height,false,arena));
+    const [,,y,w,h]=clips.find(clip=>clip[0]==='cleanse_wave')!;
+    expect(y-h*.5).toBeGreaterThanOrEqual(target.y);
+    expect(w).toBeLessThan(arena.unitH*1.33);
+  });
   it('keeps one staff through a boss reaction, then clears the weapon and ring on recovery',()=>{
     const action=sequence('sun_wukong',['a1','a1','a1'],true);
     const sample=()=>action.sample(home,target,width,height,false,arena);
@@ -184,7 +528,7 @@ describe.each([[390,844],[1280,720]])('strong attack continuity at %ix%i',(width
         action.time=action.launchAt+k*(action.contactAt-action.launchAt);
         const f=action.sample(source,aim,width,height,false,arena);
         f.receivers=cards;
-        const {gl,props,ends}=observer();
+        const {gl,props,ends,strokes}=observer();
         drawMystery(gl,f);
         const wing=props.find(p=>p.propId==='prop_wind_thunder_wing')!;
         const xs=[...ends,wing.x-wing.w/2,wing.x+wing.w/2];
@@ -192,6 +536,9 @@ describe.each([[390,844],[1280,720]])('strong attack continuity at %ix%i',(width
         expect(Math.max(...xs)).toBeLessThan(width*.96);
         if(k>.51)expect(ends).toHaveLength(4);
         if(k>.73){
+          expect(wing.tint[3]).toBeGreaterThan(.48);
+          expect(strokes[0][5]).toEqual(strokes[2][2]);
+          expect(strokes[1][5]).toEqual(strokes[3][2]);
           expect(ends[2]).toBeCloseTo(ends[3],5);
           expect(Math.abs(ends[2]-aim.x)).toBeLessThan(arena.unitW*.5);
         }

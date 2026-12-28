@@ -14,14 +14,14 @@ const status = (kind:StatusKind, stacks=1):StatusEffect => ({
   id:kind, kind, stacks, turns:1, value:1, sourceId:unit.uid,
 });
 
-function plate(changes:Partial<VisibleUnit>,lane=226,lateral=false) {
+function plate(changes:Partial<VisibleUnit>,lane=226) {
   const tracks:Record<string,string> = {};
   const classList = { toggle() {} };
   const style={setProperty(key:string,value:string) { tracks[key]=value; }};
   const parts:Record<string,{innerHTML:string;classList:typeof classList;style:typeof style}> = {};
   const el = {
     classList,
-    closest() { return {style:{getPropertyValue:()=>lane+'px'},classList:{contains:(key:string)=>lateral&&key==='lateral'}}; },
+    closest() { return {style:{getPropertyValue:()=>lane+'px'},classList:{contains:()=>false}}; },
     querySelector(key:string) { return parts[key] ??= {innerHTML:'',classList,style}; },
     setAttribute(key:string,value:string) { tracks[key]=value; },
     style:{ setProperty(key:string,value:string) {
@@ -140,8 +140,8 @@ describe('战场状态与血牌',()=>{
   it('keeps two-digit totals with danger, creation and a complete inspection on the tightest lanes',()=>{
     const statuses=(['def_up','atk_up','spd_up','thorns','regen','crit_up','heartlink','reserve','sutra','taunt',
       'stun','seal','burn','wet','shock','kindling','penance','def_down','spd_down','atk_down','weak_spot'] as const).map(k=>status(k));
-    for(const [lane,lateral] of [[67,false],[233,true]] as const) {
-      const {html,tracks}=plate({statuses,intent:{...unit.intent!,isDanger:true},creationStacks:3},lane,lateral);
+    for(const lane of [67,76]) {
+      const {html,tracks}=plate({statuses,intent:{...unit.intent!,isDanger:true},creationStacks:3},lane);
       expect(html('statuses')).toMatch(/增10.*减11/s);
       expect(html('statuses')).not.toContain('<i ');
       expect(html('signs')).toContain('>危<');

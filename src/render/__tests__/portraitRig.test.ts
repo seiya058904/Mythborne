@@ -4,7 +4,7 @@ import prime from '../../../public/assets/cards_prime_atlas.json';
 import { deityAspect } from '../../data/apotheosis';
 import { portrait } from '../../ui/catalogue';
 import type { GlEngine } from '../glEngine';
-import { eyes, POSE_FLOATS, portraits, poseAt } from '../portraitRig';
+import { eyes, POSE_FLOATS, portraits, poseAt, stillPose } from '../portraitRig';
 
 describe('portrait landmarks shared by cards and cameos', () => {
   it('uses one local frame for the live portrait and static seal, including both new forms',()=>{
@@ -63,6 +63,47 @@ describe('portrait landmarks shared by cards and cameos', () => {
     }
     expect(poseAt(pose,'hou_yi_awakened',1)[42]).toBe(0);
     expect(poseAt(pose,'absent',1).every(v=>v===0)).toBe(true);
+  });
+
+  it('covers the painted pupils and the far corners without shaving the brow',()=>{
+    // Native texel landmarks, including the edge of the luminous iris.
+    for(const [id,side,x,y] of [
+      ['enemy_sky_guard',1,76,72],['enemy_sky_guard',2,92,71],
+      ['yunxiao',2,122,82],['yunxiao_awakened',2,123,79],
+      ['tieshan',2,136,93.5],['ao_bing',2,151,90.5],['boss_aobing',1,40,98],
+      ['niu_mowang',1,113,71],['leizhenzi',1,128,85.5],
+    ] as const) {
+      const [left,top,right,end,depth]=eyes[id][side]!;
+      const f=(x-left)/(right-left);
+      const dy=y-top-(end-top)*f;
+      expect(f,id).toBeGreaterThan(.05);
+      expect(f,id).toBeLessThan(.95);
+      expect(dy,id).toBeGreaterThan(-.5);
+      expect(dy,id).toBeLessThan(depth+.5);
+    }
+    for(const [id,y] of [['nezha',86],['hong_haier_awakened',70]] as const){
+      const [,start,,end,depth]=eyes[id][1];
+      expect((start+end)*.5-depth*.25-.78,id).toBeGreaterThan(y);
+    }
+  });
+
+  it('keeps cheek material corrections independent of movement and the other editions',()=>{
+    const neutral=stillPose('absent');
+    expect(neutral.every(v=>v===0)).toBe(true);
+    const animated=new Float32Array(POSE_FLOATS);
+    for(const id of Object.keys(portraits)){
+      const resting=stillPose(id);
+      expect(resting,id).toBe(stillPose(id));
+      expect(resting[2],id).toBe(0);
+      poseAt(animated,id,2);
+      if(id==='guanyin'||id==='kunpeng'){
+        expect(resting[42],id).toBe(11);
+        for(const i of [0,1,42])expect(resting[i],id).toBe(animated[i]);
+      }else{
+        expect(resting,id).toBe(neutral);
+        expect(animated[42],id).not.toBe(11);
+      }
+    }
   });
 
   it('covers every playable edition and keeps the two sages on independent rhythms', () => {

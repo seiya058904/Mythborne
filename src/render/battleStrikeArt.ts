@@ -70,6 +70,7 @@ export function drawStrikeArt(gl:GlEngine,f:MotionFrame,handoff:number) {
   const unit=f.arena?.unitH??128*f.scale;
   if(windup<.001)return;
   if(handoff<=.001)return;
+  if(a.phase!=='approach' && !a.support && !a.strikesUnit())return;
   landing(gl,f,unit,age);
   if(hasVision(f)||hasTechnique(f))return;
   const trail=smooth((k-.091)/.448)*(1-smooth(age/.221));

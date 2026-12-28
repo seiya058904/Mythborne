@@ -1,6 +1,6 @@
 import { landscapes } from './landscapes';
 import { assetUrl, printedImage } from '../assets';
-import { nameplate } from './portraitStudy';
+import { animateTitle, nameplate } from './portraitStudy';
 import { closeUpId, closeUpPath, coversBattlefield, drawPrelude, preludeOpacity } from '../render/battlePrelude';
 import { calloutLifetime, calloutSpeed, type BattleChoreographer, type CinematicBanner, type FloatingCallout, type UnitVisualState } from '../render/choreographer';
 import { formationCaption, motionScale, smooth, type ArenaProjection, type Point } from '../render/battleMotion';
@@ -40,6 +40,7 @@ export function arenaProjection(from: BattleLayout, to: BattleLayout): ArenaProj
 
 interface FloatingNumber {
   element: HTMLElement;
+  digits: HTMLElement;
   response?: HTMLElement;
   responseAge?: number;
   force?: number;
@@ -65,6 +66,10 @@ interface FloatingNumber {
   y: number;
   width: number;
   height: number;
+  // Screen-space footprint of the moving text, independent of camera zoom.
+  centerX: number;
+  textScale: number;
+  targetUid?: string;
   major: boolean;
   minor: boolean;
   blocked?: boolean;
@@ -87,6 +92,30 @@ const CRITICAL_MINOR_TAGS = new Set([
   '陨落', '闪避', '眩晕', '沉默', '冰封', '封印', '石化', '禁疗', '嘲讽', '绝技受阻',
 ]);
 const GRADE_RANK: Record<string, number> = { gold: 0, violet: 1, prism: 2, storm: 3 };
+
+// A response may be a counter, a heal or a shield. Capture the actual
+// first value before adding a status. A later subtotal can replace it,
+// even while the row is showing a different page. No per-frame split.
+const rowPages = new WeakMap<HTMLElement, string[]>();
+function queuePage(n: FloatingNumber, row: HTMLElement, detail: string, period: number) {
+  const pages = rowPages.get(row) ?? [row.textContent ?? ''];
+  if (pages.includes(detail)) return;
+  pages.push(detail);
+  rowPages.set(row, pages);
+  row.dataset.extra = pages.slice(1).join('|');
+  n.life = Math.max(n.life, period * pages.length + .2);
+}
+function setSubtotal(row: HTMLElement, text: string) {
+  const pages = rowPages.get(row);
+  if (pages) pages[0] = text;
+  row.textContent = text;
+}
+function showPage(row: HTMLElement, index: number) {
+  const pages = rowPages.get(row);
+  if (!pages) return;
+  const text = pages[index % pages.length];
+  if (text !== row.textContent) row.textContent = text;
+}
 
 type Lens = Pick<BattleChoreographer, 'camZoom' | 'camOffX' | 'camOffY'> & { hitstopTimer?:number };
 const project = (p: Point, lens: Lens, width: number, height: number) => ({
@@ -165,12 +194,27 @@ export class BattlePresentation {
   headerBottom=58;
   layout?: BattleLayout;
   private banner: CinematicBanner | null = null;
+  private titleMotion?: ReturnType<typeof animateTitle>;
   private host?: HTMLElement;
   private skirmish?: HTMLElement | null;
   private hits = new Map<string, { count: number; total: number; x: number; y: number; element: HTMLElement }>();
   private leadingBonus = new Map<string, FloatingNumber>();
+  private leadingBoons = new Map<string, FloatingNumber>();
   private captions = new Map<string, FloatingNumber>();
   private readonly numbers = new Set<FloatingNumber>();
+
+  // The label rectangles are cached by the HUD. Supply just the matching
+  // foreground number, without a layout read or another per-frame DOM tree.
+  receiptFor(uid: string) {
+    for (const n of this.numbers) {
+      if (!n.minor && n.age >= 0 && n.targetUid === uid) return n;
+    }
+  }
+
+  captionFor(team: 'player' | 'enemy') {
+    const label=this.captions.get(team);
+    if (label && label.age>=0 && this.numbers.has(label)) return label;
+  }
 
   reflow(previous: BattleLayout, board: BattleLayout, gl: GlEngine, settings: SettingsData,
     choreo: BattleChoreographer, visuals: Map<string, UnitVisualState>, fx: FxSystem): void {
@@ -201,6 +245,7 @@ export class BattlePresentation {
       } else reanchor(n);
       n.lift = 0;
       this.place(n, board.width, board.height);
+      if (n.pages) this.paginate(n, board.width);
       for (const h of this.hits.values()) {
         if (h.element === n.element) { h.x = n.x; h.y = n.y; }
       }
@@ -210,12 +255,14 @@ export class BattlePresentation {
 
   clear(keepCache = false): void {
     this.leadingBonus.clear();
+    this.leadingBoons.clear();
     this.captions.clear();
     this.hits.clear();
     this.host?.replaceChildren();
     this.host?.classList.remove('unfolding-relic');
     this.skirmish?.classList.remove('has-cinema', 'has-phase-scroll', 'unfolding-relic');
     this.host = undefined;
+    this.titleMotion = undefined;
     this.skirmish = undefined;
     this.banner = null;
     this.numbers.forEach(n => n.element.remove());
@@ -231,6 +278,7 @@ export class BattlePresentation {
 
   beginAction(): void {
     this.leadingBonus.clear();
+    this.leadingBoons.clear();
     this.captions.clear();
     this.hits.clear();
     // On narrow mobile screens, smoothly clear older multi-target readouts from
@@ -267,7 +315,8 @@ export class BattlePresentation {
       this.skirmish?.classList.remove('unfolding-relic');
       if (this.host) this.host.innerHTML = b ? nameplate(b) : '';
       const child = this.host?.firstElementChild;
-      this.skirmish?.classList.toggle('has-cinema', !!child?.classList.contains('cinema'));
+      this.titleMotion = child?.classList.contains('cinema') ? animateTitle(child) : undefined;
+      this.skirmish?.classList.toggle('has-cinema', !!this.titleMotion);
       this.skirmish?.classList.toggle('has-phase-scroll', !!child?.classList.contains('phase-scroll'));
     }
     const cinematic = b && (b.tag === 'ultimate' || b.tag === 'exclusive');
@@ -282,12 +331,12 @@ export class BattlePresentation {
       const t = settings.reducedMotion ? 0.5 : age;
       const style = this.host.style;
       style.opacity = fade.toFixed(3);
-      style.setProperty('--progress', t.toFixed(4));
-      style.setProperty('--polish', settings.reducedMotion?'0':'1');
-      style.setProperty('--intro', Math.pow(1 - Math.min(t * 4.25, 1), 3).toFixed(4));
-      style.setProperty('--outro', Math.pow(Math.max(0, (t - 0.82) / 0.18), 2).toFixed(4));
-      style.setProperty('--swing', Math.pow(1 - clamp((t - 0.095) * 3, 0, 1), 3).toFixed(4));
-      style.setProperty('--flare', settings.reducedMotion ? '0' : Math.max(0, 1 - Math.abs(t - 0.32) * 6).toFixed(2));
+      if (this.titleMotion) this.titleMotion(t, settings.reducedMotion);
+      else if (b.tag === 'phase') {
+        style.setProperty('--progress', t.toFixed(4));
+        style.setProperty('--intro', Math.pow(1 - Math.min(t * 4.25, 1), 3).toFixed(4));
+        style.setProperty('--outro', Math.pow(Math.max(0, (t - 0.82) / 0.18), 2).toFixed(4));
+      }
     }
     for (const n of this.numbers) {
       // The entrance follows the attack clock. Give the settled value
@@ -316,16 +365,8 @@ export class BattlePresentation {
         const page=Math.floor(n.age/.97)%n.pages.length;
         if(n.page!==page)this.paintCaption(n,page);
       }
-      if (n.response?.dataset.extra) {
-        const list=[n.response.dataset.base!,...n.response.dataset.extra.split('|')];
-        const row=list[Math.floor(n.age / .88)%list.length];
-        if (n.response.textContent!==row) n.response.textContent=row;
-      }
-      if (n.follow?.dataset.extra) {
-        const list=[n.follow.dataset.base!,...n.follow.dataset.extra.split('|')];
-        const row=list[Math.floor(n.age / .75)%list.length];
-        if (n.follow.textContent!==row) n.follow.textContent=row;
-      }
+      if (n.response) showPage(n.response, Math.floor(n.age / .88));
+      if (n.follow) showPage(n.follow, Math.floor(n.age / .75));
       const t = n.age / n.life;
       if (t >= 1) {
         n.element.remove();
@@ -333,7 +374,7 @@ export class BattlePresentation {
         continue;
       }
       let dx = 0, dy = 0;
-      if (n.pin && lens) {
+      if (n.pin && lens && !(n.captionTeam && this.layout?.split)) {
         const p = project(n.pin.world, lens, gl.width, gl.height);
         n.x = clamp(p.x + n.pin.offsetX, n.width / 2 + 5, gl.width - n.width / 2 - 5);
         n.y = clamp(p.y + n.pin.offsetY, this.headerBottom + n.height / 2 + 5, gl.height - n.height / 2 - 5);
@@ -384,13 +425,17 @@ export class BattlePresentation {
       const space=(Math.min(center,gl.width-center)-3)*2/Math.max(1,n.width+2*rim);
       const vertical=n.band ? (n.band.bottom-n.band.top)/n.height : Infinity;
       const scale = n.captionTeam ? 1 : Math.min(limit,Math.max(1,space),Math.max(1,vertical),size);
+      n.centerX=center;
+      n.textScale=scale;
       if(n.band){
         const half=n.height*scale*.5;
         const at=clamp(n.y-lift,n.band.top+half,n.band.bottom-half);
         dy+=at-n.y+lift;
         n.lift=n.y-at;
       }
-      if(n.age<.91 && (force || n.follow || n.response || n.element.dataset.mote)) {
+      // Include the step crossing the end so a late frame cannot leave
+      // an auxiliary row half revealed.
+      if(n.age - dt * pace < .91 && (force || n.follow || n.response || n.element.dataset.mote)) {
         const motion = !settings.reducedMotion && !n.turboSlot;
         const burnish = motion?(force*(1-smooth(n.age/.42))).toFixed(2):'0';
         const beat=n.pair?.landed ? n.age-secondAt : n.age;
@@ -399,7 +444,8 @@ export class BattlePresentation {
         // the same few pixels. Let the plate settle before revealing the row.
         const followAt = n.pair ? secondAt+.125 : n.pin && n.follow?.dataset.effect ? .206 : .14;
         const flw = motion?smooth((n.age-followAt)/.178).toFixed(2):'1';
-        const ans = motion?smooth((n.age-(n.pair?secondAt+.285:n.follow?.dataset.effect?.36:.265))/.184).toFixed(2):'1';
+        const answerAt = n.pair ? secondAt + .285 : n.follow?.dataset.effect ? .36 : .265;
+        const ans = motion?smooth((n.age-answerAt)/.184).toFixed(2):'1';
         const es = n.element.style;
         if (n.lastBurnish !== burnish) { es.setProperty('--burnish', burnish); n.lastBurnish = burnish; }
         if (n.lastStrike !== strike) { es.setProperty('--strike-ray', strike); n.lastStrike = strike; }
@@ -427,7 +473,7 @@ export class BattlePresentation {
 
   private paintCaption(n:FloatingNumber,page:number) {
     const rows=n.pages![page];
-    const body=n.element.querySelector('b')!;
+    const body=n.digits;
     n.page=page;
     body.textContent='';
     rows.forEach(({text,cls},i)=>{
@@ -441,7 +487,7 @@ export class BattlePresentation {
 
   private paginate(n:FloatingNumber,width:number) {
     const em=clamp(width*.0115,12,23);
-    const limit=width-18;
+    const limit=(this.layout?.split ? width*.5 : width)-18;
     let used=0,longest=0,head='';
     const pages:NonNullable<FloatingNumber['pages']>=[[]];
     for(const part of n.captions!){
@@ -518,7 +564,11 @@ export class BattlePresentation {
     // A row-wide flurry can produce six direct totals and six follow-ups.
     // Keep the bonus on the card that actually received it. The subtotal
     // above the main number always refers to weapon hits alone.
-    const condition = (c.cls==='ft-status'|| c.cls==='ft-buff') && !c.value && c.label !== '陨落' ? c.label : undefined;
+    // Control conversion and the two exact changes arrive in one packet.
+    // Put them on the same target's rotating line, even on wide screens.
+    const condition = (c.cls==='ft-status'|| c.cls==='ft-buff') && !c.value && c.label !== '陨落'
+      ? c.label === '霸体·转降攻破甲' ? (this.layout?.lane ?? width) < 95 ? '霸体·攻防↓' : '霸体·降攻破甲' : c.label
+      : undefined;
     // Return a reactive heal to the same strike, in a separate colour and
     // ledger. A free-floating heal above the back rank looks like it healed
     // the person in front, especially on a narrow six-on-six board.
@@ -553,8 +603,7 @@ export class BattlePresentation {
         }
         tag.dataset[key]=String(Number(tag.dataset[key]||0)+Number(c.value));
         const {heal,guard}=tag.dataset;
-        tag.textContent=(heal?(tag.dataset.relay?'流沙渡厄 +':'疗 +')+heal:'')+(guard?(heal?'  ':'')+'盾 +'+guard:'');
-        tag.dataset.base=tag.textContent;
+        setSubtotal(tag,(heal?(tag.dataset.relay?'流沙渡厄 +':'疗 +')+heal:'')+(guard?(heal?'  ':'')+'盾 +'+guard:''));
         n.responseAge=0;
         n.age=Math.min(n.age,.24);
         this.fitFollow(n,width,height);
@@ -573,27 +622,20 @@ export class BattlePresentation {
         // Rotate that card's response line instead of spilling into the HP
         // plate of its neighbour. The permanent counters stay on the rim.
         if(number.response && c.cls==='ft-buff' && condition && !c.turboSlot) {
-          const tag=number.response;
-          const extra=new Set(tag.dataset.extra?.split('|'));
-          extra.add(condition);
-          tag.dataset.extra=[...extra].join('|');
-          number.life=Math.max(number.life, .88*(1+extra.size)+.2);
+          queuePage(number,number.response,condition,.88);
+          if (number.element.classList.contains('ft-side-by-side')) this.fitFollow(number, width, height);
           return;
         }
         const row = number.follow ?? document.createElement('small');
-        if (condition && (row.dataset.effect || (row.textContent?.length ?? 0) + condition.length > 7)) {
+        if (condition && (row.dataset.effect || row.dataset.extra || (row.textContent?.length ?? 0) + condition.length > 7)) {
           // On narrow mobile screens, keep secondary non-critical status tags
           // out of the floating crowd once the unit already shows a reaction
           // subtotal or a full follow line (the unit's status bar still updates).
-          if (compactBoard && number.follow && !c.turboSlot && !CRITICAL_MINOR_TAGS.has(condition) && condition.length <= 7) {
+          if ((compactBoard || number.pin) && number.follow && !c.turboSlot && !CRITICAL_MINOR_TAGS.has(condition) && condition.length <= 7) {
             if (!row.dataset.effect?.includes(condition)) {
-              if (!row.dataset.base) row.dataset.base = row.textContent || '';
-              const extra = new Set((row.dataset.extra ? row.dataset.extra.split('|') : []).filter(Boolean));
-              if (condition !== row.dataset.base && !extra.has(condition)) {
-                extra.add(condition);
-                row.dataset.extra = [...extra].join('|');
-                number.life = Math.max(number.life, .75 * (1 + extra.size) + .2);
-              }
+              queuePage(number,row,condition,.75);
+              delete row.dataset.brief;
+              if (number.element.classList.contains('ft-side-by-side')) this.fitFollow(number, width, height);
             }
             return;
           }
@@ -624,8 +666,7 @@ export class BattlePresentation {
         else if (!c.value && row.dataset.effect !== c.label) row.dataset.effect = '连携';
         if (c.trueDamage) row.dataset.true='1';
         row.dataset.amount = String(amount);
-        row.textContent = row.dataset.effect + (amount ? ' -' + amount : '');
-        if(row.dataset.extra)row.dataset.base=row.textContent;
+        setSubtotal(row,row.dataset.effect + (amount ? ' -' + amount : ''));
         number.age = Math.min(number.age, .35);
         this.fitFollow(number, width, height);
         return;
@@ -639,7 +680,7 @@ export class BattlePresentation {
       for (const n of this.numbers) {
         if (!n.minor || n.captionTeam || n.element.dataset.target !== c.targetUid || n.age > 0.45) continue;
         if (!(n.element.className || '').split(/\s+/).includes(c.cls)) continue;
-        const body = n.element.querySelector('b');
+        const body = n.digits;
         const prev = body?.textContent ?? '';
         if (!body || !prev || prev.length > 9) continue;
         const parts = prev.split(' · ');
@@ -672,9 +713,8 @@ export class BattlePresentation {
         for (const n of this.numbers) {
           if (n.element === cluster.element && n.follow) {
             if (n.response && c.cls === 'ft-buff') {
-              const extra = new Set(n.response.dataset.extra?.split('|').filter(Boolean));
-              extra.add(shortTag);
-              n.response.dataset.extra = [...extra].join('|');
+              queuePage(n,n.response,shortTag,.88);
+              if (n.element.classList.contains('ft-side-by-side')) this.fitFollow(n, width, height);
             }
             return;
           }
@@ -761,24 +801,12 @@ export class BattlePresentation {
         tag.dataset[kind]=String(Number(tag.dataset[kind]||0)+Number(c.value));
         const label=c.label||'反震';
         const short=label.includes('破盾')?'破盾'+(c.absorbed||''):label.includes('吸收')?'抵'+(c.absorbed||''):'反击';
-        tag.textContent=wardHit?'反击盾抵 '+tag.dataset.guard:(compact?short:label)+' '+tag.dataset.counter;
+        setSubtotal(tag,wardHit?'反击盾抵 '+tag.dataset.guard:(compact?short:label)+' '+tag.dataset.counter);
         tag.dataset.return='1';
         n.responseAge=0;
         n.age=Math.min(n.age,.14);
         this.fitFollow(n,width,height);
         return;
-      }
-      // A treasury stack and an enemy counter may land on consecutive
-      // pearls. Move the live gain along with the reflected amount.
-      for(const n of this.numbers) {
-        if(!n.minor || n.element.dataset.target!==c.targetUid || !(n.element.className || '').split(/\s+/).includes('ft-buff'))continue;
-        follow=document.createElement('small');
-        follow.className='ft-follow';
-        follow.dataset.positive='1';
-        follow.textContent=n.element.textContent;
-        this.numbers.delete(n);
-        n.element.remove();
-        break;
       }
     }
     if(aid && c.anchor && c.targetUid){
@@ -794,13 +822,26 @@ export class BattlePresentation {
         break;
       }
     }
+    // A boon can precede the caster's own heal in a revival wave, or a
+    // counter on the next pearl. Keep it attached to this actor and cast.
+    if (!follow && c.targetUid && (c.reflected || (aid && c.anchor && !previous))) {
+      const boon = this.leadingBoons.get(c.targetUid);
+      if (boon && this.numbers.delete(boon)) {
+        this.leadingBoons.delete(c.targetUid);
+        follow = document.createElement('small');
+        follow.className = 'ft-follow';
+        follow.dataset.positive = '1';
+        follow.textContent = boon.digits.textContent;
+        boon.element.remove();
+      }
+    }
     // A shockwave from the front rank can strike a rear enemy *before*
     // the weapon gets there. Keep the bonus visible immediately and hand
     // it off to the later, larger callout without adding it to the combo.
     const ahead = c.targetUid && this.leadingBonus.get(c.targetUid);
     if (c.targetUid && ahead && c.cls==='ft-chain' && c.value && this.numbers.has(ahead)
         && !!ahead.element.dataset.true === !!c.trueDamage) {
-      const digits=ahead.element.querySelector('b')!;
+      const digits=ahead.digits;
       digits.textContent=String(Number(digits.textContent)+Number(c.value));
       if(digits.dataset.face)digits.dataset.face=digits.textContent;
       const title=ahead.element.querySelector('span');
@@ -817,7 +858,7 @@ export class BattlePresentation {
       follow.className = 'ft-follow';
       if(ahead.element.dataset.true)follow.dataset.true='1';
       follow.dataset.effect = ahead.element.querySelector('span')?.textContent || '连携';
-      follow.dataset.amount = String(Math.abs(Number(ahead.element.querySelector('b')?.textContent || 0)));
+      follow.dataset.amount = String(Math.abs(Number(ahead.digits.textContent || 0)));
       follow.textContent = follow.dataset.effect + ' -' + follow.dataset.amount;
     }
     // Absorb a leading non-critical status pill (e.g. 感电) on the same target
@@ -826,7 +867,7 @@ export class BattlePresentation {
       for (const n of [...this.numbers]) {
         if (!n.minor || n.captionTeam || n.element.dataset.target !== c.targetUid || n.age > 0.5) continue;
         if (!(n.element.className || '').split(/\s+/).includes('ft-status')) continue;
-        const txt = (n.element.querySelector('b')?.textContent || '').trim();
+        const txt = (n.digits.textContent || '').trim();
         if (!txt || txt.length > 7 || CRITICAL_MINOR_TAGS.has(txt)) continue;
         this.numbers.delete(n);
         n.element.remove?.();
@@ -901,6 +942,8 @@ export class BattlePresentation {
           else reuseEl.append(labelEl);
         }
         labelEl.textContent = labelText;
+        delete labelEl.dataset.guard;
+        labelEl.classList.toggle('ft-ward-line',false);
         if(aid && (previous || c.label==='治疗' || c.label==='护盾')) {
           labelEl.dataset.repeat = previous ? '×'+count : c.cls==='ft-shield' ? '盾' : '疗';
         }
@@ -910,21 +953,19 @@ export class BattlePresentation {
           labelEl.dataset.accent = c.cls === 'ft-crit' ? '暴击' : c.label?.slice(0, 2) || '';
         }
       }
-      const digitsEl = reuseEl.querySelector<HTMLElement>('b');
-      if (digitsEl) {
-        const existingArc = typeof digitsEl.querySelector === 'function' ? digitsEl.querySelector('.damage-arc') : null;
-        if (digitsEl.firstChild && (digitsEl.firstChild as Node).nodeType === 3) {
-          digitsEl.firstChild.textContent = valueText;
-        } else {
-          digitsEl.textContent = valueText;
-          if (existingArc) digitsEl.append(existingArc);
-        }
-        if (c.value && !minor) digitsEl.dataset.face = valueText;
-        if (showArc && !existingArc) {
-          const arc = document.createElement('i');
-          arc.className = 'damage-arc';
-          digitsEl.append(arc);
-        }
+      const digitsEl = prevNum.digits;
+      const existingArc = digitsEl.querySelector('.damage-arc');
+      if (digitsEl.firstChild?.nodeType === 3) {
+        digitsEl.firstChild.textContent = valueText;
+      } else {
+        digitsEl.textContent = valueText;
+        if (existingArc) digitsEl.append(existingArc);
+      }
+      if (c.value && !minor) digitsEl.dataset.face = valueText;
+      if (showArc && !existingArc) {
+        const arc = document.createElement('i');
+        arc.className = 'damage-arc';
+        digitsEl.append(arc);
       }
       if (follow && follow !== prevNum.follow) { prevNum.follow = follow; reuseEl.append(follow); }
       if (response && response !== prevNum.response) { prevNum.response = response; reuseEl.append(response); }
@@ -943,6 +984,7 @@ export class BattlePresentation {
       prevNum.total = total;
       if(earlierWard)this.addWard(prevNum,earlierWard.total,earlierWard.count,width,height);
       prevNum.lastTransform = prevNum.lastOpacity = prevNum.lastBurnish = prevNum.lastStrike = undefined;
+      prevNum.lastAnswer = prevNum.lastFollow = prevNum.lastRespEntry = undefined;
       if (prevNum.pin && !prevNum.turboSlot) {
         prevNum.x = prevNum.pin.left - prevNum.pin.offsetX;
         prevNum.y = prevNum.pin.top - prevNum.pin.offsetY;
@@ -985,11 +1027,12 @@ export class BattlePresentation {
     // so same-tick true damage and shield breaks stay attached to the hit.
     const afterContact = c.revealAfter ?? (!previous && !c.turboSlot && (c.stroke==='ultimate' || c.stroke==='exclusive') ? .106 : 0);
     if(afterContact) el.style.opacity = '0';
-    const number: FloatingNumber = { element: el, wave:!!c.readUntil, x: previous && !c.anchor ? previous.x : c.x, y: previous && !c.anchor ? previous.y : c.y,
+    const number: FloatingNumber = { element: el, digits: text, wave:!!c.readUntil, x: previous && !c.anchor ? previous.x : c.x, y: previous && !c.anchor ? previous.y : c.y,
       captionTeam: c.captionTeam, follow, response, force, wound, burst, charged: showArc, gradeRank, total,
       driftX:c.driftX, raiseOverWeapon: c.raiseOverWeapon, turboSlot: c.turboSlot, unitSlot: c.unitSlot,
       pin: c.anchor && { world: c.anchor, left: 0, top: 0, offsetX: 0, offsetY: 0, maxLift: 0 },
-      width: 0, height: 0, age: -afterContact, major, minor, lift: 0, life,
+      width: 0, height: 0, centerX:c.x, textScale:1, targetUid:c.targetUid,
+      age: -afterContact, major, minor, lift: 0, life,
       blocked: c.cls==='ft-shield' && !c.value?.startsWith('+') };
     if(c.strikes && !previous) {
       // Allocate for the full amount once. The second blow changes just
@@ -1011,6 +1054,7 @@ export class BattlePresentation {
       }
     }
     if (c.targetUid && c.cls === 'ft-chain' && c.value && (c.anchor || compactBoard)) this.leadingBonus.set(c.targetUid,number);
+    if (c.targetUid && c.cls === 'ft-buff' && minor && !caption) this.leadingBoons.set(c.targetUid,number);
     if (caption) {
       this.captions.set(caption, number);
       number.captions=[{text:c.text,cls:c.cls}];
@@ -1050,8 +1094,7 @@ export class BattlePresentation {
   }
 
   private place(number: FloatingNumber, width: number, height: number): void {
-    const { element: el, major, minor } = number;
-    const digits = el.querySelector('b')!;
+    const { element: el, digits, major, minor } = number;
     const text = number.pair?.total || digits.textContent || '';
     const narrow = width<=height;
     const isChain = (el.className || '').includes('ft-chain') && !minor;
@@ -1072,6 +1115,8 @@ export class BattlePresentation {
     }
     const geomSlot = number.turboSlot ?? number.unitSlot;
     const board = (number.pin || geomSlot) ? this.layout ?? battleLayout(width, height, false) : undefined;
+    const shortRank = board?.stack && board.pitch < 72;
+    const closeRanks = board && !board.split && !board.stack && board.pitch < 145;
     let lane = width;
     if (number.pin && board) {
       lane = board.lane;
@@ -1080,10 +1125,29 @@ export class BattlePresentation {
       const axe = number.raiseOverWeapon === 'cleave';
       const rise = board.split ? (spear ? .46 : axe ? .39 : .21) : (spear || axe ? .18 : .08);
       number.rise = number.raiseOverWeapon && !number.captionTeam ? board.unitH * rise : 0;
-      number.compact = lane < 101 || (isChain && (width < 900 || height <= 520));
+      number.compact = lane < 101 || !!closeRanks || (isChain && (width < 900 || height <= 520));
       el.classList.toggle('ft-compact', number.compact);
       el.classList.toggle('ft-caption', !!number.captionTeam);
       const title = el.querySelector('span');
+      // A critical hit may also shatter a shield. Keep its absorbed
+      // subtotal on the victim's own column, including after rotation.
+      if (title && !title.dataset.full) {
+        const original=title.dataset.guard ?? title.textContent ?? '';
+        const shield=original.match(/^((?:暴击|克制) · )?(破盾(?: · 抵| )|吸收 |盾抵)(\d+)$/);
+        const repeated=/^\d+击 · (盾抵|破盾)$/.test(original);
+        if (shield || repeated) {
+          title.dataset.guard=original;
+          const tight=lane<(shield?153:100);
+          const abridged=shield ? (shield[1]?shield[1][0]+'·':'')+(shield[2].startsWith('破盾')?'破盾':'盾抵')+shield[3]
+            : original.replace(' · ','');
+          title.textContent=tight ? abridged : original;
+          const units=abridged.replace(/[0-9·]/g,'').length*.39+abridged.length*.61+.4;
+          const fit=(lane*.857-3)/units;
+          title.style.setProperty('--guard-size',clamp(fit,11,16).toFixed(1)+'px');
+          title.style.setProperty('--guard-fit',Math.min(1,fit/11).toFixed(3));
+          title.classList.toggle('ft-ward-line',tight);
+        }
+      }
       if(title && number.pair) {
         // Latin digits, full-width crit seals and padding share the same
         // lane, including the second impact pulse and lateral drift.
@@ -1097,7 +1161,14 @@ export class BattlePresentation {
         const brief = lane < 146;
         title.textContent = brief ? title.dataset.brief : lane < 185
           ? title.dataset.full.replace(' 连击 · 共 ', '连击·共') : title.dataset.full;
-        title.style.setProperty('--combo-limit', Math.max(11.5, lane / (brief ? 7.5 : 11)).toFixed(1) + 'px');
+        // Adjacent totals can peak on the same frame. Include the crit or
+        // advantage label and leave room for the entrance scale on both.
+        let units = brief ? .45 : 1.1;
+        for (const glyph of title.textContent)
+          units += glyph === ' ' ? .31 : glyph === '·' ? .48 : glyph >= '0' && glyph <= '9' ? .62 : 1.01;
+        const fit = lane * (brief ? .83 : .77) / units;
+        title.style.setProperty('--combo-limit', Math.max(11.5, fit).toFixed(1) + 'px');
+        title.style.setProperty('--combo-fit', Math.min(1, fit / 11.5).toFixed(3));
         title.classList.toggle('ft-brief', brief);
         if (brief && title.dataset.accent) digits.dataset.accent = title.dataset.accent;
         else delete digits.dataset.accent;
@@ -1120,7 +1191,14 @@ export class BattlePresentation {
       const cap=(roomy ? el.dataset.grade==='storm'?.47:number.burst?.39:.349 : number.burst ? .36 : el.classList.contains('ft-crit') ? .335 : force ? .295 : .336) * (crowdedAoe ? .89 : 1);
       const span=(roomy ? el.dataset.grade==='storm'?1.655:number.burst?1.49:1.35 : number.burst ? 1.39 : force && !el.classList.contains('ft-crit') ? 1.24 : 1.365) * (crowdedAoe ? .93 : 1);
       px = Math.min(px, Math.max(16, Math.min(lane * cap, room * span / text.length)));
+      if (lane < 80 && digits.dataset.accent)
+        px = Math.min(px, Math.max(13, (lane * .88 - 14) / (text.length * .62)));
       if(number.pair && board.unitH<76)px=Math.min(px,Math.max(17,board.unitH*.281));
+      if (closeRanks && !minor)
+        px = Math.min(px,board.unitH*(number.follow || number.response ? .325 : .412));
+      // The plus sign of a full-row grant is wider than a minus, and
+      // rear-rank cards stand closer together than the nominal lane width.
+      if (lane < 80 && text.startsWith('+')) px = Math.min(px, Math.max(14, lane * .86 / (text.length * .64)));
       el.style.setProperty('--number', px.toFixed(2) + 'px');
     } else if (isChain && board && (width < 900 || height <= 520)) {
       lane = board.lane;
@@ -1131,32 +1209,82 @@ export class BattlePresentation {
     }
     const slot = number.turboSlot;
     const cover = board;
+    const pinned = number.pin && !slot && !number.captionTeam && cover;
+    const slim = pinned && lane < 118;
+    const title = el.querySelector('span');
+    // A wave can put the same school name on five separate cards. Keep
+    // its full text in the markup and show the true-damage seal inline
+    // beside each amount. The scroll names the school once for the group.
+    const seal = !!(slim && isChain && el.dataset.true && title && !number.pair &&
+      !title.dataset.full && text.length <= 6 && !number.follow && !number.response);
+    el.classList.toggle('ft-inline-true', seal);
+    el.classList.toggle('ft-tight', !!(slim && lane < 80));
+    if (seal && lane >= 80) {
+      px = Math.min(px, Math.max(16, (lane * .95 - 16) / (text.length * .59)));
+      el.style.setProperty('--number', px.toFixed(2) + 'px');
+    }
+    const row = number.follow;
+    if (row) {
+      const { amount, effect, extra } = row.dataset;
+      // An attached bonus can itself exceed a whole column. Shorten the
+      // duplicate name only, never a number or a separate rotating status.
+      if (pinned && lane<153 && amount && !extra && row.textContent === effect + ' -' + amount &&
+          (row.textContent.length + (row.dataset.true ? 1 : 0)) * 9 + 10 > lane * .94) {
+        row.dataset.brief = (row.dataset.true ? '-' : '追 -') + amount;
+      } else delete row.dataset.brief;
+    }
+    const heal = number.response?.dataset.heal;
+    const inPair = !!(pinned && cover.unitH < 73 && row && !row.dataset.extra && !row.dataset.effect &&
+      row.textContent && row.textContent.length <= 2 && heal && heal.length <= 6 &&
+      !number.response?.dataset.extra && number.response?.textContent === '疗 +' + heal);
+    el.classList.toggle('ft-side-by-side', inPair);
     // A three-line return on the shortest formation would cover the status
     // seals or the HP readout. Keep the gain and its repeat count side by side.
     const tight = cover?.stack && cover.unitH < 72 && number.pin && !slot && !number.captionTeam;
-    const inlineGain = !!(tight && el.querySelector('span')?.dataset.repeat != null);
+    const inlineGain = !!(tight && title?.dataset.repeat != null);
     el.classList.toggle('ft-inline-gain',inlineGain);
     if (inlineGain) {
       px=Math.min(px,17);
       el.style.setProperty('--number',px+'px');
     }
+    // Three lines and an extra critical header do not fit between ranks.
+    // Use the same side seal as a repeated critical on the shortest cards.
+    const stamp=!!(pinned && cover.unitH<73 && row && number.response && !number.pair &&
+      title?.textContent==='暴击' && !title.dataset.full);
+    if (stamp) {
+      digits.dataset.accent='暴击';
+      px=Math.min(px,Math.max(15,(lane*.94-15)/(text.length*.6)));
+      el.style.setProperty('--number',px.toFixed(2)+'px');
+    } else if (!title?.dataset.full) delete digits.dataset.accent;
+    el.classList.toggle('ft-side-crit',stamp);
     const labelPx = clamp(.0116*width,13,20);
-    const caption = el.querySelector('span')?.textContent||'';
-    const followLen = number.follow?.textContent?.length ?? 0;
+    const caption = stamp || seal && lane >= 80 ? '' : title?.textContent || '';
+    const followLen = row?.dataset.brief?.length ?? row?.textContent?.length ?? 0;
     const responseLen = number.response?.textContent?.length ?? 0;
     // A high, single-target blow can otherwise straddle the preceding
     // rank's HP strip. Reserve the whole path, including the rebound.
     number.band=undefined;
-    if(((number.wound??0)>=.5 || number.burst || force && (cover?.stack || number.response || number.follow)) &&
-        !number.pin && !slot && cover && !cover.lateral && geomSlot){
+    if (shortRank && pinned && !minor) {
+      px=Math.min(px,18);
+      el.style.setProperty('--number',px+'px');
+    }
+    if((number.blocked || (!minor && el.dataset.stroke) || (number.wound??0)>=.5 ||
+        number.burst || force && (cover?.stack || number.response || number.follow)) &&
+        !number.pin && !slot && cover && geomSlot){
       const foot=geomSlot.y+cover.unitH*.5;
       const top=Math.max(this.headerBottom+4,foot-cover.pitch+9);
-      const bottom=foot-(cover.short?24:cover.stack?25:Math.max(34,cover.unitH*.23));
+      const bottom=foot-(shortRank?17:cover.short?24:cover.stack?25:Math.max(34,cover.unitH*.23));
       const room=bottom-top;
-      if(room>=42) {
+      if(room>=42 || shortRank && room>=24) {
         number.band={top,bottom};
         const extra=(number.follow ? 18 : 0)+(number.response ? 19 : 0);
-        px=Math.min(px,Math.max(17,room/1.15-(caption?labelPx*1.2:0)-extra-4));
+        px=Math.min(px,Math.max(shortRank?15:17,room/1.15-(caption?labelPx*1.2:0)-extra-4));
+        el.style.setProperty('--number',px.toFixed(2)+'px');
+      }
+      // The next card's vertical name starts well before its centre.
+      // A single blocked strike has no pin and cannot borrow that space.
+      if(cover.split && cover.lane<115 && number.blocked) {
+        px=Math.min(px,Math.max(16,cover.lane*1.03/(text.length*.65)));
         el.style.setProperty('--number',px.toFixed(2)+'px');
       }
     }
@@ -1164,13 +1292,16 @@ export class BattlePresentation {
     const respW = responseLen ? responseLen * (number.compact ? 11 : labelPx * .88) + 14 : 0;
     const maxW = number.pin && !number.captionTeam ? lane : width - 14;
     const minorWrap = minor && !number.captionTeam && text.length > 10 ? Math.min(width * 0.78, labelPx * 13) : maxW;
-    const w = Math.min(maxW, Math.max(44, detail, respW, caption.length*labelPx*.93+6,
+    const inlineWidth = inlineGain ? text.length*px*.65+24 : 0;
+    const w = Math.min(maxW, Math.max(44, inlineWidth, detail, respW, caption.length*labelPx*.93+6,
       Math.min(minorWrap, text.length*(minor?labelPx:px*.61)+9)));
     const minorLines = minor && !number.captionTeam ? Math.max(1, Math.ceil((text.length * labelPx) / Math.max(1, w))) : 1;
     const followH = number.follow ? (slot ? 22 : number.compact ? 16 : width < 700 ? 18 : 22)
       : el.querySelector('small') ? (width <= 470 || height <= 415 ? 3 : width < 700 ? 19 : 26) : 0;
-    const responseH = number.response ? (inlineGain?14:number.compact ? 17 : width < 700 ? 19 : 22) : 0;
-    const h = minor ? labelPx * 1.35 * minorLines : px + (caption && !inlineGain ? labelPx * 1.2 : 0) + 3 + followH + responseH;
+    const responseH = number.response && !inPair ? (inlineGain?14:number.compact ? 17 : width < 700 ? 19 : 22) : 0;
+    const h = minor ? labelPx * 1.35 * minorLines : inPair ?
+      Math.max(px, 21) + (caption ? 13 : 0) + 14 :
+      px + (caption && !inlineGain ? labelPx * 1.2 : 0) + 3 + followH + responseH;
     const line = geomSlot?.midline;
     const scrollReserve = !slot && height <= 520 ? 66 : 0;
     const floor = Math.max(this.headerBottom+h/2+5, line && geomSlot && geomSlot.y >= line ? line + h/2 + 8 : 0);
@@ -1178,7 +1309,7 @@ export class BattlePresentation {
       line && geomSlot ? (geomSlot.y < line ? line : height*.804) - h/2 - 6 : height - h/2 - 5));
     // A back-line boon placed on a shoulder can float across a different
     // hero's HP bar. Keep short tags inside the owner's column instead.
-    const ownTag = minor && el.classList.contains('ft-buff') && !slot && !number.pin && geomSlot && cover?.stack && w < cover.lane*.89;
+    const ownTag = minor && el.classList.contains('ft-buff') && !slot && !number.pin && geomSlot && cover?.stack && w < cover.lane*.95;
     // Reserve the coronas outside the printed digits on a flank strike.
     const margin=number.charged && !number.pin ? Math.min((width-w)/2, px*(number.burst?.94:.66)+6) : 6;
     const inset=number.pin && force && cover?.stack && lane<135 && !slot && !number.captionTeam
@@ -1188,8 +1319,8 @@ export class BattlePresentation {
     // place. Keep the stack above the HP strip even during that entrance.
     // Use board coordinates for both anchors so a zoom cannot lift a stack
     // by an entire row. The compact plate occupies the last 14px of a card.
-    const followLift = number.follow && number.compact && number.pin && !slot &&
-      !number.captionTeam && cover && !cover.lateral && geomSlot
+    const followLift = number.follow && !inPair && number.compact && number.pin && !slot &&
+      !number.captionTeam && cover && geomSlot
       ? clamp(h*.533 + 7.5 - (geomSlot.y + cover.unitH*.5 - 14 - number.pin.world.y), 0, followH)
       : 0;
     const y0 = clamp(ownTag ? Math.max(geomSlot.y-cover.unitH*.21,number.y) : number.y-followLift,floor,bottom);
@@ -1202,7 +1333,7 @@ export class BattlePresentation {
     if (!slot && target) for(const n of this.numbers) {
       if (blockPair(n)) {split=true; break;}
     }
-    const narrowPlate = !!(cover && !cover.lateral && (cover.lane * .953 - 4) <= 114);
+    const narrowPlate = !!(cover && (cover.lane * .953 - 4) <= 114);
     // A camera projection can move a front-rank hit near the original HP
     // strip. Never move that hit an entire row up to dodge its *old* strip.
     const pinCanShift = !!(number.pin && !number.captionTeam &&
@@ -1239,27 +1370,19 @@ export class BattlePresentation {
       if (geomSlot && cover && !number.captionTeam) {
         // VIS-001: Reserve the HP plate, right status badges, and left vertical
         // name strip geometrically across ALL battle speeds (1x, 2x, 3x).
-        if (cover.lateral) {
-          const plateX = geomSlot.x + cover.unitW * .5 + Math.min(93, cover.lane * .46) * .5;
-          const plateW = Math.min(93, cover.lane * .46);
-          if (Math.abs(vx - plateX) < (plateW + w) * .52 && Math.abs(vy - geomSlot.y) < cover.unitH * .38 + h * .55) {
-            score += 340;
-          }
-        } else {
-          // Bottom HP plate across the target's row band (prevents sliding onto neighbor HP bars too)
-          const rowBand = Math.abs(vx - geomSlot.x) < (slot ? (cover.unitW + w) * .6 : Math.max((cover.unitW + w) * .62, cover.lane * 1.4));
-          const plateCenterY = geomSlot.y + cover.unitH * .421;
-          if (rowBand && Math.abs(vy - plateCenterY) < h * .56 + 19) score += 360;
-          // Right status badge strip
-          const rightSide = geomSlot.x + cover.unitW * .49;
-          const besideRight = !number.pin && vx + w * .56 > rightSide - 12 && vx - w * .56 < rightSide + (width < 700 ? 37 : 52);
-          if (besideRight && Math.abs(vy - geomSlot.y) < cover.unitH * .492 + h * .64) score += 211;
-          // Left vertical name tag on narrow plates (<= 111px container)
-          if (narrowPlate && !number.pin) {
-            const leftSide = geomSlot.x - cover.unitW * .5 - 10;
-            const besideLeft = vx - w * .55 < leftSide + 14 && vx + w * .55 > leftSide - 24;
-            if (besideLeft && Math.abs(vy - geomSlot.y) < cover.unitH * .5 + h * .56) score += 224;
-          }
+        // Bottom HP plate across the target's row band (prevents sliding onto neighbor HP bars too)
+        const rowBand = Math.abs(vx - geomSlot.x) < (slot ? (cover.unitW + w) * .6 : Math.max((cover.unitW + w) * .62, cover.lane * 1.4));
+        const plateCenterY = geomSlot.y + cover.unitH * .421;
+        if (rowBand && Math.abs(vy - plateCenterY) < h * .56 + 19) score += 360;
+        // Right status badge strip
+        const rightSide = geomSlot.x + cover.unitW * .49;
+        const besideRight = !number.pin && vx + w * .56 > rightSide - 12 && vx - w * .56 < rightSide + (width < 700 ? 37 : 52);
+        if (besideRight && Math.abs(vy - geomSlot.y) < cover.unitH * .492 + h * .64) score += 211;
+        // Left vertical name tag on narrow plates (<= 111px container)
+        if (narrowPlate && !number.pin) {
+          const leftSide = geomSlot.x - cover.unitW * .5 - 10;
+          const besideLeft = vx - w * .55 < leftSide + 14 && vx + w * .55 > leftSide - 24;
+          if (besideLeft && Math.abs(vy - geomSlot.y) < cover.unitH * .5 + h * .56) score += 224;
         }
       }
       for (const n of this.numbers) {
@@ -1275,26 +1398,45 @@ export class BattlePresentation {
       if(score<best){best=score;x=vx;y=vy;}
       if(best===0)break;
     }
-    if(number.captionTeam==='enemy' && number.pin && this.layout && cover?.stack && !number.raiseOverWeapon) {
+    if(number.captionTeam && number.pin && cover?.split) {
+      // In landscape the space between ranks belongs to the lower status
+      // seals. The open sky above each side stays clear during camera motion.
+      x=number.pin.world.x;
+      y=Math.max(cover.top+h*.5+4,(cover.top+cover.arenaTop)*.5);
+    } else if(number.captionTeam==='enemy' && number.pin && cover && !number.raiseOverWeapon) {
       const row=cover.coordinates('enemy',4);
       const middle=(row.y+cover.coordinates('player',1).y)/2;
       // Leave the narrow strip between enemy rows for their own status seals.
       y=middle+Math.min(6,cover.unitH*.045);
-    } else if(number.captionTeam==='player' && number.pin && cover?.stack && cover.unitH<72 && !number.raiseOverWeapon) {
+    } else if(number.captionTeam==='player' && number.pin && cover && !number.raiseOverWeapon) {
       // The inter-rank gap belongs to the HP row and the rear status seals.
       // The compact hand leaves a free strip below both ranks during a cast.
-      y=Math.min(height*.78,number.y+(cover.pitch+cover.unitH)*.5+16);
+      const edge=cover.coordinates('player',4).y+cover.unitH*.5;
+      y=cover.stack ? Math.min(height*.78,edge+18) : Math.min(height*.83,edge+21);
     } else if (minor && !number.pin && !slot && geomSlot?.midline && cover?.stack && cover.unitH<72 &&
         geomSlot.y > geomSlot.midline + cover.pitch && w<=cover.lane && el.classList.contains('ft-status')) {
       x=geomSlot.x;
       y=geomSlot.y+cover.unitH*.5+16;
       number.compact=true;
+    } else if(number.response && !inlineGain && pinned && number.pin && geomSlot && cover.unitH < 73 && !split) {
+      // The health strip is taller than the tiny portrait's lower border.
+      // Reserve it in board space, even if the camera is still in flight.
+      number.pin.maxLift = 0;
+      y = Math.min(y,number.y + (geomSlot.y + cover.unitH * .5 - 24 - h * .5 - number.pin.world.y));
     } else if(inlineGain && number.pin && geomSlot && cover && !split) {
       // Use the slot centre rather than the recoiling card's moving edge.
       number.pin.maxLift=1;
       y=geomSlot.y-10;
     } else if(number.response?.dataset.return&&number.pin&&geomSlot&&cover&&width<370)
       y=Math.min(y,geomSlot.y+cover.unitH*.5-25-h*.54);
+    if ((shortRank || closeRanks) && pinned && number.pin && geomSlot && !split) {
+      const foot=geomSlot.y+cover.unitH*.5;
+      const low=foot-cover.pitch+9+h*.5, high=foot-(shortRank?16:29)-h*.5;
+      const safe=low<=high?clamp(number.pin.world.y,low,high):(low+high)*.5;
+      number.pin.maxLift=Math.min(number.pin.maxLift,Math.max(0,safe-low));
+      number.rise=0;
+      y=number.y+safe-number.pin.world.y;
+    }
     if(number.band) {
       y=clamp(y,number.band.top+h*.5,number.band.bottom-h*.5);
       if(geomSlot && cover?.stack && !split) x=clamp(geomSlot.x,w/2+margin,width-w/2-margin);
@@ -1304,6 +1446,7 @@ export class BattlePresentation {
     if (number.pin) Object.assign(number.pin, { left: x, top: y, offsetX: x - number.x, offsetY: y - number.y });
     number.x = x;
     number.y = y;
+    number.centerX = x;
     number.width = w;
     number.height = h;
     this.numbers.add(number);

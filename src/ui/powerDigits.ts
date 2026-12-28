@@ -21,11 +21,15 @@ export function wheelLift(value:number,place:number) {
 export class PowerDigits {
   private stations:HTMLElement[]=[];
   private edge='';
+  private position?:number;
+  private notches:string[]=[];
   constructor(private readonly host:HTMLElement,private readonly start:number,private readonly goal:number) {
     host.classList.add('counting');
   }
 
   at(progress:number) {
+    if(progress===this.position)return this.edge;
+    this.position=progress;
     const value=this.start+(this.goal-this.start)*progress;
     const text=fmt(Math.round(value));
     if(this.stations.length!==text.length) {
@@ -36,8 +40,8 @@ export class PowerDigits {
       });
       this.host.replaceChildren(...this.stations);
       this.edge='';
+      this.notches.length=0;
     }
-    const up=this.goal>this.start;
     let place=1;
     for(let i=text.length-1;i>=0;i--){
       const station=this.stations[i],digit=text[i];
@@ -45,8 +49,11 @@ export class PowerDigits {
       if(digit===',')continue;
       const lift=progress<=0||progress>=1?0:wheelLift(value,place);
       const index=Number(digit)+1+lift;
-      station.style.setProperty('--notch',(-index).toFixed(2)+'em');
-      station.className=up?'advancing':'receding';
+      const notch=(-index).toFixed(2)+'em';
+      if(this.notches[i]!==notch) {
+        this.notches[i]=notch;
+        station.style.setProperty('--notch',notch);
+      }
       place*=10;
     }
     this.edge=text;

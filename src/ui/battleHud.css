@@ -286,28 +286,11 @@
 .battle-unit-ov :is(.bu-plate,.bu-band,.bu-legend b) { transition:opacity calc(.065s / var(--rate,1)) ease-out; }
 .battle-unit-ov.plate-crossed .bu-plate,.battle-unit-ov.band-crossed .bu-band { opacity:0; transition:none; }
 /* A diagonal pass may just graze a vertical name for a single frame. */
-.battle-unit-ov.name-crossed .bu-legend b { opacity:0; transition:opacity calc(.036s / var(--rate,1)) ease-in; }
+.battle-unit-ov.name-crossed .bu-legend b { opacity:0; transition:none; }
 .calm .battle-unit-ov :is(.bu-plate,.bu-band,.bu-legend b) { transition:none; }
 .skirmish.resolving .battle-unit-ov:not(.contact-target) .bu-signs .bu-plan { opacity:.75; }
 .skirmish.focusing .war-wing { opacity:.05; }
 .skirmish .battle-unit-ov.contact-target:not(.in-action) { opacity:1; }
-.lateral .bu-plate {
-  left:100%; right:auto; top:54%; bottom:auto; transform:translateY(-50%);
-  width:calc(var(--lane)*.46); min-width:0; max-width:93px; padding:3px 4px;
-  background:var(--enamel) 99.6% 20.24%/625% 625% no-repeat; border-color:#ae885672;
-  border-radius:0 7px 7px 0;
-}
-.lateral .bu-legend { flex-wrap:wrap; gap:1px 6px; }
-.lateral .bu-legend b { flex-basis:100%; }
-/* On almost square, short boards the health plate is already on the right. */
-.lateral .bu-band {
-  --stamp-h:14px; inset:auto calc(100% + 2px) 0 auto; width:max-content; height:100%;
-  flex-direction:column; align-items:flex-end;
-}
-.lateral .bu-statuses { flex-direction:column; align-items:flex-end; }
-.lateral .bu-band :is(.bu-signs span,.bu-creation i,.bu-group strong) { padding-inline:1px; }
-
-
 /* Keep both decks reachable; only the planning controls can cover the hand. */
 .battle-hand-dock {
   position:absolute; inset:auto 0 0; height:var(--dock-h); z-index:15;
@@ -696,6 +679,11 @@
 .shallow .pile-pill { padding:0; gap:3px; min-height:31px; font-size:12px; }
 .skirmish.shallow #btn-execute-arena { min-height:39px; padding:0 6px; font-size:15px; }
 .skirmish.shallow .observing #btn-execute-arena { padding:0; }
+@media(max-width:479px) {
+  .skirmish.shallow .pile-pill { min-width:0; width:calc(100% - 2px); gap:1px; }
+  .skirmish.shallow .battle-hand-dock:not(.observing) #btn-execute-arena { width:calc(100% - 2px); padding:0; font-size:14px; }
+  .shallow .spirit-orb { width:43px; padding-top:27px; }
+}
 @media(max-width:350px) {
   .portrait .lotus-jewel { width:23px; }
   .skirmish.portrait .pile-pill { font-size:12px; gap:0; padding:0 3px; white-space:nowrap; }
@@ -715,18 +703,18 @@
 .skirmish.narrow .bu-plate { gap:1px; width:var(--plate-cap); padding:2px 3px; bottom:-5px; }
 .narrow .bu-hp-num { font-size:12px; }
 .narrow .bu-legend { gap:0; }
-.skirmish:not(.lateral) .bu-legend b { text-shadow:0 1px #000; }
+.skirmish .battle-unit-ov .bu-legend b { text-shadow:0 1px #000; }
 @container plate (max-width:123px) {
-  .skirmish:not(.lateral) .bu-legend b {
+  .skirmish .battle-unit-ov .bu-legend b {
     position:absolute; left:max(-2px,calc(50% - var(--card-w)/2 - 15px)); bottom:calc(100% - 1px);
     writing-mode:vertical-rl; padding:3px 1px; line-height:1.1; letter-spacing:.04em; font-size:clamp(11px,.89vw,15px); color:#ffefc6;
     background:linear-gradient(#194436,#092f29); border-top:1px solid #ffdf92;
     border-radius:5px 5px 0 0; box-shadow:0 0 0 1px #a6793edb,1px 1px 3px #03101182;
   }
-  .skirmish:not(.lateral) .enemy .bu-legend b { background:linear-gradient(#702f25,#431c18); }
-  .skirmish.mini:not(.lateral) .bu-legend b { left:0; line-height:1; font-size:10px; padding:0 1px; letter-spacing:0; }
-  .skirmish:not(.lateral) .bu-hp-num { font-size:clamp(12px,13.5cqw,16px); }
-  .skirmish:not(.lateral) .bu-hp-num.ultra-dense { font-size:12.5cqw; }
+  .skirmish .battle-unit-ov.enemy .bu-legend b { background:linear-gradient(#702f25,#431c18); }
+  .skirmish.mini .battle-unit-ov .bu-legend b { left:0; line-height:1; font-size:10px; padding:0 1px; letter-spacing:0; }
+  .skirmish .battle-unit-ov .bu-hp-num { font-size:clamp(12px,13.5cqw,16px); }
+  .skirmish .battle-unit-ov .bu-hp-num.ultra-dense { font-size:12.5cqw; }
 }
 @container plate (max-width:72px) {
   .bu-hp-num { letter-spacing:-.025em; }
@@ -747,13 +735,13 @@
 }
 /* Very short ranks have only a few pixels between the previous life
    plate and the card's gilt edge. Let the stamps meet that edge. */
-.skirmish:not(.split,.lateral) .bu-band {
+.skirmish:not(.split) .bu-band {
   --stamp-h:clamp(14px,calc(var(--tag-size) + 3px),20px);
   bottom:calc(100% - 2px);
 }
-.skirmish.mini:not(.lateral) .bu-band { --stamp-h:13px; bottom:calc(100% - 2px); }
-.skirmish.mini:not(.lateral) .bu-plate { bottom:-4px; }
-.skirmish:not(.split,.lateral) .compact-wing { min-height:18px; padding-block:0; }
+.skirmish.mini .battle-unit-ov .bu-band { --stamp-h:13px; bottom:calc(100% - 2px); }
+.skirmish.mini .battle-unit-ov .bu-plate { bottom:-4px; }
+.skirmish:not(.split) .compact-wing { min-height:18px; padding-block:0; }
 .long-name .bu-band { padding-left:14px; }
 .narrow .bu-band :is(.bu-signs span,.bu-creation i,.bu-group strong,.bu-group i) { padding:0; }
 .small-tags .bu-band :is(.bu-signs span,.bu-creation i,.bu-group strong,.bu-group i) {

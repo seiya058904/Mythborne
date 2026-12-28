@@ -61,7 +61,9 @@ function rowCode(row: string) {
 }
 
 export const CARD_MOUNT_BASE_GLSL = `
+#ifndef u_elementSeal
 uniform int u_elementSeal;
+#endif
 // u_size comes from the shared card instance.
 const highp uvec2 clasp[20] = uvec2[20](${keyFret.map(wireCode).join(',')});
 const highp uint seal[49] = uint[49](${seals.flat().map(rowCode).join(',')});
@@ -149,7 +151,9 @@ vec3 deityPredella(vec2 px) {
 `;
 
 export const APOTHEOSIS_FILM_GLSL = `
+#ifndef u_finish
 uniform int u_finish;
+#endif
 const vec3 brightInlay = vec3(1., .868, .459);
 
 // Two independent foils, a scalloped interference film and cinnabar-over-

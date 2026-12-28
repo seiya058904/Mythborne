@@ -3,6 +3,7 @@ import { vaultCover } from './vault';
 import { assetUrl } from '../assets';
 import { CHAPTER_INFO } from '../data/campaign';
 import { DEITIES, DEITY_PATH_INFO, ELEMENT_INFO } from '../data/deities';
+import { battlePaintings } from '../render/battlePaintings';
 import { PACK_TIERS } from '../data/packs';
 import { SCROLL_CATEGORY_INFO, SECRET_SCROLLS } from '../data/scrolls';
 import { computeResonance, TREASURES, TREASURE_PACK_TIERS } from '../data/treasures';
@@ -25,7 +26,8 @@ import { scrollPairs } from './scrollPairs';
 import { alertDot, corners, fmt, headline, icon, jewel, seal, token } from './insignia';
 import { astrolabe, escapeHtml as esc } from './ornament';
 import { formatSkillText } from './richText';
-import { protectCommit } from './confirmPress';
+import { protectCommit, releaseCommitGuard } from './confirmPress';
+import { bindDragClick } from './sealRipple';
 import './campaign.css';
 import './pavilion.css';
 import './expedition.css';
@@ -73,6 +75,19 @@ export class CampaignView {
   private scrollSlot = -1;
   private scrollFilter = '';
   private scrollChoice = '';
+  private boardResize?:ResizeObserver;
+  private cancelDrag?:()=>void;
+
+  /** The rendering context can pause while a pointer still owns a slot. */
+  public cancelGesture() {
+    this.cancelDrag?.();
+  }
+
+  unmount() {
+    this.cancelGesture();
+    this.boardResize?.disconnect();
+    this.boardResize=undefined;
+  }
 
   private closeScrollPicker() {
     this.scrollSlot = -1;
@@ -160,13 +175,10 @@ export class CampaignView {
     </aside>`;
   }
 
-  private field(s: SaveSlotData, gl: GlEngine, draft=false) {
-    const selected=!draft && this.reserveOpen && this.reserveId;
+  private positions(s:SaveSlotData, selected:string) {
     const before=selected?formationPower(s).total:0;
     const active=selected?computeSynergies(s.formation):[];
-    return `<div class="squad-field ${draft?'draft':''} ${selected?'choosing':''}">
-      <div class="war-compass" aria-hidden="true">${astrolabe}</div>
-      ${s.formation.map((id,i)=>{
+    return s.formation.map((id,i)=>{
       const pos = slotNames.deity[i];
       const d=id?DEITIES[id]:null;
       const o=id?entry(s,'deity',id):null;
@@ -174,27 +186,62 @@ export class CampaignView {
       const delta=plan && plan.ok ? formationPower(plan.draft).total-before : null;
       const broken=id ? active.filter(b=>b.members.includes(id)) : [];
       const warning=broken.length ? broken.map(b=>b.name).join('、')+'失效' : '';
+      const change=delta===null?'':`全阵 ${delta>0?'+':''}${fmt(delta)}`;
       const rating=delta===null ? (o?powerMark(o.power):'') :
-        `<span class="rating ${delta>=0?'gain':'loss'}">全阵 ${delta>0?'+':''}${fmt(delta)}</span>`;
+        `<span class="rating ${delta>=0?'gain':'loss'}">${change}</span>`;
       const empty = '上阵';
+      const title=o && d?`${pos} · ${o.role} · ${o.level}级 · ${ELEMENT_INFO[d.element].name}`:pos;
+      const label=`${pos} ${d?.name||empty}${o?` · ${o.level}级 · ${o.role}`:''}${change?' · '+change:''}${warning?' · '+warning:''}`;
+      const name=o?`<div class="hero-name"><b>${o.name}</b>${warning?`<small class="lost-bond" title="${warning}">${broken.length>1?broken.length+'组羁绊失效':warning}</small>`:`<small>${pos}·${o.role}</small>`}</div>`:
+        selected?`<b>${pos}</b>`:`<b>${empty}</b><small>${pos}</small>`;
+      return {o,d,title,label,caption:name+rating};
+    });
+  }
+
+  private field(s: SaveSlotData, gl: GlEngine, draft=false) {
+    const selected=!draft && this.reserveOpen ? this.reserveId : '';
+    return `<div class="squad-field ${draft?'draft':''} ${selected?'choosing':''}">
+      <div class="war-compass" aria-hidden="true">${astrolabe}</div>
+      ${this.positions(s,selected).map(({o,d,title,label,caption},i)=>{
       return `<button data-form-slot="${i}" ${draft?'disabled':actionButton('deity',i)} class="fighter ${o?'':'vacant'}"
-          style="--tier:${o?.color||'#c4a165'}" title="${o && d?`${pos} · ${o.role} · ${o.level}级 · ${ELEMENT_INFO[d.element].name}`:pos}" aria-label="${pos} ${d?.name||empty}${o?` · ${o.level}级 · ${o.role}`:''}${warning?' · '+warning:''}">
+          style="--tier:${o?.color||'#c4a165'}" title="${title}" aria-label="${label}">
         ${o && d?`<div class="commander"><div class="war-portrait">${o.awakened?`<i class="fief" style="${vistaStyle(o.id)}"></i>`: ''}${portrait(gl,'deity',o.id,'card',o.awakened)}</div>
           <span class="level-mark">${o.level}级</span>
           <span class="element-mark" style="--element:${ELEMENT_INFO[d.element].color}">${ELEMENT_INFO[d.element].name}</span>
-          ${o.upgrades.length && !draft?alertDot(`可${o.upgrades.join('、')}`):''}</div>
-          <div class="hero-name"><b>${o.name}</b>${warning?`<small class="lost-bond" title="${warning}">${broken.length>1?broken.length+'组羁绊失效':warning}</small>`:`<small>${pos}·${o.role}</small>`}</div>${rating}` :
-          `<div class="commander">${astrolabe}${icon('plus')}</div>${selected?`<b>${pos}</b>`:`<b>${empty}</b><small>${pos}</small>`}${rating}`}
+          ${o.upgrades.length && !draft?alertDot(`可${o.upgrades.join('、')}`):''}</div>` :
+          `<div class="commander">${astrolabe}${icon('plus')}</div>`}${caption}
       </button>`;
     }).join('')}</div>`;
+  }
+
+  private reserveTip(available=true) {
+    return this.reserveId ? `${cardName('deity',this.reserveId)} · 轻点阵位上阵，再点头像取消` :
+      available ? '拖入阵位，或点选候补查看战力变化' : '暂无候补，可在寻仙或首通时获得神将';
+  }
+
+  /** Preview only changes the decision text. Keep the board, portraits,
+   * horizontal scroll and any open training plan in place. */
+  private previewReserve(page:HTMLElement,s:SaveSlotData,button:HTMLButtonElement) {
+    const previous=page.querySelector('[data-reserve][aria-pressed=true]');
+    previous?.setAttribute('aria-pressed','false');
+    this.reserveId=this.reserveId===button.dataset.reserve?'':button.dataset.reserve!;
+    if(this.reserveId)button.setAttribute('aria-pressed','true');
+    page.querySelector('.reserves .command-tip')!.textContent=this.reserveTip();
+    const field=page.querySelector('.squad-field:not(.draft)')!;
+    field.classList.toggle('choosing',!!this.reserveId);
+    this.positions(s,this.reserveId).forEach(({label,caption},i)=>{
+      const slot=field.querySelector(`[data-form-slot="${i}"]`)!;
+      slot.setAttribute('aria-label',label);
+      const portrait=slot.querySelector('.commander')!;
+      while(portrait.nextSibling)portrait.nextSibling.remove();
+      portrait.insertAdjacentHTML('afterend',caption);
+    });
   }
 
   private reserves(s: SaveSlotData, gl: GlEngine) {
     const candidates=Object.keys(s.roster).filter(id=>!s.formation.includes(id))
       .map(id=>entry(s,'deity',id)).sort((a,b)=>b.power-a.power);
-    const tip=this.reserveId ? `${cardName('deity',this.reserveId)} · 轻点阵位上阵，再点头像取消` :
-      candidates.length ? '拖入阵位，或点选候补查看战力变化' : '暂无候补，可在寻仙或首通时获得神将';
-    return `<section class="reserves"><p class="command-tip" aria-live="polite">${tip}</p>
+    return `<section class="reserves"><p class="command-tip" aria-live="polite">${this.reserveTip(!!candidates.length)}</p>
       <div class="reserve-list" data-scroll="reserves">${candidates.map(o=>
         `<button data-reserve="${o.id}" aria-pressed="${this.reserveId===o.id}" style="--tier:${o.color}">
           <i>${portrait(gl,'deity',o.id,'card',o.awakened)}</i>
@@ -411,13 +458,14 @@ export class CampaignView {
     const active=bonds.filter(b=>b.tier);
     const near=bonds.find(b=>b.count===b.members.length-1);
     const hint=active.length?active.map(b=>b.name).join('　·　'):
-      near?`${near.name} · 还差${DEITIES[near.members.find(id=>!s.formation.includes(id))!].name}`:'查看人物羁绊';
+      near?`${near.name} 还差${DEITIES[near.members.find(id=>!s.formation.includes(id))!].name}`:'查看人物羁绊';
     return `<div class="arrange-heading party-tools"><h3>神将 <small>${count} / ${MAX_HEROES}</small></h3>
       ${squadSeal(s)}${this.undoButton(s)}
       <button class="plain" data-plan="reserves" aria-expanded="${this.reserveOpen}">${this.reserveOpen?'收起':'候补'}</button>
       <button class="plain" id="btn-auto-form" data-plan="suggest">推荐阵容</button></div>
       ${this.reserveOpen?this.reserves(s,gl):''}
       ${this.field(s,gl)}
+      <div class="party-actions">
       ${training?`<details class="training-plan">
         <summary>${training.reserves?'候补修行':'全队修行'}<span>预览 · ${training.steps.length} 项</span></summary>
         <p>${training.reserves?'将其余神将与灵宝升至满级':'优先提升进度较低的上阵神将和灵宝'}，不消耗道源。</p>
@@ -427,6 +475,8 @@ export class CampaignView {
       </details>`:''}
       <button class="quiet bond-entry" data-camp-tab="synergy" data-bonds>
         <b>羁绊</b><span>${hint}</span><i aria-hidden="true">›</i></button>
+      </div>
+      <div class="party-relics">
       <div class="arrange-heading relic-tools"><h3>灵宝 <small>${s.equippedTreasures.filter(Boolean).length} / ${MAX_RELICS}</small></h3>
         <button class="quiet attunement" data-camp-tab="synergy">${res.title.split(' · ')[0]} ›</button></div>
       <div class="relic-rack">${slotsOf(s,'treasure').map((id,i)=>{
@@ -435,7 +485,8 @@ export class CampaignView {
           ${o?`<div class="relic-stand">${portrait(gl,'treasure',o.id,'relic')}</div><div class="relic-caption"><b style="--letters:${o.name.length}">${o.name}</b>
             <small>${o.group.slice(0,2)} · ${o.level}级</small>${powerMark(o.power,'战术指数')}</div>${o.upgrades.length?alertDot(o.upgrades.join('、')):''}`:
             `<div class="relic-stand vacant">${icon('plus')}</div><b>装备灵宝</b>`}</button>`;
-      }).join('')}</div>`;
+      }).join('')}</div>
+      </div>`;
   }
 
   private deck(s: SaveSlotData, gl: GlEngine) {
@@ -463,15 +514,6 @@ export class CampaignView {
   private scrollPicker(s: SaveSlotData, gl: GlEngine) {
     const slot = this.scrollSlot;
     const slots = slotsOf(s,'scroll');
-    const old = slots[slot];
-    const choice = this.scrollChoice;
-    const plan = propose(s,'scroll',slot,choice || null);
-    const card = SECRET_SCROLLS[choice];
-    const paired = (id:string) => scrollPairs(id).find(p=>slots.some((v,i)=>v===p.id && i!==slot));
-    const cards = s.unlockedScrolls.filter(id=>!slots.includes(id) &&
-      (!this.scrollFilter || SECRET_SCROLLS[id].category===this.scrollFilter));
-    const summary = plan.ok ? deckCost(plan.draft) : deckCost(s);
-    const pair = card && paired(choice);
     return `<div class="scroll-picker">
       <div class="arrange-heading"><h3>更换秘卷</h3>
         <button class="quiet" ${actionButton('scroll',slot)}>查看全册 ›</button>
@@ -481,23 +523,72 @@ export class CampaignView {
         ${id?portrait(gl,'scroll',id):icon('plus')}<b>${cardName('scroll',id)}</b></button>`).join('')}</div>
       <div class="scroll-filters">${['',...Object.keys(SCROLL_CATEGORY_INFO)].map(c=>
         `<button data-school="${c}" aria-pressed="${c===this.scrollFilter}">${c ? SCROLL_CATEGORY_INFO[c as keyof typeof SCROLL_CATEGORY_INFO].shortName : '全部'}</button>`).join('')}</div>
-      <div class="scroll-rack" data-scroll="candidates-${this.scrollFilter}">${cards.map(id=>{
+      <div class="scroll-rack" data-scroll="candidates-${this.scrollFilter}">${this.scrollCandidates(s,gl)}</div>
+      <div class="scroll-confirm" aria-live="polite">${this.scrollConfirmation(s)}</div>
+    </div>`;
+  }
+
+  private scrollPair(s:SaveSlotData,id:string) {
+    return scrollPairs(id).find(p=>s.deckScrolls.some((v,i)=>v===p.id && i!==this.scrollSlot));
+  }
+
+  private scrollCandidates(s:SaveSlotData,gl:GlEngine) {
+    return s.unlockedScrolls.filter(id=>!s.deckScrolls.includes(id) &&
+      (!this.scrollFilter || SECRET_SCROLLS[id].category===this.scrollFilter)).map(id=>{
         const sc=SECRET_SCROLLS[id], cat=SCROLL_CATEGORY_INFO[sc.category];
-        return `<button data-learn="${id}" aria-pressed="${id===choice}" style="--tint:${cat.color}">
+        return `<button data-learn="${id}" aria-pressed="${id===this.scrollChoice}" style="--tint:${cat.color}">
           <span class="binding">${portrait(gl,'scroll',id)}</span>
-          <span><b>${sc.name}</b><small>${cat.shortName} · ${sc.reusable?'循环':'消耗'}${paired(id)?' · 可联动':''}</small></span>
+          <span><b>${sc.name}</b><small>${cat.shortName} · ${sc.reusable?'循环':'消耗'}${this.scrollPair(s,id)?' · 可联动':''}</small></span>
           <em aria-label="${sc.cost} 灵力">${sc.cost}</em></button>`;
-      }).join('')||'<p>暂无可换秘卷，可在全册查看解锁方式。</p>'}</div>
-      <div class="scroll-confirm" aria-live="polite">
-        ${card&&plan.ok?`<b>${cardName('scroll',old)} → ${card.name} · 均耗 ${summary.average} 灵力</b>
+      }).join('')||'<p>暂无可换秘卷，可在全册查看解锁方式。</p>';
+  }
+
+  private scrollConfirmation(s:SaveSlotData) {
+    const slot=this.scrollSlot, old=slotsOf(s,'scroll')[slot], choice=this.scrollChoice;
+    const card=SECRET_SCROLLS[choice];
+    const plan=card && propose(s,'scroll',slot,choice);
+    const pair=card && this.scrollPair(s,choice);
+    return `${card&&plan.ok?`<b>${cardName('scroll',old)} → ${card.name} · 均耗 ${deckCost(plan.draft).average} 灵力</b>
           <p>${card.shortTag}${pair?' · 配合'+SECRET_SCROLLS[pair.id].name:''}</p>${partyPreview(s,plan.draft)}`:
-          `<p>${slotNames.scroll[slot]} · ${old?cardName('scroll',old):'空位'}，点选下方秘卷替换，拖动上方秘卷互换。</p>`}
+          `<p>${slotNames.scroll[slot]} · ${old?cardName('scroll',old):'空位'}，点选秘卷更换，拖动槽位互换。</p>`}
         <div class="pair">${old?'<button class="quiet" data-plan="remove-scroll">移出</button>':''}
           ${card?`<button class="plain" data-details="${choice}">效果详情</button>`:''}
           <button class="imperial" data-plan="commit-scroll" ${card&&plan.ok?'':'disabled'}>${old?'确认更换':'加入牌库'}</button>
-        </div>
-      </div>
-    </div>`;
+        </div>`;
+  }
+
+  /** Swapping the target slot changes which other manuscripts can pair.
+   * Choosing a candidate changes only the comparison and pressed state. */
+  private previewScroll(picker:HTMLElement,host:MythborneApp,button:HTMLButtonElement) {
+    const s=host.save, b=button.dataset;
+    const rack=picker.querySelector<HTMLElement>('.scroll-rack')!;
+    this.scrollChoice=b.learn||'';
+    if(b.learn) {
+      rack.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
+      button.setAttribute('aria-pressed','true');
+    } else {
+      if(b.editScroll!==undefined) {
+        this.scrollSlot=Math.min(Number(b.editScroll),s.deckScrolls.length);
+        picker.querySelector<HTMLElement>('[data-pick="scroll"]')!.dataset.pickSlot=String(this.scrollSlot);
+        picker.querySelectorAll<HTMLElement>('[data-edit-scroll]').forEach(el=>{
+          el.setAttribute('aria-pressed',String(Number(el.dataset.editScroll)===this.scrollSlot));
+        });
+      } else if(b.school!==undefined) {
+        if(b.school!==this.scrollFilter)rack.scrollTop=0;
+        this.scrollFilter=b.school;
+        rack.dataset.scroll='candidates-'+b.school;
+        picker.querySelector('.scroll-filters [aria-pressed=true]')?.setAttribute('aria-pressed','false');
+        button.setAttribute('aria-pressed','true');
+      }
+      rack.innerHTML=this.scrollCandidates(s,host.gl);
+    }
+    picker.querySelector('.scroll-confirm')!.innerHTML=this.scrollConfirmation(s);
+    if(b.learn) {
+      // The comparison footer can grow. Scroll the candidates, never the board.
+      const box=button.getBoundingClientRect(),bounds=rack.getBoundingClientRect();
+      if(box.bottom>bounds.bottom)rack.scrollTop+=box.bottom-bounds.bottom+2;
+      else if(box.top<bounds.top)rack.scrollTop-=bounds.top-box.top+2;
+    }
   }
 
   private synergy(s: SaveSlotData,gl:GlEngine) {
@@ -617,7 +708,9 @@ export class CampaignView {
     const {save:s,gl,settings}=host;
     const stage=this.current(s), deck=deckCost(s);
     this.backdrop=stage.scene;
-    void gl.prepareRealm(stage.scene).catch(()=>{}); // Explicit launch retries a failed preview.
+    // Preload the displayed formation, including changes made in the squad
+    // editor. An explicit launch retries a failed speculative request.
+    void gl.loadBattleAssets(true,stage.scene,battlePaintings(s,stage)).catch(()=>{});
     const compact = [['route','选关'],['squad','阵容'],['enemy','敌情']];
     const d=s.formation.filter(Boolean).length;
     return `<main class="workbench campaign interactive${this.recommender?' choosing':''}" data-pane="${this.pane}">
@@ -634,10 +727,17 @@ export class CampaignView {
       <div class="sortie">
         <div class="sortie-summary"><b>${stage.chapter===6?`无尽 ${stage.stageNum}`:stage.id+' · '+stage.name.split(' · ')[0]}</b>
           <small>${d?`${d} 名神将 · ${deck.size} 张牌`:'请先上阵神将'}</small></div>
-        <button class="plain" data-plan="mode" aria-pressed="${settings.autoPlayCards}" aria-label="智能出牌"><span>${settings.autoPlayCards?'智能出牌':'手动出牌'}</span><i aria-hidden="true"></i></button>
+        <button class="plain" data-plan="mode" aria-pressed="${!!settings.autoPlayCards}" aria-label="智能出牌"><span>${settings.autoPlayCards?'智能出牌':'手动出牌'}</span><i aria-hidden="true"></i></button>
         <button class="imperial" id="btn-launch-battle" data-plan="launch" ${d && !this.pending && !this.recommender && this.scrollSlot<0?'':'disabled'}>出征</button>
       </div>
     </main>`;
+  }
+
+  syncMode(root:HTMLElement,auto=false) {
+    const mode=root.querySelector<HTMLButtonElement>('[data-plan="mode"]');
+    if(!mode)return;
+    mode.setAttribute('aria-pressed',String(auto));
+    mode.querySelector('span')!.textContent=auto?'智能出牌':'手动出牌';
   }
 
   bind(host: MythborneApp) {
@@ -657,26 +757,43 @@ export class CampaignView {
         document.querySelector<HTMLButtonElement>('#btn-auto-form')?.focus({preventScroll:true});
       }
     };
+    let command=0;
     page.onclick=e=>{
       const button=(e.target as Element).closest('button');
       if (!button || button.disabled) return;
+      const seq=++command;
       const b=button.dataset;
+      if(b.learn || b.school!==undefined || b.editScroll!==undefined) {
+        const picker=button.closest<HTMLElement>('.scroll-picker');
+        if(picker) {
+          host.power.settle();
+          this.previewScroll(picker,host,button);
+          host.sound.playCardHover();
+          return;
+        }
+      }
+      if(b.reserve) {
+        // A different reserve choice starts a new command, even if the
+        // player gives it exactly the same destination a moment later.
+        releaseCommitGuard();
+        host.power.settle();
+        this.previewReserve(page,s,button);
+        host.sound.playCardHover();
+        return;
+      }
+      if(b.plan==='mode') {
+        host.power.settle();
+        host.setAutoPlay(!host.settings.autoPlayCards);
+        this.syncMode(page,host.settings.autoPlayCards);
+        host.showToast(host.settings.autoPlayCards?'已开启智能出牌，出征后自动战斗。':'已切到手动，每轮出好牌再点演武。');
+        host.sound.playCardHover();
+        return;
+      }
       const before=formationPower(s).total;
       let update='';
-      if (b.reserve) {
-        this.reserveId=this.reserveId===b.reserve?'':b.reserve;
-      } else if (b.editScroll!==undefined) {
+      if (b.editScroll!==undefined) {
         this.scrollSlot=Math.min(Number(b.editScroll),s.deckScrolls.length);
         this.scrollChoice='';
-      } else if (b.school!==undefined) {
-        this.scrollFilter=b.school;
-        this.scrollChoice='';
-      } else if (b.learn) {
-        this.scrollChoice=b.learn;
-      } else if (b.details) {
-        host.navigate('scrolls',{slot:this.scrollSlot,focus:b.details});
-        this.closeScrollPicker();
-        return;
       } else if (b.selectCh) {
         const stages=accessibleStages(s).filter(st=>st.chapter===Number(b.selectCh));
         this.select((stages.find(st=>!s.clearedStages.includes(st.id)) || stages[0]).id);
@@ -717,10 +834,15 @@ export class CampaignView {
         saveSlot(s);
         update=cardName('deity',this.reserveId)+' · '+slotNames.deity[plan.destination];
         this.reserveId='';
-      } else if (b.pick) {
-        this.reserveId='';
-        this.closeScrollPicker();
-        host.navigate(screens[b.pick as Collection],{slot:Number(b.pickSlot)});
+      } else if (b.details || b.pick) {
+        // Keep the preview usable until the first book loads. A later
+        // command can change the slot while the same button stays mounted.
+        const kind=b.details?'scroll':b.pick as Collection;
+        const slot=b.details?this.scrollSlot:Number(b.pickSlot);
+        host.navigate(screens[kind],{slot,focus:b.details},{
+          current:()=>button.isConnected && seq===command,
+          leave:()=>{this.reserveId='';this.closeScrollPicker();},
+        });
         return;
       } else if (b.loadPreset || b.overwrite) {
         this.pending={ id:(b.loadPreset || b.overwrite)!,overwrite:!!b.overwrite };
@@ -758,9 +880,6 @@ export class CampaignView {
         case 'launch':
           protectCommit(e,'[data-plan="launch"], .skirmish');
           host.startBattle(this.current(s)); return;
-        case 'mode':
-          host.setAutoPlay(!host.settings.autoPlayCards);
-          host.showToast(host.settings.autoPlayCards?'已开启智能出牌，出征后自动战斗。':'已切到手动，每轮出好牌再点演武。'); break;
         case 'suggest':
           this.reserveId=''; this.closeScrollPicker(); this.pending=null;
           this.recommender={ mode:'best_owned', index:0, scope:'full', viewIdeal:false }; break;
@@ -821,24 +940,13 @@ export class CampaignView {
       if (b.bonds!==undefined) {
         document.querySelector('.squad-content .bond-title')?.scrollIntoView({block:'start'});
       }
-      // The comparison footer grows on selection. Keep the chosen card in
-      // view without moving the outer formation panel or hiding the filters.
-      if (b.learn) {
-        const item=document.querySelector<HTMLElement>('.scroll-picker [data-learn][aria-pressed=true]');
-        const rack=item?.parentElement;
-        if (rack && item) {
-          const box=item.getBoundingClientRect(), bounds=rack.getBoundingClientRect();
-          if(box.bottom>bounds.bottom) rack.scrollTop+=box.bottom-bounds.bottom+2;
-          else if(box.top<bounds.top) rack.scrollTop-=bounds.top-box.top+2;
-        }
-      }
       if (b.scout && this.scout>=0) {
         const at=document.querySelector<HTMLElement>('.scout-content');
         const block=at?.querySelector('.enemy-detail');
         if (at && block) {
           const bottom=block.getBoundingClientRect().bottom-at.getBoundingClientRect().bottom;
           const top=block.getBoundingClientRect().top-at.getBoundingClientRect().top;
-          if (bottom>0) at.scrollBy({top:Math.min(bottom+8,top),behavior:host.settings.reducedMotion?'instant':'smooth'});
+          if (bottom>0) at.scrollBy({top:Math.min(bottom+8,top),behavior:host.reducedMotion?'instant':'smooth'});
         }
       }
       if(update)host.power.change(host,before,formationPower(s).total,update);
@@ -870,56 +978,101 @@ export class CampaignView {
     if (!scroller || !field) return;
     // With no vertical overflow the entire card can lift. Otherwise keep
     // native scrolling on names and stats, with a two-axis portrait grip.
-    field.classList.toggle('free-drag',scroller.scrollHeight<=scroller.clientHeight+1);
+    if(!scrolls) {
+      const resize=this.boardResize=new ResizeObserver(()=>{
+        field.classList.toggle('free-drag',scroller.scrollHeight<=scroller.clientHeight+1);
+      });
+      resize.observe(scroller);
+      resize.observe(field);
+      const training=page.querySelector('.training-plan');
+      if(training)resize.observe(training);
+    }
     page.querySelectorAll<HTMLButtonElement>(selector+', [data-reserve]').forEach(el=>{
+      const suppressTap=bindDragClick(el);
       el.oncontextmenu=e=>{if((e as PointerEvent).pointerType==='touch') e.preventDefault();};
       el.onpointerdown=e=>{
-        if (!e.isPrimary || e.button!==0 || page.querySelector('.moving-card')) return;
+        if (!e.isPrimary || e.button!==0 || this.cancelDrag) return;
+        suppressTap(false);
         const reserve=el.dataset.reserve;
+        if(e.pointerType==='touch') {
+          const start=e.target as Element;
+          // A pan can cross the drag threshold before the browser dispatches
+          // pointercancel. Leave the native lanes alone, including their sound.
+          if(reserve && !start.closest('[data-reserve]>i'))return;
+          if(!reserve && !scrolls && !start.closest('.commander') && !field.classList.contains('free-drag'))return;
+        }
         const source=reserve?-1:position(el);
         const list=slotsOf(host.save,kind);
         const id=reserve||list[source];
         if (!id) return;
         const x=e.clientX,y=e.clientY;
         let ghost:HTMLElement|undefined, target:HTMLElement|null=null;
+        let radius=0;
         const hit=(v:PointerEvent)=>document.elementFromPoint(v.clientX,v.clientY)?.closest<HTMLElement>(selector)??null;
-        const cleanup=()=>{
+        const cleanup=(cancelled=false)=>{
+          this.cancelDrag=undefined;
+          suppressTap(cancelled || !!ghost);
           window.removeEventListener('blur',interrupt);
+          window.removeEventListener('resize',interrupt);
+          window.removeEventListener('pagehide',interrupt);
+          window.removeEventListener('keydown',escape,{capture:true});
           document.removeEventListener('visibilitychange',interrupt);
           document.removeEventListener('lostpointercapture',lostCapture,{capture:true});
           target?.classList.remove('aimed');
-          ghost?.remove(); el.classList.remove('moving');
+          if(ghost) {
+            ghost.remove();
+            if(!scrolls)host.gl.gallery.prune();
+          }
+          el.classList.remove('moving');
           el.onpointercancel=el.onpointermove=el.onpointerup=null;
         };
         // A release in another tab need not send pointerup to this card.
         const interrupt=()=>{
-          cleanup();
+          cleanup(true);
           if(el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+        };
+        const escape=(key:KeyboardEvent)=>{
+          if(key.key!=='Escape')return;
+          key.preventDefault();
+          key.stopPropagation();
+          interrupt();
         };
         const lostCapture=(v:PointerEvent)=>{
           // If the original slot has been replaced, capture loss targets the document.
-          if(v.pointerId===e.pointerId && (v.target===el || !el.isConnected)) cleanup();
+          if(v.pointerId===e.pointerId && (v.target===el || !el.isConnected)) cleanup(true);
         };
         el.setPointerCapture(e.pointerId);
+        this.cancelDrag=interrupt;
         window.addEventListener('blur',interrupt);
+        window.addEventListener('resize',interrupt);
+        window.addEventListener('pagehide',interrupt);
+        window.addEventListener('keydown',escape,{capture:true});
         document.addEventListener('visibilitychange',interrupt);
         document.addEventListener('lostpointercapture',lostCapture,{capture:true});
         el.onpointermove=v=>{
           if (v.pointerId!==e.pointerId) return;
           if (v.pointerType==='mouse' && !v.buttons) return interrupt();
           if (!ghost && Math.hypot(v.clientX-x,v.clientY-y)<10) return;
+          const next=hit(v);
           if (!ghost) {
             ghost=document.createElement('div'); ghost.className='moving-card'; ghost.dataset.hint='松手取消';
+            ghost.setAttribute('aria-hidden','true');
+            const size=Math.min(115,Math.max(62,innerWidth*.09));
+            ghost.style.width=size+'px';
+            radius=Math.ceil(size*(scrolls?.56:.64));
             ghost.innerHTML=portrait(host.gl,kind,id,'card',host.save.roster[id]?.awakened); page.appendChild(ghost);
+            if(!scrolls)host.gl.gallery.register(ghost);
             el.classList.add('moving'); host.sound.playCardLift();
           }
-          const gx=Math.max(80,Math.min(innerWidth-80,v.clientX));
-          const gy=Math.max(94,Math.min(innerHeight-32,v.clientY));
-          ghost.style.transform=`translate3d(${gx}px,${gy}px,0) translate(-50%,-50%) rotate(-5deg)`;
-          const next=hit(v);
+          // Lift clear of the finger while leaving room for the horizontal
+          // power readout and the tilted portrait at all four viewport edges.
+          const gx=Math.max(88,Math.min(innerWidth-88,v.clientX));
+          const gy=Math.max(radius+42,Math.min(innerHeight-radius-12,v.clientY-radius-(e.pointerType==='touch'?25:16)));
+          ghost.style.transform=`translate3d(${gx}px,${gy}px,0) translate(-50%,-50%)`;
           if (next===target) return;
           target?.classList.remove('aimed');
           target=next;
+          delete ghost.dataset.change;
           if (target && el!==target) {
             const preview=propose(host.save,kind,position(target),id);
             if (!preview.ok) {
@@ -929,27 +1082,23 @@ export class CampaignView {
             target.classList.add('aimed');
             const action=reserve?'上阵':preview.action==='swap'?'交换':'移至';
             const diff=scrolls?0:formationPower(preview.draft).total-formationPower(host.save).total;
-            ghost.dataset.hint=diff?slotNames[kind][preview.destination]+' '+(diff>0?'+':'')+fmt(diff):
-              action+' · '+slotNames[kind][preview.destination];
+            ghost.dataset.change=diff<0?'loss':diff>0?'gain':'same';
+            ghost.dataset.hint=action+' · '+slotNames[kind][preview.destination]+(diff?' '+(diff>0?'+':'−')+fmt(Math.abs(diff)):'');
           } else ghost.dataset.hint='松手取消';
         };
-        el.onpointercancel=cleanup;
+        el.onpointercancel=v=>{if(v.pointerId===e.pointerId)cleanup(true);};
         el.onpointerup=v=>{
           if (v.pointerId!==e.pointerId) return;
+          const drop=ghost?hit(v):null;
           cleanup();
-          target=hit(v);
-          if (!ghost) return;
-          const block=(ev:MouseEvent)=>{ev.stopPropagation(); ev.preventDefault();};
-          el.addEventListener('click',block,{once:true,capture:true});
-          setTimeout(()=>el.removeEventListener('click',block,true),100);
-          if (!target || target===el || !field.contains(target) || !page.isConnected) return;
-          const destination=position(target);
+          if (!drop || drop===el || !field.contains(drop) || !page.isConnected) return;
+          const destination=position(drop);
           const plan=propose(host.save,kind,destination,id);
           if (!plan.ok) { host.showToast(plan.reason); return; }
           const before=scrolls?0:formationPower(host.save).total;
           this.reserveId='';
           if(scrolls) this.closeScrollPicker();
-          const a=el.getBoundingClientRect(), b=target.getBoundingClientRect();
+          const a=el.getBoundingClientRect(), b=drop.getBoundingClientRect();
           applyLineup(host.save,plan.draft);
           saveSlot(host.save);
           host.sound.playCardHover();
@@ -960,12 +1109,12 @@ export class CampaignView {
           }
           const after=formationPower(host.save).total;
           if (reserve||before!==after) host.power.change(host,before,after,cardName(kind,id)+' · '+slotNames.deity[destination]);
-          if (host.settings.reducedMotion) return;
+          if (host.reducedMotion) return;
           const moved=document.querySelector<HTMLElement>(`.squad-field [data-form-slot="${destination}"]`);
-          moved?.animate([{scale:'.92',filter:'brightness(1.6)'},{scale:'1.04',offset:.54},{scale:'1',filter:'none'}],220);
+          moved?.animate([{translate:'0 -12px',scale:'.95',filter:'brightness(1.3)'},{translate:'0 1px',scale:'1.026',offset:.61},{translate:'0 0',scale:'1',filter:'none'}],225);
           if(plan.action==='swap') {
-            const other=document.querySelector<HTMLElement>(`.squad-field [data-form-slot="${source}"] .commander`);
-            other?.animate([{translate:`${b.x-a.x}px ${b.y-a.y}px`,opacity:.65},{translate:'0 0',opacity:1}],
+            const other=document.querySelector<HTMLElement>(`.squad-field [data-form-slot="${source}"]`);
+            other?.animate([{translate:`${b.x-a.x}px ${b.y-a.y}px`,opacity:.65,zIndex:2},{translate:'0 0',opacity:1,zIndex:2}],
               {duration:210,easing:'cubic-bezier(.16,.85,.3,1)'});
           }
         };

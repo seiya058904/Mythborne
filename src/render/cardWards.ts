@@ -88,17 +88,44 @@ export function cardWard(b:Cards) {
 
   // Lift and flight are staggered. They converge on the shared contact.
   const w0=f.arena?.unitW??d*.421;
+  const h=f.arena?.unitH??w0*1.25;
+  const front=f.arena&&!f.arena.split?
+    b.layout.up?f.arena.coordinates('player',1):f.arena.coordinates('enemy',4):undefined;
   f.receivers.forEach((target,i)=>{
     const delay=(i%3)*.042, travel=smooth((k-delay)/(1-delay));
-    const landing=id==='sha_wujing'?add(target,0,(f.arena?.unitH??w0*1.25)*.304):target;
+    const landing=id==='sha_wujing'?add(target,0,h*.304):
+      id==='jiang_ziya'?add(target,side*h*.057,h*.233):
+      add(target,0,h*.154);
     const p=arcPoint(source,landing,travel,d*(.235+.067*(i%3)));
     const mid=arcPoint(source,p,.51,d*(.046+.122*travel));
+    if(front){
+      // Fan the two centre strands apart, then bring the outer gifts
+      // in over the shoulder. Reserve space for the bead at the edge
+      // of the screen, even when the source is a flag off the centre.
+      const rear=Math.abs(landing.y-front.y)>h*.63;
+      const dx=landing.x-front.x, wing=Math.sign(dx);
+      const middle=Math.abs(dx)<w0*.43;
+      if(rear&&!middle) {
+        // Through the gap between the front cards, then into the palm.
+        const lane=front.x+.564*dx;
+        p.x=source.x+(lane-source.x)*smooth(travel*2)+(landing.x-lane)*smooth((travel-.845)/.155);
+        mid.x=source.x+(lane-source.x)*smooth(travel);
+      }else{
+        const room=f.width*.5-w0*.42-.76*Math.abs(dx)-.24*wing*(source.x-front.x);
+        const sway=middle?h*(rear?.625:-.625):wing*Math.max(0,Math.min(h*.822,room));
+        // Peak late enough to miss the brow, at t = sqrt(.5). The
+        // filament's midpoint follows the same curve at t / 2.
+        const square=travel*travel;
+        p.x+=4*sway*square*(1-square);
+        mid.x+=sway*square*(1-.25*square);
+      }
+    }
     const flare=smooth(travel*4);
     const size=w0*(.248+.472*travel);
     b.trail(trail,source,mid,p,w0*.321,flare*(.726-.433*strike));
     if(id==='nuwa') {
       b.plate('tablets',24+i%5,p,size*.82,age+i,flare,.291);
-      b.glow('jade',target,w0*1.028,0,travel*.612,w0*1.18,gems[i%5]);
+      b.glow('jade',landing,w0*1.028,0,travel*.582,w0*.89,gems[i%5]);
     }else if(id==='jiang_ziya'){
       b.item(8,add(p,side*w0*.183,-w0*.12),side*size*.977,side*(.172*Math.sin(i+age*6)),flare);
     }else if(id==='guanyin'){

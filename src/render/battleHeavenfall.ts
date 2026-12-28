@@ -1,5 +1,5 @@
 import type { GlEngine } from './glEngine';
-import { add, bearing, Brush, extend, forkFrame, span, TAU, WHITE } from './battleBrush';
+import { add, bearing, branchFlight, Brush, extend, forkFrame, span, TAU, WHITE } from './battleBrush';
 import { clamp, lerpPoint, mix, smooth, type MotionFrame, type Point, type RGB } from './battleMotion';
 import { drawDischarge } from './battleThunder';
 import { invocation, lightMap, revealCast } from './battleVision';
@@ -34,7 +34,7 @@ export function genesisPose(f: MotionFrame, launch = f.launch) {
 /** A short, deterministic ballistic spray, adapted from PixelFX's water
  * drops and small explosion. Sample positions directly from the spell clock
  * so a hit stop freezes droplets, and rotating the board refits the splash. */
-export function fragments(b:Brush, at:Point, unit:number, age:number, water:boolean, tone:RGB, count:number) {
+export function fragments(b:Brush, at:Point, unit:number, age:number, water:boolean, tone:RGB, count:number, opacity=1) {
   if (age<0 || age>.74) return;
   for (let i=0;i<count;i++) {
     const u=(i*.618034+.17)%1;
@@ -46,7 +46,7 @@ export function fragments(b:Brush, at:Point, unit:number, age:number, water:bool
     const p=add(at,dx*t,-4*lift*t*(1-t)+unit*t*.22);
     const angle=Math.atan2(4*lift*(2*t-1)+unit*.22,dx);
     const w=Math.max(2.3,unit*(.023+u*.032)*(1-t*.65));
-    const alpha=1-smooth((t-.49)/.51);
+    const alpha=opacity*(1-smooth((t-.49)/.51));
     b.quad(p,w*(water?2.25:1.42),w,water&&i%3?WHITE:tone,alpha,angle,64,u,false);
   }
 }
@@ -80,7 +80,7 @@ export function drawGenesis(gl:GlEngine,f:MotionFrame) {
       b.ribbon(prev.core,mid.core,core,d*.049,tone,alpha*.82);
     }
   }
-  if(a.phase!=='approach' && age<=1.3) {
+  if(a.phase!=='approach' && age<=1.3 && a.strikesUnit()) {
     const unit=f.arena?.unitH??118*f.scale;
     if(!a.volley){
       const reach=1-(1-smooth(age/.372))**2;
@@ -103,21 +103,22 @@ export function drawGenesis(gl:GlEngine,f:MotionFrame) {
 
 // One continuous pressure front. The same radius drives the luminous lip,
 // the cracks, card recoil, damage and the HUD. No per-target axe strokes.
-function pressure(gl:GlEngine,f:MotionFrame,age:number,unit:number,tone:RGB) {
+function pressure(gl:GlEngine,f:MotionFrame,age:number,unit:number,tone:RGB,opacity:number) {
   const a=f.action;
   const reach=a.waveRadius(age);
   if (reach<=0 || reach>1.25 || !f.receivers.length) return;
   const extent=Math.max(...f.receivers.map(p=>span(f.target,p)));
   if(extent<2)return;
   const radius=extent*reach;
-  const fade=smooth(age/.124)*(1-smooth((reach-.92)/.33));
+  const fade=opacity*smooth(age/.124)*(1-smooth((reach-.92)/.33));
+  if (fade<.007) return;
   const width=unit*.194;
   const d=2*(radius+width);
   gl.pushFxQuad(f.target.x,f.target.y,d,d,[...tone,fade*.79],0,71,
     radius/(radius+width),1,false);
 }
 
-function groundWave(gl:GlEngine,f:MotionFrame,age:number,unit:number,water:boolean){
+function groundWave(gl:GlEngine,f:MotionFrame,age:number,unit:number,water:boolean,opacity:number){
   if(age<0)return;
   const a=f.action;
   const tone:RGB=water?[.14,.792,1]:a.awakened?[1,.567,.092]:[.218,.987,.759];
@@ -126,7 +127,7 @@ function groundWave(gl:GlEngine,f:MotionFrame,age:number,unit:number,water:boole
   const reach=a.waveRadius(age);
   const radius=reach*Math.max(0,...f.receivers.map(p=>span(origin,p)));
   gl.beginFxBatch();
-  if(!water)pressure(gl,f,age,unit,tone);
+  if(!water)pressure(gl,f,age,unit,tone,opacity);
   for(const [i,p] of f.receivers.entries()){
     const local=age-a.waveAt(i);
     const length=span(origin,p);
@@ -138,22 +139,26 @@ function groundWave(gl:GlEngine,f:MotionFrame,age:number,unit:number,water:boole
       const head=at(u),gain=smooth(u*4)*(1-smooth(local/.25));
       b.ribbon(at(tail),at((tail+u)*.5),head,unit*.276,tone,gain*.83);
       b.wisp(at((tail+u)*.5),head,WHITE,gain*.82,unit*.068);
-      b.quad(head,unit*.641,unit*.43,tone,gain,bearing(origin,p),66,i%2?-1:1,false);
+      // The curl rolls over at phase 1 and collapses at 1.45. This
+      // shader takes the clock in seed, not the signed direction slot.
+      const left=p.x<origin.x;
+      if (gain>.007) gl.pushFxQuad(head.x,head.y,unit*.641,unit*.43,[...tone,gain],
+        left?bearing(p,origin):bearing(origin,p),66,.22+.77*u+.45*smooth(local/.25),left?-1:1,false);
     }
-    if(!water && length>2 && radius>0){
+    if(!water && length>2 && radius>0 && local<.38){
       const at=lerpPoint(origin,p,.5);
-      gl.pushFxQuad(at.x,at.y,length,unit*.143,[...tone,.76*(1-smooth(local/.38))],
+      gl.pushFxQuad(at.x,at.y,length,unit*.143,[...tone,.76*opacity*(1-smooth(local/.38))],
         bearing(origin,p),67,Math.min(1,radius/length),i+.57,false);
     }
-    if(local<0)continue;
+    if(local<0||!a.strikesUnit(i))continue;
     const t=local/.53;
     const root=length<2;
     const foot=add(p,0,unit*.29);
     const angle=root?0:bearing(origin,p)+TAU*.25;
     const edge=length>2?lerpPoint(p,origin,-.14*smooth(t*2)):foot;
-    gl.pushFxQuad(edge.x,edge.y,unit*(.53+.37*smooth(t*2.17)),unit*(water?.34:.195),
-      [...tone,1-smooth((t-.15)/.7)],angle,69,t,(water?-1:1)*(i+.57),false);
-    fragments(b,p,unit*(root?.98:.48),local,water,tone,root?17:6);
+    if(t<.85) gl.pushFxQuad(edge.x,edge.y,unit*(.53+.37*smooth(t*2.17)),unit*(water?.34:.195),
+      [...tone,opacity*(1-smooth((t-.15)/.7))],angle,69,t,(water?-1:1)*(i+.57),false);
+    fragments(b,p,unit*(root?.98:.48),local,water,tone,root?17:6,Math.min(opacity,smooth((.53-local)/.1)));
   }
   flush(b);
 }
@@ -169,17 +174,69 @@ export function spellPath(route:MotionFrame['action']['route'],origin:Point,p:Po
   return add(lerpPoint(origin,p,t**1.31),side*size*.21*wave,-size*(.38+.144*(i%3))*wave);
 }
 
-function castBranch(b:Brush,source:Point,p:Point,i:number,local:number,size:number,tone:RGB){
+// Twin filaments run up the bent wake into a single coal. As it reaches
+// the card the core burns open, leaving the centre to the damage number.
+// All three cuts use one non-additive batch, even across six recipients.
+function fireBranch(b:Brush,back:Point,mid:Point,head:Point,i:number,size:number,
+  t:number,local:number,gain:number,tone:RGB,opacity:number) {
+  const gl=b.gl;
+  const dx=head.x-back.x,dy=head.y-back.y;
+  const length=Math.hypot(dx,dy);
+  if(length>5 && gain>.012){
+    const bend=((mid.y-back.y)*dx-(mid.x-back.x)*dy)/length;
+    const radius=Math.max(size*.117,Math.abs(bend)*1.47);
+    gl.pushFxQuad((head.x+back.x)*.5,(head.y+back.y)*.5,length,radius*2,
+      [...tone,gain],Math.atan2(dy,dx),63,.58,-bend/radius,false);
+    const tip=span(mid,head);
+    if(tip>5)gl.pushFxQuad((mid.x+head.x)*.5,(mid.y+head.y)*.5,tip,size*.204,
+      [1,.36,.062,gain*.93],bearing(mid,head),65,.26+.21*t,i+.32,false);
+  }
+  if(local<0){
+    if(gain>.007)gl.pushFxQuad(head.x,head.y,size*.534,size*.312,[1,.278,.043,.95*gain],
+      Math.atan2(dy,dx),68,.172+.153*t,i+1.54*t,false);
+    return;
+  }
+  // The woodcut shader takes its life fraction in seed. The ordinary
+  // brush's fixed seed would discard the entire explosion at every age.
+  const u=local/.291;
+  if(u<.824)gl.pushFxQuad(head.x,head.y,size*.864,size*.821,[1,.24,.047,.94],
+    i*.57,68,.104+.896*u,i,false);
+  if(b.frame.reduced)return;
+  for(let j=0;j<3;j++){
+    const side=(i+j)%2?-1:1;
+    const v=local/(.327+.063*((i+j)%3));
+    if(v>=1)continue;
+    const reach=1-(1-v)**2;
+    const x=head.x+side*size*(.216+.077*j)*reach;
+    const y=head.y+size*((j-1)*reach*.146-.476*v*v);
+    const w=size*(.108-.072*v);
+    const alpha=opacity*Math.sin(Math.min(1,v*3.4)*Math.PI*.5)*(1-smooth((v-.45)/.55));
+    if(alpha>.01)gl.pushFxQuad(x,y,w,w*.58,[1,.387,.064,alpha],-side*v*1.28,
+      68,.22+.32*v,i+j,false);
+  }
+}
+
+function castBranch(b:Brush,source:Point,p:Point,i:number,local:number,size:number,tone:RGB,opacity:number){
   const a=b.frame.action, route=a.route;
   const flame=a.cast.deityId==='hong_haier';
-  const flight=.29+.034*Math.min(i,3);
-  if(local< -flight||local>.291)return;
+  const flight=branchFlight(i);
+  if(local< -flight||local>(flame?.453:.291))return;
   const t=clamp(1+local/flight);
   const tail=clamp(1+(local-.179)/flight);
-  const at=(k:number)=>spellPath(route,source,p,i,size,k);
+  // On a stacked board a shot aimed at the back rank used to flare over
+  // an unrelated face in the forward rank. Let it rise through the gap,
+  // turning towards the intended card above the intervening row.
+  const channel=flame && !(b.frame.arena?.split??b.frame.width>b.frame.height) &&
+    Math.abs(p.y-source.y)>size*1.36;
+  const gate=Math.abs(p.x-source.x)>size*.68?(source.x+p.x)*.5:source.x+size*(i%2?-.553:.553);
+  const at=(k:number)=>channel?{
+    x:mix(mix(source.x,gate,smooth(k/.286)),p.x,smooth((k-.616)/.384)),
+    y:mix(source.y,p.y,k**1.093),
+  }:spellPath(route,source,p,i,size,k);
   const head=at(t),back=at(tail),mid=at((t+tail)*.5);
-  const angle=bearing(at(Math.max(0,t-.044)),head);
   const gain=smooth(t*4)*(1-smooth(local/.22));
+  if(flame)return fireBranch(b,back,mid,head,i,size,t,local,gain,tone,opacity);
+  const angle=bearing(at(Math.max(0,t-.044)),head);
   const pulse=1-smooth(local/.268);
   if(route==='gust'){
     const dir=i%2?-1:1;
@@ -192,18 +249,14 @@ function castBranch(b:Brush,source:Point,p:Point,i:number,local:number,size:numb
     }
     return;
   }
-  b.ribbon(back,mid,head,(flame?.177:.114)*size,tone,gain*.91);
+  b.ribbon(back,mid,head,.114*size,tone,gain*.91);
   if(route==='seals'){
     b.sprite('prop_talisman_seal',head,size*(.206+.111*t),Math.sin(i+t*TAU)*.32,gain);
-    if(local>=0)b.quad(p,size*.747,size*.563,tone,pulse,-.16,70,i+.51,false);
+    if(local>=0 && pulse>.007)b.gl.pushFxQuad(p.x,p.y,size*.747,size*.563,[...tone,pulse],-.16,70,pulse,i+.51,false);
   } else if(route==='drops'){
     b.wisp(mid,head,WHITE,gain*.85,size*.079);
     b.quad(head,size*.223,size*.161,tone,gain,angle,64,i*.193,false);
     if(local>=0)lightMap(b.gl,'tide',p,size*.62,size*.382,0,pulse*.77);
-  } else if(flame){
-    b.quad(head,size*.44,size*.317,tone,gain,angle,68,t,false);
-    b.star(head,size*.208,[1,.816,.265],gain,angle);
-    if(local>=0)b.gl.pushFxQuad(p.x,p.y,size*.89,size*.828,[...tone,pulse],i*.57,68,local/.291,i,false);
   } else {
     b.sprite('prop_stone_violet',head,size*.25,t*3.1,gain);
     if(local>=0)lightMap(b.gl,'nightLotus',p,size*.681,size*.72,angle,pulse*.77);
@@ -213,10 +266,14 @@ function castBranch(b:Brush,source:Point,p:Point,i:number,local:number,size:numb
 export function drawWave(gl:GlEngine,f:MotionFrame) {
   const {action:a,receivers,launch:k}=f;
   const age=a.time-a.contactAt;
-  if(!a.volley || k<.24 || age>a.sweepTime)return;
+  if(!a.volley || k<.24)return;
+  // Late recipients have only .32 s before the results take over. Fade
+  // the remaining spray in place, preserving the original flight clock.
+  const opacity=smooth((a.sweepTime-age)/.1);
+  if(opacity<.007)return;
   const size=f.arena?.unitH??118*f.scale;
   const route=a.route;
-  if(route==='fault'||route==='tide')return groundWave(gl,f,age,size,route==='tide');
+  if(route==='fault'||route==='tide')return groundWave(gl,f,age,size,route==='tide',opacity);
   const b=new Brush(gl,f);
   const tone=a.technique.color;
   const source=forkFrame(f).target;
@@ -224,11 +281,16 @@ export function drawWave(gl:GlEngine,f:MotionFrame) {
   for (const [i,p] of receivers.entries()) {
     const local=age-a.waveAt(i);
     if(local<-.488||local>.74)continue;
-    if(route==='bolts')drawDischarge(b,p,size,i,local);
-    else if(route==='pierce'||route==='sweep'){
+    if(route==='bolts'){
+      drawDischarge(b,p,size,i,local);
+      continue;
+    }
+    if(local>=0&&!a.strikesUnit(i))continue;
+    if(route==='pierce'||route==='sweep'){
       if(local>=0&&local<.182)b.star(p,size*.32,tone,1-smooth(local/.182),route==='pierce'?.82:.09);
-    } else if(route!=='chord')castBranch(b,source,p,i,local,size,tone);
-    if(local>=0)fragments(b,p,size*.454,local,route==='drops'||a.cast.deityId==='ao_bing',tone,route==='drops'?9:5);
+    } else if(route!=='chord')castBranch(b,source,p,i,local,size,tone,opacity);
+    if(local>=0&&a.cast.deityId!=='hong_haier')
+      fragments(b,p,size*.454,local,route==='drops'||a.cast.deityId==='ao_bing',tone,route==='drops'?9:5,opacity);
   }
   flush(b);
   if(b.sprites.length)gl.drawProps(b.sprites);
@@ -237,9 +299,16 @@ export function drawWave(gl:GlEngine,f:MotionFrame) {
 // In portrait the idle rake otherwise already covers the forward rank.
 // Pull the whole shaft back, sampling the very same arc for its nine tines.
 function riverPose(f:MotionFrame,k:number,wide:boolean){
-  const {rod,prop,drive}=martialPose(f,k);
+  const {rod,prop,drive,side}=martialPose(f,k);
   if(!wide){
-    const dy=(f.home.y>f.target.y?1:-1)*f.height*.089*(1-drive);
+    // Rest the tines on the shoulder beside the central card. The
+    // handle stays in the gutter and the final tip is still exact.
+    const gap=Math.abs(f.home.x-f.width*.5)<f.width*.164;
+    const dx=gap?side*f.width*.171*(1-drive):0;
+    const dy=(f.home.y>f.target.y?1:-1)*f.height*(gap?.064:.089)*(1-drive);
+    rod.center.x+=dx;
+    rod.pivot.x+=dx;
+    rod.tip.x+=dx;
     rod.center.y+=dy;
     rod.tip.y+=dy;
     rod.pivot.y+=dy;
@@ -282,7 +351,7 @@ export function drawRiver(gl:GlEngine, f:MotionFrame) {
     }
     b.star(tip,d*.14,blue,alpha*rise*(.32+.68*smooth(k)),pose.rod.angle);
   }
-  if(!a.volley)fragments(b,target,unit*1.08,t,true,blue,32);
+  if(!a.volley&&a.strikesUnit())fragments(b,target,unit*1.08,t,true,blue,32);
   if(back>.09){
     const ret=smooth((back-.09)/.792);
     const tip=lerpPoint(target,home,ret);

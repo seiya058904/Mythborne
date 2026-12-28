@@ -10,9 +10,9 @@ export function isCelestialArt(id:string) { return celestial.has(id); }
 const jade:RGB=[.13,1,.79], cinnabar:RGB=[1,.044,.136], ember:RGB=[1,.34,.086];
 const moon:RGB=[.82,.1,.53];
 
+// Compute the same projected hub for the painting and the labels it passes.
 // Use the real wave order and receiver positions, including empty lanes.
-// A bud on the battlefield splits into one projectile per actual recipient.
-export function drawZenith(gl:GlEngine,f:MotionFrame) {
+function placement(f:MotionFrame) {
   const a=f.action, t=a.time-a.contactAt;
   if(a.time<a.windupAt)return;
   const targets=a.volley?f.receivers:[f.target];
@@ -21,7 +21,6 @@ export function drawZenith(gl:GlEngine,f:MotionFrame) {
   const stop=a.volley?a.waveAt(count-1):0;
   if(t>stop+.52)return;
   const dao=a.cast.deityId==='hongjun', card=a.cast.skillKind==='exclusive';
-  const spear=card&&!dao, jadeSeal=card&&dao;
   const drum=clamp((a.time-a.windupAt)/(a.launchAt-a.windupAt));
   const appear=smooth(drum*1.44)*revealCast(f);
   const split=f.arena?.split??f.width>f.height;
@@ -34,13 +33,33 @@ export function drawZenith(gl:GlEngine,f:MotionFrame) {
   const hub=split?{x:f.width*.5,y:Math.max(d*.52,Math.min(f.height*.69,center.y))}:
     {x:f.width*.5,y:midY};
   const hubAt=lerpPoint(f.home,hub,smooth(drum*1.1));
+  const size=d*(.36+.64*appear)*(a.awakened?1.071:1)*(1-.26*smooth((t+.22)/(.22+stop)));
+  return {t,targets,stop,dao,card,drum,appear,unit,d,hub,hubAt,size};
+}
+
+/** The central lotus or jade disc crosses the leading rank during windup.
+ * The spear has no disc and clears its target strip on launch. */
+export function zenithCover(f:MotionFrame) {
+  const a=f.action;
+  if (f.reduced || !a.strong || !isCelestialArt(a.cast.deityId) || a.time>=a.contactAt ||
+      (a.cast.deityId==='luohou' && a.cast.skillKind==='exclusive')) return;
+  const p=placement(f);
+  if (!p || p.appear<.18) return;
+  return {x:p.hubAt.x,y:p.hubAt.y,r:p.size*.48};
+}
+
+// A bud on the battlefield splits into one projectile per actual recipient.
+export function drawZenith(gl:GlEngine,f:MotionFrame) {
+  const p=placement(f);
+  if (!p) return;
+  const {t,targets,stop,dao,card,drum,appear,unit,d,hub,hubAt,size}=p;
+  const a=f.action, spear=card&&!dao, jadeSeal=card&&dao;
   const b=new Brush(gl,f);
   if(!dao&&a.cast.deityId!=='luohou'){
     drawCourt(b,hubAt,targets,t,stop,unit,d,appear,card);
     return;
   }
   const power=appear*(1-smooth((t-stop+.31)/.44));
-  const size=d*(.36+.64*appear)*(a.awakened?1.071:1)*(1-.26*smooth((t+.22)/(.22+stop)));
   const charge=t*1.24, turn=t*(card?-1.35:.89);
   const color:RGB=jadeSeal?[.23,.8,1]:dao?jade:cinnabar;
   gl.beginFxBatch();
@@ -105,7 +124,7 @@ export function drawZenith(gl:GlEngine,f:MotionFrame) {
         b.star(head,unit*.151,WHITE,alpha,turn);
       }
     }
-    if(age<0 || a.hits.some(e=>e.dodged && e.targetUid===(a.volley?a.waveOrder[i]:a.targetUid)))continue;
+    if(age<0 || !a.strikesUnit(i))continue;
     const burst=1-(1-clamp(age/.407))**3;
     const fade=1-smooth(age/.411);
     b.star(to,unit*(.62-.34*burst),IVORY,fade,tip);
@@ -136,7 +155,9 @@ function drawCourt(b:Brush,hub:Point,targets:Point[],t:number,stop:number,unit:n
   };
   const lotus=add(hub,-size*.222,size*.065);
   const plume=add(hub,size*.227,-size*.105);
-  const gate=add(hub,0,-size*.179);
+  // Suspend the hanging bell by its crown. Its lip then swings across
+  // the fork between ranks, clear of the raised caster underneath it.
+  const gate=add(hub,0,-size*(sun&&!b.frame.arena?.split?.334:.179));
   gl.beginFxBatch();
   if(pair){
     icon('plume',plume,size*(card?.448:.615),.25*Math.cos(t*4),lift);
@@ -195,7 +216,7 @@ function drawCourt(b:Brush,hub:Point,targets:Point[],t:number,stop:number,unit:n
         else b.arc(head,unit*.293,theta+side*1.12,-side*2.311,sky,trail,.128);
       }
     }
-    if(age<0||a.hits.some(e=>e.dodged&&e.targetUid===(a.volley?a.waveOrder[i]:a.targetUid)))continue;
+    if(age<0||!a.strikesUnit(i))continue;
     const spread=1-(1-clamp(age/.41))**3, fade=1-smooth(age/.426);
     b.star(to,unit*(.592-.377*spread),IVORY,fade,theta);
     if(sun&&!card){

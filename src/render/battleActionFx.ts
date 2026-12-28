@@ -12,6 +12,7 @@ import { drawBinding, drawTrinity, drawWindWheels, trinityPose } from './battleN
 import { drawGaze } from './battleErlang';
 import { avatarStroke, cudgelPose, palmSeal } from './battleWukong';
 import { diagonalAxe, drawTitan, drawTitanGrip, panguPose } from './battleTitans';
+import { martialActor, martialPose, wheelPose } from './battleMartial';
 
 export function meleePose(f: MotionFrame, k: number): WeaponPose {
   const { action: a, actor, sweepTarget: target, side, scale } = f;
@@ -25,16 +26,24 @@ export function meleePose(f: MotionFrame, k: number): WeaponPose {
   const rake = a.strong && a.technique.motif === 'river';
   const returnSwing = rake && a.cast.skillKind === 'ultimate';
   const bull = a.technique.motif === 'bull';
+  // Pangu's left shoulder opens away from the portrait on a vertical
+  // approach. Bring the heavy head back from that same side.
+  const backhand = a.technique.motif==='genesis' && !a.strong && side<0 && f.arena && !f.arena.split && !f.reduced;
   const arc = bull ? a.strong ? 1.822 : -.812 :
     rake ? returnSwing ? a.index ? -.492 : -1.018 : 1.811 :
-    thrust ? 0.18 : heavy ? crosscut ? -.613 : 1.76 : 1.4;
+    thrust ? 0.18 : heavy ? crosscut ? -.613 : backhand ? -1.572 : 1.76 : 1.4;
   const swing = (a.index === 0 ? 1 - k ** 2.3 : Math.sin(k * Math.PI)) * arc * (f.reduced ? 0.26 : 1);
-  let pivot = extend(actor, base - side * 0.6, 12 * scale);
-  if (a.strong && heavy) {
+  let pivot;
+  // A portrait lunge steps sideways to pass the ally in front. Lead
+  // with the opposite arm and bring the grip up from below the jaw.
+  if (!a.strong && !f.reduced && f.arena && (!f.arena.split || a.technique.motif==='bronze')) {
+    const h=f.arena.unitH, raise=smooth(k*1.358);
+    pivot=add(actor, side*h*(thrust?.301:.194+.101*raise),h*(heavy?.211:thrust?.107:.229-.127*raise));
+  } else if (a.strong && heavy) {
     // Anchor the long handle at the advancing actor, even in the windup.
     const reverse = Math.max(0, Math.min(36 * scale, 140 * scale - span(actor, target)));
     pivot = extend(actor, base + Math.PI, reverse);
-  }
+  } else pivot = extend(actor, base - side * .6, 12 * scale);
   if (f.reduced && span(pivot, target) > 136 * scale) pivot = extend(target, base + Math.PI, 136 * scale);
   const draw = a.index ? 1 - Math.sin(k * Math.PI) * 0.13 : k ** 2.25;
   const axeLength = f.arena?.split ? Math.min(211 * scale, f.width * .182) : 130 * scale;
@@ -141,7 +150,10 @@ function meleeStroke(b: Brush): void {
   } else if (action.strong && (motif === 'genesis' || motif === 'bronze')) {
     drawTitan(b,alpha,strike);
   } else if (motif === 'bronze') {
-    b.sprite('prop_xingtian_shield', add(actor, 28 * side * scale, 12), 62 * scale, -side * 0.12, alpha);
+    // The offhand shield clears Xingtian's chest as the axe sweeps.
+    const h=f.arena?.unitH??111*scale;
+    const guard=add(actor,-side*h*.281,h*(.121+.17*launch));
+    b.sprite('prop_xingtian_shield',guard,Math.min(62*scale,h*.516),side*(.112+.227*launch),alpha);
   } else if (action.strong && motif === 'river') {
     drawRiverGuard(b, strike, alpha);
   } else if (action.strong && (motif === 'prayer' || motif === 'fork')) {
@@ -190,7 +202,8 @@ function meleeStroke(b: Brush): void {
     b.figure(prop, strike.center, strike.width, strike.angle, alpha, false, WHITE);
   }
   if (giant) drawTitanGrip(b,alpha);
-  b.star(strike.tip, scale * (11 + 18 * launch), IVORY, 0.88 * alpha);
+  if (action.phase==='approach' || action.strikesUnit())
+    b.star(strike.tip, scale * (11 + 18 * launch), IVORY, 0.88 * alpha);
 }
 
 /** A narrow inlay is drawn over the actual shaft, between the hilt
@@ -204,16 +217,7 @@ export function drawChargedEdge(gl: GlEngine, f: MotionFrame): void {
   if (!reduced && action.awakened && action.strong && action.cast.deityId === 'yuanshi') {
     drawJadePearl(new Brush(gl,f), shoulder(f));
   }
-  if (action.close && action.phase !== 'approach' && !reduced && action.hits.length) {
-    const life = (action.time - action.contactAt) / (action.strong ? .162 : .132);
-    if (life < 1) {
-      const heavy = action.technique.delivery === 'cleave';
-      const size = (f.arena?.unitH ?? 138 * f.scale) * (action.strong ? 1.487 : heavy ? 1.304 : .986);
-      const angle = bearing(f.actor, f.target) + f.side * (action.technique.delivery === 'thrust' ? .03 : .73);
-      gl.pushFxQuad(f.target.x,f.target.y,size,size, [...action.technique.color,.916], angle,33,action.index,life,false);
-    }
-  }
-  if (action.technique.delivery === 'trinity' && action.phase !== 'approach' && !reduced) {
+  if (action.technique.delivery === 'trinity' && action.phase !== 'approach' && !reduced && action.strikesUnit()) {
     const elapsed = action.time - action.contactAt;
     const life = elapsed / (action.last ? .174 : .109);
     if (life < 1) {
@@ -270,9 +274,31 @@ export function drawAction(gl: GlEngine, time: number, f: MotionFrame, quiet = f
   gl.drawProps(b.sprites);
 }
 
+/** Sample velocity once at receipt. The tip of a sweeping bar travels
+ * across the face of the card, not along the axis of its handle. */
+function strikeDirection(f: MotionFrame): number {
+  const {action:a,actor,target,arena,home,width,height}=f;
+  const delivery = a.technique.delivery;
+  if (delivery==='bolt') return Math.PI/2;
+  if (a.close || delivery==='avatar' || delivery==='trinity') {
+    const k=.934;
+    const actorType=martialActor(f)?.[0];
+    if (actorType==='wheels') {
+      const wheel=wheelPose({...f,launch:k}).pair[a.index%2];
+      return bearing(wheel.hub,target);
+    }
+    const prior = actorType ? martialPose(f,k).rod :
+      delivery==='avatar' ? cudgelPose(f,k) : delivery==='trinity' ? trinityPose(f,k) :
+      meleePose(a.sample(home,target,width,height,false,arena,k),k);
+    if (span(prior.tip,target) > 1) return bearing(prior.tip,target);
+  }
+  return bearing(actor,target);
+}
+
 /** Only called when a delivered hit is consumed, never by a prop's end callback. */
 export function playImpact(fx: FxSystem, f: MotionFrame): void {
   const { action, target: p, actor, side, scale } = f;
+  if (action.hits.length && !action.support && !action.strikesUnit()) return;
   const { color, delivery, motif } = action.technique;
   const strong = action.strong;
   const first = !action.index;
@@ -284,6 +310,17 @@ export function playImpact(fx: FxSystem, f: MotionFrame): void {
   // the arithmetic centre would hit an empty lane or hide a different card.
   if (strong && (action.volley || isCelestialArt(action.cast.deityId) || motif==='genesis' || motif==='river') && !fx.reducedMotion && !fx.turbo) {
     fx.addShake(motif==='genesis'?9:4.5);
+    return;
+  }
+  if (main && action.support && (motif==='dew'||motif==='stones') && !fx.reducedMotion && !fx.turbo) {
+    // The waterline reaches the lotus root. Leave the revived portrait
+    // and its first reading clear even when several wards land together.
+    const size=f.arena?.unitH??126*scale;
+    const y=p.y+size*.239;
+    const tone=action.revivalTargets.size?GOLD:color;
+    fx.spawnClip('cleanse_wave',p.x,y,size*1.24,size*.433,.431,[...tone,.416],0,false);
+    fx.spawnRing(p.x,y,size*.086,size*.624,[...tone,.853],.497,4,false,true,.307);
+    fx.spawnSparks(p.x,y,7,[...tone,.95],size*.846,6,.536,-size*.841,'star');
     return;
   }
   if (delivery!=='avatar') fx.spawnLight(point.x, point.y, 96 * force, [...color, main ? 0.72 : 0.49], 0.44);
@@ -335,8 +372,23 @@ export function playImpact(fx: FxSystem, f: MotionFrame): void {
     fx.spawnSparks(p.x, p.y, strong ? 16 : 7, [...color, 0.96], 130, 7, 0.55, -110, 'star');
     return;
   }
-  if (!fx.reducedMotion && !fx.turbo) fx.impacts.land(f);
-  if (delivery === 'avatar') {
+  const detailed = !fx.reducedMotion && !fx.turbo;
+  const axis = detailed ? strikeDirection(f) : bearing(actor,p);
+  const unit = f.arena?.unitH ?? 126*scale;
+  const cutting = action.close || delivery==='avatar' || delivery==='trinity' || delivery==='arrow' || delivery==='blade';
+  if (detailed) fx.impacts.land(f,axis);
+  if (detailed && cutting) {
+    // Keep a dry underpainting beneath the coloured bristles. The forks
+    // themselves are anchored at the sampled contact in BattleImpact.
+    const reach = unit * (main ? 1.18 : delivery==='thrust' || delivery==='arrow' ? .94 : .78);
+    const ink = extend(p,axis,reach*.16);
+    fx.spawnSlash(ink.x,ink.y,reach,reach*(delivery==='cleave' ? .36 : .21),axis,[...INK,.82],5,.196,false);
+    if (delivery==='avatar') {
+      fx.spawnRing(p.x,p.y+unit*.43,12,unit*(final ? .96 : .71),[...GOLD,.61],.387,4,false,true,.28);
+    } else if (delivery==='trinity') {
+      fx.spawnFlame(p.x,p.y+force*25,force*46,[...RED,.9],.302);
+    }
+  } else if (delivery === 'avatar') {
     const { angle } = cudgelPose(f, 1);
     const direction = action.index % 2 && !final ? -1 : 1;
     // Fan fragments away from the end cap in the direction of travel.
@@ -365,9 +417,15 @@ export function playImpact(fx: FxSystem, f: MotionFrame): void {
     fx.spawnRing(p.x, p.y, 10, 58 * force, [...color, 0.83], 0.38, 4);
     if (delivery === 'fire') fx.spawnFlame(p.x, p.y, 60 * force, [...color, 0.87], 0.45);
   }
-  fx.spawnSparks(p.x, p.y, main ? 23 : strong ? 10 : 7, [...color, 1], 207 * force, main ? 10 : 7, 0.51, 163, 'shard');
+  if (detailed && cutting) {
+    const edge = extend(p,axis,unit*.105);
+    fx.spawnSparks(edge.x,edge.y,main?14:strong?8:6,[...color,.95],unit*(main?3.24:2.75),
+      unit*(main?.066:.051),main?.419:.347,unit*2.7,'streak',true,axis);
+  } else {
+    fx.spawnSparks(p.x, p.y, main ? 23 : strong ? 10 : 7, [...color, 1], 207 * force, main ? 10 : 7, 0.51, 163, 'shard');
+  }
   if (main) {
-    fx.spawnSparks(p.x, p.y, 10, [...IVORY, 1], 282, 7, 0.43, 55, 'star');
+    fx.spawnSparks(p.x, p.y, detailed && cutting ? 5 : 10, [...IVORY, 1], 282, 7, 0.43, 55, 'star');
     fx.addShockwave(p.x, p.y, final ? 0.91 : 0.65);
     fx.addRadialBlur(p.x, p.y, final ? 0.32 : 0.19);
     fx.addFlash(delivery === 'trinity' || delivery === 'silk' ? .036 : final ? 0.105 : 0.062, color);

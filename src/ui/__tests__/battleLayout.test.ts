@@ -3,11 +3,20 @@ import { battleLayout, fanPose } from '../battleLayout';
 
 const screens = [
   [320,480],[320,568],[360,640],[390,844],[414,896],[600,1024],
+  [360,320],[375,360],[390,390],[400,350],[454,438],[480,540],[668,560],[699,598],
   [568,320],[640,360],[667,375],[844,390],[925,414],[1024,600],
-  [720,540],[768,1024],[1024,768],[1180,820],[1366,768],
+  [464,360],[480,390],[535,413],[720,540],[768,640],[768,1024],[1024,768],[1180,820],[1366,768],
   [1440,810],[1280,720],[1920,1080],[2560,1440],[3440,1440],[3840,2160],
 ];
 describe('Opposing squads, boss gauge and fan hand share one usable area',()=>{
+  it.each([[360,320],[390,390],[400,350],[480,390],[480,540],[535,413],[668,560],[720,640],[768,640]])('reserves two ranks for side-by-side armies on a short window %i×%i',(w,h)=>{
+    for (const boss of [false,true]) {
+      const board=battleLayout(w,h,boss);
+      expect(board.split).toBe(true);
+      if (board.short) expect(board.dock).toBeGreaterThanOrEqual(78);
+      expect(board.coordinates('enemy',3).x).toBeGreaterThan(board.coordinates('player',2).x+board.unitW);
+    }
+  });
   it('fits battle and boss sprites between the fixed controls and the deck',()=>{
     for(const [w,h] of screens) for (const boss of [false,true]){
       const m=battleLayout(w,h,boss);
@@ -36,6 +45,14 @@ describe('Opposing squads, boss gauge and fan hand share one usable area',()=>{
       expect(at('player',2).y+u).toBeLessThan(at('player',4).y-u);
       expect(at('enemy',0).x-m.unitW*.56).toBeGreaterThan(0);
       expect(at('enemy',2).x+m.unitW*.56).toBeLessThan(w);
+    }
+  });
+  it('reserves the third line of a group total during a boss transition',()=>{
+    for (const [w,h] of [[440,440],[480,540],[516,600],[580,674],[640,700]]) {
+      const board=battleLayout(w,h,true);
+      const total=Math.max(85,Math.min(w*.26,h*.14,118));
+      const strip=Math.max(22,board.dock*.23);
+      expect(board.dock-strip).toBeGreaterThanOrEqual(total+1);
     }
   });
   it('shows all four complete cards with room for the rotated corners',()=>{

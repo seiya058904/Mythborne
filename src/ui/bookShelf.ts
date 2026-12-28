@@ -61,9 +61,28 @@ export class BookShelf {
   private top = 0;
   private resize?: ResizeObserver;
   private items: Entry[] = [];
+  private updateList?: (rewind:boolean,changed?:Set<string>)=>void;
+
+  disconnect() {
+    this.resize?.disconnect();
+    this.resize=undefined;
+    this.updateList=undefined;
+  }
+
+  /** Spending can hide other cards' upgrade actions and change a filtered
+   * list. Re-evaluate the full list but replace only changed specimens. */
+  reprice(items:Entry[]) {
+    const changed=new Set<string>();
+    items.forEach((o,i)=>{
+      const old=this.items[i];
+      if(old?.id!==o.id || old.level!==o.level || old.power!==o.power || old.upgrades[0]!==o.upgrades[0])changed.add(o.id);
+    });
+    this.items=items;
+    this.updateList?.(false,changed);
+  }
 
   reset() {
-    this.resize?.disconnect();
+    this.disconnect();
     this.filters = freshFilters();
     this.expanded = false;
     this.top=0;
@@ -93,33 +112,36 @@ export class BookShelf {
     </div>`;
   }
 
-  private results(gl:GlEngine, k:Collection, id:string, pin:string, editing:boolean) {
-    const list=findCards(this.items,k,this.filters);
+  private summary(k:Collection, count:number, editing:boolean) {
     const active = Object.values(this.filters).some(Boolean);
     const canGrow = this.items.filter(i=>i.upgrades.length).length;
-    const summary = this.expanded||active ? `筛选结果 ${list.length} / ${this.items.length}` :
+    const summary = this.expanded||active ? `筛选结果 ${count} / ${this.items.length}` :
       k==='scroll' ? '至多入库 4 张秘卷' : canGrow ? alertDot('可成长')+` 可成长 ${canGrow} ${k==='deity'?'名':'件'}` : '暂无可成长';
     const action=editing?'<button class="quiet" data-book="cancel">取消调整</button>':
       `<button class="quiet" data-book="selected">${icon('target')} 定位已选</button>`;
-    return `<div class="shelf" role="group" aria-label="${kindLabel[k]}列表" ${this.expanded?'hidden':''}>
-      ${list.map(o => specimen(o,gl,id,pin)).join('')}
-      ${list.length?'':`<p class="empty-state">未找到符合条件的${kindLabel[k]}<br><button class="plain" data-book="reset">清空筛选</button></p>`}
-    </div><footer>
-      <span aria-live="polite">${summary}</span>
+    return `<span aria-live="polite">${summary}</span>
       ${active?'<button class="quiet" data-book="reset">重置</button>':''}
-      ${this.expanded?'<button class="plain" data-book="apply">查看结果</button>':action}
-    </footer>`;
+      ${this.expanded?'<button class="plain" data-book="apply">查看结果</button>':action}`;
+  }
+
+  private empty(k:Collection) {
+    return `<p class="empty-state">未找到符合条件的${kindLabel[k]}<br><button class="plain" data-book="reset">清空筛选</button></p>`;
   }
 
   render(items: Entry[], gl: GlEngine, k: Collection, id: string, pin: string, daoSource:number, position?:string) {
     this.items=items;
+    const list=findCards(items,k,this.filters);
     return `<section class="catalogue" data-register="${k}">
       <div class="shelf-head">
         <h2>${position?'选择'+kindLabel[k]:kindLabel[k]+'图鉴'}</h2>
         ${position?`<button class="editing-now" data-book="selected">${position} · 查看已选 ›</button>`:
           `<span>已收录 ${items.filter(i=>i.owned).length} / ${items.length}${k==='deity'?`<b class="dao-stock" title="鸿蒙道源 · 用于神将证道（寻仙或首通 4-3 / 5-3 / 无尽每 3 重可得）"><i class="dao-gem"></i>道源 ${daoSource}</b>`:''}</span>`}
       </div>
-      <div class="book-leaf">${this.controls(k)}${this.results(gl,k,id,pin,!!position)}</div>
+      <div class="book-leaf">${this.controls(k)}
+        <div class="shelf" role="group" aria-label="${kindLabel[k]}列表" ${this.expanded?'hidden':''}>
+          ${list.length?list.map(o=>specimen(o,gl,id,pin)).join(''):this.empty(k)}
+        </div><footer>${this.summary(k,list.length,!!position)}</footer>
+      </div>
     </section>`;
   }
 
@@ -136,45 +158,72 @@ export class BookShelf {
     return true;
   }
 
-  bind(main: HTMLElement, gl:GlEngine, k:Collection, id:string, pin:string, editing:boolean, select:()=>void) {
+  bind(main: HTMLElement, gl:GlEngine, k:Collection, current:()=>string, pin:string, editing:boolean, select:()=>void) {
     const book=main.querySelector<HTMLElement>('.catalogue')!;
     const toggle=book.querySelector<HTMLButtonElement>('[data-book=filters]')!;
     const query=book.querySelector<HTMLInputElement>('#book-search')!;
     const sort=book.querySelector<HTMLSelectElement>('[data-filter=order]')!;
     const fine=book.querySelector<HTMLElement>('.fine-filters')!;
     const quick=book.querySelector<HTMLElement>('.quick-picks')!;
-    const bindList=()=>{
-      const shelf=book.querySelector<HTMLElement>('.shelf')!;
-      this.resize?.disconnect();
-      if (this.top) shelf.scrollTop=this.top;
-      const syncEdges=()=>{
-        if(!shelf.clientHeight)return;
-        this.top=shelf.scrollTop;
-        shelf.classList.toggle('has-above',this.top>1);
-        shelf.classList.toggle('has-below',this.top+shelf.clientHeight<shelf.scrollHeight-1);
-      };
-      shelf.onscroll=syncEdges;
-      this.resize=new ResizeObserver(syncEdges);
-      this.resize.observe(shelf);
+    const shelf=book.querySelector<HTMLElement>('.shelf')!;
+    let rewind=false;
+    const syncEdges=()=>{
+      if(!shelf.clientHeight)return;
+      // scrollTop writes are ignored while detailed filters hide the list.
+      // Rewind on its first real layout, before drawing the newly matched cards.
+      if(rewind) { rewind=false; shelf.scrollTop=0; }
+      this.top=shelf.scrollTop;
+      shelf.classList.toggle('has-above',this.top>1);
+      shelf.classList.toggle('has-below',this.top+shelf.clientHeight<shelf.scrollHeight-1);
+    };
+    shelf.onscroll=syncEdges;
+    const resize=this.resize=new ResizeObserver(syncEdges);
+    const refreshList=()=>{
+      resize.disconnect();
+      resize.observe(shelf);
       // ResizeObserver delivers the initial geometry before paint. Avoid a
       // synchronous layout while the rest of the collection is being built.
       const n=dimensions.filter(key=>this.filters[key]).length+
         Number(!!this.filters.status && ![...quick.querySelectorAll<HTMLElement>('[data-pick]')].some(b=>b.dataset.pick===this.filters.status));
       toggle.querySelector('i')!.textContent=n?String(n):'';
     };
-    const update=(clearScroll=true)=>{
-      if(clearScroll)this.top=0;
-      const area=document.createElement('template');
-      area.innerHTML=this.results(gl,k,id,pin,editing);
-      for(const part of ['.shelf','footer']) book.querySelector(part)!.replaceWith(area.content.querySelector(part)!);
-      gl.gallery.register(book);
+    const update=this.updateList=(clearScroll=true,changed?:Set<string>)=>{
+      if(clearScroll) { rewind=true; this.top=0; }
+      const list=findCards(this.items,k,this.filters);
+      // Keep matching portraits mounted, including their current animation pose.
+      // DOM order is also keyboard order, so sorting moves the buttons themselves.
+      const keep=new Set(list.map(o=>o.id));
+      const cards=new Map<string,HTMLButtonElement>();
+      for(const button of shelf.querySelectorAll<HTMLButtonElement>('[data-candidate]')) {
+        const id=button.dataset.candidate!;
+        if(keep.has(id) && !changed?.has(id))cards.set(id,button);
+        else button.remove();
+      }
+      if(!list.length)shelf.innerHTML=this.empty(k);
+      else {
+        shelf.querySelector('.empty-state')?.remove();
+        const missing=list.filter(o=>!cards.has(o.id));
+        if(missing.length) {
+          const area=document.createElement('template');
+          area.innerHTML=missing.map(o=>specimen(o,gl,current(),pin)).join('');
+          for(const card of area.content.querySelectorAll<HTMLButtonElement>('[data-candidate]'))cards.set(card.dataset.candidate!,card);
+        }
+        list.forEach((o,i)=>{
+          const node=cards.get(o.id)!;
+          if(shelf.children[i]!==node)shelf.insertBefore(node,shelf.children[i]??null);
+        });
+      }
+      if(k==='deity')gl.gallery.register(shelf);
+      book.querySelector('footer')!.innerHTML=this.summary(k,list.length,editing);
+      shelf.hidden=this.expanded;
       fine.hidden=!this.expanded;
       quick.hidden=this.expanded;
       toggle.setAttribute('aria-expanded',String(this.expanded));
       book.querySelectorAll<HTMLButtonElement>('[data-facet]').forEach(b=>{
-        b.setAttribute('aria-pressed',String(this.filters[b.dataset.facet as Facet]===b.dataset.pick));
+        const active=String(this.filters[b.dataset.facet as Facet]===b.dataset.pick);
+        if(b.getAttribute('aria-pressed')!==active)b.setAttribute('aria-pressed',active);
       });
-      bindList();
+      refreshList();
     };
     const clear=()=>{
       this.filters=freshFilters();
@@ -188,6 +237,15 @@ export class BookShelf {
     };
     query.addEventListener('input',e=>{if(!(e as InputEvent).isComposing)type();});
     query.addEventListener('compositionend',type);
+    query.addEventListener('keydown',e=>{
+      // Escape belongs to the IME, then to the search, before page navigation.
+      if(e.key!=='Escape' || (!e.isComposing && !query.value))return;
+      e.stopPropagation();
+      if(e.isComposing)return;
+      e.preventDefault();
+      query.value='';
+      type();
+    });
     sort.onchange=()=>{this.filters.order=sort.value; update();};
     book.onclick=e=>{
       const button=(e.target as Element).closest('button');
@@ -204,16 +262,18 @@ export class BookShelf {
         update(false);
         if(!this.expanded)toggle.focus({preventScroll:true});
       } else if(b.book==='selected') {
-        const lookup=()=>book.querySelector<HTMLButtonElement>(`[data-candidate="${id}"]`);
+        const lookup=()=>book.querySelector<HTMLButtonElement>(`[data-candidate="${current()}"]`);
         this.expanded=false;
         if(!lookup())clear();
         else update(false);
+        rewind=false;
         lookup()?.scrollIntoView({block:'center',inline:'nearest'});
-        this.top=book.querySelector<HTMLElement>('.shelf')!.scrollTop;
+        this.top=shelf.scrollTop;
         select();
       } else return;
       e.stopPropagation();
     };
-    bindList();
+    if(this.top)shelf.scrollTop=this.top;
+    refreshList();
   }
 }

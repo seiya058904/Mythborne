@@ -1,6 +1,7 @@
 import { marigold, ocean, silkPainter } from '../render/celestialSilk';
 import type { CardRenderItem, GlEngine } from '../render/glEngine';
 import type { Showcase } from './sanctum';
+import { bindDragClick } from './sealRipple';
 
 const knot=new Float32Array([
   .051,-.066, .235,-.185, .40,-.227, .517,-.131, .61,-.174, .737,-.345, .862,-.299, 1.142,-.354,
@@ -42,24 +43,24 @@ export function drawShowpiece(gl:GlEngine,show:Showcase,card:CardRenderItem,time
 /** Pointer capture keeps swipes local. Suppress only the click generated
  * by that pointer, never a subsequent keyboard activation. */
 export function bindShowpiece(slot:HTMLElement,step:(delta:number)=>void) {
+  const suppressClick=bindDragClick(slot);
   let point:{x:number;y:number;id:number}|undefined;
   slot.onpointerdown=e=>{
     if(!e.isPrimary||e.button!==0) return;
+    suppressClick(false);
     point={x:e.clientX,y:e.clientY,id:e.pointerId};
     slot.setPointerCapture(e.pointerId);
   };
-  slot.onpointercancel=()=>{point=undefined;};
+  slot.onpointercancel=slot.onlostpointercapture=e=>{
+    if(point?.id===e.pointerId)point=undefined;
+  };
   slot.onpointerup=e=>{
     if(!point||point.id!==e.pointerId) return;
     const dx=e.clientX-point.x, dy=e.clientY-point.y;
     point=undefined;
     if(Math.abs(dx)<30||Math.abs(dx)<Math.abs(dy)) return;
+    suppressClick(true);
     step(dx<0?1:-1);
-    const cancel=(event:MouseEvent)=>{
-      if(event.detail) { event.preventDefault(); event.stopImmediatePropagation(); }
-    };
-    slot.addEventListener('click',cancel,{capture:true,once:true});
-    window.setTimeout(()=>slot.removeEventListener('click',cancel,true),350);
   };
   slot.onkeydown=e=>{
     if(e.key==='ArrowLeft'||e.key==='ArrowRight') {

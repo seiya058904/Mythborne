@@ -1,30 +1,162 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../engine/saveManager';
+import { DEITIES } from '../../data/deities';
+import { SkillTrack } from '../../render/battleMotion';
 import { SoundEngine } from '../soundEngine';
 
-function session() {
+function session(stageX?: (uid:string) => number) {
   const gain = () => ({
     connect: vi.fn(), disconnect: vi.fn(),
     gain: { value: 1, cancelScheduledValues: vi.fn(), setTargetAtTime: vi.fn() },
   });
   const qing = vi.fn(), pluck = vi.fn();
   const slots: Array<{key:string; bus:ReturnType<typeof gain>}> = [];
-  const sound = new SoundEngine(DEFAULT_SETTINGS);
+  const sound = new SoundEngine(DEFAULT_SETTINGS, stageX);
+  const ctx = { currentTime: 7.3, state:'running', createGain: gain };
   Object.assign(sound, {
-    ctx: { currentTime: 7.3, state:'running', createGain: gain },
+    ctx,
     sfxGain: gain(), masterGain: gain(), bgmGain: gain(), activeVoices: slots,
     playJadeQingInto: qing, playPluckedGuzheng: pluck, updateVisibilityAndDrone:vi.fn(),
   });
-  return { sound, qing, pluck, slots };
+  return { sound, qing, pluck, slots, ctx };
 }
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.stubGlobal('window',{setTimeout});
+  vi.stubGlobal('window',{setTimeout,clearTimeout});
 });
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+describe('music scheduling and audio clock', () => {
+  it.each([{muted:true},{masterVol:0},{sfxVol:0,bgmVol:0}])('leaves the output device closed on a silent start %j', silent => {
+    const sound=new SoundEngine(DEFAULT_SETTINGS);
+    const ensureContext=vi.fn();
+    Object.assign(sound,{ensureContext});
+    sound.applySettings(DEFAULT_SETTINGS);
+    sound.applySettings({...DEFAULT_SETTINGS,...silent});
+    sound.unlock();
+    sound.unlock();
+    sound.setBgmMood('battle');
+    sound.applySettings({...DEFAULT_SETTINGS,...silent});
+    expect(ensureContext).not.toHaveBeenCalled();
+    sound.applySettings(DEFAULT_SETTINGS);
+    expect(ensureContext).toHaveBeenCalledOnce();
+  });
+
+  it.each([false,true])('starts at saved levels and ramps live changes (system rate required: %s)', fallback => {
+    const node=()=>({connect:vi.fn(),gain:{value:1,setTargetAtTime:vi.fn()}});
+    const rates:(number | undefined)[]=[];
+    class Mixer {
+      constructor(options?:AudioContextOptions) {
+        rates.push(options?.sampleRate);
+        if (fallback && options?.sampleRate) throw new Error('Only the system rate is available');
+      }
+      state='running';
+      currentTime=0;
+      createGain=node;
+      createWaveShaper=node;
+      createDynamicsCompressor=()=>({...node(),threshold:{},knee:{},ratio:{},attack:{},release:{}});
+      createBiquadFilter=()=>({...node(),Q:{},frequency:{}});
+    }
+    vi.stubGlobal('window',{AudioContext:Mixer,addEventListener:vi.fn()});
+    vi.stubGlobal('document',{hidden:false,addEventListener:vi.fn()});
+    const settings={...DEFAULT_SETTINGS,masterVol:.02,bgmVol:.02,sfxVol:.02};
+    const sound=new SoundEngine(settings);
+    Object.assign(sound,{preloadSfx:vi.fn(),startMusic:vi.fn()});
+    sound.unlock();
+    expect(rates).toEqual(fallback?[44100,undefined]:[44100]);
+    const {masterGain,bgmGain,sfxGain}=sound as unknown as Record<string,ReturnType<typeof node>>;
+    expect(masterGain.gain.value).toBe(.02);
+    expect(bgmGain.gain.value).toBeCloseTo(.02*.54,5);
+    expect(sfxGain.gain.value).toBeCloseTo(.02*.84,5);
+    expect(masterGain.gain.setTargetAtTime).not.toHaveBeenCalled();
+    sound.applySettings({...settings,masterVol:.5});
+    expect(masterGain.gain.setTargetAtTime).toHaveBeenCalledWith(.5,0,expect.any(Number));
+  });
+
+  it('schedules a decoded battle track in the same task, without a new request', () => {
+    const {sound}=session();
+    const url='./assets/bgm/bgm_battle.m4a', track={}, play=vi.fn(), load=vi.fn();
+    Object.assign(sound,{bgmDuckGain:{},bgmBuffers:new Map([[url,track]]),
+      crossfadeToBuffer:play,loadBgmBuffer:load});
+    sound.setBgmMood('boss');
+    expect(play).toHaveBeenCalledWith(url,track);
+    expect(load).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('reverses rapid cached switches on the original playheads and retires only the outgoing track', () => {
+    const {sound,ctx}=session();
+    const source=()=>({start:vi.fn(),stop:vi.fn(),connect:vi.fn(),disconnect:vi.fn()});
+    const createBufferSource=vi.fn(source);
+    const node=()=>({connect:vi.fn(),disconnect:vi.fn(),gain:{
+      value:1,setValueAtTime:vi.fn(),linearRampToValueAtTime:vi.fn(),cancelScheduledValues:vi.fn()}});
+    Object.assign(ctx,{createBufferSource,createGain:node});
+    const menu='./assets/bgm/bgm_menu.m4a',battle='./assets/bgm/bgm_battle.m4a';
+    Object.assign(sound,{bgmDuckGain:{},bgmVisibilityGain:{},bgmBuffers:new Map([[menu,{}],[battle,{}]])});
+    sound.setBgmMood('battle');
+    for (let i=0;i<10;i++) {
+      sound.setBgmMood('menu');
+      sound.setBgmMood('battle');
+      vi.advanceTimersByTime(19);
+      ctx.currentTime+=.019;
+    }
+    const [first,second]=createBufferSource.mock.results.map(r=>r.value);
+    expect(createBufferSource).toHaveBeenCalledTimes(2);
+    expect(first.start).toHaveBeenCalledOnce();
+    expect(second.start).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(1000);
+    expect(first.stop).not.toHaveBeenCalled();
+    expect(first.disconnect).not.toHaveBeenCalled();
+    expect(second.stop).toHaveBeenCalledOnce();
+    expect(second.disconnect).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('invalidates a late battle decode even if the menu track never stopped', async () => {
+    const {sound}=session();
+    const play=vi.fn(), fade=vi.fn();
+    Object.assign(sound,{bgmDuckGain:{},bgmMode:'audio',currentBgmSource:{},
+      currentBgmUrl:'./assets/bgm/bgm_menu.m4a',loadBgmBuffer:()=>Promise.resolve({}),
+      crossfadeToBuffer:play,fadeOutCurrentBgmTrack:fade});
+    sound.setBgmMood('battle');
+    sound.setBgmMood('menu');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(play).not.toHaveBeenCalled();
+    expect(fade).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('idles only on sustained silence and wakes after an in-flight suspend', async () => {
+    const {sound,ctx}=session();
+    const muted={...DEFAULT_SETTINGS,muted:true};
+    let finish!:()=>void;
+    const suspend=vi.fn(()=>new Promise<void>(resolve=>{finish=()=>{ctx.state='suspended'; resolve();};}));
+    const resume=vi.fn(async()=>{ctx.state='running';});
+    Object.assign(ctx,{suspend,resume});
+    Object.assign(sound,{preloadSfx:vi.fn(),startMusic:vi.fn()});
+    sound.applySettings(muted);
+    vi.advanceTimersByTime(60);
+    sound.applySettings({...DEFAULT_SETTINGS,bgmVol:0});
+    vi.advanceTimersByTime(600);
+    expect(suspend).not.toHaveBeenCalled();
+    sound.applySettings(muted);
+    vi.advanceTimersByTime(160);
+    expect(suspend).toHaveBeenCalledOnce();
+    sound.applySettings(DEFAULT_SETTINGS);
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resume).toHaveBeenCalledOnce();
+    expect(ctx.state).toBe('running');
+    Object.assign(sound,{capture:{}});
+    sound.applySettings(muted);
+    vi.advanceTimersByTime(600);
+    expect(suspend).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });
 
 describe('power counter sound', () => {
@@ -73,6 +205,100 @@ describe('power counter sound', () => {
 });
 
 describe('combat articulation', () => {
+  function wave() {
+    let x=.9;
+    const sessionWithStage=session(uid=>uid==='front'?x:.1);
+    const {ctx,sound}=sessionWithStage;
+    const pan={setValueAtTime:vi.fn(),linearRampToValueAtTime:vi.fn()};
+    Object.assign(ctx,{createStereoPanner:()=>({pan,connect:vi.fn()})});
+    Object.assign(sound,{bgmMood:'battle',legends:{},playTimbre:vi.fn(),playBianzhongBell:vi.fn()});
+    const skill=DEITIES.pangu.ultimate;
+    const track=new SkillTrack({type:'cast',casterUid:'source',targetUids:['rear','front'],deityId:'pangu',
+      skillKind:'ultimate',skillName:skill.name,vfx:skill.vfx},[],true);
+    track.waveOrder.push('front','rear');
+    return {...sessionWithStage,pan,track,reflow:()=>{x=.12;}};
+  }
+
+  it('follows the wave front and resolves contact again after a reflow', () => {
+    const {sound,pan,track,reflow}=wave();
+    sound.playScore('release',track);
+    expect(pan.setValueAtTime.mock.calls[0][0]).toBeLessThan(0);
+    expect(pan.linearRampToValueAtTime.mock.calls[0][0]).toBeGreaterThan(0);
+    reflow();
+    sound.playScore('contact',track);
+    expect(pan.setValueAtTime.mock.calls[1][0]).toBeLessThan(0);
+    expect(pan.linearRampToValueAtTime).toHaveBeenCalledOnce();
+  });
+
+  it('mirrors the weapon pass and keeps a stationary mix with reduced motion', () => {
+    const {sound,pan,track}=wave();
+    const wind=vi.fn();
+    Object.assign(sound,{weaponWind:wind});
+    sound.playBattleCue('swing','pangu_axe','ultimate',0,true,undefined,track);
+    const left=wind.mock.calls.map(c=>c[6]);
+    sound.cancelEffects();
+    wind.mockClear();
+    track.cast.casterUid='front';
+    track.waveOrder.reverse();
+    sound.playBattleCue('swing','pangu_axe','ultimate',0,true,undefined,track);
+    expect(wind.mock.calls.map(c=>c[6])).toEqual(left.map(x=>-x));
+    sound.applySettings({...DEFAULT_SETTINGS,battleSpeed:1,reducedMotion:true});
+    sound.playScore('release',track);
+    expect(pan.linearRampToValueAtTime).not.toHaveBeenCalled();
+    expect(pan.setValueAtTime.mock.calls[0][0]).toBeLessThan(0);
+  });
+
+  it('keeps the first gestures identifiable before decoding finishes', () => {
+    const {sound,qing}=session();
+    const thump=vi.fn();
+    Object.assign(sound,{weaponWind:vi.fn(),playSolidImpactThumpInto:thump});
+    sound.play('ui_select');
+    sound.play('ui_error');
+    expect(qing.mock.calls[0][0]).toBeGreaterThan(qing.mock.calls[1][0]);
+    sound.playContact('hit');
+    sound.playContact('crit');
+    expect(thump).toHaveBeenCalledTimes(2);
+    expect(thump.mock.calls[1][2]).toBeLessThan(thump.mock.calls[0][2]);
+  });
+
+  it('cancels skipped portraits, obsolete travel notes and turbo tails without reviving stale audio', () => {
+    const {sound,track,slots}=wave();
+    const settings={...DEFAULT_SETTINGS,battleSpeed:1,skipUltCutscene:false} as const;
+    sound.applySettings(settings);
+    sound.playScore('portrait',track);
+    sound.playScore('release',track);
+    sound.applySettings({...settings,skipUltCutscene:true});
+    expect(slots.map(v=>v.key)).toEqual(['score:release']);
+    sound.applySettings({...settings,battleSpeed:2});
+    expect(slots).toHaveLength(0);
+    sound.playScore('contact',track);
+    sound.applySettings(settings);
+    expect(slots.map(v=>v.key)).toEqual(['score:contact:final']);
+    sound.applySettings({...settings,battleSpeed:3});
+    sound.playScore('contact',track);
+    sound.playReadout(1,'pangu');
+    expect(slots).toHaveLength(0);
+    vi.advanceTimersByTime(35);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('reserves one priority accent for revival and drops queued notes on an interruption', () => {
+    const {sound,slots,qing}=wave();
+    sound.playContact('heal','rescue','rear');
+    for(let i=0;i<6;i++)sound.playContact('heal','revive','front');
+    expect(slots.map(v=>v.key)).toEqual(['rescue','revive']);
+    expect(qing.mock.calls).toHaveLength(3);
+    sound.cancelEffects();
+    expect(slots).toHaveLength(0);
+    sound.playContact('heal','revive','rear');
+    expect(slots.map(v=>v.key)).toEqual(['revive']);
+    sound.applySettings({...DEFAULT_SETTINGS,masterVol:0});
+    sound.playContact('heal','rescue','front');
+    vi.advanceTimersByTime(35);
+    expect(slots).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('separates reflected hits from burn ticks without stacking a row of identical ticks', () => {
     const {sound,slots}=session();
     const timbre=vi.fn(),thump=vi.fn();

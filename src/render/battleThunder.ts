@@ -10,7 +10,7 @@ const storm: RGB = [.58,.44,1];
 function crown(f:MotionFrame, p:Point, h:number, i:number) {
   const wings=f.action.cast.deityId==='leizhenzi';
   const sign=p.x===f.target.x ? f.side : Math.sign(p.x-f.target.x);
-  const dx=wings ? -sign*h*(i?.51:.34) : 0;
+  const dx=wings ? -sign*h*(i?.51:.158) : 0;
   const top=f.arena?.split ? Math.min(60,f.height*.10) : Math.min(100,f.height*.115);
   let room=Math.max(h*.39,p.y-top);
   // Make the second row fire from the lane between cards. Even if the
@@ -24,8 +24,14 @@ function crown(f:MotionFrame, p:Point, h:number, i:number) {
   return add(p,dx,-Math.min(room,h*(i?.91:1.61)));
 }
 
+/** Follow the actual tilt and span of both painted wing variants. */
+export function wingJoints(center:Point,width:number,height:number,roll:number):[Point,Point] {
+  const ridge=extend(center,roll-Math.PI/2,height*.221);
+  return [extend(ridge,roll,-width*.442),extend(ridge,roll,width*.442)];
+}
+
 /** Gather above a single target. Only drawDischarge may reach a card. */
-export function stormFront(b:Brush, source:Point, reach:number, alpha:number) {
+export function stormFront(b:Brush, source:Point, alpha:number, roots?: [Point,Point]) {
   const f=b.frame,{action:a,launch:k}=f;
   const age=a.time-a.contactAt;
   const light=alpha*smooth(k*4)*(1-smooth((age+.09)/.19));
@@ -35,7 +41,7 @@ export function stormFront(b:Brush, source:Point, reach:number, alpha:number) {
   const tint=wings?wind:edict?IVORY:storm;
   const t=smooth(k/.73);
   for(const side of wings?[-1,1]:[0]){
-    const from=add(source,side*reach*.68,-Math.abs(side)*reach*.12);
+    const from=roots ? roots[side<0 ? 0 : 1] : source;
     const tip=lerpPoint(from,to,t);
     const bend=lerpPoint(from,tip,.5);
     if(f.arena?.split){
@@ -46,25 +52,26 @@ export function stormFront(b:Brush, source:Point, reach:number, alpha:number) {
     }else{
       // Portrait approaches from below. Curl around the leading card.
       const turn=side || (f.target.x>f.width*.5?-1:1);
-      bend.x=Math.max(.09*f.width,Math.min(.91*f.width,bend.x+turn*h*.58*t));
+      const gutter=f.target.x+turn*h*.582;
+      bend.x=Math.max(.07*f.width,Math.min(.93*f.width,bend.x+(gutter-bend.x)*t));
     }
-    flow(b.gl,wings?'storm':edict?'gold':'bolt',from,bend,tip,
-      h*(wings?.27:.36),light*(1-.74*smooth((k-.68)/.32)),a.time*4,tint);
+    flow(b.gl,wings?(side<0 ? 'ice' : 'storm'):edict?'gold':'bolt',from,bend,tip,
+      h*(wings?.316:.36),light*(1-.64*smooth((k-.72)/.28)),a.time*4,wings&&side>0 ? [.47,.81,1] : tint);
   }
   const charge=light*smooth((k-.52)/.24);
-  b.star(to,h*(.22+.23*k),edict?GOLD:tint,charge,.76);
+  b.star(to,h*(.21+.25*k),edict?GOLD:tint,charge,.76);
   if(edict) b.wisp(add(to,-h*.39,0),add(to,h*.39,0),GOLD,charge,h*.061);
 }
 
 // A deterministic, branched return stroke. The front of the stroke always
 // ends at the sampled tip. No new noise while the hit is held or paused.
+const offsets=[-.064,.052,.013,.122,-.054,.025,0];
 function fork(b:Brush, from:Point, tip:Point, h:number, i:number, light:number, tone:RGB) {
   const length=span(from,tip);
   if(length<5)return;
   const angle=bearing(from,tip)+Math.PI/2;
   const grain=Math.min(length,h)*(i%2===0?1:-1);
   let last=from;
-  const offsets=[-.064,.052,.013,.122,-.054,.025,0];
   for(let j=0;j<offsets.length;j++) {
     const p=extend(lerpPoint(from,tip,(j+1)/offsets.length),angle,grain*offsets[j]);
     b.wisp(last,p,tone,light*.87,h*.087);
@@ -79,19 +86,72 @@ function fork(b:Brush, from:Point, tip:Point, h:number, i:number, light:number, 
   }
 }
 
+/** Charge runs along the gutter above each row before the branch turns
+ * down. Only the descending stroke can touch a card. */
+function leader(b:Brush,top:Point,h:number,i:number,local:number,tint:RGB) {
+  if (!i || local<=-.411 || local>=-.056 || b.gl.qualityTier==='low') return;
+  const f=b.frame;
+  const side=top.x>f.target.x?1:-1;
+  const distance=Math.min(1.73*h,Math.max(.58*h,Math.abs(top.x-f.target.x)));
+  const origin=top.x-side*distance;
+  const head=smooth((local+.411)/.256), tail=smooth((local+.193)/.137);
+  const brightness=smooth((local+.411)/.107)*(1-smooth((local+.159)/.103));
+  const point=(u:number)=>({
+    x:origin+side*distance*u,
+    y:top.y+h*(.073*Math.sin(12.17*u+i*2.162)-.052)*Math.sin(Math.PI*u)
+  });
+  let last=point(tail);
+  for(let j=1;j<=5;j++){
+    if(j/5<=tail) continue;
+    const k=Math.min(j/5,head);
+    const at=point(k);
+    b.wisp(lerpPoint(last,at,-.16),lerpPoint(last,at,1.09),j%2?tint:IVORY,brightness,h*(j%2?.081:.057));
+    last=at;
+    if(k>=head)break;
+  }
+  b.star(last,h*.147,tint,brightness,.46);
+}
+
+/** The discharge splits around the number. Wind throws a pair of gilt
+ * vanes, a decree draws parallel gold strokes, and the whip crack forks. */
+function returnStroke(b:Brush,p:Point,h:number,local:number,wings:boolean,edict:boolean,tint:RGB) {
+  const t=local/.32;
+  if (t<0 || t>=1) return;
+  const spread=1-(1-t)**3, light=1-smooth((t-.16)/.84);
+  for(const side of [-1,1]) {
+    const edge=add(p,side*h*(.19+spread*.243),h*(.19-.29*spread));
+    const top=add(edge,side*h*(edict?0:.103),-h*(.16+.183*spread));
+    b.wisp(edge,top,side<0?tint:IVORY,light,h*(wings?.055:.072));
+    if(b.gl.qualityTier==='low')continue;
+    if(wings) {
+      const at=lerpPoint(edge,top,.44);
+      b.quad(at,h*(.27+.123*spread),h*.132,side<0?wind:[.281,.593,1],light,
+        bearing(edge,top)+side*(.33-.72*t),43,side,false);
+    }else {
+      const spark=add(edge,-side*h*.119,h*(edict?.063:.14));
+      b.wisp(spark,edge,tint,light*.89,h*.042);
+    }
+  }
+}
+
 /** Spell-clock time is relative to this recipient's recoil, never to
  * the start of the whole volley. Different fronts share that same clock. */
 export function drawDischarge(b:Brush, p:Point, h:number, i:number, local:number) {
-  if(local<=-.194 || local>=.288)return;
+  if(local<=-.411 || local>=.32)return;
   const f=b.frame, id=f.action.cast.deityId;
+  const struck=f.action.strikesUnit(i);
+  if(local>=0 && !struck)return;
   const wings=id==='leizhenzi', edict=id==='yuanshi';
   const tint=edict?GOLD:wings?wind:id==='wen_zhong'?storm:f.action.technique.color;
+  if(local>=.288) return returnStroke(b,p,h,local,wings,edict,tint);
+  const top=crown(f,p,h,i);
+  leader(b,top,h,i,local,tint);
+  if(local<=-.194)return;
   const growth=smooth((local+.194)/.194);
   const light=smooth((local+.194)/.096)*(1-smooth((local-.018)/.24));
-  const top=crown(f,p,h,i);
   // The core reaches the card on contact, then drains towards that same
   // point. A short rear lane must not get a full-width pillar of light.
-  const tip=lerpPoint(top,p,growth*growth);
+  const tip=lerpPoint(top,p,growth*growth*(struck?1:.43));
   const drain=smooth((local-.039)/.189);
   const root=lerpPoint(top,p,drain*.86);
   const width=Math.min(h*(i?.66:.94),span(top,p)*(edict?.94:.84));
@@ -115,4 +175,5 @@ export function drawDischarge(b:Brush, p:Point, h:number, i:number, local:number
   const mark=Math.min(width,h*.68)*(1-.54*drain);
   b.star(p,mark*.72,tint,spark*.72,angle);
   b.wisp(extend(p,angle,-mark*.47),extend(p,angle,mark*.47),edict?IVORY:tint,spark*.76,h*.061);
+  returnStroke(b,p,h,local,wings,edict,tint);
 }
