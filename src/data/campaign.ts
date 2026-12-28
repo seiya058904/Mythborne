@@ -18,7 +18,7 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     name: '东海哨卡',
     scene: 'east_sea',
     recommendedLv: 1,
-    tacticalTip: '前排护住后排，近战优先打同列。点敌军可预览招式。切到手动出牌后，向上拖牌即可施放。',
+    tacticalTip: '单攻优先打前中。前排存活时，后排减伤25%，全体受击时前排还会分担伤害。点敌军可预览招式。切到手动出牌后，向上拖牌即可施放。',
     bossMechanicSummary: '东海夜叉专注攻击前排同列目标，适合演练前排保护与水雷感电反应。',
     enemies: [
       { deityId: 'enemy_yaksha', slot: 3, level: 1, hpMult: 0.78, atkMult: 0.72 },
@@ -103,10 +103,10 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     tacticalTip: '牛魔王的「混天裂地斩」锁定一列。分散站位，用移形换影避开锁列，或提前放好护法。',
     bossMechanicSummary: '牛魔王绝技锁定人数最多的一列，半血时狂暴加盾。分散站位并善用换位与护法化解。',
     enemies: [
-      { deityId: 'enemy_fire_demon', slot: 3, level: 11, hpMult: 1.68, atkMult: 1.56 },
-      { deityId: 'boss_niumowang', slot: 4, level: 12, hpMult: 2.18, atkMult: 1.82, isBoss: true, bossPhases: 2 },
-      { deityId: 'enemy_fire_demon', slot: 5, level: 11, hpMult: 1.68, atkMult: 1.56 },
-      { deityId: 'enemy_fox_spirit', slot: 0, level: 11, hpMult: 1.48, atkMult: 1.40 },
+      { deityId: 'enemy_fire_demon', slot: 3, level: 11, hpMult: 1.764, atkMult: 2.262 },
+      { deityId: 'boss_niumowang', slot: 4, level: 12, hpMult: 2.289, atkMult: 2.639, isBoss: true, bossPhases: 2 },
+      { deityId: 'enemy_fire_demon', slot: 5, level: 11, hpMult: 1.764, atkMult: 2.262 },
+      { deityId: 'enemy_fox_spirit', slot: 0, level: 11, hpMult: 1.554, atkMult: 2.03 },
     ],
     rewards: { gold: 1360, jade: 170, firstClearJade: 320, firstClearPack: 'epic', firstClearTreasurePack: 'innate' },
   },
@@ -156,10 +156,10 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     bossMechanicSummary: '李靖开场布下八卦玄甲阵，半血时获盾增攻，绝技锁定高攻封法。先破敌阵再集中突破。',
     enemyArrayId: 'array_bagua',
     enemies: [
-      { deityId: 'enemy_sky_guard', slot: 3, level: 17, hpMult: 0.90, atkMult: 1.20 },
-      { deityId: 'boss_lijing', slot: 4, level: 18, hpMult: 1.12, atkMult: 1.05, isBoss: true, bossPhases: 2 },
-      { deityId: 'enemy_thunder_warden', slot: 2, level: 17, hpMult: 1.00, atkMult: 1.52 },
-      { deityId: 'enemy_thunder_warden', slot: 1, level: 17, hpMult: 1.00, atkMult: 1.52 },
+      { deityId: 'enemy_sky_guard', slot: 3, level: 17, hpMult: 1.098, atkMult: 1.536 },
+      { deityId: 'boss_lijing', slot: 4, level: 18, hpMult: 1.3664, atkMult: 1.344, isBoss: true, bossPhases: 2 },
+      { deityId: 'enemy_thunder_warden', slot: 2, level: 17, hpMult: 1.22, atkMult: 1.9456 },
+      { deityId: 'enemy_thunder_warden', slot: 1, level: 17, hpMult: 1.22, atkMult: 1.9456 },
     ],
     rewards: { gold: 1825, jade: 210, firstClearJade: 400, firstClearPack: 'primordial', firstClearTreasurePack: 'innate' },
   },
@@ -210,11 +210,11 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     tacticalTip: '闻仲半血时会展开九霄天雷煞阵。留住哪吒、通天、盘古等破阵专属牌，或破阵玄光锥、番天印，待阵成后一举击破。',
     bossMechanicSummary: '闻仲半血时获盾增攻并展开天雷煞阵。用金光护体符或定海镇魂印反制全屏落雷。',
     enemies: [
-      { deityId: 'enemy_sky_guard', slot: 3, level: 24, hpMult: 1.42, atkMult: 1.32 },
-      { deityId: 'boss_wenzhong', slot: 4, level: 25, hpMult: 1.85, atkMult: 1.52, isBoss: true, bossPhases: 2 },
-      { deityId: 'enemy_chaos_fiend', slot: 5, level: 24, hpMult: 1.42, atkMult: 1.32 },
-      { deityId: 'enemy_thunder_warden', slot: 0, level: 24, hpMult: 1.26, atkMult: 1.24 },
-      { deityId: 'enemy_fox_spirit', slot: 2, level: 24, hpMult: 1.24, atkMult: 1.20 },
+      { deityId: 'enemy_sky_guard', slot: 3, level: 24, hpMult: 1.8176, atkMult: 1.7424 },
+      { deityId: 'boss_wenzhong', slot: 4, level: 25, hpMult: 2.368, atkMult: 2.0064, isBoss: true, bossPhases: 2 },
+      { deityId: 'enemy_chaos_fiend', slot: 5, level: 24, hpMult: 1.8176, atkMult: 1.7424 },
+      { deityId: 'enemy_thunder_warden', slot: 0, level: 24, hpMult: 1.6128, atkMult: 1.6368 },
+      { deityId: 'enemy_fox_spirit', slot: 2, level: 24, hpMult: 1.5872, atkMult: 1.584 },
     ],
     rewards: { gold: 2510, jade: 250, firstClearJade: 480, firstClearPack: 'primordial', firstClearTreasurePack: 'chaos_vault' },
   },
@@ -265,11 +265,11 @@ export const CAMPAIGN_STAGES: StageDef[] = [
     tacticalTip: '罗睺半血时展开太古混沌魔阵。准备破阵牌，用金光护体符或定海镇魂印抵御「十二品灭世黑莲」。',
     bossMechanicSummary: '罗睺半血时获盾增攻并展开太古混沌魔阵，绝技施加全体破甲与灼烧。',
     enemies: [
-      { deityId: 'enemy_chaos_fiend', slot: 3, level: 32, hpMult: 1.36, atkMult: 1.28 },
-      { deityId: 'boss_luohou', slot: 4, level: 33, hpMult: 1.82, atkMult: 1.46, isBoss: true, bossPhases: 2 },
-      { deityId: 'enemy_chaos_fiend', slot: 5, level: 32, hpMult: 1.36, atkMult: 1.28 },
-      { deityId: 'enemy_fox_spirit', slot: 0, level: 32, hpMult: 1.22, atkMult: 1.18 },
-      { deityId: 'enemy_thunder_warden', slot: 2, level: 32, hpMult: 1.22, atkMult: 1.18 },
+      { deityId: 'enemy_chaos_fiend', slot: 3, level: 32, hpMult: 1.836, atkMult: 1.728 },
+      { deityId: 'boss_luohou', slot: 4, level: 33, hpMult: 2.457, atkMult: 1.971, isBoss: true, bossPhases: 2 },
+      { deityId: 'enemy_chaos_fiend', slot: 5, level: 32, hpMult: 1.836, atkMult: 1.728 },
+      { deityId: 'enemy_fox_spirit', slot: 0, level: 32, hpMult: 1.647, atkMult: 1.593 },
+      { deityId: 'enemy_thunder_warden', slot: 2, level: 32, hpMult: 1.647, atkMult: 1.593 },
     ],
     rewards: { gold: 4160, jade: 420, firstClearJade: 800, firstClearPack: 'primordial', firstClearTreasurePack: 'chaos_vault' },
   },
@@ -283,6 +283,12 @@ export function buildEndlessStage(floor: number): StageDef {
   const lv = 34 + floor * 2;
   const mult = 1.05 + floor * 0.085;
   const band = endlessCompany(floor, bosses[idx], lv, mult);
+  // Keep level and attack pressure. Only the second factor of HP growth tapers.
+  if (floor > 60) {
+    const extra = floor - 60;
+    const vitality = 6.15 + .085 * extra / (1 + extra / 45);
+    for (const unit of band.enemies) unit.hpMult = (unit.hpMult ?? 1) * vitality / mult;
+  }
   return {
     id: `endless-${floor}`,
     chapter: 6,
@@ -291,7 +297,7 @@ export function buildEndlessStage(floor: number): StageDef {
     scene: scenes[idx],
     recommendedLv: lv,
     tacticalTip: `${band.name} · ${band.note}`,
-    bossMechanicSummary: `${band.enemies.length}人携阵出战，首领半血变招。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。`,
+    bossMechanicSummary: `${band.enemies.length}人携阵出战，首领半血变招。前中优先承伤，前排存活时后排减伤25%。双方每人每轮反伤最多承受自身气血上限的15%，至少留1点血。第6轮起，随从治疗和护盾每轮衰减11%，最低保留34%。`,
     enemyArrayId: arrays[idx],
     enemies: band.enemies,
     rewards: {

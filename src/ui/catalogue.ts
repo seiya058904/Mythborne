@@ -1,10 +1,10 @@
 import { ASCENSIONS, deityAspect } from '../data/apotheosis';
 import { AWAKENING_GIFTS } from '../data/ascendantSkills';
 import { CAMPAIGN_STAGES } from '../data/campaign';
-import { awakeningGift, DEITIES, getPassiveDescription, getSkillDescription, getSkillMultiplier, DEITY_PATH_INFO, ELEMENT_INFO, FACTION_INFO, PLAYABLE_DEITY_IDS, STAGE_COMPANIONS, REALM_NAMES } from '../data/deities';
+import { awakeningGift, DEITIES, isOffensiveSupport, getPassiveDescription, getSkillDescription, getSkillMultiplier, DEITY_PATH_INFO, ELEMENT_INFO, FACTION_INFO, PLAYABLE_DEITY_IDS, STAGE_COMPANIONS, REALM_NAMES } from '../data/deities';
 import { ALL_SCROLL_IDS, formatScrollUnlockSource, SCROLL_CATEGORY_INFO, SECRET_SCROLLS } from '../data/scrolls';
 import { ALL_TREASURE_IDS, computeResonance, getTreasureActiveMultiplier, getTreasureActiveDescription, formatTreasurePassiveValue, TREASURES, TREASURE_TIER_INFO } from '../data/treasures';
-import { computeSynergies, getFormationDetails, getGuardianDetails, getTeamTreasurePassive, selectAnchor, type TreasureLoadout } from '../engine/battleSummaryHelpers';
+import { computeSynergies, getFormationDetails, getGuardianDetails, getTeamTreasurePassive, openingHp, selectAnchor, type TreasureLoadout } from '../engine/battleSummaryHelpers';
 import { bondStats } from '../engine/bonds';
 import { availableGrowth } from '../engine/growth';
 import { MAX_HEROES, MAX_RELICS } from '../engine/limits';
@@ -16,7 +16,7 @@ import type { PathType, SaveSlotData, SkillSpec } from '../types';
 import { fmt, icon, percent } from './insignia';
 import { scrollIcon, sprite } from './ornament';
 
-export const roleName = { tank: '守御', warrior: '战将', assassin: '奇袭', mage: '术士', support: '辅助' };
+export const roleName = { tank: '坦克', damage: '输出', support: '辅助' };
 export const kindLabel = { deity: '神将', treasure: '灵宝', scroll: '秘卷' };
 export const wornLabel = { deity: '上阵', treasure: '装备', scroll: '入库' };
 export const allIds = { deity: PLAYABLE_DEITY_IDS, treasure: ALL_TREASURE_IDS, scroll: ALL_SCROLL_IDS };
@@ -54,11 +54,13 @@ export function entry(s: SaveSlotData, kind: Collection, id: string) {
     const path = DEITY_PATH_INFO[d.path].name;
     const faction = FACTION_INFO[d.faction].name;
     const role = roleName[d.role], element = ELEMENT_INFO[d.element].name;
+    const specialty = d.role === 'support' ? (isOffensiveSupport(id) ? '输出型辅助' : '普通辅助')
+      : d.role === 'damage' ? '纯输出' : role;
     // The draw pool and battle stat curves keep the birth rarity. Only
     // the register orders painted forms above unawakened cards of that rank.
     const rank=tier.finish==='primordial'?6:tier.finish==='iridescent'?5:tier.finish==='gilt'?3.5:tier.rarity;
     return { ...common, tier: tier.tier, rank, color: tier.color, group: path, faction, role,
-      tags: [tier.tier,path,element,role,faction], subtitle: tier.title, level: o?.level ?? 0, grade: o?.stars ?? 0,
+      tags: [tier.tier,path,element,specialty,faction], subtitle: tier.title, level: o?.level ?? 0, grade: o?.stars ?? 0,
       power: cardPower(s,'deity',id).total, caption: o ? `${REALM_NAMES[o.realm]} · ${o.level} / ${growthCap('deity')} 级` : '未收录 · 初始属性',
       keywords: [star.title,star.ordeal,star.gift,gift.name,gift.desc,d.title,d.lore,role,element,d.basic.name,d.basic.desc,d.ultimate.name,d.ultimate.desc,d.exclusive.skill.name,d.exclusive.skill.desc,d.passive.name,d.passive.desc],
     };
@@ -123,7 +125,7 @@ function previewArrayAnchor(s: SaveSlotData, loadout: TreasureLoadout, preferred
     const owned = s.roster[did] || { id: did, level: 1, stars: 1, realm: 0, skillLv: 1 };
     const st = bondStats(bonds, did, computeDeityStats(owned));
     const resHpMult = 1 + (resonance.perPathBonus[def.path]?.hpPct ?? 0);
-    allies.push({ team:'player', deityId:did, path:def.path, slot, maxHp:Math.round(st.hp * resHpMult * cycleMult), atk:st.atk });
+    allies.push({ team:'player', deityId:did, path:def.path, slot, maxHp:openingHp(st.hp * resHpMult * cycleMult, slot < 3), atk:st.atk });
   }
   return selectAnchor(allies, preferredPath)?.deityId;
 }

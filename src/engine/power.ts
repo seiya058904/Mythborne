@@ -1,3 +1,4 @@
+import { powerRole } from './powerRole';
 import { MAX_HEROES, MAX_RELICS, MAX_SCROLLS } from './limits';
 import { DEITIES, DEMON } from '../data/deities';
 import { SECRET_SCROLLS } from '../data/scrolls';
@@ -75,7 +76,7 @@ function partnerships(s:SaveSlotData, heroes:string[], bodies:Map<string,number>
     const d=DEITIES[id],o=s.roster[id],a=bondStats(bonds,id,computeDeityStats(o));
     const skills=[d.basic,d.ultimate,d.exclusive.skill];
     const slot=s.formation.indexOf(id);
-    return {id,name:d.name,slot,role:d.role,spd:a.spd,atk:a.atk,crit:a.crit,body:bodies.get(id)!,
+    return {id,name:d.name,slot,role:powerRole(id,d.role),spd:a.spd,atk:a.atk,crit:a.crit,body:bodies.get(id)!,
       critRoom:(1-a.crit)*(a.critDmg-1),
       pressure:corePressure(id,a.atk,a.crit,a.critDmg,o.skillLv),
       seeds:skills.map(sk=>sk.statuses?.filter(st=>!st.onSelf).map(st=>st.kind)??[]),

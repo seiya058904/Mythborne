@@ -88,7 +88,7 @@ function advice(s:SaveSlotData,stage:StageDef,r:BattleSummaryReport,links:Map<st
     if(tower && !combo.every(id=>s.unlockedScrolls.includes(id))) {
       hint='用破阵玄光锥先破阵，再以多段攻击削去护盾。通关 3-3 和 5-3 可得增伤秘卷。';
     } else if(tower && combo.every(id=>s.deckScrolls.includes(id))) {
-      hint='五行造化阵与兵主加持已在牌库，可减少守御神将，让强攻和五行连携破盾。';
+      hint='五行造化阵与兵主加持已在牌库，可减少坦克，让强攻和五行连携破盾。';
     }
     hint=`敌方攻击已增加 ${pressure}%。`+(r.rounds>=THUNDER_START_ROUND
       ? `本轮雷劫为气血上限的 ${Math.round(thunderRatio(r.rounds)*100)}%，双方清盾，雷劫阵亡无法复活。`

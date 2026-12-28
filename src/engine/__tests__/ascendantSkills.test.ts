@@ -223,7 +223,7 @@ describe('V7 • Independent triggers, seed 74255',()=>{
     const {state,hero,allies:[,friend]}=stage(['laojun','sun_wukong']);
     const cap=friend.maxHp;
     const {slice}=action(state,hero);
-    const newCap=cap+Math.round(cap*.22);
+    const newCap=cap+Math.round(cap*.26);
     expect(friend.maxHp).toBe(newCap);
     expect(friend.hp).toBeGreaterThan(cap);
     const growth=slice.findIndex(e=>e.type==='status'&&e.targetUid===friend.uid&&e.maxHpAfter===newCap);
@@ -292,7 +292,7 @@ describe('契约、斗痕与战场贡献',()=>{
     getStatus(hero,'heartlink')!.stacks=LINK.max;
     bank(mother,hero,[]);
     for (const foe of foes) add(foe,'shield',50000);
-    foes[0].hp=1;
+    foes[1].hp=1;
     const {direct,status,events}=action(state,hero);
     expect(direct).toHaveLength(3);
     expect(new Set(direct.map(e=>e.targetUid)).size).toBe(2);
@@ -388,7 +388,7 @@ describe('契约、斗痕与战场贡献',()=>{
     const {state,hero,allies:[,mother]}=stage(['pangu','nuwa']);
     const shield=getStatus(hero,'shield')!;
     const original=shield.value;
-    const shared=Math.round(hero.maxHp*.15);
+    const shared=Math.round(hero.maxHp*.05);
     expect(getStatus(mother,'shield')?.shares).toContainEqual({sourceId:hero.uid,amount:shared,turns:2});
     const fromMother=original-(hero.statsShielded-shared);
     shield.shares=[...shield.shares!,{sourceId:mother.uid,amount:40}];
@@ -500,7 +500,7 @@ describe('The three signature transformations', () => {
     const atk = getEffectiveAtk(state, hero);
     const {cast, direct, slice} = action(state, hero);
     expect(cast.awakening).toBe('余势追山');
-    expect(cast.targetUids).toEqual(foes.map(f => f.uid));
+    expect(cast.targetUids).toEqual([foes[1],foes[0],foes[2]].map(f => f.uid));
     expect(direct.map(d => d.targetUid)).toEqual(cast.targetUids);
     const shield = eventsOf(slice,'shield').find(e => e.targetUid === hero.uid)!;
     expect(slice.indexOf(shield)).toBeGreaterThan(slice.indexOf(direct[2]));
@@ -510,7 +510,7 @@ describe('The three signature transformations', () => {
     expect(action(solo.state, solo.hero).direct).toHaveLength(1);
     expect(getShieldTotal(solo.hero)).toBe(0);
     const base = stage(['sun_wukong'], [3,4], {basic:true});
-    base.foes[0].hp = 1;
+    base.foes[1].hp = 1;
     expect(action(base.state, base.hero).direct).toHaveLength(1);
   });
 
@@ -584,7 +584,7 @@ describe('Awakened formation protection', () => {
     hero.passiveUsed=true;
     const {events}=action(state,hero);
     expect(eventsOf(events,'damage').filter(e=>e.sourceUid===hero.uid&&e.isCounter)).toHaveLength(2);
-    expect(eventsOf(events,'rage').filter(e=>e.targetUid===hero.uid&&e.delta===22)).toHaveLength(2);
+    expect(eventsOf(events,'rage').filter(e=>e.targetUid===hero.uid&&e.delta===23)).toHaveLength(2);
   });
   it('shares only two overflowing drains, capped per hit, without paying a second relic shield', () => {
     const {state,hero,allies:[,friend]}=stage(['luohou','hou_yi'],[3,4,5],{relics:['yu_jing_bottle']});
@@ -601,10 +601,11 @@ describe('Awakened formation protection', () => {
   });
   it('protects the party once even against three separate hits', () => {
     const {state,hero,allies:[,friend],foes}=stage(['pangu',null,null,'hou_yi'],[3,4,5]);
+    friend.maxHp = friend.hp = hero.maxHp;
     for(const foe of foes)foe.atk=100;
     const events=action(state,hero,'basic').events;
     const shields=eventsOf(events,'shield').filter(e=>e.sourceUid===hero.uid&&e.targetUid===friend.uid);
-    expect(shields.map(e=>e.amount)).toEqual([Math.round(hero.maxHp*.27)]);
+    expect(shields.map(e=>e.amount)).toEqual([Math.round(hero.maxHp*.09)]);
   });
   it('uses a new burn for lotus protection and the original target for a lone eye beam', () => {
     const lotus=stage(['nezha','baize']);
@@ -684,14 +685,14 @@ describe('Protection, cleansing and return to the field', () => {
     const {hero, allies:[,friend], entry} = stage(['sha_wujing','niu_mowang']);
     const shields = eventsOf(entry, 'shield').filter(e=>e.sourceUid === hero.uid);
     expect(shields.map(e=>e.targetUid)).toEqual([hero.uid,friend.uid]);
-    expect(shields[1].amount).toBe(Math.round(shields[0].shieldAfter!*.35));
+    expect(shields[1].amount).toBe(Math.round(shields[0].shieldAfter!*.39));
     expect(hero.statsShielded).toBe(shields[0].amount+shields[1].amount);
     expect(getShieldTotal(friend)).toBe(shields[1].amount);
   });
 
   it('waits for a nonlethal HP loss before Xingtian purges, fills rage and gains one undying charge', () => {
     const {state, hero, foes} = stage(['xingtian']);
-    hero.hp = Math.round(hero.maxHp * .42);
+    hero.hp = Math.round(hero.maxHp * .30);
     foes[0].atk = 150;
     add(hero,'atk_down',.1);
     const first = action(state, hero, 'basic').events;
@@ -700,7 +701,7 @@ describe('Protection, cleansing and return to the field', () => {
     expect(hero.rage).toBe(100);
     expect(getStatus(hero,'atk_down')).toBeUndefined();
     expect(getStatus(hero,'undying')).toBeDefined();
-    foes[0].atk = 100000;
+    foes[0].atk = hero.maxHp * 20;
     hero.rage = 0;
     const second = executeArenaRound(state);
     expect(eventsOf(second,'death_intercept')[0].healAmount).toBe(Math.round(hero.maxHp*.24));
@@ -718,7 +719,7 @@ describe('Protection, cleansing and return to the field', () => {
     const cleanse = events.findIndex(e => e.type === 'status' && e.label === '净化×2');
     expect(strike).toBeGreaterThan(0);
     expect(cleanse).toBeGreaterThan(strike);
-    expect(eventsOf(events.slice(cleanse),'heal')[0].amount).toBe(Math.round(hero.maxHp * .16));
+    expect(eventsOf(events.slice(cleanse),'heal')[0].amount).toBe(Math.round(hero.maxHp * .18));
     expect(eventsOf(events.slice(cleanse),'rage').some(e=>e.delta===20)).toBe(true);
   });
 
@@ -728,6 +729,7 @@ describe('Protection, cleansing and return to the field', () => {
     // Give 4th foe a backline-piercing attack + fresh 1-HP shields on all 4 allies so all 4 shields break in one round
     foes[3].deityId = 'enemy_thunder_warden';
     foes[3].intent = { ...foes[3].intent!, lockType: 'lock_slot', targetSlots: [allies[3].slot], targetUids: [allies[3].uid] };
+    for (const [i,foe] of foes.entries()) foe.intent = {...foe.intent!,lockType:"lock_slot",targetSlots:[i],targetUids:[allies[i].uid]};
     for (const u of allies) { u.statuses = []; add(u,'shield',1); }
     for (const f of foes) f.atk = 500;
     const {events} = action(state, hero, 'basic');
@@ -885,7 +887,7 @@ describe('Additional hits, projected elements and public marks', () => {
     foes[0].hp = 1;
     const {bonus, slice, direct} = action(state,hero);
     expect(direct).toHaveLength(3);
-    expect(bonus.map(e=>[e.targetUid,e.amount])).toEqual(foes.slice(1).map(f=>[f.uid,Math.round(opening*.80)]));
+    expect(bonus.map(e=>[e.targetUid,e.amount])).toEqual(foes.slice(1).map(f=>[f.uid,Math.round(opening*.295)]));
     expect(bonus.every(e=>e.isTrue)).toBe(true);
     const shield = eventsOf(slice,'shield')[0];
     expect(shield.shieldAfter!-shield.amount).toBe(opening);
@@ -900,7 +902,7 @@ describe('Additional hits, projected elements and public marks', () => {
     expect(spent).toHaveLength(1);
     expect(spent[0].statusesAfter?.some(s=>s.kind==='shield')).toBe(false);
     expect(bonus.length).toBe(3);
-    expect(bonus.every(e=>e.amount===Math.round(before*1.5) && e.shieldAbsorbed===0 && e.isTrue)).toBe(true);
+    expect(bonus.every(e=>e.amount===Math.round(before*.525) && e.shieldAbsorbed===0 && e.isTrue)).toBe(true);
     const shield=eventsOf(slice,'shield').find(e=>e.targetUid===hero.uid)!;
     expect(shield.shieldAfter).toBe(shield.amount);
     expect(hero.statsGuarded??0).toBeLessThan(before);
@@ -941,7 +943,7 @@ describe('Additional hits, projected elements and public marks', () => {
     const {direct, bonus} = action(state, hero, kind);
     const n = kind === 'ultimate' ? 2 : 1;
     expect(bonus).toHaveLength(n);
-    expect(bonus.every(e=>e.isTrue && e.shieldAbsorbed===0 && e.amount===Math.round(atk*6.5))).toBe(true);
+    expect(bonus.every(e=>e.isTrue && e.shieldAbsorbed===0 && e.amount===Math.round(Math.round(atk*6.5)*(e.targetUid===foes[1].uid?.75:1)))).toBe(true);
     if (kind === 'ultimate') expect(direct.map(e=>e.shieldAbsorbed>0)).toEqual([true,true,false,true,true,false]);
     else expect(direct[0].shieldAbsorbed).toBe(0);
   });
@@ -988,7 +990,8 @@ describe('Additional hits, projected elements and public marks', () => {
     const {bonus} = action(state,hero);
     expect(bonus.filter(d=>d.targetUid===foes[2].uid)).toHaveLength(1);
     const [heavy, light] = foes.slice(0,2).map(f=>bonus.filter(d=>d.targetUid===f.uid).map(d=>d.amount));
-    expect(heavy).toEqual(light);
+    expect(light).toHaveLength(heavy.length);
+    heavy.forEach((amount,i)=>expect(Math.abs(light[i]-amount*.75)).toBeLessThanOrEqual(1));
     expect(heavy[0]).toBeGreaterThan(heavy[1]);
     expect(bonus.every(d=>d.isTrue)).toBe(true);
   });
@@ -1532,5 +1535,68 @@ describe('V4 • 五色造化', () => {
     expect(eventsOf(events,'cast').find(c=>c.casterUid===hero.uid)?.targetUids).toEqual(preview.beneficiaryUids);
     expect(allies[1].creationStacks).toBeGreaterThanOrEqual(1);
     expect(allies[2].alive).toBe(false);
+  });
+});
+
+describe('证道输出追击', () => {
+  it.each(['shield','burn'] as const)('哪吒命中已有 %s 的目标只触发一次莲火', kind=>{
+    const {state,hero,foes:[foe]}=stage(['nezha']);
+    add(foe,kind,kind==='shield'?50000:.1);
+    const hits=action(state,hero).bonus.filter(e=>e.bonusLabel==='莲火破障');
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({isTrue:true,shieldAbsorbed:0});
+  });
+  it('哪吒本次点燃不提前结算，鲲鹏不靠闪避就能追击', ()=>{
+    const fire=stage(['nezha']);
+    expect(action(fire.state,fire.hero).bonus.some(e=>e.bonusLabel==='莲火破障')).toBe(false);
+    const wind=stage(['kunpeng'],[3,0,1]);
+    expect(action(wind.state,wind.hero).bonus.filter(e=>e.bonusLabel==='扶摇追击')).toHaveLength(1);
+  });
+  it('天眼对空怒或首领追加破军，普通有怒目标仍只贯列', ()=>{
+    for(const [boss,rage] of [[true,60],[false,0],[false,60]] as const){
+      const {state,hero,foes:[foe]}=stage(['yang_jian']);
+      foe.rage=rage;
+      foe.isBoss=boss;
+      const hits=action(state,hero).bonus;
+      expect(hits.filter(e=>e.bonusLabel==='天眼贯列')).toHaveLength(1);
+      expect(hits.filter(e=>e.bonusLabel==='天眼破军')).toHaveLength(boss||!rage?1:0);
+    }
+  });
+});
+
+describe('证道坦克与同列联动',()=>{
+  it('牛魔王每轮只反击一次，给同列后排一面盾',()=>{
+    const {state,hero,allies:[,friend]}=stage(['niu_mowang',null,null,'yang_jian'],[3,4,5]);
+    const {events}=action(state,hero,'basic');
+    const hits=eventsOf(events,'damage').filter(e=>e.bonusLabel==='撼山反击');
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({sourceUid:hero.uid,isCounter:true});
+    expect(eventsOf(events,'shield').filter(e=>e.sourceUid===hero.uid&&e.targetUid===friend.uid)).toHaveLength(1);
+    expect(eventsOf(events,'rage').some(e=>e.targetUid===hero.uid&&e.delta===14)).toBe(true);
+  });
+  it('龙鳞护心分给同列主攻和另一名队友，不给同一人重复加盾',()=>{
+    const {entry,hero,allies:[,wing,carry]}=stage(['ao_bing','nezha',null,'yang_jian']);
+    const wards=eventsOf(entry,'shield').filter(e=>e.sourceUid===hero.uid);
+    expect(wards.map(e=>[e.targetUid,e.amount])).toEqual([
+      [carry.uid,Math.min(carry.maxHp,Math.round(hero.maxHp*.23))],[wing.uid,Math.round(hero.maxHp*.06)]
+    ]);
+  });
+  it('申公豹只在成功扩散时给另一名队友加一次盾和怒气',()=>{
+    for(const slots of [[3],[3,4,5]]){
+      const {state,hero,allies:[,friend]}=stage(['shen_gongbao','yang_jian'],slots);
+      const {slice,rage}=action(state,hero);
+      expect(eventsOf(slice,'shield').filter(e=>e.targetUid===friend.uid)).toHaveLength(slots.length>1?1:0);
+      expect(rage.filter(e=>e.targetUid===friend.uid&&e.delta===12)).toHaveLength(slots.length>1?1:0);
+    }
+  });
+  it('哪吒以命中前灼烧层数结算追击，上限三层',()=>{
+    for(const stacks of [1,2,3,4]){
+      const {state,hero,foes:[foe]}=stage(['nezha']);
+      add(foe,'burn',.1);
+      getStatus(foe,'burn')!.stacks=stacks;
+      const atk=getEffectiveAtk(state,hero);
+      const extra=action(state,hero).bonus.find(e=>e.bonusLabel==='莲火破障');
+      expect(extra?.amount).toBe(Math.round(atk*(1.1+.15*Math.min(stacks,3))));
+    }
   });
 });

@@ -66,19 +66,21 @@ describe('紫霄道魔',()=>{
   it.each([false,true])('天道按轮增长，最大气血与现量同帧，老君延寿独立加算，证道=%s',awakened=>{
     const {hero,state,entry,allies,save}=battle(['hongjun','laojun'],awakened);
     const opening=awakened?3:1;
-    const max=computeDeityStats(save.roster.hongjun).hp;
+    const max=Math.round(computeDeityStats(save.roster.hongjun).hp*1.2);
     expect(hero.daoStacks).toBe(opening);
     expect(allies.map(u=>u.rage)).toEqual(awakened?[25,25]:[0,0]);
     expect(getEffectiveAtk(state,allies[1])).toBe(Math.round(allies[1].atk*(1+.10*opening)));
-    expect(getEffectiveAtk(state,hero)).toBe(Math.round(hero.atk*(1+.15*opening)));
+    expect(getEffectiveAtk(state,hero)).toBe(Math.round(hero.atk*(awakened?1.25:1)));
     expect(hero.maxHp).toBe(max+Math.round(max*.08*opening));
     expect(hero.hp).toBe(hero.maxHp);
     const frame=entry.find(e=>e.type==='status' && e.targetUid===hero.uid);
     expect(frame).toMatchObject({daoStacksAfter:opening,hpAfter:hero.hp,maxHpAfter:hero.maxHp});
     allies[1].rage=100;
+    grant(hero,'shield',1000000);
+    hero.statuses[hero.statuses.length-1].turns=10;
     for (let round=1;round<=6;round++) executeArenaRound(state);
     expect(hero.daoStacks).toBe(5);
-    expect(hero.maxHp).toBe(max+Math.round(max*.22)+Math.round(max*.40));
+    expect(hero.maxHp).toBe(max+Math.round(max*.26)+Math.round(max*.40));
     expect(frame).toMatchObject({daoStacksAfter:opening});
   });
 
@@ -98,8 +100,53 @@ describe('紫霄道魔',()=>{
     for (const u of foes) expect(getStatus(u,'atk_up')).toBeUndefined();
   });
 
+  it('同轮连续扣血逐次跌境，全队同步回落，轮初重新晋升',()=>{
+    const {state,hero,allies:[,friend]}=battle(['hongjun','laojun'],true,[3,4,5]);
+    friend.slot=5;
+    hero.daoStacks=5;
+    const events=executeArenaRound(state);
+    const tiers=events.flatMap(e=>e.type==='status' && e.targetUid===hero.uid && e.daoStacksAfter ? [e.daoStacksAfter] : []);
+    expect(tiers).toEqual(expect.arrayContaining([4,3,2]));
+    expect(hero.daoStacks).toBe(3);
+    expect(friend.daoStacks).toBe(hero.daoStacks);
+  });
+
+  it('反震与灼烧分别掉层，达到一层后不再降低',()=>{
+    const {state,hero}=battle(['hongjun'],true,[3],'donghuang');
+    grant(hero,'burn');
+    const events=executeArenaRound(state);
+    const hits=events.filter(e=>e.type==='damage' && e.targetUid===hero.uid && (e.effective??0)>0);
+    expect(hits).toEqual(expect.arrayContaining([expect.objectContaining({isCounter:true}),expect.objectContaining({isDot:true})]));
+    const tiers=events.flatMap(e=>e.type==='status' && e.targetUid===hero.uid && e.label?.startsWith('跌境') ? [e.daoStacksAfter] : []);
+    expect(tiers).toEqual([2,1]);
+  });
+
+  it('天雷扣血只掉一层，不因队友气血上限回落连锁跌境',()=>{
+    const {state,hero,allies:[,friend]}=battle(['hongjun','laojun'],true);
+    state.round=31;
+    const cap=friend.maxHp;
+    resolveThunder(state,[]);
+    expect(hero.daoStacks).toBe(2);
+    expect(friend.daoStacks).toBe(2);
+    expect(friend.maxHp).toBeLessThan(cap);
+    expect(friend.hp/friend.maxHp).toBeCloseTo(.9,3);
+  });
+
+  it.each(['basic','exclusive','ultimate'])('五重 %s 必中穿盾且为真伤',kind=>{
+    const {state,hero,foes:[foe]}=battle(['hongjun'],true,[3],'kunpeng');
+    grant(foe,'shield',999999);
+    hero.daoStacks=5;
+    if(kind==='ultimate')hero.rage=100;
+    if(kind==='exclusive')exclusive(state,hero);
+    const impact=executeArenaRound(state).find(e=>e.type==='damage' && e.sourceUid===hero.uid);
+    expect(impact).toMatchObject({isTrue:true,shieldAbsorbed:0});
+    expect(impact?.type==='damage' && impact.effective).toBeGreaterThan(0);
+  });
+
   it('紫霄一指只疗最低血比友方，天道从满层轮初起每轮回20怒',()=>{
     const {state,hero,allies:[,friend]}=battle(['hongjun','yang_jian'],true);
+    grant(hero,'shield',100000);
+    hero.statuses[hero.statuses.length-1].turns=5;
     friend.hp=300;
     const first=executeArenaRound(state);
     expect(first.filter(e=>e.type==='heal').filter(e=>e.sourceUid===hero.uid).map(e=>e.targetUid)).toEqual([friend.uid]);
@@ -132,7 +179,7 @@ describe('紫霄道魔',()=>{
     expect(DEITIES.hongjun.ultimate.desc).toContain('回复10点怒气');
   });
 
-  it.each([[true,5,0],[false,5,1],[true,4,1]] as const)('满层证道强技穿盾，证道=%s 层数=%i', (awakened,stacks,blocked)=>{
+  it.each([[true,5,0],[false,5,0],[true,4,1]] as const)('五重强技穿盾，证道=%s 层数=%i', (awakened,stacks,blocked)=>{
     const {state,hero,foes:[foe]}=battle(['hongjun'],awakened);
     hero.daoStacks=stacks;
     hero.rage=100;
@@ -353,14 +400,14 @@ describe('以杀证道',()=>{
     expect(hero.demonSouls).toBeUndefined();
   });
 
-  it('罗睺借用自身名义反弹的荆棘伤害不算亲手击杀',()=>{
+  it('罗睺借用自身名义反弹的荆棘伤害保留敌人最后一点气血',()=>{
     const {hero,state,foes:[foe]}=battle(['luohou']);
     grant(hero,'stun');
     grant(hero,'thorns',.5);
     foe.hp=1;
     const events=executeArenaRound(state);
-    expect(events).toContainEqual(expect.objectContaining({type:'damage',sourceUid:hero.uid,isCounter:true}));
-    expect(events).toContainEqual(expect.objectContaining({type:'death',targetUid:foe.uid}));
+    expect(events).not.toContainEqual(expect.objectContaining({type:'damage',sourceUid:hero.uid,isCounter:true}));
+    expect(events).not.toContainEqual(expect.objectContaining({type:'death',targetUid:foe.uid}));
     expect(hero.demonSouls).toBeUndefined();
   });
 
@@ -425,6 +472,7 @@ describe('以杀证道',()=>{
 
   it('在场时队友受疗和护体效果降低，离场时原有增益恢复，自身无代价',()=>{
     const {state,hero,allies:[,demon],foes:[foe]}=battle(['yang_jian','luohou']);
+    foe.intent = {...foe.intent!,targetUids:[hero.uid],targetSlots:[hero.slot]};
     foe.crit=0;
     foe.atk=1500;
     for (const u of [hero,demon]) {

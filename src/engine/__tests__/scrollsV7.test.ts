@@ -186,7 +186,7 @@ describe('V7 阵法联动',()=>{
   it('诛仙剑气与轩辕剑各自最多六次，追加均不重复吸血',()=>{
     const {state,allies}=battle(['array_zhuxian','art_aegis_bell'],
       {party:['yuanshi','tongtian'],count:6,relic:'xuanyuan_sword'});
-    for(const u of allies){u.rage=100;u.crit=1;u.maxHp*=5;u.hp=Math.round(u.maxHp*.25);}
+    for(const u of allies){u.rage=100;u.crit=1;u.maxHp*=12;u.hp=Math.round(u.maxHp*.25);}
     play(state,'array_zhuxian');
     play(state,'art_aegis_bell');
     const events=executeArenaRound(state);

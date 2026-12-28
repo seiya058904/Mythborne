@@ -20,7 +20,7 @@ import { alertDot, fmt, jewel, token } from './insignia';
 import { PowerDisplay, squadSeal } from './powerDisplay';
 import { availableGrowth } from '../engine/growth';
 import { accessibleStages, nextStage, stagePrizes } from '../engine/campaignPlan';
-import { getShieldTotal } from '../engine/battleSummaryHelpers';
+import { getShieldTotal, reposition } from '../engine/battleSummaryHelpers';
 import { drawableCount, PLAYS_PER_ROUND } from '../engine/handRules';
 import { releaseCommitGuard } from './confirmPress';
 import { pressSurface, touchSeal } from './sealRipple';
@@ -1312,8 +1312,8 @@ export class MythborneApp {
     } else if (ev.type === 'reposition') {
       const a = snap.units.get(ev.uidA);
       const b = ev.uidB ? snap.units.get(ev.uidB) : null;
-      if (a) a.slot = ev.slotA;
-      if (b) b.slot = ev.slotB;
+      if (a) reposition(a, ev.slotA);
+      if (b) reposition(b, ev.slotB);
       this.layoutBattleVisuals();
       dirty = true;
     } else if (ev.type === 'death') {

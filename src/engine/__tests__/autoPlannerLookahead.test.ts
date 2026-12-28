@@ -52,7 +52,10 @@ describe('Extended combat', () => {
     save.deckScrolls = ['array_wuxing', 'art_golden_elixir', 'art_break_array', 'array_liangyi'];
     for (const id of save.formation) if (id) save.roster[id] = { id, level: 50, stars: 5, realm: 4, skillLv: 5, awakened: true };
     for (const id of save.equippedTreasures) if (id) save.treasures[id] = { id, level: 20, refine: 5 };
-    const result = simulateFullBattle(buildEndlessStage(73), save, 277582082);
+    const fast = simulateFullBattle(buildEndlessStage(73), save, 277582082);
+    expect(fast.winner).toBe('player');
+    expect(fast.rounds).toBeLessThan(31);
+    const result = simulateFullBattle(buildEndlessStage(83), save, 277582082);
     expect(result.winner).toBe('player');
     expect(result.rounds).toBeGreaterThan(30);
     expect(result.state.units.some(u=>u.alive && u.team==='enemy')).toBe(false);
@@ -60,7 +63,15 @@ describe('Extended combat', () => {
 
   it('resolves a sustained confrontation by actual casualties, with no time-based result', () => {
     expect([30,31,32,35,39,1000].map(thunderRatio)).toEqual([0,.1,.15,.35,1,1.5]);
-    const result = simulateFullBattle(buildEndlessStage(346), party('luohou'), 646990004);
+    const fast = simulateFullBattle(buildEndlessStage(346), party('luohou'), 646990004);
+    expect(fast.winner).toBe('player');
+    expect(fast.rounds).toBeLessThan(31);
+    const exposed = party('luohou');
+    const front = simulateFullBattle(buildEndlessStage(406), exposed, 646990004);
+    expect(front.winner).toBe('enemy');
+    const covered = party('luohou');
+    [covered.formation[2],covered.formation[5]]=[covered.formation[5],covered.formation[2]];
+    const result = simulateFullBattle(buildEndlessStage(406), covered, 646990004);
     expect(result.rounds).toBeGreaterThan(30);
     expect(result.rounds).toBeLessThan(50);
     expect(result.state.phase).toBe('finished');

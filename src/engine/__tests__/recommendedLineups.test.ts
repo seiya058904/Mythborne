@@ -58,7 +58,9 @@ describe('军师荐阵 · 当前招式与历史样本', () => {
     const s = trained(PLAYABLE_DEITY_IDS);
     const stage = buildEndlessStage(61);
     const pick = () => recommendLineups(s, stage, 'best_owned')[0].playable.formation;
-    expect(pick()).toEqual(expect.arrayContaining(['luohou', 'hongjun']));
+    const formation = pick();
+    expect(formation).toContain('hongjun');
+    expect(DEITIES[formation[1]!].role).toBe('tank');
     for (const id of newcomers) s.roster[id] = {id, level:1, stars:1, skillLv:1, realm:0};
     expect(pick().filter(id => id && newcomers.includes(id))).toEqual([]);
   });

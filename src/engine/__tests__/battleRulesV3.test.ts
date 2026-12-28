@@ -47,7 +47,7 @@ function mark(u: BattleUnit, kind: StatusKind, value = 1, turns = 2) {
 }
 
 describe('Impact order and actual battle contribution', () => {
-  it('后羿站在后排时才压制敌方后排，每招只扣一次怒气，前排受到的箭不受影响', () => {
+  it('后羿站在后排时才压制敌方后排，每招只扣一次怒气，前排只受站位和后羿增伤', () => {
     const volley = (back:boolean) => {
       const { state, allies:[hero], foes } = fixture([null,null,null,'hou_yi'], { enemies:4 });
       hero.slot = back ? 3 : 0;
@@ -64,8 +64,8 @@ describe('Impact order and actual battle contribution', () => {
     const rear = volley(true), front = volley(false);
     expect(front.losses).toHaveLength(0);
     expect(rear.losses).toMatchObject([{targetUid:rear.rearUid, delta:-25}]);
-    expect(rear.front / front.front).toBeCloseTo(1.14, 1);
-    expect(rear.rear / front.rear).toBeCloseTo(1.14 * (260 + 650) / (260 + 650 * .4), 1);
+    expect(rear.front / front.front).toBeCloseTo(1.20 * 1.14, 1);
+    expect(rear.rear / front.rear).toBeCloseTo(1.20 * 1.14 * (260 + 650) / (260 + 650 * .4), 1);
   });
 
   it('悟空第三棒留下斗痕，第四棒起才无视80%防御', () => {

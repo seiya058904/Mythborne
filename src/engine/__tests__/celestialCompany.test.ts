@@ -159,10 +159,12 @@ describe('东皇钟与鲲鹏反击',()=>{
     expect(echoes).toHaveLength(4);
     for (const [i,echo] of echoes.entries()){
       expect(hits[i].amount).toBe(0);
+      const attacker = state.units.find(u=>u.uid===echo.targetUid)!;
+      const reflected = Math.round(hits[i].shieldAbsorbed*(awakened?.80:.50));
       expect(echo).toMatchObject({sourceUid:hero.uid,targetUid:hits[i].sourceUid,isTrue:true,
-        amount:Math.round(hits[i].shieldAbsorbed*(awakened?.80:.50))});
+        amount:Math.max(1,Math.round(reflected*(attacker.slot<3?.75:1)))});
     }
-    expect(hero.rage).toBe(awakened ? 48 : 0);
+    expect(hero.rage).toBe(awakened ? 64 : 0);
   });
 
   it.each([false,true])('仅证道东皇在首次反震时护住同列后排，证道=%s',awakened=>{
@@ -172,7 +174,11 @@ describe('东皇钟与鲲鹏反击',()=>{
     const events=executeArenaRound(state);
     const wards=events.filter(e=>e.type==='shield'&&e.sourceUid===hero.uid&&e.targetUid===ally.uid);
     expect(wards).toHaveLength(awakened?1:0);
-    if(awakened)expect(wards[0]).toMatchObject({amount:Math.round(hero.maxHp*.16)});
+    if(awakened)expect(wards[0]).toMatchObject({amount:Math.round(hero.maxHp*.20)});
+    const reserves=events.filter(e=>e.type==='status' && e.applied && e.kind==='reserve' && e.targetUid===ally.uid);
+    expect(reserves).toHaveLength(awakened?1:0);
+    const breaks=events.filter(e=>e.type==='status' && e.applied && e.kind==='def_down');
+    expect(breaks).toHaveLength(awakened?1:0);
   });
 
   it('开天劲已满仍可受击回怒，多次承伤只触发一次',()=>{
@@ -251,7 +257,7 @@ describe('东皇钟与鲲鹏反击',()=>{
     const miss=hits.findIndex(e=>e.dodged);
     expect(miss).toBeGreaterThanOrEqual(0);
     expect(hits.slice(miss+1).map(e=>[e.sourceUid,e.targetUid,e.isCounter])).toEqual([[hero.uid,foe.uid,true],[hero.uid,foe.uid,true]]);
-    expect(Math.abs(hits[miss+2].amount-2*hits[miss+1].amount)).toBeLessThanOrEqual(2);
+    expect(Math.abs(hits[miss+2].amount-2.1*hits[miss+1].amount)).toBeLessThanOrEqual(2);
     expect(getStatus(hero,'spd_up')).toBeUndefined();
     expect(hero.rage).toBe(35+6-12);
   });

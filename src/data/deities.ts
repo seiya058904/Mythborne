@@ -167,7 +167,7 @@ export const DEITIES: Record<string, DeityDef> = {
     path: 'martial',
     faction: 'west',
     element: 'fire',
-    role: 'warrior',
+    role: 'damage',
     playable: true,
     artId: 'sun_wukong',
     signatureProp: 'prop_jingu_bang',
@@ -239,7 +239,7 @@ export const DEITIES: Record<string, DeityDef> = {
     path: 'martial',
     faction: 'chan',
     element: 'fire',
-    role: 'warrior',
+    role: 'damage',
     playable: true,
     artId: 'nezha',
     signatureProp: 'prop_fire_spear',
@@ -314,7 +314,7 @@ export const DEITIES: Record<string, DeityDef> = {
     path: 'martial',
     faction: 'chan',
     element: 'thunder',
-    role: 'assassin',
+    role: 'damage',
     playable: true,
     artId: 'yang_jian',
     signatureProp: 'prop_tri_glaive',
@@ -388,7 +388,7 @@ export const DEITIES: Record<string, DeityDef> = {
     path: 'martial',
     faction: 'primordial',
     element: 'earth',
-    role: 'warrior',
+    role: 'tank',
     playable: true,
     artId: 'xingtian',
     signatureProp: 'prop_xingtian_axe',
@@ -456,7 +456,7 @@ export const DEITIES: Record<string, DeityDef> = {
     path: 'martial',
     faction: 'primordial',
     element: 'metal',
-    role: 'assassin',
+    role: 'damage',
     playable: true,
     artId: 'hou_yi',
     lore: '拉落日彤弓射落九乌，箭破苍穹百步穿杨，专猎敌阵后排脆皮。',
@@ -601,7 +601,7 @@ export const DEITIES: Record<string, DeityDef> = {
     path: 'immortal',
     faction: 'jie',
     element: 'metal',
-    role: 'mage',
+    role: 'damage',
     playable: true,
     artId: 'tongtian',
     signatureProp: 'prop_sword_zhuxian',
@@ -672,7 +672,7 @@ export const DEITIES: Record<string, DeityDef> = {
     path: 'immortal',
     faction: 'chan',
     element: 'thunder',
-    role: 'mage',
+    role: 'damage',
     playable: true,
     artId: 'yuanshi',
     lore: '玉虚宫三清之首，执盘古幡与三宝玉如意，挥手间混沌剑气与玉清神雷涤荡乾坤。',
@@ -704,8 +704,8 @@ export const DEITIES: Record<string, DeityDef> = {
       allyTarget: 'all',
       rageGain: 0,
       rageCost: 100,
-      power: 3.95,
-      secondaryPower: 3.22,
+      power: 4.66,
+      secondaryPower: 3.80,
       dispelCount: 2,
       vfx: 'yuanshi_banner',
       statuses: [
@@ -755,7 +755,7 @@ export const DEITIES: Record<string, DeityDef> = {
     path: 'immortal',
     faction: 'west',
     element: 'fire',
-    role: 'mage',
+    role: 'damage',
     playable: true,
     artId: 'hong_haier',
     lore: '牛魔王与铁扇公主之子，枯松涧修成三昧真火，凡水难熄，焚山煮海。',
@@ -820,7 +820,7 @@ export const DEITIES: Record<string, DeityDef> = {
     path: 'immortal',
     faction: 'west',
     element: 'wood',
-    role: 'mage',
+    role: 'support',
     playable: true,
     artId: 'tieshan',
     lore: '翠云山芭蕉洞仙子，持天地灵根太阴芭蕉扇，一扇熄火、二扇生风、三扇落雨八万里。',
@@ -886,7 +886,7 @@ export const DEITIES: Record<string, DeityDef> = {
     path: 'immortal',
     faction: 'jie',
     element: 'water',
-    role: 'mage',
+    role: 'damage',
     playable: true,
     artId: 'yunxiao',
     lore: '三仙岛温润大仙，持混元金斗与九曲黄河阵图，善削三花聚顶、控敌怒气。',
@@ -956,7 +956,7 @@ export const DEITIES: Record<string, DeityDef> = {
     path: 'immortal',
     faction: 'chan',
     element: 'thunder',
-    role: 'mage',
+    role: 'damage',
     playable: true,
     artId: 'leizhenzi',
     lore: '食两枚终南仙杏生出风雷双翅，手执黄金棍，御电疾行，与水系配合感电轰鸣。',
@@ -1023,7 +1023,7 @@ export const DEITIES: Record<string, DeityDef> = {
     path: 'immortal',
     faction: 'jie',
     element: 'water',
-    role: 'mage',
+    role: 'support',
     playable: true,
     artId: 'shen_gongbao',
     lore: '“道友请留步！”巧舌连横三界修士，开天珠诡道莫测，最擅削弱强敌。',
@@ -1206,19 +1206,19 @@ export const DEITIES: Record<string, DeityDef> = {
     ultimate: {
       id: 'laojun_ult',
       name: '一气化三清',
-      desc: '全队气血上限提高22%至战斗结束，不叠加。禁锢怒气最高的普通敌人1轮，令其无法行动。仅剩首领时改为降攻破甲。全队获老君攻击力{healRatio}的治疗，回复16点怒气、净化2个减益，增攻24%、减伤15%、暴击提升15%（2轮）；同时以阴阳逆气削弱敌方全体14%攻击与28%防御（2轮）。',
+      desc: '全队气血上限提高26%至战斗结束，不叠加。禁锢怒气最高的普通敌人1轮，令其无法行动。仅剩首领时改为降攻破甲。全队获老君攻击力{healRatio}的治疗，回复20点怒气、净化2个减益，增攻29%、减伤18%、暴击提升15%（2轮）；同时以阴阳逆气削弱敌方全体14%攻击与28%防御（2轮）。',
       kind: 'ultimate',
       target: 'all_allies',
       rageGain: 0,
       rageCost: 100,
       power: 0,
-      healRatio: 2.5,
-      rageGrant: 16,
+      healRatio: 3,
+      rageGrant: 20,
       cleanseCount: 2,
       vfx: 'taiji_ink',
       allyStatuses: [
-        { kind: 'atk_up', turns: 2, value: 0.24 },
-        { kind: 'def_up', turns: 2, value: 0.15 },
+        { kind: 'atk_up', turns: 2, value: 0.29 },
+        { kind: 'def_up', turns: 2, value: 0.18 },
         { kind: 'crit_up', turns: 2, value: 0.15 },
       ],
       statuses: [
@@ -1337,7 +1337,7 @@ export const DEITIES: Record<string, DeityDef> = {
     path: 'mystic',
     faction: 'jie',
     element: 'water',
-    role: 'warrior',
+    role: 'support',
     playable: true,
     artId: 'zhao_gongming',
     lore: '峨眉山罗浮洞大仙，跨黑虎、执铁鞭与二十四颗定海神珠，以财福聚灵御敌。',
@@ -1778,7 +1778,7 @@ export const DEITIES: Record<string, DeityDef> = {
   },
   kunpeng: {
     id: 'kunpeng', name: '鲲鹏', title: '北冥妖师', rarity: 3,
-    path: 'martial', faction: 'primordial', element: 'water', role: 'assassin',
+    path: 'martial', faction: 'primordial', element: 'water', role: 'damage',
     playable: true, artId: 'kunpeng',
     lore: '北冥潮起，鲲跃出海面，双翼垂下如天边的云。待到第一滴海水从羽尖落回深渊，鹏已飞出九万里。',
     baseStats: { hp: 1560, atk: 340, def: 90, spd: 170, crit: .30, critDmg: 1.8 },
@@ -1816,7 +1816,7 @@ export const DEITIES: Record<string, DeityDef> = {
     baseStats: { hp: 2430, atk: 312, def: 168, spd: 128, crit: .24, critDmg: 1.8 },
     passive: {
       name: '大道衍化', key: 'hongjun_dao',
-      desc: `每轮开始叠1层天道，最多5层。每层自身增攻15%，其他队友增攻10%，全队气血上限及当前气血提高8%，持续至战斗结束。满层当轮起，每轮开始全队回${DAO_TEAM_RAGE}怒。`,
+      desc: `每轮初升一重，实际扣血一次跌一重，盾全挡不跌。二重增攻10%、治疗+10%，三重增攻25%、增伤10%，四重增攻40%、增伤20%、无视一半防御，五重增攻50%、增伤25%、攻击必中穿盾真伤。各重不叠加。轮初达到五重全队回${DAO_TEAM_RAGE}怒。每层天道使其他队友增攻10%、全队气血上限提高8%，升降时同步调整当前气血比例。`,
     },
     basic: {
       id: 'hongjun_basic', name: '紫霄一指', kind: 'basic', target: 'any_enemy',
@@ -1842,7 +1842,7 @@ export const DEITIES: Record<string, DeityDef> = {
   },
   luohou: {
     id: 'luohou', name: '罗睺魔祖', title: '万魔之尊', rarity: 4,
-    path: 'martial', faction: 'primordial', element: 'fire', role: 'warrior',
+    path: 'martial', faction: 'primordial', element: 'fire', role: 'damage',
     playable: true, artId: 'luohou', signatureProp: 'prop_godslayer',
     lore: '弑神枪饮血，黑莲因劫而开。龙汉初劫时，罗睺欲借众生杀伐之气，与鸿钧争一线大道。',
     baseStats: { hp: 1850, atk: 365, def: 106, spd: 124, crit: .32, critDmg: 1.94 },
@@ -1883,7 +1883,7 @@ export const DEITIES: Record<string, DeityDef> = {
     path: 'martial',
     faction: 'primordial',
     element: 'water',
-    role: 'warrior',
+    role: 'damage',
     playable: false,
     artId: 'boss_aobing',
     lore: '东海龙王三太子，执画杆方天戟，覆海潮汐与龙鳞水盾兼备。',
@@ -1944,7 +1944,7 @@ export const DEITIES: Record<string, DeityDef> = {
     path: 'martial',
     faction: 'west',
     element: 'fire',
-    role: 'warrior',
+    role: 'damage',
     playable: false,
     artId: 'boss_niumowang',
     lore: '翠云山大力牛魔王，混铁棍势若山崩，锁定单列劈出裂地烈焰！',
@@ -2070,7 +2070,7 @@ export const DEITIES: Record<string, DeityDef> = {
     path: 'immortal',
     faction: 'jie',
     element: 'thunder',
-    role: 'mage',
+    role: 'damage',
     playable: false,
     artId: 'boss_wenzhong',
     signatureProp: 'prop_thunder_whip',
@@ -2138,7 +2138,7 @@ export const DEITIES: Record<string, DeityDef> = {
     path: 'immortal',
     faction: 'primordial',
     element: 'thunder',
-    role: 'mage',
+    role: 'damage',
     playable: false,
     artId: 'boss_luohou',
     signatureProp: 'prop_chaos_lotus',
@@ -2209,7 +2209,7 @@ export const DEITIES: Record<string, DeityDef> = {
     path: 'martial',
     faction: 'primordial',
     element: 'water',
-    role: 'warrior',
+    role: 'damage',
     playable: false,
     artId: 'enemy_yaksha',
     lore: '巡弋龙宫海域的夜叉悍卒，持分水叉猛攻前排。',
@@ -2253,7 +2253,7 @@ export const DEITIES: Record<string, DeityDef> = {
     path: 'martial',
     faction: 'west',
     element: 'fire',
-    role: 'warrior',
+    role: 'damage',
     playable: false,
     artId: 'enemy_fire_demon',
     lore: '曾以一刀劈开熔岩河，如今披熔甲镇守火焰山。炎刀挥落，敌军前排尽入火海。',
@@ -2390,7 +2390,7 @@ export const DEITIES: Record<string, DeityDef> = {
     path: 'immortal',
     faction: 'chan',
     element: 'thunder',
-    role: 'mage',
+    role: 'damage',
     playable: false,
     artId: 'enemy_thunder_warden',
     lore: '背悬五面雷鼓的雷部法将，专擅奇袭后排与感电连锁！',
@@ -2436,7 +2436,7 @@ export const DEITIES: Record<string, DeityDef> = {
     path: 'immortal',
     faction: 'primordial',
     element: 'earth',
-    role: 'mage',
+    role: 'damage',
     playable: false,
     artId: 'enemy_chaos_fiend',
     lore: '玄石化形，执掌太虚。她将一道裂隙封在掌中，抬眼破甲，覆手便能击穿整列。',
@@ -2475,6 +2475,11 @@ export const DEITIES: Record<string, DeityDef> = {
   },
 };
 
+// Hybrid supports keep their support targeting and filters.
+export function isOffensiveSupport(id: string) {
+  return DEITIES[id]?.role === 'support' && DEITIES[id].ultimate.power >= 2;
+}
+
 export const PLAYABLE_DEITY_IDS = Object.values(DEITIES)
   .filter((d) => d.playable)
   .map((d) => d.id);
@@ -2505,9 +2510,10 @@ export function getBattleSkillDescription(skill: SkillSpec, caster: Pick<BattleU
 
 export function getPassiveDescription(skill: DeityDef['passive'], awakened = false) {
   if(awakened && skill.key==='yuanshi_qi') return skill.desc.replace('36点怒气','50点怒气');
-  if(awakened && skill.key==='donghuang_bell') return skill.desc.replace('50%','80%');
+  if(awakened && skill.key==='donghuang_bell') return skill.desc.replace('50%','80%').replace('12点怒气','16点怒气');
+  if(awakened && skill.key==='ao_bing_scales') return skill.desc.replace('20%','23%').replace('12点怒气','14点怒气');
   if(awakened && skill.key==='xingtian_fury') return skill.desc.replace('每轮限1次','每轮限2次');
-  if(awakened && skill.key==='leizhenzi_wings') return skill.desc.replace('向另一名敌人传导34%攻击力的雷伤','向其余全体敌人传导40%攻击力的雷伤并施加2轮感电');
+  if(awakened && skill.key==='leizhenzi_wings') return skill.desc.replace('向另一名敌人传导34%攻击力的雷伤','向其余全体敌人传导44%攻击力的雷伤并施加2轮感电');
   return skill.desc;
 }
 for (const id of PLAYABLE_DEITY_IDS) {

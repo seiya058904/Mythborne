@@ -1,4 +1,8 @@
-# Mythborne V7.3.0 · 封神录
+# Mythborne V7.4.0 · 封神录
+
+## V7.4.0 正式版
+
+[版本记录](docs/v740.md) · [32 将正式战力与独立实测](docs/final-combat.txt) · [规则复核](docs/final-rules.txt) · [浏览器验收](docs/final-ui.txt)。正式战力读取 src/engine/peakPowerCalibration.ts。天道共用一个层数，规则见 [天道实测](docs/dao.md)。旧研究数据只供复核。个人离线包及验收产物保存在本机 output/v740。以下为历史记录。
 
 ## V7.3.0 稳定性与本机交付
 
@@ -12,7 +16,7 @@
 
 ## 正式战力定稿 · V7.3.0
 
-[正式战力与验收](docs/official-power.md) 为当前版本。唯一正式满级证道数据在 src/engine/peakPowerCalibration.ts，成长和阵容共用。output/four 仅用于复核。以下旧榜与实验结论均为历史记录。
+[正式战力与验收](docs/official-power.md) 为当时版本。唯一正式满级证道数据在 src/engine/peakPowerCalibration.ts，成长和阵容共用。output/four 仅用于复核。以下旧榜与实验结论均为历史记录。
 
 ## 历史阶段 · 双祖与 32 将定向强化
 

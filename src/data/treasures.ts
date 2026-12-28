@@ -945,7 +945,7 @@ export function formatTreasurePassiveValue(t: TreasureDef, level = 1, refine = 1
     case 'merit_blessing': return `开场减伤 ${pct()} · 对首领增伤 ${pct()} / 非首领 ${pct(value * 0.65)}`;
     case 'sword_intent_stack': return `每层增伤 ${pct()} · 最多 3 层`;
     case 'debuff_cleanse_guard': return `减益抵抗 ${pct()}`;
-    case 'low_hp_surge': return `低血增攻 ${pct()} · 证道盘古耗盾追加护盾值150%的穿盾真伤`;
+    case 'low_hp_surge': return `低血增攻 ${pct()} · 证道盘古耗盾追加护盾值52.5%的穿盾真伤`;
     case 'kill_momentum': return `每次击杀增攻 ${pct()} · 累计上限 36%`;
     case 'shield_thorns': return `持盾增攻 ${pct(value * 0.45)} · 反弹 ${pct()}（上限45%气血）`;
     case 'spell_echo': return `回响 ${pct()} 攻击`;

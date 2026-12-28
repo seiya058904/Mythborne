@@ -1,3 +1,4 @@
+import { DAO_REALMS } from '../data/daoRealm';
 import { deityAspect } from '../data/apotheosis';
 import { AWAKENING_GIFTS, BOSS_DRAIN_LIMIT, CREATION_MAX } from '../data/ascendantSkills';
 import { awakeningGift, SWORD_DAMAGE_PERCENT, SWORD_DRAIN, DEITIES, DEMON, demonFury, DEITY_PATH_INFO, ELEMENT_INFO, getBattleSkillDescription, getPassiveDescription } from '../data/deities';
@@ -350,7 +351,7 @@ export function crossedLabels(el:HTMLElement,dx:number,dy:number,w:number,h:numb
 export function mountUnitPlate(el:HTMLElement,u:BattleUnit) {
   el.className=`battle-unit-ov ${u.team}${u.isBoss?' commander-plate':''}`;
   el.dataset.uid=u.uid;
-  el.innerHTML=`<i class="bu-preview-ring" data-ring-uid="${u.uid}"></i>
+  el.innerHTML=`${u.deityId==='hongjun' ? '<span class="dao-wheel" aria-hidden="true">'+DAO_REALMS.map((_,i)=>'<i style="--orbit:'+i+'"></i>').join('')+'</span>' : ''}<i class="bu-preview-ring" data-ring-uid="${u.uid}"></i>
     <span class="bu-band"><span class="bu-signs"></span><span class="bu-creation"></span><span class="bu-statuses"></span></span>
     <span class="bu-plate"><span class="bu-legend"><b>${DEITIES[u.deityId].name}</b><span class="bu-hp-num"></span></span>
       <i class="bu-hp-track"><i class="bu-echo"></i><i class="bu-hp-fill"></i><i class="bu-shield-fill"></i></i>
@@ -393,6 +394,16 @@ export function syncUnitPlate(el:HTMLElement,u:BattleUnit,d:VisibleUnit,eff:Live
   const sig=`${d.hp}/${max}|${d.shield}|${d.rage}|${d.alive?1:0}|${draining?1:0}|${anchor?1:0}|${life}|${d.daoStacks??0}|${d.demonCount??0}|${d.demonReborn?1:0}|${d.plannedAction}|${intentSig}|${statusSig}|${laneVal}|${pitchVal}|${stageBits}`;
   if(plateMemo.get(el)===sig) return;
   plateMemo.set(el,sig);
+  if (u.deityId==='hongjun') {
+    const tier=d.alive ? d.daoStacks ?? 0 : 0;
+    el.querySelectorAll<HTMLElement>('.dao-wheel i').forEach((ring,i)=>{
+      const lit=i<tier;
+      if (!lit && ring.classList.contains('lit') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        ring.animate([{opacity:.95,transform:'scale(1)'},{opacity:0,transform:'scale(1.24) rotate(28deg)',borderStyle:'dashed'}],{duration:360});
+      }
+      ring.classList.toggle('lit',lit);
+    });
+  }
   const groups=statusGroups(d.statuses);
   syncStatusBand(el,u,d,groups,anchor);
   const hpEl=el.querySelector<HTMLElement>('.bu-hp-num');
@@ -537,7 +548,9 @@ export function battleDossier(u:BattleUnit,d:VisibleUnit,gl:GlEngine,st?:BattleS
     <span class="effect-rule">全队增攻 +${Math.min(18,Math.floor(wealth/2)*6)}%（满 2 层可供专属技赐予不屈）</span></div>`:'';
   const malice=st?.units.some(other=>other.team===u.team && other.deityId==='luohou' && alive(other));
   const lasting=[
-    d.daoStacks&&['天道 '+d.daoStacks+'/5','攻击 +'+d.daoStacks*(u.deityId==='hongjun'?15:10)+'% · 气血上限 +'+fmt(d.daoVitality??0)],
+    d.daoStacks&&(u.deityId==='hongjun'
+      ? [DAO_REALMS[d.daoStacks-1].name+' '+d.daoStacks+'/5',DAO_REALMS[d.daoStacks-1].detail+' · 扣血跌一重，轮初升一重']
+      : ['天道 '+d.daoStacks+'/5','攻击 +'+d.daoStacks*10+'% · 气血上限 +'+fmt(d.daoVitality??0)]),
     u.deityId==='luohou'&&st&&['以杀证道','本轮增伤 +'+demonFury(st.round)+'%'],
     d.demonCount&&['魔威 '+d.demonCount+'/'+DEMON.cap,'伤害 +'+DEMON.soul*d.demonCount+'%'],
     d.demonReborn&&['无相重生','已满血复生 · 伤害 +50%'],

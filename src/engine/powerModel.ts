@@ -1,6 +1,7 @@
+import { powerRole } from './powerRole';
 import { POWER_MODEL } from './powerCoefficients';
 import { studyFeatures } from './powerFeatures';
-import { computeDeityStats } from './progression';
+import { calibratedStats } from './progression';
 import type { OwnedDeity, SaveSlotData } from '../types';
 import { DEITIES } from '../data/deities';
 import { hasCard } from './loadout';
@@ -86,14 +87,14 @@ export function displayFormationStrength(save: SaveSlotData, disabledBond?: stri
 export function referenceDeityPower(owned: OwnedDeity) {
   const def = DEITIES[owned.id];
   if (!def?.playable) return 0;
-  const stats = computeDeityStats(owned);
+  const stats = calibratedStats(owned);
   const growth = Math.log(Math.sqrt(stats.atk * stats.hp / (def.baseStats.atk * def.baseStats.hp)));
   return powerPoints(
     powerCoefficient('intercept') - Math.log(6) +
     growth * (1 + powerCoefficient('growth') + powerCoefficient('growth:' + owned.id) / 2.5) +
     growth * growth * powerCoefficient('growthSquared') +
     powerCoefficient('skillRank') * (owned.skillLv - 1) / 4 +
-    powerCoefficient('hero:' + owned.id) + powerCoefficient('role:' + def.role) +
+    powerCoefficient('hero:' + owned.id) + powerCoefficient('role:' + powerRole(owned.id, def.role)) +
     (owned.awakened ? powerCoefficient('awake') + powerCoefficient('awake:' + owned.id) : 0),
   );
 }

@@ -81,7 +81,7 @@ export function squad(opts: Squad): SaveSlotData {
 }
 
 export type Policy = (state: BattleState) => string | null;
-export const roleSlots: Record<RoleType, number> = { tank: 0, warrior: 1, assassin: 3, mage: 4, support: 5 };
+export const roleSlots: Record<RoleType, number> = { tank: 0, damage: 4, support: 5 };
 export function formation(id: string): SaveSlotData['formation'] {
   const team: SaveSlotData['formation'] = ['zhu_bajie', 'nezha', null, 'yang_jian', 'yunxiao', 'baize'];
   team[roleSlots[DEITIES[id].role]] = id;

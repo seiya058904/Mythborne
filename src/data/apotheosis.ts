@@ -20,7 +20,7 @@ export const ASCENSIONS: Record<string, PathOfStars> = {
   donghuang: path('太古妖皇', '混沌钟鸣，反震回怒', '十日归一'),
   yuhuang: path('昊天上帝', '天条敕令，全队蓄势', '凌霄问道'),
   kunpeng: path('九天鹏祖', '扶摇避袭，双翼追击', '北冥化鹏'),
-  hongjun: path('天道化身', '以身合道，满层穿盾', '紫霄合道', 'origin'),
+  hongjun: path('天道化身', '三重起势，全队回怒', '紫霄合道', 'origin'),
   luohou: path('无相魔祖', '满血重生，魔威再涨', '黑莲再开', 'origin'),
   sun_wukong: path('斗战胜佛', '燃命叠痕，三棒追击', '踏碎凌霄', 'legend'),
   yang_jian: path('二郎显圣', '穿甲猎杀，专破护盾', '天眼照魔', 'legend'),

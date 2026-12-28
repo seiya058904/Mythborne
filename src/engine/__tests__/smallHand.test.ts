@@ -55,7 +55,7 @@ describe('Small hand economy', () => {
 
   it('moves a fallen owner’s exclusive out of a full hand and refills with live cards', () => {
     const save = createFreshSave(0);
-    save.formation = ['yang_jian', 'zhu_bajie', null, 'nezha', 'yunxiao', 'baize'];
+    save.formation = ['yang_jian', null, 'zhu_bajie', 'nezha', 'yunxiao', 'baize'];
     const { state: s } = createBattleState(CAMPAIGN_STAGES[0], save, 1);
     const fallen = uid(s, 'yang_jian');
     s.units[0].hp = 1;

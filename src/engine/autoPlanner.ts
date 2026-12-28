@@ -1,5 +1,5 @@
 import { DEITIES } from '../data/deities';
-import { THUNDER_START_ROUND, recoveryFactor, thunderRatio, enemyAttackBonus } from './limits';
+import { THUNDER_START_ROUND, recoveryFactor, thunderRatio, enemyAttackBonus, directAttack } from './limits';
 import { drawableCount, HAND_LIMIT, PLAYS_PER_ROUND } from './handRules';
 import { CREATION_MAX } from '../data/ascendantSkills';
 import { SECRET_SCROLLS } from '../data/scrolls';
@@ -226,6 +226,15 @@ function reserveCost(state: BattleState, card: CombatCardInstance) {
   const skill = card.category === 'deity' ? DEITIES[card.sourceId].exclusive.skill : null;
   if ((skill?.id === 'nuwa_ex' || skill?.id === 'guanyin_ex') &&
       (!recoveryFactor(state.round) || !state.units.some(canRevive))) cost += 1.48;
+  // Prefer spending a situational strike while its target is available.
+  if (card.category === 'deity' && state.units.some(u => u.team === 'player' &&
+      u.deityId === card.sourceId && u.alive && u.awakened)) {
+    const opening = state.units.some(u => u.team === 'enemy' && u.alive && (
+      (card.sourceId === 'nezha' && (getStatus(u,'burn') || getStatus(u,'shield'))) ||
+      (card.sourceId === 'wen_zhong' && getStatus(u,'shock')) ||
+      (card.sourceId === 'yang_jian' && u.intent?.actionKind === 'ultimate' && u.rage >= 100)));
+    if (opening) cost *= .35;
+  }
   const breaksArray = card.sourceId === 'art_break_array' || skill?.breakArray || TREASURES[card.sourceId]?.active.breakArray;
   // A phase change can put up fresh shields or an array. Keep the one-use
   // shield breaker in reserve when the current array is about to expire.
@@ -441,7 +450,7 @@ export function* searchTurn(
     if (u.team === 'player') pressure -= u.hp - Math.round(u.maxHp * thunderRatio(state.round));
     else {
       threats++;
-      pressure += u.atk * (1 + enemyAttackBonus(state.round));
+      pressure += directAttack(u, u.atk * (1 + enemyAttackBonus(state.round)), u.intent?.actionKind === 'basic');
     }
   }
   const finalists = advance && cards.length > 1 && (pressure > 0 && threats > 1 || risk && threats > 0)

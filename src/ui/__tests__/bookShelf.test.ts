@@ -75,3 +75,15 @@ describe('The illustrated register',()=>{
     expect(findCards([entry(file,'deity','nezha')],'deity',filter)).toEqual([]);
   });
 });
+
+it('图鉴按三种职业筛选，并区分纯输出和输出型辅助',()=>{
+  const save=createFreshSave(0);
+  const cards=allIds.deity.map(id=>entry(save,'deity',id));
+  const ids=(role:string,query='')=>findCards(cards,'deity',{...empty,role,query}).map(o=>o.id);
+  expect(ids('坦克')).toHaveLength(7);
+  expect(ids('辅助')).toHaveLength(13);
+  expect(ids('输出')).toHaveLength(12);
+  expect(ids('输出','纯输出')).toEqual(expect.arrayContaining(['sun_wukong','tongtian','luohou']));
+  expect(ids('辅助','输出型辅助')).toEqual(expect.arrayContaining(['hongjun','xifang']));
+  expect(ids('辅助','普通辅助')).toContain('nuwa');
+});

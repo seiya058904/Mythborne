@@ -125,7 +125,9 @@ describe('Public-information turn search', () => {
     expect(proposed(s)).toEqual(['art_break_array']);
     s.enemyArray!.turnsLeft = 1;
     expect(proposed(s)).toEqual([]);
-    s.units.find((u) => u.isBoss)!.bossPhase = 2;
+    const boss = s.units.find((u) => u.isBoss)!;
+    boss.bossPhase = 2;
+    boss.statuses.push({id:'phase',kind:'shield',turns:2,value:boss.maxHp,sourceId:boss.uid,stacks:1});
     expect(proposed(s)).toEqual(['art_break_array']);
   });
 
@@ -177,13 +179,15 @@ describe('Public-information turn search', () => {
       lockType: 'all_allies', targetUids: s.units.filter((u) => u.team === 'player').map((u) => u.uid),
       targetSlots: [0, 1, 2, 3, 4, 5], isDanger: true,
     };
-    // Yunxiao in the middle lane will drain this boss below 100, downgrading the
-    // declared ultimate before it can fire. Move her out of that lane to remove the counter.
+    // A center-targeted drain can cancel the ultimate from any lane.
+    const yun = s.units.find(u=>u.deityId==='yunxiao')!;
+    yun.spd = 1;
     expect(proposed(s)).not.toContain('guard_dinghai');
     const beforeSwap = structuredClone(s);
     const action = executeArenaRound(beforeSwap).find((e) => e.type === 'cast' && e.casterUid === boss.uid);
-    expect(action).toMatchObject({ skillKind: 'basic' });
-    [s.units[3].slot, s.units[4].slot] = [s.units[4].slot, s.units[3].slot];
+    expect(action).toMatchObject({skillKind:'basic'});
+    yun.spd = 999; // Later attacks refill the rage she drained.
+    expect(executeArenaRound(structuredClone(s))).toContainEqual(expect.objectContaining({type:'cast',casterUid:boss.uid,skillKind:'ultimate'}));
     expect(proposed(s)).toContain('guard_dinghai');
   });
 

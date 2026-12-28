@@ -55,7 +55,7 @@ describe('named formation bonds',()=>{
     for(const u of allies) {
       const base=computeDeityStats(s.roster[u.deityId]);
       const mult=u.deityId==='yang_jian'?1:1.3;
-      expect([u.atk,u.def,u.maxHp]).toEqual([base.atk,base.def,base.hp].map(v=>Math.round(v*mult)));
+      expect([u.atk,u.def,u.maxHp]).toEqual([Math.round(base.atk*mult),Math.round(base.def*mult),Math.round(Math.round(base.hp*mult)*(u.slot<3?1.2:1))]);
     }
     expect(getSynergyTier(state.playerSynergies,'sanqing')).toBe(1);
     s.formation[2]=null;
@@ -83,7 +83,7 @@ describe('named formation bonds',()=>{
   });
   it('adds a distinct third wind target and 50% ignition without a second detonation',()=>{
     function cast(enabled:boolean) {
-      const {state,allies:[ox,fan,child],foes}=fixture(['niu_mowang','tieshan','hong_haier'],[3,0,4]);
+      const {state,allies:[ox,fan,child],foes}=fixture(['niu_mowang','tieshan','hong_haier'],[4,1,3]);
       if(!enabled)state.playerSynergies=[];
       mark(ox,'tailwind',fan.uid);
       for(const enemy of foes)mark(enemy,'kindling',child.uid);

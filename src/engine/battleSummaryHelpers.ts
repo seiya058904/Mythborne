@@ -1,4 +1,5 @@
 export { computeSynergies, getSynergyTier } from './bonds';
+import { DEITIES } from '../data/deities';
 import { describeFormation, describeGuardian, SECRET_SCROLLS } from '../data/scrolls';
 import { getTreasurePassiveValue, TREASURES } from '../data/treasures';
 import { HAND_LIMIT } from './handRules';
@@ -20,6 +21,31 @@ export function canRevive(unit: BattleUnit): boolean {
 
 export function isFrontRow(unit: Pick<BattleUnit, 'team' | 'slot'>): boolean {
   return unit.team === 'player' ? unit.slot <= 2 : unit.slot >= 3;
+}
+
+export const FRONT_HP = 1.2;
+export function rowStrike(unit: BattleUnit): number {
+  if (isFrontRow(unit)) return 1;
+  return DEITIES[unit.deityId]?.role === 'damage' ? 1.20 : 1.12;
+}
+
+export function openingHp(hp: number, front: boolean) {
+  return Math.round(Math.round(hp) * (front ? FRONT_HP : 1));
+}
+
+// Preserve the remaining fraction, including revival state. A change of rank is not healing.
+export function reposition(unit: Pick<BattleUnit, 'slot'|'hp'|'maxHp'|'alive'|'daoVitality'|'vitalityBonus'>, slot: number) {
+  // Only the player's shift scroll can change slots during combat.
+  const from = unit.slot < 3;
+  unit.slot = slot;
+  if (from === (slot < 3)) return;
+  const ratio = from ? 1 / FRONT_HP : FRONT_HP;
+  const oldMax = unit.maxHp;
+  const base = oldMax - (unit.daoVitality ?? 0) - (unit.vitalityBonus ?? 0);
+  if (unit.daoVitality) unit.daoVitality = Math.round(unit.daoVitality * ratio);
+  if (unit.vitalityBonus) unit.vitalityBonus = Math.round(unit.vitalityBonus * ratio);
+  unit.maxHp = Math.round(base * ratio) + (unit.daoVitality ?? 0) + (unit.vitalityBonus ?? 0);
+  unit.hp = unit.alive ? Math.max(1, Math.round(unit.hp * unit.maxHp / oldMax)) : 0;
 }
 
 export function getStatus(unit: BattleUnit, kind: StatusKind): StatusEffect | undefined {

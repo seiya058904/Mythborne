@@ -2,12 +2,45 @@
 const relics = ['zi_jin_gourd','annihilation_mill','jade_disc_fate','chaos_bell'] as const;
 const arts = ['art_divine_focus','art_battle_drum','array_jiuqu','art_shift_formation'] as const;
 
+const sustainRelics = ['qian_kun_ding','zi_jin_gourd','jade_disc_fate','chaos_bell'] as const;
+const sustainArts = ['array_liangyi','art_golden_elixir','art_shift_formation','art_divine_focus'] as const;
+
 export const FIELD_NOTES = [
   {
     id:'peak_trinity', name:'双祖 · 紫霄三清', shortName:'双祖三清',
     formation:['laojun','tongtian','yuanshi','hongjun','luohou','nuwa'],
     treasures:relics, scrolls:arts,
     tip:'三清守前排，罗睺站通天身后。通天每轮布印，敌方快满怒时，用绝技或专属技引爆剑印，打出真伤并削怒。',
+  },
+  {
+    id:'peak_breakthrough', name:'盘古 · 三锋破阵', shortName:'三锋破阵',
+    formation:['laojun','pangu','hongjun','yuanshi','tongtian','luohou'],
+    treasures:sustainRelics, scrolls:sustainArts,
+    tip:'盘古守前中，三名输出站后排。元始驱散敌方增益，通天引爆剑印，罗睺收割残血。遇到频繁减员可换女娲。',
+  },
+  {
+    id:'peak_intercept', name:'东皇 · 天眼莲火', shortName:'天眼莲火',
+    formation:['laojun','donghuang','hongjun','nezha','yang_jian','sun_wukong'],
+    treasures:sustainRelics, scrolls:sustainArts,
+    tip:'缺通天和罗睺时，用哪吒追击带盾目标，杨戬拦截绝技。悟空第三棒为全队加盾，适合多目标战。',
+  },
+  {
+    id:'peak_sustain', name:'二圣 · 莲台续战', shortName:'莲台续战',
+    formation:['laojun','xifang','nuwa','tongtian','hongjun','luohou'],
+    treasures:sustainRelics, scrolls:sustainArts,
+    tip:'缺东皇、盘古时，用二圣居中撑盾，老君和女娲分站两翼。适合持续受压的长战，想快攻可换双祖三清。',
+  },
+  {
+    id:'peak_center', name:'东皇 · 前中守阵', shortName:'前中守阵',
+    formation:['laojun','donghuang','nuwa','tongtian','hongjun','luohou'],
+    treasures:sustainRelics, scrolls:sustainArts,
+    tip:'敌方单体攻击多时，让东皇守前中，鸿钧在身后吃盾。老君和女娲留在前排，让通天、罗睺在后排输出。',
+  },
+  {
+    id:'peak_monkey', name:'悟空 · 三棒破阵', shortName:'三棒破阵',
+    formation:['laojun','donghuang','nuwa','sun_wukong','hongjun','luohou'],
+    treasures:sustainRelics, scrolls:sustainArts,
+    tip:'缺通天时，用悟空打多目标。让悟空在后排打完第三棒，溅射其余敌人并为全队加盾。',
   },
   {
     id:'peak_bell', name:'东皇 · 钟鸣镇阵', shortName:'东皇镇阵',

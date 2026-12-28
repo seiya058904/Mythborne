@@ -1,5 +1,5 @@
 // Historical V6.1 study only. Do not import from production.
-import type { RoleType, PathType } from '../src/types';
+import type { PathType } from '../src/types';
 import type { HeroMechanicTag } from '../src/data/recommendedLineups';
 
 export interface HeroEmpiricalEntry {
@@ -45,7 +45,7 @@ export interface ScrollEmpiricalEntry {
 
 export interface MetaSubstituteOption {
   id: string;
-  role: RoleType;
+  role: 'tank' | 'support' | 'warrior' | 'assassin' | 'mage';
   fitScore: number;
   avgPairLift: number;
 }

@@ -216,7 +216,7 @@ export class CampaignView {
 
   private reserveTip(available=true) {
     return this.reserveId ? `${cardName('deity',this.reserveId)} · 轻点阵位上阵，再点头像取消` :
-      available ? '拖入阵位，或点选候补查看战力变化' : '暂无候补，可在寻仙或首通时获得神将';
+      available ? '前中优先承伤。前排气血+20%，后排输出直伤+20%，其他职业+12%。有前排时后排减伤25%。前中坦克在场，后排输出直击破甲目标再穿防20%。' : '暂无候补，可在寻仙或首通时获得神将';
   }
 
   /** Preview only changes the decision text. Keep the board, portraits,

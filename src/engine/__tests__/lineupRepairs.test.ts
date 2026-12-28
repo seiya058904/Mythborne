@@ -6,7 +6,7 @@ import { DEITIES, PLAYABLE_DEITY_IDS } from '../../data/deities';
 import { EMPIRICAL_META_LINEUPS, recommendLineups } from '../../data/recommendedLineups';
 import { ALL_SCROLL_IDS } from '../../data/scrolls';
 import { ALL_TREASURE_IDS, computeResonance, TREASURES } from '../../data/treasures';
-import { createBattleState } from '../battleEngine';
+import { createBattleState, simulateFullBattle } from '../battleEngine';
 import { applyLineup } from '../loadout';
 import { createFreshSave } from '../saveManager';
 
@@ -62,8 +62,16 @@ describe('recommended lineup repairs',()=>{
     expect(best().tierTag).not.toContain('天机阵谱');
     s.treasures.chaos_bell.level=20;
     s.unlockedScrolls=s.unlockedScrolls.filter(id=>id!=='art_battle_drum');
+    // Sustain presets do not need the drum. Match an intact alternative before falling back.
+    const alternative = best();
+    expect(alternative.tierTag).toContain('天机阵谱');
+    expect(alternative.playable.deckScrolls).not.toContain('art_battle_drum');
+    expect(FIELD_NOTES.some(n => n.formation.join() === alternative.playable.formation.join()
+      && n.scrolls.join() === alternative.playable.deckScrolls.join())).toBe(true);
+    s.unlockedScrolls=s.unlockedScrolls.filter(id=>id!=='array_liangyi');
     expect(best().tierTag).not.toContain('天机阵谱');
     expect(best().playable.deckScrolls).not.toContain('art_battle_drum');
+    expect(best().playable.deckScrolls).not.toContain('array_liangyi');
   });
   it('prioritizes the threats actually present, and keeps a team without either ancestor',()=>{
     const s=owned(['donghuang','xifang']);
@@ -117,6 +125,17 @@ describe('recommended lineup repairs',()=>{
     const {state} = createBattleState(stage,s,101);
     expect(state.hand.length+state.drawPile.length).toBe(14);
     expect(state.units.filter(u=>u.team==='player').map(u=>u.deityId)).toEqual(rec.playable.formation);
+  });
+  it.each(['peak_sustain','peak_center','peak_monkey'])('replays the complete %s preset through the lineup menu', id=>{
+    const s=owned();
+    const floor=240, seed=380521+2*407;
+    const encounter=buildEndlessStage(floor);
+    const rec=recommendLineups(s,encounter,'meta_top').find(r=>r.id==='meta_'+id)!;
+    applyLineup(s,rec.playable);
+    expect(s.formation).toEqual(rec.ideal.formation);
+    expect(s.equippedTreasures).toEqual(rec.ideal.equippedTreasures);
+    expect(s.deckScrolls).toEqual(rec.ideal.deckScrolls);
+    expect(simulateFullBattle(encounter,s,seed).winner).toBe('player');
   });
   it('reports open slots rather than claiming to have replaced missing cards',()=>{
     const s = createFreshSave(0);

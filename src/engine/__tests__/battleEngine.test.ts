@@ -294,8 +294,7 @@ describe('Mythborne V3 — Core Content, Rules, Edge Cases & Controlled Strategy
     // (A) Placement proof (same squad Lv6, same treasures, same tactical card play, ONLY placement changed)
     const badPlace = run10(makeSquadSave(badForm, 6, triT, fixedScrolls), 'tactical');
     const goodPlace = run10(makeSquadSave(goodForm, 6, triT, fixedScrolls), 'tactical');
-    // With lookahead both teams can survive all ten Lv6 seeds. Keep this cohort,
-    // compare the actual health margin, and require a win advantage at Lv4 below.
+    // Compare the health margin at Lv6 and the win advantage under pressure at Lv4.
     expect(goodPlace.wins).toBeGreaterThanOrEqual(badPlace.wins);
     expect(goodPlace.avgHp).toBeGreaterThan(badPlace.avgHp + 20);
     const badPressure = run10(makeSquadSave(badForm, 4, triT, fixedScrolls), 'tactical');
@@ -304,16 +303,28 @@ describe('Mythborne V3 — Core Content, Rules, Edge Cases & Controlled Strategy
     expect(goodPressure.avgHp).toBeGreaterThan(badPressure.avgHp + 20);
     console.log('V3_PLACEMENT', JSON.stringify({ goodPlace, badPlace, goodPressure, badPressure }));
 
-    // (B) Reuse the Lv4 pressure cohort for both controls. The Lv6 squad now
-    // wins six seeds without any treasure, leaving too little room to compare.
-    const noCards = run10(makeSquadSave(goodForm, 4, triT, fixedScrolls), 'naive_no_cards');
-    expect(goodPressure.wins).toBeGreaterThan(noCards.wins + 4);
-    expect(goodPressure.avgHp).toBeGreaterThan(noCards.avgHp + 40);
+    // Keep the original Lv4 acceptance criteria alongside the separate Lv1 stress group.
+    const skipAtFour = run10(makeSquadSave(goodForm, 4, triT, fixedScrolls), 'naive_no_cards');
+    const emptyAtFour = run10(makeSquadSave(goodForm, 4, [null, null, null], fixedScrolls), 'tactical');
+    const pureAtFour = run10(makeSquadSave(goodForm, 4, pureMartialT, fixedScrolls), 'tactical');
+    console.log('V3_ORIGINAL_CONTROLS', JSON.stringify({ goodPressure, skipAtFour, emptyAtFour, pureAtFour }));
+    expect(goodPressure.wins).toBe(10);
+    expect(goodPressure.wins).toBeGreaterThan(skipAtFour.wins + 4);
+    expect(goodPressure.avgHp).toBeGreaterThan(skipAtFour.avgHp + 40);
+    expect(goodPressure.wins).toBeGreaterThan(emptyAtFour.wins + 5);
+    expect(pureAtFour.wins).toBeGreaterThan(emptyAtFour.wins + 5);
+    expect(pureAtFour.avgHp).toBeGreaterThan(emptyAtFour.avgHp);
+
+    // Keep the original effect-size requirements in a separate low-level stress test.
+    const stress = run10(makeSquadSave(goodForm, 1, triT, fixedScrolls), 'tactical');
+    const noCards = run10(makeSquadSave(goodForm, 1, triT, fixedScrolls), 'naive_no_cards');
+    expect(stress.wins).toBeGreaterThan(noCards.wins + 4);
+    expect(stress.avgHp).toBeGreaterThan(noCards.avgHp + 40);
 
     // (C) Treasures & Resonance proof (no treasures vs 1-1-1 vs 3-0-0)
-    const noTreas = run10(makeSquadSave(goodForm, 4, [null, null, null], fixedScrolls), 'tactical');
-    const pureRes = run10(makeSquadSave(goodForm, 4, pureMartialT, fixedScrolls), 'tactical');
-    expect(goodPressure.wins).toBeGreaterThan(noTreas.wins + 5);
+    const noTreas = run10(makeSquadSave(goodForm, 1, [null, null, null], fixedScrolls), 'tactical');
+    const pureRes = run10(makeSquadSave(goodForm, 1, pureMartialT, fixedScrolls), 'tactical');
+    expect(stress.wins).toBeGreaterThan(noTreas.wins + 5);
     expect(pureRes.wins).toBeGreaterThan(noTreas.wins + 5);
 
     // (D) An all-仙品 team's clear of Final Boss 5-3!

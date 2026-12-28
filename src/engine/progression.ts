@@ -83,7 +83,8 @@ export function advanceGrowth(save: SaveSlotData, kind: GrowthKind, id: string, 
   return true;
 }
 
-export function computeDeityStats(owned: OwnedDeity): ComputedStats {
+// Keep the official score calibration independent of combat HP tuning.
+export function calibratedStats(owned: OwnedDeity): ComputedStats {
   const def = DEITIES[owned.id];
   if (!def) {
     return { hp: 1000, atk: 120, def: 80, spd: 100, crit: 0.15, critDmg: 1.5 };
@@ -103,4 +104,43 @@ export function computeDeityStats(owned: OwnedDeity): ComputedStats {
   const critDmg = def.baseStats.critDmg + (owned.stars - 1) * 0.06 + (owned.skillLv - 1) * 0.04;
 
   return { hp, atk, def: armor, spd, crit, critDmg };
+}
+
+export const roleHealth = { tank: 2.5, support: 1.5, damage: .67 } as const;
+
+export function healthScale(id: string) {
+  // Protective supports can anchor a flank without receiving a tank's damage reduction.
+  if (id === 'zhu_bajie' || id === 'sha_wujing') return 2.2;
+  if (id === 'xifang' || id === 'laojun') return 1.9;
+  return roleHealth[DEITIES[id].role];
+}
+
+// Awakened attacks also drive healing and barriers. Tune them together at the
+// stat source so the register, growth preview and live combat agree.
+const awakenedAttack: Readonly<Record<string,number>> = {
+  luohou:1.15, tongtian:1.32, yuanshi:1.10, nuwa:1.10,
+  sun_wukong:1.5, hong_haier:1.18, kunpeng:1.36, yang_jian:1.60,
+  niu_mowang:1.35, fuxi:1.10, hou_yi:1.42, wen_zhong:1.10, baize:1.08, yunxiao:1.15,
+  xifang:.82, guanyin:.86, sha_wujing:.83, zhu_bajie:.82, xingtian:.86, ao_bing:.88,
+};
+
+// Player progression only. Enemy companies and the official ledger have independent curves.
+const heroGrowth: Readonly<Record<string, readonly [number,number]>> = {
+  pangu:[1.02,1.02], donghuang:[1.1025,1.1448], niu_mowang:[1.06,1.08],
+  sha_wujing:[1.03,1.05], xingtian:[1.02,1.03], zhu_bajie:[1.02,1.05], ao_bing:[1.05,1.06],
+  luohou:[1.15,1.16], yuanshi:[1.176,1.265], laojun:[1.073,1], sun_wukong:[1.12,1.14],
+  hong_haier:[1.15,1.18], kunpeng:[1.18,1.12], yang_jian:[1.20,1.16],
+  nezha:[1.20,1.35], yunxiao:[1.15,1.15], wen_zhong:[1.15,1.18],
+  hou_yi:[1.18,1.20], leizhenzi:[1.18,1.16],
+};
+
+export function computeDeityStats(owned: OwnedDeity): ComputedStats {
+  const stats = calibratedStats(owned);
+  const def = DEITIES[owned.id];
+  const vitality = owned.awakened && owned.id === 'tongtian' ? 1.30 : 1;
+  // Extra tank training unlocks at ascension. Keep the campaign's early growth intact.
+  const [hp, attack] = def?.role === 'tank' && !owned.awakened ? [1,1] : heroGrowth[owned.id] ?? [1,1];
+  if (def) stats.hp = Math.round(stats.hp * healthScale(owned.id) * vitality * hp * (def.role === 'tank' ? 1.04 : 1));
+  stats.atk = Math.round(stats.atk * attack * (owned.awakened ? awakenedAttack[owned.id] ?? 1 : 1));
+  return stats;
 }

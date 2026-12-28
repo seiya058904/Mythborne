@@ -1,3 +1,4 @@
+import type { BattleUnit } from '../types';
 export const MAX_HEROES = 6;
 export const MAX_RELICS = 4;
 export const MAX_SCROLLS = 4;
@@ -19,3 +20,11 @@ export function thunderRatio(round: number): number {
 
 /** Batch simulation watchdog only. Reaching it is not a battle outcome. */
 export const SIMULATION_ROUND_GUARD = 1000;
+
+// Only direct strikes gain pressure. Keep enemy healing, shields and secondary damage unchanged.
+export function directAttack(actor: BattleUnit, atk: number, basic: boolean) {
+  if (actor.team !== 'enemy') return atk;
+  const pressure = Math.min(1, actor.level / 154, 214 / actor.level);
+  const boost = basic ? (actor.isBoss ? .6 : 2.5) : .25;
+  return atk + pressure * Math.min(30000, atk * boost);
+}

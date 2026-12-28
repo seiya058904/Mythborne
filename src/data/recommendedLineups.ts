@@ -1,7 +1,7 @@
 import { MAX_HEROES, MAX_RELICS, MAX_SCROLLS } from '../engine/limits';
 import { FIELD_NOTES, type FieldNote } from './fieldNotes';
 import { PEAK_DEITY_POWER } from '../engine/peakPowerCalibration';
-import { DEITIES } from './deities';
+import { DEITIES, isOffensiveSupport } from './deities';
 import { formatScrollUnlockSource, SECRET_SCROLLS } from './scrolls';
 import { computeResonance, getTreasureActiveMultiplier, getTreasurePassiveValue, TREASURES, TREASURE_TIER_INFO } from './treasures';
 import { corePressure, suppliesShields } from '../engine/battleLinks';
@@ -457,7 +457,7 @@ const ENDLESS_COMPANY_HINTS: Record<
   },
   补天灵契: {
     focus: '女娲擅长恢复，先压怒气，再集中爆发',
-    caution: '切忌堆叠过多纯守御辅助，保持高输出与控怒速破后排女娲。',
+    caution: '切忌带过多坦克和辅助，保持高输出与控怒速破后排女娲。',
     preferScrolls: ['art_divine_focus', 'array_jiuqu', 'art_break_array'],
     preferTags: ['carry', 'backline_snipe', 'rage_drain'],
   },
@@ -733,16 +733,16 @@ function buildHeroCache(s: SaveSlotData, profile: StageProfile): Map<string, Her
       (tagSet.has('rage_drain') ? TAG_RAGE_DRAIN : 0) |
       (tagSet.has('rage_battery') ? TAG_RAGE_BATTERY : 0);
 
-    const tankiness = stats.hp + stats.def * 6 + (def.role === 'tank' ? stats.hp * 0.36 : def.role === 'warrior' ? stats.hp * 0.14 : 0);
-    let frontSuitability = def.role === 'tank' ? 115 : def.role === 'warrior' ? 68 : -15;
+    const tankiness = stats.hp + stats.def * 6 + (def.role === 'tank' ? stats.hp * 0.36 : 0);
+    let frontSuitability = def.role === 'tank' ? 115 : def.role === 'support' ? 35 : -30;
+    if (isOffensiveSupport(id)) frontSuitability -= 18;
     if (id === 'pangu') frontSuitability += 38;
     else if (id === 'ao_bing') frontSuitability += 26;
     else if (id === 'donghuang' || id === 'xingtian') frontSuitability += 44;
     else if (id === 'zhu_bajie' || id === 'sha_wujing') frontSuitability += 32;
     else if (id === 'zhao_gongming' || id === 'niu_mowang') frontSuitability += 22;
-    else if (id === 'nezha' || id === 'sun_wukong') frontSuitability += 16;
     else if (id === 'hou_yi') frontSuitability -= 130;
-    else if (PURE_HEALERS[id]) frontSuitability -= 75;
+    else if (PURE_HEALERS[id]) frontSuitability -= 28;
     else if (id === 'hong_haier' || id === 'tongtian' || id === 'yang_jian') frontSuitability -= 35;
     else if (id === 'baize' || id === 'jiang_ziya' || id === 'shen_gongbao') frontSuitability -= 24;
 
@@ -762,7 +762,7 @@ function buildHeroCache(s: SaveSlotData, profile: StageProfile): Map<string, Her
       seedMask,
       elemIdx: ELEM_INDEX[def.element],
       hasBasicAtk: def.basic.power > 0,
-      isFrontRole: def.role === 'tank' || def.role === 'warrior',
+      isFrontRole: def.role === 'tank',
       isSustainAnchor: def.role === 'support' || tagSet.has('protect') || sc.sustain >= 22,
       isPureHealer: !!PURE_HEALERS[id],
       isPureDefender: !!PURE_DEFENDERS[id],
@@ -1339,6 +1339,7 @@ function optimizePlacement(
 
   for (const pf of PERMS3) {
     const fRow: [string | null, string | null, string | null] = [fPad[pf[0]], fPad[pf[1]], fPad[pf[2]]];
+    if (front.some(id => DEITIES[id].role === 'tank') && (!fRow[1] || DEITIES[fRow[1]].role !== 'tank')) continue;
     for (const pb of PERMS3) {
       const bRow: [string | null, string | null, string | null] = [bPad[pb[0]], bPad[pb[1]], bPad[pb[2]]];
       let sc = 0;
@@ -1376,7 +1377,7 @@ function optimizePlacement(
           sc -= carryFragility * laneP * (profile.hasColumnLock ? 3.2 : 1.4);
         }
 
-        if (col === 1 && fid && fh && (DEITIES[fid]?.role === 'tank' || DEITIES[fid]?.role === 'warrior')) {
+        if (col === 1 && fid && fh && DEITIES[fid]?.role === 'tank') {
           sc += 0.4;
         }
       }

@@ -16,7 +16,7 @@ export type TreasureTier = 'postnatal' | 'innate' | 'supreme' | 'chaos';
 
 export type ElementType = 'metal' | 'wood' | 'water' | 'fire' | 'earth' | 'thunder';
 export type FactionId = 'primordial' | 'chan' | 'jie' | 'west';
-export type RoleType = 'tank' | 'warrior' | 'assassin' | 'mage' | 'support';
+export type RoleType = 'tank' | 'damage' | 'support';
 
 export type TargetPattern =
   | 'front_enemy'      // Standard melee: front row (same column first, else nearest alive front)

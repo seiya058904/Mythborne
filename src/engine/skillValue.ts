@@ -1,7 +1,7 @@
 import { PEAK_DEITY_POWER } from './peakPowerCalibration';
 import { DEITIES, getSkillMultiplier } from '../data/deities';
 import type { OwnedDeity, SkillSpec, StatusGrantSpec } from '../types';
-import { computeDeityStats } from './progression';
+import { calibratedStats } from './progression';
 import { RESERVE } from './battleLinks';
 
 export const AXES=['strike','guard','aid','control','cycle'] as const;
@@ -148,8 +148,8 @@ function traits(id:string,awakened:boolean,crit:number,hpPerAtk:number,speed:num
 export function deityTotal(o:OwnedDeity) {
   const peak=PEAK_DEITY_POWER[o.id];
   if (!peak || !DEITIES[o.id]?.playable) return 0;
-  const stats=computeDeityStats(o);
-  const max=computeDeityStats({id:o.id,level:50,realm:4,stars:5,skillLv:5,awakened:true});
+  const stats=calibratedStats(o);
+  const max=calibratedStats({id:o.id,level:50,realm:4,stars:5,skillLv:5,awakened:true});
   const ratio=Math.sqrt(stats.hp*stats.atk/(max.hp*max.atk));
   const skill=getSkillMultiplier(o.skillLv)/getSkillMultiplier(5);
   return Math.round(peak*ratio*(.75+.25*skill));
@@ -160,7 +160,7 @@ export function assess(o:OwnedDeity) {
   const total=deityTotal(o);
   const profile=empty();
   if (!total) return {body:0,tactic:0,total,profile};
-  const d=DEITIES[o.id], a=computeDeityStats(o);
+  const d=DEITIES[o.id], a=calibratedStats(o);
   const crit=1+a.crit*(a.critDmg-1);
   const basic=effect(d.basic,crit), ultimate=effect(d.ultimate,crit);
   const card=effect(d.exclusive.skill,crit);

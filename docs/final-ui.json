@@ -1,0 +1,1987 @@
+{
+  "cycle": {
+    "flow": "cycle",
+    "url": "http://127.0.0.1:4174/",
+    "viewport": [
+      1440,
+      900
+    ],
+    "errors": [],
+    "layout": [
+      [
+        "campaign",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "preset",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "combat",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "result0",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "result1",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "result2",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "result3",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "result4",
+        1440,
+        1440,
+        900,
+        900
+      ]
+    ],
+    "actions": [
+      "[data-nav=campaign]",
+      "#btn-auto-form",
+      "[data-rec-mode=meta_top]",
+      "[data-plan=adopt]",
+      "#btn-launch-battle",
+      "#btn-retry-battle",
+      "#btn-retry-battle",
+      "#btn-retry-battle",
+      "#btn-retry-battle"
+    ],
+    "build": "http://127.0.0.1:4174/assets/index-D8yJAJQv.js",
+    "adopted": [
+      "laojun",
+      "pangu",
+      "hongjun",
+      "yuanshi",
+      "tongtian",
+      "luohou"
+    ],
+    "battles": [
+      "大捷\n首胜\n混沌无尽试炼 · 第70重天\n第 2 轮　·　6 / 6 名神将在阵\n出牌 5\n专属 2\n灵宝 2\n立阵 0\n护法 0\n连携 7\n首通奖励\n已入库\n修为\n+30,505\n现有 32,305\n灵玉\n+6,510\n现有 7,130\n洪荒圣卷 ×1\n启封 ›\n先天宝匣 ×1\n启匣 ›\n演武战报\n全阵战力\n战力\n821,34",
+      "大捷\n封神\n混沌无尽试炼 · 第70重天\n第 4 轮　·　6 / 6 名神将在阵\n出牌 9\n专属 3\n灵宝 3\n立阵 1\n护法 0\n连携 10\n战利品\n已入库\n修为\n+30,505\n现有 62,810\n灵玉\n+2,690\n现有 9,820\n演武战报\n全阵战力\n战力\n821,342\n伤害\n5,257,110\n承伤\n39,795\n治",
+      "大捷\n封神\n混沌无尽试炼 · 第70重天\n第 3 轮　·　6 / 6 名神将在阵\n出牌 4\n专属 0\n灵宝 3\n立阵 0\n护法 0\n连携 5\n战利品\n已入库\n修为\n+30,505\n现有 93,315\n灵玉\n+2,690\n现有 12,510\n演武战报\n全阵战力\n战力\n821,342\n伤害\n4,988,114\n承伤\n3,177\n治疗",
+      "大捷\n封神\n混沌无尽试炼 · 第70重天\n第 3 轮　·　6 / 6 名神将在阵\n出牌 6\n专属 2\n灵宝 2\n立阵 0\n护法 0\n连携 9\n战利品\n已入库\n修为\n+30,505\n现有 123,820\n灵玉\n+2,690\n现有 15,200\n演武战报\n全阵战力\n战力\n821,342\n伤害\n5,050,763\n承伤\n40,616\n",
+      "大捷\n封神\n混沌无尽试炼 · 第70重天\n第 3 轮　·　6 / 6 名神将在阵\n出牌 4\n专属 2\n灵宝 1\n立阵 0\n护法 0\n连携 7\n战利品\n已入库\n修为\n+30,505\n现有 154,325\n灵玉\n+2,690\n现有 17,890\n演武战报\n全阵战力\n战力\n821,342\n伤害\n5,143,980\n承伤\n30,692\n"
+    ],
+    "trace": {
+      "actions": [],
+      "rings": [
+        3,
+        4,
+        3,
+        4,
+        5,
+        3,
+        4,
+        5,
+        3,
+        4,
+        3,
+        4,
+        5
+      ],
+      "audio": [
+        0.09535270929336548,
+        0.5482283234596252
+      ],
+      "width": [],
+      "texts": [
+        "绝技\n天道3\n鸿钧道祖\n121835\n+9333",
+        "天道4\n增3\n增攻\n护体\n鸿钧道祖\n155241\n+132761",
+        "绝技\n天道3\n鸿钧道祖\n121835\n+9333",
+        "天道4\n增3\n增攻\n护体\n鸿钧道祖\n155241\n+82654",
+        "绝技\n天道5\n增4\n蓄1\n鸿钧道祖\n163102\n+88458",
+        "绝技\n天道3\n鸿钧道祖\n121835\n+9333",
+        "天道4\n增3\n增攻\n护体\n鸿钧道祖\n155241\n+132761",
+        "天道5\n增4\n增攻\n护体\n鸿钧道祖\n163102\n+4071",
+        "绝技\n天道3\n鸿钧道祖\n121835\n+9333",
+        "天道4\n增3\n护体\n增攻\n鸿钧道祖\n155241\n+118996",
+        "绝技\n天道3\n鸿钧道祖\n121835\n+9333",
+        "天道4\n增3\n增攻\n护体\n鸿钧道祖\n155241\n+76680",
+        "天道5\n增3\n增攻\n护体\n鸿钧道祖\n163102\n+60185"
+      ],
+      "tiers": [
+        [
+          1,
+          1,
+          3
+        ],
+        [
+          1,
+          2,
+          4
+        ],
+        [
+          2,
+          1,
+          3
+        ],
+        [
+          2,
+          2,
+          4
+        ],
+        [
+          2,
+          3,
+          5
+        ],
+        [
+          3,
+          1,
+          3
+        ],
+        [
+          3,
+          2,
+          4
+        ],
+        [
+          3,
+          3,
+          5
+        ],
+        [
+          4,
+          1,
+          3
+        ],
+        [
+          4,
+          2,
+          4
+        ],
+        [
+          5,
+          1,
+          3
+        ],
+        [
+          5,
+          2,
+          4
+        ],
+        [
+          5,
+          3,
+          5
+        ]
+      ],
+      "gl": 0,
+      "bgm": "audio",
+      "tracks": 2,
+      "fx": 24,
+      "ctx": "running",
+      "screen": "battle",
+      "timings": [
+        1170,
+        3.1,
+        6.3,
+        50,
+        0
+      ]
+    },
+    "persisted": 5,
+    "passed": true
+  },
+  "drop": {
+    "flow": "drop",
+    "url": "http://127.0.0.1:4174/",
+    "viewport": [
+      1440,
+      900
+    ],
+    "errors": [],
+    "layout": [
+      [
+        "campaign",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "combat",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "drop",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "result0",
+        1440,
+        1440,
+        900,
+        900
+      ]
+    ],
+    "actions": [
+      "[data-nav=campaign]",
+      "#btn-launch-battle",
+      "[data-set-speed=\"3\"]"
+    ],
+    "build": "http://127.0.0.1:4174/assets/index-D8yJAJQv.js",
+    "battles": [
+      "惜败\n封神\n混沌无尽试炼 · 第130重天\n第 3 轮　·　0 / 6 名神将在阵\n出牌 3\n专属 3\n灵宝 0\n立阵 0\n护法 0\n连携 0\n整军再战\n\n三昧连营 · 灼烧会蔓延到同列。分散主力，优先压制红孩儿。\n\n调整牌库\n›\n演武战报\n全阵战力\n战力\n463,579\n伤害\n330,930\n承伤\n274,749\n治疗\n0\n施"
+    ],
+    "trace": {
+      "actions": [
+        [
+          "p_4_kunpeng",
+          "basic",
+          1,
+          "扶摇",
+          [
+            [
+              "e_4_enemy_fox_spirit",
+              13830,
+              13830,
+              0,
+              false
+            ]
+          ]
+        ],
+        [
+          "p_3_leizhenzi",
+          "basic",
+          1,
+          "雷棍引电",
+          [
+            [
+              "e_1_boss_luohou",
+              399,
+              399,
+              0,
+              false
+            ]
+          ]
+        ],
+        [
+          "p_0_nezha",
+          "exclusive",
+          6,
+          "三头六臂·风火燎原",
+          [
+            [
+              "e_3_enemy_fire_demon",
+              1804,
+              1804,
+              0,
+              false
+            ],
+            [
+              "e_3_enemy_fire_demon",
+              839,
+              839,
+              0,
+              false
+            ],
+            [
+              "e_0_nezha",
+              1547,
+              1547,
+              0,
+              false
+            ],
+            [
+              "e_0_nezha",
+              719,
+              719,
+              0,
+              false
+            ],
+            [
+              "e_1_boss_luohou",
+              490,
+              490,
+              0,
+              false
+            ],
+            [
+              "e_1_boss_luohou",
+              1053,
+              1053,
+              0,
+              false
+            ]
+          ]
+        ],
+        [
+          "p_1_hongjun",
+          "exclusive",
+          6,
+          "造化玉碟",
+          [
+            [
+              "e_0_nezha",
+              4622,
+              4622,
+              0,
+              false
+            ],
+            [
+              "e_1_boss_luohou",
+              3146,
+              3146,
+              0,
+              false
+            ],
+            [
+              "e_2_hong_haier",
+              915,
+              915,
+              0,
+              false
+            ],
+            [
+              "e_3_enemy_fire_demon",
+              5391,
+              5391,
+              0,
+              false
+            ],
+            [
+              "e_4_enemy_fox_spirit",
+              501,
+              501,
+              0,
+              false
+            ],
+            [
+              "e_5_sun_wukong",
+              455,
+              455,
+              0,
+              false
+            ]
+          ]
+        ],
+        [
+          "p_5_hou_yi",
+          "basic",
+          1,
+          "穿云彤矢",
+          [
+            [
+              "e_4_enemy_fox_spirit",
+              8076,
+              8076,
+              0,
+              false
+            ]
+          ]
+        ],
+        [
+          "p_2_wen_zhong",
+          "basic",
+          1,
+          "惊雷鞭",
+          [
+            [
+              "e_1_boss_luohou",
+              1165,
+              1165,
+              0,
+              false
+            ]
+          ]
+        ],
+        [
+          "e_0_nezha",
+          "basic",
+          1,
+          "火尖枪突刺",
+          [
+            [
+              "p_1_hongjun",
+              0,
+              0,
+              6885,
+              false
+            ]
+          ]
+        ],
+        [
+          "e_5_sun_wukong",
+          "basic",
+          1,
+          "金箍横扫",
+          [
+            [
+              "p_1_hongjun",
+              21585,
+              21585,
+              2141,
+              false
+            ]
+          ]
+        ],
+        [
+          "e_2_hong_haier",
+          "basic",
+          1,
+          "火尖火箭",
+          [
+            [
+              "p_1_hongjun",
+              14347,
+              14347,
+              0,
+              false
+            ]
+          ]
+        ]
+      ],
+      "rings": [
+        3,
+        2,
+        0
+      ],
+      "audio": [
+        0.22726909816265106,
+        0.4756956398487091
+      ],
+      "width": [],
+      "texts": [
+        "天道3\n鸿钧道祖\n95086",
+        "专属\n天道2\n减1\n灼烧\n鸿钧道祖\n68758",
+        "\n    专属天道1减2斗1\n    鸿钧道祖0\n      \n      "
+      ],
+      "tiers": [
+        [
+          1,
+          1,
+          3
+        ],
+        [
+          1,
+          2,
+          2
+        ],
+        [
+          1,
+          2,
+          0
+        ]
+      ],
+      "gl": 0,
+      "bgm": "audio",
+      "tracks": 2,
+      "fx": 24,
+      "ctx": "running",
+      "screen": "battle",
+      "timings": [
+        4189,
+        3.1,
+        3.2,
+        37,
+        0
+      ]
+    },
+    "persisted": 1,
+    "passed": true
+  },
+  "falls": {
+    "flow": "falls",
+    "url": "http://127.0.0.1:4174/",
+    "viewport": [
+      1440,
+      900
+    ],
+    "errors": [],
+    "layout": [
+      [
+        "campaign",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "preset",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "combat",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "result0",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "result1",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "result2",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "result3",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "result4",
+        1440,
+        1440,
+        900,
+        900
+      ]
+    ],
+    "actions": [
+      "[data-nav=campaign]",
+      "#btn-auto-form",
+      "[data-rec-mode=meta_top]",
+      "[data-plan=adopt]",
+      "#btn-launch-battle",
+      "#btn-retry-battle",
+      "#btn-retry-battle",
+      "#btn-retry-battle",
+      "#btn-retry-battle"
+    ],
+    "build": "http://127.0.0.1:4174/assets/index-D8yJAJQv.js",
+    "adopted": [
+      "laojun",
+      "pangu",
+      "hongjun",
+      "yuanshi",
+      "tongtian",
+      "luohou"
+    ],
+    "battles": [
+      "惜败\n封神\n混沌无尽试炼 · 第406重天\n第 14 轮　·　0 / 6 名神将在阵\n出牌 34\n专属 6\n灵宝 12\n立阵 1\n护法 0\n连携 68\n整军再战\n\n补天灵契 · 女娲会与主攻结契。先切后排，阻止造化叠满。\n\n调整牌库\n›\n演武战报\n全阵战力\n战力\n821,342\n伤害\n31,825,120\n承伤\n6,039,86",
+      "大捷\n首胜\n混沌无尽试炼 · 第406重天\n第 32 轮　·　5 / 6 名神将在阵\n出牌 65\n专属 5\n灵宝 26\n立阵 1\n护法 0\n连携 117\n首通奖励\n已入库\n修为\n+163,225\n现有 165,025\n灵玉\n+35,070\n现有 35,690\n洪荒圣卷 ×1\n启封 ›\n先天宝匣 ×1\n启匣 ›\n演武战报\n全阵战力",
+      "惜败\n封神\n混沌无尽试炼 · 第406重天\n第 14 轮　·　0 / 6 名神将在阵\n出牌 30\n专属 4\n灵宝 11\n立阵 1\n护法 0\n连携 81\n整军再战\n\n补天灵契 · 女娲会与主攻结契。先切后排，阻止造化叠满。\n\n调整牌库\n›\n演武战报\n全阵战力\n战力\n821,342\n伤害\n30,287,675\n承伤\n5,552,62",
+      "大捷\n封神\n混沌无尽试炼 · 第406重天\n第 27 轮　·　6 / 6 名神将在阵\n出牌 60\n专属 6\n灵宝 22\n立阵 1\n护法 0\n连携 103\n战利品\n已入库\n修为\n+163,225\n现有 328,250\n灵玉\n+14,450\n现有 50,140\n演武战报\n全阵战力\n战力\n821,342\n伤害\n49,227,280\n承",
+      "大捷\n封神\n混沌无尽试炼 · 第406重天\n第 23 轮　·　6 / 6 名神将在阵\n出牌 54\n专属 5\n灵宝 16\n立阵 1\n护法 0\n连携 91\n战利品\n已入库\n修为\n+163,225\n现有 491,475\n灵玉\n+14,450\n现有 64,590\n演武战报\n全阵战力\n战力\n821,342\n伤害\n47,860,961\n承伤"
+    ],
+    "trace": {
+      "actions": [],
+      "rings": [
+        3,
+        4,
+        5,
+        0,
+        3,
+        4,
+        5,
+        3,
+        4,
+        5,
+        0,
+        3,
+        4,
+        5,
+        3,
+        4,
+        5
+      ],
+      "audio": [
+        0.16110800206661224,
+        0.6273910403251648
+      ],
+      "width": [],
+      "texts": [
+        "绝技\n天道3\n鸿钧道祖\n121835\n+9333",
+        "天道4\n增3\n增攻\n护体\n鸿钧道祖\n155241\n+147381",
+        "天道5\n增4\n增攻\n护体\n鸿钧道祖\n163102\n+30481",
+        "\n    绝技天道3增3减1\n    鸿钧道祖0\n      \n      ",
+        "绝技\n天道3\n鸿钧道祖\n121835\n+9333",
+        "天道4\n增3\n护体\n增攻\n鸿钧道祖\n155241\n+80686",
+        "天道5\n增4\n护体\n增攻\n鸿钧道祖\n163102\n+97970",
+        "绝技\n天道3\n鸿钧道祖\n121835\n+9333",
+        "天道4\n增3\n护体\n增攻\n鸿钧道祖\n155241\n+80686",
+        "天道5\n增3\n护体\n增攻\n鸿钧道祖\n163102\n+97342",
+        "\n    绝技天道4增3护体\n    鸿钧道祖0\n      \n      ",
+        "绝技\n天道3\n鸿钧道祖\n121835\n+9333",
+        "天道4\n增3\n增攻\n护体\n鸿钧道祖\n155241\n+139879",
+        "天道5\n增3\n增攻\n减1\n鸿钧道祖\n163102\n+22979",
+        "绝技\n天道3\n鸿钧道祖\n121835\n+9333",
+        "天道4\n增3\n护体\n增攻\n鸿钧道祖\n155241\n+107194",
+        "天道5\n增3\n减1\n潮湿\n鸿钧道祖\n163102\n+34259"
+      ],
+      "tiers": [
+        [
+          1,
+          1,
+          3
+        ],
+        [
+          1,
+          2,
+          4
+        ],
+        [
+          1,
+          3,
+          5
+        ],
+        [
+          1,
+          13,
+          0
+        ],
+        [
+          2,
+          1,
+          3
+        ],
+        [
+          2,
+          2,
+          4
+        ],
+        [
+          2,
+          3,
+          5
+        ],
+        [
+          3,
+          1,
+          3
+        ],
+        [
+          3,
+          2,
+          4
+        ],
+        [
+          3,
+          3,
+          5
+        ],
+        [
+          3,
+          7,
+          0
+        ],
+        [
+          4,
+          1,
+          3
+        ],
+        [
+          4,
+          2,
+          4
+        ],
+        [
+          4,
+          3,
+          5
+        ],
+        [
+          5,
+          1,
+          3
+        ],
+        [
+          5,
+          2,
+          4
+        ],
+        [
+          5,
+          3,
+          5
+        ]
+      ],
+      "gl": 0,
+      "bgm": "audio",
+      "tracks": 2,
+      "fx": 24,
+      "ctx": "running",
+      "screen": "battle",
+      "timings": [
+        2168,
+        3.2,
+        9.4,
+        47,
+        0
+      ]
+    },
+    "persisted": 5,
+    "passed": true
+  },
+  "fight": {
+    "flow": "fight",
+    "url": "http://127.0.0.1:4174/",
+    "viewport": [
+      1440,
+      900
+    ],
+    "errors": [],
+    "layout": [
+      [
+        "campaign",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "preset",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "combat",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "result0",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "result1",
+        1440,
+        1440,
+        900,
+        900
+      ]
+    ],
+    "actions": [
+      "[data-nav=campaign]",
+      "#btn-auto-form",
+      "[data-rec-mode=meta_top]",
+      "[data-plan=adopt]",
+      "#btn-launch-battle",
+      "#btn-retry-battle"
+    ],
+    "build": "http://127.0.0.1:4174/assets/index-D8yJAJQv.js",
+    "adopted": [
+      "laojun",
+      "pangu",
+      "hongjun",
+      "yuanshi",
+      "tongtian",
+      "luohou"
+    ],
+    "battles": [
+      "大捷\n首胜\n混沌无尽试炼 · 第70重天\n第 4 轮　·　6 / 6 名神将在阵\n出牌 8\n专属 3\n灵宝 2\n立阵 1\n护法 0\n连携 11\n首通奖励\n已入库\n修为\n+30,505\n现有 32,305\n灵玉\n+6,510\n现有 7,130\n洪荒圣卷 ×1\n启封 ›\n先天宝匣 ×1\n启匣 ›\n演武战报\n全阵战力\n战力\n821,3",
+      "大捷\n封神\n混沌无尽试炼 · 第70重天\n第 3 轮　·　6 / 6 名神将在阵\n出牌 6\n专属 1\n灵宝 3\n立阵 1\n护法 0\n连携 6\n战利品\n已入库\n修为\n+30,505\n现有 62,810\n灵玉\n+2,690\n现有 9,820\n演武战报\n全阵战力\n战力\n821,342\n伤害\n5,028,820\n承伤\n2,936\n治疗\n"
+    ],
+    "trace": {
+      "actions": [],
+      "rings": [
+        3,
+        4,
+        5,
+        3,
+        4,
+        5
+      ],
+      "audio": [
+        0.11514005064964294,
+        0.44624626636505127
+      ],
+      "width": [],
+      "texts": [
+        "绝技\n天道3\n鸿钧道祖\n121835\n+9333",
+        "天道4\n增3\n护体\n增攻\n鸿钧道祖\n155241\n+104703",
+        "绝技\n天道5\n增4\n护体\n鸿钧道祖\n163102\n+49607",
+        "绝技\n天道3\n鸿钧道祖\n121835\n+9333",
+        "天道4\n增4\n增攻\n荆棘\n鸿钧道祖\n155241\n+132761",
+        "天道5\n增3\n增攻\n护体\n鸿钧道祖\n163102\n+17698"
+      ],
+      "gl": 0,
+      "bgm": "audio",
+      "tracks": 2,
+      "fx": 24,
+      "ctx": "running",
+      "screen": "battle",
+      "timings": [
+        500,
+        3.1,
+        12.5,
+        84,
+        0
+      ]
+    },
+    "persisted": 2,
+    "passed": true
+  },
+  "film": {
+    "flow": "film",
+    "url": "http://127.0.0.1:4174/",
+    "viewport": [
+      1440,
+      900
+    ],
+    "errors": [],
+    "layout": [
+      [
+        "campaign",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "preset",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "combat",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "war",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "skill",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "peak",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "result0",
+        1440,
+        1440,
+        900,
+        900
+      ]
+    ],
+    "actions": [
+      "[data-nav=campaign]",
+      "#btn-auto-form",
+      "[data-rec-mode=meta_top]",
+      "[data-plan=adopt]",
+      "#btn-launch-battle",
+      "#btn-war-room",
+      "[data-view-unit=p_2_hongjun]",
+      "[data-close-modal]"
+    ],
+    "build": "http://127.0.0.1:4174/assets/index-D8yJAJQv.js",
+    "adopted": [
+      "laojun",
+      "pangu",
+      "hongjun",
+      "yuanshi",
+      "tongtian",
+      "luohou"
+    ],
+    "inspect": "被动 · 大道衍化\n\n每轮初升一重，实际扣血一次跌一重，盾全挡不跌。二重增攻10%、治疗+10%，三重增攻25%、增伤10%，四重增攻40%、增伤20%、无视一半防御，五重增攻50%、增伤25%、攻击必中穿盾真伤。各重不叠加。轮初达到五重全队回20怒。每层天道使其他队友增攻10%、全队气血上限提高8%，升降时同步调整当前气血比例。\n\n普攻 · 紫霄一指\n\n对单体造成174.24%木伤，为气血比例最低的友方恢复自身攻击力89.76%的气血。\n\n绝技 · 天道无极\n\n敌方全体受349.8%木伤，各驱散2个增益。全队获鸿钧攻击力237.6%的治疗，净化2个减益，回复10点怒气，增攻20%、减伤20%，持续2轮。\n\n专属技 · 造化玉碟\n\n敌方全体受237.6%木伤，各驱散1个增益。全队获鸿钧攻击力132%的护盾2轮，净化1个减益，回复20点怒气。\n\n证道 · 以身合道\n\n开战时全队回复25点怒气，额外获得2层天道，首轮进入第三重。",
+    "battles": [
+      "大捷\n首胜\n混沌无尽试炼 · 第70重天\n第 2 轮　·　6 / 6 名神将在阵\n出牌 6\n专属 1\n灵宝 3\n立阵 0\n护法 0\n连携 5\n首通奖励\n已入库\n修为\n+30,505\n现有 32,305\n灵玉\n+6,510\n现有 7,130\n洪荒圣卷 ×1\n启封 ›\n先天宝匣 ×1\n启匣 ›\n演武战报\n全阵战力\n战力\n821,34"
+    ],
+    "trace": {
+      "actions": [
+        [
+          "p_2_hongjun",
+          "ultimate",
+          6,
+          "天道无极",
+          [
+            [
+              "e_0_pangu",
+              0,
+              0,
+              4164,
+              false
+            ],
+            [
+              "e_1_boss_luohou",
+              18406,
+              18406,
+              0,
+              false
+            ],
+            [
+              "e_2_nuwa",
+              3842,
+              3842,
+              0,
+              false
+            ],
+            [
+              "e_3_zhu_bajie",
+              8384,
+              8384,
+              0,
+              false
+            ],
+            [
+              "e_4_leizhenzi",
+              2588,
+              2588,
+              0,
+              false
+            ],
+            [
+              "e_5_hongjun",
+              1471,
+              1471,
+              0,
+              false
+            ]
+          ]
+        ],
+        [
+          "p_5_luohou",
+          "ultimate",
+          6,
+          "灭世黑莲",
+          [
+            [
+              "e_0_pangu",
+              114310,
+              114310,
+              0,
+              false
+            ],
+            [
+              "e_1_boss_luohou",
+              205321,
+              205321,
+              0,
+              false
+            ],
+            [
+              "e_2_nuwa",
+              42792,
+              42792,
+              0,
+              false
+            ],
+            [
+              "e_3_zhu_bajie",
+              164320,
+              164320,
+              0,
+              false
+            ],
+            [
+              "e_4_leizhenzi",
+              54197,
+              54197,
+              0,
+              false
+            ],
+            [
+              "e_5_hongjun",
+              38157,
+              38157,
+              0,
+              false
+            ]
+          ]
+        ],
+        [
+          "p_0_laojun",
+          "ultimate",
+          0,
+          "一气化三清",
+          []
+        ],
+        [
+          "p_3_yuanshi",
+          "ultimate",
+          6,
+          "盘古幡·混沌神雷",
+          [
+            [
+              "e_1_boss_luohou",
+              122368,
+              122368,
+              0,
+              false
+            ],
+            [
+              "e_5_hongjun",
+              17862,
+              17862,
+              0,
+              false
+            ],
+            [
+              "e_4_leizhenzi",
+              13152,
+              13152,
+              0,
+              false
+            ],
+            [
+              "e_2_nuwa",
+              9378,
+              9378,
+              0,
+              false
+            ],
+            [
+              "e_0_pangu",
+              23190,
+              23190,
+              0,
+              false
+            ],
+            [
+              "e_3_zhu_bajie",
+              36013,
+              36013,
+              0,
+              false
+            ]
+          ]
+        ],
+        [
+          "p_4_tongtian",
+          "ultimate",
+          12,
+          "诛仙四剑·剑阵降临",
+          [
+            [
+              "e_0_pangu",
+              74019,
+              74019,
+              0,
+              false
+            ],
+            [
+              "e_0_pangu",
+              74019,
+              74019,
+              0,
+              false
+            ],
+            [
+              "e_1_boss_luohou",
+              158057,
+              158057,
+              0,
+              false
+            ],
+            [
+              "e_1_boss_luohou",
+              34210,
+              34210,
+              123847,
+              false
+            ],
+            [
+              "e_2_nuwa",
+              35901,
+              35901,
+              0,
+              false
+            ],
+            [
+              "e_2_nuwa",
+              35901,
+              35901,
+              0,
+              false
+            ],
+            [
+              "e_3_zhu_bajie",
+              110287,
+              110287,
+              0,
+              false
+            ],
+            [
+              "e_3_zhu_bajie",
+              110287,
+              110287,
+              0,
+              false
+            ],
+            [
+              "e_4_leizhenzi",
+              38051,
+              38051,
+              0,
+              false
+            ],
+            [
+              "e_4_leizhenzi",
+              38051,
+              10772,
+              0,
+              false
+            ],
+            [
+              "e_5_hongjun",
+              31449,
+              31449,
+              0,
+              false
+            ],
+            [
+              "e_5_hongjun",
+              31449,
+              31449,
+              0,
+              false
+            ]
+          ]
+        ],
+        [
+          "p_1_pangu",
+          "ultimate",
+          5,
+          "开天辟地",
+          [
+            [
+              "e_0_pangu",
+              27289,
+              27289,
+              0,
+              false
+            ],
+            [
+              "e_1_boss_luohou",
+              28095,
+              25897,
+              0,
+              false
+            ],
+            [
+              "e_2_nuwa",
+              10165,
+              10165,
+              0,
+              false
+            ],
+            [
+              "e_3_zhu_bajie",
+              19601,
+              19601,
+              0,
+              false
+            ],
+            [
+              "e_5_hongjun",
+              8957,
+              8957,
+              0,
+              false
+            ]
+          ]
+        ],
+        [
+          "e_5_hongjun",
+          "basic",
+          1,
+          "紫霄一指",
+          [
+            [
+              "p_1_pangu",
+              0,
+              0,
+              1220,
+              false
+            ]
+          ]
+        ],
+        [
+          "e_2_nuwa",
+          "basic",
+          0,
+          "造化灵光",
+          []
+        ],
+        [
+          "e_0_pangu",
+          "basic",
+          1,
+          "裂石重劈",
+          [
+            [
+              "p_1_pangu",
+              0,
+              0,
+              546,
+              false
+            ]
+          ]
+        ],
+        [
+          "p_2_hongjun",
+          "ultimate",
+          4,
+          "天道无极",
+          [
+            [
+              "e_0_pangu",
+              0,
+              0,
+              77132,
+              false
+            ],
+            [
+              "e_2_nuwa",
+              25534,
+              25534,
+              2806,
+              false
+            ],
+            [
+              "e_3_zhu_bajie",
+              144715,
+              144715,
+              0,
+              false
+            ],
+            [
+              "e_5_hongjun",
+              26990,
+              26990,
+              0,
+              false
+            ]
+          ]
+        ],
+        [
+          "p_5_luohou",
+          "ultimate",
+          4,
+          "灭世黑莲",
+          [
+            [
+              "e_0_pangu",
+              366849,
+              366849,
+              0,
+              false
+            ],
+            [
+              "e_2_nuwa",
+              135624,
+              135624,
+              0,
+              false
+            ],
+            [
+              "e_3_zhu_bajie",
+              554040,
+              478883,
+              0,
+              false
+            ],
+            [
+              "e_5_hongjun",
+              134948,
+              134948,
+              0,
+              false
+            ]
+          ]
+        ],
+        [
+          "p_0_laojun",
+          "exclusive",
+          0,
+          "兜率紫金丹·太极化劫",
+          []
+        ],
+        [
+          "p_3_yuanshi",
+          "ultimate",
+          3,
+          "盘古幡·混沌神雷",
+          [
+            [
+              "e_5_hongjun",
+              124951,
+              95875,
+              0,
+              false
+            ],
+            [
+              "e_2_nuwa",
+              109334,
+              29724,
+              0,
+              false
+            ],
+            [
+              "e_0_pangu",
+              162277,
+              162277,
+              0,
+              false
+            ]
+          ]
+        ],
+        [
+          "p_4_tongtian",
+          "ultimate",
+          2,
+          "诛仙四剑·剑阵降临",
+          [
+            [
+              "e_0_pangu",
+              82781,
+              82781,
+              0,
+              false
+            ],
+            [
+              "e_0_pangu",
+              82781,
+              82781,
+              0,
+              false
+            ]
+          ]
+        ],
+        [
+          "p_1_pangu",
+          "ultimate",
+          1,
+          "开天辟地",
+          [
+            [
+              "e_0_pangu",
+              54286,
+              54286,
+              0,
+              false
+            ]
+          ]
+        ]
+      ],
+      "rings": [
+        3,
+        4
+      ],
+      "audio": [
+        0.23011556267738342,
+        0.5759832859039307
+      ],
+      "width": [],
+      "texts": [
+        "绝技\n天道3\n鸿钧道祖\n121835\n+9333",
+        "绝技\n天道4\n增3\n护体\n鸿钧道祖\n155241\n+132761"
+      ],
+      "gl": 0,
+      "bgm": "audio",
+      "tracks": 2,
+      "fx": 24,
+      "ctx": "running",
+      "screen": "battle",
+      "timings": [
+        17945,
+        3.1,
+        3.2,
+        59,
+        0
+      ]
+    },
+    "persisted": 1,
+    "passed": true
+  },
+  "fresh": {
+    "flow": "fresh",
+    "url": "http://127.0.0.1:4174/",
+    "viewport": [
+      1440,
+      900
+    ],
+    "errors": [],
+    "layout": [
+      [
+        "campaign",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "growth",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "treasure",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "scroll",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "combat",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "result0",
+        1440,
+        1440,
+        900,
+        900
+      ]
+    ],
+    "actions": [
+      "[data-nav=campaign]",
+      "[data-nav=roster]",
+      "[data-candidate=nezha]",
+      ".book-tabs [data-book-tab=grow]",
+      "[data-purchase]",
+      "[data-nav=treasures]",
+      "[data-candidate=fantian_yin]",
+      ".book-tabs [data-book-tab=grow]",
+      "[data-nav=campaign]",
+      "[data-camp-tab=deck]",
+      "button[data-edit-scroll]",
+      "[data-learn]",
+      "[data-plan=close-scroll]",
+      "#btn-launch-battle"
+    ],
+    "build": "http://127.0.0.1:4174/assets/index-D8yJAJQv.js",
+    "growth": [
+      1800,
+      1755,
+      3
+    ],
+    "battles": [
+      "大捷\n首胜\n1-1 · 东海哨卡\n第 2 轮　·　5 / 5 名神将在阵\n出牌 1\n专属 1\n灵宝 0\n立阵 0\n护法 0\n连携 1\n孙悟空\n首通新获神将\n查看并上阵 ›\n修为\n+440\n现有 2,195\n灵玉\n+190\n现有 810\n玄鹤灵卷 ×1\n启封 ›\n演武战报\n全阵战力\n战力\n22,640\n伤害\n2,606\n承伤\n52"
+    ],
+    "trace": {
+      "actions": [],
+      "rings": [],
+      "audio": [
+        0.09878482669591904,
+        0.2635730803012848
+      ],
+      "width": [],
+      "texts": [],
+      "gl": 0,
+      "bgm": "audio",
+      "tracks": 2,
+      "fx": 24,
+      "ctx": "running",
+      "screen": "battle",
+      "timings": [
+        409,
+        3.1,
+        3.2,
+        53,
+        0
+      ]
+    },
+    "persisted": 1,
+    "passed": true
+  },
+  "legacy": {
+    "flow": "legacy",
+    "url": "http://127.0.0.1:4174/",
+    "viewport": [
+      1440,
+      900
+    ],
+    "errors": [],
+    "layout": [
+      [
+        "legacy",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "restored",
+        1440,
+        1440,
+        900,
+        900
+      ]
+    ],
+    "actions": [
+      "[data-open-modal=settings]",
+      "[data-manage]",
+      "[data-import=\"1\"]",
+      "[data-accept]",
+      "[data-open-modal=settings]",
+      "[data-manage]",
+      "[data-export=\"1\"]",
+      "[data-import=\"2\"]",
+      "[data-accept]"
+    ],
+    "build": "http://127.0.0.1:4174/assets/index-D8yJAJQv.js",
+    "legacy": [
+      1,
+      32,
+      [
+        "ao_bing",
+        "pangu",
+        "sun_wukong",
+        "wen_zhong",
+        "nuwa",
+        "leizhenzi"
+      ],
+      34
+    ],
+    "sha": "9cc00235c86fc6ced1b2658c46ed9b1d69dd539c814e7fdd677841cd314b2cf8",
+    "identical": {
+      "formation": true,
+      "roster": true,
+      "treasures": true,
+      "deckScrolls": true,
+      "gold": true,
+      "jade": true,
+      "clearedStages": true,
+      "totalWins": true,
+      "totalBattles": true
+    },
+    "passed": true
+  },
+  "peak": {
+    "flow": "peak",
+    "url": "http://127.0.0.1:4174/",
+    "viewport": [
+      1440,
+      900
+    ],
+    "errors": [],
+    "layout": [
+      [
+        "campaign",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "preset",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "combat",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "peak",
+        1440,
+        1440,
+        900,
+        900
+      ],
+      [
+        "result0",
+        1440,
+        1440,
+        900,
+        900
+      ]
+    ],
+    "actions": [
+      "[data-nav=campaign]",
+      "#btn-auto-form",
+      "[data-rec-mode=meta_top]",
+      "[data-plan=adopt]",
+      "#btn-launch-battle",
+      "[data-set-speed=\"2\"]",
+      "[data-set-speed=\"3\"]"
+    ],
+    "build": "http://127.0.0.1:4174/assets/index-D8yJAJQv.js",
+    "adopted": [
+      "laojun",
+      "pangu",
+      "hongjun",
+      "yuanshi",
+      "tongtian",
+      "luohou"
+    ],
+    "battles": [
+      "大捷\n首胜\n混沌无尽试炼 · 第250重天\n第 10 轮　·　6 / 6 名神将在阵\n出牌 24\n专属 3\n灵宝 9\n立阵 1\n护法 0\n连携 29\n首通奖励\n已入库\n修为\n+101,605\n现有 103,405\n灵玉\n+21,810\n现有 22,430\n洪荒圣卷 ×1\n启封 ›\n先天宝匣 ×1\n启匣 ›\n演武战报\n全阵战力\n战"
+    ],
+    "trace": {
+      "actions": [
+        [
+          "p_2_hongjun",
+          "ultimate",
+          4,
+          "天道无极",
+          [
+            [
+              "e_0_zhu_bajie",
+              90566,
+              90566,
+              0,
+              true
+            ],
+            [
+              "e_1_boss_luohou",
+              90566,
+              90566,
+              0,
+              true
+            ],
+            [
+              "e_2_guanyin",
+              22642,
+              22642,
+              0,
+              true
+            ],
+            [
+              "e_3_enemy_sky_guard",
+              90566,
+              90566,
+              0,
+              true
+            ]
+          ]
+        ]
+      ],
+      "rings": [
+        3,
+        4,
+        5
+      ],
+      "audio": [
+        0.19285184144973755,
+        0.5620443820953369
+      ],
+      "width": [],
+      "texts": [
+        "绝技\n天道3\n鸿钧道祖\n121835\n+9333",
+        "天道4\n增4\n荆棘\n增攻\n鸿钧道祖\n155241\n+132761",
+        "天道5\n增3\n增攻\n护体\n鸿钧道祖\n163102\n+5600"
+      ],
+      "tiers": [
+        [
+          1,
+          1,
+          3
+        ],
+        [
+          1,
+          2,
+          4
+        ],
+        [
+          1,
+          3,
+          5
+        ]
+      ],
+      "gl": 0,
+      "bgm": "audio",
+      "tracks": 2,
+      "fx": 24,
+      "ctx": "running",
+      "screen": "battle",
+      "timings": [
+        1758,
+        3.1,
+        6.2,
+        50,
+        0
+      ]
+    },
+    "persisted": 1,
+    "passed": true
+  },
+  "tall": {
+    "flow": "tall",
+    "url": "http://127.0.0.1:4174/",
+    "viewport": [
+      390,
+      844
+    ],
+    "errors": [],
+    "layout": [
+      [
+        "campaign",
+        390,
+        390,
+        844,
+        844
+      ],
+      [
+        "growth",
+        390,
+        390,
+        844,
+        844
+      ],
+      [
+        "treasure",
+        390,
+        390,
+        844,
+        844
+      ],
+      [
+        "scroll",
+        390,
+        390,
+        844,
+        844
+      ],
+      [
+        "combat",
+        390,
+        390,
+        844,
+        844
+      ],
+      [
+        "result0",
+        390,
+        390,
+        844,
+        844
+      ]
+    ],
+    "actions": [
+      "[data-nav=campaign]",
+      "[data-nav=roster]",
+      "[data-candidate=nezha]",
+      ".book-tabs [data-book-tab=grow]",
+      "[data-purchase]",
+      "[data-book=back]",
+      "[data-nav=treasures]",
+      "[data-candidate=fantian_yin]",
+      ".book-tabs [data-book-tab=grow]",
+      "[data-book=back]",
+      "[data-nav=campaign]",
+      "[data-camp-tab=deck]",
+      "button[data-edit-scroll]",
+      "[data-learn]",
+      "[data-plan=close-scroll]",
+      "#btn-launch-battle"
+    ],
+    "build": "http://127.0.0.1:4174/assets/index-D8yJAJQv.js",
+    "growth": [
+      1800,
+      1755,
+      3
+    ],
+    "battles": [
+      "大捷\n首胜\n1-1 · 东海哨卡\n第 2 轮　·　5 / 5 名神将在阵\n出牌 3\n专属 0\n灵宝 1\n立阵 1\n护法 0\n连携 1\n孙悟空\n首通新获神将\n查看并上阵 ›\n修为\n+440\n现有 2,195\n灵玉\n+190\n现有 810\n玄鹤灵卷 ×1\n启封 ›\n查看战报 ↓\n演武战报\n全阵战力\n战力\n22,640\n伤害\n2,60"
+    ],
+    "trace": {
+      "actions": [],
+      "rings": [],
+      "audio": [
+        0.09878482669591904,
+        0.3841796815395355
+      ],
+      "width": [],
+      "texts": [],
+      "gl": 0,
+      "bgm": "audio",
+      "tracks": 2,
+      "fx": 24,
+      "ctx": "running",
+      "screen": "battle",
+      "timings": [
+        258,
+        3.1,
+        3.2,
+        31,
+        0
+      ]
+    },
+    "persisted": 1,
+    "passed": true
+  },
+  "wide": {
+    "flow": "wide",
+    "url": "http://127.0.0.1:4174/",
+    "viewport": [
+      844,
+      390
+    ],
+    "errors": [],
+    "layout": [
+      [
+        "campaign",
+        844,
+        844,
+        390,
+        390
+      ],
+      [
+        "growth",
+        844,
+        844,
+        390,
+        390
+      ],
+      [
+        "treasure",
+        844,
+        844,
+        390,
+        390
+      ],
+      [
+        "scroll",
+        844,
+        844,
+        390,
+        390
+      ],
+      [
+        "combat",
+        844,
+        844,
+        390,
+        390
+      ],
+      [
+        "result0",
+        844,
+        844,
+        390,
+        390
+      ]
+    ],
+    "actions": [
+      "[data-nav=campaign]",
+      "[data-nav=roster]",
+      "[data-candidate=nezha]",
+      ".book-tabs [data-book-tab=grow]",
+      "[data-purchase]",
+      "[data-book=back]",
+      "[data-nav=treasures]",
+      "[data-candidate=fantian_yin]",
+      ".book-tabs [data-book-tab=grow]",
+      "[data-book=back]",
+      "[data-nav=campaign]",
+      "[data-camp-tab=deck]",
+      "button[data-edit-scroll]",
+      "[data-learn]",
+      "[data-plan=close-scroll]",
+      "#btn-launch-battle"
+    ],
+    "build": "http://127.0.0.1:4174/assets/index-D8yJAJQv.js",
+    "growth": [
+      1800,
+      1755,
+      3
+    ],
+    "battles": [
+      "大捷\n首胜\n1-1 · 东海哨卡\n第 1 轮　·　5 / 5 名神将在阵\n出牌 1\n专属 1\n灵宝 0\n立阵 0\n护法 0\n连携 0\n孙悟空\n首通新获神将\n查看并上阵 ›\n修为\n+440\n现有 2,195\n灵玉\n+190\n现有 810\n玄鹤灵卷 ×1\n启封 ›\n演武战报\n全阵战力\n战力\n22,640\n伤害\n2,606\n承伤\n0\n"
+    ],
+    "trace": {
+      "actions": [],
+      "rings": [],
+      "audio": [
+        0.09878482669591904,
+        0.2635730803012848
+      ],
+      "width": [],
+      "texts": [],
+      "gl": 0,
+      "bgm": "audio",
+      "tracks": 2,
+      "fx": 24,
+      "ctx": "running",
+      "screen": "battle",
+      "timings": [
+        264,
+        3.1,
+        3.2,
+        40,
+        0
+      ]
+    },
+    "persisted": 1,
+    "passed": true
+  }
+}

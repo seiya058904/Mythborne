@@ -27,11 +27,11 @@ describe('研究存档的证道门槛和组合收益', () => {
     const save = buildSave(engine,{...team, treasures:['yu_jing_bottle']});
     const {events,state} = engine.createBattleState(engine.buildEndlessStage(61),save,100);
     const [yang,pangu,nuwa] = team.formation.map(id=>state.units.find(u=>u.team==='player' && u.deityId===id));
-    expect(Math.round(yang.maxHp*.08)).toBe(2358);
+    expect(Math.round(yang.maxHp*.08)).toBe(2275);
     const awards=events.filter(e=>e.type==='shield' && (e.sourceUid===nuwa.uid || e.sourceUid==='treasure'));
     expect(awards).toMatchObject([
-      {sourceUid:nuwa.uid,targetUid:pangu.uid,amount:2122},
-      {sourceUid:'treasure',targetUid:yang.uid,amount:1911},
+      {sourceUid:nuwa.uid,targetUid:pangu.uid,amount:2048},
+      {sourceUid:'treasure',targetUid:yang.uid,amount:1844},
     ]);
   });
 });

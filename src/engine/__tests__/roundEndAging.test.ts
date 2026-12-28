@@ -22,9 +22,8 @@ describe('轮末再生与跨单位护盾', () => {
       expect(playCard(state,card.uid).ok).toBe(true);
       const before = nuwa.statsShielded;
       const events = executeArenaRound(state);
-      // At 8% regeneration the hit on the first slot now consumes part
-      // of the heal before the remaining 90% share reaches Pangu.
-      const converted = ids[0]==='pangu' ? 1526 : 1504;
+      // The center absorbs the attacks, leaving Yang Jian's regeneration to overflow.
+      const converted = Math.round(Math.round(ally('yang_jian').maxHp * .08) * .9);
       const tick = events.findIndex(e => e.type==='shield' && e.targetUid===pangu.uid &&
         e.sourceUid===nuwa.uid && e.amount===converted);
       const aged = events.findIndex(e => e.type==='status' && e.targetUid===pangu.uid &&

@@ -35,7 +35,7 @@
 </p>
 
 <p align="center">
-  <sub>V7.3.0 &nbsp;·&nbsp; 32 HEROES &nbsp;·&nbsp; 24 TREASURES &nbsp;·&nbsp; 18 SCROLLS &nbsp;·&nbsp; WEBGL 2 &nbsp;·&nbsp; 简体中文</sub>
+  <sub>V7.4.0 &nbsp;·&nbsp; 32 HEROES &nbsp;·&nbsp; 24 TREASURES &nbsp;·&nbsp; 18 SCROLLS &nbsp;·&nbsp; WEBGL 2 &nbsp;·&nbsp; 简体中文</sub>
 </p>
 
 <p align="center">
@@ -87,7 +87,7 @@
 
 V7.2 retains the full-screen openings for all 32 heroes, in both forms, for signature cards and ultimates. After the title clears, the spell lands on the original card battlefield. Each attack has a distinct route. The axe strikes at the centre, spears pierce successive targets and lotus petals fan out. Health, damage and reaction cues follow the impacts. The total locks after the last effect lands. The default is automatic card play at 1×. A player can speed up, skip the introduction or select cards manually.
 
-[V7.3.0 official ratings and validation](docs/official-power.md) covers all 32 heroes. Hero cards, training previews and formation totals share one rating per fully trained, ascended hero. Equipment, scrolls, bonds and team synergies still matter. Nine high-floor presets are available. Research scores and historical win rates stay outside the game.
+[V7.4.0 official ratings and validation](docs/final-combat.txt) covers all 32 heroes. Hero cards, training previews and formation totals share one rating per fully trained, ascended hero. Equipment, scrolls, bonds and team synergies still matter. The recommendation menu includes 20 preset formations. Hongjun shares one five-tier passive with his team. Each hit that costs him HP drops one tier, so shields and positioning help him keep his piercing true damage. Research scores and historical win rates stay outside the game.
 
 From round 31, end-of-round lightning strips shields and strikes both teams. Healing declines to zero by round 39. Lightning deaths are permanent and battles end by round 50.
 
@@ -229,12 +229,12 @@ Explore the East Sea, Flaming Mountains, Heavenly Gate, Sword Array and Primordi
 3. Open **寻仙** to discover heroes and treasures. Train your favorites, then compare their ascended forms in **神将**.
 4. Return to the campaign or challenge the Endless Trial with your strongest formation.
 
-> **No account required.** A modern WebGL 2 browser keeps progress in three local slots. You can export a backup from Settings. V7.3.0 preserves the V5 three-slot format and reads earlier saves through V6.1.
+> **No account required.** A modern WebGL 2 browser keeps progress in three local slots. You can export a backup from Settings. V7.4.0 preserves the V5 three-slot format and reads earlier saves through V6.1.
 
 <p align="center">
   <a href="https://seiya058904.github.io/Mythborne/"><strong>▶ Begin Your Journey · 踏入洪荒</strong></a>
   &nbsp;·&nbsp;
-  <a href="docs/official-power.md">V7.3.0 Official Ratings</a> ·
+  <a href="docs/final-combat.txt">V7.4.0 Official Ratings</a> ·
   <a href="docs/v721.md">V7.2.1 Verification Report</a> ·
   <a href="docs/v72.md">V7.2 Playtest Report</a>
   &nbsp;·&nbsp;

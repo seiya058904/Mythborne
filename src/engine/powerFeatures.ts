@@ -1,10 +1,11 @@
+import { powerRole } from './powerRole';
 import { DEITIES } from '../data/deities';
 import { SECRET_SCROLLS } from '../data/scrolls';
 import { computeResonance, getTreasurePassiveValue, TREASURES } from '../data/treasures';
 import { computeSynergies } from './bonds';
 import { hasCard, slotsOf, type Collection } from './loadout';
 import { MAX_HEROES, MAX_RELICS, MAX_SCROLLS } from './limits';
-import { computeDeityStats } from './progression';
+import { calibratedStats } from './progression';
 import type { SaveSlotData } from '../types';
 
 export function studyFeatures(save: SaveSlotData, disabledBond?: string) {
@@ -18,7 +19,7 @@ export function studyFeatures(save: SaveSlotData, disabledBond?: string) {
   if (!heroes.length) return { offset: 0, f, empty: true };
 
   const data = heroes.map(id => {
-    const owned = save.roster[id], def = DEITIES[id], stats = computeDeityStats(owned);
+    const owned = save.roster[id], def = DEITIES[id], stats = calibratedStats(owned);
     const mass = Math.sqrt(stats.atk * stats.hp / (def.baseStats.atk * def.baseStats.hp));
     const rear = save.formation.indexOf(id) >= 3;
     return { id, owned, def, mass, rear };
@@ -40,10 +41,11 @@ export function studyFeatures(save: SaveSlotData, disabledBond?: string) {
     add('awake:' + id, owned.awakened ? share : 0);
     add('awake', owned.awakened ? share : 0);
     add('rear:' + id, rear ? share : -share);
-    add('role:' + def.role, share);
-    add('rearRole:' + def.role, rear ? share : -share);
-    if (def.role === 'tank' || def.role === 'warrior') cover += rear ? 0 : share;
-    if (def.role === 'support') sustain += share;
+    const featureRole = powerRole(id, def.role);
+    add('role:' + featureRole, share);
+    add('rearRole:' + featureRole, rear ? share : -share);
+    if (featureRole === 'tank' || featureRole === 'warrior') cover += rear ? 0 : share;
+    if (featureRole === 'support') sustain += share;
     if (def.basic.power > 0) pressure += share;
     add('skillRank', share * (owned.skillLv - 1) / 4);
   }

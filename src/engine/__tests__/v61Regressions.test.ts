@@ -88,10 +88,10 @@ describe('V6.1 Task 1: Read-only helper extraction', () => {
 describe('V6.1 Task 2: Audit bug regressions (MB-AUD-001..015)', () => {
   it('MB-AUD-001: niu_mowang shield break does NOT suppress defender sha_wujing or awakened ao_bing', () => {
     const { state, allies, foes } = makeFixture(
-      ['ao_bing', 'sha_wujing'],
+      ['sha_wujing', 'ao_bing'],
       [{ deityId: 'niu_mowang', slot: 3, level: 30, hpMult: 80, atkMult: 1.0 }],
     );
-    const [aobing, wujing] = allies;
+    const [wujing, aobing] = allies;
     const [ox] = foes;
     aobing.hp = Math.round(aobing.maxHp * 0.5);
     aobing.statuses = [];
@@ -170,7 +170,7 @@ describe('V6.1 Task 2: Audit bug regressions (MB-AUD-001..015)', () => {
     xing.rage = 0;
     add(xing, 'undying', 1, 2);
     add(xing, 'stun', 1, 1);
-    fXing.foes[0].atk = 500000;
+    fXing.foes[0].atk = xing.maxHp * 20;
     const xingEvents = executeArenaRound(fXing.state);
     expect(eventsOf(xingEvents, 'death_intercept').some((e) => e.targetUid === xing.uid)).toBe(true);
     expect(eventsOf(xingEvents, 'status').some((e) => e.targetUid === xing.uid && e.label === '断首犹战')).toBe(true);
@@ -264,8 +264,8 @@ describe('V6.1 Task 2: Audit bug regressions (MB-AUD-001..015)', () => {
     const { state, allies, foes } = makeFixture(
       ['leizhenzi'],
       [
-        { deityId: 'enemy_yaksha', slot: 3, level: 1, hpMult: 1, atkMult: 0.1 },
-        { deityId: 'enemy_yaksha', slot: 4, level: 1, hpMult: 180, atkMult: 0.1 },
+        { deityId: 'enemy_yaksha', slot: 4, level: 1, hpMult: 1, atkMult: 0.1 },
+        { deityId: 'enemy_yaksha', slot: 3, level: 1, hpMult: 180, atkMult: 0.1 },
       ],
     );
     const [lz] = allies;
@@ -478,8 +478,8 @@ describe('V6.1 Task 3 & Task 4: Balance mechanics, power calibration & copy accu
     ]);
     lj.allies[0].rage = 100;
     executeArenaRound(lj.state);
-    expect(getStatus(lj.allies[1], 'atk_up')?.value).toBe(0.24);
-    expect(getStatus(lj.allies[1], 'def_up')?.value).toBe(0.15);
+    expect(getStatus(lj.allies[1], 'atk_up')?.value).toBe(0.29);
+    expect(getStatus(lj.allies[1], 'def_up')?.value).toBe(0.18);
     expect(getStatus(lj.allies[1], 'crit_up')?.value).toBe(0.15);
     for (const foe of lj.foes) {
       expect(getStatus(foe, 'atk_down')?.value).toBe(0.14);
@@ -653,11 +653,11 @@ describe('V6.1 Task 3 & Task 4: Balance mechanics, power calibration & copy accu
     pg.statuses = pg.statuses.filter((s) => s.kind !== 'shield');
     add(pg, 'shield', 5000000);
     add(pg, 'stun', 1, 1);
-    boss.atk = 1000000; // huge raw hit absorbed by shield so shield_thorns fires and hits the 45% maxHp cap
+    boss.atk = 2500000; // huge raw hit absorbed by shield so shield_thorns fires and hits the 45% maxHp cap
     const evQk = executeArenaRound(fQk.state);
     const ref = eventsOf(evQk, 'damage').find((d) => d.sourceUid === pg.uid && d.isCounter && d.isTrue);
     expect(ref).toBeDefined();
-    expect(ref!.amount).toBe(Math.round(pg.maxHp * 0.45));
+    expect(ref!.amount).toBe(Math.min(Math.round(pg.maxHp * 0.45), Math.floor(boss.maxHp * .15)));
   });
 
   it('Jade Disc Fate, 4-0-0 resonance, Hongmeng Ruler, Merit Golden Lotus & Taiji Scroll V6.1 tuning work accurately', () => {

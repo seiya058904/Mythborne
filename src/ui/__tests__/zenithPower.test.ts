@@ -57,7 +57,7 @@ describe('实战战力展示', () => {
     for(const id of ['hongjun','luohou']){
       expect(deityPowerAxes(s,id)).toContain(id==='hongjun'?'每轮叠天道':'队友受疗减弱');
       s.roster[id] = trained(id);
-      expect(deityPowerAxes(s,id)).toContain(id==='hongjun'?'满层绝技与专属穿盾':'满血复生');
+      expect(deityPowerAxes(s,id)).toContain(id==='hongjun'?'五重必中穿盾真伤':'满血复生');
     }
   });
 

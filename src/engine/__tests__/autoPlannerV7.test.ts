@@ -125,7 +125,11 @@ describe('V7 turn decisions', () => {
     const [hero, foe] = state.units;
     hero.crit = .4;
     hero.critDmg = 2;
-    foe.hp = 292; // A plain hit does 243. The mean is higher than the target's HP.
+    const plain = structuredClone(state);
+    plain.units[0].crit = 0;
+    const hit = executeArenaRound(plain).find(e=>e.type==='damage' && e.sourceUid===hero.uid);
+    if (hit?.type!=='damage') throw Error('Missing basic hit');
+    foe.hp = Math.round(hit.amount * 1.2);
     const before = structuredClone(state);
     expect(proposed(state)).toEqual(['art_break_array']);
     expect(state).toEqual(before);
@@ -242,7 +246,7 @@ describe('V7 turn decisions', () => {
       ['fantian_yin', 'jin_jiao_scissors', 'xuanyuan_sword', 'ren_shen_branch']);
     keep(state, 'fuxi', 'hou_yi', 'sun_wukong');
     const foe = state.units[3];
-    foe.maxHp *= 2;
+    foe.maxHp *= 4;
     foe.hp = foe.maxHp;
     expect(state.hand.reduce((n, c) => n + c.cost, 0)).toBe(5);
     expect(state.spirit).toBe(4);
@@ -313,7 +317,7 @@ describe('V7 status timing on seeded endless encounters', () => {
   }
 
   it('can exchange a spare before an expensive pair without seeing the draw or discarding either play', () => {
-    const state=opening(100, 347063933,
+    const state=opening(95, 347063933,
       ['xingtian','luohou','sha_wujing','ao_bing','leizhenzi','laojun'],
       ['jin_jiao_scissors','qian_kun_ding','pangu_banner','jade_disc_fate'],
       ['art_divine_focus','art_shift_formation','array_jiuqu','art_weak_curse']);
@@ -348,25 +352,25 @@ describe('V7 status timing on seeded endless encounters', () => {
     };
   }
 
-  it('lets the monk use a basic ward, then takes the returned mark next round', () => {
+  it('uses the monk after both carries and collects every pending mark', () => {
     const round = trial(55, 947831,
-      ['pangu', 'sun_wukong', 'sha_wujing', 'tang_sanzang', 'hou_yi', 'yang_jian'],
+      ['pangu', 'sha_wujing', 'tang_sanzang', 'sun_wukong', 'hou_yi', 'yang_jian'],
       ['qian_kun_ding', 'kaiti_axe', 'xuanyuan_sword', 'chaos_bell'],
       ['array_bagua', 'art_divine_focus', 'art_battle_drum', 'guard_jinguang']);
-    round();
+    const first = round();
+    const marks = first.events.filter(e=>e.type==='status').filter(e=>e.kind==='penance' && e.applied);
+    expect(marks.length).toBeGreaterThan(0);
     const second = round();
     expect(second.held).toContain('tang_sanzang');
-    expect(second.played).not.toContain('tang_sanzang');
-    const mark = second.events.find(e => e.type === 'status' && e.kind === 'penance' && e.applied);
-    expect(mark?.type).toBe('status');
-    if (mark?.type === 'status') {
-      expect(round().events).toContainEqual(expect.objectContaining({
-        type: 'status', targetUid: mark.targetUid, kind: 'penance', applied: false,
+    expect(second.played).toEqual(['sun_wukong','hou_yi','tang_sanzang']);
+    for (const mark of marks) {
+      expect(second.events).toContainEqual(expect.objectContaining({
+        type:'status', targetUid:mark.targetUid, kind:'penance', applied:false, label:'戒印·夺气',
       }));
     }
   });
 
-  it('lets the existing fire relay run before deploying the saved treasure', () => {
+  it('uses the saved treasure after the existing fire relay resolves', () => {
     const round = trial(75, 4345,
       ['niu_mowang', 'nezha', 'zhao_gongming', 'tieshan', 'hong_haier', 'jiang_ziya'],
       ['feng_huo_banner', 'zi_jin_gourd', 'jade_disc_fate', 'annihilation_mill'],
@@ -374,11 +378,11 @@ describe('V7 status timing on seeded endless encounters', () => {
     round();
     const second = round();
     expect(second.held).toContain('annihilation_mill');
-    expect(second.played).toEqual(['jade_disc_fate', 'jiang_ziya', 'zi_jin_gourd']);
+    expect(second.played).toEqual(['jiang_ziya','jade_disc_fate','zhao_gongming']);
     for (const kind of ['tailwind', 'kindling']) {
       expect(second.events).toContainEqual(expect.objectContaining({ type: 'status', kind, applied: false }));
     }
-    expect(round().played).toEqual(['zhao_gongming','annihilation_mill']);
-    expect(round().played).toEqual(['art_battle_drum','tieshan']);
+    expect(round().played).toEqual(['annihilation_mill','array_wuxing']);
+    expect(round().played).toEqual(['art_battle_drum','nezha']);
   });
 });
