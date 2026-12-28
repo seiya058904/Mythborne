@@ -1,8 +1,14 @@
 # Mythborne V7.3.0 · 封神录
 
-## V7.3.0 性能与视听修订
+## V7.3.0 稳定性与本机交付
 
-[精修总报告](docs/flagship.md) 和 [逐次数据](docs/flagship/trials.csv) 对照正式基线 `037f116` 与上线程序 `7053f68`。版本号与下方正式战力定稿不变。连续绝技与出征等待有改善，4 倍 CPU 降速模拟横屏的自动整局仍有长帧回退，尚无实体手机结果。当前本机交付目录为 `output/flagship`，原始对照在 `output/playwright/flagship`。
+[稳定性审计](docs/stability.md) 记录对照条件、实测结果及回收清单。当前本机网页在 `dist`，离线包和回读副本在 `output/stable/delivery`。下文历史目录仅指当时的状态。旧报告的部分本机链接已失效，可先查 `output/verified-history.zip` 的索引和压缩记录。原画、音源、研究输入与独立 Git 工作树仍在原位置。
+
+后续对照可用同一份 `dist` 运行多组检查。战斗及加载脚本支持 `--gzip`，汇总脚本兼容原始和压缩数据。批量画面检查优先用 `flagship_art.py --no-shots`、`flagship_readout.py --shots 0`，再针对问题帧截图。校验发布目录用 `python scripts/package_offline.py dist`，仅在交付时指定新输出目录生成完整离线包。保留手工画廊和跨版本引用，不按目录年份批量清理。
+
+## 历史阶段 · V7.3.0 性能与视听修订
+
+[精修总报告](docs/flagship.md) 和 [逐次数据](docs/flagship/trials.csv) 对照正式基线 `037f116` 与上线程序 `7053f68`。版本号与下方正式战力定稿不变。连续绝技与出征等待有改善，4 倍 CPU 降速模拟横屏的自动整局仍有长帧回退，尚无实体手机结果。
 
 ## 正式战力定稿 · V7.3.0
 
