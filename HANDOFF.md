@@ -1,5 +1,9 @@
 # Mythborne V7.3.0 · 封神录
 
+## V7.3.0 性能与视听修订
+
+[精修总报告](docs/flagship.md) 和 [逐次数据](docs/flagship/trials.csv) 对照正式基线 `037f116` 与上线程序 `7053f68`。版本号与下方正式战力定稿不变。连续绝技与出征等待有改善，4 倍 CPU 降速模拟横屏的自动整局仍有长帧回退，尚无实体手机结果。当前本机交付目录为 `output/flagship`，原始对照在 `output/playwright/flagship`。
+
 ## 正式战力定稿 · V7.3.0
 
 [正式战力与验收](docs/official-power.md) 为当前版本。唯一正式满级证道数据在 src/engine/peakPowerCalibration.ts，成长和阵容共用。output/four 仅用于复核。以下旧榜与实验结论均为历史记录。
