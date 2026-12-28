@@ -7,12 +7,11 @@ from urllib.parse import urljoin
 from concurrent.futures import ThreadPoolExecutor
 from urllib.request import urlopen
 root=Path('output/v740')
-web=root/'web'
 url=sys.argv[1]
 live=url.startswith('https://')
 out=root/('live' if live else 'local')
 out.mkdir(exist_ok=True)
-expected=json.loads((root/'delivery/manifest.json').read_text())['source']
+expected=json.loads((root/'final/manifest.json').read_text())['source']
 def check(k):
     with urlopen(urljoin(url,k),timeout=65) as req:
         digest=sha256(req.read()).hexdigest()

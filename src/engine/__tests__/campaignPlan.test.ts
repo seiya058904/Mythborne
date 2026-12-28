@@ -251,6 +251,33 @@ describe('V6.1 实证军师荐阵（Lineup Recommender）', () => {
     expect(pureHealers.length).toBeLessThanOrEqual(1);
   });
 
+  it('refreshes the three tabs after roster, stage and loadout changes without sharing returned arrays', () => {
+    const save = createFullEndgameSave();
+    const check = (floor:number) => {
+      const stage = buildEndlessStage(floor);
+      for (const mode of ['best_owned','stage_counter','meta_top'] as const) {
+        const result = recommendLineups(save, stage, mode);
+        expect(result).toEqual(recommendLineups(structuredClone(save), stage, mode));
+        result[0].playable.formation.fill(null);
+      }
+    };
+    check(55);
+    check(55);
+    const original = save.roster.hongjun;
+    save.roster.hongjun = { ...original };
+    original.level = 1;
+    original.awakened = false;
+    check(55);
+    save.roster.hongjun.level = 1;
+    save.roster.hongjun.awakened = false;
+    delete save.roster.nuwa;
+    check(55);
+    check(205);
+    delete save.treasures.chaos_bell;
+    save.unlockedScrolls = save.unlockedScrolls.slice(1);
+    check(205);
+  });
+
   it('completes all 3 modes fast (< 15 ms) with zero live battle simulation', () => {
     const endgame = createFullEndgameSave();
     const stage = buildEndlessStage(55);

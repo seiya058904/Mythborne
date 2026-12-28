@@ -669,6 +669,22 @@ export function lineupTags(id: string, awakened = false): ReadonlySet<HeroMechan
 // Use the same peak order as the catalogue. Training is applied once below.
 const strongest = Math.max(...Object.values(PEAK_DEITY_POWER));
 
+// The three tabs score the same roster against the same opponents.
+// Keep one snapshot per roster. Gear, scrolls and loadout diffs are always live.
+const heroSnapshots = new WeakMap<SaveSlotData['roster'], {
+  key: string;
+  entries: Map<string, HeroCacheEntry>;
+}>();
+
+function heroSnapshot(s: SaveSlotData, profile: StageProfile) {
+  const key = JSON.stringify([profile, s.roster]);
+  const cached = heroSnapshots.get(s.roster);
+  if (cached?.key === key) return cached.entries;
+  const entries = buildHeroCache(s, profile);
+  heroSnapshots.set(s.roster, { key, entries });
+  return entries;
+}
+
 function buildHeroCache(s: SaveSlotData, profile: StageProfile): Map<string, HeroCacheEntry> {
   const map = new Map<string, HeroCacheEntry>();
   const ownedList = Object.values(s.roster).filter((o) => DEITIES[o.id]?.playable);
@@ -749,7 +765,7 @@ function buildHeroCache(s: SaveSlotData, profile: StageProfile): Map<string, Her
     map.set(id, {
       share, healer, readiness:value.total/referencePower,
       id,
-      owned,
+      owned: { ...owned },
       stats,
       pressure,
       growthRatio: relGrowth,
@@ -1397,7 +1413,26 @@ function optimizePlacement(
   return formation;
 }
 
+// Only the search inputs below affect the six IDs. Never expose the stored
+// array to placement, equipment selection or callers.
+const searches = new WeakMap<Map<string, HeroCacheEntry>, Map<string, string[]>>();
 function searchBestHeroTeam(
+  owned: Map<string, HeroCacheEntry>,
+  profile: StageProfile,
+  emphasis: SearchEmphasis,
+  excludeTeam?: Set<string>,
+): string[] {
+  let memo = searches.get(owned);
+  if (!memo) searches.set(owned, memo = new Map());
+  const key = emphasis + '|' + (excludeTeam ? [...excludeTeam].join(',') : '');
+  const prior = memo.get(key);
+  if (prior) return prior.slice();
+  const ids = searchRoster(owned,profile,emphasis,excludeTeam);
+  memo.set(key, ids.slice());
+  return ids;
+}
+
+function searchRoster(
   owned: Map<string, HeroCacheEntry>,
   profile: StageProfile,
   emphasis: SearchEmphasis,
@@ -2039,7 +2074,7 @@ export function recommendLineups(
   mode: RecommendationMode,
 ): LineupRecommendation[] {
   const profile = analyzeStage(st);
-  const cache = buildHeroCache(s, profile);
+  const cache = heroSnapshot(s, profile);
 
   if (mode === 'meta_top') {
     return [...FIELD_NOTES,...EMPIRICAL_META_LINEUPS].map((meta) => buildMetaRecommendation(s, st, cache, meta, profile));
