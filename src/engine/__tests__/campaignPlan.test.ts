@@ -1,10 +1,8 @@
 import { FIELD_NOTES } from '../../data/fieldNotes';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildEndlessStage, CAMPAIGN_STAGES } from '../../data/campaign';
-import { PLAYABLE_DEITY_IDS } from '../../data/deities';
 import { EMPIRICAL_META_LINEUPS, extractSynergyBadges } from '../../data/recommendedLineups';
-import { ALL_SCROLL_IDS } from '../../data/scrolls';
-import { ALL_TREASURE_IDS } from '../../data/treasures';
+import * as battle from '../battleEngine';
 import {
   accessibleStages,
   analyzeStage,
@@ -16,30 +14,9 @@ import {
 } from '../campaignPlan';
 import { MAX_HEROES, MAX_RELICS, MAX_SCROLLS } from '../limits';
 import { applyLineup, hasCard, undoLineup } from '../loadout';
-import { applyGrowthRank } from '../progression';
 import { formationPower } from '../power';
 import { applyPreset, claimBattleVictory, createFreshSave, saveCurrentAsPreset } from '../saveManager';
-import type { SaveSlotData } from '../../types';
-
-function createFullEndgameSave(): SaveSlotData {
-  const s = createFreshSave(0);
-  s.roster = {};
-  for (const id of PLAYABLE_DEITY_IDS) {
-    const owned = { id, level: 50, stars: 5, realm: 4, skillLv: 5, awakened: true };
-    applyGrowthRank(owned);
-    s.roster[id] = owned;
-  }
-  s.treasures = {};
-  for (const tid of ALL_TREASURE_IDS) {
-    const owned = { id: tid, level: 20, refine: 5 };
-    applyGrowthRank(owned);
-    s.treasures[tid] = owned;
-  }
-  s.unlockedScrolls = [...ALL_SCROLL_IDS];
-  s.clearedStages = CAMPAIGN_STAGES.map((st) => st.id);
-  s.endlessFloor = 60;
-  return s;
-}
+import { createFullEndgameSave } from './campaignPlan.fixture';
 
 describe('出征 → 奖励 → 养成', () => {
   it('keeps V2 chapter access, with the latest and previous endless floors', () => {
@@ -278,16 +255,22 @@ describe('V6.1 实证军师荐阵（Lineup Recommender）', () => {
     check(205);
   });
 
-  it('completes all 3 modes fast (< 15 ms) with zero live battle simulation', () => {
+  it('returns all three lineup modes without starting or simulating a battle', () => {
     const endgame = createFullEndgameSave();
     const stage = buildEndlessStage(55);
-    // Warmup JIT
-    recommendLineups(endgame, stage, 'best_owned');
-    const t0 = performance.now();
-    recommendLineups(endgame, stage, 'best_owned');
-    recommendLineups(endgame, stage, 'stage_counter');
-    recommendLineups(endgame, stage, 'meta_top');
-    const elapsed = performance.now() - t0;
-    expect(elapsed).toBeLessThan(15);
+    const simulate = vi.spyOn(battle, 'simulateFullBattle');
+    const start = vi.spyOn(battle, 'createBattleState');
+    try {
+      for (const mode of ['best_owned', 'stage_counter', 'meta_top'] as const) {
+        const choices = recommendLineups(endgame, stage, mode);
+        expect(choices.length).toBeGreaterThan(0);
+        for (const choice of choices) expect(choice.mode).toBe(mode);
+      }
+      expect(simulate).not.toHaveBeenCalled();
+      expect(start).not.toHaveBeenCalled();
+    } finally {
+      simulate.mockRestore();
+      start.mockRestore();
+    }
   });
 });

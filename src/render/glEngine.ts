@@ -10,6 +10,9 @@ import {
   FX_BATCH_FS,
   FX_BATCH_VS,
   POST_PROCESS_FS,
+  SCENERY_CAPACITY,
+  SCENERY_FS,
+  SCENERY_VS,
   SPRITE_FS,
   SPRITE_VS,
 } from './shaders';
@@ -330,6 +333,10 @@ export class GlEngine {
   // Programs & Cached Uniform Locations
   private progBackdrop!: WebGLProgram;
   private progSprite!: WebGLProgram;
+  private progScenery!: WebGLProgram;
+  private uScenery!: WebGLUniformLocation | null;
+  private scenery = new Float32Array(SCENERY_CAPACITY * 16);
+  private sceneryCount = 0;
   private progCards: WebGLProgram[] = [];
   private progPack!: WebGLProgram;
   private progFxBatch!: WebGLProgram;
@@ -408,6 +415,7 @@ export class GlEngine {
   private residentBytes = 0;
   private highWater = 0;
   private uploads = 0;
+  get textureUploads() { return this.uploads; }
   private effectsLoaded = false;
   private paintings: readonly CastSheet[] = [];
   private readonly paintingJobs = new Map<CastSheet,Promise<void>>();
@@ -671,6 +679,7 @@ export class GlEngine {
       [PACK_VS, PACK_FS], [FX_BATCH_VS, FX_BATCH_FS],
       [FX_BATCH_VS, CARD_REFLECTION_FS], [FULLSCREEN_VS, POST_PROCESS_FS],
       [FULLSCREEN_VS, CAMEO_FS], [SILK_VS, SILK_FS],
+      [SCENERY_VS, SCENERY_FS],
     ]);
     if (generation!==this.generation || gl.isContextLost()) return;
     this.progBackdrop = checked[0];
@@ -682,6 +691,9 @@ export class GlEngine {
     this.progPost = checked[9];
     this.progCameo = checked[10];
     this.progSilk = checked[11];
+    this.progScenery = checked[12];
+    this.assignSamplers(this.progScenery, 'u_tex');
+    this.uScenery = gl.getUniformLocation(this.progScenery, 'u_batch[0]');
 
     this.assignSamplers(this.progSprite, 'u_tex');
     this.assignSamplers(this.progPack, 'u_packTex');
@@ -1396,8 +1408,10 @@ export class GlEngine {
             await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
         }
       };
-      const compact=matchMedia('(pointer: coarse)').matches || this.initialTier==='medium';
-      const battleJobs = Array.from({length:compact?1:2},consume);
+      // Keep the serial path on software renderers. Hardware can overlap
+      // retained bitmap decodes with the next sheet's transfer.
+      const workers = this.initialTier==='medium' ? 1 : navigator.hardwareConcurrency>=6 ? 3 : 2;
+      const battleJobs = Array.from({length:workers},consume);
       // Add at most two decoders when the player opens campaign. All workers
       // consume the same queue and must settle before retrying a failed load.
       const main = Promise.allSettled([progJob,...battleJobs]);
@@ -1592,9 +1606,11 @@ export class GlEngine {
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    this.inSpriteRun = true;
-    this.drawScenery(scene, dynamic, time, sw, ox, oy, px, py, exposure);
-    this.endSpriteRun();
+    const atlas = this.textures.get(scene === 'sword_array' ? 'props_atlas' : 'scene_life');
+    if (atlas && (dynamic || scene === 'sword_array')) {
+      this.drawScenery(scene, time, sw, ox, oy, px, py, exposure, atlas);
+      this.flushScenery(atlas);
+    }
   }
 
   private endSpriteRun() {
@@ -1602,11 +1618,31 @@ export class GlEngine {
     this.spriteTexture = null;
   }
 
-  // Sprite packets and the FX stream copy both vectors before returning.
-  private sceneRect(left:number,top:number,right:number,bottom:number) {
-    const uv=this.scratchUv;
-    uv[0]=left; uv[1]=top; uv[2]=right; uv[3]=bottom;
-    return uv;
+  private scenerySprite(atlas:WebGLTexture,x:number,y:number,w:number,h:number,rot:number,
+                        left:number,top:number,right:number,bottom:number,tint:Float32Array) {
+    const r = (Math.abs(w) + Math.abs(h)) * .5 + 1;
+    if (x < -r || y < -r || x > this.width+r || y > this.height+r) return;
+    if (this.sceneryCount === SCENERY_CAPACITY) this.flushScenery(atlas);
+    const p=this.scenery, i=this.sceneryCount++ * 16;
+    p[i]=this.width; p[i+1]=this.height; p[i+2]=rot;
+    p[i+4]=x; p[i+5]=y; p[i+6]=w; p[i+7]=h;
+    p[i+8]=left; p[i+9]=top; p[i+10]=right; p[i+11]=bottom;
+    p.set(tint,i+12);
+  }
+
+  private flushScenery(atlas:WebGLTexture) {
+    const n=this.sceneryCount;
+    if (!n) return;
+    this.sceneryCount=0;
+    const gl=this.gl;
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(this.progScenery);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D,atlas);
+    gl.bindVertexArray(this.quadVao);
+    gl.uniform4fv(this.uScenery,this.scenery,0,n*16);
+    gl.drawArraysInstanced(gl.TRIANGLES,0,6,n);
   }
 
   private quadTint(r:number,g:number,b:number,a:number) {
@@ -1615,12 +1651,10 @@ export class GlEngine {
     return color;
   }
 
-  private drawScenery(scene: SceneId | 'sanctum', dynamic: boolean, time: number,
-    sw: number, ox: number, oy: number, px: number, py: number, exposure: number) {
+  private drawScenery(scene: SceneId | 'sanctum', time: number,
+    sw: number, ox: number, oy: number, px: number, py: number, exposure: number, atlas: WebGLTexture) {
     const w=this.width, h=this.height, title=scene==='sanctum';
     if (scene === 'sword_array') {
-      const tex = this.textures.get('props_atlas');
-      if (!tex) return;
       for (let i=0; i<HANGING_SWORDS.length; i++) {
         const [id] = HANGING_SWORDS[i];
         const fr = this.propFrames[id];
@@ -1629,13 +1663,11 @@ export class GlEngine {
         const sxScreen=ox+this.swordLights[4*i]*unit;
         const syScreen=oy+this.swordLights[4*i+1]*unit;
         const size=this.swordLights[4*i+2]*unit;
-        this.drawSpriteTex(tex, sxScreen, syScreen, size, size/3, Math.PI*.5+this.swordLights[4*i+3],
-          this.sceneRect(fr.u0,fr.v0,fr.u1,fr.v1), this.quadTint(.91,.85,.96,w/h < .66 ? .83 : .93), 0, false);
+        this.scenerySprite(atlas, sxScreen, syScreen, size, size/3, Math.PI*.5+this.swordLights[4*i+3],
+          fr.u0,fr.v0,fr.u1,fr.v1, this.quadTint(.91,.85,.96,w/h < .66 ? .83 : .93));
       }
       return;
     }
-    const life = this.textures.get('scene_life');
-    if (!dynamic || !life) return;
     if (scene === 'primordial_chaos') {
       for (let i = 0; i < (this.qualityTier === 'high' ? 12 : 6); i++) {
         const side = i%2 ? -1 : 1;
@@ -1644,8 +1676,8 @@ export class GlEngine {
         const by = 85 + Math.sin(i*7)*52 + Math.cos(phase*2)*12;
         const size = px * (12 + i%5*4);
         const u = (224 + i%6*48)/512;
-        this.drawSpriteTex(life, ox+bx*px, oy+by*py, size, size, phase,
-          this.sceneRect(u,.8,u+48/512,1), this.quadTint(1,1,1,.87), 0, false);
+        this.scenerySprite(atlas, ox+bx*px, oy+by*py, size, size, phase,
+          u,.8,u+48/512,1, this.quadTint(1,1,1,.87));
       }
     }
     if (title || scene === 'heaven_gate') {
@@ -1657,15 +1689,15 @@ export class GlEngine {
         const wing = (Math.floor(time * 8.5) + i * 5) % 8;
         const sy = close ? .2 : 0;
         const size = (close ? 32 : 19) * py;
-        this.drawSpriteTex(life, ox+bx*px, oy+by*py, size, size * .75, 0,
-          this.sceneRect(wing/8, sy, (wing+1)/8, sy+.2), this.quadTint(exposure, exposure, exposure, .86), 0, false);
+        this.scenerySprite(atlas, ox+bx*px, oy+by*py, size, size * .75, 0,
+          wing/8, sy, (wing+1)/8, sy+.2, this.quadTint(exposure, exposure, exposure, .86));
       }
       if (title) {
         for (const side of [-1, 1]) {
           const sx = 391 + side * (153 + Math.sin(time*.24+side)*17);
           const sy = 214 + side * 34 + Math.sin(time*.41)*4;
-          this.drawSpriteTex(life, ox+sx*px, oy+sy*py, px*112, py*42, 0,
-            this.sceneRect(side<0?0:.25,.8,side<0?.25:0,1), this.quadTint(exposure, exposure, exposure, .82), 0, false);
+          this.scenerySprite(atlas, ox+sx*px, oy+sy*py, px*112, py*42, 0,
+            side<0?0:.25,.8,side<0?.25:0,1, this.quadTint(exposure, exposure, exposure, .82));
         }
       } else {
         for (let i = 0; i < (this.qualityTier === 'high' ? 14 : 7); i++) {
@@ -1674,8 +1706,8 @@ export class GlEngine {
           const ay = 166 + (i%5)*21 + q*194 + Math.sin(q*24+i)*7;
           const size = (7 + i%5) * py;
           const u = .25 + (Math.floor(time*7+i)%6)/32;
-          this.drawSpriteTex(life, ox+ax*px, oy+ay*py, size, size, Math.sin(q*25+i)*1.6,
-            this.sceneRect(u,.8,u+1/32,.8+1/15), this.quadTint(1,1,1,Math.min(.87,q*7,(1-q)*6)), 0, false);
+          this.scenerySprite(atlas, ox+ax*px, oy+ay*py, size, size, Math.sin(q*25+i)*1.6,
+            u,.8,u+1/32,.8+1/15, this.quadTint(1,1,1,Math.min(.87,q*7,(1-q)*6)));
         }
       }
     }

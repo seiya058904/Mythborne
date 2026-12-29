@@ -337,6 +337,13 @@
   .campaign .on-stage .party-relics .relic-tools h3 { font-size:14px; line-height:1.1; white-space:nowrap; }
   .campaign .party-relics .relic-tools .attunement { max-width:none; min-height:25px; padding:0; font-size:12px; }
   .campaign .on-stage .party-relics .relic-rack { gap:3px; }
-  .campaign .on-stage .party-relics .relic-rack .relic-caption b { height:26px; line-height:13px; font-size:12px; }
+  .campaign .on-stage .party-relics .relic-rack .relic-caption b { height:auto; min-height:2lh; line-height:14px; font-size:12px; }
   .campaign .on-stage .party-relics .relic-rack button>b { font-size:12px; }
+}
+/* Recover the space around the formation before the second line hits the scroll edge. */
+@media(max-width:550px) and (max-height:545px),
+      (min-width:551px) and (max-width:959px) and (max-height:305px),
+      (min-width:960px) and (max-height:555px) {
+  .workbench.campaign .on-stage .squad-field:not(.draft) { margin-block:0; padding-block:0; }
+  .campaign .on-stage .party-relics .relic-rack { padding-top:0; }
 }

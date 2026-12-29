@@ -547,14 +547,16 @@ export class MythborneApp {
     return this.panelModPromise;
   }
 
-  private schedulePreload(): void {
+  private schedulePreload() {
     // Only one speculative module group per idle turn. Explicit navigation
     // shares its promise and can always overtake the queue.
     const connection = (navigator as Navigator & {connection?: {saveData?: boolean}}).connection;
     if(connection?.saveData)return;
+    const vault = () => this.loadVault();
+    let deferred = false;
     const jobs = [
       () => this.loadCampaign(), () => this.loadCollection(),
-      () => this.loadSettlement(), () => this.loadVault(),
+      () => this.loadSettlement(), vault,
     ];
     void this.gl.prepareBattleShaders().catch(()=>{});
     void this.loadBattle().catch(()=>{});
@@ -569,6 +571,12 @@ export class MythborneApp {
           // While the launch button is waiting for assets we still look like
           // the campaign. Leave the decoder queue to the foreground request.
           if (this.screen==='battle' || document.querySelector('#btn-launch-battle[aria-busy="true"]')) return;
+          // A slow connection can deliver this idle turn before the title
+          // even opens. Never queue the three vault sheets ahead of a fight.
+          if (jobs[0]===vault) {
+            if (this.screen==='campaign') return;
+            if (!this.gl.battleAssetsLoaded) { deferred=true; return; }
+          }
           void jobs.shift()!().catch(()=>{}).finally(next);
         };
         if ('requestIdleCallback' in window) requestIdleCallback(run,{timeout:350});
@@ -576,6 +584,7 @@ export class MythborneApp {
       });
     };
     next();
+    return () => { if (deferred) next(); };
   }
 
   public async init(onRecovery?: ConstructorParameters<typeof GlEngine>[2]): Promise<void> {
@@ -634,10 +643,11 @@ export class MythborneApp {
       document.getElementById('opening')!.append(layer);
       warmImpacts(layer);
     }
+    let resumePreload: (() => void) | undefined;
     const indexed = () => {
       this.renderUi();
       this.prepareCourt(preview);
-      this.schedulePreload();
+      resumePreload = this.schedulePreload();
     };
     try {
       await Promise.race([this.gl.loadAllAssets(indexed), restored]);
@@ -655,7 +665,8 @@ export class MythborneApp {
     const network = (navigator as Navigator & {connection?: {saveData?: boolean}}).connection;
     if (!network?.saveData) {
       const stage=nextStage(this.save);
-      void this.gl.loadBattleAssets(false,stage.scene,battlePaintings(this.save,stage)).catch(()=>{});
+      void this.gl.loadBattleAssets(false,stage.scene,battlePaintings(this.save,stage))
+        .then(resumePreload).catch(()=>{});
     }
     if (!document.hidden) {
       await Promise.race([panels, new Promise(resolve=>setTimeout(resolve,80))]);
@@ -1066,6 +1077,7 @@ export class MythborneApp {
       if (button) {
         button.disabled = true;
         button.setAttribute('aria-busy','true');
+        button.textContent = '备战中';
       }
       const hint = window.setTimeout(()=>{
         if (current()) this.showToast('正在布置战场…');
@@ -1086,6 +1098,7 @@ export class MythborneApp {
         if (button) {
           button.disabled = false;
           button.removeAttribute('aria-busy');
+          button.textContent = '出征';
         }
       }).then(loaded => {
         if (!current()) return;
@@ -1692,8 +1705,18 @@ export class MythborneApp {
       (!this.arrival.active && !this.choreo.isBusy() && !this.handFan.isCardInFlight()));
     this.gl.recordFrameMs(frameMs, canRestore);
 
-    this.updateState(dt, frameStart);
+    const uploads = this.gl.textureUploads;
+    this.updateState(dt);
     this.renderWebGL();
+    // Give the current cast first refusal on the upload budget. A long
+    // frame can jump straight past the banner's fade-in even at 1x.
+    if (this.screen==='battle' && this.battleWarmQueue[0]?.steps.length &&
+        this.modal==='none' && !this.battleResult && this.settings.battleSpeed!==3 &&
+        !this.settings.skipUltCutscene && !this.choreo.inContact &&
+        (!this.choreo.highlighting || this.choreo.activeBanner?.casterUid) &&
+        this.gl.textureUploads===uploads && performance.now()-frameStart<3) {
+      this.battleWarmQueue[0].steps.shift()!();
+    }
     if (this.showPerfHud && frameStart >= this.nextPerfUpdate) {
       this.nextPerfUpdate = frameStart + 250;
       const hud = document.getElementById('perf-hud');
@@ -1706,7 +1729,7 @@ export class MythborneApp {
     requestAnimationFrame((t) => this.loop(t));
   }
 
-  private updateState(dt: number, frameStart: number): void {
+  private updateState(dt: number): void {
     if (this.battleResult && this.resultOpaque) return;
     if (this.rite) { this.rite.tick(dt, this); return; }
     if (this.screen !== 'battle' || !this.battleState) this.fx.update(dt);
@@ -1787,18 +1810,6 @@ export class MythborneApp {
       // Accumulate snapshots during the cut-in. Resolve once, before the
       // first visible frame. Dock interlocks above still update immediately.
       if (this.hudDirty && !this.skirmishEl?.classList.contains('has-cinema')) this.syncBattleHud();
-
-      // One upload in a light frame, never while a strong hit is landing.
-      // Missing artwork keeps its normal on-demand path.
-      const warm = this.battleWarmQueue[0];
-      // The renderer may still need the current sky and portrait on the
-      // opening frame. Never compete with those uploads for the next cast.
-      const banner = this.choreo.activeBanner;
-      if (warm?.steps.length && (!banner || banner.timer < banner.maxTimer * .9) && !this.battleResult && this.modal === 'none' &&
-          playback.battleSpeed !== 3 && !playback.skipUltCutscene && !this.choreo.inContact &&
-          (!this.choreo.highlighting || this.choreo.activeBanner?.casterUid) && performance.now() - frameStart < 3) {
-        warm.steps.shift()!();
-      }
 
       // Keep all card decisions on the same planning and flight path.
       if (

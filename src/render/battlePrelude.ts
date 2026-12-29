@@ -45,7 +45,11 @@ export function drawPrelude(gl:GlEngine,b:CinematicBanner,img:HTMLImageElement|I
   if(!poses.has(id))return;
   const [realm,cell]=realmFor(id,!!b.awakened);
   const alpha=paintingOpacity(1-b.timer/b.maxTimer);
-  if(alpha<.004)return;
+  if(alpha<.004){
+    // Stage the background on the transparent lead-in, before the portrait.
+    if(b.timer===b.maxTimer)gl.warmBattleCell(realm,cell);
+    return;
+  }
   const t=reduced?.5:1-b.timer/b.maxTimer;
   const {width:w,height:h}=gl, tall=w<=h;
   const left=b.team!=='enemy', dir=left?1:-1;

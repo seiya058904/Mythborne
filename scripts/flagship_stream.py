@@ -435,28 +435,40 @@ def enter_manual(p):
     p.wait_for_function("a.screen==='battle'&&!a.arrival.active&&!a.choreo.isBusy()")
 
 
-def busy_preload(p,holds,requests):
-    """Deliver the vault's idle turn while a real launch is blocked on a sheet."""
+def busy_preload(p,holds,requests,launch):
+    """Deliver the vault's idle turn while startup or launch is blocked on a sheet."""
     def idle():
         p.wait_for_function('idleJobs.length>0')
         p.evaluate('()=>{idleJobs.shift()()}')
     for _ in range(3):
         idle()
     p.wait_for_function('idleJobs.length>0')
-    click(p,'[data-nav=campaign]')
-    click(p,'#btn-launch-battle')
-    p.wait_for_function('document.getElementById("btn-launch-battle")?.ariaBusy==="true"')
+    if launch:
+        click(p,'[data-nav=campaign]')
+        click(p,'#btn-launch-battle')
+        p.wait_for_function('document.getElementById("btn-launch-battle")?.ariaBusy==="true"')
+    else:
+        for _ in range(400):
+            if holds:
+                break
+            p.wait_for_timeout(25)
+        assert holds and not p.evaluate('g.battleAssetsLoaded')
     idle()
     p.evaluate('()=>a.vaultModPromise?.then(()=>true)')
     sheets={'skyarchive.png','caskets.png','invocations.png'}
     competed=sorted(sheets.intersection(requests))
     assert holds
     holds[0].continue_()
-    p.wait_for_function("a.screen==='battle'&&!a.arrival.active")
-    click(p,'#btn-retreat')
-    click(p,'[data-retreat]')
-    click(p,'[data-nav=packs]')
-    p.wait_for_function("a.screen==='packs'")
+    if launch:
+        p.wait_for_function("a.screen==='battle'&&!a.arrival.active")
+        click(p,'#btn-retreat')
+        click(p,'[data-retreat]')
+        click(p,'[data-nav=packs]')
+        p.wait_for_function("a.screen==='packs'")
+    elif not competed:
+        p.wait_for_function('g.battleAssetsLoaded')
+        idle()
+        p.wait_for_function('!!a.vaultMod')
     return dict(competed=competed,loaded=sorted(sheets.intersection(requests)),gl=p.evaluate('g.gl.getError()'))
 
 
@@ -501,6 +513,29 @@ def hand_interrupt(p,case):
         p.mouse.up()
         p.wait_for_function('!a.handFan.isCardInFlight()')
     return dict(before=before,rotated=rotated,interrupted=interrupted,released=released,retry=p.evaluate(read))
+
+
+def armed_hidden(p):
+    """A visibility change need not be accompanied by window blur."""
+    enter_manual(p)
+    card=p.locator('.hand-card.playable').first
+    read="""()=>({hand:a.battleState.hand.map(c=>c.uid),spirit:a.battleState.spirit,
+        played:a.battleState.cardsPlayedThisRound,armed:a.handFan.isArmed(),
+        preview:!!a.hoveredCardPreview,flight:a.handFan.isCardInFlight(),gl:g.gl.getError()})"""
+    before=p.evaluate(read)
+    card.click()
+    armed=p.evaluate(read)
+    p.evaluate("""()=>{
+        Object.defineProperty(document,'hidden',{configurable:true,value:true});
+        try { document.dispatchEvent(new Event('visibilitychange')); }
+        finally {
+          delete document.hidden;
+          document.dispatchEvent(new Event('visibilitychange'));
+        }
+    }""")
+    resumed=p.evaluate(read)
+    card.click()
+    return dict(before=before,armed=armed,resumed=resumed,retap=p.evaluate(read))
 
 
 def arc_rotate(p):
@@ -563,7 +598,7 @@ def run(browser,site,case):
     errors,holds,requests=[],[],[]
     p.on('pageerror',lambda e:errors.append(str(e)))
     p.on('request',lambda r:requests.append(r.url.split('/')[-1]))
-    if case=='busyPreload':
+    if case in ('busyPreload','idlePreload'):
         p.add_init_script('('+INITIAL.replace('saveData:true','saveData:false')+')();'+"""
           window.idleJobs=[];
           const request=window.requestIdleCallback.bind(window);
@@ -574,7 +609,7 @@ def run(browser,site,case):
         p.add_init_script('('+INITIAL+')()')
     if case=='openingLoss':
         p.add_init_script('('+DELAY_INDEX+')()')
-    if case in ('stage','swap','tab','nav','busyPreload'):
+    if case in ('stage','swap','tab','nav','busyPreload','idlePreload'):
         p.route('**/ui/brushfire.webp',lambda r:holds.append(r))
     if case=='launchLoss':
         p.route('**/ui/brushfire.webp',lambda r:r.continue_() if holds else holds.append(r))
@@ -586,10 +621,12 @@ def run(browser,site,case):
         return d
     p.wait_for_function('window.__MYTHBORNE__?.gl?.isReady()&&!document.querySelector("#opening").open')
     p.evaluate("window.a=__MYTHBORNE__;window.g=a.gl;true")
-    if case=='busyPreload':
-        d=busy_preload(p,holds,requests)
+    if case in ('busyPreload','idlePreload'):
+        d=busy_preload(p,holds,requests,case=='busyPreload')
     elif case in ('handRotate','handCapture'):
         d=hand_interrupt(p,case)
+    elif case=='armedHidden':
+        d=armed_hidden(p)
     elif case=='arcRotate':
         d=arc_rotate(p)
     elif case=='resultCache':
@@ -623,11 +660,14 @@ def run(browser,site,case):
 
 def validate(case,d):
     assert not d['errors']
-    if case=='busyPreload':
+    if case in ('busyPreload','idlePreload'):
         assert not d['competed'] and len(d['loaded'])==3 and not d['gl']
     elif case in ('handRotate','handCapture'):
         assert d['before']==d['rotated']==d['interrupted']==d['released']
         assert d['retry']['played']==1 and not d['retry']['gl']
+    elif case=='armedHidden':
+        assert d['before']==d['resumed'] and not d['before']['gl']
+        assert d['armed']==d['retap']==dict(d['before'],armed=True,preview=True)
     elif case=='arcRotate':
         assert d['samples']==[[w,h,True,True,0] for w,h in ((560,260),(280,130),(560,260))]
     elif case=='resultCache':
@@ -696,7 +736,7 @@ def main():
     parser.add_argument('out',type=Path)
     parser.add_argument('--baseline',action='store_true')
     parser.add_argument('--cases',default='stage,swap,tab,nav,saveData,double,castRetry,linkRetry,staleCast,openingLoss,launchLoss,partialLoss,panelLoss,space,swapCache,rapidReserve,'
-                        +'busyPreload,handRotate,handCapture,arcRotate,resultCache,'+','.join(RESULTS))
+                        +'busyPreload,idlePreload,handRotate,handCapture,armedHidden,arcRotate,resultCache,'+','.join(RESULTS))
     args=parser.parse_args()
     if args.out.exists():
         parser.error('Choose a fresh output path')

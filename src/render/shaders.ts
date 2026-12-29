@@ -81,6 +81,40 @@ void main() {
 }
 `;
 
+// These sprites share an atlas, blend mode and draw order. Fetch per-instance
+// transforms only in the vertex stage, leaving the material shader for FX.
+export const SCENERY_CAPACITY = 20;
+export const SCENERY_VS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec2 a_quad;
+uniform vec4 u_batch[${SCENERY_CAPACITY * 4}];
+out vec2 v_uv;
+flat out vec4 v_tint;
+void main() {
+  int i = gl_InstanceID * 4;
+  vec4 view = u_batch[i], rect = u_batch[i+1], uv = u_batch[i+2];
+  vec2 local = a_quad * rect.zw;
+  float c = cos(view.z), s = sin(view.z);
+  vec2 screen = rect.xy + vec2(local.x*c-local.y*s,local.x*s+local.y*c);
+  vec2 ndc = (screen / view.xy) * 2.0 - 1.0;
+  v_uv = mix(uv.xy,uv.zw,a_quad + .5);
+  v_tint = u_batch[i+3];
+  gl_Position = vec4(ndc.x,-ndc.y,0.,1.);
+}
+`;
+export const SCENERY_FS = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+flat in vec4 v_tint;
+uniform sampler2D u_tex;
+out vec4 fragColor;
+void main() {
+  vec4 c = texture(u_tex, v_uv);
+  if (c.a < .01) discard;
+  fragColor = c * v_tint;
+}
+`;
+
 /** 2. Textured Crisp Nearest-Neighbor Sprite, Prop & Scene Layer Shader */
 // drawSpriteTex reuses the same 8 vectors for every material. Keep the
 // sparsely changing eye landmarks out of this per-draw block.

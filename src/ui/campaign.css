@@ -211,7 +211,7 @@
   .workbench.campaign .fighter small { align-self:start; font-size:12px; }
   .workbench.campaign .on-stage .relic-rack button { flex-direction:row; font-size:12px; min-height:40px; padding:1px 2px; }
   .workbench.campaign .on-stage .relic-rack .relic-stand .artwork { width:clamp(30px,8.2vh,42px); margin-bottom:0; }
-  .workbench.campaign .on-stage .relic-caption b { height:24px; font-size:12px; line-height:12px; }
+  .workbench.campaign .on-stage .relic-caption b { height:auto; min-height:2lh; font-size:12px; line-height:14px; }
   .workbench.campaign .on-stage .relic-caption .rating { font-size:12px; }
   .workbench.campaign .relic-rack small { font-size:12px; }
   .workbench.campaign .squad-content .command-tip { margin-top:2px; font-size:11px; }

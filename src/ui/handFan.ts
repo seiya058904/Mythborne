@@ -328,7 +328,7 @@ export class HandFanController {
     },opts);
     window.addEventListener('blur',()=>this.cancel(),opts);
     document.addEventListener('visibilitychange',()=>{
-      if(document.hidden && this.drag)this.cancel();
+      if(document.hidden)this.cancel();
       this.setPaused(this.paused);
     },opts);
   }
@@ -635,11 +635,13 @@ export class HandFanController {
       el.setAttribute('aria-pressed',String(this.armed===uid));
     });
   }
-  private trace(uid:string,ready:boolean) {
+  private trace(uid:string,ready:boolean,preview?:CardPlayPreview) {
     if(!this.state)return;
-    const p=previewCardPlay(this.state,uid),r=this.getCardRect(uid);
+    const p=preview??previewCardPlay(this.state,uid);
+    if(!p.playable){this.arc.hide();return;}
+    const r=this.getCardRect(uid);
     const c=this.state.hand.find(x=>x.uid===uid);
-    if(!r||!c||!p.playable){this.arc.hide();return;}
+    if(!r||!c){this.arc.hide();return;}
     this.arc.update(r.x+r.w/2,r.y+7,this.cb.getTargetPoints(p),ready,getCardAccentHex(c));
   }
   private move(e:PointerEvent) {
@@ -662,7 +664,8 @@ export class HandFanController {
       dx-=offset*this.step;
     }
     const card=this.cards.get(g.uid)!;
-    const ready=dy<-up && e.clientY>=0 && e.clientX>=0 && e.clientX<=innerWidth && previewCardPlay(this.state,g.uid).playable;
+    const preview=previewCardPlay(this.state,g.uid);
+    const ready=dy<-up && e.clientY>=0 && e.clientX>=0 && e.clientX<=innerWidth && preview.playable;
     if(ready&&!g.ready)this.cb.onCastReadySfx();
     g.ready=ready;
     g.velocity=g.velocity*.58+.42*(e.clientX-g.last)/Math.max(8,e.timeStamp-g.time);
@@ -676,7 +679,7 @@ export class HandFanController {
     card.style.setProperty('--drag-x',`${dx}px`);
     card.style.setProperty('--drag-y',`${dy}px`);
     card.style.setProperty('--drag-turn',`${g.rotation}deg`);
-    this.trace(g.uid,ready);
+    this.trace(g.uid,ready,preview);
   }
   private release(e:PointerEvent) {
     const g=this.drag;

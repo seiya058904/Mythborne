@@ -4,6 +4,18 @@ import type { CinematicBanner } from '../choreographer';
 import type { GlEngine } from '../glEngine';
 
 describe('神将开场构图',()=>{
+  it('stages only the current sky on the transparent opening, never on exit',()=>{
+    const cells:unknown[]=[];
+    const gl={warmBattleCell(...args:unknown[]){cells.push(args);}} as unknown as GlEngine;
+    const b:CinematicBanner={deityId:'sun_wukong',awakened:true,tag:'ultimate',team:'player',
+      kicker:'',title:'',accentHex:'#fff',timer:1,maxTimer:1};
+    drawPrelude(gl,b,undefined,false);
+    expect(cells).toEqual([['omens',3]]);
+    b.timer=0;
+    drawPrelude(gl,b,undefined,false);
+    expect(cells).toHaveLength(1);
+  });
+
   it('separates the gate, divination and fire groups in either form',()=>{
     for(const lit of [false,true]) {
       const stages=['sun_wukong','xingtian','niu_mowang','fuxi','yuanshi','zhao_gongming','nezha','hong_haier'];

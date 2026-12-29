@@ -430,10 +430,20 @@ def gesture_checks(page, hit, cdp, touch):
     report = page.evaluate("""()=>{
         const bottom=document.querySelector('.squad-content').getBoundingClientRect().bottom;
         const names=[...document.querySelectorAll('.relic-caption b,.relic-rack button>b')];
+        const clipped=names.filter(n=>{
+            const range=document.createRange();
+            range.selectNodeContents(n);
+            const text=range.getBoundingClientRect(), box=n.getBoundingClientRect();
+            return !text.width || range.getClientRects().length>2 || text.bottom>bottom ||
+                text.top<box.top-1 || text.bottom>box.bottom+1 ||
+                text.left<box.left-1 || text.right>box.right+1;
+        });
         return {relicCount:names.length,
+                clippedRelics:clipped.map(n=>n.textContent),
                 relicClearance:Math.round(bottom-Math.max(...names.map(n=>n.getBoundingClientRect().bottom)))};
     }""")
     assert report['relicCount'] > 0 and report['relicClearance'] >= 0, report
+    assert not report['clippedRelics'], report
 
     def move(start, end):
         send(page, cdp, touch, 'Start', start)
@@ -636,12 +646,21 @@ def quotes(page, hit, touch):
 def rankings(page, hit, touch):
     # Compare the two visible ratings and their order to the published table.
     # The endgame file is left alone. Three heroes still need awakening in it.
-    lines = Path('docs/official-power.md').read_text(encoding='utf8').splitlines()
-    start = next(i for i, line in enumerate(lines) if line.startswith('|排名|神将|'))
-    fields = [row.strip('|').split('|') for row in lines[start:start+34]]
-    col = fields[0].index('正式战力')
-    expected = [(int(r[0]), r[1], int(r[col])) for r in fields[2:]]
-    assert len(expected) == 32
+    # The current appendix is ordered by the independent battle experiment.
+    # Compare the UI against the separate official rank column.
+    lines = Path('docs/final-combat.txt').read_text(encoding='utf8').splitlines()
+    start = next(i for i, line in enumerate(lines) if line.split()[:2] == ['实排', '正排'])
+    header = lines[start].split()
+    rank_col, name_col, value_col = (header.index(k) for k in ('正排', '神将', '战力'))
+    expected = []
+    for line in lines[start+1:]:
+        if not line.strip():
+            break
+        cells = line.split()
+        expected.append((int(cells[rank_col]), cells[name_col], int(cells[value_col].replace(',', ''))))
+    expected.sort()
+    assert [r[0] for r in expected] == list(range(1, 33))
+    assert len({r[1] for r in expected}) == 32
     save = json.loads(ENDGAME.read_bytes())
     awakened = [key for key, hero in save['roster'].items() if not hero.get('awakened')]
     for key in awakened:

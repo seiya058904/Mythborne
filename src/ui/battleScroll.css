@@ -37,6 +37,7 @@
 .action-face .artwork { width:136%; margin:-13% -18%; }
 .action-caster { position:relative; }
 .action-caster::before {
+  will-change:transform;
   content:""; position:absolute; inset:-16%;
   background:var(--aureoles) 100% 0 / 201.9% 206.2% no-repeat;
   transform:rotate(calc(35deg * var(--reach))); opacity:.9;
@@ -170,6 +171,7 @@
 }
 #action-scroll .action-path:has(u:not([hidden])) i { opacity:.2; }
 #action-scroll.major .action-caster::after {
+  will-change:transform;
   content:""; position:absolute; z-index:1; right:-.36em; bottom:-.12em;
   width:46%; aspect-ratio:1; background:var(--fanfare) var(--sigil) / 200% 300% no-repeat;
   filter:drop-shadow(0 1px 2px #04020a); transform:scale(calc(1 + .23 * var(--strike)));

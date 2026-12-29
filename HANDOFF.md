@@ -1,5 +1,7 @@
 # Mythborne V7.4.0 · 封神录
 
+[战斗、出征与恢复复测](docs/kinetic.md) 以 V7.4.0 为对照，含配对结果、未解决的长帧和两项新增回归检查。原有版本记录和离线包仍按各自版本查阅。
+
 ## V7.4.0 正式版
 
 [版本记录](docs/v740.md) · [32 将正式战力与独立实测](docs/final-combat.txt) · [规则复核](docs/final-rules.txt) · [浏览器验收](docs/final-ui.txt)。正式战力读取 src/engine/peakPowerCalibration.ts。天道共用一个层数，规则见 [天道实测](docs/dao.md)。旧研究数据只供复核。个人离线包及验收产物保存在本机 output/v740。以下为历史记录。
