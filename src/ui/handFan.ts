@@ -581,6 +581,12 @@ export class HandFanController {
       el.style.removeProperty('--spark-x');el.style.removeProperty('--spark-y');
       if(this.hover===uid && !this.armed && !this.drag) this.cancel();
     };
+    // The captured pointer owns the whole card gesture. On touch screens a
+    // fast swipe can otherwise start a browser fling that eats the next tap
+    // on an unrelated control, even when pointerdown was cancelled.
+    el.addEventListener('touchstart', e => {
+      if (this.drag?.capture === el && e.touches.length === 1 && e.cancelable) e.preventDefault();
+    }, { passive: false });
     el.onpointerdown=e=>{
       if(!this.active||this.flight||this.drag||e.button!==0||!e.isPrimary)return;
       e.preventDefault();

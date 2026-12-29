@@ -158,7 +158,24 @@ export class FxSystem {
     }
     return this._impacts;
   }
-  private particles: Particle[] = [];
+  private readonly clipDraws: FxClipInstance[] = [];
+  private readonly propDraws: PropDrawItem[] = [];
+  private readonly replies: PropDrawItem[] = [];
+  private readonly particles: Particle[] = [];
+  private readonly spare: Particle[] = [];
+
+  // One shape for every emitter. Fill every field before the next integration
+  // step and recycle in a separate stack so painter order never changes.
+  private acquireParticle(): Particle {
+    const p = this.spare.pop() ?? {
+      x: 0, y: 0, vx: 0, vy: 0, size: 0, rot: 0, vr: 0, t: 0, life: 0, gravity: 0,
+      seed: 0, color: this.particleTint, kind: 'spark', additive: false,
+    };
+    p.t = 0;
+    this.particles.push(p);
+    return p;
+  }
+
   private readonly particleTint: Particle['color'] = [0,0,0,0];
   private rings: RingFx[] = [];
   private beams: BeamFx[] = [];
@@ -237,7 +254,8 @@ export class FxSystem {
 
   public clear(): void {
     this._impacts?.clear();
-    this.particles.length = 0;
+    this.particles.length = this.spare.length = 0;
+    this.propDraws.length = this.replies.length = this.clipDraws.length = 0;
     this.rings.length = 0;
     this.beams.length = 0;
     this.slashes.length = 0;
@@ -394,22 +412,20 @@ export class FxSystem {
       const lane = streak ? (i + .17 + Math.random() * .66) / cap - .5 : 0;
       const ang = streak ? axis + lane * 2.24 : Math.random() * Math.PI * 2;
       const spd = speed * (streak ? .79 - .63 * Math.abs(lane) + Math.random() * .47 : .35 + Math.random() * .85);
-      this.particles.push({
-        x: x + (Math.random() - 0.5) * 14,
-        y: y + (Math.random() - 0.5) * 14,
-        vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - (gravity > 0 && !streak ? 45 : 0),
-        size: size * (0.7 + Math.random() * 0.65),
-        rot: streak ? ang - Math.PI * .5 : Math.random() * Math.PI * 2,
-        vr: (Math.random() - 0.5) * (streak ? 2.6 : 8),
-        t: 0,
-        life: life * (0.65 + Math.random() * 0.5),
-        gravity,
-        seed: Math.random() * 100,
-        color: tint,
-        kind,
-        additive,
-      });
+      const p = this.acquireParticle();
+      p.x = x + (Math.random() - 0.5) * 14;
+      p.y = y + (Math.random() - 0.5) * 14;
+      p.vx = Math.cos(ang) * spd;
+      p.vy = Math.sin(ang) * spd - (gravity > 0 && !streak ? 45 : 0);
+      p.size = size * (0.7 + Math.random() * 0.65);
+      p.rot = streak ? ang - Math.PI * .5 : Math.random() * Math.PI * 2;
+      p.vr = (Math.random() - 0.5) * (streak ? 2.6 : 8);
+      p.life = life * (0.65 + Math.random() * 0.5);
+      p.gravity = gravity;
+      p.seed = Math.random() * 100;
+      p.color = tint;
+      p.kind = kind;
+      p.additive = additive;
     }
   }
 
@@ -438,6 +454,7 @@ export class FxSystem {
     const perpY = dirX;
     const ang = Math.atan2(dirY, dirX);
 
+    const tint: Particle['color'] = [rgb[0], rgb[1], rgb[2], .92];
     const count = this.reducedMotion ? 1 : (kind === 'treasure' || kind === 'array' ? 4 : 3);
     for (let i = 0; i < count; i++) {
       if (this.particles.length >= MAX_PARTICLES) break;
@@ -449,22 +466,20 @@ export class FxSystem {
           : i % 2 === 0
             ? 'star'
             : 'spark';
-      this.particles.push({
-        x: x + perpX * spread - dirX * (4 + i * 3),
-        y: y + perpY * spread - dirY * (4 + i * 3),
-        vx: -dirX * backSpd + perpX * (Math.random() - 0.5) * 48,
-        vy: -dirY * backSpd + perpY * (Math.random() - 0.5) * 48,
-        size: (pKind === 'star' ? 8.5 : 6.2) * (0.75 + Math.random() * 0.45),
-        rot: ang + (Math.random() - 0.5) * 0.8,
-        vr: (Math.random() - 0.5) * 7,
-        t: 0,
-        life: 0.24 + Math.random() * 0.16,
-        gravity: -18,
-        seed: Math.random() * 100,
-        color: [rgb[0], rgb[1], rgb[2], 0.92],
-        kind: pKind,
-        additive: true,
-      });
+      const p = this.acquireParticle();
+      p.x = x + perpX * spread - dirX * (4 + i * 3);
+      p.y = y + perpY * spread - dirY * (4 + i * 3);
+      p.vx = -dirX * backSpd + perpX * (Math.random() - 0.5) * 48;
+      p.vy = -dirY * backSpd + perpY * (Math.random() - 0.5) * 48;
+      p.size = (pKind === 'star' ? 8.5 : 6.2) * (0.75 + Math.random() * 0.45);
+      p.rot = ang + (Math.random() - 0.5) * 0.8;
+      p.vr = (Math.random() - 0.5) * 7;
+      p.life = 0.24 + Math.random() * 0.16;
+      p.gravity = -18;
+      p.seed = Math.random() * 100;
+      p.color = tint;
+      p.kind = pKind;
+      p.additive = true;
     }
 
     // Subtle directional Xuanmo calligraphic ink-feibai wake (throttled cleanly to preserve legibility)
@@ -551,22 +566,20 @@ export class FxSystem {
       col = [0.85, 0.72, 1.0, 0.36];
       vy = -12 - Math.random() * 16;
     }
-    this.particles.push({
-      x: Math.random() * w,
-      y: h + 10,
-      vx,
-      vy,
-      size: 4 + Math.random() * 4,
-      rot: 0,
-      vr: 0.8,
-      t: 0,
-      life: 4.5 + Math.random() * 3.0,
-      gravity: 0,
-      seed: Math.random() * 100,
-      color: col,
-      kind: Math.random() > 0.72 ? 'star' : 'spark',
-      additive: true,
-    });
+    const p = this.acquireParticle();
+    p.x = Math.random() * w;
+    p.y = h + 10;
+    p.vx = vx;
+    p.vy = vy;
+    p.size = 4 + Math.random() * 4;
+    p.rot = 0;
+    p.vr = 0.8;
+    p.life = 4.5 + Math.random() * 3.0;
+    p.gravity = 0;
+    p.seed = Math.random() * 100;
+    p.color = col;
+    p.kind = Math.random() > 0.72 ? 'star' : 'spark';
+    p.additive = true;
   }
 
   // ============================================================================
@@ -593,22 +606,20 @@ export class FxSystem {
       const dist = h * (.41 + Math.random() * .287);
       const sin = Math.sin(ang), dx = Math.cos(ang) * dist, dy = sin * dist * .304;
       const life = .36 + Math.random() * .12;
-      this.particles.push({
-        x: x + dx,
-        y: foot + dy,
-        vx: (sin*h*.084 - dx) * PARTICLE_DRAG / (1 - Math.exp(-PARTICLE_DRAG * life)),
-        vy: -(dy + h*.22)/life - .5*gravity*life,
-        size: Math.max(4.4, h*(isExclusive?.066:.054)),
-        rot: ang,
-        vr: 6,
-        t: 0,
-        life,
-        gravity,
-        seed: Math.random() * 100,
-        color: tint,
-        kind: 'star',
-        additive: true,
-      });
+      const p = this.acquireParticle();
+      p.x = x + dx;
+      p.y = foot + dy;
+      p.vx = (sin*h*.084 - dx) * PARTICLE_DRAG / (1 - Math.exp(-PARTICLE_DRAG * life));
+      p.vy = -(dy + h*.22)/life - .5*gravity*life;
+      p.size = Math.max(4.4, h*(isExclusive?.066:.054));
+      p.rot = ang;
+      p.vr = 6;
+      p.life = life;
+      p.gravity = gravity;
+      p.seed = Math.random() * 100;
+      p.color = tint;
+      p.kind = 'star';
+      p.additive = true;
     }
   }
 
@@ -757,7 +768,10 @@ export class FxSystem {
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
         p.t += dt;
-        if (p.t >= p.life) continue;
+        if (p.t >= p.life) {
+          this.spare.push(p);
+          continue;
+        }
         p.x += p.vx * travel;
         p.vx *= decay;
         p.y += (p.vy + .5 * p.gravity * dt) * dt;
@@ -852,7 +866,8 @@ export class FxSystem {
 
   public submitOverlayFx(engine: GlEngine, time: number): void {
     // 1. OpenDuelyst CC0 animated pixel FX clips
-    const clipDraws: FxClipInstance[] = [];
+    const clipDraws = this.clipDraws;
+    clipDraws.length = 0;
     for (const c of this.clips) {
       const frames = engine.fxClips[c.clipId];
       if (!frames || frames.length === 0) continue;
@@ -869,11 +884,11 @@ export class FxSystem {
         additive: c.additive,
       });
     }
-    engine.drawFxClips(clipDraws);
+    if (clipDraws.length) engine.drawFxClips(clipDraws);
 
     // 2. Real pixel-art Weapons, Divine Avatars, Five-Colored Stones, Four Zhuxian Swords & Guardian Seals!
-    const propDraws: PropDrawItem[] = [];
-    const replies: PropDrawItem[] = [];
+    const propDraws = this.propDraws, replies = this.replies;
+    propDraws.length = replies.length = 0;
     for (const pr of this.props) {
       if (pr.delay > 0) continue;
       const rawK = Math.min(1, pr.t / Math.max(0.01, pr.life));

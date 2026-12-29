@@ -256,8 +256,12 @@ export class MythborneApp {
     this.showcaseWatcher.disconnect();
     const stand = document.getElementById('showpiece-slot');
     if (stand) this.showcaseWatcher.observe(stand);
-    if (!stand) this.showcaseBox=null;
-    else this.measureShowcase();
+    // In compact shelf mode the stage is display:none. Its observer will
+    // deliver the new size on reveal. Avoid flushing a hidden dossier.
+    if (!stand || (this.screen === 'roster' || this.screen === 'treasures') &&
+        this.book?.shelfOnly) {
+      this.showcaseBox = null;
+    } else this.measureShowcase();
   }
   private inspectTiltX = 0;
   private inspectTiltY = 0;
@@ -322,6 +326,7 @@ export class MythborneApp {
   // Frame loop & reusable scratch buffers (P2-1)
   private time = 0;
   private lastRaf = 0;
+  private readonly nextFrame = (now: number) => this.loop(now);
   private ambientTimer = 0;
   public coldStartMs = 0;
   private bootT0 = performance.now();
@@ -674,7 +679,7 @@ export class MythborneApp {
     }
     this.coldStartMs = Math.round(performance.now() - this.bootT0);
     this.lastRaf = performance.now();
-    requestAnimationFrame((now) => this.loop(now));
+    requestAnimationFrame(this.nextFrame);
   }
 
   /** Chrome builds the paint programs for bronze trim, relief and lacquer on
@@ -1692,7 +1697,7 @@ export class MythborneApp {
 
     if (!this.gl.isReady() || document.hidden) {
       this.lastRaf=0;
-      requestAnimationFrame(t => this.loop(t));
+      requestAnimationFrame(this.nextFrame);
       return;
     }
     const frameStart = performance.now();
@@ -1726,7 +1731,7 @@ export class MythborneApp {
       }
     }
 
-    requestAnimationFrame((t) => this.loop(t));
+    requestAnimationFrame(this.nextFrame);
   }
 
   private updateState(dt: number): void {

@@ -272,6 +272,12 @@
 .stat-line.treasure b { margin-left:.2em; }
 .reading .caption { margin:13px 0 3px; color:var(--pale); font-size:var(--small); }
 .capability { padding:13px 0; border-bottom:1px solid var(--hair); }
+@media (max-width:900px), (max-height:555px) and (orientation:landscape) {
+  .dossier .reading > .capability {
+    content-visibility:auto;
+    contain-intrinsic-block-size:auto 7em;
+  }
+}
 .capability h4 { display:flex; align-items:center; gap:.45em; flex-wrap:wrap; font-size:1.08em; color:var(--silk); }
 .capability h4 em { font-style:normal; font-size:var(--small); color:var(--gold); border:1px solid var(--edge); background:#8565271f; padding:0 .32em; }
 .capability h4 small { margin-left:auto; font-weight:400; }

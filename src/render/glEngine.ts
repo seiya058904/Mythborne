@@ -629,6 +629,24 @@ export class GlEngine {
         programs.some(p => !gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR))) {
         await new Promise<void>(resolve => setTimeout(resolve, 15));
       }
+      // Link completion does not cover other work queued behind this batch.
+      // The first uniform lookup can still stall the UI until it drains.
+      // Poll only during setup, with a short fallback for stalled drivers.
+      if (generation === this.generation && !gl.isContextLost()) {
+        const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        if (fence) {
+          const deadline = Math.min(until, performance.now() + 500);
+          try {
+            gl.flush();
+            while (generation === this.generation && !gl.isContextLost() && performance.now() < deadline &&
+              gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
+              await new Promise<void>(resolve => setTimeout(resolve, 4));
+            }
+          } finally {
+            if (generation === this.generation) gl.deleteSync(fence);
+          }
+        }
+      }
     }
     if (generation!==this.generation || gl.isContextLost()) return [];
     // A batch is installed atomically. If a link fails, release its peers
@@ -1397,6 +1415,15 @@ export class GlEngine {
           queue.push([key, `./assets/ui/${key}.png`]);
         }
       }
+      // Keep the first six effects ahead of weapon resizing to avoid
+      // competing with the formation's first paint. Overlap the two
+      // resizes with the remaining bitmap decodes on hardware renderers.
+      if (this.initialTier === 'high') {
+        const tail = queue.splice(6);
+        const weapon = (key: string) => Number(bs.armourySheets.some(sheet => sheet === key));
+        tail.sort(([a],[b]) => weapon(b) - weapon(a));
+        queue.push(...tail);
+      }
       // Bound simultaneous decodes and spread atlas uploads over frames.
       const consume = async () => {
         while(queue.length && !this.contextLost && this.generation===generation){
@@ -1512,7 +1539,59 @@ export class GlEngine {
       this.gallery.draw(this.canvas,this.gl,this.textures,this.cardFrames,time,dialog,this.qualityTier==='low');
   }
 
+  // These bindings are local to one synchronous pass. Gallery rendering,
+  // asynchronous setup and context restoration can all change the GL state
+  // between frames. Never read it back from the driver on the draw path.
+  private program?: WebGLProgram;
+  private geometry?: WebGLVertexArrayObject | null;
+  private blendSrc = -1;
+  private blendDst = -1;
+  private textureUnit = -1;
+
+  private resetBindings() {
+    this.program = this.geometry = undefined;
+    this.blendSrc = this.blendDst = this.textureUnit = -1;
+  }
+
+  private use(program: WebGLProgram) {
+    if (this.program === program) return;
+    this.gl.useProgram(program);
+    this.program = program;
+  }
+
+  private mesh(vao: WebGLVertexArrayObject | null) {
+    if (this.geometry === vao) return;
+    this.gl.bindVertexArray(vao);
+    this.geometry = vao;
+  }
+
+  private blend(src = 0, dst = 0) {
+    if (this.blendSrc === src && this.blendDst === dst) return;
+    const gl = this.gl;
+    if (!src) gl.disable(gl.BLEND);
+    else {
+      if (this.blendSrc <= 0) gl.enable(gl.BLEND);
+      gl.blendFunc(src, dst);
+    }
+    this.blendSrc = src;
+    this.blendDst = dst;
+  }
+
+  private selectTexture(unit: number) {
+    if (this.textureUnit === unit) return;
+    this.gl.activeTexture(unit);
+    this.textureUnit = unit;
+  }
+
+  /** Procedural overlays draw from gl_VertexID on the same context. */
+  public useOverlay(program: WebGLProgram, additive: boolean) {
+    this.use(program);
+    this.mesh(null);
+    this.blend(this.gl.SRC_ALPHA, additive ? this.gl.ONE : this.gl.ONE_MINUS_SRC_ALPHA);
+  }
+
   public beginScenePass(): void {
+    this.resetBindings();
     this.worldScale = 1;
     this.worldX = this.worldY = 0;
     const gl = this.gl;
@@ -1564,14 +1643,14 @@ export class GlEngine {
     const my = limit(horizon + dy + pointerY * 8, (sh - h) * .5);
     const px = sw / 768, py = sh / 432;
     const ox = (w-sw)*.5+x, oy = (h-sh)*.5+y;
-    gl.disable(gl.BLEND);
-    gl.bindVertexArray(null);
-    gl.useProgram(prog);
-    gl.activeTexture(gl.TEXTURE0);
+    this.blend();
+    this.mesh(null);
+    this.use(prog);
+    this.selectTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, far);
-    gl.activeTexture(gl.TEXTURE1);
+    this.selectTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, mid);
-    gl.activeTexture(gl.TEXTURE2);
+    this.selectTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, ink);
     gl.uniform4f(u.u_farRect, ((sw-w)*.5 - x)/sw, ((sh-h)*.5 - y)/sh, w/sw, h/sh);
     this.groundRect[0]=((sw-w)*.5 - mx)/sw;
@@ -1635,12 +1714,11 @@ export class GlEngine {
     if (!n) return;
     this.sceneryCount=0;
     const gl=this.gl;
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-    gl.useProgram(this.progScenery);
-    gl.activeTexture(gl.TEXTURE0);
+    this.blend(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+    this.use(this.progScenery);
+    this.selectTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D,atlas);
-    gl.bindVertexArray(this.quadVao);
+    this.mesh(this.quadVao);
     gl.uniform4fv(this.uScenery,this.scenery,0,n*16);
     gl.drawArraysInstanced(gl.TRIANGLES,0,6,n);
   }
@@ -1850,8 +1928,6 @@ export class GlEngine {
   // Only reuse bindings within contiguous, synchronous sprite loops.
   // Other passes (including silk and gallery) own their own GL state.
   private spriteTexture: WebGLTexture | null = null;
-  private spriteAdd = false;
-  private spriteStrip = false;
   private readonly spritePacket = new Float32Array(32);
   private inSpriteRun = false;
 
@@ -1888,21 +1964,12 @@ export class GlEngine {
       const r = (Math.abs(w) + Math.abs(h)) * .5 + 1;
       if (x < -r || y < -r || x > this.width+r || y > this.height+r) return;
     }
-    if (!this.spriteTexture) {
-      gl.enable(gl.BLEND);
-      gl.useProgram(this.progSprite);
-      gl.activeTexture(gl.TEXTURE0);
-    }
-    if (!this.spriteTexture || this.spriteAdd !== additive)
-      gl.blendFunc(gl.SRC_ALPHA, additive ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
-    if (!this.spriteTexture || this.spriteStrip !== strip)
-      gl.bindVertexArray(strip ? this.stripVao : this.quadVao);
+    this.use(this.progSprite);
+    this.selectTexture(gl.TEXTURE0);
+    this.blend(gl.SRC_ALPHA, additive ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
+    this.mesh(strip ? this.stripVao : this.quadVao);
     if (this.spriteTexture !== tex) gl.bindTexture(gl.TEXTURE_2D, tex);
-    if (this.inSpriteRun) {
-      this.spriteTexture = tex;
-      this.spriteAdd = additive;
-      this.spriteStrip = strip;
-    }
+    if (this.inSpriteRun) this.spriteTexture = tex;
     // One upload for both stages. Material 0 does not read splines
     // or lids. The following material always owns its own optional data.
     const p = this.spritePacket;
@@ -1931,6 +1998,7 @@ export class GlEngine {
 
   public beginCoveredPainting(sheet:BattleSheet,cell:number): boolean {
     if (!this.resident(sheet,cell)) return false;
+    this.resetBindings();
     const gl=this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     gl.viewport(0,0,this.canvas.width,this.canvas.height);
@@ -2214,14 +2282,14 @@ export class GlEngine {
       const ground = this.resident(`scene_${scene}_ink`);
       if (ground) {
         const u = this.uReflection;
-        gl.useProgram(this.progReflection);
-        gl.activeTexture(gl.TEXTURE0);
+        this.use(this.progReflection);
+        this.selectTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, deityAtlas);
-        gl.activeTexture(gl.TEXTURE2);
+        this.selectTexture(gl.TEXTURE2);
         gl.bindTexture(gl.TEXTURE_2D, this.textures.get('cards_prime_atlas') ?? deityAtlas);
         const art = this.cardFrames.sun_wukong;
         gl.uniform2f(u.u_artSize, art.w, art.h);
-        gl.activeTexture(gl.TEXTURE1);
+        this.selectTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, ground);
         gl.uniform4fv(u.u_groundRect, this.groundRect);
         gl.uniform2f(u.u_fbo, this.fboW, this.fboH);
@@ -2231,9 +2299,8 @@ export class GlEngine {
       this.fxCountAdd = 0;
     }
 
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.bindVertexArray(this.quadVao);
+    this.blend(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    this.mesh(this.quadVao);
     const stageLight = scene ? STAGE_LIGHT[scene === 'sanctum' ? 'east_sea' : scene] : null;
     const reduced = this.settings.reducedMotion ? 1.0 : 0.0;
 
@@ -2257,7 +2324,7 @@ export class GlEngine {
       if (boundKind !== kind) {
         boundKind = kind;
         u = this.uCards[kind];
-        gl.useProgram(this.progCards[kind]);
+        this.use(this.progCards[kind]);
         gl.uniform2f(u.u_res, this.width, this.height);
         gl.uniform1f(u.u_time, time);
         gl.uniform1f(u.u_reducedMotion, reduced);
@@ -2268,9 +2335,9 @@ export class GlEngine {
         if (kind === 2) {
           if (!backBound) {
             backBound = true;
-            gl.activeTexture(gl.TEXTURE2);
+            this.selectTexture(gl.TEXTURE2);
             gl.bindTexture(gl.TEXTURE_2D, back);
-            gl.activeTexture(gl.TEXTURE3);
+            this.selectTexture(gl.TEXTURE3);
             gl.bindTexture(gl.TEXTURE_2D, backMask);
           }
         }
@@ -2282,9 +2349,9 @@ export class GlEngine {
         const srcKey = wantTreasure ? 'treasures' : fr.sheet ?? 'cards';
         if (boundSource !== srcKey) {
           boundSource = srcKey;
-          gl.activeTexture(gl.TEXTURE0);
+          this.selectTexture(gl.TEXTURE0);
           gl.bindTexture(gl.TEXTURE_2D, this.textures.get(srcKey+'_atlas') ?? deityAtlas);
-          gl.activeTexture(gl.TEXTURE1);
+          this.selectTexture(gl.TEXTURE1);
           gl.bindTexture(gl.TEXTURE_2D, this.textures.get(srcKey+'_mask_atlas') ?? deityMask);
         }
       }
@@ -2320,10 +2387,9 @@ export class GlEngine {
     if (!this.ready || packs.length === 0) return;
     const gl = this.gl;
     const u = this.uPack;
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.useProgram(this.progPack);
-    gl.bindVertexArray(null);
+    this.blend(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    this.use(this.progPack);
+    this.mesh(null);
     gl.uniform2f(u.u_res, this.width, this.height);
     gl.uniform1f(u.u_time, time);
     gl.uniform1i(u.u_reducedMotion, this.settings.reducedMotion ? 1 : 0);
@@ -2332,7 +2398,7 @@ export class GlEngine {
       const vault=p.tierKey.startsWith('vault_');
       const tex=this.resident(vault?'caskets':'invocations') ?? (p.x < -200 ? this.textures.get('card_back') : undefined);
       if(!tex) continue;
-      gl.activeTexture(gl.TEXTURE0);
+      this.selectTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D,tex);
       gl.uniform2f(u.u_pos, p.x, p.y);
       gl.uniform2f(u.u_size, p.w, p.h);
@@ -2415,19 +2481,17 @@ export class GlEngine {
     const count = additive ? this.fxCountAdd : this.fxCountMix;
     if (count === 0) return;
     const gl = this.gl;
-    gl.enable(gl.BLEND);
-    if (additive) gl.blendFunc(gl.ONE, gl.ONE);
-    else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.blend(gl.ONE, additive ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
 
     const runLen = additive ? this.fxRunAddLen : this.fxRunMixLen;
     const bands = additive ? this.fxRunsAddBand : this.fxRunsMixBand;
     const counts = additive ? this.fxRunsAddCount : this.fxRunsMixCount;
     if (runLen === 1 && (bands[0] === 0 || !this.battleProgramsReady)) {
-      gl.useProgram(this.progFxBatch);
+      this.use(this.progFxBatch);
       this.submitInstances(time, additive, this.uFxBatch);
       return;
     }
-    gl.bindVertexArray(this.fxVao);
+    this.mesh(this.fxVao);
     const data = additive ? this.fxAdd : this.fxMix;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.fxInstanceBuffer);
     let start = 0;
@@ -2442,7 +2506,7 @@ export class GlEngine {
         : (this.uFxBattle[band - 1] ?? this.uFxBatch);
       if (prog !== lastProg) {
         lastProg = prog;
-        gl.useProgram(prog);
+        this.use(prog);
         this.setFxFrame(u, time);
       }
       const len = counts[r];
@@ -2450,19 +2514,17 @@ export class GlEngine {
       start += len * 12;
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, len);
     }
-    gl.bindVertexArray(null);
   }
 
   private submitInstances(time: number, additive: boolean, u: FxBatchUniforms): void {
     const gl = this.gl;
     const count = additive ? this.fxCountAdd : this.fxCountMix;
-    gl.bindVertexArray(this.fxVao);
+    this.mesh(this.fxVao);
     this.setFxFrame(u, time);
 
     gl.bindBuffer(gl.ARRAY_BUFFER, this.fxInstanceBuffer);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, additive ? this.fxAdd : this.fxMix, 0, count * 12);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
-    gl.bindVertexArray(null);
   }
 
   // ================= POST-PROCESS PASS =================
@@ -2478,8 +2540,8 @@ export class GlEngine {
     const u = this.uPost;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    gl.disable(gl.BLEND);
-    gl.useProgram(this.progPost);
+    this.blend();
+    this.use(this.progPost);
 
     this.waveVecs.fill(0);
     let activeWaves = 0;
@@ -2494,7 +2556,7 @@ export class GlEngine {
 
     const noPostActive = activeWaves === 0 && radialStrength <= 0.005 && screenFlash <= 0.005;
 
-    gl.activeTexture(gl.TEXTURE0);
+    this.selectTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.sceneTex);
     const wantLinear = !noPostActive;
     if (wantLinear !== this.fboFilterLinear) {
@@ -2520,7 +2582,7 @@ export class GlEngine {
     }
     gl.uniform1f(u.u_noPost, noPostActive ? 1.0 : 0.0);
 
-    gl.bindVertexArray(null);
+    this.mesh(null);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 

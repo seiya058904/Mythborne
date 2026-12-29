@@ -1278,7 +1278,10 @@ export class BattlePresentation {
         number.burst || force && (cover?.stack || number.response || number.follow)) &&
         !number.pin && !slot && cover && geomSlot){
       const foot=geomSlot.y+cover.unitH*.5;
-      const top=Math.max(this.headerBottom+4,foot-cover.pitch+9);
+      // In short landscape, a follow-up below a critical hit needs a
+      // little more of the gap above its card to clear the HP strip.
+      const gap = cover.split && height <= 360 && number.follow && major ? 3 : 9;
+      const top=Math.max(this.headerBottom+4,foot-cover.pitch+gap);
       const bottom=foot-(shortRank?17:cover.short?24:cover.stack?25:Math.max(34,cover.unitH*.23));
       const room=bottom-top;
       if(room>=42 || shortRank && room>=24) {
@@ -1404,11 +1407,18 @@ export class BattlePresentation {
       if(score<best){best=score;x=vx;y=vy;}
       if(best===0)break;
     }
-    if(number.captionTeam && number.pin && cover?.split) {
+    // Leave the centre seal readable when an array collapses. The
+    // unanchored penalty is a formation-wide message, not a unit tag.
+    if (minor && !number.pin && !target && narrow && width <= 800 && text.length >= 10 &&
+        el.classList.contains('ft-status')) {
+      y = Math.max(floor, y - Math.min(21, height * .023));
+    } else if(number.captionTeam && number.pin && cover?.split) {
       // In landscape the space between ranks belongs to the lower status
       // seals. The open sky above each side stays clear during camera motion.
       x=number.pin.world.x;
-      y=Math.max(cover.top+h*.5+4,(cover.top+cover.arenaTop)*.5);
+      // On short fields the first row's healing label rises into this band.
+      const low = height <= 360;
+      y=Math.max(cover.top+h*.5+(low?1:4),(cover.top+cover.arenaTop)*.5-(low?8:0));
     } else if(number.captionTeam==='enemy' && number.pin && cover && !number.raiseOverWeapon) {
       const row=cover.coordinates('enemy',4);
       const middle=(row.y+cover.coordinates('player',1).y)/2;

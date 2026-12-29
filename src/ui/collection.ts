@@ -92,6 +92,10 @@ export class CollectionView {
   private targetLevel=0;
   private last: Partial<Record<Collection,string>> = {};
 
+  get shelfOnly() {
+    return !this.room && !this.compactDetail && compact();
+  }
+
   public unmount() {
     this.ledgerResize?.disconnect();
     this.ledgerResize=undefined;

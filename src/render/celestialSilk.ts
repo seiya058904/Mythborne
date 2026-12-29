@@ -156,10 +156,7 @@ function weave(engine:GlEngine) {
   engine.canvas.addEventListener('webglcontextlost',()=>looms.delete(engine),{once:true});
   return (x:number,y:number,size:number,time:number,alpha:number,curve?:Float32Array,
       width=0,tint:SilkColor=marigold,phase=0,breath=1,twist=0,orbit=false,nacre=false)=>{
-    gl.useProgram(program);
-    gl.bindVertexArray(null);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA,curve?gl.ONE_MINUS_SRC_ALPHA:gl.ONE);
+    engine.useOverlay(program, !curve);
     gl.uniform2f(res,engine.width,engine.height);
     gl.uniform4f(origin,x,y,size,width);
     gl.uniform4f(silk,...tint,alpha);

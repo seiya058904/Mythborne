@@ -410,6 +410,50 @@ def edges(page, hit, cdp, touch, narrow=False):
     return dict(count=count, misses=misses, unlit=unlit, moved=moved)
 
 
+def quick_drag(page, hit, cdp):
+    """Test a native tap after a fast touch gesture, without a fallback click."""
+    page.evaluate("""()=>{
+      const start=a.startBattle.bind(a);
+      a.startBattle=stage=>start(stage,2719);
+      a.setAutoPlay(false);
+    }""")
+    hit('[data-nav=campaign]')
+    hit('#btn-launch-battle')
+    idle = "a.screen==='battle'&&!a.arrival.active&&!a.choreo.isBusy()&&!a.handFan.isCardInFlight()"
+    page.wait_for_function(idle)
+    page.wait_for_timeout(600)
+    page.evaluate("""()=>{
+      window.warRoomEvents=[];
+      for(const type of ['pointerdown','pointerup','click']){
+        document.addEventListener(type,e=>{
+          if(e.target.closest('#btn-war-room'))warRoomEvents.push([type,e.isTrusted]);
+        },true);
+      }
+    }""")
+    before = page.evaluate('a.battleState.hand.map(c=>c.uid)')
+    for end in ('Cancel', 'End'):
+        x, y = point(page, '.hand-card.playable')
+        send(page, cdp, True, 'Start', (x, y))
+        for i in range(1, 7):
+            send(page, cdp, True, 'Move', (x, y - 18*i))
+        assert page.locator('.hand-card.cast-ready').count() == 1
+        send(page, cdp, True, end, (x, y - 108))
+        if end == 'Cancel':
+            assert page.evaluate('a.battleState.hand.map(c=>c.uid)') == before
+            assert page.evaluate('!a.handFan.isArmed() && !a.battleState.cardsPlayedThisRound')
+    page.wait_for_function(idle + "&&a.battleState.cardsPlayedThisRound===1")
+    hit('#btn-war-room')
+    page.wait_for_timeout(250)
+    data = page.evaluate("""()=>({events:warRoomEvents, modal:a.modal,
+      played:a.battleState.cardsPlayedThisRound, paused:a.battleTime})""")
+    assert data['modal'] == 'orders' and data['played'] == 1, data
+    assert data['events'] == [[event, True] for event in ('pointerdown','pointerup','click')], data
+    page.wait_for_timeout(120)
+    assert page.evaluate('a.battleTime') == data['paused']
+    hit('[data-close-modal]')
+    return data
+
+
 def gesture_checks(page, hit, cdp, touch):
     hit('[data-nav=campaign]')
     page.wait_for_function('a.screen==="campaign" && a.gl.battleAssetsLoaded')
@@ -697,7 +741,9 @@ def scenarios(args, builds):
             for repeat in range(passes):
                 for name, tree in (reversed(builds) if repeat % 2 else builds):
                     # Regression guards cover interactions missing from the release.
-                    if name == 'base' and suite in ('gestures', 'pending'):
+                    if suite == 'quickDrag' and width >= 960:
+                        continue
+                    if name == 'base' and suite in ('gestures', 'pending', 'quickDrag'):
                         continue
                     yield name, tree, width, suite, repeat+1
                     if suite == 'edges' and width >= 960:
@@ -725,6 +771,8 @@ def run_suite(suite, page, hit, cdp, touch, candidate):
         return quotes(page, hit, touch)
     if suite == 'pending':
         return pending(page, hit, cdp, touch)
+    if suite == 'quickDrag':
+        return quick_drag(page, hit, cdp)
     return gesture_checks(page, hit, cdp, touch)
 
 
@@ -734,7 +782,7 @@ def main():
     parser.add_argument('--base', type=Path)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--widths', type=int, nargs='+', choices=tuple(HEIGHT), default=[390, 844, 1440])
-    suites = ('browse', 'grow', 'retention', 'edges', 'quotes', 'gestures', 'pending', 'rankings')
+    suites = ('browse', 'grow', 'retention', 'edges', 'quotes', 'gestures', 'pending', 'rankings', 'quickDrag')
     parser.add_argument('--suites', nargs='+', choices=suites, default=suites)
     parser.add_argument('--passes', type=int, default=1, help='Alternate build order for browse and grow')
     parser.add_argument('--calm', action='store_true', help='Emulate system reduced motion')

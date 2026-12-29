@@ -30,6 +30,10 @@
 @media (orientation:portrait) {
   .skirmish.focusing .battle-edict { top:80.6%; }
 }
+@media (orientation:portrait) and (width < 380px) {
+  /* A two-line edict needs to clear the live total below the formation. */
+  .skirmish.focusing:has(#action-scroll.has-total:not([hidden])) .battle-edict { top:76%; }
+}
 /* All movement is evaluated on the action clock, including the glyphs.
    The two controls for speed and pause stay on screen during an ultimate. */
 /* Hide the whole composited plate layer without inheriting visibility

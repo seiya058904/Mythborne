@@ -106,6 +106,24 @@ describe('Stopped-clock particles',()=>{
     expect(paint(fx)).toEqual([]);
   });
 
+  it('starts a recycled burst with the same motion and tint as a fresh one',()=>{
+    vi.spyOn(Math,'random').mockReturnValue(.41);
+    const pooled = sparks(), fresh = new FxSystem();
+    pooled.update(2);
+    expect(paint(pooled)).toEqual([]);
+    for (const fx of [pooled, fresh]) {
+      fx.spawnSparks(17,95,4,[.25,.6,.33,.92],78,11,.8,-92,'streak',false,.74);
+      fx.spawnAmbientMote(844,390,'east_sea');
+    }
+    for (const dt of [.022,.115,.21,.64]) {
+      pooled.update(dt);
+      fresh.update(dt);
+      const rows = paint(fresh);
+      expect(rows.length).toBeGreaterThan(0);
+      expect(paint(pooled)).toEqual(rows);
+    }
+  });
+
   it('drives a spread along the sampled stroke and honours the reduced and turbo paths',()=>{
     vi.spyOn(Math,'random').mockReturnValue(.5);
     const fx=new FxSystem();

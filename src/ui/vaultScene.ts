@@ -64,9 +64,7 @@ function press(engine:GlEngine) {
     pulse=gl.getUniformLocation(p,'pulse'),tone=gl.getUniformLocation(p,'tone');
   engine.canvas.addEventListener('webglcontextlost',()=>lights.delete(engine),{once:true});
   return (x:number,y:number,h:number,t:number,color:SilkColor,flame:number,charge:number,rim:number)=>{
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
-    gl.useProgram(p); gl.bindVertexArray(null);
+    engine.useOverlay(p, true);
     gl.uniform2f(res,engine.width,engine.height);
     gl.uniform4f(frame,x,y,h,0);
     gl.uniform4f(pulse,t,flame,charge,rim); gl.uniform3fv(tone,color);
