@@ -32,29 +32,23 @@
 }
 @media (orientation:portrait) and (width < 380px) {
   /* A two-line edict needs to clear the live total below the formation. */
-  .skirmish.focusing:has(#action-scroll.has-total:not([hidden])) .battle-edict { top:76%; }
+  .skirmish.focusing.scroll-has-total .battle-edict { top:76%; }
 }
 /* All movement is evaluated on the action clock, including the glyphs.
    The two controls for speed and pause stay on screen during an ultimate. */
-/* Hide the whole composited plate layer without inheriting visibility
-   through every status, glyph and track. Keep hidden buttons unfocusable. */
-@supports (interactivity: inert) {
-  .skirmish.has-cinema > #battle-units-layer { opacity:0; interactivity:inert; }
+/* Hide composited HUD layers with non-inherited opacity only (interactivity/
+   pointer-events/visibility all inherit and force Blink to restyle ~250
+   descendant nodes on every cut-in). Clicks during cut-ins are guarded in JS. */
+.skirmish.has-cinema > :is(#battle-units-layer,#battle-intent-layer,#action-scroll,.war-wing,.compact-wing,.battle-hand-dock:not(.arena-executing)),
+.skirmish.has-cinema > .war-court > .battle-heading > :is(.battle-stage-title,#battle-round-pill),
+.skirmish.has-cinema > .war-court > .boss-top-banner {
+  opacity:0; transition:none;
 }
-@supports not (interactivity: inert) {
-  .skirmish.has-cinema > #battle-units-layer { visibility:hidden; }
-}
-.skirmish.has-cinema > :is(#battle-intent-layer,#action-scroll,.war-wing,.compact-wing,.battle-hand-dock:not(.arena-executing)) {
-  visibility: hidden;
-}
-.skirmish.battle-hud.has-cinema .war-court {
+.skirmish.battle-hud.has-cinema > .war-court {
   /* Keep icon contrast in the backdrop. Filtering these two controls
      separately stalls the first cut-in and the return to the arena. */
   background:linear-gradient(#080614ba, #08061459 54%, transparent);
   box-shadow:none;
-}
-.skirmish.has-cinema :is(.battle-stage-title,#battle-round-pill,.boss-top-banner) {
-  visibility: hidden;
 }
 .cinema {
   position: absolute; inset: 0; overflow: hidden;
@@ -142,7 +136,7 @@
 .skirmish:not(.split,.focusing) .battle-unit-ov.enemy.contact-target:not(.has-responded,.plate-crossed) .bu-plate {
   opacity: .34;
 }
-.skirmish.focusing .battle-unit-ov.out-of-focus:not(.has-responded) { visibility:hidden; }
+.skirmish.focusing .battle-unit-ov.out-of-focus:not(.has-responded) { opacity:0; transition:none; }
 .skirmish.focusing .battle-unit-ov.has-responded:not(.is-gone) { opacity: 1; }
 /* Make room for a held hit and its breakdown, while preserving both
    status counts. The complete names return as the numbers lift out. */

@@ -54,6 +54,10 @@ export function animateTitle(root: Element) {
   const letters = Array.from(root.querySelectorAll<HTMLElement>('[data-glyph]'), el => el.style);
   const dir = root.classList.contains('from-east') ? -1 : 1;
   let last = -1, calm = false;
+  let pTf = '', pOp = '', paperTf = '', crownTf = '', sealTf = '', ruleOp = '';
+  const gOp = new Array<string>(letters.length).fill('');
+  const gTf = new Array<string>(letters.length).fill('');
+  const gBg = new Array<string>(letters.length).fill('');
   const unit = (n: number) => Math.min(1, Math.max(0, n));
   return (time: number, reduced: boolean) => {
     if (time === last && calm === reduced) return;
@@ -62,31 +66,44 @@ export function animateTitle(root: Element) {
     if (reset || last < .43 || time >= .82) {
       const swing = (1 - unit((time - .095) * 3)) ** 3;
       const exit = unit((time - .82) / .18) ** 2;
-      plate.transform = `translate(${-50 + (swing * 38 - exit * 19) * dir}%,-50%)`;
-      plate.opacity = unit(1.06 - swing * 1.24 - exit * 1.32).toFixed(3);
+      const nextPTf = `translate(${(-50 + (swing * 38 - exit * 19) * dir).toFixed(2)}%,-50%)`;
+      const nextPOp = unit(1.06 - swing * 1.24 - exit * 1.32).toFixed(3);
+      if (pTf !== nextPTf) { pTf = nextPTf; plate.transform = nextPTf; }
+      if (pOp !== nextPOp) { pOp = nextPOp; plate.opacity = nextPOp; }
       if (reset || last < .43) {
-        paper.transform = `scaleX(${1 - swing * .51}) rotate(-2deg)`;
-        crown.transform = `translate(-50%,-98%) scale(${1 - swing * .23})`;
+        const nextPaperTf = `scaleX(${(1 - swing * .51).toFixed(4)}) rotate(-2deg)`;
+        const nextCrownTf = `translate(-50%,-98%) scale(${(1 - swing * .23).toFixed(4)})`;
+        if (paperTf !== nextPaperTf) { paperTf = nextPaperTf; paper.transform = nextPaperTf; }
+        if (crownTf !== nextCrownTf) { crownTf = nextCrownTf; crown.transform = nextCrownTf; }
       }
     }
     if (reset || last < .49) {
-      seal.transform = `rotate(-3deg) scale(${1 + (reduced ? 0 : unit(1 - Math.abs(time - .32) * 6) * .18)})`;
-      if (rule) rule.opacity = unit((time - .32) * 7).toFixed(3);
+      const nextSealTf = `rotate(-3deg) scale(${(1 + (reduced ? 0 : unit(1 - Math.abs(time - .32) * 6) * .18)).toFixed(4)})`;
+      if (sealTf !== nextSealTf) { sealTf = nextSealTf; seal.transform = nextSealTf; }
+      if (rule) {
+        const nextRuleOp = unit((time - .32) * 7).toFixed(3);
+        if (ruleOp !== nextRuleOp) { ruleOp = nextRuleOp; rule.opacity = nextRuleOp; }
+      }
     }
     for (let i = 0; i < letters.length; i++) {
       const glyph = letters[i];
       const start = .096 + i * .025;
       if (reset || (time >= start && last < start + 1 / 7.7)) {
         const ink = unit((time - start) * 7.7);
-        glyph.opacity = ink.toFixed(3);
+        const nextOp = ink.toFixed(3);
         // Retain the stacking context as each letter settles.
-        glyph.transform = ink === 1 ? 'translate(0)' :
-          `translate(${(1 - ink) * .27}em,${(1 - ink) * -.32}em) scale(${1.38 - ink * .38})`;
+        const nextTf = ink === 1 ? 'translate(0)' :
+          `translate(${((1 - ink) * .27).toFixed(3)}em,${((1 - ink) * -.32).toFixed(3)}em) scale(${(1.38 - ink * .38).toFixed(3)})`;
+        if (gOp[i] !== nextOp) { gOp[i] = nextOp; glyph.opacity = nextOp; }
+        if (gTf[i] !== nextTf) { gTf[i] = nextTf; glyph.transform = nextTf; }
       }
       // Only move the foil while it can cross this individual glyph.
+      // Quantize to 0.5% steps to curb non-composited text repaints at high Hz.
       const offset = 1.89 + i * .104;
       if (!reduced && (reset || (offset - time * 3.23 <= 1.1 && offset - last * 3.23 >= -.1))) {
-        glyph.backgroundPosition = `${((offset - time * 3.23) * 100).toFixed(2)}% 0`;
+        const pct = Math.round(((offset - time * 3.23) * 100) * 2) * 0.5;
+        const nextBg = `${pct.toFixed(2)}% 0`;
+        if (gBg[i] !== nextBg) { gBg[i] = nextBg; glyph.backgroundPosition = nextBg; }
       }
     }
     last = time;

@@ -1,7 +1,7 @@
 import './ui/styles.css';
 import './ui/imperial.css';
 import './ui/silk.css';
-import { assetUrl } from './assets';
+import { assetUrl, printedImage } from './assets';
 import { astrolabe } from './ui/ornament';
 import { requestTitleArt } from './render/glEngine';
 import { MythborneApp } from './ui/app';
@@ -24,8 +24,7 @@ const reload = opening.querySelector('button')!;
 reload.onclick = () => location.reload();
 opening.oncancel = e => e.preventDefault();
 opening.showModal();
-const masthead = new Image();
-masthead.src = assetUrl('./assets/ui/ming.png');
+const masthead = printedImage('./assets/ui/ming.png');
 void masthead.decode().then(()=>opening.classList.add('inscribed')).catch(()=>{ /* keep live text */ });
 
 function displayState(state: 'lost'|'ready'|'failed', error?: unknown) {

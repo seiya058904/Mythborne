@@ -49,18 +49,42 @@ function ability(a: Capability) {
     <p>${formatSkillText(a.desc, { scaled: a.scaled !== false })}</p>${a.detail ? `<strong>${a.detail}</strong>` : ''}</section>`;
 }
 
+const peerCeilingCache = new Map<string, readonly [number, number, number, number, number, number]>();
+function deityPeerCeilings(level: number, realm: number, stars: number) {
+  const key = `${level}|${realm}|${stars}`;
+  let ceilings = peerCeilingCache.get(key);
+  if (!ceilings) {
+    let hp = 0, atk = 0, def = 0, spd = 0, crit = 0, critDmg = 0;
+    for (const id of allIds.deity) {
+      const st = computeDeityStats({ id, level, realm, stars, skillLv: 1, xp: 0, shards: 0 });
+      if (st.hp > hp) hp = st.hp;
+      if (st.atk > atk) atk = st.atk;
+      if (st.def > def) def = st.def;
+      if (st.spd > spd) spd = st.spd;
+      if (st.crit > crit) crit = st.crit;
+      if (st.critDmg > critDmg) critDmg = st.critDmg;
+    }
+    ceilings = [hp, atk, def, spd, crit, critDmg] as const;
+    if (peerCeilingCache.size >= 64) {
+      const oldest = peerCeilingCache.keys().next().value;
+      if (oldest) peerCeilingCache.delete(oldest);
+    }
+    peerCeilingCache.set(key, ceilings);
+  }
+  return ceilings;
+}
+
 /** The ruler for each stat is the best among all deities at the same
  * cultivation, so the six unrelated units never share one scale. */
 function attributeRows(s:SaveSlotData, o:Entry, stats:Sheet['stats']) {
   const current=s.roster[o.id] ?? { level:1, realm:0, stars:1, skillLv:1, xp:0, shards:0 };
-  const peers=o.kind==='deity' ? allIds.deity.map(id=>computeDeityStats({...current,id})) : [];
-  const measures=['hp','atk','def','spd','crit','critDmg'] as const;
+  const ceilings=o.kind==='deity' ? deityPeerCeilings(current.level, current.realm, current.stars) : null;
   const rows=stats.map(([name,value,formatted],i)=>{
-    const scale=Math.max(value,...peers.map(peer=>peer[measures[i]]));
-    const bar=peers.length ? `<i aria-hidden="true" style="--length:${100*value/(scale||1)}%"></i>` : '';
+    const scale=ceilings ? Math.max(value, ceilings[i]) : value;
+    const bar=ceilings ? `<i aria-hidden="true" style="--length:${100*value/(scale||1)}%"></i>` : '';
     return `<span>${attributeMark(name)}${name}${bar}<b>${formatted||fmt(value)}</b></span>`;
   }).join('');
-  return `<div class="stat-line ${o.kind}"${peers.length?' title="各项以同等修行的神将最高值为满格"':''}>${rows}</div>`;
+  return `<div class="stat-line ${o.kind}"${ceilings?' title="各项以同等修行的神将最高值为满格"':''}>${rows}</div>`;
 }
 
 /** Both profiles use one scale so the lengths remain comparable across rows. */
@@ -349,7 +373,13 @@ export class CollectionView {
   private refresh(root:HTMLElement,main:HTMLElement,host:Host,purchased?:Entry) {
     if(!purchased)host.power.settle();
     this.growthEffect.clear();
-    const {classes,body}=this.spread(host.gl,host.save,purchased??entry(host.save,this.kind,this.id),!!purchased);
+    const o = purchased ?? entry(host.save, this.kind, this.id);
+    const existingStage = main.querySelector<HTMLElement>('.display-stage');
+    const p = this.picker;
+    const current = p ? slotsOf(host.save, this.kind)[p.slot] : this.pin;
+    const comparing = this.page === 'compare' && !!current && current !== o.id;
+    const reuseStage = !!purchased || (!!existingStage && !comparing && this.kind !== 'scroll');
+    const {classes,body}=this.spread(host.gl,host.save,o,reuseStage);
     const selected=main.querySelector<HTMLButtonElement>('.specimen[aria-pressed=true]');
     if(selected?.dataset.candidate!==this.id) {
       selected?.setAttribute('aria-pressed','false');
@@ -359,15 +389,28 @@ export class CollectionView {
     // Removing a focused tab can flush layout. Detach its old dossier before
     // resizing the stage so only the incoming page uses the new grid.
     main.querySelector('.dossier')!.remove();
-    // The same card stays on its pedestal throughout successive upgrades.
-    // Its active resize observer handles any change in the stage dimensions.
-    if(purchased)main.querySelector('.growth-receipt')?.remove();
-    else main.querySelector('.display-stage')?.remove();
+    // Keep the stage and #showpiece-slot mounted across upgrades and single-card
+    // switches so switching deities avoids DOM teardown and forced layout reads.
+    if (reuseStage && existingStage) {
+      existingStage.querySelector('.growth-receipt')?.remove();
+      if (!purchased) {
+        const slip = existingStage.querySelector('.title-slip');
+        const nextSlip = o.kind==='deity'&&o.subtitle.length<=6&&!this.picker?o.subtitle:o.tags[0];
+        if (slip && slip.textContent !== nextSlip) slip.textContent = nextSlip;
+        const caption = existingStage.querySelector('.stage-caption > span');
+        if (caption) caption.innerHTML = `${cloud}${o.subtitle}${cloud}`;
+        const pixelBtn = existingStage.querySelector<HTMLButtonElement>('#btn-pixel');
+        if (pixelBtn) {
+          pixelBtn.setAttribute('aria-pressed', String(this.pixel));
+          pixelBtn.textContent = this.pixel ? '开启光效' : '原画';
+        }
+      }
+    } else existingStage?.remove();
     main.className=classes;
     main.insertAdjacentHTML('beforeend',body);
     host.gl.gallery.register(main.querySelector<HTMLElement>('.dossier')!);
     this.bindDossier(root,main,host);
-    if(!purchased)host.watchShowcase();
+    if(!reuseStage)host.watchShowcase();
   }
 
   private restoreCandidate(p:Picker, restore=true) {
@@ -384,7 +427,7 @@ export class CollectionView {
     const card=main.querySelector<HTMLButtonElement>(`.shelf:not([hidden]) [data-candidate="${this.id}"]`);
     const target=card??main.querySelector<HTMLButtonElement>('.catalogue [data-book=selected]')
       ??main.querySelector<HTMLButtonElement>('.catalogue [data-book=filters]');
-    target?.focus({preventScroll:true});
+    if (target) requestAnimationFrame(() => { if (target.isConnected) target.focus({preventScroll:true}); });
   }
 
   public back(host: Host, committed=false): boolean {
@@ -439,7 +482,8 @@ export class CollectionView {
       main.classList.add('view-detail');
       host.watchShowcase();
       const target = compact() ? '.book-tabs [aria-pressed=true]' : `[data-candidate="${this.id}"]`;
-      main.querySelector<HTMLButtonElement>(target)?.focus({preventScroll:true});
+      const btn = main.querySelector<HTMLButtonElement>(target);
+      if (btn) requestAnimationFrame(() => { if (btn.isConnected) btn.focus({preventScroll:true}); });
     });
     this.bindDossier(root,main,host);
   }
@@ -447,13 +491,18 @@ export class CollectionView {
   private bindDossier(root:HTMLElement,main:HTMLElement,host:Host) {
     const s = host.save, k=this.kind;
     // Short screens scroll the entire folio, taller ones only the text.
+    const dossier=main.querySelector<HTMLElement>('.dossier')!;
     const folio=main.querySelector<HTMLElement>('.folio')!;
     const reading=main.querySelector<HTMLElement>('.reading')!;
     const more=main.querySelector<HTMLButtonElement>('.ledger-more')!;
     const reader=()=>folio.clientHeight ? folio : reading;
     const updateHint=()=>{
       const el=reader();
-      more.hidden=!el.clientHeight || el.scrollTop+el.clientHeight>=el.scrollHeight-2;
+      const hide=!el.clientHeight || el.scrollTop+el.clientHeight>=el.scrollHeight-2;
+      if (more.hidden !== hide) {
+        more.hidden = hide;
+        dossier.classList.toggle('has-more', !hide);
+      }
     };
     folio.onscroll=reading.onscroll=updateHint;
     this.ledgerResize=new ResizeObserver(updateHint);
@@ -620,7 +669,10 @@ export class CollectionView {
       host.sound.playCardHover();
       if(candidate || b.bookTab) {
         this.refresh(root,main,host);
-        if(b.bookTab) root.querySelector<HTMLButtonElement>('.book-tabs [aria-pressed=true]')?.focus({preventScroll:true});
+        if(b.bookTab) {
+          const btn = root.querySelector<HTMLButtonElement>('.book-tabs [aria-pressed=true]');
+          if (btn) requestAnimationFrame(() => { if (btn.isConnected) btn.focus({preventScroll:true}); });
+        }
       } else host.renderUi();
       if (b.scrollPair) {
         const updated = root.querySelector('.collection')!;
@@ -638,7 +690,10 @@ export class CollectionView {
       } else if(compact()) {
         const target=b.candidate ? '.book-tabs [aria-pressed=true]' :
           b.book==='pin' ? `[data-candidate="${this.id}"]` : '';
-        if(target)root.querySelector<HTMLButtonElement>(target)?.focus({preventScroll:true});
+        if(target) {
+          const btn = root.querySelector<HTMLButtonElement>(target);
+          if (btn) requestAnimationFrame(() => { if (btn.isConnected) btn.focus({preventScroll:true}); });
+        }
       }
     };
   }

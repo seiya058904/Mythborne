@@ -97,6 +97,10 @@ const selective=new Set<string>(castArt);
 const ELEMENT_SEAL: Record<ElementType, number> = {
   metal: 1, wood: 2, water: 3, fire: 4, earth: 5, thunder: 6,
 };
+const FULL_UV = new Float32Array([0, 0, 1, 1]);
+const FLIP_UV = new Float32Array([1, 0, 0, 1]);
+const WHITE_TINT = new Float32Array([1, 1, 1, 1]);
+const WEAPON_PLATE = new Float32Array([5, 1, 0, 0]);
 
 export interface AtlasFrame {
   /** Optional second page. Existing frames inherit their atlas from the caller. */
@@ -1804,8 +1808,8 @@ export class GlEngine {
     const motion = this.settings.reducedMotion || this.qualityTier === 'low' ? 0 : 1;
     const x = this.width * .5 + motion * (pointerX * 22 + Math.sin(time*.42)*7);
     const y = this.height * .5 + motion * pointerY * 13;
-    this.drawSpriteTex(fg, Math.round(x), Math.round(y), w, h, 0, [0,0,1,1],
-      [exposure,exposure,exposure,1], 0, false);
+    this.drawSpriteTex(fg, Math.round(x), Math.round(y), w, h, 0, FULL_UV,
+      this.quadTint(exposure, exposure, exposure, 1), 0, false);
   }
 
   public drawParallaxBattlefield(
@@ -1879,10 +1883,12 @@ export class GlEngine {
         for (const side of [-1,1]) {
           const start = side < 0 ? 0 : .76;
           const centre = side < 0 ? edge*.35 : this.width-edge*.35;
+          this.scratchUv[0]=start; this.scratchUv[1]=0; this.scratchUv[2]=start+.24; this.scratchUv[3]=.32;
           this.drawSpriteTex(fgTex,centre + dx*.29,edge*.26 + dy*.3,edge,edge*.75,0,
-            [start,0,start+.24,.32],[.91,.91,.91,.94],0,false,false,REALM[scene],time);
+            this.scratchUv,this.quadTint(.91,.91,.91,.94),0,false,false,REALM[scene],time);
+          this.scratchUv[0]=start; this.scratchUv[1]=.32; this.scratchUv[2]=start+.24; this.scratchUv[3]=1;
           this.drawSpriteTex(fgTex,side < 0 ? left : right,base+drawH*scale*.16,size,drawH*scale*.68,0,
-            [start,.32,start+.24,1],[.76,.76,.76,1],0,false);
+            this.scratchUv,this.quadTint(.76,.76,.76,1),0,false);
         }
         return;
       }
@@ -1890,24 +1896,28 @@ export class GlEngine {
         // A roof cannot be cropped or re-anchored like a lower branch.
         // Split at the transparent gap and keep the eaves joined to the sky.
         const eave = Math.min(this.width*.42, drawW*.27);
+        this.scratchUv[0]=0; this.scratchUv[1]=0; this.scratchUv[2]=.32; this.scratchUv[3]=.3584;
         this.drawSpriteTex(fgTex, eave*.39 + dx*.36, eave*.23 + dy*.32, eave, eave*.63, 0,
-          [0,0,.32,.3584], [.94,.94,.94,1], 0, false, false, REALM[scene], time);
+          this.scratchUv, this.quadTint(.94,.94,.94,1), 0, false, false, REALM[scene], time);
+        this.scratchUv[0]=0; this.scratchUv[1]=.42; this.scratchUv[2]=.24; this.scratchUv[3]=1;
         this.drawSpriteTex(fgTex, left, base+drawH*scale*.21, size, drawH*scale*.58,
-          0, [0,.42,.24,1], [.76,.76,.76,1], 0, false);
+          0, this.scratchUv, this.quadTint(.76,.76,.76,1), 0, false);
       } else {
-        this.drawSpriteTex(fgTex, left, base, size, drawH*scale, 0, [0,0,.24,1], [.76,.76,.76,1], 0, false);
+        this.scratchUv[0]=0; this.scratchUv[1]=0; this.scratchUv[2]=.24; this.scratchUv[3]=1;
+        this.drawSpriteTex(fgTex, left, base, size, drawH*scale, 0, this.scratchUv, this.quadTint(.76,.76,.76,1), 0, false);
       }
-      this.drawSpriteTex(fgTex, right, base, size, drawH*scale, 0, [.76,0,1,1], [.76,.76,.76,1], 0, false);
+      this.scratchUv[0]=.76; this.scratchUv[1]=0; this.scratchUv[2]=1; this.scratchUv[3]=1;
+      this.drawSpriteTex(fgTex, right, base, size, drawH*scale, 0, this.scratchUv, this.quadTint(.76,.76,.76,1), 0, false);
     } else {
       this.drawSpriteTex(fgTex, Math.round(this.width*.5+dx), cy, drawW, drawH, 0,
-        [0,0,1,1], [1,1,1,1], 0, false, false, REALM[scene], time);
+        FULL_UV, WHITE_TINT, 0, false, false, REALM[scene], time);
     }
   }
 
   /** The crown and its light must be behind the moving card even when it is flipped edge-on. */
   public drawVotive(uv:[number,number,number,number],x:number,y:number,w:number,h:number,turn:number,alpha:number,gleam:number,world=false) {
     const tex=this.resident('votives');
-    if(tex)this.drawSpriteTex(tex,x,y,w,h,turn,uv,[1,1,1,alpha],gleam,false,world);
+    if(tex)this.drawSpriteTex(tex,x,y,w,h,turn,uv,this.quadTint(1,1,1,alpha),gleam,false,world);
   }
 
   public drawAureole(kind:'sky'|'lotus'|'dragon'|'tide',x:number,y:number,diameter:number,angle:number,opacity:number,light=false,worldSpace=false) {
@@ -1915,14 +1925,16 @@ export class GlEngine {
     if(!tex || opacity<=0)return;
     // The four motifs are hand-painted. The horizontal gutter is 14px above center.
     const right=kind==='lotus'||kind==='tide', lower=kind==='dragon'||kind==='tide';
+    this.scratchUv[0]=right ? .501 : 0; this.scratchUv[1]=lower ? .488 : 0;
+    this.scratchUv[2]=right ? 1 : .498; this.scratchUv[3]=lower ? 1 : .484;
     this.drawSpriteTex(tex,x,y,diameter,diameter,angle,
-      [right ? .501 : 0, lower ? .488 : 0, right ? 1 : .498, lower ? 1 : .484],[1,1,1,opacity],0,light,worldSpace);
+      this.scratchUv,this.quadTint(1,1,1,opacity),0,light,worldSpace);
   }
 
   public drawPanel(key:'ascension'|'skyarchive',x:number,y:number,w:number,h:number,opacity:number,exposure=1):void {
     const tex=this.resident(key);
     if (!this.ready || !tex || opacity<=0 || w<=0 || h<=0) return;
-    this.drawSpriteTex(tex,x,y,w,h,0,[0,0,1,1],[exposure,exposure,exposure,Math.min(1,opacity)],0,false);
+    this.drawSpriteTex(tex,x,y,w,h,0,FULL_UV,this.quadTint(exposure,exposure,exposure,Math.min(1,opacity)),0,false);
   }
 
   // Only reuse bindings within contiguous, synchronous sprite loops.
@@ -2104,8 +2116,8 @@ export class GlEngine {
           const side=p.flipX?-1:1,x=p.w*side*dx,y=p.w*dy;
           const cos=Math.cos(p.rot),sin=Math.sin(p.rot);
           this.drawSpriteTex(tex,p.x+x*cos-y*sin,p.y+x*sin+y*cos,
-            p.w*size,(sheet==='tablets'?p.h:p.w)*size,p.rot,p.flipX?[1,0,0,1]:[0,0,1,1],
-            p.tint,p.flash??0,p.additive??false,true,0,0,[5,1,0,0]);
+            p.w*size,(sheet==='tablets'?p.h:p.w)*size,p.rot,p.flipX?FLIP_UV:FULL_UV,
+            p.tint,p.flash??0,p.additive??false,true,0,0,WEAPON_PLATE);
           continue;
         }
       }
@@ -2116,13 +2128,15 @@ export class GlEngine {
         const cos = Math.cos(p.rot), sin = Math.sin(p.rot);
         this.drawSpriteTex(texture, p.x + x*cos - y*sin, p.y + x*sin + y*cos,
           p.w * skin.sx, p.h * skin.sy, p.rot + side * skin.turn,
-          p.flipX ? skin.reflected : skin.uv, p.tint, p.flash ?? 0, p.additive ?? false, true,0,0,[5,1,0,0]);
+          p.flipX ? skin.reflected : skin.uv, p.tint, p.flash ?? 0, p.additive ?? false, true,0,0,WEAPON_PLATE);
         continue;
       }
-      const uv: [number, number, number, number] = p.flipX
-        ? [fr.u1, fr.v0, fr.u0, fr.v1]
-        : [fr.u0, fr.v0, fr.u1, fr.v1];
-      this.drawSpriteTex(propTex, p.x, p.y, p.w, p.h, p.rot, uv, p.tint, p.flash ?? 0, p.additive ?? false, true);
+      if (p.flipX) {
+        this.scratchUv[0]=fr.u1; this.scratchUv[1]=fr.v0; this.scratchUv[2]=fr.u0; this.scratchUv[3]=fr.v1;
+      } else {
+        this.scratchUv[0]=fr.u0; this.scratchUv[1]=fr.v0; this.scratchUv[2]=fr.u1; this.scratchUv[3]=fr.v1;
+      }
+      this.drawSpriteTex(propTex, p.x, p.y, p.w, p.h, p.rot, this.scratchUv, p.tint, p.flash ?? 0, p.additive ?? false, true);
     }
     this.endSpriteRun();
   }
@@ -2141,7 +2155,8 @@ export class GlEngine {
     const tex = this.textures.get('treasures_atlas');
     const fr = this.treasureFrames[treasureArtId];
     if (!tex || !fr) return;
-    this.drawSpriteTex(tex, x, y, w, h, rot, [fr.u0, fr.v0, fr.u1, fr.v1], tint, flash, false, true);
+    this.scratchUv[0]=fr.u0; this.scratchUv[1]=fr.v0; this.scratchUv[2]=fr.u1; this.scratchUv[3]=fr.v1;
+    this.drawSpriteTex(tex, x, y, w, h, rot, this.scratchUv, tint, flash, false, true);
   }
 
   public drawFxClips(clips: FxClipInstance[]): void {
@@ -2152,7 +2167,8 @@ export class GlEngine {
       const frames = this.fxClips[c.clipId];
       if (!frames || frames.length === 0) continue;
       const fr = frames[Math.max(0, Math.min(frames.length - 1, c.frameIndex))];
-      this.drawSpriteTex(fxTex, c.x, c.y, c.w, c.h, c.rot, [fr.u0, fr.v0, fr.u1, fr.v1], c.tint, 0, c.additive, true);
+      this.scratchUv[0]=fr.u0; this.scratchUv[1]=fr.v0; this.scratchUv[2]=fr.u1; this.scratchUv[3]=fr.v1;
+      this.drawSpriteTex(fxTex, c.x, c.y, c.w, c.h, c.rot, this.scratchUv, c.tint, 0, c.additive, true);
     }
     this.endSpriteRun();
   }
@@ -2271,8 +2287,8 @@ export class GlEngine {
       const visFade = (1.0 - card.dissolve) * cardAlpha;
       const penumbraA = Math.max(0.04, (0.18 - liftClamped * 0.03) * visFade);
       const umbraA = Math.max(0.08, (0.34 - liftClamped * 0.06) * visFade);
-      this.pushFxQuad(sx, sy + 1.5 * sizeRef, sw * 1.05, sh * 1.04, [0.01, 0.015, 0.04, penumbraA], card.roll, 0, 0, -1, false);
-      this.pushFxQuad(sx, sy, sw * 0.97, sh * 0.97, [0.01, 0.015, 0.04, umbraA], card.roll, 0, 0, -1, false);
+      this.pushFxQuad(sx, sy + 1.5 * sizeRef, sw * 1.05, sh * 1.04, this.quadTint(0.01, 0.015, 0.04, penumbraA), card.roll, 0, 0, -1, false);
+      this.pushFxQuad(sx, sy, sw * 0.97, sh * 0.97, this.quadTint(0.01, 0.015, 0.04, umbraA), card.roll, 0, 0, -1, false);
     }
     this.flushFxBatch(time, false);
 

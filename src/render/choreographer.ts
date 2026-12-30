@@ -2,7 +2,7 @@ import './battleFxRuntime';
 import { DEITIES, ELEMENT_INFO } from '../data/deities';
 import type { BattleEvent, BattleState, BattleSummaryReport, SignatureVfxId, TreasureTier } from '../types';
 import type { FxSystem } from './fxSystem';
-import { clamp, formationCaption, SkillTrack, smooth, type ArenaProjection, type ArenaShape, type Cast, type Damage, type RGB } from './battleMotion';
+import { clamp, formationCaption, SkillTrack, smooth, type ArenaProjection, type ArenaShape, type Cast, type Damage, type MotionFrame, type Point, type RGB } from './battleMotion';
 import { playImpact } from './battleActionFx';
 import { playBossPhase } from './battleResponseFx';
 import { zenithCover } from './battleZenith';
@@ -557,34 +557,64 @@ export class BattleChoreographer {
     this.samplePose(a, visuals, fx, reduced);
   }
 
+  private readonly sampleHome: Point = { x: 0, y: 0 };
+  private readonly sampleTarget: Point = { x: 0, y: 0 };
+  private readonly sampleAreaPool: Point[] = Array.from({ length: 6 }, () => ({ x: 0, y: 0 }));
+  private readonly sampleFrame: MotionFrame = {
+    action: null as unknown as SkillTrack,
+    actor: { x: 0, y: 0, roll: 0, tiltX: 0, tiltY: 0, lift: 0, pulse: 0 },
+    target: { x: 0, y: 0 },
+    sweepTarget: { x: 0, y: 0 },
+    home: { x: 0, y: 0 },
+    chargeY: 0,
+    receivers: [],
+    windup: 0, launch: 0, travel: 0, recover: 0, fade: 0,
+    width: 0, height: 0, scale: 1, side: 1, hand: 1, reduced: false,
+  };
+
   private samplePose(a: SkillTrack, visuals: Map<string, UnitVisualState>, fx: FxSystem, reduced: boolean): void {
     const v = visuals.get(a.cast.casterUid);
-    const home = { x: v?.baseX ?? this.screenW * 0.5, y: v?.baseY ?? this.screenH * 0.5 };
+    const home = this.sampleHome;
+    home.x = v?.baseX ?? this.screenW * 0.5;
+    home.y = v?.baseY ?? this.screenH * 0.5;
     const t = visuals.get(a.targetUid);
-    const area = [];
+    let target: Point;
     if (a.volley) {
-      for (const uid of a.waveOrder) {
-        const r = visuals.get(uid);
-        area.push({x:r?.baseX ?? this.screenW*.5, y:r?.baseY ?? this.screenH*.5});
+      const order = a.waveOrder;
+      while (this.sampleAreaPool.length < order.length) this.sampleAreaPool.push({ x: 0, y: 0 });
+      for (let i = 0; i < order.length; i++) {
+        const r = visuals.get(order[i]);
+        const pt = this.sampleAreaPool[i];
+        pt.x = r?.baseX ?? this.screenW * .5;
+        pt.y = r?.baseY ?? this.screenH * .5;
       }
+      target = order.length > 0 ? this.sampleAreaPool[0] : (a.impactPoint ?? home);
+    } else if (a.impactPoint) {
+      target = a.impactPoint;
+    } else if (t && t !== v) {
+      this.sampleTarget.x = t.x;
+      this.sampleTarget.y = t.y;
+      target = this.sampleTarget;
+    } else {
+      target = home;
     }
-    const target = area[0] ?? a.impactPoint ?? (t && t !== v ? { x: t.x, y: t.y } : home);
-    fx.actionFrame = a.sample(home, target, this.screenW, this.screenH, reduced, this.arena);
+    const frame = fx.actionFrame = a.sample(home, target, this.screenW, this.screenH, reduced, this.arena, undefined, this.sampleFrame);
     if (a.relay && !fx.turbo && !reduced) {
-      fx.actionFrame.relaySites = visuals;
+      frame.relaySites = visuals;
       if (a.relay.elixir && a.phase === 'recovery') {
         // Keep the painted furnace in place until it sends the second volley.
-        fx.actionFrame.fade = a.relay.launch === undefined ? 1 :
+        frame.fade = a.relay.launch === undefined ? 1 :
           1-smooth((a.time-a.contactAt-a.relay.launch-.12)/.34);
       }
     }
     if (a.volley) {
-      fx.actionFrame.receivers = area;
+      const order = a.waveOrder;
+      for (let i = 0; i < order.length; i++) frame.receivers.push(this.sampleAreaPool[i]);
       return;
     }
     for (const uid of a.recipientUids) {
       const receiver = visuals.get(uid);
-      if (receiver) fx.actionFrame.receivers.push(receiver);
+      if (receiver) frame.receivers.push(receiver);
     }
   }
 

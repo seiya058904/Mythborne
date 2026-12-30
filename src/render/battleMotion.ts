@@ -511,8 +511,8 @@ export class SkillTrack {
   }
 
   land(point: Point, actor: ActorPose): void {
-    this.impactPoint = point;
-    this.previousPose = actor;
+    this.impactPoint = { x: point.x, y: point.y };
+    this.previousPose = { ...actor };
     this.phase = this.last ? 'recovery' : 'between';
   }
 
@@ -554,7 +554,7 @@ export class SkillTrack {
     const resume = this.interruptedAt !== undefined;
     this.interruptedAt = undefined;
     this.resumedAt = resume ? this.time : undefined;
-    if (pose) this.previousPose = pose;
+    if (pose) this.previousPose = { ...pose };
     this.launchAt = this.time + (resume ? 0.085 : 0);
     // A repeated stroke has a recoil and a second acceleration. Long
     // area sweeps only stretch the connecting step between columns.
@@ -568,7 +568,7 @@ export class SkillTrack {
   }
 
   sample(home: Point, target: Point, width: number, height: number, reduced: boolean, arena?: ArenaShape,
-    sampleLaunch?: number): MotionFrame {
+    sampleLaunch?: number, out?: MotionFrame): MotionFrame {
     const scale = motionScale(width, height);
     // Keep the same weapon hand for the whole action. Choosing it again on a
     // column change would mirror the performer through the target in one frame.
@@ -591,7 +591,15 @@ export class SkillTrack {
     const ready = this.resumedAt === undefined ? 1 : smooth((this.time - this.resumedAt) / 0.14);
     const tail = this.cast.skillKind === 'ultimate' ? .493 : this.strong ? .32 : .19;
     const fade = ready * (1 - retreat) * (1 - smooth((this.time - this.contactAt - fadeStart) / tail));
-    let sweepTarget = this.previousPoint ? lerpPoint(this.previousPoint, target, smooth(launch)) : target;
+    const sweepTarget: Point = out?.sweepTarget ?? { x: target.x, y: target.y };
+    if (this.previousPoint) {
+      const sk = smooth(launch);
+      sweepTarget.x = mix(this.previousPoint.x, target.x, sk);
+      sweepTarget.y = mix(this.previousPoint.y, target.y, sk);
+    } else {
+      sweepTarget.x = target.x;
+      sweepTarget.y = target.y;
+    }
     const dx = target.x - home.x;
     const dy = target.y - home.y;
     const distance = Math.max(1, Math.hypot(dx, dy));
@@ -600,7 +608,8 @@ export class SkillTrack {
     const intensity = (1 - recover) * (reduced ? 0.2 : 1) * (1 - 0.84 * retreat);
     const anticipation = windup * (1 - travel);
     const strength = this.strong ? 1.42 : 1;
-    const actor: ActorPose = { ...home, roll: 0, lift: 0, pulse: 0, tiltX: 0, tiltY: 0 };
+    const actor: ActorPose = out?.actor ?? { x: home.x, y: home.y, roll: 0, lift: 0, pulse: 0, tiltX: 0, tiltY: 0 };
+    actor.x = home.x; actor.y = home.y; actor.roll = 0; actor.lift = 0; actor.pulse = 0; actor.tiltX = 0; actor.tiltY = 0;
 
     if (this.close && !this.strong) {
       // Sidestep a same-column ally; the gap is bridged by the blade, not the card.
@@ -630,14 +639,16 @@ export class SkillTrack {
         if (hit?.shieldAbsorbed && !hit.amount) {
           const nx = actor.x - target.x, ny = actor.y - target.y;
           const stop = h * .523 * smooth((launch - .32) / .58) / Math.max(1, Math.hypot(nx, ny / 1.09));
-          sweepTarget = { x: target.x + nx * stop, y: target.y + ny * stop };
+          sweepTarget.x = target.x + nx * stop;
+          sweepTarget.y = target.y + ny * stop;
           actor.x += nx * stop * intensity * .87;
           actor.y += ny * stop * intensity * .87;
         } else if (hit?.dodged && this.phase === 'recovery' && sampleLaunch === undefined) {
           // The blade follows through into empty space as the victim slips
           // towards the middle of the screen on the opposite side.
           const slip = h * smooth((this.time - this.contactAt) / .128);
-          sweepTarget = { x: target.x + (target.x < width * .5 ? -.32 : .32) * slip, y: target.y + uy * .18 * slip };
+          sweepTarget.x = target.x + (target.x < width * .5 ? -.32 : .32) * slip;
+          sweepTarget.y = target.y + uy * .18 * slip;
         }
       }
     } else if (this.support) {
@@ -731,6 +742,27 @@ export class SkillTrack {
       actor.tiltX = mix(this.previousPose.tiltX, actor.tiltX, shift);
       actor.tiltY = mix(this.previousPose.tiltY, actor.tiltY, shift);
       actor.pulse = mix(this.previousPose.pulse, actor.pulse, shift);
+    }
+    if (out) {
+      out.action = this;
+      out.target = target;
+      out.home = home;
+      out.chargeY = chargeY;
+      (out.receivers ??= []).length = 0;
+      out.relaySites = undefined;
+      out.windup = windup;
+      out.launch = launch;
+      out.travel = travel;
+      out.recover = recover;
+      out.fade = fade;
+      out.width = width;
+      out.height = height;
+      out.arena = arena;
+      out.scale = scale;
+      out.side = side;
+      out.hand = hand;
+      out.reduced = reduced;
+      return out;
     }
     return { action: this, actor, target, sweepTarget, home, chargeY, receivers: [], windup, launch, travel, recover, fade, width, height, arena, scale, side, hand, reduced };
   }

@@ -281,8 +281,9 @@ class CastInscription {
       drawArc(this.amount,(finalProgress??0)*2.36,reduced,gl.width);
     }
     const beat=this.settled && !reduced ? Math.max(0,Math.min(1,(finalProgress??0)/.28)) : 1;
-    const seal=beat.toFixed(3);
-    const pulse=(reduced ? 0 : this.settled ? Math.sin(Math.PI*beat)*(1-beat)*1.7 : this.counter.impulse(time)*.54).toFixed(3);
+    // Quantize non-composited background-position sheen (--seal) and --pulse to curb high-Hz repaints.
+    const seal=(Math.round(beat*50)/50).toFixed(2);
+    const pulse=(reduced ? 0 : this.settled ? Math.sin(Math.PI*beat)*(1-beat)*1.7 : this.counter.impulse(time)*.54).toFixed(2);
     if(this.lastPulse!==pulse){
       this.lastPulse=pulse;
       this.reach.parentElement!.style.setProperty('--pulse',pulse);
@@ -309,7 +310,8 @@ class CastInscription {
 
 export class BattleScroll {
   private host?: HTMLElement;
-  private parts?: { caster: HTMLElement; word: HTMLElement; path: HTMLElement; outcome: HTMLElement };
+  private skirmish?: HTMLElement | null;
+  private parts?: { caster: HTMLElement; word: HTMLElement; path: HTMLElement; outcome: HTMLElement; badge: HTMLElement; victims: HTMLElement };
   private revealed = -1;
   private current?: number;
   private accounted?: Receipts;
@@ -319,9 +321,12 @@ export class BattleScroll {
   private lastStrike = '';
   private inscription?:CastInscription;
   private final=false;
+  private scrollHasTotal = false;
 
   reset() {
+    this.skirmish?.classList.remove('scroll-has-total');
     this.host = undefined;
+    this.skirmish = undefined;
     this.parts = undefined;
     this.current = undefined;
     this.inscription = undefined;
@@ -329,6 +334,14 @@ export class BattleScroll {
     this.aim = this.lastReach = this.lastRise = this.lastStrike = '';
     this.revealed = -1;
     this.final = false;
+    this.scrollHasTotal = false;
+  }
+
+  private setSkirmishTotal(on: boolean) {
+    if (this.scrollHasTotal !== on) {
+      this.scrollHasTotal = on;
+      this.skirmish?.classList.toggle('scroll-has-total', on);
+    }
   }
 
   // Let the notes finish on the battle clock. A two-page buff summary needs
@@ -342,6 +355,7 @@ export class BattleScroll {
     if (!this.host?.isConnected) {
       this.reset();
       this.host = document.getElementById('action-scroll') ?? undefined;
+      this.skirmish = this.host?.closest<HTMLElement>('.skirmish') ?? null;
     }
     const el = this.host;
     if (!el) return;
@@ -352,6 +366,7 @@ export class BattleScroll {
       if (!el.hidden) el.hidden = true;
       if(this.current!==undefined)el.classList.remove('preparing');
       this.current = undefined;
+      this.setSkirmishTotal(false);
       return;
     }
     // Keep the last words through recoil and the short tail of a final strike.
@@ -385,6 +400,8 @@ export class BattleScroll {
         word: el.querySelector<HTMLElement>('.action-word strong')!,
         path: el.querySelector<HTMLElement>('.action-path')!,
         outcome: el.querySelector<HTMLElement>('.action-outcome')!,
+        badge: el.querySelector<HTMLElement>('.action-path u')!,
+        victims: el.querySelector<HTMLElement>('.action-victims')!,
       };
       el.hidden = preparing;
       if(preparing)el.classList.add('preparing');
@@ -392,6 +409,7 @@ export class BattleScroll {
       this.inscription=undefined;
       this.final=false;
       this.lastReach = this.lastRise = this.lastStrike = '';
+      this.setSkirmishTotal(false);
     }
     const visibleCount=brief.revealed?.length??-1;
     const final=brief.finalProgress!==undefined;
@@ -436,22 +454,25 @@ export class BattleScroll {
         const chainScale=String(Math.min(1,Math.max(0,stats.impacts-1)*.18));
         mark.style.setProperty('--chain',chainScale);
         this.parts!.path.style.setProperty('--chain',chainScale);
-        const badge=el.querySelector<HTMLElement>('.action-path u')!;
+        const badge=this.parts!.badge;
         const blows=stats.impacts;
         const chain=!!victims && blows>victims.size;
         badge.textContent=chain?String(blows):'';
         badge.hidden=!chain;
+        this.parts!.path.classList.toggle('has-chain',chain);
         const latest = brief.revealed?.length && focus ? focus : undefined;
         const word=victims && victims.size>1 ? '命中 '+victims.size+'人' : stats.word;
         mark.innerHTML = stats.word ?
           `<b>${esc(word)}</b><strong>${esc(stats.figure)}</strong>${stats.extra ? `<small>${stats.broken?'破盾 · ':''}${esc(stats.extra)}</small>` : ''}` : '';
-        const receivers = el.querySelector<HTMLElement>('.action-victims')!;
+        const receivers = this.parts!.victims;
         receivers.classList.toggle('wave-contact',!!latest);
+        el.classList.toggle('has-wave-contact',!!latest);
         receivers.innerHTML = latest ?
           `<div>${cameo(gl,latest)}</div><b>${esc(DEITIES[latest.deityId].name)}</b>` :
           `<div>${targets.slice(-3).map(u=>cameo(gl,u)).join('')}</div><b>${esc(targetLabel)}</b>`;
       }
     }
+    this.setSkirmishTotal(!!this.inscription && !el.hidden);
     this.inscription?.draw(gl,brief,reduced);
     // Windup will set the initial transform when the scroll is revealed.
     if(preparing)return;
@@ -459,9 +480,9 @@ export class BattleScroll {
       phase === 'swing' ? .27 + .73 * progress : 1;
     const rise = phase === 'windup' && !reduced ? Math.min(1, .32 + progress * 2) : 1;
     const hit = !reduced && (phase === 'recovery'||phase==='between') ? (1 - progress) ** 4 : 0;
-    const reachStr = travel.toFixed(3);
-    const riseStr = rise.toFixed(3);
-    const strikeStr = hit.toFixed(3);
+    const reachStr = (Math.round(travel * 200) / 200).toFixed(3);
+    const riseStr = (Math.round(rise * 200) / 200).toFixed(3);
+    const strikeStr = (Math.round(hit * 200) / 200).toFixed(3);
     // Animate only the parts that still move. Once the total opens the
     // path and victim panel are hidden for the rest of this action.
     const {caster, word, path, outcome} = this.parts!;
@@ -472,10 +493,10 @@ export class BattleScroll {
     }
     if (riseStr !== this.lastRise) {
       this.lastRise = riseStr;
-      el.style.opacity = riseStr;
-      el.style.transform = `translate(-50%,${(1-rise)*16}%)`;
-      caster.style.transform = `rotate(${(1-rise)*-8}deg) scale(${.88+.12*rise})`;
-      word.style.transform = `translateX(${-.32*(1-rise)}em)`;
+      el.style.opacity = rise >= 0.998 ? '1' : riseStr;
+      el.style.transform = `translate(-50%,${((1-rise)*16).toFixed(2)}%)`;
+      caster.style.transform = `rotate(${((1-rise)*-8).toFixed(2)}deg) scale(${(.88+.12*rise).toFixed(3)})`;
+      word.style.transform = `translateX(${(-.32*(1-rise)).toFixed(3)}em)`;
     }
     if (strikeStr !== this.lastStrike) {
       this.lastStrike = strikeStr;

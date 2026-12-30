@@ -28,9 +28,19 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
       - run: npm test
-      - run: npm run build
+      - name: Type-check & production build (parallel)
+        run: |
+          npx tsc --noEmit &
+          pid_tsc=$!
+          npx vite build &
+          pid_vite=$!
+          wait "$pid_tsc"
+          status_tsc=$?
+          wait "$pid_vite"
+          status_vite=$?
+          [ "$status_tsc" -eq 0 ] && [ "$status_vite" -eq 0 ]
       - run: python3 scripts/package_offline.py dist
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'

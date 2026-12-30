@@ -46,6 +46,15 @@ export class BattleImpact {
   private shields: Shell[] = [];
   private blossoms: Array<Shell & { revival: boolean }> = [];
   private release?: Release;
+  private readonly tintBuf = new Float32Array(4);
+  private tint(rgb: readonly [number, number, number], a: number): Float32Array {
+    this.tintBuf[0] = rgb[0]; this.tintBuf[1] = rgb[1]; this.tintBuf[2] = rgb[2]; this.tintBuf[3] = a;
+    return this.tintBuf;
+  }
+  private tint4(r: number, g: number, b: number, a: number): Float32Array {
+    this.tintBuf[0] = r; this.tintBuf[1] = g; this.tintBuf[2] = b; this.tintBuf[3] = a;
+    return this.tintBuf;
+  }
 
   clear(): void {
     this.seals.clear();
@@ -172,14 +181,14 @@ export class BattleImpact {
         // Low grazing light remains at the point of impact as the card recoils.
         const t = m.age / .43;
         const span = m.radius * (m.lightning ? 2.14 : 1.76);
-        gl.pushFxQuad(m.x,m.y+m.foot*1.21,span,span*.35,[...m.tone,.96*(1-smooth(t))],
+        gl.pushFxQuad(m.x,m.y+m.foot*1.21,span,span*.35,this.tint(m.tone,.96*(1-smooth(t))),
           0,61,t,m.lightning ? 1 : 0,true);
       }
       if (!m.body) continue;
       const w = m.radius * 2.49;
       const phase = m.age / .77;
       gl.pushFxQuad(m.x, m.y + m.foot, w, w * .34,
-        [...m.tone, .99 * (1 - smooth((phase - .34) / .66))], 0, 10, phase, m.index * .337, false);
+        this.tint(m.tone, .99 * (1 - smooth((phase - .34) / .66))), 0, 10, phase, m.index * .337, false);
     }
   }
 
@@ -194,8 +203,8 @@ export class BattleImpact {
       const rise = y + size * (.243 - .077 * open);
       const opacity = 1 - smooth((t - .51) / .49);
       if (opacity <= .01) continue;
-      gl.pushFxQuad(x,rise,w,w*(revival?.375:.353),[...tone,opacity*.93],0,25,t,revival?1:0,false);
-      gl.pushFxQuad(x,rise+size*.071,w*1.13,w*.272,[...tone,opacity*.49],0,1,0,7,true);
+      gl.pushFxQuad(x,rise,w,w*(revival?.375:.353),this.tint(tone,opacity*.93),0,25,t,revival?1:0,false);
+      gl.pushFxQuad(x,rise+size*.071,w*1.13,w*.272,this.tint(tone,opacity*.49),0,1,0,7,true);
       // Outside petals break away in pairs, turn edge-on and drift up
       // along the margins. Reserve the middle for the heal/shield total.
       for (let i=0;i<6;i++) {
@@ -210,7 +219,7 @@ export class BattleImpact {
         const turn=side*(k*2.86+i*.634-1.12);
         const alpha=Math.min(1,air*1.33)*opacity;
         gl.pushFxQuad(x+arc*size,y+drift*size,d,d*(.19+.423*Math.abs(Math.cos(fold))),
-          [...(i%3===2?IVORY:tone),alpha],turn,28,k,-1,false);
+          this.tint(i%3===2?IVORY:tone,alpha),turn,28,k,-1,false);
       }
       if (revival) hasRevival=true;
     }
@@ -222,11 +231,11 @@ export class BattleImpact {
         const t=age/1.03;
         const opacity=1-smooth((t-.51)/.49);
         const d = size * (.96 + .299 * smooth(t * 1.72));
-        gl.pushFxQuad(x, y, d, d, [...tone, opacity * .82], 0, 14, t * 3, 4, true);
+        gl.pushFxQuad(x, y, d, d, this.tint(tone, opacity * .82), 0, 14, t * 3, 4, true);
         for (const sign of [-1, 1]) {
           const lift=(t+(sign>0?.06:.02))*1.22;
           if(lift<1)gl.pushFxQuad(x+sign*size*.324,y-size*.157,size*1.084,size*.324,
-            [...tone,opacity],-Math.PI*.5+sign*.226,63,lift,-sign*.54,false);
+            this.tint(tone,opacity),-Math.PI*.5+sign*.226,63,lift,-sign*.54,false);
         }
       }
     }
@@ -238,14 +247,14 @@ export class BattleImpact {
         // Encode atan2 in the broken shell's brush parameter. Even -PI
         // stays above the intact rim's .5 threshold.
         const fracture = broken ? 4 + (s.incoming ?? 0) : 0;
-        gl.pushFxQuad(s.x,s.y,span,span*1.09,[...s.tone,1-smooth((t-.23)/.77)],
+        gl.pushFxQuad(s.x,s.y,span,span*1.09,this.tint(s.tone,1-smooth((t-.23)/.77)),
           0,62,t,fracture,false);
         this.reflect(gl,s,t,broken);
         continue;
       }
       const q = s.age / .74;
       const size = s.size * (.954 + .147 * smooth(q * 4.7) - .091 * smooth((q - .3) * 2.8));
-      gl.pushFxQuad(s.x, s.y, size, size * 1.22, [...s.tone, .882 * (1 - smooth((q - .41) / .59))],
+      gl.pushFxQuad(s.x, s.y, size, size * 1.22, this.tint(s.tone, .882 * (1 - smooth((q - .41) / .59))),
         0, 13, q, 1, true);
     }
     for (const m of this.marks) {
@@ -255,10 +264,10 @@ export class BattleImpact {
         const w = m.radius * 1.98;
         if (m.heavy) {
           const span = w * (m.last ? 1.19 : .957);
-          gl.pushFxQuad(m.x,m.y,span,span*.81,[...m.tone,.99*(1-smooth(t))],
+          gl.pushFxQuad(m.x,m.y,span,span*.81,this.tint(m.tone,.99*(1-smooth(t))),
             m.angle,47,t,.317*m.index,false);
         }
-        gl.pushFxQuad(m.x, m.y, w, w * .80, [...m.tone, (1 - smooth(t)) * (m.heavy ? .68 : .86)],
+        gl.pushFxQuad(m.x, m.y, w, w * .80, this.tint(m.tone, (1 - smooth(t)) * (m.heavy ? .68 : .86)),
           m.angle + m.index * .21, 11, t, 1, false);
       }
       if (m.body) this.debris(gl, m);
@@ -276,7 +285,7 @@ export class BattleImpact {
     const reach = 1 - (1-t) ** 3;
     const length = d * (thrust ? 1.78 : axe ? 1.42 : 1.63);
     const width = d * (thrust ? .53 : axe ? 1.46 : .87);
-    gl.pushFxQuad(m.x,m.y,length,width,[...m.tone,.96],m.angle,33,m.index,t,false);
+    gl.pushFxQuad(m.x,m.y,length,width,this.tint(m.tone,.96),m.angle,33,m.index,t,false);
     if (gl.qualityTier === 'low') return;
     const count = m.critical || m.heavy ? 4 : 2;
     for (let i=0; i<count; i++) {
@@ -289,7 +298,7 @@ export class BattleImpact {
       const w = d * (chip ? .23 : wide ? .36 : .58) * (1-.49*t);
       const h = d * (chip ? .112 : wide ? .056 : thrust ? .046 : .082);
       gl.pushFxQuad(m.x+Math.cos(angle)*travel,m.y+Math.sin(angle)*travel+(chip ? d*t*(.48*t-.31) : 0),
-        w,h,[...(wide && m.critical ? GOLD : m.tone),force],angle+(chip ? side*2.42*t : 0),chip?39:38,t,i,false);
+        w,h,this.tint(wide && m.critical ? GOLD : m.tone,force),angle+(chip ? side*2.42*t : 0),chip?39:38,t,i,false);
     }
   }
 
@@ -304,7 +313,7 @@ export class BattleImpact {
     const pulse = 1 - smooth(t * (broken ? 2.68 : 1.18));
     if (pulse > .01) {
       const length = h * (.36 + .48 * (1 - pulse));
-      gl.pushFxQuad(x,y,length,h*.193,[.17,.72,1,pulse],normal+Math.PI/2,70,pulse,1,false);
+      gl.pushFxQuad(x,y,length,h*.193,this.tint4(.17,.72,1,pulse),normal+Math.PI/2,70,pulse,1,false);
     }
     if (gl.qualityTier==='low') return;
     for (const side of [-1,1]) {
@@ -312,13 +321,13 @@ export class BattleImpact {
         const angle = normal + side * (.14 + t * (2.35 - t));
         const reach = h * (.554 - .03 * Math.sin(t * Math.PI));
         gl.pushFxQuad(s.x+Math.cos(angle)*reach,s.y+Math.sin(angle)*reach*1.09,h*.188,h*.067,
-          [.55,.94,1,1-smooth(t)],angle+Math.PI/2,64,0,0,false);
+          this.tint4(.55,.94,1,1-smooth(t)),angle+Math.PI/2,64,0,0,false);
       } else {
         for (let i=0; i<2; i++) {
           const lift=h*t*(.35+i*.18)*(1.52-t);
           const tangent=h*side*t*(.71-i*.38);
           gl.pushFxQuad(x+nx*lift-ny*tangent,y+ny*lift+nx*tangent+h*t*(.64*t-.38),
-            h*(.161-.073*i),h*(.058-.02*i),[.32,.86,1,1-smooth(t)],normal+side*(.38+i+4*t),64,0,0,false);
+            h*(.161-.073*i),h*(.058-.02*i),this.tint4(.32,.86,1,1-smooth(t)),normal+side*(.38+i+4*t),64,0,0,false);
         }
       }
     }
@@ -334,7 +343,7 @@ export class BattleImpact {
       const w = m.radius * (.028 + .084 * k);
       const x = m.x + dir * m.radius * (.08 + t * (.62 + (i % 3) * .32));
       const y = m.y + m.foot * .77 - m.radius * ((.32 + k * .38) * 4 * t * (1 - t) - .10 * t);
-      gl.pushFxQuad(x, y, w, w * 1.46, [...m.tone, 1 - smooth((t - .67) / .33)],
+      gl.pushFxQuad(x, y, w, w * 1.46, this.tint(m.tone, 1 - smooth((t - .67) / .33)),
         t * dir * (3.4 + k * 3.8), 12, 0, 0, false);
     }
   }
@@ -347,8 +356,8 @@ export class BattleImpact {
     const gate = smooth(progress * 3.48) * (1 - smooth((progress - .49) / .51));
     const w = unit * (114 + 113 * progress);
     const y = c.y + unit * 57;
-    gl.pushFxQuad(c.x, y, w, w * .33, [...GOLD, gate * .749], 0, 2, progress, 4, true);
-    gl.pushFxQuad(c.x, y, w * .853, w * .291, [...IVORY, gate * .74], 0, 7, progress, 1, true);
+    gl.pushFxQuad(c.x, y, w, w * .33, this.tint(GOLD, gate * .749), 0, 2, progress, 4, true);
+    gl.pushFxQuad(c.x, y, w * .853, w * .291, this.tint(IVORY, gate * .74), 0, 7, progress, 1, true);
     for (let i = 0; i < 24; i++) {
       const seed = (i * .618033 + .23) % 1;
       const t = (progress - .42 * seed) / .58;
@@ -360,9 +369,9 @@ export class BattleImpact {
       const alpha = smooth(t / .17) * (1 - smooth((t - .63) / .37));
       const angle = Math.atan2(-63 - 563 * t, 245 * Math.cos(phase));
       const turn = .3 + .7 * Math.abs(Math.cos(phase * 1.57 + i));
-      gl.pushFxQuad(x, py, size, size * .523 * turn, [...(i % 3 ? GOLD : c.light.tone), alpha],
+      gl.pushFxQuad(x, py, size, size * .523 * turn, this.tint(i % 3 ? GOLD : c.light.tone, alpha),
         angle, 28, seed, 2, false);
-      if (i % 2) gl.pushFxQuad(x, py, size * 1.29, size * 1.36, [...IVORY, alpha * turn],
+      if (i % 2) gl.pushFxQuad(x, py, size * 1.29, size * 1.36, this.tint(IVORY, alpha * turn),
         angle + .26, 37, seed, 2, true);
     }
   }

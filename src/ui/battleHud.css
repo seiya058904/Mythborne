@@ -7,6 +7,7 @@
    the two little bronze controls stay in screen space. */
 .skirmish {
   position:absolute; inset:0; overflow:clip; isolation:isolate;
+  contain:size layout style;
   --tab:clamp(13px,min(1.08vw,1.9vh),30px); --hud-text:clamp(12px,min(1.05vw,1.9vh),32px);
   background:var(--enamel) .4% 79.76%/625% 625% no-repeat;
 }
@@ -39,6 +40,7 @@
   font-size:var(--tab); background:var(--enamel) 20.24% 79.76%/625% 625% no-repeat;
   color:var(--moon); height:var(--header-h); min-width:0; padding:0 clamp(6px,1.6vw,42px) 4px;
   white-space:nowrap; z-index:30; text-shadow:0 2px 3px #050913;
+  contain:size layout style;
 }
 .battle-heading,.battle-stage-title,.battle-controls,.rates,.skirmish #btn-war-room {
   display:flex; align-items:center; gap:clamp(4px,.66vw,14px); min-width:0;
@@ -118,13 +120,14 @@
   background:var(--enamel) .4% 59.92%/625% 625% no-repeat;
   border:1px solid #cd935170; border-radius:38px 7px 23px 38px;
   box-shadow:inset 0 0 0 1px #05302d,0 2px 4px #02111269;
+  contain:layout style;
 }
 .skirmish .war-wing.theirs {
   left:auto; right:1.45vw; flex-direction:row-reverse; text-align:right; padding-inline:14px 5px; border-radius:7px 38px 38px 23px;
   background:var(--enamel) 20.24% 59.92%/625% 625% no-repeat;
   box-shadow:inset 0 0 0 1px #3d1d1a,0 2px 4px #02111269;
 }
-.skirmish .war-wing:not(:has(.wing-rank)) { display:none; }
+.skirmish .war-wing:empty { display:none; }
 .wing-rank { display:flex; align-items:center; position:relative; gap:.43em; }
 .theirs .wing-rank { flex-direction:row-reverse; }
 .wing-rank small { display:block; font-size:.88em; font-weight:500; color:var(--paper); margin-top:3px; }
@@ -137,7 +140,7 @@
   display:block; position:absolute; bottom:-3px; right:-4px;
   font:700 .85em/1 var(--font-ui); background:#091818; border:1px solid #d8b16e; padding:0 3px 1px;
 }
-.war-wing.theirs:has(.warning) .wing-rank:not(.warning) span { display:none; }
+.war-wing.theirs.has-warning .wing-rank:not(.warning) span { display:none; }
 .skirmish.resolving .war-wing { opacity:.78; }
 #battle-units-layer { position:absolute; inset:0; z-index:1; }
 .skirmish button.battle-unit-ov {
@@ -297,6 +300,7 @@
   display:grid; align-items:center; grid-template-columns:var(--deck-wing) minmax(0,1fr) var(--deck-wing);
   background:var(--enamel) 40.08% 79.76%/625% 625% no-repeat;
   transition:transform .33s cubic-bezier(.2,.74,.19,1),opacity .2s;
+  contain:size layout style;
 }
 .battle-hand-dock::before,.battle-hand-dock::after { content:""; pointer-events:none; position:absolute; }
 .battle-hand-dock::before {
@@ -353,6 +357,7 @@
   font-size:clamp(20px,1.47vw,29px); min-height:44px; letter-spacing:0; cursor:default; padding:3px 0;
 }
 .battle-hand-dock.arena-executing { opacity:0; transform:translateY(54%); transition-duration:.19s,.15s; }
+.battle-hand-dock.arena-executing .lotus-jewel { animation-play-state:paused; }
 /* The dock is inert while resolving. Avoid a second subtree-wide
    pointer-event change when it slides away. */
 @supports not (interactivity:inert) {
@@ -564,6 +569,7 @@
   background:#07191cd9; border:1px solid #d5ab6478; box-shadow:0 2px 6px #0008;
   font-size:11px; line-height:1.15; font-weight:600; color:var(--moon); white-space:nowrap;
   transition:opacity .2s;
+  contain:layout style;
 }
 .skirmish .compact-wing:empty { display:none !important; }
 .skirmish .compact-wing span { display:inline-flex; align-items:center; gap:3px; }
@@ -608,7 +614,7 @@
 }
 /* The stacked board (through 710px) reserves 29px for its second line. */
 @media(max-width:814px) {
-  .war-court:has(#boss-banner) { padding-bottom:40px; }
+  .war-court.has-boss { padding-bottom:40px; }
   .skirmish .war-court .boss-top-banner:not([hidden]) {
     position:absolute; bottom:2px; left:50%; transform:translateX(-50%); width:min(500px,78vw); min-height:36px;
     font-size:15px; line-height:1.22;
@@ -618,7 +624,7 @@
   .skirmish .war-court .boss-top-banner:active { transform:translateX(-50%); }
 }
 @media(max-width:710px),(max-height:520px) and (max-width:814px) {
-  .war-court:has(#boss-banner) { padding-bottom:30px; }
+  .war-court.has-boss { padding-bottom:30px; }
   .skirmish .war-court .boss-top-banner:not([hidden]) {
     bottom:0; width:min(440px,83vw); min-height:29px;
     font-size:12px; line-height:1.15;

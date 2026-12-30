@@ -68,7 +68,7 @@ export class PortraitGallery {
     for(const canvas of root.querySelectorAll<HTMLCanvasElement>('canvas[data-portrait]')) {
       const artId=canvas.dataset.portrait!;
       if(this.panes.has(canvas)||!portraits[artId])continue;
-      const hand=canvas.closest<HTMLElement>('#hand-fan-stage');
+      const hand=canvas.closest<HTMLElement>('.battle-hand-dock') ?? canvas.closest<HTMLElement>('#hand-fan-stage');
       this.panes.set(canvas,{canvas,artId,hand,dialog:!!canvas.closest('dialog'),onScreen:false,width:0});
       this.sizes.observe(canvas);
       this.observer.observe(canvas);
@@ -98,7 +98,7 @@ export class PortraitGallery {
     if(!cols||!rows)return;
     const batch=this.batch;
     for(const pane of this.visible) {
-      if(pane.dialog!==dialog||pane.hand?.inert||!pane.canvas.isConnected||!frames[pane.artId])continue;
+      if(pane.dialog!==dialog||pane.hand?.inert||pane.hand?.classList.contains('arena-executing')||!pane.canvas.isConnected||!frames[pane.artId])continue;
       if(!pane.ctx) {
         const ctx=pane.canvas.getContext('2d',{alpha:false});
         if(!ctx)continue;

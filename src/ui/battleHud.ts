@@ -81,14 +81,54 @@ function statusGroups(statuses:StatusEffect[]) {
     {tone:'bad',name:'减益',list:bad.sort(byPriority)},
   ].filter(g=>g.list.length);
 }
+type StageMetrics = { lane: number; pitch: number; laneVal: string; pitchVal: string; split: boolean; mini: boolean };
+interface PlateRefs {
+  stage: HTMLElement | null;
+  signs: HTMLElement | null;
+  creation: HTMLElement | null;
+  statuses: HTMLElement | null;
+  hpNum: HTMLElement | null;
+  hpFill: HTMLElement | null;
+  shieldFill: HTMLElement | null;
+  rageFill: HTMLElement | null;
+  echo: HTMLElement | null;
+  ring: HTMLElement | null;
+  daoRings: HTMLElement[] | null;
+}
+const stageMetrics = new WeakMap<HTMLElement, StageMetrics>();
+const plateRefs = new WeakMap<HTMLElement, PlateRefs>();
+
+function readStageMetrics(el: HTMLElement, refs?: PlateRefs): StageMetrics {
+  let stage = refs?.stage ?? null;
+  if (stage && !stage.isConnected) stage = null;
+  if (!stage) {
+    stage = el.closest<HTMLElement>('.skirmish');
+    if (refs) refs.stage = stage;
+  }
+  const cached = stage ? stageMetrics.get(stage) : undefined;
+  if (cached) return cached;
+  const laneVal = stage?.style.getPropertyValue('--lane') || '';
+  const pitchVal = stage?.style.getPropertyValue('--row-h') || '';
+  return {
+    lane: parseFloat(laneVal || '0'),
+    pitch: parseFloat(pitchVal || '0'),
+    laneVal,
+    pitchVal,
+    split: !!stage?.classList.contains('split'),
+    mini: !!stage?.classList.contains('mini'),
+  };
+}
+
+export function getPlateRing(el: HTMLElement): HTMLElement | null {
+  return plateRefs.get(el)?.ring ?? el.querySelector<HTMLElement>('.bu-preview-ring');
+}
+
 // Use the same lane as the life plate. Never measure an animated card. Every
 // update reserves both totals and tactical signs before fitting optional names.
-function syncStatusBand(el:HTMLElement,u:BattleUnit,d:VisibleUnit,groups:ReturnType<typeof statusGroups>,anchor:boolean) {
-  const stage=el.closest<HTMLElement>('.skirmish');
-  const lane=parseFloat(stage?.style.getPropertyValue('--lane')||'0');
-  const pitch=parseFloat(stage?.style.getPropertyValue('--row-h')||'0');
-  const longName=stage?.classList.contains('mini')&&DEITIES[u.deityId].name.length>3;
-  const space=stage?.classList.contains('split')?lane:Math.min(lane,pitch);
+function syncStatusBand(el:HTMLElement,u:BattleUnit,d:VisibleUnit,groups:ReturnType<typeof statusGroups>,anchor:boolean,m:StageMetrics,refs?:PlateRefs) {
+  const { lane, pitch, split, mini } = m;
+  const longName=mini&&DEITIES[u.deityId].name.length>3;
+  const space=split?lane:Math.min(lane,pitch);
   const size=Math.max(lane<80?10:11,Math.min(32,Math.floor(space*.084)));
   const compact=lane<135;
   // Arial digits, full-width Chinese characters, padding and a one-pixel gap.
@@ -113,8 +153,8 @@ function syncStatusBand(el:HTMLElement,u:BattleUnit,d:VisibleUnit,groups:ReturnT
   el.classList.toggle('side-flags',sideFlags);
   const glyph=!plan?'':u.team==='enemy'?'<span class="bu-intent danger" aria-label="危险预告">危</span>'
     :`<span class="bu-plan ${d.plannedAction}" aria-label="${plan}">${short?plan[0]:plan}</span>`;
-  markup(el.querySelector('.bu-signs'),`${anchor?`<span class="bu-anchor-pin" aria-label="阵眼">${short?'阵':'阵眼'}</span>`:''}${glyph}`);
-  markup(el.querySelector('.bu-creation'),life?`<i class="${life===(name==='造化'?CREATION_MAX:5)?'whole':''}" aria-label="${name}${life}层">${creation}</i>`:'');
+  markup(refs?refs.signs:el.querySelector('.bu-signs'),`${anchor?`<span class="bu-anchor-pin" aria-label="阵眼">${short?'阵':'阵眼'}</span>`:''}${glyph}`);
+  markup(refs?refs.creation:el.querySelector('.bu-creation'),life?`<i class="${life===(name==='造化'?CREATION_MAX:5)?'whole':''}" aria-label="${name}${life}层">${creation}</i>`:'');
   // Give each polarity a name first, resolving ties in favour of control.
   const selected=new Set<StatusEffect>();
   // Leave daylight between neighbouring ribbons. Never skip a higher
@@ -131,7 +171,7 @@ function syncStatusBand(el:HTMLElement,u:BattleUnit,d:VisibleUnit,groups:ReturnT
     if(!next.length||room<size*1.5) break;
   }
   const icons=lane>=144&&room>=selected.size*size*1.2;
-  markup(el.querySelector('.bu-statuses'),groups.map(({tone,name,list})=>
+  markup(refs?refs.statuses:el.querySelector('.bu-statuses'),groups.map(({tone,name,list})=>
     `<span class="bu-group ${tone}"><strong>${name[0]}${list.length}</strong>${list.filter(s=>selected.has(s)).map(s=>statusBadge(s,icons)).join('')}</span>`).join(''));
 }
 function sourceBreakdown(s:StatusEffect, state?:BattleState) {
@@ -231,13 +271,21 @@ export function resizeArena(el:HTMLElement,l:BattleLayout) {
   const modes=stageStyle(l).split(' ');
   for(const c of ['split','portrait','shallow','narrow','slim-plates','mini']) el.classList.toggle(c,modes.includes(c));
   el.style.cssText=layoutVars(l);
+  stageMetrics.set(el, {
+    lane: l.lane,
+    pitch: l.pitch,
+    laneVal: `${l.lane.toFixed(1)}px`,
+    pitchVal: `${l.pitch.toFixed(1)}px`,
+    split: l.split,
+    mini: l.unitH < 76,
+  });
 }
 
 export function battleScreen(stage:StageDef,st:BattleState,l:BattleLayout) {
   const bosses=st.units.filter(u=>u.isBoss);
   const boss=bosses[0];
   return `<main class="skirmish battle-hud ${stageStyle(l)}" style="${layoutVars(l)}">
-    <header class="war-court">
+    <header class="war-court${bosses.length?' has-boss':''}">
       <div class="battle-heading">
         <button id="btn-retreat" aria-label="撤退" title="撤退">${icon('back')}</button>
         <div class="battle-stage-title" title="${stage.name}">${seal(stage.chapter===6?'无尽':stage.id)}<span>${stage.chapter===6?`第 ${stage.stageNum} 重天`:stage.name.split(' · ')[0]}</span></div>
@@ -287,23 +335,37 @@ export function battleScreen(stage:StageDef,st:BattleState,l:BattleLayout) {
 function arrayText(s:BattleState,a:ActiveArrayState,gl:GlEngine) {
   return `<span class="wing-rank" title="${a.name} · ${unitName(s,a.anchorUid)} · 余 ${a.turnsLeft} 轮">${portrait(gl,'scroll',a.scrollId)}<span>${a.name}<small>${unitName(s,a.anchorUid)} · 余 ${a.turnsLeft} 轮</small></span><b>${a.turnsLeft}</b></span>`;
 }
+let flankLeftEl: HTMLElement | null = null;
+let flankRightEl: HTMLElement | null = null;
+let compactWingEl: HTMLElement | null = null;
+let bossBannerEl: HTMLElement | null = null;
+let bossHpTxtEl: HTMLElement | null = null;
+let bossPhaseTxtEl: HTMLElement | null = null;
+let bossEchoEl: HTMLElement | null = null;
+const liveEl = (cached: HTMLElement | null, id: string) =>
+  cached?.isConnected ? cached : document.getElementById(id);
+
 export function syncWings(s:BattleState,eff:LiveEffects,gl:GlEngine,units:VisibleUnit[]) {
   const {playerArray:p,enemyArray:e,playerGuardian:g}=eff;
   const alerts=units.flatMap(v=>v.alive&&v.intent?.isDanger?[v.intent]:[]);
   const res=s.resonance.title.split(/[·(（]/)[0].trim();
-  markup(document.getElementById('battle-flank-left'),`<span class="wing-rank"><i class="wing-seal" aria-hidden="true"></i>
+  flankLeftEl = liveEl(flankLeftEl, 'battle-flank-left');
+  flankRightEl = liveEl(flankRightEl, 'battle-flank-right');
+  compactWingEl = liveEl(compactWingEl, 'battle-compact-wing');
+  markup(flankLeftEl,`<span class="wing-rank"><i class="wing-seal" aria-hidden="true"></i>
     <span>${res}<small>${s.equippedTreasureIds.length} 件灵宝 · 共鸣</small></span></span>
     ${p?arrayText(s,p,gl):''}
     ${g?`<span class="wing-rank" title="${g.name} · 护法待命">${portrait(gl,'scroll',g.scrollId)}<span>${g.name}<small>护法待命</small></span></span>`:''}`);
-  markup(document.getElementById('battle-flank-right'),`${e?arrayText(s,e,gl):''}
-    ${alerts.slice(0,1).map(i=>`<span class="wing-rank warning"><i class="wing-seal" aria-hidden="true"></i>
-      <span>${alerts.length>1?`${alerts.length} 道敌方绝技`:i.skillName}<small>${alerts.length>1?'查看敌情':unitName(s,i.uid)+' · '+targetTag(i)}</small></span></span>`).join('')}`);
+  const rightHtml=`${e?arrayText(s,e,gl):''}${alerts.slice(0,1).map(i=>`<span class="wing-rank warning"><i class="wing-seal" aria-hidden="true"></i>
+      <span>${alerts.length>1?`${alerts.length} 道敌方绝技`:i.skillName}<small>${alerts.length>1?'查看敌情':unitName(s,i.uid)+' · '+targetTag(i)}</small></span></span>`).join('')}`;
+  markup(flankRightEl,rightHtml);
+  flankRightEl?.classList.toggle('has-warning', alerts.length > 0);
   const compactItems:string[]=[];
   if(p) compactItems.push(`<span class="cw-own">己阵·${p.name.slice(0,4)} 余${p.turnsLeft}</span>`);
   if(g) compactItems.push(`<span class="cw-guard">护法·${g.name.slice(0,4)}</span>`);
   if(e) compactItems.push(`<span class="cw-foe">敌阵·${e.name.slice(0,4)} 余${e.turnsLeft}</span>`);
   if(alerts.length) compactItems.push(`<span class="cw-danger">危 ${alerts.length}</span>`);
-  markup(document.getElementById('battle-compact-wing'),compactItems.join(''));
+  markup(compactWingEl,compactItems.join(''));
 }
 
 // Cache local bounds only on layout changes. During a lunge the camera and
@@ -356,6 +418,19 @@ export function mountUnitPlate(el:HTMLElement,u:BattleUnit) {
     <span class="bu-plate"><span class="bu-legend"><b>${DEITIES[u.deityId].name}</b><span class="bu-hp-num"></span></span>
       <i class="bu-hp-track"><i class="bu-echo"></i><i class="bu-hp-fill"></i><i class="bu-shield-fill"></i></i>
       <i class="bu-rage-track"><i class="bu-rage-fill"></i></i></span>`;
+  plateRefs.set(el, {
+    stage: null,
+    signs: el.querySelector<HTMLElement>('.bu-signs'),
+    creation: el.querySelector<HTMLElement>('.bu-creation'),
+    statuses: el.querySelector<HTMLElement>('.bu-statuses'),
+    hpNum: el.querySelector<HTMLElement>('.bu-hp-num'),
+    hpFill: el.querySelector<HTMLElement>('.bu-hp-fill'),
+    shieldFill: el.querySelector<HTMLElement>('.bu-shield-fill'),
+    rageFill: el.querySelector<HTMLElement>('.bu-rage-fill'),
+    echo: el.querySelector<HTMLElement>('.bu-echo'),
+    ring: el.querySelector<HTMLElement>('.bu-preview-ring'),
+    daoRings: u.deityId==='hongjun' ? Array.from(el.querySelectorAll<HTMLElement>('.dao-wheel i')) : null,
+  });
   trackLabels(el);
 }
 function enduring(d:VisibleUnit) {
@@ -364,17 +439,25 @@ function enduring(d:VisibleUnit) {
 /** Only touch the moving strips. Avoid relaying a per-frame property through
  * the entire card tree. The paired bosses each own their own strip. */
 export function syncLifeTrail(el:HTMLElement, u:BattleUnit, trail?:LifeTrail) {
-  const scale=trail ? 'scaleX('+trail.value.toFixed(5)+')' : '';
+  const qv = trail ? (trail.value <= 0 ? 0 : trail.value >= 1 ? 1 : Math.round(trail.value * 500) / 500) : 0;
+  const scale=trail ? 'scaleX('+qv+')' : '';
   const paint=(bar:HTMLElement|null)=>{
     if (!bar || bar.style.transform===scale) return;
     bar.style.transform=scale;
     bar.classList.toggle('deep-cut',(trail?.loss??0)>=.35);
   };
-  paint(el.querySelector('.bu-echo'));
+  const refs = plateRefs.get(el);
+  paint(refs ? refs.echo : el.querySelector('.bu-echo'));
   if (u.isBoss) {
-    const banner=document.getElementById('boss-banner');
-    if (banner) paint(banner.classList.contains('paired') ?
-      banner.querySelector('[data-battle-unit="'+u.uid+'"] .echo') : banner.querySelector('#boss-hp-echo'));
+    bossBannerEl = liveEl(bossBannerEl, 'boss-banner');
+    if (bossBannerEl) {
+      if (bossBannerEl.classList.contains('paired')) {
+        paint(bossBannerEl.querySelector('[data-battle-unit="'+u.uid+'"] .echo'));
+      } else {
+        bossEchoEl = liveEl(bossEchoEl, 'boss-hp-echo');
+        paint(bossEchoEl);
+      }
+    }
   }
 }
 
@@ -385,18 +468,18 @@ export function syncUnitPlate(el:HTMLElement,u:BattleUnit,d:VisibleUnit,eff:Live
   const max=Math.max(1,d.maxHp);
   const anchor=eff.playerArray?.anchorUid===u.uid||eff.enemyArray?.anchorUid===u.uid;
   const life=d.creationStacks??0;
-  const stage=el.closest<HTMLElement>('.skirmish');
-  const laneVal=stage?.style.getPropertyValue('--lane')||'';
-  const pitchVal=stage?.style.getPropertyValue('--row-h')||'';
-  const stageBits=(stage?.classList.contains('split')?1:0)|(stage?.classList.contains('mini')?2:0);
+  const refs=plateRefs.get(el);
+  const m=readStageMetrics(el, refs);
+  const stageBits=(m.split?1:0)|(m.mini?2:0);
   const statusSig=d.statuses.length ? d.statuses.map(s=>`${s.kind}:${s.stacks}:${s.turns}`).join(',') : '';
   const intentSig=d.intent ? `${d.intent.skillName}:${d.intent.isDanger?1:0}:${d.intent.lockType}:${d.intent.targetSlots.join('.')}` : '';
-  const sig=`${d.hp}/${max}|${d.shield}|${d.rage}|${d.alive?1:0}|${draining?1:0}|${anchor?1:0}|${life}|${d.daoStacks??0}|${d.demonCount??0}|${d.demonReborn?1:0}|${d.plannedAction}|${intentSig}|${statusSig}|${laneVal}|${pitchVal}|${stageBits}`;
+  const sig=`${d.hp}/${max}|${d.shield}|${d.rage}|${d.alive?1:0}|${draining?1:0}|${anchor?1:0}|${life}|${d.daoStacks??0}|${d.demonCount??0}|${d.demonReborn?1:0}|${d.plannedAction}|${intentSig}|${statusSig}|${m.laneVal}|${m.pitchVal}|${stageBits}`;
   if(plateMemo.get(el)===sig) return;
   plateMemo.set(el,sig);
   if (u.deityId==='hongjun') {
     const tier=d.alive ? d.daoStacks ?? 0 : 0;
-    el.querySelectorAll<HTMLElement>('.dao-wheel i').forEach((ring,i)=>{
+    const rings=refs?.daoRings ?? el.querySelectorAll<HTMLElement>('.dao-wheel i');
+    rings.forEach((ring,i)=>{
       const lit=i<tier;
       if (!lit && ring.classList.contains('lit') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         ring.animate([{opacity:.95,transform:'scale(1)'},{opacity:0,transform:'scale(1.24) rotate(28deg)',borderStyle:'dashed'}],{duration:360});
@@ -405,8 +488,8 @@ export function syncUnitPlate(el:HTMLElement,u:BattleUnit,d:VisibleUnit,eff:Live
     });
   }
   const groups=statusGroups(d.statuses);
-  syncStatusBand(el,u,d,groups,anchor);
-  const hpEl=el.querySelector<HTMLElement>('.bu-hp-num');
+  syncStatusBand(el,u,d,groups,anchor,m,refs);
+  const hpEl=refs ? refs.hpNum : el.querySelector<HTMLElement>('.bu-hp-num');
   const guard=d.alive && d.hp>0 ? d.shield : 0;
   const hpLen=String(d.hp).length+(guard?1+String(guard).length:0);
   // Retain the glyph and shield nodes while only their values change.
@@ -429,14 +512,14 @@ export function syncUnitPlate(el:HTMLElement,u:BattleUnit,d:VisibleUnit,eff:Live
   el.setAttribute('aria-label',`${u.team==='player'?'我方':'敌方'} · ${DEITIES[u.deityId].name} · 气血 ${d.hp} · 护盾 ${guard} · 怒气 ${d.rage}${d.intent?' · '+d.intent.skillName+' · '+intentSummary(d.intent):''}${life?' · 造化 '+life+'层':''}${enduring(d)}${summary}`);
   // Each fraction has one consumer. Avoid inheriting a new custom
   // property through the name, status icons and intent on every hit.
-  el.querySelector<HTMLElement>('.bu-hp-fill')?.style.setProperty('--hp',String(clampHp(d.hp,max)));
-  el.querySelector<HTMLElement>('.bu-shield-fill')?.style.setProperty('--guard',String(clampHp(guard,max)));
-  el.querySelector<HTMLElement>('.bu-rage-fill')?.style.setProperty('--rage',String(clampHp(d.rage,100)));
+  (refs ? refs.hpFill : el.querySelector<HTMLElement>('.bu-hp-fill'))?.style.setProperty('--hp',String(clampHp(d.hp,max)));
+  (refs ? refs.shieldFill : el.querySelector<HTMLElement>('.bu-shield-fill'))?.style.setProperty('--guard',String(clampHp(guard,max)));
+  (refs ? refs.rageFill : el.querySelector<HTMLElement>('.bu-rage-fill'))?.style.setProperty('--rage',String(clampHp(d.rage,100)));
 }
 const percent=(v:number)=>Math.round(100*v);
 const clampHp=(hp:number,max:number)=>Math.max(0,Math.min(1,hp/Math.max(1,max)));
 export function updateBoss(st:BattleState,visible:VisibleUnit[],trails?:ReadonlyMap<string,LifeTrail>) {
-  const el=document.getElementById('boss-banner');
+  const el=bossBannerEl=liveEl(bossBannerEl,'boss-banner');
   if(!el) return;
   if(el.classList.contains('paired')) {
     let bank=0;
@@ -459,8 +542,10 @@ export function updateBoss(st:BattleState,visible:VisibleUnit[],trails?:Readonly
   if (!b) return;
   const hpStr=String(clampHp(b.hp,b.maxHp));
   if(bossHpMemo.get(el)!==hpStr){ el.style.setProperty('--hp',hpStr); bossHpMemo.set(el,hpStr); }
-  markup(document.getElementById('boss-hp-txt'),`${fmt(b.hp)} / ${fmt(b.maxHp)}`);
-  markup(document.getElementById('boss-phase-txt'),maxPhase>1?`${b.bossPhase} 阶`:'');
+  bossHpTxtEl=liveEl(bossHpTxtEl,'boss-hp-txt');
+  bossPhaseTxtEl=liveEl(bossPhaseTxtEl,'boss-phase-txt');
+  markup(bossHpTxtEl,`${fmt(b.hp)} / ${fmt(b.maxHp)}`);
+  markup(bossPhaseTxtEl,maxPhase>1?`${b.bossPhase} 阶`:'');
 }
 
 export function currentCardDetail(c:CombatCardInstance,p:CardPlayPreview,armed:boolean,canTuck:boolean,used=false) {

@@ -177,6 +177,11 @@ export class FxSystem {
   }
 
   private readonly particleTint: Particle['color'] = [0,0,0,0];
+  private readonly fxTint = new Float32Array(4);
+  private tint4(r: number, g: number, b: number, a: number): Float32Array {
+    this.fxTint[0] = r; this.fxTint[1] = g; this.fxTint[2] = b; this.fxTint[3] = a;
+    return this.fxTint;
+  }
   private rings: RingFx[] = [];
   private beams: BeamFx[] = [];
   private slashes: InkSlashFx[] = [];
@@ -858,7 +863,7 @@ export class FxSystem {
       const fade = 1 - k * k;
       const r = l.r * (0.9 + 0.18 * k);
       // True perspective-foreshortened elliptical light pool hugging the Xuanmo flagstones!
-      engine.pushFxQuad(l.x, l.y, r * 2.0, r * 1.16, [l.color[0], l.color[1], l.color[2], l.color[3] * fade], 0, 1, 0, 5, l.additive ?? true);
+      engine.pushFxQuad(l.x, l.y, r * 2.0, r * 1.16, this.tint4(l.color[0], l.color[1], l.color[2], l.color[3] * fade), 0, 1, 0, 5, l.additive ?? true);
     }
     engine.flushFxBatch(time, false);
     engine.flushFxBatch(time, true);
@@ -952,7 +957,7 @@ export class FxSystem {
         sl.y,
         sl.w * scale,
         sl.h * scale,
-        [sl.color[0], sl.color[1], sl.color[2], sl.color[3] * fade],
+        this.tint4(sl.color[0], sl.color[1], sl.color[2], sl.color[3] * fade),
         sl.rot,
         sl.mode,
         sl.seed,
@@ -974,7 +979,7 @@ export class FxSystem {
         r.y,
         rad * 2 + 16,
         (rad * 2 + 16) * sy,
-        [r.color[0], r.color[1], r.color[2], r.color[3] * fade],
+        this.tint4(r.color[0], r.color[1], r.color[2], r.color[3] * fade),
         0,
         2,
         r.bagua ? 10 + time * 1.4 : 0,
@@ -995,7 +1000,7 @@ export class FxSystem {
         (b.y0 + b.y1) * 0.5,
         len,
         b.width,
-        [b.color[0], b.color[1], b.color[2], b.color[3] * fade],
+        this.tint4(b.color[0], b.color[1], b.color[2], b.color[3] * fade),
         ang,
         3,
         b.seed,
@@ -1010,15 +1015,15 @@ export class FxSystem {
       const dx = (target.x - source.x) * t;
       const dy = (target.y - source.y) * t;
       engine.pushFxQuad(source.x + dx * 0.5, source.y + dy * 0.5, Math.hypot(dx, dy), 19,
-        [0.46, 0.85, 1, 0.81], Math.atan2(dy, dx), 3, 1.2, 12.6, true);
-      engine.pushFxQuad(source.x + dx, source.y + dy, 29, 25, [0.84, 1, 1, 0.91], 0, 0, 0, 2, true);
+        this.tint4(0.46, 0.85, 1, 0.81), Math.atan2(dy, dx), 3, 1.2, 12.6, true);
+      engine.pushFxQuad(source.x + dx, source.y + dy, 29, 25, this.tint4(0.84, 1, 1, 0.91), 0, 0, 0, 2, true);
     }
 
     for (const f of this.flames) {
       const k = f.t / f.life;
       const rad = f.r * (0.45 + 0.65 * (1 - Math.pow(1 - Math.min(1, k * 2), 3)));
       const fade = 1 - Math.max(0, (k - 0.5) / 0.5);
-      engine.pushFxQuad(f.x, f.y, rad * 2 + 10, rad * 2 + 10, [f.color[0], f.color[1], f.color[2], f.color[3] * fade], 0, 4, f.seed, k, true);
+      engine.pushFxQuad(f.x, f.y, rad * 2 + 10, rad * 2 + 10, this.tint4(f.color[0], f.color[1], f.color[2], f.color[3] * fade), 0, 4, f.seed, k, true);
     }
 
     for (const tm of this.treasureManifests) tm.overlay(engine, this.turbo || this.reducedMotion);

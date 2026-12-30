@@ -7,7 +7,7 @@ import { formationCaption, motionScale, smooth, type ArenaProjection, type Point
 import type { FxSystem } from '../render/fxSystem';
 import { battleLayout, type BattleLayout } from './battleLayout';
 import { impactGrade, impactWeight } from '../render/impactScale';
-import { drawArc } from './impactArc';
+import { drawArc, releaseArc } from './impactArc';
 import type { GlEngine } from '../render/glEngine';
 import type { SettingsData } from '../types';
 
@@ -138,9 +138,12 @@ function applyImpact(el:HTMLElement,grade:string,wound:number) {
 
 export class BattlePresentation {
   // CSS rasterizes its own image resources independently of WebGL textures.
-  // Keep only the portraits participating in this battle.
+  // Keep active battle brushes plus a bounded LRU of oath Image elements so
+  // repeated battles and stage switches avoid Blink MemoryCache GC stalls,
+  // while decoded ImageBitmaps are still closed on clear(false).
   private brushes = new Map<string, HTMLImageElement>();
   private studies = new Map<string, ImageBitmap>();
+  private oathCache = new Map<string, HTMLImageElement>();
 
   prepare(cast: readonly string[], settings: SettingsData) {
     const paths = new Set(['ui/enamel', 'ui/inks', 'ui/jewels', 'ui/writ', 'ui/aureoles', 'cards_atlas', 'ui/fanfare.webp', 'ui/impact-seals.webp']);
@@ -161,15 +164,29 @@ export class BattlePresentation {
     }
     for (const path of paths) {
       if (this.brushes.has(path)) continue;
-      const shared=path==='cards_atlas' || path==='ui/aureoles';
-      const img=shared ? printedImage('./assets/'+path+'.png') : new Image();
-      img.decoding = 'async';
-      if(!shared)img.src = assetUrl(`./assets/${path}${path.includes(".")?"":".png"}`);
+      const oath = path.startsWith('ui/oaths/');
+      const fullPath = `./assets/${path}${path.includes('.') ? '' : '.png'}`;
+      const cached = oath ? this.oathCache.get(path) : undefined;
+      const img = cached ?? (oath ? new Image() : printedImage(fullPath));
+      if (oath) {
+        if (cached) {
+          this.oathCache.delete(path);
+          this.oathCache.set(path, cached);
+        } else {
+          img.decoding = 'async';
+          img.src = assetUrl(fullPath);
+          if (this.oathCache.size >= 28) {
+            const oldest = this.oathCache.keys().next().value;
+            if (oldest) this.oathCache.delete(oldest);
+          }
+          this.oathCache.set(path, img);
+        }
+      }
       this.brushes.set(path, img);
       void img.decode().then(async()=>{
         // ImageBitmaps bypass UNPACK_PREMULTIPLY_ALPHA_WEBGL. Decode
         // premultiplied here, with a plain image fallback on older devices.
-        if(!path.startsWith('ui/oaths/') || this.brushes.get(path)!==img ||
+        if(!oath || this.brushes.get(path)!==img ||
           typeof createImageBitmap!=='function')return;
         const bitmap=await createImageBitmap(img,{premultiplyAlpha:'premultiply'}).catch(()=>null);
         if(!bitmap)return;
@@ -177,6 +194,7 @@ export class BattlePresentation {
         else bitmap.close();
       }).catch(() => {
         if (this.brushes.get(path) === img) this.brushes.delete(path);
+        if (this.oathCache.get(path) === img) this.oathCache.delete(path);
       });
     }
   }
@@ -197,6 +215,12 @@ export class BattlePresentation {
   private titleMotion?: ReturnType<typeof animateTitle>;
   private host?: HTMLElement;
   private skirmish?: HTMLElement | null;
+  private lastHostOpacity = '';
+  private lastHostProgress = '';
+  private lastHostIntro = '';
+  private lastHostOutro = '';
+  private lastUnfolding = false;
+  private readonly coarsePointer = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches;
   private hits = new Map<string, { count: number; total: number; x: number; y: number; element: HTMLElement }>();
   private leadingBonus = new Map<string, FloatingNumber>();
   private leadingBoons = new Map<string, FloatingNumber>();
@@ -265,7 +289,9 @@ export class BattlePresentation {
     this.titleMotion = undefined;
     this.skirmish = undefined;
     this.banner = null;
-    this.numbers.forEach(n => n.element.remove());
+    this.lastHostOpacity = this.lastHostProgress = this.lastHostIntro = this.lastHostOutro = '';
+    this.lastUnfolding = false;
+    this.numbers.forEach(n => { releaseArc(n.element); n.element.remove(); });
     this.numbers.clear();
     if (!keepCache) {
       for (const bmp of this.studies.values()) bmp.close();
@@ -318,24 +344,36 @@ export class BattlePresentation {
       this.titleMotion = child?.classList.contains('cinema') ? animateTitle(child) : undefined;
       this.skirmish?.classList.toggle('has-cinema', !!this.titleMotion);
       this.skirmish?.classList.toggle('has-phase-scroll', !!child?.classList.contains('phase-scroll'));
+      this.lastHostOpacity = this.lastHostProgress = this.lastHostIntro = this.lastHostOutro = '';
+      this.lastUnfolding = false;
     }
     const cinematic = b && (b.tag === 'ultimate' || b.tag === 'exclusive');
     if (b && this.host) {
       const age = clamp(1 - b.timer / b.maxTimer, 0, 1);
       if (b.tag === 'treasure') {
         const unfolding = !settings.reducedMotion && age < .456;
-        this.host.classList.toggle('unfolding-relic', unfolding);
-        this.skirmish?.classList.toggle('unfolding-relic', unfolding);
+        if (this.lastUnfolding !== unfolding) {
+          this.lastUnfolding = unfolding;
+          this.host.classList.toggle('unfolding-relic', unfolding);
+          this.skirmish?.classList.toggle('unfolding-relic', unfolding);
+        }
       }
       const fade = preludeOpacity(age);
       const t = settings.reducedMotion ? 0.5 : age;
       const style = this.host.style;
-      style.opacity = fade.toFixed(3);
+      const opStr = fade >= 0.999 ? '1' : fade <= 0.001 ? '0' : fade.toFixed(3);
+      if (this.lastHostOpacity !== opStr) {
+        this.lastHostOpacity = opStr;
+        style.opacity = opStr;
+      }
       if (this.titleMotion) this.titleMotion(t, settings.reducedMotion);
       else if (b.tag === 'phase') {
-        style.setProperty('--progress', t.toFixed(4));
-        style.setProperty('--intro', Math.pow(1 - Math.min(t * 4.25, 1), 3).toFixed(4));
-        style.setProperty('--outro', Math.pow(Math.max(0, (t - 0.82) / 0.18), 2).toFixed(4));
+        const prog = t.toFixed(3);
+        const intro = Math.pow(1 - Math.min(t * 4.25, 1), 3).toFixed(3);
+        const outro = Math.pow(Math.max(0, (t - 0.82) / 0.18), 2).toFixed(3);
+        if (this.lastHostProgress !== prog) { this.lastHostProgress = prog; style.setProperty('--progress', prog); }
+        if (this.lastHostIntro !== intro) { this.lastHostIntro = intro; style.setProperty('--intro', intro); }
+        if (this.lastHostOutro !== outro) { this.lastHostOutro = outro; style.setProperty('--outro', outro); }
       }
     }
     for (const n of this.numbers) {
@@ -369,6 +407,7 @@ export class BattlePresentation {
       if (n.follow) showPage(n.follow, Math.floor(n.age / .75));
       const t = n.age / n.life;
       if (t >= 1) {
+        releaseArc(n.element);
         n.element.remove();
         this.numbers.delete(n);
         continue;
@@ -437,7 +476,8 @@ export class BattlePresentation {
       // an auxiliary row half revealed.
       if(n.age - dt * pace < .91 && (force || n.follow || n.response || n.element.dataset.mote)) {
         const motion = !settings.reducedMotion && !n.turboSlot;
-        const burnish = motion && force && n.age<.42 && (wound<.5 || n.pair) ? (force*(1-smooth(n.age/.42))).toFixed(2) : '0';
+        const skipBurnish = this.coarsePointer || gl.width <= 720;
+        const burnish = !skipBurnish && motion && force && n.age<.42 && (wound<.5 || n.pair) ? (force*(1-smooth(n.age/.42))).toFixed(2) : '0';
         const beat=n.pair?.landed ? n.age-secondAt : n.age;
         const strike = motion && beat<.315 && (n.element.dataset.force || n.element.dataset.mote)
           ? (smooth(beat/.048)*(1-smooth((beat-.065)/.25))).toFixed(2) : '0';
@@ -445,7 +485,7 @@ export class BattlePresentation {
         // the same few pixels. Let the plate settle before revealing the row.
         const followAt = n.pair ? secondAt+.125 : n.pin && n.follow?.dataset.effect ? .206 : .14;
         // Limit inherited animation values to the glyph or line using them.
-        if (n.lastBurnish !== burnish) { n.digits.style.setProperty('--burnish', burnish); n.lastBurnish = burnish; }
+        if (!skipBurnish && n.lastBurnish !== burnish) { n.digits.style.setProperty('--burnish', burnish); n.lastBurnish = burnish; }
         if (n.lastStrike !== strike) { n.element.style.setProperty('--strike-ray', strike); n.lastStrike = strike; }
         if (n.follow) {
           const flw = motion?smooth((n.age-followAt)/.178).toFixed(2):'1';

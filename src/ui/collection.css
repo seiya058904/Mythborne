@@ -84,7 +84,7 @@
 .dossier .folio { display:contents; }
 .dossier>*:not(.folio),.dossier .folio>* { position:relative; }
 .dossier .rank-line,.dossier footer { display:flex; align-items:center; justify-content:space-between; gap:7px; }
-.display-stage { min-width:0; display:grid; align-content:center; grid-template-rows:minmax(0,min(65vh,52vw)) auto; position:relative; }
+.display-stage { min-width:0; display:grid; align-content:center; grid-template-rows:minmax(0,min(65vh,52vw)) auto; position:relative; contain:layout style; }
 .exhibit .halo {
   width:min(120%,62vh); aspect-ratio:1; position:absolute; pointer-events:none; top:39%; left:50%; transform:translate(-50%,-50%);
   color:#ffda71; opacity:.45; filter:drop-shadow(0 0 9px #ffcb54);
@@ -460,7 +460,7 @@
   .dossier.unbound .book-back .quiet { padding:0; min-width:33px; width:33px; }
   .collection .dossier.unbound .entry-title .rank-line { padding-left:37px; min-height:28px; }
   .dossier .stat-line.deity span { min-height:clamp(29px,3.65dvh,34px); }
-  .dossier:has(.ledger-more:not([hidden])) .reading {
+  .dossier.has-more .reading {
     mask-image:linear-gradient(#000 calc(100% - 10px),transparent);
   }
 }
@@ -534,7 +534,7 @@
 /* Short displays keep one reading surface and the purchase bar. */
 @media(max-height:555px) and (orientation:landscape),(max-height:697px) and (max-width:620px) {
   .dossier .folio { display:block; flex:1; min-height:0; overflow:auto; position:relative; padding:0 4px 0 0; margin-right:-4px; }
-  .comparing .dossier:has(.ledger-more:not([hidden])) .folio {
+  .comparing .dossier.has-more .folio {
     mask-image:linear-gradient(#000 calc(100% - 9px),transparent calc(100% - 1px));
   }
   .folio .reading { padding-block:3px 10px; margin:0; overflow:visible; }
@@ -675,7 +675,7 @@
   .collection.comparing .dossier footer.ledger-buttons button.ledger-more:not([hidden]) {
     min-width:var(--more-width); font-size:clamp(16px,2.5cqw,21px);
   }
-  .collection.comparing .dossier footer.ledger-buttons:has(.ledger-more[hidden])::before { content:""; flex:0 0 var(--more-width); }
+  .collection.comparing .dossier:not(.has-more) footer.ledger-buttons::before { content:""; flex:0 0 var(--more-width); }
   .collection.comparing .ledger-buttons button.plain { padding-inline:clamp(10px,2.5cqw,28px); }
 }
 @media(max-width:900px),(max-height:640px) {

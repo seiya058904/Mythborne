@@ -12,6 +12,9 @@ interface ArcState {
   drift: string;
 }
 const arcs=new WeakMap<HTMLElement,ArcState>();
+const MAX_ARC_POOL = 6;
+const arcPool1: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D }[] = [];
+const arcPool2: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D }[] = [];
 const TAU=Math.PI*2;
 // Reusable polyline scratch buffer avoids per-frame Path2D heap allocations.
 const MAIN_PTS=new Float32Array(32);
@@ -178,11 +181,20 @@ export function drawArc(el:HTMLElement,age:number,quiet:boolean,width?:number) {
   if(!arc || !arc.host.parentElement) {
     const host=el.querySelector<HTMLElement>('.damage-arc');
     if(!host)return;
-    const layer=document.createElement('canvas');
-    layer.setAttribute('aria-hidden','true');
-    // These tiny, rapidly replaced layers rasterize cheaply on the CPU.
-    // Avoid setting up a separate accelerated backing store on each hit.
-    const ctx=layer.getContext('2d',{willReadFrequently:true});
+    const pool=scale===1 ? arcPool1 : arcPool2;
+    const reused=pool.pop();
+    let layer:HTMLCanvasElement;
+    let ctx:CanvasRenderingContext2D|null;
+    if(reused) {
+      layer=reused.canvas;
+      ctx=reused.ctx;
+    } else {
+      layer=document.createElement('canvas');
+      layer.setAttribute('aria-hidden','true');
+      // These tiny, rapidly replaced layers rasterize cheaply on the CPU.
+      // Avoid setting up a separate accelerated backing store on each hit.
+      ctx=layer.getContext('2d',{willReadFrequently:true});
+    }
     if(!ctx)return;
     host.append(layer);
     arc={host,ctx,grade,frame:-1,light:'',turn:'',spread:'',drift:''};
@@ -220,6 +232,21 @@ export function drawArc(el:HTMLElement,age:number,quiet:boolean,width?:number) {
   if(age<.31) contact(arc.ctx,age,grade);
 }
 
+/** Recycle an expired floating-callout arc canvas so AoE bursts reuse
+ * existing 2D backing stores instead of allocating and GCing canvases. */
+export function releaseArc(el: HTMLElement): void {
+  const arc = arcs.get(el);
+  if (!arc) return;
+  arcs.delete(el);
+  const canvas = arc.ctx.canvas;
+  canvas.remove();
+  const pool = canvas.width === 280 ? arcPool1 : canvas.width === 560 ? arcPool2 : null;
+  if (pool && pool.length < MAX_ARC_POOL) {
+    arc.ctx.clearRect(-140, -65, 280, 130);
+    pool.push({ canvas, ctx: arc.ctx });
+  }
+}
+
 /** Exercise the same small SVG, gilt text and particle paths during the
  * existing HUD warm-up. Do not make the first landed crit pay for them. */
 export function warmImpacts(layer:HTMLElement) {
@@ -238,5 +265,8 @@ export function warmImpacts(layer:HTMLElement) {
   }
   layer.append(host);
   // Leave time for the external SVG image to be decoded and rasterized.
-  setTimeout(()=>host.remove(),450);
+  setTimeout(()=>{
+    for (const child of Array.from(host.children)) releaseArc(child as HTMLElement);
+    host.remove();
+  },450);
 }

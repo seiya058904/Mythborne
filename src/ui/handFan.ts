@@ -43,6 +43,7 @@ export function fitHandToHost(board:BattleLayout,width:number):BattleLayout {
 const handAtlases=['cards_atlas','cards_prime_atlas','treasures_atlas','props_atlas','card_back'];
 const MAX_CARD_CACHE = 48;
 const cardCanvasCache = new Map<string,HTMLCanvasElement>();
+const frameBaseCache = new Map<string,HTMLCanvasElement>();
 
 // A cached painting can outlive its button. Release the parent chain when
 // retiring a face, otherwise a single reused canvas can pin an entire arena.
@@ -52,6 +53,104 @@ function releasePainting(card: HTMLButtonElement) {
 
 function atlas(path:string) {
   return printedImage('./assets/'+path+'.png');
+}
+
+/** Paint the reusable gilt border, jade tablet, hanging slip and spirit orb
+ * once per (compact, doubleSlip, hero, ink) tuple so Frame 0 draws each card
+ * with a single drawImage() instead of ~80 Canvas2D path/gradient ops x4. */
+function cardFrameTemplate(compact:boolean,doubleSlip:boolean,hero:boolean,ink:string):HTMLCanvasElement {
+  const key=`${compact?1:0}|${doubleSlip?1:0}|${hero?1:0}|${ink}`;
+  const cached=frameBaseCache.get(key);
+  if(cached)return cached;
+  const w=160,h=compact?176:216,base=compact?125:151;
+  const canvas=document.createElement('canvas');
+  canvas.width=w*2; canvas.height=h*2;
+  const p=canvas.getContext('2d',{willReadFrequently:true});
+  if(!p)return canvas;
+  const horizontal=(left:number,right:number,...colors:string[])=>{
+    const g=p.createLinearGradient(left,0,right,0);
+    colors.forEach((col,i)=>g.addColorStop(i/(colors.length-1),col));
+    return g;
+  };
+  const vertical=(top:number,bottom:number,...colors:string[])=>{
+    const g=p.createLinearGradient(0,top,0,bottom);
+    colors.forEach((col,i)=>g.addColorStop(i/(colors.length-1),col));
+    return g;
+  };
+  const circle=(x:number,y:number,r:number,fill?:string|CanvasGradient,edge?:string|CanvasGradient)=>{
+    p.beginPath();
+    p.arc(x,y,r,0,Math.PI*2);
+    if(fill){p.fillStyle=fill;p.fill();}
+    if(edge){p.strokeStyle=edge;p.stroke();}
+  };
+  const copper='#744023', bright='#fff1aa', deep='#250e08';
+  const gold=vertical(0,h,'#ffeeb9','#a16b32','#e6c075','#9e662d','#ffde93');
+  const rail=horizontal(2,w-2,'#9a612d','#dfb86a','#ffebac','#dfb86a','#9a612d');
+  p.setTransform(2,0,0,2,0,0);
+  if(hero){
+    p.fillStyle=deep; p.fillRect(0,0,w,h);
+    p.fillStyle='#091a27'; p.fillRect(4,4,w-8,base);
+    p.clearRect(5,5,w-10,base-1);
+  }
+  // A shared jade tablet separates the title from the tier-coloured scene.
+  p.fillStyle=vertical(base-18,base+8,ink+'00',ink+'b0',ink);
+  p.fillRect(4,base-18,w-8,25);
+  p.fillStyle=vertical(base+2,h-3,'#145246','#083a32','#052824','#031817');
+  p.fillRect(4,base+3,w-8,h-base-6);
+  p.fillStyle=horizontal(5,w-5,'#001812a8','#13473300','#ffffd309','#13473300','#001812a8');
+  p.fillRect(5,base+3,w-10,h-base-8);
+  p.fillStyle=rail;p.fillRect(5,base+2,w-10,1.5);
+  if(!compact) {
+    p.fillStyle='#031c19';p.fillRect(6,h-32,w-12,26);
+    p.fillStyle=horizontal(8,w-8,'#ca965400','#f0d99aaf','#f6e6b8bf','#f0d99aaf','#ca965400');
+    p.fillRect(8,h-32,w-16,1.2);
+  }
+  // Bevelled gilt borders and mirrored stepped key patterns.
+  p.lineWidth=2.1;p.strokeStyle=gold;p.strokeRect(2.7,2.7,w-5.4,h-5.4);
+  p.lineWidth=.9;p.strokeStyle='#ffdd88';p.strokeRect(5,5,w-10,h-10);
+  for(let side=0;side<2;side++) {
+    p.save();p.translate(side?w:0,0);p.scale(side?-1:1,1);
+    for(let lower=0;lower<2;lower++) {
+      p.save();p.translate(0,lower?h:0);p.scale(1,lower?-1:1);
+      p.beginPath();p.moveTo(4,27);p.lineTo(4,15);p.lineTo(15,15);p.lineTo(15,4);p.lineTo(28,4);
+      p.moveTo(8,19);p.lineTo(19,19);p.lineTo(19,9);p.lineTo(24,9);
+      p.moveTo(4,10);p.lineTo(10,10);p.lineTo(10,4);
+      p.strokeStyle=deep;p.lineWidth=4;p.stroke();
+      p.strokeStyle=bright;p.lineWidth=1.8;p.stroke();
+      p.restore();
+    }
+    p.restore();
+  }
+  // The source is printed on a hanging slip, below a translucent jade inlay.
+  if(!compact) {
+    const edge=doubleSlip?54:35;
+    const middle=(11+edge)*.5;
+    p.beginPath();p.moveTo(11,37);p.lineTo(edge,37);p.lineTo(edge,139);
+    p.lineTo(middle,146);p.lineTo(11,139);p.closePath();
+    p.fillStyle=horizontal(11,edge,'#8e5728','#e7bb78','#ffebae','#e6ba75','#95602c');
+    p.fill();p.strokeStyle=copper;p.lineWidth=1.8;p.stroke();
+    p.lineWidth=.7;p.strokeStyle='#a76031';p.strokeRect(13.6,41,edge-16.2,95);
+    p.fillStyle='#ae2f20';p.fillRect(middle-2,137,4,4);
+  }
+  const radius=compact?22:20;
+  p.lineWidth=1;
+  circle(23,24,radius+1,deep,copper);
+  circle(23,23,radius,vertical(3,43,bright,'#cc721f','#72411a','#ffca59'),bright);
+  const jade=p.createRadialGradient(16,10,1,25,24,19);
+  jade.addColorStop(0,'#adfef0');jade.addColorStop(.37,'#057c79');jade.addColorStop(.77,'#01393e');jade.addColorStop(1,'#07182b');
+  circle(23,23,radius-3,jade,'#3a210e');
+  p.strokeStyle='#94f9e4';p.lineWidth=1.5;
+  p.beginPath();p.arc(23,23,radius-5,Math.PI*1.09,Math.PI*1.59);p.stroke();
+  p.fillStyle='#f0ffff';p.fillRect(13,12,3,2);
+  frameBaseCache.set(key,canvas);
+  return canvas;
+}
+
+/** Pre-paint base hand-card frames off the battle-entry path. */
+export function warmCardFrames(compact:boolean):void {
+  if(typeof document==='undefined')return;
+  cardFrameTemplate(compact,false,true,'#103236');
+  if(!compact)cardFrameTemplate(false,true,true,'#103236');
 }
 
 /** Pre-decode hand-card atlases off the critical battle-entry path so Frame 0
@@ -134,92 +233,27 @@ function cardPainting(c:CombatCardInstance,gl:GlEngine,compact:boolean,doubleSli
   // flights. Keep these gradients off the first WebGL frame's GPU queue.
   const p=surface.getContext('2d',{willReadFrequently:true});
   if (!p) return surface;
-  const horizontal=(left:number,right:number,...colors:string[])=>{
-    const g=p.createLinearGradient(left,0,right,0);
-    colors.forEach((col,i)=>g.addColorStop(i/(colors.length-1),col));
-    return g;
-  };
-  const vertical=(top:number,bottom:number,...colors:string[])=>{
-    const g=p.createLinearGradient(0,top,0,bottom);
-    colors.forEach((col,i)=>g.addColorStop(i/(colors.length-1),col));
-    return g;
-  };
-  const circle=(x:number,y:number,r:number,fill?:string|CanvasGradient,edge?:string|CanvasGradient)=>{
-    p.beginPath();
-    p.arc(x,y,r,0,Math.PI*2);
-    if(fill){p.fillStyle=fill;p.fill();}
-    if(edge){p.strokeStyle=edge;p.stroke();}
-  };
-  const copper='#744023', bright='#fff1aa', deep='#250e08';
-  const gold=vertical(0,h,'#ffeeb9','#a16b32','#e6c075','#9e662d','#ffde93');
-  const rail=horizontal(2,w-2,'#9a612d','#dfb86a','#ffebac','#dfb86a','#9a612d');
+  const ink=ground?.ink??'#103236';
   const draw=()=>{
     p.setTransform(2,0,0,2,0,0);
     p.clearRect(0,0,w,h);
     const ready=!!(frame && source.complete && source.naturalWidth);
-    p.fillStyle=deep; p.fillRect(0,0,w,h);
-    p.fillStyle=ground?.ink??'#091a27'; p.fillRect(4,4,w-8,base);
-    if(hero){
-      p.clearRect(5,5,w-10,base-1);
-    }else if(ready){
-      p.save();
-      p.beginPath(); p.rect(5,5,w-10,base-1); p.clip();
-      p.imageSmoothingEnabled=false;
-      p.drawImage(source,frame.x,frame.y,frame.w,frame.h,5,5,150,base);
-      p.restore();
-    }
-    // A shared jade tablet separates the title from the tier-coloured scene.
-    const ink=ground?.ink??'#103236';
-    p.fillStyle=vertical(base-18,base+8,ink+'00',ink+'b0',ink);
-    p.fillRect(4,base-18,w-8,25);
-    p.fillStyle=vertical(base+2,h-3,'#145246','#083a32','#052824','#031817');
-    p.fillRect(4,base+3,w-8,h-base-6);
-    p.fillStyle=horizontal(5,w-5,'#001812a8','#13473300','#ffffd309','#13473300','#001812a8');
-    p.fillRect(5,base+3,w-10,h-base-8);
-    p.fillStyle=rail;p.fillRect(5,base+2,w-10,1.5);
-    if(!compact) {
-      p.fillStyle='#031c19';p.fillRect(6,h-32,w-12,26);
-      p.fillStyle=horizontal(8,w-8,'#ca965400','#f0d99aaf','#f6e6b8bf','#f0d99aaf','#ca965400');
-      p.fillRect(8,h-32,w-16,1.2);
-    }
-    // Bevelled gilt borders and mirrored stepped key patterns.
-    p.lineWidth=2.1;p.strokeStyle=gold;p.strokeRect(2.7,2.7,w-5.4,h-5.4);
-    p.lineWidth=.9;p.strokeStyle='#ffdd88';p.strokeRect(5,5,w-10,h-10);
-    for(let side=0;side<2;side++) {
-      p.save();p.translate(side?w:0,0);p.scale(side?-1:1,1);
-      for(let lower=0;lower<2;lower++) {
-        p.save();p.translate(0,lower?h:0);p.scale(1,lower?-1:1);
-        p.beginPath();p.moveTo(4,27);p.lineTo(4,15);p.lineTo(15,15);p.lineTo(15,4);p.lineTo(28,4);
-        p.moveTo(8,19);p.lineTo(19,19);p.lineTo(19,9);p.lineTo(24,9);
-        p.moveTo(4,10);p.lineTo(10,10);p.lineTo(10,4);
-        p.strokeStyle=deep;p.lineWidth=4;p.stroke();
-        p.strokeStyle=bright;p.lineWidth=1.8;p.stroke();
+    if(!hero){
+      p.fillStyle='#250e08'; p.fillRect(0,0,w,h);
+      p.fillStyle=ground?.ink??'#091a27'; p.fillRect(4,4,w-8,base);
+      if(ready){
+        p.save();
+        p.beginPath(); p.rect(5,5,w-10,base-1); p.clip();
+        p.imageSmoothingEnabled=false;
+        p.drawImage(source,frame.x,frame.y,frame.w,frame.h,5,5,150,base);
         p.restore();
       }
-      p.restore();
     }
+    const tmpl=cardFrameTemplate(compact,doubleSlip,hero,ink);
+    p.setTransform(1,0,0,1,0,0);
+    p.drawImage(tmpl,0,0);
+    p.setTransform(2,0,0,2,0,0);
     gild(p,w,h,base,c);
-    // The source is printed on a hanging slip, below a translucent jade inlay.
-    if(!compact) {
-      const edge=doubleSlip?54:35;
-      const middle=(11+edge)*.5;
-      p.beginPath();p.moveTo(11,37);p.lineTo(edge,37);p.lineTo(edge,139);
-      p.lineTo(middle,146);p.lineTo(11,139);p.closePath();
-      p.fillStyle=horizontal(11,edge,'#8e5728','#e7bb78','#ffebae','#e6ba75','#95602c');
-      p.fill();p.strokeStyle=copper;p.lineWidth=1.8;p.stroke();
-      p.lineWidth=.7;p.strokeStyle='#a76031';p.strokeRect(13.6,41,edge-16.2,95);
-      p.fillStyle='#ae2f20';p.fillRect(middle-2,137,4,4);
-    }
-    const radius=compact?22:20;
-    p.lineWidth=1;
-    circle(23,24,radius+1,deep,copper);
-    circle(23,23,radius,vertical(3,43,bright,'#cc721f','#72411a','#ffca59'),bright);
-    const jade=p.createRadialGradient(16,10,1,25,24,19);
-    jade.addColorStop(0,'#adfef0');jade.addColorStop(.37,'#057c79');jade.addColorStop(.77,'#01393e');jade.addColorStop(1,'#07182b');
-    circle(23,23,radius-3,jade,'#3a210e');
-    p.strokeStyle='#94f9e4';p.lineWidth=1.5;
-    p.beginPath();p.arc(23,23,radius-5,Math.PI*1.09,Math.PI*1.59);p.stroke();
-    p.fillStyle='#f0ffff';p.fillRect(13,12,3,2);
     // An unfinished canvas clone cannot receive the source's load event.
     if (!ready) return;
     if (cardCanvasCache.size>=MAX_CARD_CACHE && !cardCanvasCache.has(cacheKey)) {
@@ -305,7 +339,8 @@ export class HandFanController {
   private bindings=new AbortController();
   private deals=new Set<Animation>();
   private paused=false;
-  private dock?: { board:BattleLayout; width:number; pile?:DOMRect };
+  private dock?: { board:BattleLayout; width:number };
+  private dockObserver?: ResizeObserver;
   private step=0;
   private arcRevision=0;
 
@@ -387,6 +422,8 @@ export class HandFanController {
     this.flight=null;
     this.active=false;
     this.skirmish?.classList.remove('has-cast-ready');
+    this.dockObserver?.disconnect();
+    this.dockObserver=undefined;
     this.container=undefined;
     this.dock=undefined;
     this.skirmish=undefined;
@@ -424,6 +461,13 @@ export class HandFanController {
       this.reset();
       this.container=host;
       this.skirmish=host.closest<HTMLElement>('.skirmish');
+      if (typeof ResizeObserver!=='undefined') {
+        this.dockObserver=new ResizeObserver(entries=>{
+          const w=entries[0]?.contentRect.width;
+          if(w && this.dock && Math.abs(this.dock.width-w)>1) this.dock.width=Math.round(w);
+        });
+        this.dockObserver.observe(host);
+      }
     }
     this.state=s;
     this.active=!busy && !auto && s.phase==='player_planning';
@@ -456,15 +500,16 @@ export class HandFanController {
     }
     hint?.remove();
     if(!hand.length)return;
-    // Resizing the arena replaces the board. During a round neither the
-    // grid tracks nor the pile anchor change when a card leaves the fan.
-    if (this.dock?.board!==board) this.dock={board,width:host.clientWidth};
+    // Derive dock width and deal origin analytically from BattleLayout so Frame 0
+    // avoids synchronous clientWidth / getBoundingClientRect layout flushes.
+    // ResizeObserver reconciles any transient pre-rotation container mismatch asynchronously.
+    if (this.dock?.board!==board) {
+      const analyticalWidth = board.stack ? board.width : Math.max(0, Math.round(board.width - board.sides * 2));
+      this.dock={board,width:analyticalWidth};
+    }
     const width=this.dock.width;
     const fitted=fitHandToHost(board,width);
     const newcomers=hand.filter(card=>!this.shown.has(card.uid));
-    // Finish geometry reads before changing the fan's inherited properties.
-    const origin=newcomers.length && !this.reduced && speed<3
-      ? this.dock.pile ??= document.getElementById('btn-open-draw-pile')?.getBoundingClientRect() : undefined;
     // In the usual case inherit the live arena dimensions, including when
     // the round is resolving and render() is intentionally paused.
     host.style.setProperty('--fan-w',fitted===board?'':fitted.handW+'px');
@@ -476,8 +521,12 @@ export class HandFanController {
     host.classList.toggle('dense',hand.length>1 && this.step<Math.max(55,board.handW*.71));
     host.classList.toggle('overlapped',hand.length>1 && this.step<board.handW*.98);
     host.style.setProperty('--fan-step',`${this.step}px`);
-    const from=origin ? {x:origin.left+origin.width/2-window.innerWidth/2,
-      y:origin.top+origin.height/2-(window.innerHeight-board.fanHeight/2-(board.stack?54:10))}:null;
+    const from=newcomers.length && !this.reduced && speed<3
+      ? {
+          x: (board.stack ? board.width * .34 : board.sides * .5) - board.width * .5,
+          y: (board.height - (board.stack ? 24 : Math.min(28, board.dock * .22))) - (board.height - board.fanHeight * .5 - (board.stack ? 54 : 10)),
+        }
+      : null;
     let refreshPortraits=false;
     for(const {c,i,offsetX,arcY,deg} of entries) {
       const p=previewCardPlay(s,c.uid);
